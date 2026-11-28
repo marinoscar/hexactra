@@ -34,6 +34,7 @@ import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/co
 import { RunWithMenu } from '../policies/RunWithButton';
 import { usePolicyCatalog } from '../policies/usePolicyCatalog';
 import type { RunListItem, RunsDeleted, RunsDeleteQueued } from '../types/runs';
+import { runRowLabel } from './runLabel';
 import {
   EmptyState,
   ErrorBanner,
@@ -389,7 +390,7 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
   };
   const menuButton = (run: RunListItem) => (
     <IconButton
-      aria-label={`Actions for ${run.goal.slice(0, 80)}`}
+      aria-label={`Actions for ${runRowLabel(run).slice(0, 80)}`}
       aria-haspopup="menu"
       sx={{ width: 44, height: 44, flexShrink: 0 }}
       onClick={(e) => {
@@ -440,14 +441,15 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
       : [
           {
             key: 'goal',
-            header: 'Goal',
+            header: 'Run',
             grow: true,
             render: (r) => (
               <Box sx={{ minWidth: 160 }} data-testid={`run-row-${r.id}`}>
-                {taskLine(r)}
-                <Typography variant="body2" sx={clamp(2)}>
-                  {r.goal}
+                {/* The short title (E55.4); a run without one shows the start of its goal. The whole goal is on the run page. */}
+                <Typography variant="body2" sx={{ ...clamp(r.title ? 1 : 2), fontWeight: r.title ? 600 : undefined }} data-testid="run-label">
+                  {runRowLabel(r)}
                 </Typography>
+                {taskLine(r)}
                 {activityLine(r)}
               </Box>
             ),
@@ -525,8 +527,8 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
               <RelativeTime iso={r.startedAt ?? r.createdAt} />
             </Typography>
           </Stack>
-          <Typography variant="body2" sx={clamp(3)}>
-            {r.goal}
+          <Typography variant="body2" sx={{ ...clamp(r.title ? 1 : 2), fontWeight: r.title ? 600 : undefined }} data-testid="run-label">
+            {runRowLabel(r)}
           </Typography>
           {activityLine(r)}
           {!scopedApp && (r.client || (r.origin && r.origin !== 'web')) && (
@@ -776,7 +778,7 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
           columns={columns}
           renderCard={card}
           getKey={(r) => r.id}
-          getLabel={(r) => r.goal.slice(0, 80)}
+          getLabel={(r) => runRowLabel(r).slice(0, 80)}
           onRowClick={(r) => navigate(`/runs/${r.id}`)}
           windowAfter={WINDOW_AFTER}
           selection={

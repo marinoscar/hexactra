@@ -21,6 +21,7 @@ const homeQuestionSchema = z.object({
   expiresAt: iso,
   createdAt: iso,
   goal: z.string().nullable().describe('The goal of the run that asked (at most 300 characters); null for a free-standing question'),
+  title: z.string().nullable().describe("That run's short title (E55.2): '' until it is written; null for a free-standing question"),
 });
 
 const homeActivitySchema = z
@@ -38,6 +39,7 @@ const homeLiveRunSchema = z.object({
   taskId: z.uuid().nullable(),
   taskName: z.string().nullable(),
   goal: z.string().describe('At most 300 characters'),
+  title: z.string().describe("The run's short title (E55.2); '' until it is written and for older runs"),
   status: z.enum(['queued', 'running', 'waiting_human', 'paused']),
   activity: homeActivitySchema.nullable().describe('Only while `running`'),
   stepCount: z.number().int(),
@@ -56,6 +58,7 @@ const homeRecentRunSchema = z.object({
   taskId: z.uuid().nullable(),
   taskName: z.string().nullable(),
   goal: z.string().describe('At most 300 characters'),
+  title: z.string().describe("The run's short title (E55.2); '' until it is written and for older runs"),
   status: z.enum(['succeeded', 'failed', 'cancelled']),
   trigger,
   origin: runOriginSchema,

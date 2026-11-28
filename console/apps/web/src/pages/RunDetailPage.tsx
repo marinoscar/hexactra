@@ -22,6 +22,9 @@ import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/co
 
 import { maskText } from '@app/shared/sensitive-patterns';
 
+import { RunGoal } from '../components/RunGoal';
+import { runLabel } from '../components/runLabel';
+
 import { fetchRunScreenshot, subscribeRun } from '../live';
 import { ActionOverlay, frameCaption, RunActivityBar, useNow } from '../components/RunActivity';
 import { RunBudgetMeter, RunHeaderChips, RunStopReason } from '../components/RunBudgetMeter';
@@ -349,9 +352,8 @@ export function RunDetailPage() {
 
   const header = (
     <PageHeader
-      variant="h5"
-      // The goal as a person reads it here: masked (#553), so a remembered phone or account number is not shown in full.
-      title={maskText(run.goal).text}
+      // The run's short title (E55.4), else its task's name, else the start of its goal. The whole goal is the section below.
+      title={runLabel(run, taskName)}
       back={run.taskId ? { to: `/tasks/${run.taskId}`, label: taskName ?? 'Task' } : back}
       actions={[
         { key: 'again', label: 'Run again', onClick: () => void again(), hidden: !finished || run.trigger === 'external' || !viewer.hasPermission('runs:write') },
@@ -380,17 +382,8 @@ export function RunDetailPage() {
     <>
       <ErrorBanner error={actionError} onClose={() => setActionError(null)} />
       <ErrorBanner error={exporter.error} onClose={exporter.clearError} />
-      {run.taskId && (
-        <Typography variant="body2" sx={{ mb: 1 }}>
-          <Link component={RouterLink} to={`/tasks/${run.taskId}`} underline="hover">
-            Task{taskName ? `: ${taskName}` : ''}
-          </Link>
-          {' · '}
-          <Link component={RouterLink} to="/runs" underline="hover">
-            All runs
-          </Link>
-        </Typography>
-      )}
+      {/* The goal as a person reads it here: masked (#553), so a remembered phone or account number is not shown in full. */}
+      <RunGoal goal={maskText(run.goal).text} />
       <StartedByEmail taskId={run.taskId ?? null} triggerId={run.mailTriggerId} canRead={viewer.hasPermission('runs:read')} />
       <RunHeaderChips policy={run.policy} tier={run.tier} />
       <RunInputs inputs={run.inputs} />

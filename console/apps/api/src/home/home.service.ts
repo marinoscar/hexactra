@@ -44,6 +44,8 @@ export interface HomeQuestion {
   createdAt: Date;
   /** The goal of the run that asked; null for a free-standing question. */
   goal: string | null;
+  /** That run's short title (E55.2): '' until it is written; null for a free-standing question. */
+  title: string | null;
 }
 
 export interface HomeLiveRun {
@@ -51,6 +53,8 @@ export interface HomeLiveRun {
   taskId: string | null;
   taskName: string | null;
   goal: string;
+  /** The run's short title (E55.2); '' until it is written and for older runs. */
+  title: string;
   status: string;
   activity: HomeActivity | null;
   stepCount: number;
@@ -73,6 +77,8 @@ export interface HomeRecentRun {
   taskId: string | null;
   taskName: string | null;
   goal: string;
+  /** The run's short title (E55.2); '' until it is written and for older runs. */
+  title: string;
   status: string;
   trigger: string;
   /** Where the run was started from (#464). */
@@ -204,7 +210,7 @@ export class HomeService {
     const rows = await this.prisma.$queryRaw<(HomeQuestion & { total: number })[]>(Prisma.sql`
       SELECT q.id::text AS "questionId", q.run_id::text AS "runId", q.kind, q.input::text AS input,
              left(q.prompt, ${TEXT_MAX}) AS prompt, q.risk, q.expires_at AS "expiresAt", q.created_at AS "createdAt",
-             left(r.goal, ${TEXT_MAX}) AS goal, (count(*) OVER ())::int AS total
+             left(r.goal, ${TEXT_MAX}) AS goal, r.title AS title, (count(*) OVER ())::int AS total
       FROM questions q
       LEFT JOIN runs r ON r.id = q.run_id AND r.user_id = q.owner_user_id
       WHERE q.owner_user_id = ${userId}::uuid AND q.status = 'pending' AND q.expires_at > ${now}
@@ -224,6 +230,7 @@ export class HomeService {
         taskId: string | null;
         taskName: string | null;
         goal: string;
+        title: string;
         status: string;
         activity: unknown;
         stepCount: number;
@@ -244,7 +251,7 @@ export class HomeService {
         running: number;
       }[]
     >(Prisma.sql`
-      SELECT r.id::text AS id, r.task_id::text AS "taskId", t.name AS "taskName", left(r.goal, ${TEXT_MAX}) AS goal,
+      SELECT r.id::text AS id, r.task_id::text AS "taskId", t.name AS "taskName", left(r.goal, ${TEXT_MAX}) AS goal, r.title AS title,
              r.status::text AS status, r.activity, r.step_count AS "stepCount", r.started_at AS "startedAt", r.host_id::text AS "hostId",
              r.policy_snapshot->>'name' AS "policyName", r.current_tier AS "currentTier",
              r.policy_snapshot->'spec'->'models'->>'startTier' AS "startTier",
@@ -271,6 +278,7 @@ export class HomeService {
           taskId: r.taskId,
           taskName: r.taskName,
           goal: r.goal,
+          title: r.title,
           status: r.status,
           activity: r.status === 'running' ? homeActivity(r.activity) : null,
           stepCount: r.stepCount,
@@ -289,7 +297,7 @@ export class HomeService {
   /** The finished runs, the most recently finished first. */
   private async recentRuns(userId: string): Promise<HomeRecentRun[]> {
     const rows = await this.prisma.$queryRaw<(Omit<HomeRecentRun, 'costUsd' | 'client'> & { costUsd: unknown; modelCalls: number; clientId: string | null; clientName: string | null })[]>(Prisma.sql`
-      SELECT r.id::text AS id, r.task_id::text AS "taskId", t.name AS "taskName", left(r.goal, ${TEXT_MAX}) AS goal,
+      SELECT r.id::text AS id, r.task_id::text AS "taskId", t.name AS "taskName", left(r.goal, ${TEXT_MAX}) AS goal, r.title AS title,
              r.status::text AS status, r.trigger::text AS trigger, r.origin::text AS origin,
              r.client_id::text AS "clientId", r.client_name AS "clientName", r.created_at AS "createdAt", r.started_at AS "startedAt",
              r.finished_at AS "finishedAt", r.step_count AS "stepCount", r.stop_reason::text AS "stopReason",

@@ -12,6 +12,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import type { HomeFleet, HomeLiveRun, HomeQuestion, HomeRecentRun, HomeSummary, HomeWeek } from '../../types/home';
 import { RelativeTime, StatusChip, formatCost } from '../../ui';
 import { StartedByChip } from '../StartedByChip';
+import { runLabel } from '../runLabel';
 import { signinNeededLabel } from '../fleet/ProfileSigninStatus';
 import { KIND_LABEL } from '../questions';
 import { taskPaths } from '../taskList';
@@ -109,7 +110,7 @@ export function NeedsYouBlock({ needsYou, now, canAnswer, busy, error, onAnswer 
             <Typography sx={clamp(2)}>{q.prompt}</Typography>
             {q.goal && (
               <Typography variant="body2" color="text.secondary" sx={ONE_LINE}>
-                {q.goal}
+                {q.title || q.goal}
               </Typography>
             )}
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }}>
@@ -159,12 +160,12 @@ function LiveRunCard({ run, now }: { run: HomeLiveRun; now: number }) {
             </Typography>
           )}
           <Box sx={{ flexGrow: 1 }} />
-          <Button component={RouterLink} to={`/runs/${run.id}`} size="small" sx={TOUCH} aria-label={`${run.status === 'paused' ? 'Resume' : 'Watch'}: ${run.taskName ?? run.goal.slice(0, 80)}`}>
+          <Button component={RouterLink} to={`/runs/${run.id}`} size="small" sx={TOUCH} aria-label={`${run.status === 'paused' ? 'Resume' : 'Watch'}: ${runLabel(run)}`}>
             {run.status === 'paused' ? 'Resume' : 'Watch'}
           </Button>
         </Stack>
-        <Typography variant="subtitle1" component="h3" sx={ONE_LINE} title={run.taskName ?? run.goal}>
-          {run.taskName ?? run.goal}
+        <Typography variant="subtitle1" component="h3" sx={ONE_LINE} title={runLabel(run)}>
+          {runLabel(run)}
         </Typography>
         <Typography variant="body2" role="status" sx={{ ...ONE_LINE, '@media (prefers-reduced-motion: no-preference)': { transition: 'opacity 150ms' } }} data-testid="home-live-activity">
           {liveLine(run)}
@@ -310,7 +311,7 @@ function RecentRunRow({ run }: { run: HomeRecentRun }) {
           {(run.client || (run.origin && run.origin !== 'web')) && <StartedByChip run={run} />}
         </Stack>
         <Box sx={{ gridArea: 'name', minWidth: 0, maxWidth: '100%' }}>
-          <Typography sx={ONE_LINE}>{run.taskName ?? run.goal}</Typography>
+          <Typography sx={ONE_LINE}>{runLabel(run)}</Typography>
           {run.error && (
             <Typography variant="body2" color="error" sx={ONE_LINE}>
               {run.error}
