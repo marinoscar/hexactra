@@ -3175,6 +3175,11 @@ components:
             type: array
             items:
               type: string
+          report:
+            type: boolean
+            description: |-
+              Also say what was hit (E55.3): the result's `hit` is what
+              `inspect` would answer for the point, read before the click.
           tab_id:
             type:
             - integer
@@ -3503,6 +3508,33 @@ components:
             type: string
             enum:
             - elements
+      - type: object
+        description: |-
+          What is at a point (E55.3): the element under viewport CSS-pixel
+          coordinates, through open shadow roots and same-origin frames, climbed
+          to the nearest interactive element. Result: `{ found, tag, role, name,
+          type, placeholder, state, selector, frame, shadow, box, clickable }`.
+          Reads only.
+        required:
+        - x
+        - y
+        - type
+        properties:
+          tab_id:
+            type:
+            - integer
+            - 'null'
+            format: int64
+          type:
+            type: string
+            enum:
+            - inspect
+          x:
+            type: integer
+            format: int64
+          y:
+            type: integer
+            format: int64
       - type: object
         description: Wait until an element matching `selector` exists.
         required:
