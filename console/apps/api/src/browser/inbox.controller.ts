@@ -40,6 +40,8 @@ export interface InboxHistoryItem {
   runId: string | null;
   conversationId: string | null;
   goal: string;
+  /** The asking run's short title (E55.2); '' when it has none or the question is free-standing. */
+  title: string;
   askedBy: string;
   kind: string;
   input: QuestionInputType;
@@ -70,6 +72,8 @@ export interface InboxItem {
   /** The chat whose run asks (#488); null for every other request. */
   conversationId: string | null;
   goal: string;
+  /** The asking run's short title (E55.2); '' when it has none or the question is free-standing. */
+  title: string;
   handoffId: string | null;
   askedBy: string;
   kind: string;
@@ -131,6 +135,7 @@ export class InboxController {
         runId: q.runId,
         conversationId: q.run?.conversationId ?? null,
         goal: q.run?.goal ?? q.prompt.slice(0, 300),
+        title: q.run?.title ?? '',
         handoffId: q.handoffId,
         askedBy: q.askedBy,
         kind: q.kind,
@@ -183,6 +188,7 @@ export class InboxController {
           runId: q.runId,
           conversationId: q.run?.conversationId ?? null,
           goal: maskSensitive((q.run?.goal ?? q.prompt).slice(0, 300)).text,
+          title: q.run?.title ?? '',
           askedBy: q.askedBy,
           kind: q.kind,
           input: q.input as QuestionInputType,

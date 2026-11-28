@@ -97,7 +97,9 @@ const steps = [
 ];
 const run = (id, status, extra = {}) => ({
   id, taskId: IDS.task, status, trigger: 'manual', actor: null,
-  goal: 'Find the cheapest fare from the coast to the capital next Tuesday and hold it for me',
+  // A long goal, as a real task's is (steps and rules), and the short title the list and the run page lead with (E55.4).
+  goal: `Find the cheapest fare from the coast to the capital next Tuesday and hold it for me. Read each screen once before acting. 1. If the site asks to sign in, ask me to do it, then continue. 2. Search one way, one adult, next Tuesday. 3. Sort by price and open the cheapest fare that leaves after 8 AM. 4. Hold it without paying; if holding needs a card, stop and tell me. 5. Tell me the airline, the times and the price you held.`,
+  title: 'Hold the cheapest fare to the capital',
   profile: 'travel', result: null, error: null, cancelRequested: false, stepCount: steps.length,
   policy: { id: 'builtin:balanced', name: 'Balanced', version: 1, source: 'user_default', builtin: true },
   tier: { start: 'standard', max: 'frontier', current: 'frontier', escalations: 1, model: 'provider-a:model-large-2026' },
@@ -124,7 +126,7 @@ const finishedRun = run(IDS.finishedRun, 'failed', {
 /** A run the owner paused (E38.2): live, with its browser kept; the run page shows the banner with Resume and Stop. */
 const pausedRun = run(IDS.pausedRun, 'paused', {
   trigger: 'chat', taskId: null, pauseRequested: true, pausedAt: iso(-300_000), startedAt: iso(-900_000), activity: null,
-  goal: 'Book 2 tickets for the 7:30 PM showing of the new space film tonight',
+  goal: 'Book 2 tickets for the 7:30 PM showing of the new space film tonight', title: 'Cinema tickets for tonight, 7:30 PM',
 });
 /** A chat run over its soft action limit that still finished (#537). */
 const chatRun = run(IDS.chatRun, 'succeeded', {
@@ -163,7 +165,7 @@ const traceSteps = [
   traceStep(10, 'end', null, 'The run ended', { hasScreenshot: true, screenshotMoment: 'final', screenshotMasked: 2 }),
 ];
 const traceRun = run(IDS.traceRun, 'succeeded', {
-  trigger: 'chat', taskId: null, goal: 'Pay the electricity bill from the checking account', profile: 'default',
+  trigger: 'chat', taskId: null, goal: 'Pay the electricity bill from the checking account', title: 'Pay the electricity bill', profile: 'default',
   stopReason: 'finished', result: 'Paid $42.00 to Example Utilities; the confirmation number is on the final screen.', finishedAt: iso(-480_000),
   stepCount: 7, steps: traceSteps, budget: null, costUsd: 0.38,
   confirmedActions: [{ seq: 8, prompt: 'Pay $42.00 to Example Utilities from the checking account ending 0659?', action: 'click', at: iso(-530_000) }],
@@ -180,7 +182,7 @@ const runs = [liveRun, run('33333332-3333-4333-8333-333333333333', 'waiting_huma
   .map(({ steps: _steps, ...rest }) => rest);
 
 const question = {
-  questionId: IDS.question, id: IDS.question, runId: runs[1].id, goal: runs[1].goal, handoffId: 'handoff-1', askedBy: `run:${runs[1].id}`, browserBound: true,
+  questionId: IDS.question, id: IDS.question, runId: runs[1].id, goal: runs[1].goal, title: runs[1].title, handoffId: 'handoff-1', askedBy: `run:${runs[1].id}`, browserBound: true,
   prompt: 'Enter the 6-digit code sent to your phone to finish signing in', choices: [], pageTitle: 'Sign in', status: 'pending', response: null,
   createdAt: iso(-60_000), expiresAt: iso(600_000), answeredAt: null, kind: 'code', input: 'secret', options: null, constraints: { maxLength: 6 },
   confirmLabel: null, denyLabel: null, risk: null, viewerUrl: null,
@@ -326,7 +328,8 @@ const runRows = [
   listRun(4, 'cancelled', { stopReason: 'cancelled', costUsd: null, trigger: 'api', origin: 'cli' }),
   listRun(6, 'paused', { stopReason: null, finishedAt: null, pauseRequested: true, pausedAt: iso(-1_200_000) }),
   listRun(5, 'succeeded', {
-    taskId: null, taskName: null, stopReason: 'finished', costUsd: 0.12,
+    // No title (a run from before titles): the list shows the start of its goal.
+    taskId: null, taskName: null, stopReason: 'finished', costUsd: 0.12, title: '',
     goal: 'Open the supplier portal at https://portal.example.test/orders/2026/11/overview?tab=open&sort=due, export the open orders as a spreadsheet and say how many are due this week',
   }),
 ];
@@ -355,7 +358,7 @@ const homeSummary = {
   liveRuns: {
     count: 2, running: 1,
     items: [
-      { id: IDS.liveRun, taskId: IDS.task, taskName: 'Check fare', goal: liveRun.goal, status: 'running', activity: { phase: 'acting', action: 'click_at', reason: 'Choose the cheapest fare in the list', startedAt: iso(-4_000), note: null }, stepCount: 25, startedAt: iso(-600_000), hostId: IDS.host, hostName: 'mini-pc', policyName: 'Balanced', currentTier: 'frontier', startTier: 'standard', budgetPercent: 85.5, budgetWarnPercent: 80 },
+      { id: IDS.liveRun, taskId: IDS.task, taskName: 'Check fare', goal: liveRun.goal, title: liveRun.title, status: 'running', activity: { phase: 'acting', action: 'click_at', reason: 'Choose the cheapest fare in the list', startedAt: iso(-4_000), note: null }, stepCount: 25, startedAt: iso(-600_000), hostId: IDS.host, hostName: 'mini-pc', policyName: 'Balanced', currentTier: 'frontier', startTier: 'standard', budgetPercent: 85.5, budgetWarnPercent: 80 },
       { id: runs[1].id, taskId: null, taskName: null, goal: runRows[6].goal, status: 'waiting_human', activity: null, stepCount: 9, startedAt: iso(-900_000), hostId: IDS.host, hostName: 'mini-pc', policyName: 'Careful shopping with a rather long policy name', currentTier: 'standard', startTier: 'standard', budgetPercent: null, budgetWarnPercent: null },
     ],
   },
@@ -367,7 +370,7 @@ const homeSummary = {
     pausedCount: 1, failingCount: 1,
   },
   recentRuns: {
-    items: runRows.filter((r) => !LIVE.has(r.status)).map((r) => ({ id: r.id, taskId: r.taskId, taskName: r.taskName, goal: r.goal, status: r.status, trigger: r.trigger, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, stepCount: r.stepCount, stopReason: r.stopReason, costUsd: r.costUsd, costKnown: r.costKnown, origin: r.origin ?? 'web', client: r.client ?? null, error: r.status === 'failed' ? 'Cost budget exhausted' : null })),
+    items: runRows.filter((r) => !LIVE.has(r.status)).map((r) => ({ id: r.id, taskId: r.taskId, taskName: r.taskName, goal: r.goal, title: r.title, status: r.status, trigger: r.trigger, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, stepCount: r.stepCount, stopReason: r.stopReason, costUsd: r.costUsd, costKnown: r.costKnown, origin: r.origin ?? 'web', client: r.client ?? null, error: r.status === 'failed' ? 'Cost budget exhausted' : null })),
   },
   week: { totals: { succeeded: 31, failed: 6, cancelled: 1, successRate: 0.84, costUsd: 8.4, costKnown: false, budgetStops: 3, stalled: 1 }, series: weekDays },
   fleet: {

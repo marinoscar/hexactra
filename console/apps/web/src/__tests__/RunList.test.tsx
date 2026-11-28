@@ -820,7 +820,8 @@ describe('RunDetailPage: delete, run again, a missing run', () => {
       responses: { ...listResponses, [`GET /runs/${uuid(1)}`]: finished, [`DELETE /runs/${uuid(1)}`]: undefined, [`GET /tasks/${TASK_ID}`]: { name: 'Morning report' }, 'GET /tasks': [] },
     });
     detail(host, uuid(1));
-    expect(await screen.findByRole('link', { name: 'Task: Morning report' })).toHaveAttribute('href', `/tasks/${TASK_ID}`);
+    // The way back to the task is the header's back link (the second "Task: … · All runs" line is gone, #1097).
+    expect(await screen.findByRole('link', { name: '← Morning report' })).toHaveAttribute('href', `/tasks/${TASK_ID}`);
     expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');

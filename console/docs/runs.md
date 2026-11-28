@@ -251,6 +251,7 @@ A run has a `title`: a few words that name it, such as "Text Valeria: feel bette
 - **Which model.** Your **title model** (Settings → Browser agent → Helper models), else your default AI model. **Write a short title for each run** on the same page switches it off (`aiHelpers.runTitles`).
 - **What the model reads.** The goal as the console shows it, masked ([What is masked](#what-is-masked)): each inserted value masked, then the whole text, without the value marks, and only its first 1,500 characters; plus the task's name. Never a step, a result, a page, a secret or a sensitive parameter's value. Its answer is masked again before it is stored, cut to 120 characters.
 - **What it is not.** A title is a label. The agent never reads it, no gate reads it, and it changes nothing a run may do.
+- **Where it shows.** The Runs list (one line per run), the run page's heading, the Overview and the Inbox's "For:" line (E55.4, #1097).
 - **When there is none.** `title` is `''` until the job has written it (a few seconds), when titles are off, when the model failed, and for every run from before. Show the task's name, or the start of the goal, instead. A failure is logged and never changes the run. Benchmark trials get no title.
 - **Written once.** The job writes only while the title is empty.
 
@@ -300,6 +301,8 @@ Not covered: an external site's action cannot be made transactional, and a brows
 **A replayed procedure keeps the same rules.** With the Knowledge Graph on for a task in `reuse` mode ([knowledge-graph.md](knowledge-graph.md)), the learned steps run through the same `executeTool` wrapper, so a commit-class step is intent-recorded before it is sent. The replay's memory (`kgraphReplay`) keeps the step whose intent was recorded; after a crash that step is never invoked again, and the agent and the gates take over ([runner.md, Replay](runner.md#replay-a-saved-procedure-before-the-loop-e469)).
 
 ## The run page
+
+The page's heading is the run's short title ([above](#the-short-title-e552-1095)), else its task's name, else the start of its goal cut at a word (`runLabel`, `apps/web/src/components/runLabel.ts`). The goal itself, masked, is the **Goal** section under the heading (`RunGoal`): three lines, with **Show more** when there is more. The Runs list, the Overview and the Inbox name a run the same way; `GET /api/home/summary` and `GET /api/inbox` carry the run's `title` for it.
 
 The console shows the trace on the run's page (#544; README, "A run's page"): each question with its full masked prompt, its kind and the answer line built from `question.answer` (the outcome, where it was given from `channel`, the time, and how long the agent waited since the question step), the `guidance` steps as "You added: …", the "Confirmed by you" marker from `confirmedActions`, and a lazy thumbnail per step with `hasScreenshot`, fetched with the session from `GET /api/runs/{id}/steps/{seq}/screenshot` and shown through an object URL. A lightbox pages through the run's pictures; a **Pictures** filter keeps only those steps. The captions per `screenshotMoment`:
 

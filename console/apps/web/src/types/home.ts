@@ -15,6 +15,8 @@ export interface HomeQuestion {
   expiresAt: string;
   createdAt: string;
   goal: string | null;
+  /** The asking run's short title (E55.2); '' or absent when it has none. */
+  title?: string | null;
 }
 
 /** What a running run is doing; the API leaves the action's arguments out. */
@@ -31,6 +33,8 @@ export interface HomeLiveRun {
   taskId: string | null;
   taskName: string | null;
   goal: string;
+  /** The run's short title (E55.2); '' or absent when it has none. */
+  title?: string;
   status: RunStatus;
   activity: HomeActivity | null;
   stepCount: number;
@@ -50,6 +54,8 @@ export interface HomeRecentRun {
   taskId: string | null;
   taskName: string | null;
   goal: string;
+  /** The run's short title (E55.2); '' or absent when it has none. */
+  title?: string;
   status: RunStatus;
   trigger: string;
   createdAt: string;

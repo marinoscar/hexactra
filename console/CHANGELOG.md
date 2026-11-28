@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The Runs pages lead with the short title, not the whole goal** (#1097, console 1.172.0; E55.4, epic #1093). A run's page is headed by its title; the goal moved to a **Goal** section under it, three lines with **Show more**. In the Runs list a run is one title line and one line of facts, on a phone and in the table (the Goal column is now **Run**). The Overview and the Inbox name a run by its title too. A run without a title (older runs, or titles switched off) shows its task's name or the start of its goal. The second "Task: … · All runs" line on the run page is gone: the link above the heading goes back.
+
 ### Added
 
 - **A chat gets a short title too** (#1096, console 1.171.0; E55.3, epic #1093). A chat is still named at once from your first message; a few seconds later your title model replaces that with a few words. A title you gave the chat yourself is never replaced, and the open chat shows the new title without a reload. The model reads the first message with sensitive values masked. Switch it off under Settings → Browser agent → Helper models.

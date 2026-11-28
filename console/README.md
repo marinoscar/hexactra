@@ -661,9 +661,9 @@ What is stored is always a 5-field cron expression, so the CLI, the SDK and MCP 
 | ![The Runs page: status tabs with counts, search and filters, and the list, on a desktop](docs/images/runs-desktop.png) | ![The Runs page: status tabs with counts, search and filters, and the list, on a phone](docs/images/runs-phone.png) |
 
 - **Status tabs** with the number of runs in each: All, Live, Needs you, Paused, Succeeded, Failed, Cancelled. A paused run counts as live and under Needs you. Beside them, how many runs match and what they cost ("≥" when a call could not be priced).
-- **Search** looks in the goal. **Filters**: task (or "One-off goals"), trigger, started by (Console, CLI, Schedule, any AI app, or one app), a date range (Today, 7, 30 or 90 days, or two dates, cut in your profile time zone), "Stopped by" (Budget, Stalled, Error, No model; on the All and Failed tabs) and policy. On a phone they are behind the **Filters** button.
+- **Search** looks in the goal and the short title. **Filters**: task (or "One-off goals"), trigger, started by (Console, CLI, Schedule, any AI app, or one app), a date range (Today, 7, 30 or 90 days, or two dates, cut in your profile time zone), "Stopped by" (Budget, Stalled, Error, No model; on the All and Failed tabs) and policy. On a phone they are behind the **Filters** button.
 - **Every filter is in the URL** (`?view=failed&q=invoice&trigger=schedule&from=2026-11-01`), so a filtered view can be bookmarked or sent, and survives a reload. Active filters show as chips; **Clear all** removes them.
-- **Each run** shows its status (with the reason a failed run stopped), goal, task, trigger, steps, when it started, how long it took, its cost, and what a running one is doing right now. The list refreshes the live runs every 5 seconds while the tab is visible.
+- **Each run** shows its status (with the reason a failed run stopped), its **short title** on one line (E55.4; a run without one shows the start of its goal), task, trigger, steps, when it started, how long it took, its cost, and what a running one is doing right now. The list refreshes the live runs every 5 seconds while the tab is visible.
 - **The ⋮ menu of a run:** Open, Run again, Run again with… (another policy), Export PDF, Export JSON ([A run's page](#a-runs-page)), Cancel (a live run) and Delete (a finished run). "Run again" keeps the original policy only when it was chosen for that one run. For a run that carried out a step you confirmed (a payment, an order), "Run again" asks first, because it may do it twice ([docs/chat.md](docs/chat.md#after-a-step-you-confirmed)).
 - **New run** (top right) starts a one-off goal: the goal, the browser profile, the machine and the policy. `/runs?new=1` opens the page with this dialog (the Overview's "More options").
 
@@ -687,7 +687,7 @@ For code: the list is `RunList` (`apps/web/src/components/RunList.tsx`) over the
 
 ### A run's page
 
-`/runs/:id` tells the story of one run without leaving the console (#544): what it did, what it asked you and what you answered, what you added in the chat, and the masked picture of each key moment.
+`/runs/:id` is headed by the run's **short title** (E55.4, [docs/runs.md](docs/runs.md#the-short-title-e552-1095)); without one, by its task's name, and without a task by the start of its goal. The whole goal is the **Goal** section under the heading: three lines, then **Show more**. The header's back link goes to the run's task, or to Runs. It tells the story of one run without leaving the console (#544): what it did, what it asked you and what you answered, what you added in the chat, and the masked picture of each key moment.
 
 | On a desktop | On a phone |
 |---|---|

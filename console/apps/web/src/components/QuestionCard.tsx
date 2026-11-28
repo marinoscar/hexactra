@@ -7,6 +7,7 @@ import { savedApprovalHref } from '../approvals/types';
 import { useConfirm } from '../ui';
 import { QuestionAnswerForm } from './QuestionAnswerForm';
 import { KIND_LABEL, SAVE_TOO_LATE_TEXT, answerText, askerText, remaining, type AnswerBody, type AskedQuestion, type InboxItem, type Question, type QuestionResponse } from './questions';
+import { goalExcerpt } from './runLabel';
 import { RunThumbnail } from './RunThumbnail';
 
 /** The first word of the prompt the runner asks with after a saved login was refused on a page that is not its site (`mismatchPrompt`). */
@@ -21,6 +22,8 @@ export interface CardQuestion extends AskedQuestion {
   runId: string | null;
   /** The run's goal, where the caller knows it (the Inbox does). */
   goal?: string;
+  /** That run's short title (E55.2), where the caller knows it; '' when it has none. */
+  title?: string;
   /** The chat whose run asks (#488): the request can be answered in its thread. */
   conversationId?: string | null;
   /** Asked through a browser handoff: declining it leaves its run without an answer. */
@@ -171,7 +174,8 @@ export function QuestionCard({ question: q, now, canAnswer, onAnswer, onOpenBrow
               <>
                 For:{' '}
                 <Link component={RouterLink} to={`/runs/${q.runId}`} sx={WRAP}>
-                  {q.goal}
+                  {/* The run's short title (E55.4); without one, the start of its goal. */}
+                  {q.title || goalExcerpt(q.goal, 120)}
                 </Link>
               </>
             ) : (

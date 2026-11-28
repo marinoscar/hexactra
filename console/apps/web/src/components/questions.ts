@@ -191,6 +191,8 @@ export interface InboxItem extends AskedQuestion {
   /** The chat whose run asks (#488): the request is answered there. Null for every other request. */
   conversationId?: string | null;
   goal: string;
+  /** The asking run's short title (E55.2); '' or absent when it has none. */
+  title?: string;
   handoffId: string | null;
   askedBy: string;
   prompt: string;

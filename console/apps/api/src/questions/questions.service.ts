@@ -502,23 +502,23 @@ export class QuestionsService {
   async settledWithRuns(
     userId: string,
     opts: { status?: Exclude<QuestionStatusType, 'pending'>; before?: { at: Date; id: string }; limit?: number } = {},
-  ): Promise<(Question & { run: { goal: string; conversationId: string | null } | null })[]> {
+  ): Promise<(Question & { run: { goal: string; title: string; conversationId: string | null } | null })[]> {
     await this.expireDue({ ownerUserId: userId });
     const page = opts.before ? { OR: [{ createdAt: { lt: opts.before.at } }, { createdAt: opts.before.at, id: { lt: opts.before.id } }] } : {};
     return this.db(userId).question.findMany({
       where: { status: opts.status ?? { in: ['answered', 'cancelled', 'expired'] }, ...page },
-      include: { run: { select: { goal: true, conversationId: true } } },
+      include: { run: { select: { goal: true, title: true, conversationId: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: opts.limit ?? 50,
     });
   }
 
   /** The pending questions with their run's goal (the inbox). */
-  async pendingWithRuns(userId: string, limit = 100): Promise<(Question & { run: { goal: string; conversationId: string | null } | null })[]> {
+  async pendingWithRuns(userId: string, limit = 100): Promise<(Question & { run: { goal: string; title: string; conversationId: string | null } | null })[]> {
     await this.expireDue({ ownerUserId: userId });
     return this.db(userId).question.findMany({
       where: { status: 'pending' },
-      include: { run: { select: { goal: true, conversationId: true } } },
+      include: { run: { select: { goal: true, title: true, conversationId: true } } },
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
