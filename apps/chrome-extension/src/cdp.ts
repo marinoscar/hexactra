@@ -282,6 +282,61 @@ export async function evaluate(tabId: number, script: string, awaitPromise: bool
   };
 }
 
+/** At most this many unnamed marks are named from the accessibility tree per screenshot (E55.2): two commands each. */
+export const MAX_AX_LOOKUPS = 20;
+
+/** Finds the elements the inspector marks tagged (`data-hexactra-mark`), through open shadow roots and same-origin frames, in `ns` order. */
+const TAGGED = `(ns) => {
+  const out = ns.map(() => null);
+  const seen = new Set();
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      const n = el.getAttribute('data-hexactra-mark');
+      if (n !== null) { const i = ns.indexOf(Number(n)); if (i >= 0) out[i] = el; }
+      if (el.shadowRoot && !seen.has(el.shadowRoot)) { seen.add(el.shadowRoot); walk(el.shadowRoot); }
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch (e) { d = null; } if (d && !seen.has(d)) { seen.add(d); walk(d); } }
+    }
+  };
+  walk(document);
+  return out;
+}`;
+
+type AxValue = { value?: unknown };
+type AxNode = { ignored?: boolean; role?: AxValue; name?: AxValue };
+
+/**
+ * Chrome's own accessible name and role of the marks the page could not name (E55.2), from its accessibility tree: the name a screen
+ * reader would announce (an icon button's tooltip, a label Chrome computes). Reads only; a mark Chrome cannot name either is left out.
+ */
+export async function axNames(tabId: number, ns: number[]): Promise<Map<number, { name: string; role?: string }>> {
+  const out = new Map<number, { name: string; role?: string }>();
+  const wanted = ns.slice(0, MAX_AX_LOOKUPS);
+  if (!wanted.length) return out;
+  const list = await send<{ result?: { objectId?: string } }>(tabId, 'Runtime.evaluate', { expression: `(${TAGGED})(${JSON.stringify(wanted)})`, returnByValue: false });
+  const arrayId = list.result?.objectId;
+  if (!arrayId) return out;
+  try {
+    const props = await send<{ result?: { name: string; value?: { objectId?: string } }[] }>(tabId, 'Runtime.getProperties', { objectId: arrayId, ownProperties: true });
+    for (const p of props.result ?? []) {
+      const i = Number(p.name);
+      const id = p.value?.objectId;
+      if (!Number.isInteger(i) || i < 0 || i >= wanted.length || !id) continue;
+      try {
+        const ax = await send<{ nodes?: AxNode[] }>(tabId, 'Accessibility.getPartialAXTree', { objectId: id, fetchRelatives: false });
+        const node = (ax.nodes ?? []).find((x) => !x.ignored) ?? ax.nodes?.[0];
+        const name = typeof node?.name?.value === 'string' ? node.name.value.replace(/\s+/g, ' ').trim() : '';
+        const role = typeof node?.role?.value === 'string' ? node.role.value : undefined;
+        if (name) out.set(wanted[i]!, { name: name.slice(0, 120), ...(role && role !== 'generic' && role !== 'none' ? { role } : {}) });
+      } catch {
+        // One element Chrome cannot describe: the others still are.
+      }
+    }
+  } finally {
+    await send(tabId, 'Runtime.releaseObject', { objectId: arrayId }).catch(() => undefined);
+  }
+  return out;
+}
+
 /** A JPEG of the tab's viewport, base64 (device pixels). */
 export async function captureViewport(tabId: number): Promise<string> {
   const r = await send<{ data: string }>(tabId, 'Page.captureScreenshot', { format: 'jpeg', quality: 80, fromSurface: true });

@@ -221,3 +221,101 @@ describe('the selector actions with a deep selector', () => {
     expect((plain as { result: Record<string, unknown> }).result.coverage).toBeUndefined();
   });
 });
+
+describe('the inspector marks name an element the way Chrome does (E55.2)', () => {
+  const mark = (html: string, box: Box = { left: 10, top: 10, width: 100, height: 30 }) => {
+    document.body.innerHTML = html;
+    for (const el of Array.from(document.querySelectorAll('[data-mark]'))) place(el, box);
+    return pageInspectorMarks(120, 'hx-marks', false);
+  };
+
+  it('names an icon button from aria-labelledby, an icon title or an inner image', () => {
+    expect(mark('<span id="t1">Send message</span><button data-mark aria-labelledby="t1"><svg></svg></button>').marks[0]).toMatchObject({ name: 'Send message', role: 'button' });
+    expect(mark('<button data-mark><svg><title>Attach a file</title></svg></button>').marks[0]).toMatchObject({ name: 'Attach a file' });
+    expect(mark('<a data-mark href="/home"><img alt="Home"></a>').marks[0]).toMatchObject({ name: 'Home', role: 'link' });
+  });
+
+  it('names a field from its label, and lists its type, placeholder and state', () => {
+    const r = mark('<label for="to">To</label><input data-mark id="to" type="email" placeholder="Name, phone number, or email" required>');
+    expect(r.marks[0]).toMatchObject({ name: 'To', role: 'textbox', type: 'email', placeholder: 'Name, phone number, or email', state: ['required'] });
+    const box = mark('<input data-mark type="checkbox" aria-label="Remember me" checked>').marks[0];
+    expect(box).toMatchObject({ name: 'Remember me', role: 'checkbox', state: ['checked'] });
+    expect(mark('<div data-mark role="button" aria-expanded="false" aria-disabled="true">More</div>').marks[0]).toMatchObject({ role: 'button', state: ['collapsed', 'disabled'] });
+  });
+
+  it('never names a field from its value next to a masked picture', () => {
+    const r = mark('<input data-mark type="text" value="4242 4242 4242 4242">');
+    expect(r.marks[0]!.name).toBeUndefined();
+    const hidden = (() => {
+      document.body.innerHTML = '<input data-mark type="text" value="secret">';
+      place(document.querySelector('[data-mark]')!, { left: 10, top: 10, width: 100, height: 30 });
+      return pageInspectorMarks(120, 'hx-marks', true);
+    })();
+    expect(JSON.stringify(hidden.marks)).not.toContain('secret');
+  });
+
+  it('tags an unnamed mark for the accessibility tree and counts it', () => {
+    const r = mark('<button data-mark></button>');
+    expect(r.marks[0]!.name).toBeUndefined();
+    expect(r.coverage.unnamed).toBe(1);
+    expect(document.querySelector('[data-hexactra-mark="1"]')).not.toBeNull();
+  });
+});
+
+describe('a deep screenshot names the unnamed marks from Chrome\'s accessibility tree (E55.2)', () => {
+  const tab = { id: 1, windowId: 10, url: 'https://example.test/', title: 'Example', active: true, status: 'complete' };
+  const req = (action: Record<string, unknown>): BridgeRequest => ({ type: 'request', id: 'r1', action: action as never, deadline_ms: Date.now() + 10_000 });
+  let commands: string[];
+  function chromeWith(ax: (objectId: string) => unknown) {
+    commands = [];
+    resetCdp();
+    (globalThis as unknown as { chrome: unknown }).chrome = {
+      runtime: { id: 'ext', lastError: undefined },
+      tabs: { get: vi.fn(async () => tab), query: vi.fn(async () => [tab]), update: vi.fn(async () => tab), onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } },
+      scripting: { executeScript: vi.fn(async ({ func, args }: { func: (...a: unknown[]) => unknown; args?: unknown[] }) => [{ result: await func(...(args ?? [])) }]) },
+      debugger: {
+        attach: vi.fn(async () => {}),
+        detach: vi.fn(async () => {}),
+        onDetach: { addListener: vi.fn() },
+        onEvent: { addListener: vi.fn() },
+        sendCommand: vi.fn(async (_t: unknown, method: string, params?: Record<string, unknown>) => {
+          commands.push(method);
+          if (method === 'Page.captureScreenshot') return { data: 'Q0RQ' };
+          if (method === 'Runtime.evaluate') return { result: { objectId: 'list-1' } };
+          if (method === 'Runtime.getProperties') return { result: [{ name: '0', value: { objectId: 'el-1' } }, { name: 'length', value: {} }] };
+          if (method === 'Accessibility.getPartialAXTree') return ax(String(params?.objectId));
+          return {};
+        }),
+      },
+    };
+  }
+
+  it('merges Chrome\'s name and role, counts it, and removes the tags', async () => {
+    chromeWith(() => ({ nodes: [{ ignored: false, role: { value: 'button' }, name: { value: 'Send message' } }] }));
+    document.body.innerHTML = '<div id="send" data-mark></div>';
+    const el = document.getElementById('send')!;
+    el.setAttribute('tabindex', '0');
+    place(el, { left: 10, top: 10, width: 40, height: 40 });
+    const r = await handleRequest(req({ type: 'screenshot', marks: true, deep: true }));
+    expect(r).toMatchObject({ ok: true, result: { marks: [{ n: 1, name: 'Send message', role: 'button' }], coverage: { namedByChrome: 1, unnamed: 0 } } });
+    expect(commands).toContain('Accessibility.getPartialAXTree');
+    expect(commands.filter((c) => /\.enable$/.test(c))).toEqual([]);
+    expect(document.querySelector('[data-hexactra-mark]')).toBeNull();
+  });
+
+  it('keeps the page\'s names when Chrome has none, and asks nothing when every mark is named', async () => {
+    chromeWith(() => {
+      throw new Error('no node');
+    });
+    document.body.innerHTML = '<button id="a" data-mark></button>';
+    place(document.getElementById('a')!, { left: 10, top: 10, width: 40, height: 40 });
+    const r = await handleRequest(req({ type: 'screenshot', marks: true, deep: true }));
+    expect(r.ok).toBe(true);
+    expect((r as { result: { marks: { name?: string }[] } }).result.marks[0]!.name).toBeUndefined();
+    chromeWith(() => ({ nodes: [] }));
+    document.body.innerHTML = '<button id="b" data-mark>Pay</button>';
+    place(document.getElementById('b')!, { left: 10, top: 10, width: 40, height: 40 });
+    await handleRequest(req({ type: 'screenshot', marks: true, deep: true }));
+    expect(commands).not.toContain('Accessibility.getPartialAXTree');
+  });
+});

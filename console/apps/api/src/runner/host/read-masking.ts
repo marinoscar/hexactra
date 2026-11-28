@@ -79,7 +79,8 @@ export function readMasking(memory: RunMemory, browser: BrowserPort, currentUrl:
     },
     async maskView(view, covered) {
       const hit = await matchFilled(browser, view.marks.map((m) => m.selector), covered);
-      return { ...view, marks: view.marks.map((m) => (hit.has(m.selector) ? { ...m, text: FILLED_MARKER } : m)) };
+      // An inspector mark's name (E55.2) can be a field's own text (a contenteditable): it is covered as the label is.
+      return { ...view, marks: view.marks.map((m) => (hit.has(m.selector) ? { ...m, text: FILLED_MARKER, ...(m.name !== undefined ? { name: FILLED_MARKER } : {}) } : m)) };
     },
   };
 }

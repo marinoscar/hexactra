@@ -295,6 +295,20 @@ describe('masked screenshots (#539)', () => {
     expect(document.getElementById(MARKS_ID)).toBeNull();
   });
 
+  it('masks the inspector marks\' names and placeholders too (E55.2)', async () => {
+    document.body.innerHTML = `
+      <button aria-label="Pay with card 4242 4242 4242 4242" style="opacity:1" data-rect="10,60,80,30"></button>
+      <input placeholder="e.g. 4242 4242 4242 4242" style="opacity:1" data-rect="10,100,80,30">`;
+    const r = await handleRequest(req({ type: 'screenshot', marks: true, mask: true, deep: true } as BridgeRequest['action']));
+    expect(r.ok).toBe(true);
+    const marks = (r.result as { marks: { name?: string; placeholder?: string }[] }).marks;
+    expect(marks.some((m) => m.name?.startsWith('Pay with card'))).toBe(true);
+    // Nothing the model reads holds it: labels, names, placeholders, and selectors (no aria-label in a selector next to a masked picture).
+    expect(JSON.stringify(marks)).not.toContain('4242');
+    expect(document.getElementById(MARKS_ID)).toBeNull();
+    expect(document.querySelector('[data-hexactra-mark]')).toBeNull();
+  });
+
   it('does not mask, nor report masked, without mask', async () => {
     document.body.innerHTML = '<input type="password" value="hunter2" data-rect="10,10,200,30">';
     const r = await shoot({});
