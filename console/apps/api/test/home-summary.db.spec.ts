@@ -205,12 +205,13 @@ describe('GET /api/home/summary: a busy account', () => {
   });
 
   it('carries no secret-bearing field: exact key sets, and no transcript, snapshot, arguments, answer or viewer URL anywhere', () => {
-    expect(Object.keys(s.needsYou!.items[0]!).sort()).toEqual(['createdAt', 'expiresAt', 'goal', 'input', 'kind', 'prompt', 'questionId', 'risk', 'runId']);
+    // `title` is the run's short title (E55.4, #1097): written from the masked goal and masked again, so it bears no secret.
+    expect(Object.keys(s.needsYou!.items[0]!).sort()).toEqual(['createdAt', 'expiresAt', 'goal', 'input', 'kind', 'prompt', 'questionId', 'risk', 'runId', 'title']);
     expect(Object.keys(s.liveRuns!.items[0]!).sort()).toEqual(
-      ['activity', 'budgetPercent', 'budgetWarnPercent', 'currentTier', 'goal', 'hostId', 'hostName', 'id', 'policyName', 'startTier', 'startedAt', 'status', 'stepCount', 'taskId', 'taskName'].sort(),
+      ['activity', 'budgetPercent', 'budgetWarnPercent', 'currentTier', 'goal', 'hostId', 'hostName', 'id', 'policyName', 'startTier', 'startedAt', 'status', 'stepCount', 'taskId', 'taskName', 'title'].sort(),
     );
     expect(Object.keys(s.recentRuns!.items[0]!).sort()).toEqual(
-      ['client', 'costKnown', 'costUsd', 'createdAt', 'error', 'finishedAt', 'goal', 'id', 'origin', 'startedAt', 'status', 'stepCount', 'stopReason', 'taskId', 'taskName', 'trigger'].sort(),
+      ['client', 'costKnown', 'costUsd', 'createdAt', 'error', 'finishedAt', 'goal', 'id', 'origin', 'startedAt', 'status', 'stepCount', 'stopReason', 'taskId', 'taskName', 'title', 'trigger'].sort(),
     );
     expect(Object.keys(s.fleet!.hosts[0]!).sort()).toEqual(['draining', 'id', 'mode', 'name', 'needsSignin', 'online']);
     const limited = s.liveRuns!.items.find((r) => r.id === id.limited)!;
