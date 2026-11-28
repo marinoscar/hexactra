@@ -12,7 +12,7 @@ import type { Who } from '../src/service-credentials/service-credential.port';
 import { ServiceCredentialRegistry } from '../src/service-credentials/service-credential.registry';
 import { SearchProviderRegistry } from '../src/web-search/search-provider';
 import { FakeSearchProvider } from '../src/web-search/testing/fake-search-provider';
-import { DIAGNOSTIC_QUERY, FETCH_CHECK_URL, SEARCH_DIAGNOSTIC_CODES, SEARCH_REMEDIES, transportOutcome } from '../src/web-search/web-search-diagnostics';
+import { DIAGNOSTIC_QUERY, FETCH_CHECK_URL, liveQueryOutcome, SEARCH_DIAGNOSTIC_CODES, SEARCH_REMEDIES, transportOutcome } from '../src/web-search/web-search-diagnostics';
 import { WebSearchDiagnostics, type WebFetchDiagnosticHook } from '../src/web-search/web-search-diagnostics.service';
 import { resolveWebSearchSystemSettings, type WebSearchSystemSettings } from '../src/web-search/web-search.settings';
 import { DIAGNOSTIC_FETCH_CACHE_KEY, WebFetchDiagnosticBinding } from '../src/web-search/fetch/web-fetch.diagnostic';
@@ -168,6 +168,14 @@ describe('a user report', () => {
     await t.setKey('user', MARKER);
     t.fake.failNext('AUTH_REFUSED');
     expect(stage(await t.user(), 'live_query').remedy).toBe('SEARCH_KEY_REFUSED');
+  });
+
+  it('live_query shows what the provider answered: a refused request is REQUEST_REJECTED with its HTTP status, a 5xx stays UNAVAILABLE (#1111)', () => {
+    expect(liveQueryOutcome(null, new WebToolError('UNAVAILABLE', { httpStatus: 422, reason: 'not_in_plan' }), 5)).toEqual({ status: 'fail', code: 'REQUEST_REJECTED', data: { ms: 5, http: 422, reason: 'not_in_plan' } });
+    expect(liveQueryOutcome(null, new WebToolError('UNAVAILABLE', { httpStatus: 400, reason: 'bad_request' }), 5)).toMatchObject({ code: 'REQUEST_REJECTED', data: { http: 400 } });
+    expect(liveQueryOutcome(null, new WebToolError('AUTH_REFUSED', { httpStatus: 422, reason: 'invalid_key' }), 5)).toEqual({ status: 'fail', code: 'AUTH_REFUSED', remedy: 'SEARCH_KEY_REFUSED', data: { ms: 5, http: 422, reason: 'invalid_key' } });
+    expect(liveQueryOutcome(null, new WebToolError('UNAVAILABLE', { httpStatus: 503, reason: 'server_error' }), 5)).toEqual({ status: 'fail', code: 'UNAVAILABLE', remedy: 'SEARCH_UNAVAILABLE', data: { ms: 5, http: 503, reason: 'server_error' } });
+    expect(liveQueryOutcome(null, new WebToolError('UNAVAILABLE'), 5)).toEqual({ status: 'fail', code: 'UNAVAILABLE', remedy: 'SEARCH_UNAVAILABLE', data: { ms: 5 } });
   });
 
   it('limits: LIMIT_NEAR over 80%, LIMIT_REACHED (no query sent), unlimited', async () => {

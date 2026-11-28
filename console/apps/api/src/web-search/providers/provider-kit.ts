@@ -92,26 +92,32 @@ export function retryAfterMs(headers: Record<string, string>): number | undefine
 }
 
 /** `RATE_LIMITED`, with how long to wait when the provider said. */
-export const rateLimited = (headers: Record<string, string>): WebToolError => {
+export const rateLimited = (headers: Record<string, string>, httpStatus = 429): WebToolError => {
   const after = retryAfterMs(headers);
-  return new WebToolError('RATE_LIMITED', after === undefined ? {} : { retryAfterMs: after });
+  return new WebToolError('RATE_LIMITED', after === undefined ? { httpStatus } : { retryAfterMs: after, httpStatus });
 };
 
-/** The JSON body of a success, or `UNAVAILABLE`. */
+/** The JSON body of a success, or `UNAVAILABLE` (reason `bad_answer`: the provider answered, but not with what it documents). */
 export function jsonBody(body: string): unknown {
   try {
     return JSON.parse(body) as unknown;
   } catch {
-    throw new WebToolError('UNAVAILABLE');
+    throw new WebToolError('UNAVAILABLE', { reason: 'bad_answer' });
   }
 }
 
-/** The usual reading of a status that is not a success; an adapter handles its own quota signal first. */
+/**
+ * The usual reading of a status that is not a success; an adapter handles its own codes first. The status travels with the error for
+ * diagnostics (#1111): a 4xx the provider gives no reason for is a refused request (`bad_request`), not a provider that is down, so the
+ * Test does not tell the owner to wait for it.
+ */
 export function statusFailure(res: OutboundResponse): WebToolError {
-  if (res.status === 401 || res.status === 403) return new WebToolError('AUTH_REFUSED');
-  if (res.status === 402) return new WebToolError('QUOTA_EXCEEDED');
-  if (res.status === 429) return rateLimited(res.headers);
-  return new WebToolError('UNAVAILABLE');
+  const httpStatus = res.status;
+  if (httpStatus === 401 || httpStatus === 403) return new WebToolError('AUTH_REFUSED', { httpStatus, reason: 'invalid_key' });
+  if (httpStatus === 402) return new WebToolError('QUOTA_EXCEEDED', { httpStatus });
+  if (httpStatus === 429) return rateLimited(res.headers, httpStatus);
+  if (httpStatus >= 400 && httpStatus < 500 && httpStatus !== 408) return new WebToolError('UNAVAILABLE', { httpStatus, reason: 'bad_request' });
+  return new WebToolError('UNAVAILABLE', { httpStatus, reason: 'server_error' });
 }
 
 /**

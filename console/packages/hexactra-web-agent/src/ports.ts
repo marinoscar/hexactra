@@ -74,15 +74,33 @@ export type WebToolErrorCode = (typeof WEB_TOOL_ERROR_CODES)[number];
  * What a port throws. The code is a closed vocabulary; the tools turn it into a fixed sentence, so no provider text ever reaches the model.
  * The message is the code itself, on purpose.
  */
+/**
+ * Why a provider refused or failed, for diagnostics only (#1111): a closed list, never a provider's own words. The tools never show it to
+ * the model; the Test report shows it so the owner can tell a refused key from a provider that is down.
+ */
+export const WEB_TOOL_ERROR_REASONS = ['invalid_key', 'not_in_plan', 'bad_request', 'server_error', 'bad_answer'] as const;
+export type WebToolErrorReason = (typeof WEB_TOOL_ERROR_REASONS)[number];
+
+export interface WebToolErrorOptions {
+  retryAfterMs?: number;
+  /** The provider's HTTP status, when it answered (100 to 599). */
+  httpStatus?: number;
+  reason?: WebToolErrorReason;
+}
+
 export class WebToolError extends Error {
   readonly code: WebToolErrorCode;
   readonly retryAfterMs?: number;
+  readonly httpStatus?: number;
+  readonly reason?: WebToolErrorReason;
 
-  constructor(code: WebToolErrorCode, options: { retryAfterMs?: number } = {}) {
+  constructor(code: WebToolErrorCode, options: WebToolErrorOptions = {}) {
     super(code);
     this.name = 'WebToolError';
     this.code = code;
     if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
+    if (options.httpStatus !== undefined && Number.isInteger(options.httpStatus) && options.httpStatus >= 100 && options.httpStatus <= 599) this.httpStatus = options.httpStatus;
+    if (options.reason !== undefined && (WEB_TOOL_ERROR_REASONS as readonly string[]).includes(options.reason)) this.reason = options.reason;
   }
 }
 

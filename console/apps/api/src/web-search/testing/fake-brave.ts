@@ -74,7 +74,8 @@ export class FakeBrave extends OutboundHttp {
     if (stub) return { status: stub.status, headers: stub.headers ?? {}, body: typeof stub.body === 'string' ? stub.body : JSON.stringify(stub.body ?? {}) };
     if (`${u.origin}${u.pathname}` !== BRAVE_ENDPOINT || req.method !== 'GET') return this.json(404, { type: 'ErrorResponse', error: { code: 'NOT_FOUND' } });
     if ([...u.searchParams.values()].some((v) => this.keys.has(v))) return this.json(400, { type: 'ErrorResponse', error: { code: 'KEY_IN_URL' } });
-    if (!token || !this.keys.has(token)) return this.json(401, { type: 'ErrorResponse', error: { code: 'SUBSCRIPTION_TOKEN_INVALID', detail: 'invented provider text that must never be copied' } });
+    // Brave answers a missing or refused token with 422, not 401 (seen on a real deployment, #1111).
+    if (!token || !this.keys.has(token)) return this.json(422, { type: 'ErrorResponse', error: { status: 422, code: 'SUBSCRIPTION_TOKEN_INVALID', detail: 'invented provider text that must never be copied', meta: { component: 'authentication' } } });
     const count = Number(query.count ?? '20');
     if (!query.q || !Number.isInteger(count) || count < 1 || count > 20) return this.json(422, { type: 'ErrorResponse', error: { code: 'VALIDATION' } });
     if (query.freshness !== undefined && !['pd', 'pw', 'pm', 'py'].includes(query.freshness)) return this.json(422, { type: 'ErrorResponse', error: { code: 'VALIDATION' } });
