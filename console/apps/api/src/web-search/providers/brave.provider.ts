@@ -54,9 +54,16 @@ function quotaSpent(res: OutboundResponse): boolean {
   return !!remaining && remaining.length > 1 && remaining[remaining.length - 1] === 0;
 }
 
-/** A response that is not a success, as a closed code. */
+/**
+ * A response that is not a success, as a closed code. Brave answers a refused key with **422** and `SUBSCRIPTION_TOKEN_INVALID`, not 401
+ * (#1111), and an option the plan does not include with 422 and `OPTION_NOT_IN_PLAN`: its code decides before the status does.
+ */
 export function braveFailure(res: OutboundResponse): WebToolError {
-  if (res.status === 429 && quotaSpent(res)) return new WebToolError('QUOTA_EXCEEDED');
+  const httpStatus = res.status;
+  const code = errorCode(res.body);
+  if (/TOKEN|SUBSCRIPTION|UNAUTHORI[SZ]ED|FORBIDDEN/.test(code)) return new WebToolError('AUTH_REFUSED', { httpStatus, reason: 'invalid_key' });
+  if (/NOT_IN_PLAN|PLAN/.test(code)) return new WebToolError('UNAVAILABLE', { httpStatus, reason: 'not_in_plan' });
+  if ((res.status === 429 || res.status === 402) && quotaSpent(res)) return new WebToolError('QUOTA_EXCEEDED', { httpStatus });
   return statusFailure(res);
 }
 
@@ -65,7 +72,7 @@ export function braveHits(body: string, max: number): WebSearchHit[] {
   const parsed = jsonBody(body);
   const results = (parsed as { web?: { results?: unknown } } | null)?.web?.results;
   if (results === undefined) return []; // no web results for this query
-  if (!Array.isArray(results)) throw new WebToolError('UNAVAILABLE');
+  if (!Array.isArray(results)) throw new WebToolError('UNAVAILABLE', { reason: 'bad_answer' });
   return hitsOf(results as Record<string, unknown>[], max, (r) => hitOf(r.title, r.url, r.description, r.page_age));
 }
 

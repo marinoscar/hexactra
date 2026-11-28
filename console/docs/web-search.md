@@ -127,7 +127,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-98 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+99 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -220,7 +220,8 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `SEARCH_KEY_REFUSED` | The provider refused the key | The search provider did not accept the key (wrong, revoked or for another plan). Replace the key where it is set. | You (the owner) | Connections and tools, Web search |
 | `SEARCH_RATE_LIMITED` | The provider asked to slow down | The search provider is limiting requests for this key. Try again in a minute; frequent limits mean the plan is too small. | You (the owner) |  |
 | `SEARCH_QUOTA_EXCEEDED` | The key's quota is used up | The plan of this key at the search provider has no searches left this period. It resets later, or raise the plan at the provider. | You (the owner) | The provider's own console |
-| `SEARCH_UNAVAILABLE` | The search provider did not answer | The search provider answered with an error or not at all. Nothing was changed; try again in a few minutes. | You (the owner) |  |
+| `SEARCH_UNAVAILABLE` | The search provider did not answer | The provider could not be reached, had a server error or sent an answer that could not be read. Nothing was changed; try again in a few minutes, and check the provider's status page if it keeps failing. | You (the owner) |  |
+| `REQUEST_REJECTED` | The provider refused the request | The provider answered and refused this request (see the HTTP status and reason). Waiting will not fix it: check in the provider's dashboard that the key is for its web search API and that your plan includes it, then replace the key or change the plan. | Your administrator | Administration |
 | `FORMAT_DISABLED` | The JSON answer is switched off | The self-hosted search server does not answer in JSON. Enable the json format in its settings (search.formats). | Your administrator | Administration |
 | `NO_RESULTS` | No results | The test search answered but found nothing for a common word. The provider may be misconfigured; searches may come back empty. | Your administrator | Administration |
 | `LIMIT_REACHED` | Today's limit is reached | You used today's web search limit; the test search was not sent. It resets at midnight UTC, or your administrator raises it. | You (the owner) |  |
