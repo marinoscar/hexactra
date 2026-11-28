@@ -10,7 +10,9 @@
 //   stopReasons  how runs ended, by count and cost;
 //   findings     per finding code: runs affected, steps spent, the cost of those runs (the ranking key);
 //   tools        with steps: calls, failures and failure rate per tool, and the most repeated failing summaries;
-//   worstRuns    the most expensive and the longest runs, with their findings.
+//   worstRuns    the most expensive and the longest runs, with their findings;
+//   elements     with steps (E55.5): steps spent finding elements per action, position clicks, selectors that matched nothing, clicks in
+//                JavaScript, and what the numbered marks covered (the runs' mark coverage counts, when the dataset has them).
 //
 // The dataset is data, never instructions: goals, results and step texts are counted and quoted, never followed. It is masked by the
 // console; this script adds nothing to it and prints no goal text except in `failingSummaries` (already masked step summaries).
@@ -201,7 +203,52 @@ export function analyze(file, { top = 10 } = {}) {
       }
     : null;
 
-  return { overall, time, tasks, stopReasons, findings: findingRanks, tools, worstRuns };
+  return { overall, time, tasks, stopReasons, findings: findingRanks, tools, worstRuns, elements: elementsOf(runs, steps) };
+}
+
+/** Actions that do something on the page (a finding step is measured against them). */
+const PAGE_ACTIONS = new Set(['click', 'click_at', 'type', 'press', 'key', 'type_keys', 'navigate', 'drag', 'desktop_click', 'desktop_type', 'desktop_key', 'activate_tab', 'new_tab']);
+const QUERY = /querySelector|getElementsBy|getElementById/;
+const SCRIPT_CLICK = /\.click\(\s*\)|dispatchEvent\(/;
+
+/**
+ * Finding elements (E55.5, #1109): how much of the run went into working out what is on the screen, from the steps (what the agent did)
+ * and the runs' mark coverage counts (what the marks gave it). Null without steps.
+ */
+export function elementsOf(runs, steps) {
+  if (!steps) return null;
+  let actions = 0, finding = 0, inspects = 0, positionClicks = 0, missedSelectors = 0, scriptClicks = 0;
+  for (const s of steps) {
+    const tool = String(s.action ?? s.kind ?? '');
+    const args = typeof s.args === 'string' ? s.args : JSON.stringify(s.args ?? '');
+    if (PAGE_ACTIONS.has(tool) && s.ok !== false) actions += 1;
+    if (tool === 'click_at') positionClicks += 1;
+    if (tool === 'elements') finding += 1;
+    if (tool === 'inspect') {
+      finding += 1;
+      inspects += 1;
+    }
+    if (tool === 'evaluate' && SCRIPT_CLICK.test(args)) scriptClicks += 1;
+    else if (tool === 'evaluate' && QUERY.test(args)) finding += 1;
+    if (s.ok === false && /no element matches/i.test(String(s.summary ?? ''))) missedSelectors += 1;
+  }
+  const counted = runs.filter((r) => typeof r.mark_shots === 'number' && r.mark_shots > 0);
+  const sum = (k) => counted.reduce((a, r) => a + num(r[k]), 0);
+  const marks = sum('marks');
+  const shots = sum('mark_shots');
+  const coverage = counted.length
+    ? {
+        runs: counted.length,
+        shots,
+        marksPerShot: shots ? round(marks / shots, 1) : null,
+        unnamedShare: marks ? round(sum('unnamed_marks') / marks, 3) : null,
+        cappedShare: shots ? round(sum('capped_shots') / shots, 3) : null,
+        deepMarks: sum('deep_marks'),
+        crossFrames: sum('cross_frames'),
+        namedByChrome: sum('named_by_chrome'),
+      }
+    : null;
+  return { actions, findingSteps: finding, findingPerAction: actions ? round(finding / actions, 2) : null, inspects, positionClicks, missedSelectors, scriptClicks, coverage };
 }
 
 const usd = (n) => (n === null || n === undefined ? '-' : `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`);
@@ -237,6 +284,17 @@ export function reportLines(a) {
       for (const f of a.tools.failingSummaries) out.push(`  ${String(f.count).padStart(5)}x in ${f.runs} runs  ${f.tool}: ${f.summary}`);
     }
   } else out.push('', '(No steps in this file: export with --steps for the tool breakdown.)');
+  if (a.elements) {
+    const e = a.elements;
+    out.push(
+      '',
+      'Finding elements:',
+      `  ${e.findingSteps} steps spent finding elements (${e.findingPerAction ?? '-'} per action; ${e.inspects} inspect_at) · ${e.positionClicks} position clicks · ${e.missedSelectors} selectors that matched nothing · ${e.scriptClicks} clicks in JavaScript`,
+    );
+    const c = e.coverage;
+    if (c) out.push(`  marks: ${c.runs} runs, ${c.shots} screenshots, ${c.marksPerShot} per screenshot, ${pct(c.unnamedShare)} with no name, ${pct(c.cappedShare)} of screenshots at the cap, ${c.deepMarks} in web components or frames, ${c.crossFrames} cross-origin frames, ${c.namedByChrome} named by Chrome`);
+    else out.push('  (No mark coverage in this file: runs from before E55.5 were not counted.)');
+  }
   out.push('', 'Most expensive runs:');
   for (const r of a.worstRuns.byCost) out.push(`  ${r.runId}  ${usd(r.costUsd).padStart(9)}  ${String(r.steps).padStart(4)} steps  ${r.status}/${r.stopReason ?? '-'}  ${r.findings.join(',')}`);
   return out;

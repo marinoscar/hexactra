@@ -61,7 +61,8 @@ One of:
    ```
 
    It ranks **findings by the cost of the runs they appear in**, tasks by cost, stop reasons, tools by failures, the most repeated
-   failing step summaries and the worst runs. Read 2-3 example runs per top pattern (`exampleRuns`) with
+   failing step summaries and the worst runs. "Finding elements" (E55.5) says how many steps went into finding what to act on per
+   action, position clicks, selectors that matched nothing, clicks in JavaScript, and what the numbered marks covered. Read 2-3 example runs per top pattern (`exampleRuns`) with
    `hexactra runs diagnostics <run>` and `hexactra runs export <run> --no-screenshots` before concluding anything.
 
 4. **Map each pattern to code**, with `file:line` evidence. Where to look:
@@ -69,6 +70,7 @@ One of:
    | Pattern (finding code, stop reason, tool) | Start in |
    |---|---|
    | `loop`, `stalled`, `repeated_click` | stall detection and the page digest: `console/packages/hexactra-agent/src/stall.ts`, `stall-policy.ts`, the loop in `run-loop.ts`; the findings rules themselves: `console/apps/api/src/run-insights/run-diagnostics.ts` |
+   | many finding steps per action, position clicks, made-up selectors (the "Finding elements" section) | the marks and the inspector mode (epic E55): `pageInspectorMarks` in `apps/chrome-extension/src/remote.ts`, `vision.ts` (`describeView`), `inspect-text.ts`, `console/docs/runner.md` "How elements are identified"; compare policies with and without `context.elements: 'inspector'` |
    | `selector_miss`, failing `click`/`type` | the browser tools and selector strategy: `console/packages/hexactra-browser-agent/src/act.ts`, `src/tools/`, `click-through.ts` |
    | `observation_heavy` (many reads per action) | what each round shows the model: `console/packages/hexactra-browser-agent/src/round.ts`, `page.ts`, `vision.ts`; the harness's `input-builder.ts`; the agent policy's screenshot settings (`console/apps/api/src/policies/builtin-policies.ts`) |
    | `budget_*` stop reasons, high cost per success | the policy's budgets and tiers: `console/apps/api/src/policies/`, `console/packages/hexactra-agent/src/budget.ts`, `cost.ts`, tier requests in `console/apps/api/src/runner/tier-request.ts` |

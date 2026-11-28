@@ -149,6 +149,7 @@ export class RunTraceService {
         modelCalls: true,
         modelMs: true,
         models: true,
+        markCoverage: true,
         inputTokens: true,
         outputTokens: true,
         cachedInputTokens: true,
@@ -257,6 +258,8 @@ export class RunTraceService {
           activeMs: run.activeMs,
           ...(run.modelMs > 0 ? { modelMs: run.modelMs } : {}),
           ...(run.models.length ? { modelsServed: [...run.models].sort() } : {}),
+          // E55.5: what the numbered marks covered, counts only; absent for a run from before they were counted.
+          ...((c) => (c ? { markCoverage: c } : {}))(markCoverageOf(run.markCoverage)),
           // The run's web searches and page reads (E50.7), with the search cost estimate apart from the AI cost. Absent without any.
           ...((w) => (w ? { web: w } : {}))(runWebUsage(run.steps, snapshot)),
         },
@@ -392,4 +395,13 @@ export class RunTraceService {
       clearTimeout(timer);
     }
   }
+}
+
+/** The run's mark coverage counts (E55.5, #1109), only the known keys, each a whole number; null when the run has none. */
+function markCoverageOf(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const c = raw as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const k of ['shots', 'marks', 'unnamed', 'capped', 'deep', 'crossFrames', 'namedByChrome']) if (typeof c[k] === 'number' && Number.isFinite(c[k])) out[k] = Math.max(0, Math.round(c[k] as number));
+  return Object.keys(out).length ? out : null;
 }

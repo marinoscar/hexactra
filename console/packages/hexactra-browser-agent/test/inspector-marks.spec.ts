@@ -2,7 +2,7 @@
 // marks list says where a mark is (a web component, a frame, a cross-origin frame to click by position). Absent (every built-in): the
 // capture call, the marks and their text are as before.
 import { captureScreen, describeView, parseCoverage, parseMarks, type ScreenView } from '../src/vision';
-import { observeRound } from '../src/round';
+import { coverageOf, observeRound } from '../src/round';
 import { fakeBrowserRun } from '../src/testing';
 
 const view = (marks: ScreenView['marks']): ScreenView => ({ screen: 'page', dataUrl: 'data:image/jpeg;base64,AAAA', width: 800, height: 600, url: 'https://a.test/', title: 'A', marks });
@@ -90,5 +90,25 @@ describe('names and states (E55.2)', () => {
     expect(text).toContain('[12] button "Send message" (in a web component) at 5,5');
     expect(text).toContain('[14] textbox[email] "To" (placeholder "Name, phone number, or email") required at 5,5 — #to');
     expect(text).toContain('[15] searchbox[search] "Search" at 5,5');
+  });
+});
+
+describe('the mark coverage (E55.5)', () => {
+  it('counts each page screenshot, in both modes, and not the desktop', async () => {
+    const run = fakeBrowserRun();
+    run.browser.marks = [
+      { n: 1, selector: '#a', text: 'Go', x: 0, y: 0, w: 1, h: 1 },
+      { n: 2, selector: 'x >>> b', name: 'Send', shadow: true, x: 0, y: 0, w: 1, h: 1 },
+      { n: 3, selector: 'iframe', frame: 'https://pay.test', x: 0, y: 0, w: 1, h: 1 },
+    ];
+    await observeRound(run.ctx);
+    run.ctx.memory.look = 'desktop';
+    await observeRound(run.ctx);
+    expect(run.store.coverage).toEqual([{ shots: 1, marks: 3, unnamed: 1, capped: 0, deep: 2, crossFrames: 1, namedByChrome: 0 }]);
+  });
+
+  it('takes the extension\'s own counts for the inspector marks', () => {
+    const v = { ...view([]), coverage: { marks: 120, capped: true, unnamed: 0, namedByChrome: 4, shadowRoots: 1, frames: 0, crossFrames: 2 } };
+    expect(coverageOf(v)).toEqual({ shots: 1, marks: 0, unnamed: 0, capped: 1, deep: 0, crossFrames: 2, namedByChrome: 4 });
   });
 });

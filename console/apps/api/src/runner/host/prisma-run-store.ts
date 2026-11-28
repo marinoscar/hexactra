@@ -5,6 +5,7 @@ import { appendConfirmedAction } from '../confirmed-actions';
 import { runActivity, type ActivityOptions, type CheckpointInput, type CommitStepInput, type NewStep, type RunActivityPhase, type RunStopReason, type RunStorePort, type StepPatch, type StoredStep, type Transition } from '@marinoscar/hexactra-agent';
 import type { RunLease } from '../lease';
 import { finishRun, pauseRunRaw, saveMemoryRaw } from './finish-run';
+import type { MarkCoverageDelta } from '@marinoscar/hexactra-agent/ports';
 import type { HostDeps } from './deps';
 import type { RunMemory } from './run-memory';
 
@@ -95,6 +96,20 @@ export class PrismaRunStore implements RunStorePort {
 
   async setTier(tier: string, escalations: number): Promise<void> {
     await this.db.run.updateMany({ where: { id: this.runId }, data: { currentTier: tier as never, escalations } });
+  }
+
+  /** E55.5: adds a screenshot's mark coverage to the run's counts. One job holds the run (its lease), so a read then a write is safe. */
+  async addMarkCoverage(delta: MarkCoverageDelta): Promise<void> {
+    try {
+      const row = await this.db.run.findFirst({ where: { id: this.runId }, select: { markCoverage: true } });
+      if (!row) return;
+      const was = row.markCoverage && typeof row.markCoverage === 'object' && !Array.isArray(row.markCoverage) ? (row.markCoverage as Record<string, unknown>) : {};
+      const next: Record<string, number> = {};
+      for (const [k, v] of Object.entries(delta)) next[k] = (typeof was[k] === 'number' ? (was[k] as number) : 0) + v;
+      await this.db.run.updateMany({ where: { id: this.runId }, data: { markCoverage: next } });
+    } catch (e) {
+      this.d.log.warn(`run ${this.runId}: could not count the mark coverage: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   async appendConfirmedAction(entry: { seq: number; prompt: string; action: string; at: Date }): Promise<void> {

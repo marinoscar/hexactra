@@ -2,7 +2,7 @@
 // second host's tests run on them (E38.5). They are deliberately small and honest: each keeps what it was asked, so a test can read it back.
 import { computeEffectiveBudget, type EffectiveBudget } from '../budget';
 import type { ModelPort, ModelRequest, ModelResult, ModelStep, OpenedQuestion, Ports, QuestionPort, QuestionSpec, RunStorePort, StepFacts, StepPatch, StoredStep, TelemetryPort, ToolCallMeta } from '../ports';
-import type { ApprovalPort } from '../ports';
+import type { ApprovalPort, MarkCoverageDelta } from '../ports';
 import type { ControlPort } from '../ports';
 import type { HarnessMemory } from '../types';
 
@@ -81,6 +81,11 @@ export class FakeRunStore implements RunStorePort {
   }
   async setTier(tier: string, escalations: number) {
     this.tier = { tier, escalations };
+  }
+  /** The mark coverage the run added (E55.5). */
+  coverage: MarkCoverageDelta[] = [];
+  async addMarkCoverage(delta: MarkCoverageDelta) {
+    this.coverage.push(delta);
   }
   async appendConfirmedAction(entry: { seq: number; prompt: string; action: string }) {
     this.confirmed.push(entry);
