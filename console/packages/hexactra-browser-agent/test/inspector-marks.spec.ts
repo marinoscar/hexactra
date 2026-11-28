@@ -26,7 +26,7 @@ describe('the capture', () => {
     const session = {
       act: async (_id: string, action: Record<string, unknown>) => {
         sent.push(action);
-        return { id: 'op', state: 'succeeded' as const, result: { mime: 'image/jpeg', data: 'AAAA', marks: [], coverage: { marks: 3, capped: false, shadowRoots: 1, frames: 1, crossFrames: 0, extra: 'x' } } };
+        return { id: 'op', state: 'succeeded' as const, result: { mime: 'image/jpeg', data: 'AAAA', marks: [], coverage: { marks: 3, capped: false, unnamed: 1, namedByChrome: 2, shadowRoots: 1, frames: 1, crossFrames: 0, extra: 'x' } } };
       },
     };
     const fabric = { raw: async () => new Response('') };
@@ -34,7 +34,7 @@ describe('the capture', () => {
     const deep = await captureScreen(session, fabric, 's1', 'page', { deep: true });
     expect(sent).toEqual([{ type: 'screenshot', marks: true }, { type: 'screenshot', marks: true, deep: true }]);
     expect(plain.coverage).toBeUndefined();
-    expect(deep.coverage).toEqual({ marks: 3, capped: false, shadowRoots: 1, frames: 1, crossFrames: 0 });
+    expect(deep.coverage).toEqual({ marks: 3, capped: false, unnamed: 1, namedByChrome: 2, shadowRoots: 1, frames: 1, crossFrames: 0 });
     expect(parseCoverage('nope')).toBeNull();
   });
 });
@@ -67,5 +67,28 @@ describe('the marks', () => {
     expect(text).toContain('[2] button "Send" (in a web component) at 5,5 — body > x-c >>> button');
     expect(text).toContain('[3] input (in a frame) at 5,5 — #f >>> input');
     expect(text).toContain('[4] iframe (a frame from https://pay.test: click it by position) at 5,5');
+  });
+});
+
+describe('names and states (E55.2)', () => {
+  it('keep a well-formed name, type, placeholder and known states only', () => {
+    const [m] = parseMarks([{ n: 1, selector: '#to', x: 0, y: 0, w: 10, h: 10, tag: 'input', name: ' To ', type: 'email', placeholder: 'Name or email', state: ['required', 'hacked', 'focused'] }]);
+    expect(m).toMatchObject({ name: 'To', type: 'email', placeholder: 'Name or email', state: ['required', 'focused'] });
+    const [bad] = parseMarks([{ n: 1, selector: '#x', x: 0, y: 0, w: 1, h: 1, type: 'Email"); drop', state: 'checked' }]);
+    expect(bad!.type).toBeUndefined();
+    expect(bad!.state).toBeUndefined();
+  });
+
+  it('list a mark by its accessible name, kind, placeholder and state', () => {
+    const text = describeView(
+      view([
+        { n: 12, selector: 'x-c >>> button', tag: 'button', role: 'button', text: '', name: 'Send message', x: 0, y: 0, w: 10, h: 10, shadow: true },
+        { n: 14, selector: '#to', tag: 'input', role: 'textbox', text: 'Name, phone number, or email', name: 'To', type: 'email', placeholder: 'Name, phone number, or email', state: ['required'], x: 0, y: 0, w: 10, h: 10 },
+        { n: 15, selector: '#q', tag: 'input', role: 'searchbox', name: 'Search', type: 'search', placeholder: 'Search', x: 0, y: 0, w: 10, h: 10 },
+      ]),
+    );
+    expect(text).toContain('[12] button "Send message" (in a web component) at 5,5');
+    expect(text).toContain('[14] textbox[email] "To" (placeholder "Name, phone number, or email") required at 5,5 — #to');
+    expect(text).toContain('[15] searchbox[search] "Search" at 5,5');
   });
 });

@@ -192,7 +192,7 @@ async function inPage<A extends unknown[], R>(
   try {
     // A deep selector (E55.1) needs its resolver in the frame first: the page function calls it.
     if (args.some((a) => typeof a === 'string' && a.includes('>>>'))) {
-      await chrome.scripting.executeScript({ target: { tabId }, func: installDeepQuery });
+      await chrome.scripting.executeScript({ target: { tabId }, func: installDeepQuery, args: [] });
     }
     results = await chrome.scripting.executeScript({
       target: { tabId },
@@ -792,7 +792,8 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
   };
   const selectorIn = (root: Document | ShadowRoot, el: Element): string => {
     if (el.id && unique(root, `#${esc(el.id)}`)) return `#${esc(el.id)}`;
-    for (const attr of ['data-testid', 'data-test', 'name', 'aria-label']) {
+    // Next to a masked picture (E55.2), an aria-label never becomes part of a selector: the model reads selectors too.
+    for (const attr of hideValues ? ['data-testid', 'data-test', 'name'] : ['data-testid', 'data-test', 'name', 'aria-label']) {
       const v = el.getAttribute(attr);
       if (v) {
         const s = `${el.tagName.toLowerCase()}[${attr}="${v.replace(/"/g, '\\"')}"]`;
@@ -885,6 +886,73 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
       if (styleOf(el).cursor === 'pointer' && !(el.parentElement && styleOf(el.parentElement).cursor === 'pointer')) add(el, sc);
     }
   }
+  // E55.2: what a person (and a screen reader) reads from an element. The accessible name, in the order Chrome computes it, roughly:
+  // aria-labelledby, aria-label, a label of the field, alt and title, an inner image's alt or icon's title, the visible text, a
+  // placeholder. With `hideValues` (a masked picture), a field's value never becomes its name.
+  const clean = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+  const textOf = (el: Element) => clean((el as HTMLElement).innerText ?? el.textContent);
+  const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
+  const byId = (root: Document | ShadowRoot, id: string) => (typeof (root as Document).getElementById === 'function' ? (root as Document).getElementById(id) : root.querySelector(`#${esc(id)}`));
+  const nameOf = (el: Element): { name: string; from: string } => {
+    const ids = clean(el.getAttribute('aria-labelledby'));
+    if (ids) {
+      const t = clean(ids.split(' ').map((id) => { const r = byId(rootOf(el), id); return r ? textOf(r) : ''; }).join(' '));
+      if (t) return { name: t, from: 'labelledby' };
+    }
+    const aria = clean(el.getAttribute('aria-label'));
+    if (aria) return { name: aria, from: 'aria-label' };
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+      const labels = (el as HTMLInputElement).labels;
+      const lt = labels && labels.length ? clean(Array.from(labels).map((l) => textOf(l)).join(' ')) : '';
+      if (lt) return { name: lt, from: 'label' };
+      const id = el.id ? rootOf(el).querySelector(`label[for="${el.id.replace(/"/g, '\\"')}"]`) : null;
+      if (id && textOf(id)) return { name: textOf(id), from: 'label' };
+      const wrap = el.closest('label');
+      if (wrap && textOf(wrap)) return { name: textOf(wrap), from: 'label' };
+      const t = (el as HTMLInputElement).type;
+      if (tag === 'INPUT' && (t === 'submit' || t === 'button' || t === 'reset') && (el as HTMLInputElement).value) return { name: clean((el as HTMLInputElement).value), from: 'value' };
+    }
+    const alt = clean(el.getAttribute('alt'));
+    if (alt) return { name: alt, from: 'alt' };
+    if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+      const t = textOf(el);
+      if (t) return { name: t, from: 'text' };
+      const inner = el.querySelector('img[alt], [aria-label], svg title, title');
+      const it = inner ? clean(inner.getAttribute('alt') || inner.getAttribute('aria-label') || inner.textContent) : '';
+      if (it) return { name: it, from: 'icon' };
+    }
+    const title = clean(el.getAttribute('title'));
+    if (title) return { name: title, from: 'title' };
+    const ph = clean((el as HTMLInputElement).placeholder);
+    if (ph) return { name: ph, from: 'placeholder' };
+    return { name: '', from: '' };
+  };
+  const implicitRole = (el: Element): string | undefined => {
+    const tag = el.tagName;
+    const t = ((el as HTMLInputElement).type || '').toLowerCase();
+    if (tag === 'A') return el.hasAttribute('href') ? 'link' : undefined;
+    if (tag === 'BUTTON' || tag === 'SUMMARY') return 'button';
+    if (tag === 'SELECT') return (el as HTMLSelectElement).multiple ? 'listbox' : 'combobox';
+    if (tag === 'TEXTAREA') return 'textbox';
+    if (tag === 'IFRAME' || tag === 'FRAME') return 'frame';
+    if (tag === 'IMG') return 'img';
+    if (tag === 'INPUT') return ({ checkbox: 'checkbox', radio: 'radio', range: 'slider', button: 'button', submit: 'button', reset: 'button', image: 'button', search: 'searchbox' } as Record<string, string>)[t] ?? 'textbox';
+    if ((el as HTMLElement).isContentEditable) return 'textbox';
+    return undefined;
+  };
+  const stateOf = (el: Element): string[] => {
+    const st: string[] = [];
+    const a = (k: string) => el.getAttribute(k);
+    if ((el as HTMLInputElement).checked === true || a('aria-checked') === 'true' || a('aria-pressed') === 'true') st.push('checked');
+    if (a('aria-selected') === 'true') st.push('selected');
+    if (a('aria-expanded') === 'true') st.push('expanded');
+    else if (a('aria-expanded') === 'false') st.push('collapsed');
+    if ((el as HTMLButtonElement).disabled === true || a('aria-disabled') === 'true') st.push('disabled');
+    if ((el as HTMLInputElement).required === true || a('aria-required') === 'true') st.push('required');
+    if (rootOf(el).activeElement === el) st.push('focused');
+    return st;
+  };
   const overlay = document.createElement('div');
   overlay.id = overlayId;
   overlay.setAttribute('aria-hidden', 'true');
@@ -892,6 +960,7 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
   const palette = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#008080', '#9a6324', '#800000'];
   const marks: Record<string, unknown>[] = [];
   let capped = false;
+  let unnamed = 0;
   for (const { el, sc, crossFrame } of cands) {
     if (marks.length >= max) {
       capped = true;
@@ -935,12 +1004,25 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
       h.getAttribute('title') ||
       h.getAttribute('alt') ||
       '';
+    const named = nameOf(h);
+    const kind = h.tagName === 'INPUT' ? ((h as HTMLInputElement).type || 'text').toLowerCase() : undefined;
+    const placeholder = clean((h as HTMLInputElement).placeholder || h.getAttribute('aria-placeholder')).slice(0, 80);
+    const state = stateOf(h);
+    // An unnamed mark is tagged for Chrome's accessibility tree (screenshot(), with the debugger); the tag goes with the marks.
+    if (!named.name) {
+      unnamed += 1;
+      h.setAttribute('data-hexactra-mark', String(n));
+    }
     marks.push({
       n,
       selector: `${sc.prefix}${selectorIn(sc.root, h)}`,
       tag: h.tagName.toLowerCase(),
-      role: h.getAttribute('role') ?? undefined,
+      role: h.getAttribute('role') ?? implicitRole(h),
       text: label.replace(/\s+/g, ' ').slice(0, 80),
+      ...(named.name ? { name: named.name.slice(0, 120) } : {}),
+      ...(kind ? { type: kind } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      ...(state.length ? { state } : {}),
       x: Math.round(r.left),
       y: Math.round(r.top),
       w: Math.round(r.width),
@@ -952,13 +1034,42 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
   document.documentElement.appendChild(overlay);
   return {
     marks,
-    coverage: { marks: marks.length, capped, shadowRoots: scopes.filter((x) => x.shadow).length, frames: scopes.filter((x) => !x.shadow && x.root !== document).length, crossFrames: cands.filter((c) => c.crossFrame).length },
+    coverage: { marks: marks.length, capped, unnamed, shadowRoots: scopes.filter((x) => x.shadow).length, frames: scopes.filter((x) => !x.shadow && x.root !== document).length, crossFrames: cands.filter((c) => c.crossFrame).length },
     width: innerWidth,
     height: innerHeight,
     dpr: devicePixelRatio || 1,
     url: location.href,
     title: document.title,
   };
+}
+
+/** Removes the inspector marks (E55.2): the overlay, and the tags `data-hexactra-mark` in the page, its shadow roots and its frames. */
+export function pageClearInspectorMarks(overlayId: string) {
+  document.getElementById(overlayId)?.remove();
+  const seen = new Set<Node>();
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      if (el.hasAttribute('data-hexactra-mark')) el.removeAttribute('data-hexactra-mark');
+      if (el.shadowRoot && !seen.has(el.shadowRoot)) {
+        seen.add(el.shadowRoot);
+        walk(el.shadowRoot);
+      }
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && !seen.has(doc)) {
+          seen.add(doc);
+          walk(doc);
+        }
+      }
+    }
+  };
+  walk(document);
+  return {};
 }
 
 export function pageClearMarks(overlayId: string) {
@@ -1035,7 +1146,8 @@ async function typeCodeBoxes(tab: chrome.tabs.Tab, action: { selector: string; t
 
 const DEFAULT_MAX_MARKS = 120;
 
-type ViewInfo = { width: number; height: number; dpr: number; url?: string; title?: string; marks?: { text?: string }[]; coverage?: Record<string, unknown> };
+type ViewMark = { n?: number; text?: string; name?: string; placeholder?: string; role?: string };
+type ViewInfo = { width: number; height: number; dpr: number; url?: string; title?: string; marks?: ViewMark[]; coverage?: Record<string, unknown> };
 
 /**
  * Capture the visible area of a tab. With `marks`, number the interactive
@@ -1090,9 +1202,32 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
       data = dataUrl.slice(dataUrl.indexOf(',') + 1);
     }
     if (info) data = await toCssPixels(data, info.width, info.height, info.dpr);
-    // Next to a masked picture, the marks' labels are masked too.
+    // E55.2: the inspector marks the page could not name are named from Chrome's accessibility tree, when the debugger is there.
+    if (deep && info?.marks?.some((m) => !m.name)) {
+      try {
+        if (cdp.cdpAvailable()) {
+          const named = await cdp.axNames(tab.id!, info.marks.filter((m) => !m.name && typeof m.n === 'number').map((m) => m.n!));
+          let fromTree = 0;
+          info.marks = info.marks.map((m) => {
+            const ax = typeof m.n === 'number' ? named.get(m.n) : undefined;
+            if (!ax) return m;
+            fromTree += 1;
+            return { ...m, name: ax.name, ...(m.role ? {} : ax.role ? { role: ax.role } : {}) };
+          });
+          if (info.coverage) info.coverage = { ...info.coverage, namedByChrome: fromTree, unnamed: Math.max(0, Number(info.coverage.unnamed ?? 0) - fromTree) };
+        }
+      } catch {
+        // No accessibility tree for this tab: the page's own names stand.
+      }
+    }
+    // Next to a masked picture, the marks' labels are masked too (and their names and placeholders, E55.2).
+    const masked1 = (v: unknown) => (typeof v === 'string' ? maskText(v, patterns) : v);
     const markList = marks
-      ? (info?.marks ?? []).map((m) => (mask && typeof m.text === 'string' ? { ...m, text: maskText(m.text, patterns) } : m))
+      ? (info?.marks ?? []).map((m) =>
+          mask
+            ? { ...m, ...(typeof m.text === 'string' ? { text: masked1(m.text) as string } : {}), ...(typeof m.name === 'string' ? { name: masked1(m.name) as string } : {}), ...(typeof m.placeholder === 'string' ? { placeholder: masked1(m.placeholder) as string } : {}) }
+            : m,
+        )
       : undefined;
     return {
       mime: 'image/jpeg',
@@ -1107,7 +1242,7 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
     };
   } finally {
     if (mask) await inPage(tab.id!, pageClearMask, [MASK_ID]).catch(() => undefined);
-    if (marks && info) await inPage(tab.id!, pageClearMarks, [MARKS_ID]).catch(() => undefined);
+    if (marks && info) await inPage(tab.id!, deep ? pageClearInspectorMarks : pageClearMarks, [MARKS_ID]).catch(() => undefined);
   }
 }
 

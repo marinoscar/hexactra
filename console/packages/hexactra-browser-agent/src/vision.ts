@@ -36,12 +36,27 @@ export interface ScreenMark {
   shadow?: true;
   /** Inspector marks (E55.1): `same` inside a same-origin frame; an origin for a cross-origin frame (clicked by position). */
   frame?: string;
+  /** Inspector marks (E55.2): the accessible name, as Chrome computes it (the page's, or its accessibility tree's for an icon). */
+  name?: string;
+  /** Inspector marks (E55.2): an input's type (`email`, `checkbox`, ...). */
+  type?: string;
+  /** Inspector marks (E55.2): the field's placeholder. */
+  placeholder?: string;
+  /** Inspector marks (E55.2): `checked`, `selected`, `expanded`, `collapsed`, `disabled`, `required`, `focused`. */
+  state?: MarkState[];
 }
+
+export const MARK_STATES = ['checked', 'selected', 'expanded', 'collapsed', 'disabled', 'required', 'focused'] as const;
+export type MarkState = (typeof MARK_STATES)[number];
 
 /** What the inspector marks covered (E55.1): counts only. */
 export interface MarkCoverage {
   marks: number;
   capped: boolean;
+  /** Marks with no accessible name (E55.2), after Chrome's accessibility tree named what it could. */
+  unnamed: number;
+  /** Marks named from Chrome's accessibility tree (E55.2). */
+  namedByChrome: number;
   shadowRoots: number;
   frames: number;
   crossFrames: number;
@@ -87,6 +102,17 @@ export function parseMarks(raw: unknown): ScreenMark[] {
     if (m.shadow === true) mark.shadow = true;
     const frame = str(m.frame);
     if (frame) mark.frame = frame.slice(0, 200);
+    // E55.2: names and states, inspector marks only.
+    const name = str(m.name)?.trim();
+    if (name) mark.name = name.slice(0, 120);
+    const type = str(m.type);
+    if (type && /^[a-z-]{1,20}$/.test(type)) mark.type = type;
+    const placeholder = str(m.placeholder)?.trim();
+    if (placeholder) mark.placeholder = placeholder.slice(0, 80);
+    if (Array.isArray(m.state)) {
+      const state = MARK_STATES.filter((s) => (m.state as unknown[]).includes(s));
+      if (state.length) mark.state = state;
+    }
     out.push(mark);
   }
   return out;
@@ -133,7 +159,7 @@ export function parseCoverage(raw: unknown): MarkCoverage | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Record<string, unknown>;
   const n = (k: string) => (typeof c[k] === 'number' && Number.isFinite(c[k]) ? Math.max(0, Math.round(c[k] as number)) : 0);
-  return { marks: n('marks'), capped: c.capped === true, shadowRoots: n('shadowRoots'), frames: n('frames'), crossFrames: n('crossFrames') };
+  return { marks: n('marks'), capped: c.capped === true, unnamed: n('unnamed'), namedByChrome: n('namedByChrome'), shadowRoots: n('shadowRoots'), frames: n('frames'), crossFrames: n('crossFrames') };
 }
 
 /** Where a mark is, when it is not plainly in the page (E55.1): nothing for a basic mark. */
@@ -157,8 +183,13 @@ export function describeView(v: ScreenView): string {
     lines.push('Marks:');
     for (const m of v.marks.slice(0, MAX_MARKS_LISTED)) {
       const c = markCenter(m);
-      const label = m.text ? ` "${m.text.slice(0, 60)}"` : '';
-      lines.push(`[${m.n}] ${m.role ?? m.tag ?? 'element'}${label}${markPlace(m)} at ${c.x},${c.y} — ${m.selector.slice(0, m.shadow || m.frame ? 240 : 120)}`);
+      // An inspector mark (E55.2) reads by its accessible name, kind, placeholder and state; a basic mark as before.
+      const shown = m.name ?? m.text;
+      const label = shown ? ` "${shown.slice(0, 60)}"` : '';
+      const kind = m.type && m.type !== 'text' && m.tag === 'input' ? `[${m.type}]` : '';
+      const hint = m.placeholder && m.placeholder !== m.name ? ` (placeholder "${m.placeholder.slice(0, 60)}")` : '';
+      const state = m.state?.length ? ` ${m.state.join(' ')}` : '';
+      lines.push(`[${m.n}] ${m.role ?? m.tag ?? 'element'}${kind}${label}${hint}${state}${markPlace(m)} at ${c.x},${c.y} — ${m.selector.slice(0, m.shadow || m.frame ? 240 : 120)}`);
     }
   }
   return lines.join('\n');
