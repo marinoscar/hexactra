@@ -353,6 +353,8 @@ export function RunDetailPage() {
   const header = (
     <PageHeader
       // The run's short title (E55.4), else its task's name, else the start of its goal. The whole goal is the section below.
+      // A longer title takes the smaller heading, so it stays short on a phone.
+      variant={runLabel(run, taskName).length > 32 ? 'h5' : 'h4'}
       title={runLabel(run, taskName)}
       back={run.taskId ? { to: `/tasks/${run.taskId}`, label: taskName ?? 'Task' } : back}
       actions={[
