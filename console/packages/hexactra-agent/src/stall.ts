@@ -158,7 +158,7 @@ export interface ActionObservation {
 }
 
 /** Action types that read the page and change nothing. */
-export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'elements', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse']);
+export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'elements', 'inspect', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse']);
 
 export function digest(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);

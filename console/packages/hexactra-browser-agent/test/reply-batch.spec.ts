@@ -28,7 +28,7 @@ describe('the act section', () => {
 describe('the fill tools', () => {
   it('are exactly the tools that leave the page where it is', () => {
     const all = Object.values(browserTools).flat() as { name: string; batch?: unknown }[];
-    expect(all.filter((t) => t.batch !== undefined).map((t) => t.name).sort()).toEqual(['hover_at', 'observe_elements', 'read_text', 'scroll', 'scroll_at', 'tabs', 'type_text']);
+    expect(all.filter((t) => t.batch !== undefined).map((t) => t.name).sort()).toEqual(['hover_at', 'inspect_at', 'observe_elements', 'read_text', 'scroll', 'scroll_at', 'tabs', 'type_text']);
   });
 
   it('counts typing as fill only when it does not submit', () => {

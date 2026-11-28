@@ -301,7 +301,7 @@ export function reportImage(data: string): { bytes: Buffer; width: number; heigh
 // --- the timeline -----------------------------------------------------------
 
 /** Steps that only look at the page (as the run page folds them, apps/web runTimeline.ts). */
-const OBSERVATION_ACTIONS: ReadonlySet<string> = new Set(['text', 'elements', 'look', 'screenshot', 'tabs']);
+const OBSERVATION_ACTIONS: ReadonlySet<string> = new Set(['text', 'elements', 'inspect', 'look', 'screenshot', 'tabs']);
 const isObservation = (s: RunTraceStep) => s.ok && !s.screenshot && (s.kind === 'observe' || (s.action !== null && OBSERVATION_ACTIONS.has(s.action)));
 
 type Row = { kind: 'step'; step: RunTraceStep } | { kind: 'observed'; steps: RunTraceStep[] };

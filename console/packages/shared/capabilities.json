@@ -892,6 +892,7 @@
         "browser_screenshot",
         "browser_evaluate",
         "browser_click_at",
+        "browser_inspect_at",
         "browser_hover_at",
         "browser_drag",
         "browser_scroll_at",

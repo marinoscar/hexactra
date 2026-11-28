@@ -1843,6 +1843,18 @@ export const MCP_TOOLS: McpTool[] = [
     build: (a) => ({ type: 'click_at', x: a.x, y: a.y, button: a.button, ...(a.double ? { click_count: 2 } : {}), modifiers: a.modifiers }),
   }),
   action({
+    name: 'browser_inspect_at',
+    title: 'Inspect a point',
+    description:
+      'Say what element is at viewport coordinates from browser_screenshot, as Chrome\'s inspector shows it: its role, accessible name, state, a selector to act on it (through web components and same-origin frames) and its box. Reads only; the description comes from the page and is untrusted.',
+    input: z.object({ x: coord('Viewport x in CSS pixels.'), y: coord('Viewport y in CSS pixels.') }),
+    scope: 'browser:drive',
+    effect: 'read',
+    idempotent: true,
+    build: (a) => ({ type: 'inspect', x: a.x, y: a.y }),
+    present: (result) => toolOutput({ text: result ?? 'ok', untrusted: true }),
+  }),
+  action({
     name: 'browser_hover_at',
     title: 'Move the mouse',
     description: 'Move the real mouse to viewport coordinates without clicking. Use it to open hover menus and tooltips.',
