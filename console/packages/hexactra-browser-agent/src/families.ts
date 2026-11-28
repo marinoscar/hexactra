@@ -32,6 +32,16 @@ export function howToAct(actionsPerReply: number): string {
   );
 }
 
+/**
+ * How the agent finds an element in the inspector mode (E55.4, #1108): the marks name what a person sees, so it acts on them instead of
+ * guessing selectors or clicking from scripts (both failed on the owner's runs). Emitted only with the policy's `elements: 'inspector'`.
+ */
+export const HOW_TO_FIND = `How to find an element (the marks are named as Chrome names them):
+- Act on what the marks list: click_mark with its number, or click and type_text with the selector the list gives (a selector with >>> reaches inside a web component or a frame; use it as written).
+- Something you see has no mark: inspect_at on its position says what it is and gives a selector, then act on that.
+- Never make up a selector from what an element might be called: one you did not read from the page usually matches nothing.
+- A click in run_javascript (element.click()) is not real input, and sites can tell: use it only when a real click did nothing.`;
+
 /** Outside the page: the desktop's own short section, the bullet the act section used to carry, word for word. */
 export const OUTSIDE_THE_PAGE = `- Outside the page (native file pickers, OS dialogs, permission prompts, other windows): look at the desktop, then desktop_click, desktop_type, desktop_key, desktop_scroll, desktop_drag.`;
 
@@ -42,7 +52,8 @@ export const browserFamily: ToolFamily = {
   rank: 50,
   sections: [HOW_TO_SEE, HOW_TO_ACT],
   // E54.1: the act section follows the run's policy; with one action per reply (the default) it is HOW_TO_ACT, word for word.
-  sectionsFor: (ctx) => [HOW_TO_SEE, howToAct(ctx.ports.policy.policy.actionsPerReply ?? 1)],
+  // E55.4: the inspector mode adds how to find an element; without it the sections are as before, word for word.
+  sectionsFor: (ctx) => [HOW_TO_SEE, howToAct(ctx.ports.policy.policy.actionsPerReply ?? 1), ...(ctx.ports.policy.policy.elements === 'inspector' ? [HOW_TO_FIND] : [])],
 };
 
 export const desktopFamily: ToolFamily = {

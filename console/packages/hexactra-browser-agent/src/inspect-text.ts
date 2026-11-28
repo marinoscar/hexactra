@@ -30,3 +30,34 @@ export function hitText(h: Record<string, unknown>, brief = false): string {
   parts.push(h.clickable === true ? 'clickable' : 'not marked clickable');
   return parts.join(' — ');
 }
+
+/** The words of a selector a person would recognise: quoted values, ids and classes, split on case and punctuation (E55.4). */
+function selectorWords(selector: string): Set<string> {
+  const raw = [...selector.matchAll(/["']([^"']{1,120})["']/g)].map((m) => m[1]!);
+  for (const m of selector.matchAll(/[#.]([A-Za-z][\w-]{1,60})/g)) raw.push(m[1]!);
+  const words = new Set<string>();
+  for (const r of raw) {
+    for (const w of r.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)) if (w.length >= 3) words.add(w);
+  }
+  return words;
+}
+
+/**
+ * What the model reads after a selector matched nothing, in the inspector mode (E55.4, #1108): up to three marks of the latest screenshot
+ * whose name or label shares a word with the selector, and how to act on what it sees instead. Only marks the page itself listed: data.
+ */
+export function missedSelectorHint(selector: string, marks: ReadonlyMap<number, { n: number; selector: string; name?: string; text?: string; role?: string; tag?: string }>): string {
+  const words = selectorWords(selector);
+  const scored: { n: number; score: number; line: string }[] = [];
+  for (const m of marks.values()) {
+    const label = (m.name ?? m.text ?? '').trim();
+    if (!label || !words.size) continue;
+    const own = new Set(label.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+    const score = [...words].filter((w) => own.has(w)).length;
+    if (score > 0) scored.push({ n: m.n, score, line: `[${m.n}] ${m.role ?? m.tag ?? 'element'} "${clip(label, 60)}"` });
+  }
+  scored.sort((a, b) => b.score - a.score || a.n - b.n);
+  const near = scored.slice(0, 3);
+  if (near.length) return `\nMarks that may be it: ${near.map((x) => x.line).join(', ')}. Use click_mark with its number, or the selector the marks list gives.`;
+  return '\nUse a mark from the latest screenshot (click_mark, or the selector the marks list gives), or inspect_at on what you see: a selector not read from the page usually matches nothing.';
+}

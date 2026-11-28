@@ -5,7 +5,7 @@ import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError } from './browser-port'
 import type { BrowserContext } from './context';
 import { codeBoxesNote } from './fill-report';
 import { placeNote, unchangedAfter } from './page';
-import { hitText } from './inspect-text';
+import { hitText, missedSelectorHint } from './inspect-text';
 
 /** What the stall detector learns from a result beyond its arguments (#405): where the page is, and whether new content came back. */
 type StallExtra = { url?: string | null; title?: string | null; contentHash?: string; resultKey?: string };
@@ -61,7 +61,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   if (op.state !== 'succeeded') {
     const msg = op.error ?? op.state;
     await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
-    return `Failed (${op.state}): ${msg}${blockedNote}`;
+    // E55.4: in the inspector mode, a selector that matched nothing points to the marks that may be what was meant.
+    const hint = ctx.ports.policy.policy.elements === 'inspector' && /no element matches/i.test(msg) ? missedSelectorHint(String(action.selector ?? ''), ctx.ext.state.marks) : '';
+    return `Failed (${op.state}): ${msg}${hint}${blockedNote}`;
   }
   const result = op.result ?? {};
   let summary = 'done';
