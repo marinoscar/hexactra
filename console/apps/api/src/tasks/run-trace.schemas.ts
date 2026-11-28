@@ -120,6 +120,18 @@ export const runTraceSchema = z
           activeMs: z.number().int().describe('Time spent working, waits for a person excluded'),
           modelMs: z.number().int().optional().describe('E54.0: time spent waiting for the model, measured per call; absent for a run from before it was measured'),
           modelsServed: z.array(z.string()).optional().describe('E54.0: the models that served the calls, as provider:model'),
+          markCoverage: z
+            .object({
+              shots: z.number().int().optional(),
+              marks: z.number().int().optional(),
+              unnamed: z.number().int().optional(),
+              capped: z.number().int().optional(),
+              deep: z.number().int().optional(),
+              crossFrames: z.number().int().optional(),
+              namedByChrome: z.number().int().optional(),
+            })
+            .optional()
+            .describe('E55.5: what the numbered marks covered over the page screenshots, counts only: screenshots with marks, marks, marks with no name, screenshots at the mark cap, marks in web components or frames, cross-origin frames, marks named by Chrome. Absent for a run from before they were counted'),
           web: z
             .object({
               searches: z.number().int(),

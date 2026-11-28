@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const round = (n) => Math.round(n * 1000) / 1000;
 import { fileURLToPath } from 'node:url';
 
-import { analyze, reportLines, spread, summaryKey, tablesOf } from './analyze-dataset.mjs';
+import { analyze, elementsOf, reportLines, spread, summaryKey, tablesOf } from './analyze-dataset.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./analyze-dataset.mjs', import.meta.url));
 const run = (id, over = {}) => ({ run_id: id, status: 'succeeded', stop_reason: 'finished', task_id: 't1', task_name: 'Check fares', steps: 10, total_tokens: 1000, cost_usd: 0.01, cost_known: true, working_ms: 60_000, ...over });
@@ -135,4 +135,35 @@ test('prints the expected ranked report, and JSON, from the command line', () =>
 
 test('a missing file name prints the usage and exits 2', () => {
   assert.throws(() => execFileSync(process.execPath, [SCRIPT], { stdio: 'pipe' }), (e) => e.status === 2);
+});
+
+test('finding elements (E55.5): steps spent finding per action, position clicks, missed selectors, script clicks, mark coverage', () => {
+  const steps = [
+    { run_id: 'a', action: 'elements', ok: true, summary: '40 interactive elements' },
+    { run_id: 'a', action: 'evaluate', ok: true, args: JSON.stringify({ script: "document.querySelectorAll('input')" }) },
+    { run_id: 'a', action: 'evaluate', ok: true, args: JSON.stringify({ script: "document.querySelector('#go').click()" }) },
+    { run_id: 'a', action: 'inspect', ok: true, summary: 'button "Send"' },
+    { run_id: 'a', action: 'click', ok: false, summary: 'no element matches a[aria-label="Start chat"]' },
+    { run_id: 'a', action: 'click_at', ok: true },
+    { run_id: 'a', action: 'click', ok: true },
+    { run_id: 'a', action: 'type', ok: true },
+    { run_id: 'a', action: 'navigate', ok: true },
+  ];
+  const runs = [
+    { run_id: 'a', mark_shots: 4, marks: 200, unnamed_marks: 20, capped_shots: 1, deep_marks: 12, cross_frames: 1, named_by_chrome: 6 },
+    { run_id: 'b', mark_shots: null },
+  ];
+  const e = elementsOf(runs, steps);
+  assert.deepEqual({ ...e, coverage: undefined }, { actions: 4, findingSteps: 3, findingPerAction: 0.75, inspects: 1, positionClicks: 1, missedSelectors: 1, scriptClicks: 1, coverage: undefined });
+  assert.deepEqual(e.coverage, { runs: 1, shots: 4, marksPerShot: 50, unnamedShare: 0.1, cappedShare: 0.25, deepMarks: 12, crossFrames: 1, namedByChrome: 6 });
+  assert.equal(elementsOf(runs, null), null);
+  assert.equal(elementsOf([{ run_id: 'b' }], steps).coverage, null);
+});
+
+test('the report prints the finding section, and says when the file has no mark coverage', () => {
+  const lines = reportLines(analyze(fixture()));
+  const i = lines.indexOf('Finding elements:');
+  assert.ok(i > 0);
+  assert.match(lines[i + 1], /steps spent finding elements .* selectors that matched nothing/);
+  assert.match(lines[i + 2], /No mark coverage in this file/);
 });

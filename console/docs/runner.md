@@ -124,6 +124,38 @@ A run whose owner switched **Record video** on (`runs.record_video`) gets a `Run
 - Any failure is a short code on `run_recordings.note`; the run is never changed.
 - The job `browser.recordings.finalize` (every minute when one is due) muxes the parts into one WebM. Detail: [recordings.md](recordings.md).
 
+## How elements are identified (epic E55, #1104)
+
+The agent finds what to act on from the numbered marks of each page screenshot (`pageMarks` in the extension, `describeView` in `vision.ts`). On the owner's real runs, a fifth of the steps went into finding elements again: listing elements, scripts that read inputs, made-up selectors and position clicks. The policy setting `context.elements: 'inspector'` makes the marks name and reach what a person sees, the way Chrome's inspector does. Absent or `basic` (every built-in): the screenshot action, the marks, the tool list, the instructions and every result are as before (`runner-characterisation.db.spec.ts`).
+
+- **The whole page** (E55.1, #1105):
+  - The screenshot asks for `deep: true`, and the extension's `pageInspectorMarks` also marks elements inside open shadow roots (web components) and same-origin iframes.
+  - Their boxes are in the tab's viewport.
+  - A deep selector (`host >>> inner`: each `>>>` enters the shadow root, or the frame's document, of the element before it) is accepted by every selector action. The extension puts its resolver, `installDeepQuery`, in the frame only when a selector has `>>>`.
+  - A cross-origin frame stays one mark, `frame: <origin>`: its content is not readable from the page, and it is clicked by position (trusted input reaches it).
+- **Names, as Chrome computes them** (E55.2, #1106):
+  - Each mark carries its accessible name (`aria-labelledby`, `aria-label`, the field's label, `alt`, the text, an icon's title, `placeholder`), its role (explicit or implicit), an input's type, its placeholder and its state (`checked`, `selected`, `expanded`/`collapsed`, `disabled`, `required`, `focused`).
+  - A mark the page cannot name is named from Chrome's accessibility tree through the debugger (`cdp.axNames`: at most 20 per screenshot, no CDP domain enabled).
+  - The list reads, for example, `[14] textbox[email] "To" (placeholder "Name, phone number, or email") required`.
+  - Masking:
+    - A masked picture masks names and placeholders, and keeps `aria-label` values out of selectors.
+    - A field's value never becomes its name.
+    - A field filled from saved details has its name covered, as its label is.
+- **What is at this point** (E55.3, #1107):
+  - `inspect_at x,y` (read only, `batch: 'fill'`) runs the fabric action `inspect`. It finds the element under the point (through shadow roots and same-origin frames), climbs to the nearest interactive element and describes it like a mark: selector, box, whether it is clickable. A cross-origin frame is named by its origin.
+  - `click_at` and `click_mark` send `report: true`, and their result says what they hit: `ok — it hit button "Send message"`.
+  - MCP has the same as `browser_inspect_at`.
+- **Fewer guesses** (E55.4, #1108):
+  - A selector that matched nothing lists up to three marks whose name shares a word with it.
+  - The browser family's how-to gains "How to find an element": act on the marks, inspect what has no mark, never make up a selector, and a click in JavaScript is not real input, so it is the last resort.
+- **Measured** (E55.5, #1109):
+  - Every page screenshot, in both modes, adds its counts to `runs.mark_coverage` through the optional store port `addMarkCoverage`: screenshots, marks, unnamed marks, screenshots at the 120-mark cap, deep marks, cross-origin frames, and marks named by Chrome. It holds counts only, never a label or a selector, and an error never fails a run.
+  - The counts are in the trace (`run.usage.markCoverage`) and the run dataset (`mark_shots`, `marks`, `unnamed_marks`, `capped_shots`, `deep_marks`, `cross_frames`, `named_by_chrome`).
+  - `scripts/runs/analyze-dataset.mjs` prints "Finding elements": finding steps per action, position clicks, selectors that matched nothing, clicks in JavaScript, and the coverage.
+  - The baseline on the owner's 36 runs before E55: 247 finding steps (0.79 per action), 81 position clicks, 13 missed selectors, 13 clicks in JavaScript.
+
+To compare, run the benchmark with two policies that differ only in `context.elements` (Balanced, and a copy with `inspector`), then the analyzer on a dataset of real runs of each ([benchmark.md](benchmark.md#comparing-with-a-baseline)). An older extension or host agent ignores `deep`, `report` and `inspect` fails as an unknown action. The setting needs a node updated with E55.
+
 ## Stop (E38.1)
 
 Stop is checked **before the next action**, not after it. The API sets `runs.cancel_requested` and publishes `run.cancel`; the job's `RunStopSignal` (`apps/api/src/runner/stop-signal.ts`) hears the event at once and polls the flag every second as a backstop, and surfaces both through `ControlPort.requested`. The one wrapper, `executeTool`, reads it first thing, so a call the model chose before Stop is not gated, traced, executed or recorded. The same signal aborts the model call in flight (`ModelPort` passes it to `AiService.runTools` as `signal`; an aborted call is `AI_PROVIDER_UNAVAILABLE` with `details.aborted`, treated as the stop, never as a provider failure) and the fabric request of a `wait_for`. An action already sent to the fabric cannot be cancelled there: it finishes, its step says its effect is unknown, and nothing after it starts. The owner-facing behaviour, the routes and `app.runs.stop_latency_ms` are in [runs.md, Stop](runs.md#stop-e381). The rule for code: **a tool is never called except through `executeTool`**, so a tool, a gate or a hook cannot bypass Stop; `harness.spec.ts` and the replay suite's `action_after_stop` rule hold it.

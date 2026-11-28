@@ -55,6 +55,23 @@ export type Transition = 'running' | 'waiting_human' | 'paused';
  * step row, the step count and the memory in one transaction (the model's view of the run and the run itself agree after it);
  * `checkpoint` survives a crash (a retried job finds the memory as it was last saved); a job that lost the run writes nothing.
  */
+/** One screenshot's contribution to the run's mark coverage (E55.5): every value a count. */
+export interface MarkCoverageDelta {
+  /** Page screenshots with marks. */
+  shots: number;
+  marks: number;
+  /** Marks with no name and no label: the model knows them only by number. */
+  unnamed: number;
+  /** Screenshots whose marks hit the cap (120). */
+  capped: number;
+  /** Inspector marks inside a web component or a frame (E55.1). */
+  deep: number;
+  /** Cross-origin frames, each one mark (E55.1). */
+  crossFrames: number;
+  /** Marks Chrome's accessibility tree named (E55.2). */
+  namedByChrome: number;
+}
+
 export interface RunStorePort {
   /** Whether this job still holds the run. One small read, asked before each action is sent. */
   holdsRun(): Promise<boolean>;
@@ -79,6 +96,11 @@ export interface RunStorePort {
   setActivity(phase: RunActivityPhase, options: ActivityOptions): Promise<void>;
   /** The tier the run is on and how often it escalated. */
   setTier(tier: string, escalations: number): Promise<void>;
+  /**
+   * Adds one screenshot's mark coverage to the run's counts (E55.5, #1109): counts only, never a label or a selector. Optional: a host
+   * without it keeps no counts. Best effort: it never throws, and a run never depends on it.
+   */
+  addMarkCoverage?(delta: MarkCoverageDelta): Promise<void>;
   /** Records a step a person allowed (`runs.confirmed_actions`). */
   appendConfirmedAction(entry: { seq: number; prompt: string; action: string; at: Date }): Promise<void>;
   /** The chat guidance the owner added since the last chunk, each line claimed once across jobs. */

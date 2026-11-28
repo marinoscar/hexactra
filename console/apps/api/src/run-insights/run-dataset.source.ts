@@ -95,6 +95,7 @@ interface RunRow {
   modelCalls: number;
   modelMs: number;
   models: string[];
+  markCoverage: unknown;
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
@@ -128,6 +129,7 @@ const RUN_SELECT = {
   modelCalls: true,
   modelMs: true,
   models: true,
+  markCoverage: true,
   inputTokens: true,
   cachedInputTokens: true,
   outputTokens: true,
@@ -199,6 +201,8 @@ export function runDatasetRow(r: RunRow): ExportRow {
     // E54.0: null when the run is from before the model time was measured.
     model_ms: r.modelMs > 0 ? r.modelMs : null,
     models: r.models.length ? [...r.models].sort().join(',') : null,
+    // E55.5: what the numbered marks covered (counts only); null when the run is from before they were counted.
+    ...markCells(r.markCoverage),
     input_tokens: r.inputTokens,
     cached_input_tokens: r.cachedInputTokens,
     output_tokens: r.outputTokens,
@@ -211,6 +215,13 @@ export function runDatasetRow(r: RunRow): ExportRow {
     result: m(r.result),
     error: m(r.error),
   };
+}
+
+/** The mark coverage counts as cells (E55.5), null each when the run has none. */
+function markCells(raw: unknown): Record<'mark_shots' | 'marks' | 'unnamed_marks' | 'capped_shots' | 'deep_marks' | 'cross_frames' | 'named_by_chrome', number | null> {
+  const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  const n = (k: string) => (c && typeof c[k] === 'number' && Number.isFinite(c[k]) ? (c[k] as number) : null);
+  return { mark_shots: n('shots'), marks: n('marks'), unnamed_marks: n('unnamed'), capped_shots: n('capped'), deep_marks: n('deep'), cross_frames: n('crossFrames'), named_by_chrome: n('namedByChrome') };
 }
 
 const RUN_COLUMNS: ExportTable['columns'] = [
@@ -234,6 +245,13 @@ const RUN_COLUMNS: ExportTable['columns'] = [
   { key: 'model_calls', label: 'Model calls', type: 'number' },
   { key: 'model_ms', label: 'Model time (ms)', type: 'number' },
   { key: 'models', label: 'Models (provider:model, comma-separated)', type: 'string' },
+  { key: 'mark_shots', label: 'Screenshots with marks', type: 'number' },
+  { key: 'marks', label: 'Marks (all screenshots)', type: 'number' },
+  { key: 'unnamed_marks', label: 'Marks with no name', type: 'number' },
+  { key: 'capped_shots', label: 'Screenshots at the mark cap', type: 'number' },
+  { key: 'deep_marks', label: 'Marks in web components or frames', type: 'number' },
+  { key: 'cross_frames', label: 'Cross-origin frames', type: 'number' },
+  { key: 'named_by_chrome', label: 'Marks named by Chrome', type: 'number' },
   { key: 'input_tokens', label: 'Input tokens', type: 'number' },
   { key: 'cached_input_tokens', label: 'Cached input tokens', type: 'number' },
   { key: 'output_tokens', label: 'Output tokens', type: 'number' },

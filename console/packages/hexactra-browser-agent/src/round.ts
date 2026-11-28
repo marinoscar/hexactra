@@ -3,7 +3,8 @@ import { clip, digest, NO_OBSERVATION, stableDigest, type Observation } from '@m
 import type { BrowserContext } from './context';
 import { pageDigest } from './page';
 import { shotHash } from './context-settings';
-import { roundInput, type ScreenView } from './vision';
+import type { MarkCoverageDelta } from '@marinoscar/hexactra-agent/ports';
+import { MAX_MARKS_LISTED, roundInput, type ScreenView } from './vision';
 
 /** The line a round without a new picture adds to the log (E54.3): the page is the one of the last screenshot. */
 export const UNCHANGED_NOTE = '(No new screenshot this round: the page has not changed since the last one. Use look to see it again.)';
@@ -45,6 +46,8 @@ export async function observeRound(ctx: BrowserContext): Promise<Observation> {
       return ext.masking.maskView(v, covered);
     });
     if (screen === 'page') ext.state.marks = new Map(view.marks.map((m) => [m.n, m]));
+    // E55.5: what the marks covered, counted per run (both modes; counts only). Never fails the round.
+    if (screen === 'page' && ctx.ports.store.addMarkCoverage) await ctx.ports.store.addMarkCoverage(coverageOf(view)).catch(() => undefined);
     ext.state.view = view;
     const images = ext.shotWindow.push(view);
     memory.shots = ext.shotWindow.hashes;
@@ -63,6 +66,21 @@ export async function observeRound(ctx: BrowserContext): Promise<Observation> {
     memory.log.push(`(No ${screen} screenshot this round: ${clip(e instanceof Error ? e.message : String(e), 200)})`);
     return NO_OBSERVATION;
   }
+}
+
+/** One screenshot's mark coverage (E55.5, #1109), from its marks and, for the inspector marks, the extension's own counts. */
+export function coverageOf(view: ScreenView): MarkCoverageDelta {
+  const marks = view.marks;
+  const c = view.coverage;
+  return {
+    shots: 1,
+    marks: marks.length,
+    unnamed: marks.filter((m) => !(m.name ?? m.text ?? '').trim()).length,
+    capped: (c?.capped ?? marks.length >= MAX_MARKS_LISTED) ? 1 : 0,
+    deep: marks.filter((m) => m.shadow || m.frame).length,
+    crossFrames: c?.crossFrames ?? marks.filter((m) => m.frame && m.frame !== 'same').length,
+    namedByChrome: c?.namedByChrome ?? 0,
+  };
 }
 
 /** The round's input: the text alone, or the text with the screenshots as image parts. */
