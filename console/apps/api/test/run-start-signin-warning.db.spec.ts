@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { JobsService } from '@marinoscar/platform-api/jobs';
+import { RUN_TITLE_JOB } from '../src/run-titles/run-title.enqueue';
 import { GOAL_RUN_JOB } from '../src/runner/goal-run.enqueue';
 
 import { FabricClient, type FabricHost } from '../src/fabric/fabric.client';
@@ -78,7 +79,8 @@ describe('POST /runs on a profile that needs a Google sign-in', () => {
     // The run is unchanged: the same row, queued for the runner as always.
     const row = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
     expect(row).toMatchObject({ status: 'queued', profile: 'default', hostId: HOME });
-    expect(enqueue).toHaveBeenCalledTimes(1);
+    // One run job, and the job that writes the run's short title (E55.2, #1095).
+    expect(enqueue.mock.calls.map(([job]) => (job as { type?: string }).type)).toEqual([GOAL_RUN_JOB, RUN_TITLE_JOB]);
     // The response is the run's shape plus `warnings`: the same keys as a start with nothing to say.
     hosts.mockResolvedValue([fabricHost(HOME, 'home-pc', { default: 'signed_in' })]);
     const plain = await start({ hostId: HOME });
