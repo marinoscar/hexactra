@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The chat fills the window, and stays put when the keyboard opens** (#1098, console 1.169.1; E55.5, epic #1093). On a tablet the chat sat in a bordered card, the greeting was cut off under the header, and opening the on-screen keyboard scrolled the whole page so the top bar and the navigation disappeared. The chat now fills the space beside the navigation with no frame, the new-chat screen starts at its top, and the page resizes for the keyboard so the message field sits just above it. The message field is a card with a modest corner instead of a pill. Every page was also 1 pixel taller than the window from tablet width up, and scrolled by it; that is gone.
+
 ### Added
 
 - **Every new run gets a short title** (#1095, console 1.170.0; E55.2, epic #1093). A few seconds after a run starts, the title model you picked (Settings → Browser agent → Helper models; your default model if you picked none) names it in a few words, such as "Text Valeria: feel better soon". It reads the goal as the console shows it, with sensitive values masked, and never a step, a page or a secret. The title is a label only: the agent never reads it. The API returns it as `title` on every run, run search matches it, and `hexactra runs list` shows it. Runs from before keep an empty title and show the task's name or the start of the goal. Switch titles off on the same page. Run `npm run prisma:migrate` for the new column. The Runs pages show the title in #1097.
