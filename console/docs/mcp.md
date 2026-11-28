@@ -66,7 +66,7 @@ Every tool also carries `securitySchemes: [{ "type": "oauth2", "scopes": [<its s
 | `procedures:run` | Run a learned procedure | low | no | — | `procedure_run` | `kgraph:read`, `runs:write`, `runs:read` |
 | `site_facts:read` | See the facts your agent keeps about sites | low | no | — | `site_facts_list` | `kgraph:read` |
 | `site_facts:write` | Propose facts about sites for you to review | low | no | — | `site_fact_propose` | `kgraph:write` |
-| `browser:drive` | Control a browser on your machines directly, step by step | elevated | no | — | `browser_open`, `browser_navigate`, `browser_elements`, `browser_text`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_wait_for`, `browser_back`, `browser_tabs`, `browser_screenshot`, `browser_click_at`, `browser_hover_at`, `browser_drag`, `browser_scroll_at`, `browser_type_keys`, `browser_key`, `browser_request_human`, `browser_handoff_status`, `browser_type_secret`, `browser_close` | `runs:write`, `runs:read` |
+| `browser:drive` | Control a browser on your machines directly, step by step | elevated | no | — | `browser_open`, `browser_navigate`, `browser_elements`, `browser_text`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_wait_for`, `browser_back`, `browser_tabs`, `browser_screenshot`, `browser_click_at`, `browser_inspect_at`, `browser_hover_at`, `browser_drag`, `browser_scroll_at`, `browser_type_keys`, `browser_key`, `browser_request_human`, `browser_handoff_status`, `browser_type_secret`, `browser_close` | `runs:write`, `runs:read` |
 | `browser:evaluate` | Run JavaScript in pages you are signed in to | high | no | `browser:drive` | `browser_evaluate` | `runs:write` |
 | `desktop:control` | Control the whole desktop of your machines (mouse, keyboard, screen) | high | no | `browser:drive` | `browser_desktop_screenshot`, `browser_desktop_click`, `browser_desktop_type`, `browser_desktop_key`, `browser_desktop_scroll`, `browser_desktop_drag` | `runs:write`, `runs:read` |
 | `policies:write` | Change spending limits and model choices for your agent | high | no | — | `policy_create`, `policy_update`, `policy_set_default`, `policies_import` | `agent_policies:write` |
@@ -318,6 +318,7 @@ Every tool, as `tools/list` announces it (generated from the registry by `apps/a
 | `browser_screenshot` | Screenshot the page | `browser:drive` | read | yes | yes | no |
 | `browser_evaluate` | Run JavaScript in the page | `browser:evaluate` | destructive | yes | no | no |
 | `browser_click_at` | Click at a point | `browser:drive` | destructive | yes | no | no |
+| `browser_inspect_at` | Inspect a point | `browser:drive` | read | yes | yes | no |
 | `browser_hover_at` | Move the mouse | `browser:drive` | write | yes | no | no |
 | `browser_drag` | Drag with the mouse | `browser:drive` | destructive | yes | no | no |
 | `browser_scroll_at` | Scroll at a point | `browser:drive` | write | yes | no | no |

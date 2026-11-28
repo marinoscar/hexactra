@@ -765,6 +765,21 @@
     "outputSchema": null
   },
   {
+    "name": "browser_inspect_at",
+    "title": "Inspect a point",
+    "scope": "browser:drive",
+    "effect": "read",
+    "annotations": {
+      "title": "Inspect a point",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": "5ce044153f594589",
+    "outputSchema": null
+  },
+  {
     "name": "browser_hover_at",
     "title": "Move the mouse",
     "scope": "browser:drive",

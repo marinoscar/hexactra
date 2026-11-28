@@ -6,6 +6,7 @@ import type { BrowserContext } from '../context';
 import { clickAt, click, clickMark } from './click';
 import { desktopClick, desktopDrag, desktopKey, desktopScroll, desktopType } from './desktop';
 import { finish } from './finish';
+import { inspectAt } from './inspect';
 import { look } from './look';
 import { saveScreenshot } from './save-screenshot';
 import { goBack, navigate, newTab, switchTab, tabs } from './navigate';
@@ -33,6 +34,7 @@ export const browserTools = {
     saveScreenshot,
     clickMark,
     clickAt,
+    inspectAt,
     hoverAt,
     drag,
     scrollAt,

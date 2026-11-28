@@ -34,7 +34,8 @@ export type RemoteAction =
   | { type: 'scroll'; dx?: number; dy?: number; selector?: string; tab_id?: number }
   | { type: 'screenshot'; marks?: boolean; mask?: boolean; deep?: boolean; tab_id?: number }
   | { type: 'evaluate'; script: string; await_promise?: boolean; tab_id?: number }
-  | { type: 'click_at'; x: number; y: number; button?: Button; click_count?: number; modifiers?: string[]; tab_id?: number }
+  | { type: 'click_at'; x: number; y: number; button?: Button; click_count?: number; modifiers?: string[]; report?: boolean; tab_id?: number }
+  | { type: 'inspect'; x: number; y: number; tab_id?: number }
   | { type: 'mouse'; op: 'move' | 'down' | 'up'; x: number; y: number; button?: Button; tab_id?: number }
   | { type: 'drag'; from_x: number; from_y: number; to_x: number; to_y: number; steps?: number; tab_id?: number }
   | { type: 'scroll_at'; x: number; y: number; dx?: number; dy?: number; tab_id?: number }
@@ -775,8 +776,8 @@ export function installDeepQuery() {
  * mark with its `frame` origin: it is clicked by position. The basic mode never runs this function, so its marks are unchanged.
  * Self-contained: Chrome serialises it into the page.
  */
-export function pageInspectorMarks(max: number, overlayId: string, hideValues = false) {
-  document.getElementById(overlayId)?.remove();
+export function pageInspectorMarks(max: number, overlayId: string, hideValues = false, at: { x: number; y: number } | null = null) {
+  if (!at) document.getElementById(overlayId)?.remove();
   const query =
     'a[href], button, input:not([type=hidden]), select, textarea, summary, label, [role=button], [role=link], ' +
     '[role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option], [role=combobox], ' +
@@ -829,63 +830,6 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
       return 'unknown';
     }
   };
-  // Every tree to look in: the page, each open shadow root, each same-origin frame (and theirs). Bounded on very large pages.
-  const scopes: Scope[] = [{ root: document, ox: 0, oy: 0, prefix: '', host: null, shadow: false, clip: null }];
-  let walked = 0;
-  for (let i = 0; i < scopes.length && scopes.length < 200; i++) {
-    const sc = scopes[i]!;
-    for (const el of Array.from(sc.root.querySelectorAll('*'))) {
-      if (++walked > 30_000) break;
-      const outer = sc.host ?? el;
-      if (el.shadowRoot) scopes.push({ root: el.shadowRoot, ox: sc.ox, oy: sc.oy, prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: true, clip: sc.clip });
-      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
-        let doc: Document | null = null;
-        try {
-          doc = (el as HTMLIFrameElement).contentDocument;
-        } catch {
-          doc = null;
-        }
-        if (doc && doc.documentElement) {
-          const fr = el.getBoundingClientRect();
-          const f = el as HTMLElement;
-          const box = new DOMRect(fr.left + sc.ox, fr.top + sc.oy, fr.width, fr.height);
-          scopes.push({ root: doc, ox: box.left + (f.clientLeft || 0), oy: box.top + (f.clientTop || 0), prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: false, clip: box });
-        }
-      }
-    }
-  }
-  type Cand = { el: Element; sc: Scope; crossFrame: string | null };
-  const cands: Cand[] = [];
-  const seen = new Set<Element>();
-  const add = (el: Element, sc: Scope, crossFrame: string | null = null) => {
-    if (seen.has(el)) return;
-    seen.add(el);
-    cands.push({ el, sc, crossFrame });
-  };
-  for (const sc of scopes) {
-    for (const el of Array.from(sc.root.querySelectorAll(query))) {
-      const isFrame = el.tagName === 'IFRAME' || el.tagName === 'FRAME';
-      if (isFrame) {
-        // A same-origin frame's own elements are marked instead of the frame.
-        let doc: Document | null = null;
-        try {
-          doc = (el as HTMLIFrameElement).contentDocument;
-        } catch {
-          doc = null;
-        }
-        if (doc && doc.documentElement) continue;
-        add(el, sc, originOf(el));
-        continue;
-      }
-      add(el, sc);
-    }
-    // Custom widgets: anything drawn with a pointer cursor.
-    const styleOf = (el: Element) => (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
-    for (const el of Array.from(sc.root.querySelectorAll('div, span, li, img, svg, td'))) {
-      if (cands.length > max * 4) break;
-      if (styleOf(el).cursor === 'pointer' && !(el.parentElement && styleOf(el.parentElement).cursor === 'pointer')) add(el, sc);
-    }
-  }
   // E55.2: what a person (and a screen reader) reads from an element. The accessible name, in the order Chrome computes it, roughly:
   // aria-labelledby, aria-label, a label of the field, alt and title, an inner image's alt or icon's title, the visible text, a
   // placeholder. With `hideValues` (a masked picture), a field's value never becomes its name.
@@ -953,6 +897,142 @@ export function pageInspectorMarks(max: number, overlayId: string, hideValues = 
     if (rootOf(el).activeElement === el) st.push('focused');
     return st;
   };
+  // E55.3: what is at a point, described with the same names, roles and states as a mark. Nothing is drawn or tagged here except an
+  // unnamed element (`data-hexactra-mark="0"`, for Chrome's accessibility tree, removed by `pageClearInspectorMarks`).
+  if (at) {
+    let root: Document | ShadowRoot = document;
+    let x = at.x;
+    let y = at.y;
+    let ox = 0;
+    let oy = 0;
+    let prefix = '';
+    let shadow = false;
+    let frame: string | undefined;
+    let hit: Element | null = document.elementFromPoint(x, y);
+    for (let guard = 0; hit && guard < 20; guard++) {
+      const sr: ShadowRoot | null = hit.shadowRoot;
+      const inner = sr && typeof (sr as unknown as Document).elementFromPoint === 'function' ? (sr as unknown as Document).elementFromPoint(x, y) : null;
+      if (sr && inner && inner !== hit) {
+        prefix += `${selectorIn(root, hit)} >>> `;
+        root = sr;
+        hit = inner;
+        shadow = true;
+        continue;
+      }
+      if (hit.tagName === 'IFRAME' || hit.tagName === 'FRAME') {
+        let doc: Document | null = null;
+        try {
+          doc = (hit as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (!doc || !doc.documentElement) {
+          frame = originOf(hit);
+          break;
+        }
+        const fr = hit.getBoundingClientRect();
+        const dx = fr.left + ((hit as HTMLElement).clientLeft || 0);
+        const dy = fr.top + ((hit as HTMLElement).clientTop || 0);
+        prefix += `${selectorIn(root, hit)} >>> `;
+        x -= dx;
+        y -= dy;
+        ox += dx;
+        oy += dy;
+        root = doc;
+        frame = 'same';
+        const next = typeof doc.elementFromPoint === 'function' ? doc.elementFromPoint(x, y) : null;
+        if (!next) break;
+        hit = next;
+        continue;
+      }
+      break;
+    }
+    if (!hit) return { found: false };
+    const crossOrigin = frame !== undefined && frame !== 'same';
+    // The nearest interactive element (a button around an icon), in its own tree.
+    const target = crossOrigin ? hit : ((hit.closest(query) as Element | null) ?? hit);
+    const r = target.getBoundingClientRect();
+    const named = nameOf(target);
+    const kind = target.tagName === 'INPUT' ? ((target as HTMLInputElement).type || 'text').toLowerCase() : undefined;
+    const placeholder = clean((target as HTMLInputElement).placeholder || target.getAttribute('aria-placeholder')).slice(0, 80);
+    const state = stateOf(target);
+    const style = (target.ownerDocument.defaultView ?? window).getComputedStyle(target);
+    const clickable = target.matches(query) || style.cursor === 'pointer';
+    if (!named.name && !crossOrigin) target.setAttribute('data-hexactra-mark', '0');
+    return {
+      found: true,
+      tag: target.tagName.toLowerCase(),
+      role: target.getAttribute('role') ?? implicitRole(target),
+      ...(named.name ? { name: named.name.slice(0, 120) } : {}),
+      ...(kind ? { type: kind } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      ...(state.length ? { state } : {}),
+      selector: `${prefix}${selectorIn(root, target)}`,
+      ...(shadow ? { shadow: true } : {}),
+      ...(frame ? { frame } : {}),
+      box: { x: Math.round(r.left + ox), y: Math.round(r.top + oy), w: Math.round(r.width), h: Math.round(r.height) },
+      clickable,
+      text: textOf(target).slice(0, 200),
+      url: location.href,
+    };
+  }
+  // Every tree to look in: the page, each open shadow root, each same-origin frame (and theirs). Bounded on very large pages.
+  const scopes: Scope[] = [{ root: document, ox: 0, oy: 0, prefix: '', host: null, shadow: false, clip: null }];
+  let walked = 0;
+  for (let i = 0; i < scopes.length && scopes.length < 200; i++) {
+    const sc = scopes[i]!;
+    for (const el of Array.from(sc.root.querySelectorAll('*'))) {
+      if (++walked > 30_000) break;
+      const outer = sc.host ?? el;
+      if (el.shadowRoot) scopes.push({ root: el.shadowRoot, ox: sc.ox, oy: sc.oy, prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: true, clip: sc.clip });
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && doc.documentElement) {
+          const fr = el.getBoundingClientRect();
+          const f = el as HTMLElement;
+          const box = new DOMRect(fr.left + sc.ox, fr.top + sc.oy, fr.width, fr.height);
+          scopes.push({ root: doc, ox: box.left + (f.clientLeft || 0), oy: box.top + (f.clientTop || 0), prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: false, clip: box });
+        }
+      }
+    }
+  }
+  type Cand = { el: Element; sc: Scope; crossFrame: string | null };
+  const cands: Cand[] = [];
+  const seen = new Set<Element>();
+  const add = (el: Element, sc: Scope, crossFrame: string | null = null) => {
+    if (seen.has(el)) return;
+    seen.add(el);
+    cands.push({ el, sc, crossFrame });
+  };
+  for (const sc of scopes) {
+    for (const el of Array.from(sc.root.querySelectorAll(query))) {
+      const isFrame = el.tagName === 'IFRAME' || el.tagName === 'FRAME';
+      if (isFrame) {
+        // A same-origin frame's own elements are marked instead of the frame.
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && doc.documentElement) continue;
+        add(el, sc, originOf(el));
+        continue;
+      }
+      add(el, sc);
+    }
+    // Custom widgets: anything drawn with a pointer cursor.
+    const styleOf = (el: Element) => (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
+    for (const el of Array.from(sc.root.querySelectorAll('div, span, li, img, svg, td'))) {
+      if (cands.length > max * 4) break;
+      if (styleOf(el).cursor === 'pointer' && !(el.parentElement && styleOf(el.parentElement).cursor === 'pointer')) add(el, sc);
+    }
+  }
   const overlay = document.createElement('div');
   overlay.id = overlayId;
   overlay.setAttribute('aria-hidden', 'true');
@@ -1174,7 +1254,7 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
     try {
       info = marks
         ? deep
-          ? await inPage(tab.id!, pageInspectorMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask])
+          ? ((await inPage(tab.id!, pageInspectorMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask, null])) as ViewInfo)
           : await inPage(tab.id!, pageMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask])
         : await inPage(tab.id!, pageViewport, []);
     } catch (e) {
@@ -1247,6 +1327,25 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * What is at a point (E55.3): the element under it, through open shadow roots and same-origin frames, climbed to the nearest
+ * interactive element, named as a mark is (Chrome's accessibility tree when the page cannot name it). Reads only.
+ */
+async function inspectAt(tabId: number, x: number, y: number): Promise<Record<string, unknown>> {
+  const r = (await inPage(tabId, pageInspectorMarks, [0, MARKS_ID, false, { x, y }])) as Record<string, unknown>;
+  const tagged = r.found === true && !r.name && !(typeof r.frame === 'string' && r.frame !== 'same');
+  if (!tagged) return r;
+  try {
+    const ax = cdp.cdpAvailable() ? (await cdp.axNames(tabId, [0])).get(0) : undefined;
+    if (ax) return { ...r, name: ax.name, ...(r.role ? {} : ax.role ? { role: ax.role } : {}) };
+  } catch {
+    // No accessibility tree: the page's description stands.
+  } finally {
+    await inPage(tabId, pageClearInspectorMarks, [MARKS_ID]).catch(() => undefined);
+  }
+  return r;
+}
 
 /** Refuse, and record, a navigation the session's allowed sites do not cover (#508). */
 function refuseOutsideAllowed(url: string): void {
@@ -1354,8 +1453,14 @@ export async function executeAction(action: RemoteAction, deadline: number): Pro
     }
     case 'click_at': {
       const tab = await resolveTab(action.tab_id);
+      // E55.3: with `report`, what is under the point, read before the click (the click itself never depends on it).
+      const hit = action.report ? await inspectAt(tab.id!, action.x, action.y).catch(() => null) : null;
       await viaCdp(() => cdp.clickAt(tab.id!, action.x, action.y, { button: action.button, clickCount: action.click_count, modifiers: action.modifiers }));
-      return {};
+      return action.report ? { hit } : {};
+    }
+    case 'inspect': {
+      const tab = await resolveTab(action.tab_id);
+      return inspectAt(tab.id!, action.x, action.y);
     }
     case 'mouse': {
       const tab = await resolveTab(action.tab_id);

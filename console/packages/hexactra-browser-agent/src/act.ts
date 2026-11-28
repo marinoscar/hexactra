@@ -5,6 +5,7 @@ import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError } from './browser-port'
 import type { BrowserContext } from './context';
 import { codeBoxesNote } from './fill-report';
 import { placeNote, unchangedAfter } from './page';
+import { hitText } from './inspect-text';
 
 /** What the stall detector learns from a result beyond its arguments (#405): where the page is, and whether new content came back. */
 type StallExtra = { url?: string | null; title?: string | null; contentHash?: string; resultKey?: string };
@@ -136,6 +137,21 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     forModel = 'ok (pressed by script, because the debugger was not available; the page may ignore it. If nothing changed, click the control instead.)';
   }
   if (type === 'new_tab') summary = forModel = `opened tab ${String(result.tab_id ?? '?')}`;
+  // E55.3: what is at a point, or what a position click hit. A field filled from the owner's saved details is never read back (E37.6).
+  let hitNote = '';
+  const described = type === 'inspect' ? result : type === 'click_at' && action.report === true && result.hit && typeof result.hit === 'object' ? (result.hit as Record<string, unknown>) : null;
+  if (described) {
+    const sel = typeof described.selector === 'string' ? described.selector : null;
+    const covered = sel && filledHere.length && (await masking.maskedText(sel, filledHere)) !== null;
+    const shown = covered ? { ...described, name: masking.marker, text: masking.marker } : described;
+    if (type === 'inspect') {
+      forModel = hitText(shown);
+      summary = clip(hitText(shown, true), 300);
+      extra = { contentHash: digest(forModel) };
+    } else {
+      hitNote = ` — it hit ${hitText(shown, true)}`;
+    }
+  }
   if (type === 'type') {
     // A code split into boxes (E49.1, #958): how many were filled, or that the page moved on. A plain field keeps "ok".
     const note = codeBoxesNote(result);
@@ -153,6 +169,10 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   } else if (delta && settle && !blockedNote && page.place) {
     // The page changed: say where it is now, so the model does not spend a turn reading it (E54.2, #1083).
     forModel = `${forModel}${placeNote(page.place)}`;
+  }
+  if (hitNote) {
+    forModel = `${forModel}${hitNote}`;
+    summary = clip(`${summary}${hitNote}`, 300);
   }
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
   return `${forModel}${blockedNote}`;

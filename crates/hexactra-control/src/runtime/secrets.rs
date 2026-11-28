@@ -1391,6 +1391,7 @@ impl Run {
                 button: Default::default(),
                 click_count: None,
                 modifiers: Vec::new(),
+                report: false,
                 tab_id,
             },
             code::TYPING_FAILED,

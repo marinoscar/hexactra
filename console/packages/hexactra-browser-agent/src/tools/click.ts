@@ -47,7 +47,9 @@ export const clickMark = defineRunnerTool({
     const mark = ctx.ext.state.marks.get(n);
     if (!mark) return `There is no mark ${n} on the latest screenshot. Call look to refresh it.`;
     const { x, y } = markCenter(mark);
-    return clickThrough(ctx, decision, { type: 'click_at', x, y, ...(double ? { click_count: 2 } : {}) }, 'click_at', reason, { x: mark.x, y: mark.y, w: mark.w, h: mark.h });
+    // E55.3: in the inspector mode the fabric also says what the click hit.
+    const report = ctx.ports.policy.policy.elements === 'inspector' ? { report: true } : {};
+    return clickThrough(ctx, decision, { type: 'click_at', x, y, ...(double ? { click_count: 2 } : {}), ...report }, 'click_at', reason, { x: mark.x, y: mark.y, w: mark.w, h: mark.h });
   },
 });
 
@@ -72,5 +74,12 @@ export const clickAt = defineRunnerTool({
     },
   },
   execute: (ctx: BrowserContext, { x, y, button, double, modifiers, reason }, decision) =>
-    clickThrough(ctx, decision, { type: 'click_at', x, y, ...(button !== 'left' ? { button } : {}), ...(double ? { click_count: 2 } : {}), ...(modifiers.length ? { modifiers } : {}) }, 'click_at', reason),
+    clickThrough(
+      ctx,
+      decision,
+      // E55.3: in the inspector mode the fabric also says what the click hit.
+      { type: 'click_at', x, y, ...(button !== 'left' ? { button } : {}), ...(double ? { click_count: 2 } : {}), ...(modifiers.length ? { modifiers } : {}), ...(ctx.ports.policy.policy.elements === 'inspector' ? { report: true } : {}) },
+      'click_at',
+      reason,
+    ),
 });
