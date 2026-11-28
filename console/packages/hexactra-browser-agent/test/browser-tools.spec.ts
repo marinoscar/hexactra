@@ -325,7 +325,7 @@ describe('a code split into boxes (E49.2, #959)', () => {
 describe('the browser toolset as offered to the model', () => {
   it('lists the tools in the order the model has always seen them, ending with finish', () => {
     expect([...browserTools.core.map((t) => t.name), browserTools.typeSecret.name, browserTools.finish.name]).toEqual([
-      'observe_elements', 'read_text', 'navigate', 'click', 'type_text', 'press_key', 'scroll', 'wait_for', 'go_back', 'look', 'save_screenshot', 'click_mark', 'click_at', 'hover_at', 'drag', 'scroll_at',
+      'observe_elements', 'read_text', 'navigate', 'click', 'type_text', 'press_key', 'scroll', 'wait_for', 'go_back', 'look', 'save_screenshot', 'click_mark', 'click_at', 'inspect_at', 'hover_at', 'drag', 'scroll_at',
       'type_keys', 'key', 'run_javascript', 'tabs', 'switch_tab', 'new_tab', 'desktop_click', 'desktop_type', 'desktop_key', 'desktop_scroll', 'desktop_drag', 'request_human', 'type_handoff_secret', 'finish',
     ]);
     expect(browserTools.core.filter((t) => t.group === 'desktop')).toHaveLength(5);

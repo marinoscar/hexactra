@@ -63,7 +63,7 @@ const openSchema = z.object({
 class OpenDto extends createZodDto(openSchema) {}
 
 const ACTION_TYPES = [
-  'navigate', 'click', 'type', 'press', 'scroll', 'screenshot', 'text', 'elements', 'wait_for', 'tabs', 'new_tab', 'activate_tab', 'close_tab', 'back', 'forward', 'reload',
+  'navigate', 'click', 'type', 'press', 'scroll', 'screenshot', 'text', 'elements', 'inspect', 'wait_for', 'tabs', 'new_tab', 'activate_tab', 'close_tab', 'back', 'forward', 'reload',
   // Full powers (#366): JavaScript, trusted positional input, the OS desktop.
   'evaluate', 'click_at', 'mouse', 'drag', 'scroll_at', 'type_keys', 'key',
   'desktop_screenshot', 'desktop_click', 'desktop_move', 'desktop_drag', 'desktop_type', 'desktop_key', 'desktop_scroll',

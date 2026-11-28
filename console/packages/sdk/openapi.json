@@ -112140,6 +112140,7 @@
                   "screenshot",
                   "text",
                   "elements",
+                  "inspect",
                   "wait_for",
                   "tabs",
                   "new_tab",

@@ -319,3 +319,81 @@ describe('a deep screenshot names the unnamed marks from Chrome\'s accessibility
     expect(commands).not.toContain('Accessibility.getPartialAXTree');
   });
 });
+
+describe('inspect: what is at this point (E55.3)', () => {
+  const tab = { id: 1, windowId: 10, url: 'https://example.test/chat', title: 'Chat', active: true, status: 'complete' };
+  let clicks: Array<{ x: number; y: number }>;
+  let funcs: string[];
+  beforeEach(() => {
+    resetCdp();
+    clicks = [];
+    funcs = [];
+    (globalThis as unknown as { chrome: unknown }).chrome = {
+      runtime: { id: 'ext', lastError: undefined },
+      tabs: { get: vi.fn(async () => tab), query: vi.fn(async () => [tab]), update: vi.fn(async () => tab), onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } },
+      scripting: {
+        executeScript: vi.fn(async ({ func, args }: { func: (...a: unknown[]) => unknown; args?: unknown[] }) => {
+          funcs.push(func.name);
+          return [{ result: await func(...(args ?? [])) }];
+        }),
+      },
+      debugger: {
+        attach: vi.fn(async () => {}),
+        detach: vi.fn(async () => {}),
+        onDetach: { addListener: vi.fn() },
+        onEvent: { addListener: vi.fn() },
+        sendCommand: vi.fn(async (_t: unknown, method: string, params?: Record<string, unknown>) => {
+          if (method === 'Input.dispatchMouseEvent' && params?.type === 'mousePressed') clicks.push({ x: Number(params.x), y: Number(params.y) });
+          if (method === 'Runtime.evaluate') return { result: { objectId: 'list' } };
+          if (method === 'Runtime.getProperties') return { result: [{ name: '0', value: { objectId: 'el' } }] };
+          if (method === 'Accessibility.getPartialAXTree') return { nodes: [{ role: { value: 'button' }, name: { value: 'Attach a file' } }] };
+          return {};
+        }),
+      },
+    };
+  });
+  const req = (action: Record<string, unknown>): BridgeRequest => ({ type: 'request', id: 'r1', action: action as never, deadline_ms: Date.now() + 10_000 });
+  const inspect = async (x: number, y: number) => ((await handleRequest(req({ type: 'inspect', x, y }))) as { ok: boolean; result: Record<string, unknown> });
+
+  it('finds a button inside a web component, with its deep selector and name', async () => {
+    page();
+    const r = await inspect(450, 520);
+    expect(r).toMatchObject({ ok: true, result: { found: true, tag: 'button', role: 'button', name: 'Send message', shadow: true, selector: 'body > mw-composer >>> button[aria-label="Send message"]', box: { x: 440, y: 510, w: 40, h: 40 }, clickable: true } });
+  });
+
+  it('goes into a same-origin frame, with the box in the tab\'s viewport', async () => {
+    page();
+    const r = await inspect(700, 140);
+    expect(r.result).toMatchObject({ found: true, tag: 'input', type: 'text', placeholder: 'Email', frame: 'same', selector: '#signin >>> input[name="email"]', box: { x: 620, y: 130, w: 200, h: 24 } });
+  });
+
+  it('names a cross-origin frame by its origin and goes no further', async () => {
+    const frame = document.createElement('iframe');
+    frame.src = 'https://pay.example.test/checkout';
+    Object.defineProperty(frame, 'contentDocument', { get: () => null });
+    document.body.appendChild(frame);
+    place(frame, { left: 50, top: 50, width: 300, height: 300 });
+    expect((await inspect(100, 100)).result).toMatchObject({ found: true, tag: 'iframe', frame: 'https://pay.example.test' });
+  });
+
+  it('climbs from an icon to its button, and asks Chrome\'s accessibility tree for a name the page lacks', async () => {
+    document.body.innerHTML = '<button id="att"><span id="icon"></span></button>';
+    place(document.getElementById('att')!, { left: 10, top: 10, width: 40, height: 40 });
+    place(document.getElementById('icon')!, { left: 20, top: 20, width: 20, height: 20 });
+    const r = await inspect(25, 25);
+    expect(r.result).toMatchObject({ found: true, tag: 'button', selector: '#att', name: 'Attach a file' });
+    expect(document.querySelector('[data-hexactra-mark]')).toBeNull();
+    expect((await inspect(900, 700)).result).toEqual({ found: false });
+  });
+
+  it('click_at with report says what it hit and clicks; without it, nothing more is read', async () => {
+    page();
+    const r = await handleRequest(req({ type: 'click_at', x: 450, y: 520, report: true }));
+    expect(r).toMatchObject({ ok: true, result: { hit: { tag: 'button', name: 'Send message' } } });
+    expect(clicks).toEqual([{ x: 450, y: 520 }]);
+    funcs = [];
+    const plain = await handleRequest(req({ type: 'click_at', x: 450, y: 520 }));
+    expect(plain).toMatchObject({ ok: true, result: {} });
+    expect(funcs).toEqual([]);
+  });
+});

@@ -822,6 +822,10 @@ pub enum RemoteAction {
         click_count: Option<u32>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         modifiers: Vec<String>,
+        /// Also say what was hit (E55.3): the result's `hit` is what
+        /// `inspect` would answer for the point, read before the click.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        report: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tab_id: Option<i64>,
     },
@@ -928,6 +932,17 @@ pub enum RemoteAction {
     Elements {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_elements: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab_id: Option<i64>,
+    },
+    /// What is at a point (E55.3): the element under viewport CSS-pixel
+    /// coordinates, through open shadow roots and same-origin frames, climbed
+    /// to the nearest interactive element. Result: `{ found, tag, role, name,
+    /// type, placeholder, state, selector, frame, shadow, box, clickable }`.
+    /// Reads only.
+    Inspect {
+        x: i64,
+        y: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tab_id: Option<i64>,
     },
@@ -1315,6 +1330,7 @@ impl RemoteAction {
             RemoteAction::Screenshot { .. } => "screenshot",
             RemoteAction::Text { .. } => "text",
             RemoteAction::Elements { .. } => "elements",
+            RemoteAction::Inspect { .. } => "inspect",
             RemoteAction::WaitFor { .. } => "wait_for",
             RemoteAction::Tabs => "tabs",
             RemoteAction::NewTab { .. } => "new_tab",
@@ -1566,9 +1582,9 @@ impl RemoteAction {
                 check_clicks(*click_count)?;
                 check_modifiers(modifiers)
             }
-            RemoteAction::Mouse { x, y, .. } | RemoteAction::DesktopMove { x, y } => {
-                check_point(*x, *y)
-            }
+            RemoteAction::Mouse { x, y, .. }
+            | RemoteAction::Inspect { x, y, .. }
+            | RemoteAction::DesktopMove { x, y } => check_point(*x, *y),
             RemoteAction::Drag {
                 from_x,
                 from_y,
@@ -3340,6 +3356,9 @@ mod tests {
             json!({"type": "evaluate", "script": "document.title"}),
             json!({"type": "evaluate", "script": "await fetch('/x')", "await_promise": true, "tab_id": 3}),
             json!({"type": "click_at", "x": 10, "y": 20}),
+            json!({"type": "click_at", "x": 10, "y": 20, "report": true}),
+            json!({"type": "inspect", "x": 5, "y": 6}),
+            json!({"type": "inspect", "x": 5, "y": 6, "tab_id": 2}),
             json!({"type": "click_at", "x": 10, "y": 20, "button": "right", "click_count": 2, "modifiers": ["ctrl", "shift"]}),
             json!({"type": "mouse", "op": "move", "x": 1, "y": 2}),
             json!({"type": "mouse", "op": "down", "x": 1, "y": 2, "button": "middle"}),
@@ -3545,6 +3564,7 @@ mod tests {
             json!({"type": "evaluate", "script": "  "}),
             json!({"type": "evaluate", "script": "x".repeat(MAX_SCRIPT_LEN + 1)}),
             json!({"type": "click_at", "x": -1, "y": 0}),
+            json!({"type": "inspect", "x": -1, "y": 0}),
             json!({"type": "click_at", "x": 0, "y": MAX_COORD + 1}),
             json!({"type": "click_at", "x": 0, "y": 0, "click_count": 0}),
             json!({"type": "click_at", "x": 0, "y": 0, "modifiers": ["hyper"]}),
