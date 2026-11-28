@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TasksService } from '../tasks/tasks.service';
 import { withCost } from '../tasks/run-cost';
 import { enqueueGoalRun } from './goal-runner.jobs';
+import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { RunStartResponseDto } from '../openapi/console.responses';
 import { TaskRunStarter } from '../questions/task-run-starter';
 import { taskInputsField } from '../tasks/task-params.schemas';
@@ -126,6 +127,7 @@ export class RunsStartController {
       omit: { transcript: true, spanId: true, traceIds: true },
     });
     await enqueueGoalRun(this.jobs, { runId: run.id, userId: user.id, orgId: user.activeOrgId ?? null }, 'run_started');
+    await enqueueRunTitle(this.jobs, { runId: run.id, userId: user.id, orgId: user.activeOrgId ?? null });
     await this.apps.afterStart(user.id, client, run);
     return withWarnings(runView(withCost(run)), await this.signin.forRun({ hostId: body.hostId ?? null, profile: body.profile }));
   }

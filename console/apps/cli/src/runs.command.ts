@@ -61,6 +61,8 @@ interface Run extends RunPolicyFields {
   id: string;
   status: string;
   goal: string;
+  /** The run's short title (E55.2); '' until it is written, and for older runs. */
+  title?: string;
   stepCount: number;
   result: string | null;
   error: string | null;
@@ -107,6 +109,7 @@ async function show(id: string, watch: boolean, asJson: boolean): Promise<void> 
     const r = await consoleApi().get<Run>(`/runs/${id}`);
     if (asJson && !watch) return json(r);
     if (printed === 0) {
+      if (r.title) out(`${r.title}`);
       out(`${r.goal}`);
       for (const l of runPolicyLines(r)) out(`  ${l}`);
     }
@@ -376,7 +379,7 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       const clientId = o.app ? (await resolveApp(o.app)).clientId : undefined;
       const list = await consoleApi().get<Run[]>('/runs', { query: { status: o.status, ...(clientId ? { clientId } : {}), ...(o.origin ? { origin: o.origin } : {}) } });
       if (o.json) return json(list);
-      for (const r of list) out(`${r.id.slice(0, 8)}  ${label(r.status).padEnd(10)}  ${r.stepCount} steps  ${(r.policy?.name ?? '-').padEnd(12)}  ${(costText(r) ?? '-').padEnd(8)}  ${r.goal.slice(0, 60)}  [${startedBy(r)}]`);
+      for (const r of list) out(`${r.id.slice(0, 8)}  ${label(r.status).padEnd(10)}  ${r.stepCount} steps  ${(r.policy?.name ?? '-').padEnd(12)}  ${(costText(r) ?? '-').padEnd(8)}  ${(r.title || r.goal).slice(0, 60)}  [${startedBy(r)}]`);
     });
   runs
     .command('start <goal>')

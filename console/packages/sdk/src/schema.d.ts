@@ -21645,6 +21645,8 @@ export interface components {
                 verified: boolean;
             } | null;
             goal: string;
+            /** @description A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before. */
+            title: string;
             profile: string;
             hostId: string | null;
             hostFallback: boolean;
@@ -21896,6 +21898,8 @@ export interface components {
                     verified: boolean;
                 } | null;
                 goal: string;
+                /** @description A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before. */
+                title: string;
                 profile: string;
                 hostId: string | null;
                 hostFallback: boolean;
@@ -22536,6 +22540,8 @@ export interface components {
                 verified: boolean;
             } | null;
             goal: string;
+            /** @description A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before. */
+            title: string;
             profile: string;
             hostId: string | null;
             hostFallback: boolean;
@@ -22885,6 +22891,8 @@ export interface components {
                 verified: boolean;
             } | null;
             goal: string;
+            /** @description A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before. */
+            title: string;
             profile: string;
             hostId: string | null;
             hostFallback: boolean;
@@ -24946,6 +24954,8 @@ export interface components {
                 verified: boolean;
             } | null;
             goal: string;
+            /** @description A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before. */
+            title: string;
             profile: string;
             hostId: string | null;
             hostFallback: boolean;

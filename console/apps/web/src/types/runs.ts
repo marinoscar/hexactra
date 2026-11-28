@@ -98,6 +98,8 @@ export interface Run {
   /** The run's row in its batch, 1..n; null outside a batch. */
   batchSeq?: number | null;
   goal: string;
+  /** A short name for the run (E55.2, #1095): '' until it is written, when titles are off, and for runs from before. */
+  title?: string;
   profile: string;
   result: string | null;
   error: string | null;

@@ -17,6 +17,7 @@ export interface Run extends RunPolicyFields {
   id: string;
   status: string;
   goal: string;
+  title?: string;
   stepCount: number;
   result?: string | null;
   error?: string | null;
@@ -158,7 +159,7 @@ export function RunsScreen({ onDone }: TuiScreenProps): ReactNode {
         {runs?.map((r, i) => (
           <Text key={r.id} inverse={i === selected} wrap="truncate">
             {i === selected ? '› ' : '  '}
-            {label(r.status).padEnd(10)} {String(r.stepCount).padStart(3)} steps  {(r.policy?.name ?? '-').slice(0, 12).padEnd(12)} {(r.currentTier ?? '').padEnd(8)} {(costText(r) ?? '-').padEnd(8)}  {r.goal}
+            {label(r.status).padEnd(10)} {String(r.stepCount).padStart(3)} steps  {(r.policy?.name ?? '-').slice(0, 12).padEnd(12)} {(r.currentTier ?? '').padEnd(8)} {(costText(r) ?? '-').padEnd(8)}  {r.title || r.goal}
           </Text>
         ))}
       </Box>

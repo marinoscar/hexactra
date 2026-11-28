@@ -4,6 +4,7 @@ import { Prisma, type Question, type Task } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueGoalRun, type GoalRunReason } from '../runner/goal-run.enqueue';
+import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { answerSummary } from '../runner/trace';
 import { maskSensitive } from '../tasks/mask';
 import { RunNotifier } from '../tasks/run-notifier';
@@ -126,6 +127,7 @@ export class TaskRunStarter {
     if (resolved.missing.length === 0) {
       const run = await db.run.create({ data: { ...base, goal: params.length ? renderRunGoal(task.goal, params, resolved.values) : task.goal }, omit: { transcript: true } });
       await enqueueGoalRun(this.jobs, { runId: run.id, userId, orgId: actor.activeOrgId ?? null }, opts.reason);
+      await enqueueRunTitle(this.jobs, { runId: run.id, userId, orgId: actor.activeOrgId ?? null });
       return { run, formQuestionId: null } satisfies StartedTaskRun<typeof run>;
     }
     // Missing values: the run waits on one form, before any browser or model (#552).
@@ -208,6 +210,8 @@ export class TaskRunStarter {
       return;
     }
     await enqueueGoalRun(this.jobs, { runId: run.id, userId: actor.id, orgId: actor.activeOrgId ?? null }, 'run_started');
+    // After the form: the title is written from the goal with its values, not from the template.
+    await enqueueRunTitle(this.jobs, { runId: run.id, userId: actor.id, orgId: actor.activeOrgId ?? null });
   }
 
   /**

@@ -100375,6 +100375,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -101329,6 +101333,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -101487,6 +101492,10 @@
                 },
                 "goal": {
                   "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
                 },
                 "profile": {
                   "type": "string"
@@ -102442,6 +102451,7 @@
                 "origin",
                 "client",
                 "goal",
+                "title",
                 "profile",
                 "hostId",
                 "hostFallback",
@@ -104343,6 +104353,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -105735,6 +105749,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -105889,6 +105904,10 @@
           },
           "goal": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
           },
           "profile": {
             "type": "string"
@@ -106863,6 +106882,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -114507,6 +114527,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -115516,6 +115540,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",

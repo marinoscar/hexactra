@@ -141,6 +141,9 @@ model Run {
   trigger         RunTrigger @default(manual)
   /// The goal as it was when the run started (a task may change later).
   goal            String     @db.VarChar(4000)
+  /// A short name for the run (E55.2, #1095), written after it starts by the owner's title model from the MASKED goal; '' until
+  /// then, and for runs from before. A label only: no gate, tool or model round of the run reads it.
+  title           String     @default("") @db.VarChar(120)
   profile         String     @default("default") @db.VarChar(32)
   hostId          String?    @map("host_id") @db.Uuid
   /// Copied from the task (or the request) at start (#384).
