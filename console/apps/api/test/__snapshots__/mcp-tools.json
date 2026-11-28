@@ -117,7 +117,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "8a2d99e545f6321d"
+    "outputSchema": "c675c3081b7a277b"
   },
   {
     "name": "run_diagnostics",
@@ -462,7 +462,7 @@
       "openWorldHint": false
     },
     "inputSchema": "137c4def79c3d9a2",
-    "outputSchema": "74baf009ab5aab3c"
+    "outputSchema": "ccc3a1ec00a8f8d6"
   },
   {
     "name": "policy_create",
@@ -476,8 +476,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "f2642e0cfaed2076",
-    "outputSchema": "74baf009ab5aab3c"
+    "inputSchema": "c9777db1b46480b4",
+    "outputSchema": "ccc3a1ec00a8f8d6"
   },
   {
     "name": "policy_update",
@@ -491,8 +491,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "2132a1a0882ae495",
-    "outputSchema": "74baf009ab5aab3c"
+    "inputSchema": "e764d41e97a1d58d",
+    "outputSchema": "ccc3a1ec00a8f8d6"
   },
   {
     "name": "policy_set_default",
