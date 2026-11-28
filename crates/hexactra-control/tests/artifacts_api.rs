@@ -74,6 +74,7 @@ async fn shoot(url: &str, session: uuid::Uuid, inline: bool) -> OperationView {
         .json(&ActionRequest {
             action: RemoteAction::Screenshot {
                 marks: false,
+                deep: false,
                 mask: false,
                 tab_id: None,
             },

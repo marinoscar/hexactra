@@ -45,6 +45,8 @@ export interface AgentPolicySpec {
     actionResults?: 'plain' | 'delta';
     /** E54.3: absent or every_round = a picture every round. */
     screenshotWhen?: 'every_round' | 'on_change';
+    /** E55: absent or basic = the marks as before. */
+    elements?: 'basic' | 'inspector';
   };
 }
 

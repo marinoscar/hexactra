@@ -3113,6 +3113,13 @@ components:
         required:
         - type
         properties:
+          deep:
+            type: boolean
+            description: |-
+              With `marks`, the inspector marks (E55.1): also the elements in
+              open shadow roots and same-origin frames, with deep selectors
+              (`host >>> inner`), and the result's `coverage`. Absent: the
+              marks are as before.
           marks:
             type: boolean
           mask:
@@ -3965,6 +3972,10 @@ components:
           - string
           - 'null'
           format: uuid
+        coverage:
+          description: |-
+            With `deep` marks (E55.1): counts of what the marks covered (`marks`,
+            `capped`, `shadowRoots`, `frames`, `crossFrames`). Counts only.
         data:
           type:
           - string

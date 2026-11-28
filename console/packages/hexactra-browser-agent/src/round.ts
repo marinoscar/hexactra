@@ -39,7 +39,8 @@ export async function observeRound(ctx: BrowserContext): Promise<Observation> {
     // A desktop picture cannot be covered: with a saved detail on the page it is not taken.
     if (screen === 'desktop' && (await ext.masking.anyCoverable())) throw new Error('a saved detail is on the page, and the desktop picture would show it: use the page screenshot');
     const view = await ext.masking.covered(async (covered) => {
-      const v = await ext.browser.capture(screen);
+      // E55.1: the inspector marks only with `context.elements: 'inspector'`; otherwise the call is as before.
+      const v = screen === 'page' && ctx.ports.policy.policy.elements === 'inspector' ? await ext.browser.capture(screen, { deep: true }) : await ext.browser.capture(screen);
       if (screen !== 'page' || covered.length === 0) return v;
       return ext.masking.maskView(v, covered);
     });

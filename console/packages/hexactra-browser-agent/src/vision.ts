@@ -32,6 +32,19 @@ export interface ScreenMark {
   y: number;
   w: number;
   h: number;
+  /** Inspector marks (E55.1): inside an open shadow root. */
+  shadow?: true;
+  /** Inspector marks (E55.1): `same` inside a same-origin frame; an origin for a cross-origin frame (clicked by position). */
+  frame?: string;
+}
+
+/** What the inspector marks covered (E55.1): counts only. */
+export interface MarkCoverage {
+  marks: number;
+  capped: boolean;
+  shadowRoots: number;
+  frames: number;
+  crossFrames: number;
 }
 
 export type Screen = 'page' | 'desktop';
@@ -45,6 +58,8 @@ export interface ScreenView {
   url: string | null;
   title: string | null;
   marks: ScreenMark[];
+  /** With the inspector marks (E55.1). */
+  coverage?: MarkCoverage;
 }
 
 /** The `input` of a model round: text, or one user message with the screenshots as image parts. */
@@ -67,7 +82,12 @@ export function parseMarks(raw: unknown): ScreenMark[] {
     const w = num(m?.w);
     const h = num(m?.h);
     if (n === null || x === null || y === null || w === null || h === null || typeof m.selector !== 'string') continue;
-    out.push({ n, selector: m.selector, x, y, w, h, tag: str(m.tag) ?? undefined, role: str(m.role) ?? undefined, text: str(m.text) ?? undefined });
+    const mark: ScreenMark = { n, selector: m.selector, x, y, w, h, tag: str(m.tag) ?? undefined, role: str(m.role) ?? undefined, text: str(m.text) ?? undefined };
+    // E55.1: only the inspector marks carry these; a basic mark is as before.
+    if (m.shadow === true) mark.shadow = true;
+    const frame = str(m.frame);
+    if (frame) mark.frame = frame.slice(0, 200);
+    out.push(mark);
   }
   return out;
 }
@@ -82,8 +102,9 @@ export function markCenter(m: ScreenMark): { x: number; y: number } {
  * fabric moves image bytes to its artifact store, so they are fetched by
  * handle (inline `data` is used when present).
  */
-export async function captureScreen(session: ActSession, fabric: ArtifactFetcher, sessionId: string, screen: Screen): Promise<ScreenView> {
-  const op = await session.act(sessionId, screen === 'page' ? { type: 'screenshot', marks: true } : { type: 'desktop_screenshot' }, 30_000);
+export async function captureScreen(session: ActSession, fabric: ArtifactFetcher, sessionId: string, screen: Screen, opts?: { deep?: boolean }): Promise<ScreenView> {
+  const page = opts?.deep ? { type: 'screenshot', marks: true, deep: true } : { type: 'screenshot', marks: true };
+  const op = await session.act(sessionId, screen === 'page' ? page : { type: 'desktop_screenshot' }, 30_000);
   if (op.state !== 'succeeded') throw new Error(op.error ?? `the screenshot ${op.state}`);
   const r = op.result ?? {};
   let mime = str(r.mime) ?? 'image/jpeg';
@@ -103,7 +124,23 @@ export async function captureScreen(session: ActSession, fabric: ArtifactFetcher
     url: str(r.url),
     title: str(r.title),
     marks: parseMarks(r.marks),
+    ...(opts?.deep && parseCoverage(r.coverage) ? { coverage: parseCoverage(r.coverage)! } : {}),
   };
+}
+
+/** The coverage counts of an inspector screenshot (E55.1), or null when absent or malformed. */
+export function parseCoverage(raw: unknown): MarkCoverage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  const n = (k: string) => (typeof c[k] === 'number' && Number.isFinite(c[k]) ? Math.max(0, Math.round(c[k] as number)) : 0);
+  return { marks: n('marks'), capped: c.capped === true, shadowRoots: n('shadowRoots'), frames: n('frames'), crossFrames: n('crossFrames') };
+}
+
+/** Where a mark is, when it is not plainly in the page (E55.1): nothing for a basic mark. */
+function markPlace(m: ScreenMark): string {
+  if (m.frame && m.frame !== 'same') return ` (a frame from ${m.frame}: click it by position)`;
+  if (m.frame) return m.shadow ? ' (in a frame, in a web component)' : ' (in a frame)';
+  return m.shadow ? ' (in a web component)' : '';
 }
 
 /** The text that comes with a screenshot: what it is and what is numbered on it. */
@@ -121,7 +158,7 @@ export function describeView(v: ScreenView): string {
     for (const m of v.marks.slice(0, MAX_MARKS_LISTED)) {
       const c = markCenter(m);
       const label = m.text ? ` "${m.text.slice(0, 60)}"` : '';
-      lines.push(`[${m.n}] ${m.role ?? m.tag ?? 'element'}${label} at ${c.x},${c.y} — ${m.selector.slice(0, 120)}`);
+      lines.push(`[${m.n}] ${m.role ?? m.tag ?? 'element'}${label}${markPlace(m)} at ${c.x},${c.y} — ${m.selector.slice(0, m.shadow || m.frame ? 240 : 120)}`);
     }
   }
   return lines.join('\n');
