@@ -112,6 +112,18 @@ describe('Brave Search', () => {
       http.stub({ status });
       expect(await codeOf(brave.search(req(), auth()))).toBe('UNAVAILABLE');
     }
+    // How Brave really refuses a key and a plan (#1111): 422 with its code, which decides before the status.
+    const caught = async (p: Promise<unknown>) => p.then(() => null, (err: unknown) => err);
+    http.stub({ status: 422, body: { type: 'ErrorResponse', error: { status: 422, code: 'SUBSCRIPTION_TOKEN_INVALID', detail: 'provider text' } } });
+    const refused = await caught(brave.search(req(), auth()));
+    expect(refused).toMatchObject({ code: 'AUTH_REFUSED', httpStatus: 422, reason: 'invalid_key' });
+    expect(String(refused)).not.toContain('provider text');
+    http.stub({ status: 422, body: { error: { code: 'OPTION_NOT_IN_PLAN' } } });
+    expect(await caught(brave.search(req(), auth()))).toMatchObject({ code: 'UNAVAILABLE', httpStatus: 422, reason: 'not_in_plan' });
+    http.stub({ status: 400 });
+    expect(await caught(brave.search(req(), auth()))).toMatchObject({ code: 'UNAVAILABLE', httpStatus: 400, reason: 'bad_request' });
+    http.stub({ status: 503 });
+    expect(await caught(brave.search(req(), auth()))).toMatchObject({ code: 'UNAVAILABLE', httpStatus: 503, reason: 'server_error' });
     for (const error of ['timeout', 'network', 'too_large', 'private_target'] as const) {
       http.stub({ status: 0, error });
       expect(await codeOf(brave.search(req(), auth()))).toBe('UNAVAILABLE');

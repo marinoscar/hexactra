@@ -50,6 +50,7 @@ export const SEARCH_DIAGNOSTIC_CODES: readonly string[] = [
   'RATE_LIMITED',
   'QUOTA_EXCEEDED',
   'UNAVAILABLE',
+  'REQUEST_REJECTED',
   'FORMAT_DISABLED',
   'NO_RESULTS',
   // limits
@@ -121,11 +122,18 @@ export async function probeHost(http: OutboundHttp, url: string, signal: AbortSi
 /** `live_query`: the outcome of the one search. A failure is a closed code with the search words of the remedy table. */
 export function liveQueryOutcome(result: WebSearchResult | null, error: unknown, ms: number): StageOutcome {
   if (error !== null && error !== undefined) {
-    const code = isWebToolError(error) ? error.code : 'UNAVAILABLE';
-    if (code === 'RATE_LIMITED') return { status: 'warn', code, remedy: searchRemedy(code), data: { ms } };
-    if (code === 'NOT_CONFIGURED') return { status: 'fail', code: 'KEY_MISSING', data: { ms } };
+    const e = isWebToolError(error) ? error : null;
+    const code = e?.code ?? 'UNAVAILABLE';
+    // What the provider answered, for the owner to troubleshoot with (#1111): its HTTP status and a reason from a closed list.
+    const data: Record<string, string | number> = { ms };
+    if (e?.httpStatus !== undefined) data.http = e.httpStatus;
+    if (e?.reason !== undefined) data.reason = e.reason;
+    if (code === 'RATE_LIMITED') return { status: 'warn', code, remedy: searchRemedy(code), data };
+    if (code === 'NOT_CONFIGURED') return { status: 'fail', code: 'KEY_MISSING', data };
+    // The provider answered and refused the request: not a provider that is down, so the owner is not told to wait.
+    if (code === 'UNAVAILABLE' && (e?.reason === 'bad_request' || e?.reason === 'not_in_plan')) return { status: 'fail', code: 'REQUEST_REJECTED', data };
     const known = ['AUTH_REFUSED', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'ABORTED', 'LIMIT_REACHED'].includes(code) ? code : 'UNAVAILABLE';
-    return { status: 'fail', code: known, remedy: searchRemedy(known), data: { ms } };
+    return { status: 'fail', code: known, remedy: searchRemedy(known), data };
   }
   const hits = result ? result.hits.length + (result.answer ? 1 : 0) : 0;
   if (hits === 0) return { status: 'warn', code: 'NO_RESULTS', data: { hits: 0, ms } };

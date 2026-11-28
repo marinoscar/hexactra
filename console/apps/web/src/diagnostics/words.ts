@@ -82,6 +82,15 @@ export function duration(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
 }
 
+/** The closed reasons a search provider's failure carries (#1111). */
+const REASON_WORDS: Record<string, string> = {
+  invalid_key: 'Key refused',
+  not_in_plan: 'Not in your plan',
+  bad_request: 'Request refused',
+  server_error: 'Provider error',
+  bad_answer: 'Unreadable answer',
+};
+
 const FACT_WORDS: Record<string, (v: string | number | boolean) => string> = {
   api: (v) => GOOGLE_API_NAMES[String(v)] ?? String(v),
   tools: (v) => `${v} ${v === 1 ? 'tool' : 'tools'}`,
@@ -105,6 +114,8 @@ const FACT_WORDS: Record<string, (v: string | number | boolean) => string> = {
   ms: (v) => duration(Number(v)),
   https: (v) => (v ? 'https' : 'not https'),
   matches_public: (v) => (v ? "Matches the console's address" : "Does not match the console's address"),
+  http: (v) => `HTTP ${v}`,
+  reason: (v) => REASON_WORDS[String(v)] ?? String(v),
   tier: (v) => (v === 'user' ? 'Your own key' : v === 'system' ? "The deployment's key" : v === 'organization' ? "Your organization's key" : String(v)),
 };
 
