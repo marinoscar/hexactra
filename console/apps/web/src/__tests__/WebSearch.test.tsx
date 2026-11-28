@@ -259,8 +259,14 @@ describe('OpenAI web search (E50.9): an answer-type provider through the AI sett
     expect(await screen.findByText(/Not chosen: this provider is not used/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/API key/)).toBeNull();
     expect(screen.getAllByText(/The cost shown is the search fee only/).length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText('Model for web search'), { target: { value: 'invented-search-model' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save model' }));
+    // The field and the button are enabled only once the viewer's write permission has loaded: wait for it, or a slow runner clicks a
+    // disabled button and nothing is sent (#1113, CI run 46184504724).
+    const field = screen.getByLabelText('Model for web search');
+    await waitFor(() => expect(field).toBeEnabled());
+    fireEvent.change(field, { target: { value: 'invented-search-model' } });
+    const save = screen.getByRole('button', { name: 'Save model' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
     await waitFor(() => expect(sent(host, 'PUT')).toEqual([['/web-search/admin', { providers: { openai: { model: 'invented-search-model' } } }]]));
   });
 });
