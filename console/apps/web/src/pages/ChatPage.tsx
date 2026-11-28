@@ -32,7 +32,8 @@ import { useOpenViewer } from '../components/useOpenViewer';
 import { useNow } from '../components/RunActivity';
 import { useRunFrame } from '../components/useRunFrame';
 import type { Chat, ChatDraftState, ChatMessage, ChatSettings, ChatStatus, ChatTaskDraft } from '../types/chat';
-import { BOTTOM_BAR_HEIGHT, EmptyState, ErrorBanner, SAFE_AREA_BOTTOM, isLive, toast, useConfirm, useKeyboardInset, useProfileTimeZone } from '../ui';
+import { useKeyboardInset } from '../components/useKeyboardInset';
+import { BOTTOM_BAR_HEIGHT, EmptyState, ErrorBanner, SAFE_AREA_BOTTOM, isLive, toast, useConfirm, useProfileTimeZone } from '../ui';
 
 /** How close to the end of the thread counts as "reading the latest" (new messages then keep the view at the end). */
 const NEAR_END_PX = 120;

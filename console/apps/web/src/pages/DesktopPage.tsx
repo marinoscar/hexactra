@@ -24,7 +24,8 @@ import { ProfileSigninBanner, useProfileSignin } from '../fleet/ProfileSigninBan
 import { profileInUseRun, signinDesktopPath, startProfileSignin } from '../fleet/signin';
 import { queuePath } from '../fleet/signinQueue';
 import type { FleetHost } from '../types/fleet';
-import { BOTTOM_BAR_HEIGHT, formatDateTime, useBreakpoint, useKeyboardInset } from '../ui';
+import { useKeyboardInset } from '../components/useKeyboardInset';
+import { BOTTOM_BAR_HEIGHT, formatDateTime, useBreakpoint } from '../ui';
 
 /** A takeover lease (`/api/fleet/hosts/:id/takeover`). */
 interface Lease {
