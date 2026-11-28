@@ -193,6 +193,7 @@ export const runResponseSchema = z.object({
   origin: runOriginSchema,
   client: runClientSchema.nullable(),
   goal: z.string(),
+  title: z.string().describe("A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."),
   profile: z.string(),
   hostId: z.uuid().nullable(),
   hostFallback: z.boolean(),

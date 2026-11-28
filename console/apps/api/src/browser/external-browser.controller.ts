@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Auth, AuthCredential, CurrentUser, type AuthCredentialInfo } from '@marinoscar/platform-api/identity';
+import { JobsService } from '@marinoscar/platform-api/jobs';
 import type { FastifyReply } from 'fastify';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
@@ -40,6 +41,7 @@ import { RequestClientService, clientColumns } from '../connected-apps/request-c
 import { FabricClient, FabricError } from '../fabric/fabric.client';
 import { assertBrowserScopes, browserActionScope } from './browser-action-scopes';
 import { profileNameSchema } from '../fleet/fleet.schemas';
+import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { PrismaService } from '../prisma/prisma.service';
 import { QUESTION_INPUTS, QUESTION_KINDS, questionSpecObject, questionSpecSchema, type QuestionSpec } from '../questions/questions.contract';
 import { QuestionsService } from '../questions/questions.service';
@@ -129,6 +131,7 @@ export class ExternalBrowserController {
     @Optional() private readonly clients?: RequestClientService,
     @Optional() private readonly apps?: ConnectedAppsService,
     @Optional() private readonly mcpSettings?: McpSettingsReader,
+    @Optional() private readonly jobs?: JobsService,
   ) {}
 
   /**
@@ -275,6 +278,8 @@ export class ExternalBrowserController {
     });
     this.log.log(`external session opened by ${body.actor}: run ${run.id}`);
     await this.notifier?.started(userId, run);
+    // The session's short title (E55.2), from the goal its opener gave.
+    await enqueueRunTitle(this.jobs, { runId: run.id, userId, orgId: null });
     return { runId: run.id, profile: body.profile };
   }
 
