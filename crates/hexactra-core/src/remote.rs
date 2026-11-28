@@ -792,6 +792,12 @@ pub enum RemoteAction {
         marks: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         mask: bool,
+        /// With `marks`, the inspector marks (E55.1): also the elements in
+        /// open shadow roots and same-origin frames, with deep selectors
+        /// (`host >>> inner`), and the result's `coverage`. Absent: the
+        /// marks are as before.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tab_id: Option<i64>,
     },
@@ -1794,6 +1800,10 @@ pub struct ScreenshotResult {
     /// 500; at 500 the whole viewport is covered).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub masked: Option<u32>,
+    /// With `deep` marks (E55.1): counts of what the marks covered (`marks`,
+    /// `capped`, `shadowRoots`, `frames`, `crossFrames`). Counts only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Value>,
 }
 
 /// A top-level navigation the browser refused because its host is not in the
@@ -3340,6 +3350,7 @@ mod tests {
             json!({"type": "screenshot", "marks": true}),
             json!({"type": "screenshot", "mask": true}),
             json!({"type": "screenshot", "marks": true, "mask": true, "tab_id": 4}),
+            json!({"type": "screenshot", "marks": true, "deep": true}),
             json!({"type": "desktop_screenshot"}),
             json!({"type": "desktop_click", "x": 5, "y": 6, "button": "right"}),
             json!({"type": "desktop_move", "x": 5, "y": 6}),
@@ -3359,6 +3370,7 @@ mod tests {
             plain,
             RemoteAction::Screenshot {
                 marks: false,
+                deep: false,
                 mask: false,
                 tab_id: None
             }
@@ -3431,6 +3443,7 @@ mod tests {
             masked,
             RemoteAction::Screenshot {
                 marks: false,
+                deep: false,
                 mask: true,
                 tab_id: None
             }
@@ -3438,6 +3451,7 @@ mod tests {
         assert!(masked.returns_image());
         let both = RemoteAction::Screenshot {
             marks: true,
+            deep: false,
             mask: true,
             tab_id: Some(7),
         };
@@ -3481,6 +3495,29 @@ mod tests {
         let r: ScreenshotResult = serde_json::from_value(with_marks.clone()).unwrap();
         assert_eq!(r.masked, Some(0));
         assert_eq!(serde_json::to_value(&r).unwrap(), with_marks);
+
+        // E55.1: the inspector marks' coverage counts are kept, and absent otherwise.
+        let deep = json!({"mime": "image/jpeg", "data": "AAAA", "marks": [{"n": 1, "selector": "x-a >>> button", "shadow": true}], "coverage": {"marks": 1, "capped": false, "shadowRoots": 1, "frames": 0, "crossFrames": 0}});
+        let r: ScreenshotResult = serde_json::from_value(deep.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&r).unwrap(), deep);
+    }
+
+    #[test]
+    fn a_screenshot_without_deep_marks_serialises_as_before() {
+        let plain = RemoteAction::Screenshot {
+            marks: true,
+            deep: false,
+            mask: true,
+            tab_id: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&plain).unwrap(),
+            json!({"type": "screenshot", "marks": true, "mask": true})
+        );
+        let deep: RemoteAction =
+            serde_json::from_value(json!({"type": "screenshot", "marks": true, "deep": true}))
+                .unwrap();
+        assert!(matches!(deep, RemoteAction::Screenshot { deep: true, .. }));
     }
 
     #[test]
@@ -3494,6 +3531,7 @@ mod tests {
         assert!(RemoteAction::DesktopScreenshot.returns_image());
         assert!(RemoteAction::Screenshot {
             marks: true,
+            deep: false,
             mask: false,
             tab_id: None
         }

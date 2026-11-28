@@ -25,6 +25,9 @@ export const ACTION_RESULTS_HELP = 'E54.2: what an action\'s result tells the mo
 /** E54.3: the `context.screenshotWhen` choice. */
 export const SCREENSHOT_WHEN_HELP = 'E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.';
 
+/** E55: the `context.elements` choice. */
+export const ELEMENTS_HELP = "E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.";
+
 export const MODELS_HELP = {
   startTier: 'The tier a run starts on.',
   maxTier: 'The highest tier a run may escalate to when it stalls. Never below `startTier`.',

@@ -1075,11 +1075,13 @@ async fn no_screenshot_while_a_secret_is_being_typed() {
     for shot in [
         RemoteAction::Screenshot {
             marks: false,
+            deep: false,
             mask: false,
             tab_id: None,
         },
         RemoteAction::Screenshot {
             marks: false,
+            deep: false,
             mask: true,
             tab_id: None,
         },
@@ -1103,6 +1105,7 @@ async fn no_screenshot_while_a_secret_is_being_typed() {
             s,
             RemoteAction::Screenshot {
                 marks: false,
+                deep: false,
                 mask: true,
                 tab_id: None,
             },
@@ -1996,6 +1999,7 @@ async fn card_fields_are_typed_in_order_with_the_security_code_last() {
             s,
             RemoteAction::Screenshot {
                 marks: false,
+                deep: false,
                 mask: true,
                 tab_id: None,
             },
@@ -2222,6 +2226,7 @@ async fn no_screenshot_while_a_card_is_being_typed() {
                 s,
                 RemoteAction::Screenshot {
                     marks: false,
+                    deep: false,
                     mask,
                     tab_id: None,
                 },

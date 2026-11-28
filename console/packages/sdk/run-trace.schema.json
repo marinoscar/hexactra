@@ -896,6 +896,14 @@
                         "on_change"
                       ]
                     },
+                    "elements": {
+                      "description": "E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.",
+                      "type": "string",
+                      "enum": [
+                        "basic",
+                        "inspector"
+                      ]
+                    },
                     "observationChars": {
                       "type": "integer",
                       "minimum": 500,

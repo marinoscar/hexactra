@@ -32,7 +32,7 @@ export type RemoteAction =
   | { type: 'type'; selector: string; text: string; clear?: boolean; submit?: boolean; sensitive?: boolean; expect_origin?: string; tab_id?: number }
   | { type: 'press'; key: string; selector?: string; tab_id?: number }
   | { type: 'scroll'; dx?: number; dy?: number; selector?: string; tab_id?: number }
-  | { type: 'screenshot'; marks?: boolean; mask?: boolean; tab_id?: number }
+  | { type: 'screenshot'; marks?: boolean; mask?: boolean; deep?: boolean; tab_id?: number }
   | { type: 'evaluate'; script: string; await_promise?: boolean; tab_id?: number }
   | { type: 'click_at'; x: number; y: number; button?: Button; click_count?: number; modifiers?: string[]; tab_id?: number }
   | { type: 'mouse'; op: 'move' | 'down' | 'up'; x: number; y: number; button?: Button; tab_id?: number }
@@ -190,6 +190,10 @@ async function inPage<A extends unknown[], R>(
 ): Promise<Awaited<R>> {
   let results: chrome.scripting.InjectionResult<Awaited<R>>[];
   try {
+    // A deep selector (E55.1) needs its resolver in the frame first: the page function calls it.
+    if (args.some((a) => typeof a === 'string' && a.includes('>>>'))) {
+      await chrome.scripting.executeScript({ target: { tabId }, func: installDeepQuery, args: [] });
+    }
     results = await chrome.scripting.executeScript({
       target: { tabId },
       func: func as unknown as () => R,
@@ -255,7 +259,9 @@ export async function webauthnPending(tabId: number, waitMs: number): Promise<{ 
  * element (or something inside it, or a label of it). `point: null` with a reason when there is none: the caller clicks by script.
  */
 export function pageClickPoint(selector: string) {
-  const el = document.querySelector(selector) as HTMLElement | null;
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
   try {
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
@@ -265,8 +271,21 @@ export function pageClickPoint(selector: string) {
   const disabled = Boolean((el as HTMLButtonElement).disabled) || el.getAttribute('aria-disabled') === 'true';
   const r = el.getBoundingClientRect();
   if (!(r.width > 0) || !(r.height > 0)) return { point: null, why: 'zero_size', disabled };
-  const vw = window.innerWidth || document.documentElement.clientWidth;
-  const vh = window.innerHeight || document.documentElement.clientHeight;
+  // An element of a same-origin frame (E55.1): its box is in the frame's viewport; the point clicked is in the tab's.
+  const win = (el.ownerDocument.defaultView ?? window) as Window;
+  let ox = 0;
+  let oy = 0;
+  for (let w: Window | null = win; w && w !== window && w.frameElement; w = w.frameElement.ownerDocument.defaultView) {
+    const f = w.frameElement as HTMLElement;
+    const fr = f.getBoundingClientRect();
+    ox += fr.left + (f.clientLeft || 0);
+    oy += fr.top + (f.clientTop || 0);
+  }
+  // The hit test runs in the element's own tree: a shadow root's, or a frame's document (the tab's for a plain element, as before).
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const at = (x: number, y: number) => (root !== document && typeof (root as Document).elementFromPoint === 'function' ? (root as Document).elementFromPoint(x, y) : el.ownerDocument.elementFromPoint(x, y));
+  const vw = win.innerWidth || el.ownerDocument.documentElement.clientWidth;
+  const vh = win.innerHeight || el.ownerDocument.documentElement.clientHeight;
   if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) return { point: null, why: 'offscreen', disabled };
   const clamp = (v: number, max: number) => Math.min(Math.max(Math.round(v), 0), Math.max(max - 1, 0));
   const candidates = [
@@ -287,17 +306,19 @@ export function pageClickPoint(selector: string) {
     const y = clamp(cy, vh);
     let hit: Element | null = null;
     try {
-      hit = document.elementFromPoint(x, y);
+      hit = at(x, y);
     } catch {
       hit = null;
     }
-    if (hits(hit)) return { point: { x, y }, disabled };
+    if (hits(hit)) return { point: { x: Math.round(x + ox), y: Math.round(y + oy) }, disabled };
   }
   return { point: null, why: 'covered', disabled };
 }
 
 export function pageClick(selector: string) {
-  const el = document.querySelector(selector) as HTMLElement | null;
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
   el.scrollIntoView({ block: 'center', inline: 'center' });
   const r = el.getBoundingClientRect();
@@ -312,16 +333,20 @@ export function pageClick(selector: string) {
 }
 
 export function pageType(selector: string, text: string, clear: boolean, submit: boolean, expectOrigin: string | null = null) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   // The origin guard again, inside the page and in the same synchronous step as the typing (E37.10): nothing can navigate in between.
   if (expectOrigin !== null && location.origin !== expectOrigin) {
     return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed' };
   }
-  const el = document.querySelector(selector) as HTMLElement | null;
+  const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
   el.scrollIntoView({ block: 'center' });
   el.focus();
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  // The element's own window: an input of a same-origin frame (E55.1) is that frame's HTMLInputElement.
+  const w = (el.ownerDocument.defaultView ?? window) as typeof window;
+  if (el instanceof w.HTMLInputElement || el instanceof w.HTMLTextAreaElement) {
+    const proto = el instanceof w.HTMLInputElement ? w.HTMLInputElement.prototype : w.HTMLTextAreaElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
     const next = (clear ? '' : el.value) + text;
     if (setter) setter.call(el, next);
@@ -330,13 +355,13 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
     el.dispatchEvent(new Event('change', { bubbles: true }));
   } else if (el.isContentEditable) {
     if (clear) {
-      const range = document.createRange();
+      const range = el.ownerDocument.createRange();
       range.selectNodeContents(el);
-      const sel = window.getSelection();
+      const sel = w.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(range);
     }
-    document.execCommand('insertText', false, text);
+    el.ownerDocument.execCommand('insertText', false, text);
   } else {
     return { __error: `element ${selector} is not editable` };
   }
@@ -368,10 +393,12 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
  * text never leaves it: the result has counts and a boolean only.
  */
 export function pageCodeBoxes(op: 'prepare' | 'verify' | 'fill', selector: string, text: string, expectOrigin: string | null, focusLast: boolean) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   if (op !== 'verify' && expectOrigin !== null && location.origin !== expectOrigin) {
     return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed' };
   }
-  const el = document.querySelector(selector);
+  const el = hxq(selector);
   const chars = [...text];
   const need = chars.length;
   const find = (): HTMLInputElement[] | null => {
@@ -452,10 +479,12 @@ export function pageCodeBoxes(op: 'prepare' | 'verify' | 'fill', selector: strin
  * in the page first, as `pageType` does.
  */
 export function pageSubmitForm(selector: string, expectOrigin: string | null = null) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   if (expectOrigin !== null && location.origin !== expectOrigin) {
     return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was submitted' };
   }
-  const el = document.querySelector(selector) as HTMLElement | null;
+  const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
   const form = ((el as HTMLInputElement).form ?? el.closest('form')) as HTMLFormElement | null;
   if (!form) return { submitted: false };
@@ -465,14 +494,18 @@ export function pageSubmitForm(selector: string, expectOrigin: string | null = n
 }
 
 export function pageFocusFor(selector: string | null) {
-  const target = (selector ? document.querySelector(selector) : document.activeElement) as HTMLElement | null;
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const target = (selector ? hxq(selector) : document.activeElement) as HTMLElement | null;
   if (!target) return { __error: selector ? `no element matches ${selector}` : 'no focused element' };
   if (selector && typeof target.focus === 'function') target.focus();
   return { ok: true };
 }
 
 export function pagePress(key: string, selector: string | null) {
-  const target = (selector ? document.querySelector(selector) : document.activeElement) as HTMLElement | null;
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const target = (selector ? hxq(selector) : document.activeElement) as HTMLElement | null;
   if (!target) return { __error: selector ? `no element matches ${selector}` : 'no focused element' };
   if (selector) target.focus();
   const init = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, bubbles: true, cancelable: true };
@@ -491,8 +524,10 @@ export function pagePress(key: string, selector: string | null) {
 }
 
 export function pageScroll(dx: number, dy: number, selector: string | null) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   if (selector) {
-    const el = document.querySelector(selector);
+    const el = hxq(selector);
     if (!el) return { __error: `no element matches ${selector}` };
     el.scrollIntoView({ block: 'center' });
   } else {
@@ -502,7 +537,9 @@ export function pageScroll(dx: number, dy: number, selector: string | null) {
 }
 
 export function pageText(selector: string | null, maxChars: number) {
-  const el = (selector ? document.querySelector(selector) : document.body) as HTMLElement | null;
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = (selector ? hxq(selector) : document.body) as HTMLElement | null;
   if (!el) return { __error: selector ? `no element matches ${selector}` : 'page has no body' };
   const text = (el.innerText ?? el.textContent ?? '').replace(/\n{3,}/g, '\n\n');
   return { text: text.slice(0, maxChars), truncated: text.length > maxChars, url: location.href, title: document.title };
@@ -515,7 +552,9 @@ export function pageHistoryGo(delta: number) {
 }
 
 export function pageExists(selector: string) {
-  return { found: document.querySelector(selector) !== null };
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  return { found: hxq(selector) !== null };
 }
 
 export function pageElements(max: number) {
@@ -694,6 +733,345 @@ export function pageMarks(max: number, overlayId: string, hideValues = false) {
   }
 }
 
+/**
+ * The deep-selector resolver (E55.1), put in a frame's extension world before a page function that takes a deep selector runs.
+ * `host >>> inner`: each `>>>` enters the open shadow root, or the same-origin frame document, of the element before it.
+ * A closed shadow root or a cross-origin frame does not resolve (null). Self-contained: Chrome serialises it into the page.
+ */
+export function installDeepQuery() {
+  (globalThis as unknown as Record<string, unknown>).__hexactraDeep = (sel: string): Element | null => {
+    const parts = sel.split('>>>').map((part) => part.trim());
+    let scope: Document | ShadowRoot = document;
+    for (let i = 0; i < parts.length; i++) {
+      let el: Element | null;
+      try {
+        el = scope.querySelector(parts[i]!);
+      } catch {
+        return null;
+      }
+      if (!el || i === parts.length - 1) return el;
+      if (el.shadowRoot) {
+        scope = el.shadowRoot;
+        continue;
+      }
+      if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') return null;
+      let doc: Document | null = null;
+      try {
+        doc = (el as HTMLIFrameElement).contentDocument;
+      } catch {
+        doc = null;
+      }
+      if (!doc) return null;
+      scope = doc;
+    }
+    return null;
+  };
+  return { ok: true };
+}
+
+/**
+ * The marks of the inspector mode (`context.elements: 'inspector'`, E55.1): as `pageMarks`, and also the elements inside open shadow
+ * roots and same-origin frames, with deep selectors (`host >>> inner`) and boxes in the tab's viewport. A cross-origin frame is one
+ * mark with its `frame` origin: it is clicked by position. The basic mode never runs this function, so its marks are unchanged.
+ * Self-contained: Chrome serialises it into the page.
+ */
+export function pageInspectorMarks(max: number, overlayId: string, hideValues = false) {
+  document.getElementById(overlayId)?.remove();
+  const query =
+    'a[href], button, input:not([type=hidden]), select, textarea, summary, label, [role=button], [role=link], ' +
+    '[role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option], [role=combobox], ' +
+    '[role=slider], [role=textbox], [onclick], [tabindex]:not([tabindex="-1"]), [contenteditable=""], [contenteditable=true], canvas, iframe, frame';
+  const esc = (s: string) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'));
+  type Scope = { root: Document | ShadowRoot; ox: number; oy: number; prefix: string; host: Element | null; shadow: boolean; clip: DOMRect | null };
+  const unique = (root: Document | ShadowRoot, sel: string) => {
+    try {
+      return root.querySelectorAll(sel).length === 1;
+    } catch {
+      return false;
+    }
+  };
+  const selectorIn = (root: Document | ShadowRoot, el: Element): string => {
+    if (el.id && unique(root, `#${esc(el.id)}`)) return `#${esc(el.id)}`;
+    // Next to a masked picture (E55.2), an aria-label never becomes part of a selector: the model reads selectors too.
+    for (const attr of hideValues ? ['data-testid', 'data-test', 'name'] : ['data-testid', 'data-test', 'name', 'aria-label']) {
+      const v = el.getAttribute(attr);
+      if (v) {
+        const s = `${el.tagName.toLowerCase()}[${attr}="${v.replace(/"/g, '\\"')}"]`;
+        if (unique(root, s)) return s;
+      }
+    }
+    const parts: string[] = [];
+    let cur: Element | null = el;
+    while (cur && cur !== (root as Document).documentElement) {
+      let part = cur.tagName.toLowerCase();
+      if (cur.id && unique(root, `#${esc(cur.id)}`)) {
+        parts.unshift(`#${esc(cur.id)}`);
+        break;
+      }
+      const parent: Element | null = cur.parentElement;
+      if (parent) {
+        const same = Array.from(parent.children).filter((c) => c.tagName === cur!.tagName);
+        if (same.length > 1) part += `:nth-of-type(${same.indexOf(cur) + 1})`;
+      } else if (root !== document && !(root as Document).documentElement) {
+        // The top of a shadow tree: its children are the root's.
+        const same = Array.from((root as ShadowRoot).children).filter((c) => c.tagName === cur!.tagName);
+        if (same.length > 1) part += `:nth-of-type(${same.indexOf(cur) + 1})`;
+      }
+      parts.unshift(part);
+      cur = parent;
+    }
+    return parts.join(' > ');
+  };
+  const originOf = (frame: Element) => {
+    try {
+      return new URL((frame as HTMLIFrameElement).src || 'about:blank', location.href).origin;
+    } catch {
+      return 'unknown';
+    }
+  };
+  // Every tree to look in: the page, each open shadow root, each same-origin frame (and theirs). Bounded on very large pages.
+  const scopes: Scope[] = [{ root: document, ox: 0, oy: 0, prefix: '', host: null, shadow: false, clip: null }];
+  let walked = 0;
+  for (let i = 0; i < scopes.length && scopes.length < 200; i++) {
+    const sc = scopes[i]!;
+    for (const el of Array.from(sc.root.querySelectorAll('*'))) {
+      if (++walked > 30_000) break;
+      const outer = sc.host ?? el;
+      if (el.shadowRoot) scopes.push({ root: el.shadowRoot, ox: sc.ox, oy: sc.oy, prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: true, clip: sc.clip });
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && doc.documentElement) {
+          const fr = el.getBoundingClientRect();
+          const f = el as HTMLElement;
+          const box = new DOMRect(fr.left + sc.ox, fr.top + sc.oy, fr.width, fr.height);
+          scopes.push({ root: doc, ox: box.left + (f.clientLeft || 0), oy: box.top + (f.clientTop || 0), prefix: `${sc.prefix}${selectorIn(sc.root, el)} >>> `, host: outer, shadow: false, clip: box });
+        }
+      }
+    }
+  }
+  type Cand = { el: Element; sc: Scope; crossFrame: string | null };
+  const cands: Cand[] = [];
+  const seen = new Set<Element>();
+  const add = (el: Element, sc: Scope, crossFrame: string | null = null) => {
+    if (seen.has(el)) return;
+    seen.add(el);
+    cands.push({ el, sc, crossFrame });
+  };
+  for (const sc of scopes) {
+    for (const el of Array.from(sc.root.querySelectorAll(query))) {
+      const isFrame = el.tagName === 'IFRAME' || el.tagName === 'FRAME';
+      if (isFrame) {
+        // A same-origin frame's own elements are marked instead of the frame.
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && doc.documentElement) continue;
+        add(el, sc, originOf(el));
+        continue;
+      }
+      add(el, sc);
+    }
+    // Custom widgets: anything drawn with a pointer cursor.
+    const styleOf = (el: Element) => (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
+    for (const el of Array.from(sc.root.querySelectorAll('div, span, li, img, svg, td'))) {
+      if (cands.length > max * 4) break;
+      if (styleOf(el).cursor === 'pointer' && !(el.parentElement && styleOf(el.parentElement).cursor === 'pointer')) add(el, sc);
+    }
+  }
+  // E55.2: what a person (and a screen reader) reads from an element. The accessible name, in the order Chrome computes it, roughly:
+  // aria-labelledby, aria-label, a label of the field, alt and title, an inner image's alt or icon's title, the visible text, a
+  // placeholder. With `hideValues` (a masked picture), a field's value never becomes its name.
+  const clean = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+  const textOf = (el: Element) => clean((el as HTMLElement).innerText ?? el.textContent);
+  const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
+  const byId = (root: Document | ShadowRoot, id: string) => (typeof (root as Document).getElementById === 'function' ? (root as Document).getElementById(id) : root.querySelector(`#${esc(id)}`));
+  const nameOf = (el: Element): { name: string; from: string } => {
+    const ids = clean(el.getAttribute('aria-labelledby'));
+    if (ids) {
+      const t = clean(ids.split(' ').map((id) => { const r = byId(rootOf(el), id); return r ? textOf(r) : ''; }).join(' '));
+      if (t) return { name: t, from: 'labelledby' };
+    }
+    const aria = clean(el.getAttribute('aria-label'));
+    if (aria) return { name: aria, from: 'aria-label' };
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+      const labels = (el as HTMLInputElement).labels;
+      const lt = labels && labels.length ? clean(Array.from(labels).map((l) => textOf(l)).join(' ')) : '';
+      if (lt) return { name: lt, from: 'label' };
+      const id = el.id ? rootOf(el).querySelector(`label[for="${el.id.replace(/"/g, '\\"')}"]`) : null;
+      if (id && textOf(id)) return { name: textOf(id), from: 'label' };
+      const wrap = el.closest('label');
+      if (wrap && textOf(wrap)) return { name: textOf(wrap), from: 'label' };
+      const t = (el as HTMLInputElement).type;
+      if (tag === 'INPUT' && (t === 'submit' || t === 'button' || t === 'reset') && (el as HTMLInputElement).value) return { name: clean((el as HTMLInputElement).value), from: 'value' };
+    }
+    const alt = clean(el.getAttribute('alt'));
+    if (alt) return { name: alt, from: 'alt' };
+    if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+      const t = textOf(el);
+      if (t) return { name: t, from: 'text' };
+      const inner = el.querySelector('img[alt], [aria-label], svg title, title');
+      const it = inner ? clean(inner.getAttribute('alt') || inner.getAttribute('aria-label') || inner.textContent) : '';
+      if (it) return { name: it, from: 'icon' };
+    }
+    const title = clean(el.getAttribute('title'));
+    if (title) return { name: title, from: 'title' };
+    const ph = clean((el as HTMLInputElement).placeholder);
+    if (ph) return { name: ph, from: 'placeholder' };
+    return { name: '', from: '' };
+  };
+  const implicitRole = (el: Element): string | undefined => {
+    const tag = el.tagName;
+    const t = ((el as HTMLInputElement).type || '').toLowerCase();
+    if (tag === 'A') return el.hasAttribute('href') ? 'link' : undefined;
+    if (tag === 'BUTTON' || tag === 'SUMMARY') return 'button';
+    if (tag === 'SELECT') return (el as HTMLSelectElement).multiple ? 'listbox' : 'combobox';
+    if (tag === 'TEXTAREA') return 'textbox';
+    if (tag === 'IFRAME' || tag === 'FRAME') return 'frame';
+    if (tag === 'IMG') return 'img';
+    if (tag === 'INPUT') return ({ checkbox: 'checkbox', radio: 'radio', range: 'slider', button: 'button', submit: 'button', reset: 'button', image: 'button', search: 'searchbox' } as Record<string, string>)[t] ?? 'textbox';
+    if ((el as HTMLElement).isContentEditable) return 'textbox';
+    return undefined;
+  };
+  const stateOf = (el: Element): string[] => {
+    const st: string[] = [];
+    const a = (k: string) => el.getAttribute(k);
+    if ((el as HTMLInputElement).checked === true || a('aria-checked') === 'true' || a('aria-pressed') === 'true') st.push('checked');
+    if (a('aria-selected') === 'true') st.push('selected');
+    if (a('aria-expanded') === 'true') st.push('expanded');
+    else if (a('aria-expanded') === 'false') st.push('collapsed');
+    if ((el as HTMLButtonElement).disabled === true || a('aria-disabled') === 'true') st.push('disabled');
+    if ((el as HTMLInputElement).required === true || a('aria-required') === 'true') st.push('required');
+    if (rootOf(el).activeElement === el) st.push('focused');
+    return st;
+  };
+  const overlay = document.createElement('div');
+  overlay.id = overlayId;
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
+  const palette = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#008080', '#9a6324', '#800000'];
+  const marks: Record<string, unknown>[] = [];
+  let capped = false;
+  let unnamed = 0;
+  for (const { el, sc, crossFrame } of cands) {
+    if (marks.length >= max) {
+      capped = true;
+      break;
+    }
+    const h = el as HTMLElement;
+    const lr = h.getBoundingClientRect();
+    const r = new DOMRect(lr.left + sc.ox, lr.top + sc.oy, lr.width, lr.height);
+    if (r.width < 4 || r.height < 4) continue;
+    if (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue;
+    const style = (h.ownerDocument.defaultView ?? window).getComputedStyle(h);
+    if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue;
+    // Inside a frame: its centre must be in the frame's visible box.
+    const gx = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1);
+    const gy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+    if (sc.clip && (gx < sc.clip.left || gx > sc.clip.right || gy < sc.clip.top || gy > sc.clip.bottom)) continue;
+    // Skip elements covered by something else at their centre: in the tab (the outermost host or frame), then in its own tree.
+    const outer = sc.host ?? h;
+    const top = document.elementFromPoint(gx, gy);
+    if (top && top !== outer && !outer.contains(top) && !top.contains(outer)) continue;
+    if (sc.root !== document) {
+      const lx = gx - sc.ox;
+      const ly = gy - sc.oy;
+      const own = typeof (sc.root as Document).elementFromPoint === 'function' ? (sc.root as Document).elementFromPoint(lx, ly) : null;
+      if (own && own !== h && !h.contains(own) && !own.contains(h)) continue;
+    }
+    const n = marks.length + 1;
+    const color = palette[n % palette.length];
+    const box = document.createElement('div');
+    box.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border:2px solid ${color};box-sizing:border-box;`;
+    const tag = document.createElement('div');
+    tag.textContent = String(n);
+    tag.style.cssText = `position:absolute;left:-2px;top:-2px;transform:translateY(${r.top < 16 ? 0 : -100}%);background:${color};color:#fff;font:bold 11px/14px monospace;padding:0 3px;`;
+    box.appendChild(tag);
+    overlay.appendChild(box);
+    const label =
+      h.getAttribute('aria-label') ||
+      (h as HTMLInputElement).placeholder ||
+      (h.innerText || '').trim() ||
+      (hideValues ? '' : (h as HTMLInputElement).value) ||
+      h.getAttribute('title') ||
+      h.getAttribute('alt') ||
+      '';
+    const named = nameOf(h);
+    const kind = h.tagName === 'INPUT' ? ((h as HTMLInputElement).type || 'text').toLowerCase() : undefined;
+    const placeholder = clean((h as HTMLInputElement).placeholder || h.getAttribute('aria-placeholder')).slice(0, 80);
+    const state = stateOf(h);
+    // An unnamed mark is tagged for Chrome's accessibility tree (screenshot(), with the debugger); the tag goes with the marks.
+    if (!named.name) {
+      unnamed += 1;
+      h.setAttribute('data-hexactra-mark', String(n));
+    }
+    marks.push({
+      n,
+      selector: `${sc.prefix}${selectorIn(sc.root, h)}`,
+      tag: h.tagName.toLowerCase(),
+      role: h.getAttribute('role') ?? implicitRole(h),
+      text: label.replace(/\s+/g, ' ').slice(0, 80),
+      ...(named.name ? { name: named.name.slice(0, 120) } : {}),
+      ...(kind ? { type: kind } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      ...(state.length ? { state } : {}),
+      x: Math.round(r.left),
+      y: Math.round(r.top),
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      ...(sc.shadow ? { shadow: true } : {}),
+      ...(crossFrame ? { frame: crossFrame } : sc.clip ? { frame: 'same' } : {}),
+    });
+  }
+  document.documentElement.appendChild(overlay);
+  return {
+    marks,
+    coverage: { marks: marks.length, capped, unnamed, shadowRoots: scopes.filter((x) => x.shadow).length, frames: scopes.filter((x) => !x.shadow && x.root !== document).length, crossFrames: cands.filter((c) => c.crossFrame).length },
+    width: innerWidth,
+    height: innerHeight,
+    dpr: devicePixelRatio || 1,
+    url: location.href,
+    title: document.title,
+  };
+}
+
+/** Removes the inspector marks (E55.2): the overlay, and the tags `data-hexactra-mark` in the page, its shadow roots and its frames. */
+export function pageClearInspectorMarks(overlayId: string) {
+  document.getElementById(overlayId)?.remove();
+  const seen = new Set<Node>();
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      if (el.hasAttribute('data-hexactra-mark')) el.removeAttribute('data-hexactra-mark');
+      if (el.shadowRoot && !seen.has(el.shadowRoot)) {
+        seen.add(el.shadowRoot);
+        walk(el.shadowRoot);
+      }
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        let doc: Document | null = null;
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument;
+        } catch {
+          doc = null;
+        }
+        if (doc && !seen.has(doc)) {
+          seen.add(doc);
+          walk(doc);
+        }
+      }
+    }
+  };
+  walk(document);
+  return {};
+}
+
 export function pageClearMarks(overlayId: string) {
   document.getElementById(overlayId)?.remove();
   return {};
@@ -768,7 +1146,8 @@ async function typeCodeBoxes(tab: chrome.tabs.Tab, action: { selector: string; t
 
 const DEFAULT_MAX_MARKS = 120;
 
-type ViewInfo = { width: number; height: number; dpr: number; url?: string; title?: string; marks?: { text?: string }[] };
+type ViewMark = { n?: number; text?: string; name?: string; placeholder?: string; role?: string };
+type ViewInfo = { width: number; height: number; dpr: number; url?: string; title?: string; marks?: ViewMark[]; coverage?: Record<string, unknown> };
 
 /**
  * Capture the visible area of a tab. With `marks`, number the interactive
@@ -777,7 +1156,7 @@ type ViewInfo = { width: number; height: number; dpr: number; url?: string; titl
  * sees them uncovered. A page that cannot be masked fails with
  * `mask_unavailable` and no image. Marks and boxes are removed in `finally`.
  */
-async function screenshot(tabId: number | undefined, marks: boolean, mask: boolean) {
+async function screenshot(tabId: number | undefined, marks: boolean, mask: boolean, deep = false) {
   let tab = await resolveTab(tabId);
   const unavailable = (e: unknown) =>
     new ActionError(`${MASK_UNAVAILABLE}: ${(e instanceof Error ? e.message : String(e)).replace(/^mask_unavailable:\s*/, '')}`);
@@ -794,7 +1173,9 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
   try {
     try {
       info = marks
-        ? await inPage(tab.id!, pageMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask])
+        ? deep
+          ? await inPage(tab.id!, pageInspectorMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask])
+          : await inPage(tab.id!, pageMarks, [DEFAULT_MAX_MARKS, MARKS_ID, mask])
         : await inPage(tab.id!, pageViewport, []);
     } catch (e) {
       // Pages that refuse scripts (chrome://, the web store) are still
@@ -821,9 +1202,32 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
       data = dataUrl.slice(dataUrl.indexOf(',') + 1);
     }
     if (info) data = await toCssPixels(data, info.width, info.height, info.dpr);
-    // Next to a masked picture, the marks' labels are masked too.
+    // E55.2: the inspector marks the page could not name are named from Chrome's accessibility tree, when the debugger is there.
+    if (deep && info?.marks?.some((m) => !m.name)) {
+      try {
+        if (cdp.cdpAvailable()) {
+          const named = await cdp.axNames(tab.id!, info.marks.filter((m) => !m.name && typeof m.n === 'number').map((m) => m.n!));
+          let fromTree = 0;
+          info.marks = info.marks.map((m) => {
+            const ax = typeof m.n === 'number' ? named.get(m.n) : undefined;
+            if (!ax) return m;
+            fromTree += 1;
+            return { ...m, name: ax.name, ...(m.role ? {} : ax.role ? { role: ax.role } : {}) };
+          });
+          if (info.coverage) info.coverage = { ...info.coverage, namedByChrome: fromTree, unnamed: Math.max(0, Number(info.coverage.unnamed ?? 0) - fromTree) };
+        }
+      } catch {
+        // No accessibility tree for this tab: the page's own names stand.
+      }
+    }
+    // Next to a masked picture, the marks' labels are masked too (and their names and placeholders, E55.2).
+    const masked1 = (v: unknown) => (typeof v === 'string' ? maskText(v, patterns) : v);
     const markList = marks
-      ? (info?.marks ?? []).map((m) => (mask && typeof m.text === 'string' ? { ...m, text: maskText(m.text, patterns) } : m))
+      ? (info?.marks ?? []).map((m) =>
+          mask
+            ? { ...m, ...(typeof m.text === 'string' ? { text: masked1(m.text) as string } : {}), ...(typeof m.name === 'string' ? { name: masked1(m.name) as string } : {}), ...(typeof m.placeholder === 'string' ? { placeholder: masked1(m.placeholder) as string } : {}) }
+            : m,
+        )
       : undefined;
     return {
       mime: 'image/jpeg',
@@ -833,11 +1237,12 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
       title: info?.title ?? tab.title,
       ...(info ? { width: info.width, height: info.height } : {}),
       ...(marks ? { marks: markList } : {}),
+      ...(marks && deep && info?.coverage ? { coverage: info.coverage } : {}),
       ...(mask ? { masked } : {}),
     };
   } finally {
     if (mask) await inPage(tab.id!, pageClearMask, [MASK_ID]).catch(() => undefined);
-    if (marks && info) await inPage(tab.id!, pageClearMarks, [MARKS_ID]).catch(() => undefined);
+    if (marks && info) await inPage(tab.id!, deep ? pageClearInspectorMarks : pageClearMarks, [MARKS_ID]).catch(() => undefined);
   }
 }
 
@@ -942,7 +1347,7 @@ export async function executeAction(action: RemoteAction, deadline: number): Pro
       }
     }
     case 'screenshot':
-      return screenshot(action.tab_id, !!action.marks, !!action.mask);
+      return screenshot(action.tab_id, !!action.marks, !!action.mask, !!action.deep);
     case 'evaluate': {
       const tab = await resolveTab(action.tab_id);
       return viaCdp(() => cdp.evaluate(tab.id!, action.script, !!action.await_promise, answerBudget(deadline)));

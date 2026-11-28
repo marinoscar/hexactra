@@ -25,6 +25,11 @@ export interface RunPolicy {
    * the one taken with the last picture (or the model asked to look); an unchanged page sends no new image.
    */
   screenshotWhen?: 'on_change';
+  /**
+   * How the page's elements are identified (E55, #1104). Absent: the numbered marks as before. `inspector`: the marks also reach open
+   * shadow roots and same-origin frames (deep selectors `host >>> inner`, E55.1), and each later E55 step adds to this mode only.
+   */
+  elements?: 'inspector';
   stall: StallSettings;
   effectiveBudget: EffectiveBudget;
 }
