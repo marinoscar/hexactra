@@ -24480,6 +24480,8 @@ export interface components {
             /** @description The chat whose run asks (#488): the request is answered in that chat. Null for every other request. */
             conversationId: string | null;
             goal: string;
+            /** @description The asking run's short title (E55.2); '' when it has none or the question is free-standing */
+            title: string;
             handoffId: string | null;
             askedBy: string;
             kind: string;
@@ -24609,6 +24611,8 @@ export interface components {
                 conversationId: string | null;
                 /** @description The run's goal (or the prompt of a free-standing question), masked */
                 goal: string;
+                /** @description The asking run's short title (E55.2); '' when it has none or the question is free-standing */
+                title: string;
                 askedBy: string;
                 kind: string;
                 /**
@@ -24769,6 +24773,8 @@ export interface components {
                     createdAt: string;
                     /** @description The goal of the run that asked (at most 300 characters); null for a free-standing question */
                     goal: string | null;
+                    /** @description That run's short title (E55.2): '' until it is written; null for a free-standing question */
+                    title: string | null;
                 }[];
             } | null;
             /** @description Runs that are not finished. Needs `runs:read`; null without it. */
@@ -24784,6 +24790,8 @@ export interface components {
                     taskName: string | null;
                     /** @description At most 300 characters */
                     goal: string;
+                    /** @description The run's short title (E55.2); '' until it is written and for older runs */
+                    title: string;
                     /** @enum {string} */
                     status: "queued" | "running" | "waiting_human" | "paused";
                     /** @description Only while `running` */
@@ -24843,6 +24851,8 @@ export interface components {
                     taskName: string | null;
                     /** @description At most 300 characters */
                     goal: string;
+                    /** @description The run's short title (E55.2); '' until it is written and for older runs */
+                    title: string;
                     /** @enum {string} */
                     status: "succeeded" | "failed" | "cancelled";
                     /** @enum {string} */

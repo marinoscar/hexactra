@@ -112380,6 +112380,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "The asking run's short title (E55.2); '' when it has none or the question is free-standing"
+          },
           "handoffId": {
             "anyOf": [
               {
@@ -112876,6 +112880,7 @@
           "runId",
           "conversationId",
           "goal",
+          "title",
           "handoffId",
           "askedBy",
           "kind",
@@ -112940,6 +112945,10 @@
                 "goal": {
                   "type": "string",
                   "description": "The run's goal (or the prompt of a free-standing question), masked"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The asking run's short title (E55.2); '' when it has none or the question is free-standing"
                 },
                 "askedBy": {
                   "type": "string"
@@ -113070,6 +113079,7 @@
                 "runId",
                 "conversationId",
                 "goal",
+                "title",
                 "askedBy",
                 "kind",
                 "input",
@@ -113605,6 +113615,13 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "title": {
+                          "description": "That run's short title (E55.2): '' until it is written; null for a free-standing question",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -113616,7 +113633,8 @@
                         "risk",
                         "expiresAt",
                         "createdAt",
-                        "goal"
+                        "goal",
+                        "title"
                       ]
                     },
                     "description": "At most 3: the ones that expire first"
@@ -113680,6 +113698,10 @@
                         "goal": {
                           "type": "string",
                           "description": "At most 300 characters"
+                        },
+                        "title": {
+                          "type": "string",
+                          "description": "The run's short title (E55.2); '' until it is written and for older runs"
                         },
                         "status": {
                           "type": "string",
@@ -113839,6 +113861,7 @@
                         "taskId",
                         "taskName",
                         "goal",
+                        "title",
                         "status",
                         "activity",
                         "stepCount",
@@ -113974,6 +113997,10 @@
                         "goal": {
                           "type": "string",
                           "description": "At most 300 characters"
+                        },
+                        "title": {
+                          "type": "string",
+                          "description": "The run's short title (E55.2); '' until it is written and for older runs"
                         },
                         "status": {
                           "type": "string",
@@ -114122,6 +114149,7 @@
                         "taskId",
                         "taskName",
                         "goal",
+                        "title",
                         "status",
                         "trigger",
                         "origin",
