@@ -33,7 +33,7 @@ All of them work with and without `envelope`.
 | `taskId` | a task's UUID, or `none` | `none` is the runs without a task (ad-hoc and external runs). A task that is not yours is an empty list. |
 | `trigger` | one or more of `manual`, `schedule`, `api`, `mcp`, `external`, `chat`, `email`, `benchmark` | Any of them. Without this parameter the trial runs of a benchmark (`benchmark`, E44) are left out of the list, the counts and a delete by filter; name `benchmark` to select them. |
 | `from`, `to` | ISO 8601 date-time with a zone (`2026-06-01T00:00:00Z`) | On the creation time: `from` inclusive, `to` exclusive. |
-| `q` | 1 to 200 characters | Case-insensitive substring of the goal. Plain text: `%` and `_` are not wildcards. Empty is ignored. |
+| `q` | 1 to 200 characters | Case-insensitive substring of the goal or of the run's short title (E55.2). Plain text: `%` and `_` are not wildcards. Empty is ignored. |
 | `stopReason` | one or more stop reasons (`finished`, `budget_cost`, `stalled`, …), or `budget` | Any of them. `budget` is every `budget_*` reason. |
 | `policyId` | an agent policy id: a UUID or `builtin:<key>` | The runs that ran under that policy. |
 | `origin` | one or more of `web`, `android`, `cli`, `api`, `mcp`, `schedule`, `system` | Where the runs were started from (#464; see [Who started a run](#who-started-a-run)). |
@@ -51,7 +51,7 @@ Errors are `400` with a typed `code`:
 
 ### What a list row carries
 
-A row is the run as `GET /api/runs/{id}` returns it, without its steps, plus `taskName` (null for a run without a task). It includes `startedAt`, `finishedAt`, `policy { id, name, version, source, builtin }`, `costUsd`, `costKnown`, `modelCalls`, `stopReason` and `currentTier`.
+A row is the run as `GET /api/runs/{id}` returns it (with its short `title`, [below](#the-short-title-e552-1095)), without its steps, plus `taskName` (null for a run without a task). It includes `startedAt`, `finishedAt`, `policy { id, name, version, source, builtin }`, `costUsd`, `costKnown`, `modelCalls`, `stopReason` and `currentTier`.
 
 A list row never carries the run's transcript, its policy snapshot or its `outputs` (E39.5): it has `outputsComplete` only, and the values are on `GET /api/runs/{id}` and `GET /api/tasks/{id}/outputs`. So 50 rows stay well under 100 KB. `budget` is present while a run is live and `null` on a finished run: read a finished run's budget from `GET /api/runs/{id}`.
 
@@ -242,6 +242,17 @@ The sections below are one chapter: what a run records and when it keeps a pictu
 - **Storage:** 5 to 15 pictures per run, at most 40, about 150 kB each (≈ 1.5 MB per run kept).
 - **The trace is not the audit trail.** The durable audit events stay that ([VISION.MD §13.5](../../VISION.MD)).
 - **A recording is not the trace.** A run the owner opted into **Record video** also keeps a continuous video of its tab. That video is **not masked**, is owner-only and never in an export: [recordings.md](recordings.md).
+
+## The short title (E55.2, #1095)
+
+A run has a `title`: a few words that name it, such as "Text Valeria: feel better soon", so a list does not have to show the whole goal.
+
+- **Who writes it.** A queue job (`runs.title.write`), queued where a run starts: a saved task's run (after its form is answered, when it has one), a one-off run, a chat's run and an external session. It is not part of the agent loop: the run does not wait for it, and it is not in the run's model calls, tokens or cost. The call appears in AI usage under the feature `run_title`.
+- **Which model.** Your **title model** (Settings → Browser agent → Helper models), else your default AI model. **Write a short title for each run** on the same page switches it off (`aiHelpers.runTitles`).
+- **What the model reads.** The goal as the console shows it, masked ([What is masked](#what-is-masked)): each inserted value masked, then the whole text, without the value marks, and only its first 1,500 characters; plus the task's name. Never a step, a result, a page, a secret or a sensitive parameter's value. Its answer is masked again before it is stored, cut to 120 characters.
+- **What it is not.** A title is a label. The agent never reads it, no gate reads it, and it changes nothing a run may do.
+- **When there is none.** `title` is `''` until the job has written it (a few seconds), when titles are off, when the model failed, and for every run from before. Show the task's name, or the start of the goal, instead. A failure is logged and never changes the run. Benchmark trials get no title.
+- **Written once.** The job writes only while the title is empty.
 
 ## What a run records
 

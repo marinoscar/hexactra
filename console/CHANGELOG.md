@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Every new run gets a short title** (#1095, console 1.170.0; E55.2, epic #1093). A few seconds after a run starts, the title model you picked (Settings → Browser agent → Helper models; your default model if you picked none) names it in a few words, such as "Text Valeria: feel better soon". It reads the goal as the console shows it, with sensitive values masked, and never a step, a page or a secret. The title is a label only: the agent never reads it. The API returns it as `title` on every run, run search matches it, and `hexactra runs list` shows it. Runs from before keep an empty title and show the task's name or the start of the goal. Switch titles off on the same page. Run `npm run prisma:migrate` for the new column. The Runs pages show the title in #1097.
+
+### Added
+
 - **You pick the model that creates and improves tasks, and the model that writes titles** (#1094, console 1.169.0; E55.1, epic #1093). **Settings → Browser agent → Helper models** has two pickers. The **task model** is used by Build with AI, by the chat when it drafts a task, and by Improve this task; before, all three used your default AI model. The **title model** will write the short titles of runs and chats (#1095, #1096), with a switch for each. Leave a picker empty to keep your default model. A model that can no longer be used falls back to the default; it never stops a feature.
 
 ### Fixed
