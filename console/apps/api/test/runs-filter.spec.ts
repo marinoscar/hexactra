@@ -80,7 +80,8 @@ describe('runWhere', () => {
       taskId: null,
       trigger: { in: ['mcp'] },
       createdAt: { gte: new Date('2026-06-01T00:00:00Z'), lt: new Date('2026-07-01T00:00:00Z') },
-      goal: { contains: 'Fare', mode: 'insensitive' },
+      // The goal or the short title (E55.2, #1095).
+      OR: [{ goal: { contains: 'Fare', mode: 'insensitive' } }, { title: { contains: 'Fare', mode: 'insensitive' } }],
       stopReason: { in: ['budget_actions', 'budget_model_calls', 'budget_active_time', 'budget_input_tokens', 'budget_output_tokens', 'budget_cost', 'stalled'] },
       policyRef: 'builtin:balanced',
     });

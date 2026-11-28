@@ -15,6 +15,7 @@ import { readConfirmedActions } from '../runner/confirmed-actions';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentTrace } from '../runner/agent-trace';
 import { enqueueGoalRun } from '../runner/goal-run.enqueue';
+import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { AGENT, ATTR } from '../runner/trace-attributes';
 import { TaskRunStarter } from '../questions/task-run-starter';
 import { LIVE_BATCH_STATUSES, RunBatchService } from '../tasks/run-batch.service';
@@ -337,6 +338,7 @@ export class ChatTurnService {
           await this.noteMemories(userId, run.id, run.goal);
           await this.chats.append(c.id, { role: 'assistant', kind: 'run', text: run.goal, runId: run.id });
           await enqueueGoalRun(this.jobs, { runId: run.id, userId, orgId }, 'run_started');
+          await enqueueRunTitle(this.jobs, { runId: run.id, userId, orgId });
           state.done = state.wrote = true;
           return 'Started. The owner watches it in the chat.';
         },

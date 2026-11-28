@@ -59167,6 +59167,53 @@
               "useSavedTasks"
             ]
           },
+          "aiHelpers": {
+            "type": "object",
+            "properties": {
+              "titleModel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The model that writes short titles for runs and chats. Null uses your default model."
+              },
+              "taskModel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The model that creates and improves tasks. Null uses your default model."
+              },
+              "runTitles": {
+                "type": "boolean",
+                "description": "Write a short title for each run. On by default."
+              },
+              "chatTitles": {
+                "type": "boolean",
+                "description": "Write a short title for each chat. On by default."
+              }
+            },
+            "required": [
+              "titleModel",
+              "taskModel",
+              "runTitles",
+              "chatTitles"
+            ]
+          },
           "skills": {
             "type": "object",
             "properties": {
@@ -59779,6 +59826,53 @@
             },
             "required": [
               "useSavedTasks"
+            ]
+          },
+          "aiHelpers": {
+            "type": "object",
+            "properties": {
+              "titleModel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The model that writes short titles for runs and chats. Null uses your default model."
+              },
+              "taskModel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The model that creates and improves tasks. Null uses your default model."
+              },
+              "runTitles": {
+                "type": "boolean",
+                "description": "Write a short title for each run. On by default."
+              },
+              "chatTitles": {
+                "type": "boolean",
+                "description": "Write a short title for each chat. On by default."
+              }
+            },
+            "required": [
+              "titleModel",
+              "taskModel",
+              "runTitles",
+              "chatTitles"
             ]
           },
           "skills": {
@@ -60445,6 +60539,54 @@
                   "useSavedTasks": {
                     "type": "boolean",
                     "description": "Let the chat use one of your saved tasks when it does what you ask. On by default."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiHelpers": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "titleModel": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The model that writes short titles for runs and chats. Null uses your default model."
+                  },
+                  "taskModel": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The model that creates and improves tasks. Null uses your default model."
+                  },
+                  "runTitles": {
+                    "type": "boolean",
+                    "description": "Write a short title for each run. On by default."
+                  },
+                  "chatTitles": {
+                    "type": "boolean",
+                    "description": "Write a short title for each chat. On by default."
                   }
                 }
               },
@@ -67268,6 +67410,53 @@
                 },
                 "required": [
                   "useSavedTasks"
+                ]
+              },
+              "aiHelpers": {
+                "type": "object",
+                "properties": {
+                  "titleModel": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The model that writes short titles for runs and chats. Null uses your default model."
+                  },
+                  "taskModel": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The model that creates and improves tasks. Null uses your default model."
+                  },
+                  "runTitles": {
+                    "type": "boolean",
+                    "description": "Write a short title for each run. On by default."
+                  },
+                  "chatTitles": {
+                    "type": "boolean",
+                    "description": "Write a short title for each chat. On by default."
+                  }
+                },
+                "required": [
+                  "titleModel",
+                  "taskModel",
+                  "runTitles",
+                  "chatTitles"
                 ]
               },
               "skills": {
@@ -100186,6 +100375,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -101140,6 +101333,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -101298,6 +101492,10 @@
                 },
                 "goal": {
                   "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
                 },
                 "profile": {
                   "type": "string"
@@ -102253,6 +102451,7 @@
                 "origin",
                 "client",
                 "goal",
+                "title",
                 "profile",
                 "hostId",
                 "hostFallback",
@@ -104154,6 +104353,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -105546,6 +105749,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -105700,6 +105904,10 @@
           },
           "goal": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
           },
           "profile": {
             "type": "string"
@@ -106674,6 +106882,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",
@@ -114318,6 +114527,10 @@
           "goal": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "description": "A short name for the run, written after it starts by the owner's title model from the masked goal (E55.2). Empty until then, when titles are off, and for runs from before."
+          },
           "profile": {
             "type": "string"
           },
@@ -115327,6 +115540,7 @@
           "origin",
           "client",
           "goal",
+          "title",
           "profile",
           "hostId",
           "hostFallback",

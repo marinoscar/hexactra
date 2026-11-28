@@ -40,6 +40,10 @@ export const aiSlice: ApiSlice = {
     registerAiFeature(WEB_SEARCH_AI_FEATURE);
     const { TASK_IMPROVER_FEATURE } = require('../../task-improver/task-improver.feature') as typeof import('../../task-improver/task-improver.feature');
     registerAiFeature(TASK_IMPROVER_FEATURE);
+    const { RUN_TITLE_FEATURE } = require('../../run-titles/run-title.feature') as typeof import('../../run-titles/run-title.feature');
+    registerAiFeature(RUN_TITLE_FEATURE);
+    const { CHAT_TITLE_FEATURE } = require('../../chat/chat-title.feature') as typeof import('../../chat/chat-title.feature');
+    registerAiFeature(CHAT_TITLE_FEATURE);
   },
   modules: () => {
     const { AiModule } = require('./ai.config') as typeof import('./ai.config');

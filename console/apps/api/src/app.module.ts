@@ -20,6 +20,7 @@ import { alertsMounted } from './platform/alerts/alerts.enabled';
 import { ChatModule } from './chat/chat.module';
 import { TaskBuilderModule } from './task-builder/task-builder.module';
 import { TaskImproverModule } from './task-improver/task-improver.module';
+import { RunTitlesModule } from './run-titles/run-titles.module';
 import { ConnectedAppsModule } from './connected-apps/connected-apps.module';
 import { QuestionsModule } from './questions/questions.module';
 import { RecordingsModule } from './recordings/recordings.module';
@@ -48,6 +49,7 @@ import { NotesModule } from './notes/notes.module';
 import { PLATFORM_MODULES } from './platform/platform';
 import { isSliceEnabled } from './platform/slices/manifest';
 import { PrismaModule } from './prisma/prisma.service';
+import { AiHelpersModule } from './ai-helpers/helper-models';
 // Last, so the MCP connection routes and schemas follow everything else in the generated OpenAPI document (E39.9).
 import { McpConnectionsModule } from './connections/mcp/mcp.module';
 // After everything else, so the benchmark routes (E44) follow the others in the generated OpenAPI document.
@@ -64,6 +66,7 @@ import { BenchmarkModule } from './benchmark/benchmark.module';
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     PrismaModule,
+    AiHelpersModule,
     ...PLATFORM_MODULES,
     // The app's features.
     NotesModule,
@@ -105,7 +108,7 @@ import { BenchmarkModule } from './benchmark/benchmark.module';
     // The goal runner needs the AI slice (packages/shared/slices.json).
     ...(isSliceEnabled('ai') ? [RunnerModule, SchedulesModule] : []),
     // Chat (#482): a thread whose jobs are runs, so it needs the goal runner's slice too.
-    ...(isSliceEnabled('ai') ? [ChatModule, TaskBuilderModule, TaskImproverModule] : []),
+    ...(isSliceEnabled('ai') ? [ChatModule, TaskBuilderModule, TaskImproverModule, RunTitlesModule] : []),
     // Outbound webhooks need the credential store (signing secrets) and notifications.
     ...(isSliceEnabled('credentials') && isSliceEnabled('notifications') ? [webhooksModule] : []),
     // Alerts (Administration → Alerts): the platform slice plus the console's rule kinds.
