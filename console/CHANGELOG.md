@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The Runs pages lead with the short title, not the whole goal** (#1097, console 1.172.0; E55.4, epic #1093). A run's page is headed by its title; the goal moved to a **Goal** section under it, three lines with **Show more**. In the Runs list a run is one title line and one line of facts, on a phone and in the table (the Goal column is now **Run**). The Overview and the Inbox name a run by its title too. A run without a title (older runs, or titles switched off) shows its task's name or the start of its goal. The second "Task: … · All runs" line on the run page is gone: the link above the heading goes back.
 
+### Added
+
+- **A chat gets a short title too** (#1096, console 1.171.0; E55.3, epic #1093). A chat is still named at once from your first message; a few seconds later your title model replaces that with a few words. A title you gave the chat yourself is never replaced, and the open chat shows the new title without a reload. The model reads the first message with sensitive values masked. Switch it off under Settings → Browser agent → Helper models.
+
 ### Fixed
 
 - **The chat fills the window, and stays put when the keyboard opens** (#1098, console 1.169.1; E55.5, epic #1093). On a tablet the chat sat in a bordered card, the greeting was cut off under the header, and opening the on-screen keyboard scrolled the whole page so the top bar and the navigation disappeared. The chat now fills the space beside the navigation with no frame, the new-chat screen starts at its top, and the page resizes for the keyboard so the message field sits just above it. The message field is a card with a modest corner instead of a pill. Every page was also 1 pixel taller than the window from tablet width up, and scrolled by it; that is gone.

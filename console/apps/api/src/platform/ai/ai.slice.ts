@@ -42,6 +42,8 @@ export const aiSlice: ApiSlice = {
     registerAiFeature(TASK_IMPROVER_FEATURE);
     const { RUN_TITLE_FEATURE } = require('../../run-titles/run-title.feature') as typeof import('../../run-titles/run-title.feature');
     registerAiFeature(RUN_TITLE_FEATURE);
+    const { CHAT_TITLE_FEATURE } = require('../../chat/chat-title.feature') as typeof import('../../chat/chat-title.feature');
+    registerAiFeature(CHAT_TITLE_FEATURE);
   },
   modules: () => {
     const { AiModule } = require('./ai.config') as typeof import('./ai.config');
