@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Optional, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
+import { JobsService } from '@marinoscar/platform-api/jobs';
 
 import { ChatDetailResponseDto, ChatMessageResponseDto, ChatPageResponseDto, ChatResponseDto, ChatTaskDraftResponseDto } from '../openapi/chat.responses';
 import { ChatTaskDraftService } from './chat-task-draft.service';
+import { enqueueChatTitle } from './chat-title.enqueue';
 import { CreateChatDto, GetChatDto, LinkTaskDto, ListChatsDto, PostMessageDto, UpdateChatDto } from './chat.schemas';
 import { ChatService } from './chat.service';
 import { ChatTurnQueue } from './chat-turn.job';
@@ -26,6 +28,7 @@ export class ChatController {
     private readonly chats: ChatService,
     private readonly turns: ChatTurnQueue,
     private readonly drafts: ChatTaskDraftService,
+    @Optional() private readonly jobs?: JobsService,
   ) {}
 
   /** One page of chats, most recently active first: `{ items, nextCursor }`. Rows carry a preview, never the messages. */
@@ -74,6 +77,8 @@ export class ChatController {
   async post(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: PostMessageDto) {
     const message = await this.chats.postUserMessage(user.id, id, body.text);
     await this.turns.request(id, user.id, user.activeOrgId ?? null);
+    // The chat's first message named it; a short title replaces that name unless the owner gave one (E55.3).
+    if (message.seq === 1) await enqueueChatTitle(this.jobs, { conversationId: id, userId: user.id, orgId: user.activeOrgId ?? null });
     return message;
   }
 
