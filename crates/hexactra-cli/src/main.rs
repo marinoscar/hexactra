@@ -833,6 +833,7 @@ async fn run() -> Result<()> {
         },
         Commands::Screenshot { tab, mask, .. } => RemoteAction::Screenshot {
             marks: false,
+            deep: false,
             mask: *mask,
             tab_id: *tab,
         },

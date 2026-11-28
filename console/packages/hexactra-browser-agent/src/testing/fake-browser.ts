@@ -69,9 +69,14 @@ export class FakeBrowser implements BrowserPort {
   }
   /** How many screenshots were taken (E54.3). */
   captures = 0;
-  async capture(screen: Screen): Promise<ScreenView> {
+  /** The options of each capture (E55.1): `{ deep: true }` in the inspector mode, nothing otherwise. */
+  captureOptions: ({ deep?: boolean } | undefined)[] = [];
+  /** The marks the next captures return (E55.1); none by default. */
+  marks: ScreenView['marks'] = [];
+  async capture(screen: Screen, opts?: { deep?: boolean }): Promise<ScreenView> {
     this.captures += 1;
-    return { screen, dataUrl: 'data:image/jpeg;base64,AAAA', width: 800, height: 600, url: this.url, title: 'Page', marks: [] };
+    this.captureOptions.push(opts);
+    return { screen, dataUrl: 'data:image/jpeg;base64,AAAA', width: 800, height: 600, url: this.url, title: 'Page', marks: this.marks };
   }
   async captureTrace(): Promise<TraceShot> {
     return { bytes: Buffer.from('x'), contentType: 'image/jpeg', masked: 0 };

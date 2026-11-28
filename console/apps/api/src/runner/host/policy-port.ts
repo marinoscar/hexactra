@@ -23,6 +23,8 @@ export function policyPort(snapshot: RunPolicySnapshot, tiersResolved: boolean):
       ...(spec.context.actionResults === 'delta' ? { actionResults: 'delta' as const } : {}),
       // E54.3: absent or `every_round` keeps a picture every round.
       ...(spec.context.screenshotWhen === 'on_change' ? { screenshotWhen: 'on_change' as const } : {}),
+      // E55: absent or `basic` keeps the marks, the tools and the instructions as before.
+      ...(spec.context.elements === 'inspector' ? { elements: 'inspector' as const } : {}),
       stall: spec.stall,
       effectiveBudget: snapshot.effectiveBudget ?? computeEffectiveBudget(spec.budget, null),
     },

@@ -17842,6 +17842,11 @@ export interface components {
                      * @enum {string}
                      */
                     screenshotWhen?: "every_round" | "on_change";
+                    /**
+                     * @description E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.
+                     * @enum {string}
+                     */
+                    elements?: "basic" | "inspector";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -18073,6 +18078,11 @@ export interface components {
                          * @enum {string}
                          */
                         screenshotWhen?: "every_round" | "on_change";
+                        /**
+                         * @description E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.
+                         * @enum {string}
+                         */
+                        elements?: "basic" | "inspector";
                         /** @description Most characters of one page observation sent to the model. */
                         observationChars: number;
                         /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -18228,6 +18238,11 @@ export interface components {
                      * @enum {string}
                      */
                     screenshotWhen?: "every_round" | "on_change";
+                    /**
+                     * @description E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.
+                     * @enum {string}
+                     */
+                    elements?: "basic" | "inspector";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -18331,6 +18346,11 @@ export interface components {
                      * @enum {string}
                      */
                     screenshotWhen?: "every_round" | "on_change";
+                    /**
+                     * @description E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.
+                     * @enum {string}
+                     */
+                    elements?: "basic" | "inspector";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -22364,6 +22384,11 @@ export interface components {
                          * @enum {string}
                          */
                         screenshotWhen?: "every_round" | "on_change";
+                        /**
+                         * @description E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.
+                         * @enum {string}
+                         */
+                        elements?: "basic" | "inspector";
                         /** @description Most characters of one page observation sent to the model. */
                         observationChars: number;
                         /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */

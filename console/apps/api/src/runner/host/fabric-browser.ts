@@ -44,8 +44,8 @@ export class FabricBrowser implements BrowserPort {
     return this.session.typeSecret(await this.ready(), opts);
   }
 
-  async capture(screen: Screen): Promise<ScreenView> {
-    return captureScreen(this.session, this.fabric, await this.ready(), screen);
+  async capture(screen: Screen, opts?: { deep?: boolean }): Promise<ScreenView> {
+    return captureScreen(this.session, this.fabric, await this.ready(), screen, opts);
   }
 
   async captureTrace(): Promise<TraceShot> {

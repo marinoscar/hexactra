@@ -31,6 +31,7 @@ export interface BrowserPort {
   hasSession?(): boolean;
   act(action: Record<string, unknown>, timeoutMs?: number, opts?: { signal?: AbortSignal; waitForTakeover?: boolean }): Promise<ActionOp>;
   typeSecret(opts: { handoffId: string; selector: string; clear?: boolean; submit?: boolean }): Promise<ActionOp>;
-  capture(screen: Screen): Promise<ScreenView>;
+  /** `deep`: the inspector marks (E55.1, `context.elements: 'inspector'`); absent: the marks as before. */
+  capture(screen: Screen, opts?: { deep?: boolean }): Promise<ScreenView>;
   captureTrace(): Promise<TraceShot>;
 }

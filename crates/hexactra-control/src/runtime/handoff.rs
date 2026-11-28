@@ -805,6 +805,7 @@ mod tests {
     fn shot() -> RemoteAction {
         RemoteAction::Screenshot {
             marks: false,
+            deep: false,
             mask: false,
             tab_id: None,
         }
@@ -833,6 +834,7 @@ mod tests {
                 RemoteAction::Tabs,
                 RemoteAction::Screenshot {
                     marks: true,
+                    deep: false,
                     mask: false,
                     tab_id: None,
                 },
@@ -853,6 +855,7 @@ mod tests {
         // to capture while the person types a secret.
         let masked = RemoteAction::Screenshot {
             marks: false,
+            deep: false,
             mask: true,
             tab_id: None,
         };
