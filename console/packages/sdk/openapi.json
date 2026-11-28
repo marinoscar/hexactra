@@ -103004,6 +103004,47 @@
                       "type": "string"
                     }
                   },
+                  "markCoverage": {
+                    "description": "E55.5: what the numbered marks covered over the page screenshots, counts only: screenshots with marks, marks, marks with no name, screenshots at the mark cap, marks in web components or frames, cross-origin frames, marks named by Chrome. Absent for a run from before they were counted",
+                    "type": "object",
+                    "properties": {
+                      "shots": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "marks": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "unnamed": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "capped": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "deep": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "crossFrames": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "namedByChrome": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    }
+                  },
                   "web": {
                     "description": "What the run did on the web (E50.7); absent when it made no web call",
                     "type": "object",

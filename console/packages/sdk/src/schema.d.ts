@@ -22257,6 +22257,16 @@ export interface components {
                     modelMs?: number;
                     /** @description E54.0: the models that served the calls, as provider:model */
                     modelsServed?: string[];
+                    /** @description E55.5: what the numbered marks covered over the page screenshots, counts only: screenshots with marks, marks, marks with no name, screenshots at the mark cap, marks in web components or frames, cross-origin frames, marks named by Chrome. Absent for a run from before they were counted */
+                    markCoverage?: {
+                        shots?: number;
+                        marks?: number;
+                        unnamed?: number;
+                        capped?: number;
+                        deep?: number;
+                        crossFrames?: number;
+                        namedByChrome?: number;
+                    };
                     /** @description What the run did on the web (E50.7); absent when it made no web call */
                     web?: {
                         searches: number;
