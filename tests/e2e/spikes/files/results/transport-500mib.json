@@ -1,0 +1,46 @@
+{
+ "sizeMib": 500,
+ "node": "v22.23.5",
+ "note": "loopback, Node stand-in for the nginx hop; a bare Node process rests at about 45-60 MB",
+ "rows": [
+  {
+   "partMib": 1,
+   "parts": 500,
+   "nodeToFabricMs": 1571,
+   "fabricToStorageMs": 902,
+   "sha256Match": true,
+   "peakResidentMb": {
+    "node": 82,
+    "proxy": 85,
+    "fabric": 90,
+    "console": 88
+   }
+  },
+  {
+   "partMib": 8,
+   "parts": 63,
+   "nodeToFabricMs": 1200,
+   "fabricToStorageMs": 959,
+   "sha256Match": true,
+   "peakResidentMb": {
+    "node": 87,
+    "proxy": 87,
+    "fabric": 89,
+    "console": 87
+   }
+  },
+  {
+   "partMib": 32,
+   "parts": 16,
+   "nodeToFabricMs": 1236,
+   "fabricToStorageMs": 961,
+   "sha256Match": true,
+   "peakResidentMb": {
+    "node": 86,
+    "proxy": 87,
+    "fabric": 89,
+    "console": 87
+   }
+  }
+ ]
+}

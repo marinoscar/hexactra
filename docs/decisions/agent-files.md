@@ -1,0 +1,231 @@
+# Decision: agent files on the fabric side: how files leave and enter Chrome, attribution, byte transport
+
+**Status:** accepted (E57.1, #1134, epic E57 #1133), 2026-11-29. **Scope:** the Chrome extension, the host agent, the control plane and nginx. The console's half is in [console/docs/decisions/agent-files.md](../../console/docs/decisions/agent-files.md). This record is binding for the E57 children; a child that finds it wrong corrects it in its own PR and says so.
+
+Every statement says how it was established:
+
+- **[spike]**: observed on real, headful Chrome by the harness in [`tests/e2e/spikes/files/`](../../tests/e2e/spikes/files/README.md): Google Chrome for Testing 158.0.8127.36, Linux x86_64, under `xvfb-run -a`, launched the way the host agent launches it (no remote debugging port, `--silent-debugger-extension-api`). The README has one row per question and the command.
+- **[code]**: read in this repository at the commit this record was merged on.
+- **[docs]**: from Chrome's, nginx's or a provider's public documentation as the author knew it; not tried here.
+- **[decided]**: a choice this record makes.
+- **not verified here**: this container could not show it; the reason is given, and a later issue is named that must.
+
+What this container could not do: run branded Google Chrome (only Chrome for Testing is installed), run `xdotool`, `openbox` or `nginx` (`apt-get install` finds no such packages), sit at a person's desktop (attended mode), or reach Safe Browsing (Chrome for Testing has no key). Synthetic X input was sent with the XTEST extension through `python-xlib` instead of `xdotool`, with no window manager.
+
+## The problem
+
+The agent cannot move a file. Three things the epic's design rested on were inferences: that `DOM.setFileInputFiles` works for our force-installed extension, that a download can be given to one session without enabling a CDP domain, and that a profile's download preferences can be written before launch. The spike tested each, and found three facts that change the children's contracts:
+
+1. **A force-installed extension has no file access.** Without it, `DOM.setFileInputFiles` and a file drag both answer `Not allowed`. [spike]
+2. **Chrome's "download multiple files" prompt is invisible to the extension.** The blocked downloads raise no event. [spike]
+3. **In the C locale, Chrome silently drops a file whose name is not ASCII** from `DOM.setFileInputFiles`. The agent's systemd unit sets no locale (`console/apps/cli/src/agent/unattended.ts`, `agentUnit`). [spike] [code]
+
+## The decision
+
+### 1. Downloads are captured by `chrome.downloads` events
+
+- `onCreated`, `onDeterminingFilename` and `onChanged` all fire for every shape tried: a `Content-Disposition: attachment` link, `<a download>`, a blob URL, a `data:` URL, a form POST response, a redirect chain ending on another host, a `target=_blank` link whose tab Chrome closes, a `window.open` popup that downloads and closes itself, a cross-origin iframe, a blob made 6 seconds after the click, and a non-ASCII name. [spike]
+- For a download from the network the order is: response headers seen by `webRequest`, then `onCreated`, then `onDeterminingFilename`. Attribution is therefore known before the file is named. [spike]
+- The extension never carries bytes. Chrome writes the file; the host agent reads it from disk. [decided]
+
+### 2. Routing: one directory per download
+
+- In `onDeterminingFilename` the extension suggests the relative path **`Hexactra/<session id>/<download id>/<sanitised name>`** with `conflictAction: 'uniquify'`. Chrome creates the directories and writes the file there, under the profile's download directory. [spike]
+- The folder name is exactly `Hexactra` (capital H) in both modes: it is what a person sees in their Downloads folder in attended mode (owner decision 7), and Linux paths are case-sensitive, so there is one spelling. [decided] This replaces the lowercase `hexactra/` in #1144 and #1148.
+- `<download id>` is Chrome's `DownloadItem.id`; `<session id>` is the fabric session id from the bridge frame (#1142). Neither is model text.
+- A listener on `onDeterminingFilename` must always answer. For a download that is not attributed it calls `suggest()` with no argument, which leaves Chrome's own choice untouched. [docs]
+- A download started by the extension's own `chrome.downloads.download` goes through the same listener and is routed the same way. [spike]
+- **"Ask where to save each file" on** (`download.prompt_for_download: true`): Chrome opens a native "Save File" dialog for every download, also for `chrome.downloads.download({ saveAs: false, filename })` and also when the listener suggested a path. While it is open the item is `in_progress` with an empty `filename` and all bytes received. Accepting the dialog as it stands (Enter) saves the file at the suggested `Hexactra/<session>/<id>/<name>`. [spike]
+  - Unattended mode never sees this: the host agent writes `prompt_for_download: false` (section 6). [decided]
+  - Attended mode: the person's setting is not changed. The extension reports the outcome `awaiting_save_dialog`, and the agent accepts the dialog with `save_dialog_accept` (#1148): for a download's dialog it presses Enter and types nothing. [decided]
+
+### 3. The attribution ladder
+
+`DownloadItem` has no tab id. The first rule that gives a certain answer wins, and the rule is recorded with the download. [decided]
+
+| # | Rule | Evidence it uses | Result |
+|---|---|---|---|
+| 1 | `agent_started` | The item's `byExtensionId` is our extension and its id is one our own `chrome.downloads.download` call returned for a session | [spike] `byExtensionId` is set on those items and on no other |
+| 2 | `request_tab` | An observed `chrome.webRequest.onHeadersReceived` whose `url` equals the item's `url` or `finalUrl`, with a `tabId` that a session owns (#1142) | [spike] The tab id was right in every network case: attachment, `<a download>` (request type `other`), form POST, both hops of the redirect chain, both popups (the popup's own tab id, whose opener is the session's tab), and the iframe (the top tab's id, with a `frameId`) |
+| 3 | `page_origin` | For a `blob:` URL, the origin inside it; for a `data:` URL, the item's `referrer`. That origin must be the page origin of tabs owned by **exactly one** session | [spike] A `blob:` URL always carries its origin, also from a page that sends no referrer. A `data:` URL has only the referrer, which is the page's origin with no path, and is empty when the page sends none |
+| - | none | | unattributed |
+
+- Rule 2 details:
+  - the extension observes requests with a non-blocking listener, filtered to the request types a download was seen to use: `main_frame`, `sub_frame`, `other`. No `responseHeaders` and no blocking; [spike] [decided]
+  - a popup tab inherits its opener's session through `chrome.tabs.onCreated`'s `openerTabId`, which was present for a `target=_blank` link (an implicit `noopener`) and for `window.open`. Chrome closes a `target=_blank` tab as soon as it becomes a download, so the extension keeps a closed tab's session until the downloads seen on it are settled; [spike] [decided]
+  - when responses for the same URL are pending on tabs of two different sessions, neither download is attributed. Timing only breaks a tie inside one session. [decided]
+- Rule 3's known hole: a `data:` URL download from a page that sends no referrer, and any script-made download on an origin two sessions both have open, are unattributed. [spike] [decided]
+- An unattributed download is never reported to a session, never routed and never ingested. Unattended: cancelled and erased. Attended: left entirely alone. (#1144, unchanged.)
+- `Page.downloadWillBegin` is **not** reachable without `Page.enable`: with the debugger attached and no domain enabled, no CDP event of any kind arrived during any download. With `Page.enable` on the tab it arrives, with `Page.downloadProgress`. `Browser.setDownloadBehavior` does not exist for an extension's tab target (`'Browser.setDownloadBehavior' wasn't found`). [spike]
+- Downloads enable no CDP domain. [decided] `Page.enable` on the session's tabs would attribute script-made downloads exactly; it is recorded as the option #1157 weighs first if the ladder proves too weak on a shared profile, before a profile-level download lease.
+
+### 4. Many files from one click
+
+- With a profile's default setting, a click that starts three downloads produces **one** `DownloadItem`. The other two wait behind Chrome's permission prompt and raise no `chrome.downloads` event, so the extension cannot report that Chrome is asking. [spike]
+- **`needs_permission` is removed from the outcome list**: it cannot be observed. [decided]
+- Unattended: the host agent writes `profile.default_content_setting_values.automatic_downloads: 1` into the profile's `Preferences` before launch. With it, all three files are created and routed. [spike] [decided]
+- Attended: nothing is changed in the person's Chrome. A click that starts several files yields the first one; the files family how-to tells the agent to fetch the others one at a time or with `download_url`. Downloads started through `chrome.downloads.download` are not held by that prompt (the fourteen the harness starts all went through). This is a documented limit of attended mode (#1147 case 9, #1162). [spike] [decided]
+- Not adopted: `chrome.contentSettings.automaticDownloads.set({ setting: 'allow' })` from the extension does lift the prompt for an origin [spike], but it needs the `contentSettings` permission ("Change and grant access to features such as geolocation, microphone, camera, cookies, etc., for all your websites") and changes how the person's Chrome behaves.
+
+### 5. Dangerous files, inline files, removing a file
+
+- Of ten types served as an attachment (`exe`, `sh`, `deb`, `desktop`, `jar`, `swf`, `crx`, `dll`, `apk`, `msi`), only **`.crx`** was flagged: `danger: 'file'`, state `in_progress`, and it stays so. The others completed as `safe`, by click and by API alike. [spike] Chrome for Testing has no Safe Browsing key, so the verdicts that come from Safe Browsing (`url`, `content`, `uncommon`, `host`, `unwanted`) are **not verified here**; #1147 case 17 uses `.crx` as its fixture type.
+- `chrome.downloads.acceptDanger` called from the service worker did not accept the file: the call resolved, and the item was then interrupted with `USER_CANCELED` and erased. Chrome documents that it needs a visible context and shows the person a dialog. [spike] [docs] The extension never calls it. Any item whose `danger` is neither `safe` nor `accepted` is cancelled, erased and reported `blocked_dangerous`. [decided]
+- `chrome.downloads.download({ url })` saves a PDF, a PNG and a text file that Chrome would show inline. The request carried the profile's cookies for that site, including `SameSite=Strict` and `HttpOnly` ones, and no referrer. [spike] Because it sends the owner's cookies to any address, `download_url` is bound by the session's allowed sites (#1144).
+- `chrome.downloads.removeFile(id)` deletes the file; `chrome.downloads.erase({ id })` removes the history entry. [spike]
+- `chrome.downloads.setUiOptions({ enabled: false })` is accepted with the `downloads.ui` permission. [spike] (That the bubble is hidden was not looked at.) It applies to the whole browser, so it is called in unattended mode only. [decided]
+- A download with a non-ASCII name (`año 報告 📄.csv`) keeps its name on disk when Chrome runs in a UTF-8 locale. In the C locale Chrome saves it as `download`: the name is lost. [spike]
+
+### 6. Preferences written before launch (unattended only)
+
+The host agent merges these keys into `<profile dir>/Default/Preferences` while that profile's Chrome is not running, keeping every other key, with a temporary file and a rename (#1143): [decided]
+
+| Key | Value | Established |
+|---|---|---|
+| `download.default_directory` | `<profile dir>/hexactra-files/downloads` | [spike] kept by Chrome, on a new profile and merged into an existing one (47 other top-level keys kept); Chrome adds `download.directory_upgrade: true`; a download the extension does not route lands in it |
+| `download.prompt_for_download` | `false` | [spike] kept |
+| `profile.default_content_setting_values.automatic_downloads` | `1` | [spike] kept; three files from one click all arrive |
+| `extensions.settings.<extension id>.newAllowFileAccess` | `true` | [spike] gives the force-installed extension file access, written before the extension's first install and written after it. **Not verified on branded Google Chrome**: #1162 checks it on a real node |
+
+- No conflict with the sign-in check (`crates/hexactra-agent/src/signin.rs:107-155`): it only reads `account_info` and `gaia_cookie` from the same file, and already answers `unknown` for a file it cannot parse. [code] The merge keeps both keys. [spike]
+- Chrome rewrites `Preferences` while it runs and when it exits, so a write while the profile's Chrome is running is lost; the agent writes only before launch. [docs]
+- **Attended mode writes no preference at all** (owner decision 7).
+- The host agent launches Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8` when the environment has none). [decided] Reason: fact 3 above, and a downloaded file's non-ASCII name is lost in the C locale (section 5).
+
+### 7. Uploads: file access first, then four mechanisms
+
+**File access.** `DOM.setFileInputFiles` and `Input.dispatchDragEvent` with files work only when the extension has "Allow access to file URLs": [spike]
+
+| Extension | `isAllowedFileSchemeAccess()` | `DOM.setFileInputFiles` | file drag |
+|---|---|---|---|
+| Unpacked (`--load-extension`, tests and CI) | true | works | works |
+| Unpacked, switch off | false | `Not allowed` | `Not allowed` |
+| Force-installed by policy (a real node) | false | `Not allowed` | `Not allowed` |
+| Force-installed, policy `file_url_navigation_allowed: true` | false | `Not allowed` | `Not allowed` |
+| Force-installed, `newAllowFileAccess: true` in `Preferences` | true | works | works |
+
+- No `ExtensionSettings` key grants it (`console/apps/cli/src/agent/googleChrome.ts:31-43` is unchanged). [spike] [docs]
+- Unattended: the host agent writes the preference (section 6). [decided]
+- Attended: nothing is written. The extension's details page offers the switch for a force-installed extension [spike]; `hexactra agent doctor` and the owner guide tell the person to turn it on (#1162). Until then the agent uses mechanism 4. [decided]
+- The extension reads `chrome.extension.isAllowedFileSchemeAccess()` for each upload and never assumes it. [decided]
+
+**Mechanism order** (the result always names the one used): [decided]
+
+| # | `mechanism` | When | How | Established |
+|---|---|---|---|---|
+| 1 | `input` | File access on; the target is, or controls, an `<input type=file>` | `Runtime.evaluate` returns the element's object id; `DOM.setFileInputFiles { objectId, files }`. No CDP domain, no `DOM.getDocument` | [spike] visible input, hidden input, `multiple` with three files in order, 64 MiB set in 0.2 s; the page's `change` event is trusted |
+| 2 | `chooser` | File access on; no input can be resolved (a script makes an input that is never in the document) | `Page.enable`, `Page.setInterceptFileChooserDialog { enabled: true }`, a trusted click, wait for `Page.fileChooserOpened { backendNodeId, mode }`, `DOM.setFileInputFiles { backendNodeId, files }`, then interception off and `Page.disable` | [spike] works; no native dialog opens. Without `Page.enable` the interception does nothing and the native dialog opens |
+| 3 | `drop` | File access on; the click opened no chooser (a drop zone with no input) | `Input.dispatchDragEvent` `dragEnter`, `dragOver`, `drop` at the target with `data: { items: [], files, dragOperationsMask: 1 }`. No CDP domain | [spike] two files arrived, in order, with their names; the page's `drop` event is trusted |
+| 4 | `native_chooser` | File access off, or the page called `showOpenFilePicker` | A trusted click opens the native dialog; the host agent types the staged path into it | [spike] with XTEST; see section 8 |
+
+- **Mechanism 2 is the one place a CDP domain is enabled.** The rule in `apps/chrome-extension/src/cdp.ts:8-10` ("no CDP domain is ever enabled") stays for everything else. `Page.enable` is held on one tab for one `upload_file` action and disabled in a `finally`. [decided] Why: the alternative for a script-made input is the native dialog, which needs the desktop, the node's one keyboard, and in attended mode the person's. What is known about detection: the stealth rule exists because of `Runtime.enable`; the classic probe for it (a getter read when DevTools serialises a console argument) did not fire on Chrome 158 with nothing enabled, with `Page.enable`, or with `Runtime.enable` [spike], so it proves nothing either way. #1149 updates the comment in `cdp.ts`. If the owner rejects this exception, mechanism 2 is dropped and those sites use mechanism 4.
+- With interception on, a page that calls `showOpenFilePicker` or `showSaveFilePicker` gets `AbortError: ... Intercepted by Page.setInterceptFileChooserDialog()` and the event arrives with no `backendNodeId`. [spike] The extension then turns interception off and goes to mechanism 4. That error text is readable by the page once; it is the cost of trying mechanism 2 first.
+- Chrome sets only the first file when two are given to a single-file input, and reports no error. [spike] The extension checks `multiple` first and answers `FIELD_SINGLE`.
+- After mechanisms 1 to 3 the extension reads the field's `files` back (count and names). A mismatch is `FILES_NOT_SET`. [decided] Reason: fact 3 above (in the C locale a non-ASCII name is dropped with no error; in `C.UTF-8` accents, CJK and an emoji all arrive [spike]).
+- With file access off and no dialog after the click, the answer is `FILE_ACCESS_OFF`, so the owner learns what to switch on. [decided]
+- **Not built: an in-page `DataTransfer`.** It works mechanically: a script in the extension's isolated world fetched 1 MB, 100 MB and 500 MB (2.4 s on loopback), built a `File`, assigned `input.files` and dispatched `drop`; the page received every byte. [spike] It is rejected because the events are untrusted (`isTrusted: false`, which a page can read), and the bytes must either pass through the extension (forbidden by the epic) or be fetched by the page from a server on the node (cross-origin, and on a public site subject to Chrome's local network access permission: not verified here). The trusted drag of mechanism 3 covers the same pages with real files. [decided]
+
+### 8. The native file dialog (mechanism 4, and #1148)
+
+- `showOpenFilePicker` and `showSaveFilePicker` can only be answered through the native dialog. [spike]
+- What the dialog is on X11: a separate top-level window with `_NET_WM_WINDOW_TYPE_DIALOG`, `_NET_WM_PID` set to the Chrome browser process, and `WM_TRANSIENT_FOR` set to the browser window. Its titles seen: "Open File", "Save File", "Select a file this site can read", "Warning: this site can see edits you make". Titles depend on the language and the API, so nothing matches on a title. [spike]
+- Typing a path with synthetic X input worked for: an `<input type=file>` opened by a trusted click (a name with a space), `showOpenFilePicker` (the page read the exact bytes), `showSaveFilePicker` (the file was written at the typed path). Open dialog: Ctrl+L, the path, Enter. Save dialog: Ctrl+A in the name field, the full path, Enter. [spike]
+- **Not verified here**, each for #1148 and #1149 on a real node:
+  - `xdotool` itself (the spike used XTEST through `python-xlib`);
+  - focus under the unattended desktop's window manager (XFCE, `sessionUnit` in `unattended.ts` [code]; the spike had none and set the input focus on the dialog itself);
+  - typing a non-ASCII path;
+  - a person's desktop, where Chrome may show a portal or KDE dialog with other keys.
+- **Conditions for a session with allowed sites.** The model's desktop tools stay refused (`DESKTOP_REFUSED`, `crates/hexactra-agent/src/pool.rs:68-72` [code]). The host agent's own dialog step is allowed, because it can act only on that session's Chrome: [decided]
+  1. the window is a dialog (`_NET_WM_WINDOW_TYPE_DIALOG`), its `_NET_WM_PID` is the process of the profile's Chrome, and its `WM_TRANSIENT_FOR` is a window of that process; otherwise `CHOOSER_NOT_FOUND` (uploads) or `NO_SAVE_DIALOG` (#1148) and nothing is typed;
+  2. the path is built by the agent from ids inside the session's staging or download directory; the model supplies none;
+  3. keys go to that window through `xdotool` with an argument vector, under the node's desktop mutex;
+  4. if a dialog is still open when the action ends, it is closed with Escape.
+- A dialog whose keys the agent does not know answers `CHOOSER_NOT_FOUND`; the agent then asks the owner.
+
+### 9. Byte transport: a disk-spooled transfer store in the control plane, 8 MiB parts
+
+**Option (a) is confirmed**: the design in #1141. [decided]
+
+| | (a) transfer store in the control plane | (b) the node uploads to a console route with a signed ticket |
+|---|---|---|
+| Node credential | The host credential it already has, on host routes | A new kind of credential, checked by the console API |
+| Published surface | Two more host routes in the existing allowlist (`console/infra/nginx/app.d/locations/fabric-agents.conf` publishes only the host protocol [code]) | A new public console route with a 500 MB body, in both directions |
+| Authorization | The fabric already knows which session is on which host | The console would have to learn it, or trust the ticket alone |
+| Cost | Bytes are written twice (spool, then storage) and cross two hops; the second is on the private network | One hop |
+
+(b) adds a trust edge between a node and the console API that does not exist today; (a) reuses one that does. The existing in-memory artifact store (15 minutes, 256 MiB, `crates/hexactra-control/src/runtime/artifacts.rs:16-18` [code]) is left as it is.
+
+- **Part size: 8 MiB** (8,388,608 bytes); parts are numbered from 0; every part but the last is exactly that size, so a part's offset is `n × 8 MiB` and a repeated part lands on the same bytes. [decided]
+- Limits as in #1141: `transfer_max_bytes` = 500 MiB + one part, `transfer_ttl` 60 minutes.
+- nginx, for the two host transfer routes: `client_max_body_size 9m`, `proxy_request_buffering off`, `proxy_buffering off`, `proxy_http_version 1.1`. Without `proxy_request_buffering off` nginx writes each part to a temporary file before passing it on. [docs]
+- Why 8 MiB: under the 30 MB the host routes already accept [code]; a lost part costs about 7 seconds on a 10 Mbit/s home uplink [docs: arithmetic]; 63 requests for 500 MiB; a multiple of the 256 KiB a Google resumable upload needs (the console record gives the connection sizes).
+- Measured with [`transport.mjs`](../../tests/e2e/spikes/files/transport.mjs): 500 MiB, four processes on loopback (node, a streaming proxy, a spooling fabric, a console reader), sha256 equal at both ends: [spike]
+
+  | Part | Parts | Node to spool | Spool to storage | Peak resident memory per process |
+  |---|---|---|---|---|
+  | 1 MiB | 500 | 1.5 s | 1.0 s | 82 to 90 MB |
+  | 8 MiB | 63 | 1.1 s | 0.9 s | 86 to 88 MB |
+  | 32 MiB | 16 | 1.1 s | 0.9 s | 86 to 88 MB |
+
+  Memory is flat and independent of the part size (a bare Node process rests near 50 MB). **Not verified here:** the nginx hop itself (the proxy is a Node stand-in), the Rust control plane, and a real uplink. #1141's own 500 MiB test and #1162 cover them.
+
+### 10. Node directory layout
+
+| Mode | Chrome's download directory | A routed download | Upload staging |
+|---|---|---|---|
+| Unattended | `<profile dir>/hexactra-files/downloads` (the preference, section 6) | `<profile dir>/hexactra-files/downloads/Hexactra/<session>/<download id>/<name>` | `<profile dir>/hexactra-files/staging/<session>/<upload id>/<name>` |
+| Attended | The person's own (read from `Preferences`, never written) | `<the person's Downloads>/Hexactra/<session>/<download id>/<name>` | `${XDG_CACHE_HOME:-~/.cache}/hexactra/staging/<session>/<upload id>/<name>` |
+
+- A file saved through a native Save dialog (#1148): `<download directory>/Hexactra/<session>/native-<id>/<name>`.
+- **Attended staging moves from `$XDG_RUNTIME_DIR` (#1143) to the cache directory.** [decided] The runtime directory is usually a memory-backed file system with a small quota [docs]; ten staged files of 500 MB do not belong in memory.
+- Chrome creates the routed directories itself and writes files with mode 0644 [spike]; the roots are created 0700 by the agent, and staging files 0600 (#1143, #1149).
+- The agent confines every path, including the one the extension reports, to these roots (#1143, unchanged).
+
+### 11. Manifest permissions
+
+Added to `apps/chrome-extension/manifest/manifest.json` by #1144: [decided]
+
+| Permission | For | Established |
+|---|---|---|
+| `downloads` | The events, `download`, `cancel`, `removeFile`, `erase` | [spike] |
+| `downloads.ui` | `setUiOptions`, unattended only | [spike] |
+| `webRequest` | Rule 2 of the ladder, observational | [spike] |
+
+- **Not added:** `webNavigation` (`chrome.tabs.onCreated`'s `openerTabId` gave the opener in both popup shapes, with the `tabs` permission the extension has [spike]; #1142 adds it only if one of its own cases needs `onCreatedNavigationTarget`), `contentSettings` (section 4), `downloads.open`, `downloads.shelf`.
+- Uploads need no new permission: `debugger` is already there. [code]
+- Chrome shows "Manage your downloads" for `downloads`. [spike]
+
+### 12. Outcome codes (closed lists)
+
+Shared in `packages/contracts` (#1144). A code is never page or provider text. [decided]
+
+| List | Codes |
+|---|---|
+| Download outcome | `in_progress`, `awaiting_save_dialog`, `complete`, `interrupted`, `blocked_dangerous`, `too_large`, `cancelled` |
+| `interrupted` reason | `network`, `server`, `disk`, `user`, `blocked`, `other` |
+| Attribution rule | `agent_started`, `request_tab`, `page_origin` (an unattributed download has no rule and is reported to nobody) |
+| Upload mechanism | `input`, `chooser`, `drop`, `native_chooser` |
+| `download_pull` failure | `DOWNLOAD_NOT_FOUND`, `DOWNLOAD_NOT_COMPLETE`, `PATH_REFUSED`, `FILE_TOO_LARGE`, `FILE_CHANGED`, `TRANSFER_FAILED`, `NODE_DISK_FULL` |
+| `upload_file` failure | `NO_FILE_FIELD`, `FIELD_SINGLE`, `FIELD_DISABLED`, `FILES_NOT_SET`, `FILE_ACCESS_OFF`, `CHOOSER_NOT_FOUND`, `TRANSFER_FAILED`, `FILE_CORRUPT`, `NODE_DISK_FULL` |
+| `save_dialog_accept` failure | `NO_SAVE_DIALOG` |
+| Any new action on an old node | `unsupported` |
+
+- Changes against the issue bodies: `needs_permission` removed (section 4); `awaiting_save_dialog` added (section 2); `native_chooser` added and `chooser` now means the intercepted one (section 7); `FILES_NOT_SET` and `FILE_ACCESS_OFF` added (section 7).
+- `interrupted` reason from Chrome's `DownloadItem.error` [docs]: `NETWORK_*` is `network`; `SERVER_*` is `server`; `FILE_NO_SPACE`, `FILE_TOO_LARGE`, `FILE_NAME_TOO_LONG`, `FILE_ACCESS_DENIED`, `FILE_TRANSIENT_ERROR`, `FILE_FAILED` are `disk`; `USER_CANCELED`, `USER_SHUTDOWN` are `user`; `FILE_BLOCKED`, `FILE_VIRUS_INFECTED`, `FILE_SECURITY_CHECK_FAILED` are `blocked`; anything else is `other`.
+- `cancelled` is a cancel the agent asked for (`download_cancel`, session end, an unattributed download in unattended mode); `interrupted` with `user` is one it did not.
+
+### 13. Smaller confirmations
+
+- `Page.printToPDF` (#1148) is a plain command: it returned a PDF with no domain enabled and raised no CDP event. The extension then saved it with `chrome.downloads.download` on a `data:` URL; the file was routed like any download and is attributed by rule 1. The listener's suggestion replaces the `filename` given to `download`, so the listener names an `agent_started` file itself. The PDF's bytes pass through the extension's memory on that path, never through a control message. [spike]
+- A secret handoff: `download_pull` keeps the default gating of non-typing actions (#1145); the spike found no reason to open it. [decided]
+
+## Not built / follow-ups
+
+- **Branded Google Chrome.** Everything here ran on Chrome for Testing. The preference that grants file access, the danger verdicts and the dialogs are checked on a real node in #1162.
+- **`xdotool` on the real desktops.** #1148 and #1149 prove the native dialog step with `xdotool` under XFCE; attended desktops are covered as far as #1162 can reach, and an unknown dialog answers `CHOOSER_NOT_FOUND`.
+- **Real nginx and a real uplink** for 500 MiB: #1141 and #1162.
+- **Safe Browsing verdicts**: only the built-in file-type rule was seen. #1147 case 17.
+- **Attended multi-file clicks**: the first file only. Lifting the prompt from the extension is possible (section 4) and is the owner's call.
+- **Exact attribution of script-made downloads on a shared origin** with `Page.enable`: for #1157 to decide, before a download lease.
+- **In-page `DataTransfer`**: not built (section 7).
+- **`showDirectoryPicker`, "Save page as"**: out of scope (#1148).
