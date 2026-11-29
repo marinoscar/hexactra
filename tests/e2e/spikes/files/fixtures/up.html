@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>E57.1 spike: uploads</title>
+<style>
+  input, button, #zone { display: block; margin: 6px; padding: 6px; width: 320px; border: 1px solid #888; }
+  #zone { height: 60px; background: #efe; }
+</style>
+<input type="file" id="f1" />
+<input type="file" id="fm" multiple />
+<button id="styled">styled button for a hidden input</button>
+<input type="file" id="hidden" style="display: none" />
+<button id="scripted">input made by script, never in the document</button>
+<div id="zone">drop zone with no input</div>
+<button id="openpicker">showOpenFilePicker</button>
+<button id="savepicker">showSaveFilePicker</button>
+<script>
+  // Every received file is posted as a raw body; the server records name, size and sha256.
+  async function send(which, files, e) {
+    let i = 0;
+    for (const f of files) {
+      const p = new URLSearchParams({ case: which, name: f.name, n: files.length, i: i++, trusted: String(e?.isTrusted) });
+      await fetch(`/upload?${p}`, { method: 'POST', body: f });
+    }
+  }
+  for (const id of ['f1', 'fm', 'hidden']) document.getElementById(id).addEventListener('change', (e) => send(id, e.target.files, e));
+  document.getElementById('styled').onclick = () => document.getElementById('hidden').click();
+  document.getElementById('scripted').onclick = () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.onchange = (e) => send('scripted', i.files, e);
+    i.click();
+  };
+  const zone = document.getElementById('zone');
+  zone.addEventListener('dragover', (e) => e.preventDefault());
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    send('zone', e.dataTransfer.files, e);
+  });
+  document.getElementById('openpicker').onclick = () =>
+    window
+      .showOpenFilePicker()
+      .then(async (hs) => {
+        await send('openpicker', [await hs[0].getFile()], { isTrusted: 'picker' });
+        window.__picker = 'resolved';
+      })
+      .catch((e) => (window.__picker = String(e)));
+  document.getElementById('savepicker').onclick = () =>
+    window
+      .showSaveFilePicker({ suggestedName: 'picked.txt' })
+      .then(async (h) => {
+        const w = await h.createWritable();
+        await w.write('saved by the page\n');
+        await w.close();
+        window.__picker = `saved ${h.name}`;
+      })
+      .catch((e) => (window.__picker = String(e)));
+</script>

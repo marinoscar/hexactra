@@ -79,6 +79,8 @@ const epicChildren = new Map([
   [1015, [1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1030, 1046, 1047, 1048, 1049, 1050, 1051]],
   // E53 run analytics (epic #1068): stats, admin stats, dataset export, CLI/SDK/MCP, the pages, the analyze-runs skill, then the goal-search bug E53.1 found.
   [1068, [1069, 1070, 1071, 1072, 1073, 1074, 1075]],
+  // E57 agent files (epic #1133): E57.1 the spike and decision records, then storage and owner surfaces, fabric plumbing, downloads, uploads, reading and connections, concurrency and safety, the benchmark, the owner guide (order in the epic body; #1139 is a pull request).
+  [1133, [1134, 1135, 1136, 1137, 1138, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149, 1150, 1151, 1152, 1153, 1154, 1155, 1156, 1157, 1158, 1159, 1160, 1161, 1162]],
 ]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

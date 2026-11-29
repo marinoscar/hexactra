@@ -1,0 +1,4069 @@
+{
+ "chrome": "Google Chrome for Testing 158.0.8127.36",
+ "locale": "(unset: C)",
+ "platform": "linux x64",
+ "display": ":99",
+ "date": "2026-11-29T18:51:49.728Z",
+ "command": "xvfb-run -a node tests/e2e/spikes/files/run.mjs --out=tests/e2e/spikes/files/results/chrome-158-locale-c.json",
+ "expectedUploads": {
+  "small": {
+   "size": 20,
+   "sha256": "e802d4a711318bada8516ff7bf05d3805fe3c8c363c52198ea124d1933a0e3e4"
+  },
+  "second": {
+   "size": 8,
+   "sha256": "492d5ea496056f1a6a6592241032fab764c321596317930b4fa0e1e8bc3b7470"
+  },
+  "accent": {
+   "size": 20,
+   "sha256": "31aa47377d41e8e022e4dda039370f0872cc8847124f310651d91e51e987fed3"
+  },
+  "emoji": {
+   "size": 21,
+   "sha256": "faa8f0a93c1118ef18f9c764795645b44ae796037b4151c7b1c23696f7efd50e"
+  },
+  "cjk": {
+   "size": 16,
+   "sha256": "469e6368cf30a70694fe446ff79c9e5be23496babdaa6fa57b4be5d8bc3c027a"
+  },
+  "big": {
+   "size": 67108864,
+   "sha256": "488223cbcbbdafc83f181358152d2b8d0d40bf4215620ce9c1d5ec0d6d28e071"
+  }
+ },
+ "phases": {
+  "downloads": {
+   "phase": "downloads",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "q8_ui": {
+    "ok": true
+   },
+   "q1": {
+    "attachment": {
+     "ok": true,
+     "value": {
+      "testTab": 834609948,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609948,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609948
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 1,
+        "url": "http://127.0.0.1:40197/file/attachment",
+        "finalUrl": "http://127.0.0.1:40197/file/attachment",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/1/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 9,
+        "totalBytes": 9,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 9,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "attachment_unicode_name": {
+     "ok": true,
+     "value": {
+      "testTab": 834609949,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609949,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename*=UTF-8''a%C3%B1o%20%E5%A0%B1%E5%91%8A%20%F0%9F%93%84.csv"
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609949
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 2,
+        "url": "http://127.0.0.1:40197/file/unicode",
+        "finalUrl": "http://127.0.0.1:40197/file/unicode",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/2/download",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 13,
+        "totalBytes": 13,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 13,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "a_download": {
+     "ok": true,
+     "value": {
+      "testTab": 834609950,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609950,
+        "frameId": 0,
+        "type": "other",
+        "initiator": "http://127.0.0.1:40197"
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609950
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 3,
+        "url": "http://127.0.0.1:40197/file/plain",
+        "finalUrl": "http://127.0.0.1:40197/file/plain",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/3/named.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 10,
+        "totalBytes": 10,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 10,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "blob": {
+     "ok": true,
+     "value": {
+      "testTab": 834609951,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609951
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 4,
+        "url": "blob:http://127.0.0.1:40197/5d3aafba-6757-4bf9-b161-338e517fded5",
+        "finalUrl": "blob:http://127.0.0.1:40197/5d3aafba-6757-4bf9-b161-338e517fded5",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/4/blob.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "data_url": {
+     "ok": true,
+     "value": {
+      "testTab": 834609952,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609952
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 5,
+        "url": "data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==",
+        "finalUrl": "data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==",
+        "referrer": "http://127.0.0.1:40197/",
+        "mime": "text/plain",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/5/data.txt",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 22,
+        "totalBytes": 22,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 22,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "form_post": {
+     "ok": true,
+     "value": {
+      "testTab": 834609953,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609953,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"posted.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609953
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 6,
+        "url": "http://127.0.0.1:40197/file/post",
+        "finalUrl": "http://127.0.0.1:40197/file/post",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/6/posted.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 7,
+        "totalBytes": 7,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 7,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "redirect_chain": {
+     "ok": true,
+     "value": {
+      "testTab": 834609954,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609954,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197"
+       },
+       {
+        "tabId": 834609954,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609954
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 7,
+        "url": "http://127.0.0.1:40197/redir1",
+        "finalUrl": "http://localhost:35993/file/attachment?signed=1",
+        "referrer": "http://127.0.0.1:40197/",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/7/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 18,
+        "totalBytes": 18,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 18,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "popup_blank_target": {
+     "ok": true,
+     "value": {
+      "testTab": 834609955,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609956,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609955
+       },
+       {
+        "kind": "tab.created",
+        "tabId": 834609956,
+        "opener": 834609955
+       },
+       {
+        "kind": "nav.target",
+        "tabId": 834609956,
+        "opener": 834609955
+       }
+      ],
+      "tabsClosed": [
+       834609956
+      ],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 8,
+        "url": "http://127.0.0.1:40197/file/attachment?blank",
+        "finalUrl": "http://127.0.0.1:40197/file/attachment?blank",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/8/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "popup_script_closes": {
+     "ok": true,
+     "value": {
+      "testTab": 834609958,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609959,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197"
+       },
+       {
+        "tabId": 834609959,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609958
+       },
+       {
+        "kind": "tab.created",
+        "tabId": 834609959,
+        "opener": 834609958
+       },
+       {
+        "kind": "nav.target",
+        "tabId": 834609959,
+        "opener": 834609958
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 9,
+        "url": "http://127.0.0.1:40197/popup.html",
+        "finalUrl": "http://127.0.0.1:40197/file/attachment?popup",
+        "referrer": "http://127.0.0.1:40197/popup.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/9/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "iframe_cross_origin": {
+     "ok": true,
+     "value": {
+      "testTab": 834609960,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609960,
+        "frameId": 25,
+        "type": "sub_frame",
+        "initiator": "http://localhost:35993",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609960
+       }
+      ],
+      "tabsClosed": [
+       834609959
+      ],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 10,
+        "url": "http://localhost:35993/file/attachment?frame",
+        "finalUrl": "http://localhost:35993/file/attachment?frame",
+        "referrer": "http://localhost:35993/frame.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/10/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "delayed_6s_blob": {
+     "ok": true,
+     "value": {
+      "testTab": 834609962,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609962
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 11,
+        "url": "blob:http://127.0.0.1:40197/f962c2ee-4140-472c-a396-d53a13441b1b",
+        "finalUrl": "blob:http://127.0.0.1:40197/f962c2ee-4140-472c-a396-d53a13441b1b",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/11/delayed.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "blob_page_sends_no_referrer": {
+     "ok": true,
+     "value": {
+      "testTab": 834609963,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609963
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 12,
+        "url": "blob:http://127.0.0.1:40197/b33e9da3-383e-448d-b72d-b8a0b29e2f6a",
+        "finalUrl": "blob:http://127.0.0.1:40197/b33e9da3-383e-448d-b72d-b8a0b29e2f6a",
+        "referrer": "",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/12/blob.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 15,
+        "totalBytes": 15,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 15,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "data_url_page_sends_no_referrer": {
+     "ok": true,
+     "value": {
+      "testTab": 834609964,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609964
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 13,
+        "url": "data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==",
+        "finalUrl": "data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==",
+        "referrer": "",
+        "mime": "text/plain",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/13/data.txt",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 22,
+        "totalBytes": 22,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 22,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "attachment_page_sends_no_referrer": {
+     "ok": true,
+     "value": {
+      "testTab": 834609965,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609965,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609965
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [],
+      "items": [
+       {
+        "id": 14,
+        "url": "http://127.0.0.1:40197/file/attachment",
+        "finalUrl": "http://127.0.0.1:40197/file/attachment",
+        "referrer": "",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/14/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 9,
+        "totalBytes": 9,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 9,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "q3": {
+    "noDomainEnabled_cdpEventsSeenDuringAllCasesAbove": [],
+    "withPageEnable": {
+     "ok": true,
+     "value": {
+      "testTab": 834609966,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609966,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [
+       {
+        "kind": "tab.created",
+        "tabId": 834609966
+       }
+      ],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": [
+       "Page.frameScheduledNavigation",
+       "Page.frameRequestedNavigation",
+       "Page.frameStartedNavigating",
+       "Page.frameStartedLoading",
+       "Page.frameClearedScheduledNavigation",
+       "Page.frameStoppedLoading",
+       "Page.downloadWillBegin",
+       "Page.downloadProgress"
+      ],
+      "items": [
+       {
+        "id": 15,
+        "url": "http://127.0.0.1:40197/file/attachment",
+        "finalUrl": "http://127.0.0.1:40197/file/attachment",
+        "referrer": "http://127.0.0.1:40197/dl.html",
+        "mime": "text/csv",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/15/report.csv",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "bytesReceived": 9,
+        "totalBytes": 9,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 9,
+         "mode": "644"
+        }
+       }
+      ]
+     }
+    },
+    "browserSetDownloadBehavior": {
+     "ok": false,
+     "error": "{\"code\":-32601,\"message\":\"'Browser.setDownloadBehavior' wasn't found\"}"
+    },
+    "afterBrowserSetDownloadBehavior": {
+     "ok": true,
+     "value": {
+      "testTab": 834609967,
+      "onCreated": true,
+      "onDeterminingFilename": true,
+      "onChanged": true,
+      "webRequestHeaders": [
+       {
+        "tabId": 834609967,
+        "frameId": 0,
+        "type": "main_frame",
+        "initiator": "http://127.0.0.1:40197",
+        "cd": "attachment; filename=\"report.csv\""
+       }
+      ],
+      "tabsOpened": [],
+      "tabsClosed": [],
+      "order": [
+       "wr.headers",
+       "created",
+       "determining"
+      ],
+      "cdpEvents": []
+     }
+    }
+   },
+   "q6": {
+    "pdf": {
+     "ok": true,
+     "value": {
+      "id": 17,
+      "items": [
+       {
+        "id": 17,
+        "url": "http://127.0.0.1:40197/inline/pdf",
+        "finalUrl": "http://127.0.0.1:40197/inline/pdf",
+        "referrer": "",
+        "mime": "application/pdf",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/17/pdf.pdf",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "byExtensionId": "(spike extension id)",
+        "bytesReceived": 193,
+        "totalBytes": 193,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 193,
+         "mode": "644"
+        }
+       }
+      ],
+      "serverSawCookies": "sid=lax-default; strict=1; httponly=1"
+     }
+    },
+    "png": {
+     "ok": true,
+     "value": {
+      "id": 18,
+      "items": [
+       {
+        "id": 18,
+        "url": "http://127.0.0.1:40197/inline/png",
+        "finalUrl": "http://127.0.0.1:40197/inline/png",
+        "referrer": "",
+        "mime": "image/png",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/18/png.png",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "byExtensionId": "(spike extension id)",
+        "bytesReceived": 70,
+        "totalBytes": 70,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 70,
+         "mode": "644"
+        }
+       }
+      ],
+      "serverSawCookies": "sid=lax-default; strict=1; httponly=1"
+     }
+    },
+    "txt": {
+     "ok": true,
+     "value": {
+      "id": 19,
+      "items": [
+       {
+        "id": 19,
+        "url": "http://127.0.0.1:40197/inline/txt",
+        "finalUrl": "http://127.0.0.1:40197/inline/txt",
+        "referrer": "",
+        "mime": "text/plain",
+        "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root/Hexactra/sessA/19/txt.txt",
+        "state": "complete",
+        "danger": "safe",
+        "paused": false,
+        "byExtensionId": "(spike extension id)",
+        "bytesReceived": 12,
+        "totalBytes": 12,
+        "exists": true,
+        "disk": {
+         "exists": true,
+         "size": 12,
+         "mode": "644"
+        }
+       }
+      ],
+      "serverSawCookies": "sid=lax-default; strict=1; httponly=1"
+     }
+    }
+   },
+   "q8": {
+    "ok": true,
+    "value": {
+     "onDiskBefore": {
+      "exists": true,
+      "size": 12,
+      "mode": "644"
+     },
+     "removeFile": {
+      "ok": true
+     },
+     "onDiskAfter": {
+      "exists": false
+     },
+     "existsFlagAfterRemove": false,
+     "erase": {
+      "ok": true,
+      "value": [
+       20
+      ]
+     },
+     "historyEntriesLeft": 0
+    }
+   },
+   "q5": {
+    "exe": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.exe"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.exe"
+      }
+     }
+    },
+    "sh": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.sh"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.sh"
+      }
+     }
+    },
+    "deb": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.deb"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.deb"
+      }
+     }
+    },
+    "desktop": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.desktop"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.desktop"
+      }
+     }
+    },
+    "jar": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.jar"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.jar"
+      }
+     }
+    },
+    "swf": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.swf"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.swf"
+      }
+     }
+    },
+    "crx": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "in_progress",
+       "danger": "file",
+       "filename": "danger.crx"
+      },
+      "stillWaitingAfter2s": "in_progress",
+      "acceptDanger": {
+       "ok": true
+      },
+      "afterAcceptDanger": {
+       "found": 0,
+       "events": [
+        {
+         "t": 24586,
+         "kind": "changed",
+         "d": {
+          "error": {
+           "current": "USER_CANCELED"
+          },
+          "id": 33,
+          "state": {
+           "current": "interrupted",
+           "previous": "in_progress"
+          }
+         }
+        },
+        {
+         "t": 24586,
+         "kind": "erased",
+         "id": 33
+        }
+       ],
+       "xWindows": [
+        {
+         "id": 2097154,
+         "name": "",
+         "class": [
+          "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-downloads)",
+          "Chromium-browser"
+         ],
+         "type": [
+          "_NET_WM_WINDOW_TYPE_NORMAL"
+         ],
+         "pid": 2289,
+         "transientFor": null,
+         "w": 1050,
+         "h": 1004
+        }
+       ]
+      },
+      "api": {
+       "state": "in_progress",
+       "danger": "file",
+       "filename": "danger.crx"
+      }
+     }
+    },
+    "dll": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.dll"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.dll"
+      }
+     }
+    },
+    "apk": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.apk"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.apk"
+      }
+     }
+    },
+    "msi": {
+     "ok": true,
+     "value": {
+      "click": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.msi"
+      },
+      "api": {
+       "state": "complete",
+       "danger": "safe",
+       "filename": "danger.msi"
+      }
+     }
+    }
+   },
+   "q4": {
+    "default": {
+     "ok": true,
+     "value": {
+      "created": 1,
+      "states": [
+       "complete/multi-1.csv"
+      ],
+      "xWindows": [
+       ""
+      ]
+     }
+    },
+    "contentSettingsSet": {
+     "ok": true
+    },
+    "afterContentSettingAllow": {
+     "ok": true,
+     "value": {
+      "created": 3,
+      "states": [
+       "complete/multi-3.csv",
+       "complete/multi-1.csv",
+       "complete/multi-2.csv"
+      ],
+      "xWindows": [
+       ""
+      ]
+     }
+    }
+   },
+   "q7_written_before_first_launch": {
+    "wrote": {
+     "default_directory": "/tmp/hexactra-files-spike-pdK19b/dl-root",
+     "prompt_for_download": false
+    },
+    "afterExit": {
+     "default_directory": "/tmp/hexactra-files-spike-pdK19b/dl-root",
+     "directory_upgrade": true,
+     "prompt_for_download": false
+    },
+    "topLevelKeysAfter": 47
+   },
+   "q2_filesUnderDownloadRoot": [
+    "Hexactra/sessA/1/report.csv",
+    "Hexactra/sessA/10/report.csv",
+    "Hexactra/sessA/11/delayed.csv",
+    "Hexactra/sessA/12/blob.csv",
+    "Hexactra/sessA/13/data.txt",
+    "Hexactra/sessA/14/report.csv",
+    "Hexactra/sessA/15/report.csv",
+    "Hexactra/sessA/16/report.csv",
+    "Hexactra/sessA/17/pdf.pdf",
+    "Hexactra/sessA/18/png.png",
+    "Hexactra/sessA/19/txt.txt",
+    "Hexactra/sessA/2/download",
+    "Hexactra/sessA/21/danger.exe",
+    "Hexactra/sessA/22/danger.exe",
+    "Hexactra/sessA/23/danger.sh",
+    "Hexactra/sessA/24/danger.sh",
+    "Hexactra/sessA/25/danger.deb",
+    "Hexactra/sessA/26/danger.deb",
+    "Hexactra/sessA/27/danger.desktop",
+    "Hexactra/sessA/28/danger.desktop",
+    "Hexactra/sessA/29/danger.jar",
+    "Hexactra/sessA/3/named.csv",
+    "Hexactra/sessA/30/danger.jar",
+    "Hexactra/sessA/31/danger.swf",
+    "Hexactra/sessA/32/danger.swf",
+    "Hexactra/sessA/35/danger.dll",
+    "Hexactra/sessA/36/danger.dll",
+    "Hexactra/sessA/37/danger.apk",
+    "Hexactra/sessA/38/danger.apk",
+    "Hexactra/sessA/39/danger.msi",
+    "Hexactra/sessA/4/blob.csv",
+    "Hexactra/sessA/40/danger.msi",
+    "Hexactra/sessA/41/multi-1.csv",
+    "Hexactra/sessA/42/multi-1.csv",
+    "Hexactra/sessA/43/multi-2.csv",
+    "Hexactra/sessA/44/multi-3.csv",
+    "Hexactra/sessA/5/data.txt",
+    "Hexactra/sessA/6/posted.csv",
+    "Hexactra/sessA/7/report.csv",
+    "Hexactra/sessA/8/report.csv",
+    "Hexactra/sessA/9/report.csv"
+   ]
+  },
+  "prefs": {
+   "phase": "prefs",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "multiWithPreference": {
+    "ok": true,
+    "value": {
+     "created": 3,
+     "files": [
+      "complete /tmp/hexactra-files-spike-pdK19b/dl-root-2/Hexactra/sessA/48/multi-3.csv",
+      "complete /tmp/hexactra-files-spike-pdK19b/dl-root-2/Hexactra/sessA/47/multi-2.csv",
+      "complete /tmp/hexactra-files-spike-pdK19b/dl-root-2/Hexactra/sessA/46/multi-1.csv"
+     ]
+    }
+   },
+   "unroutedLandsInDefaultDirectory": {
+    "ok": true,
+    "value": [
+     "/tmp/hexactra-files-spike-pdK19b/dl-root-2/report.csv"
+    ]
+   },
+   "q7_merged_into_existing_profile": {
+    "topLevelKeysBefore": 47,
+    "topLevelKeysAfter": 48,
+    "download": {
+     "default_directory": "/tmp/hexactra-files-spike-pdK19b/dl-root-2",
+     "directory_upgrade": true,
+     "prompt_for_download": false
+    },
+    "automatic_downloads": 1,
+    "signinKeysStillThere": {
+     "account_info": false,
+     "gaia_cookie": true
+    }
+   },
+   "filesUnderDownloadRoot": [
+    "Hexactra/sessA/46/multi-1.csv",
+    "Hexactra/sessA/47/multi-2.csv",
+    "Hexactra/sessA/48/multi-3.csv",
+    "report.csv"
+   ]
+  },
+  "prompt": {
+   "phase": "prompt",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "baselineWindows": [
+    {
+     "id": 2097154,
+     "name": "",
+     "class": [
+      "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-prompt)",
+      "Chromium-browser"
+     ],
+     "type": [
+      "_NET_WM_WINDOW_TYPE_NORMAL"
+     ],
+     "pid": 3338,
+     "transientFor": null,
+     "w": 1050,
+     "h": 1004
+    }
+   ],
+   "api_saveAs_false_with_filename": {
+    "items": [
+     {
+      "id": 1,
+      "url": "http://127.0.0.1:40197/file/attachment?p1",
+      "finalUrl": "http://127.0.0.1:40197/file/attachment?p1",
+      "referrer": "",
+      "mime": "text/csv",
+      "filename": "",
+      "state": "in_progress",
+      "danger": "safe",
+      "paused": false,
+      "byExtensionId": "(spike extension id)",
+      "bytesReceived": 12,
+      "totalBytes": 12,
+      "exists": true,
+      "disk": null
+     }
+    ],
+    "xWindows": [
+     {
+      "id": 2097154,
+      "name": "",
+      "class": [
+       "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-prompt)",
+       "Chromium-browser"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_NORMAL"
+      ],
+      "pid": 3338,
+      "transientFor": null,
+      "w": 1050,
+      "h": 1004
+     },
+     {
+      "id": 4194310,
+      "name": "Save File",
+      "class": [
+       "chrome",
+       "Chrome"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_DIALOG"
+      ],
+      "pid": 3338,
+      "transientFor": 2097154,
+      "w": 1124,
+      "h": 822
+     }
+    ]
+   },
+   "click_with_routing_suggestion": {
+    "items": [
+     {
+      "id": 2,
+      "url": "http://127.0.0.1:40197/file/attachment",
+      "finalUrl": "http://127.0.0.1:40197/file/attachment",
+      "referrer": "http://127.0.0.1:40197/dl.html",
+      "mime": "text/csv",
+      "filename": "",
+      "state": "in_progress",
+      "danger": "safe",
+      "paused": false,
+      "bytesReceived": 9,
+      "totalBytes": 9,
+      "exists": true,
+      "disk": null
+     }
+    ],
+    "xWindows": [
+     {
+      "id": 2097154,
+      "name": "",
+      "class": [
+       "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-prompt)",
+       "Chromium-browser"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_NORMAL"
+      ],
+      "pid": 3338,
+      "transientFor": null,
+      "w": 1050,
+      "h": 1004
+     },
+     {
+      "id": 4196433,
+      "name": "Save File",
+      "class": [
+       "chrome",
+       "Chrome"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_DIALOG"
+      ],
+      "pid": 3338,
+      "transientFor": 2097154,
+      "w": 1124,
+      "h": 822
+     }
+    ]
+   },
+   "click_with_suggestion_then_Enter": {
+    "ok": true,
+    "value": {
+     "pressed": {
+      "pressed": true,
+      "stillOpen": false
+     },
+     "items": [
+      {
+       "id": 3,
+       "url": "http://127.0.0.1:40197/file/attachment",
+       "finalUrl": "http://127.0.0.1:40197/file/attachment",
+       "referrer": "http://127.0.0.1:40197/dl.html",
+       "mime": "text/csv",
+       "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root-prompt/Hexactra/sessA/3/report.csv",
+       "state": "complete",
+       "danger": "safe",
+       "paused": false,
+       "bytesReceived": 9,
+       "totalBytes": 9,
+       "exists": true,
+       "disk": {
+        "exists": true,
+        "size": 9,
+        "mode": "644"
+       }
+      }
+     ]
+    }
+   },
+   "click_without_suggestion": {
+    "items": [
+     {
+      "id": 4,
+      "url": "http://127.0.0.1:40197/file/attachment",
+      "finalUrl": "http://127.0.0.1:40197/file/attachment",
+      "referrer": "http://127.0.0.1:40197/dl.html",
+      "mime": "text/csv",
+      "filename": "",
+      "state": "in_progress",
+      "danger": "safe",
+      "paused": false,
+      "bytesReceived": 9,
+      "totalBytes": 9,
+      "exists": true,
+      "disk": null
+     }
+    ],
+    "xWindows": [
+     {
+      "id": 2097154,
+      "name": "",
+      "class": [
+       "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-prompt)",
+       "Chromium-browser"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_NORMAL"
+      ],
+      "pid": 3338,
+      "transientFor": null,
+      "w": 1050,
+      "h": 1004
+     },
+     {
+      "id": 4200465,
+      "name": "Save File",
+      "class": [
+       "chrome",
+       "Chrome"
+      ],
+      "type": [
+       "_NET_WM_WINDOW_TYPE_DIALOG"
+      ],
+      "pid": 3338,
+      "transientFor": 2097154,
+      "w": 1124,
+      "h": 822
+     }
+    ]
+   },
+   "filesUnderDownloadRoot": [
+    "Hexactra/sessA/3/report.csv"
+   ]
+  },
+  "extras": {
+   "phase": "extras",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "printToPDF_without_Page_enable": {
+    "ok": true,
+    "value": {
+     "base64Chars": 32560,
+     "startsWithPdfMagic": true,
+     "savedAs": [
+      {
+       "filename": "/tmp/hexactra-files-spike-pdK19b/dl-root-extras/Hexactra/sessA/1/download.pdf",
+       "state": "complete",
+       "byExtensionId": true,
+       "disk": {
+        "exists": true,
+        "size": 24419,
+        "mode": "644"
+       }
+      }
+     ]
+    }
+   },
+   "cdpEventsSeen": []
+  },
+  "uploads": {
+   "phase": "uploads",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "fileSchemeAccess": true,
+   "q9_visible_input": {
+    "ok": true,
+    "value": [
+     {
+      "case": "f1",
+      "name": "hello-upload.txt",
+      "size": 20,
+      "matchesStagedFile": "small",
+      "eventTrusted": "true",
+      "index": 0,
+      "of": 1
+     }
+    ]
+   },
+   "q9_hidden_input": {
+    "ok": true,
+    "value": [
+     {
+      "case": "hidden",
+      "name": "hello-upload.txt",
+      "size": 20,
+      "matchesStagedFile": "small",
+      "eventTrusted": "true",
+      "index": 0,
+      "of": 1
+     }
+    ]
+   },
+   "q9_multiple_three": {
+    "ok": true,
+    "value": [
+     {
+      "case": "fm",
+      "name": "hello-upload.txt",
+      "size": 20,
+      "matchesStagedFile": "small",
+      "eventTrusted": "true",
+      "index": 0,
+      "of": 2
+     },
+     {
+      "case": "fm",
+      "name": "second file.csv",
+      "size": 8,
+      "matchesStagedFile": "second",
+      "eventTrusted": "true",
+      "index": 1,
+      "of": 2
+     }
+    ]
+   },
+   "q9_name_accent": {
+    "ok": true,
+    "value": []
+   },
+   "q9_name_emoji": {
+    "ok": true,
+    "value": []
+   },
+   "q9_name_cjk": {
+    "ok": true,
+    "value": []
+   },
+   "q9_two_files_on_single_input": {
+    "ok": true,
+    "value": [
+     {
+      "case": "f1",
+      "name": "hello-upload.txt",
+      "size": 20,
+      "matchesStagedFile": "small",
+      "eventTrusted": "true",
+      "index": 0,
+      "of": 1
+     }
+    ]
+   },
+   "q9_big_64mb": {
+    "ok": true,
+    "value": {
+     "ms": 426,
+     "uploads": [
+      {
+       "case": "f1",
+       "name": "big-64mb.bin",
+       "size": 67108864,
+       "matchesStagedFile": "big",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "domain_probe": {
+    "ok": true,
+    "value": {
+     "nothingEnabled": false,
+     "pageEnable": false,
+     "runtimeEnable": false,
+     "afterDisable": false
+    }
+   },
+   "chooser_intercept_without_Page_enable": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialogOpened": [
+      "Open File"
+     ]
+    }
+   },
+   "chooser_intercept_with_Page_enable": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"05914FFC9EFFAFC69786B2A0F3E08B16\",\"mode\":\"selectSingle\"}",
+     "nativeDialogOpened": [],
+     "set": {
+      "ok": true,
+      "value": {}
+     },
+     "uploads": [
+      {
+       "case": "scripted",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "drop_trusted_drag": {
+    "ok": true,
+    "value": {
+     "steps": {
+      "dragEnter": {
+       "ok": true,
+       "value": {}
+      },
+      "dragOver": {
+       "ok": true,
+       "value": {}
+      },
+      "drop": {
+       "ok": true,
+       "value": {}
+      }
+     },
+     "uploads": [
+      {
+       "case": "zone",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 2
+      },
+      {
+       "case": "zone",
+       "name": "second file.csv",
+       "size": 8,
+       "matchesStagedFile": "second",
+       "eventTrusted": "true",
+       "index": 1,
+       "of": 2
+      }
+     ]
+    }
+   },
+   "q11_datatransfer_1mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 1048576
+     },
+     "ms": 17,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 1048576,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 1048576,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q11_datatransfer_100mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 104857600
+     },
+     "ms": 641,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 104857600,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 104857600,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q11_datatransfer_500mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 524288000
+     },
+     "ms": 2076,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 524288000,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 524288000,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q12_open_picker_without_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialog": [
+      {
+       "name": "Select a file this site can read",
+       "class": [
+        "chrome",
+        "Chrome"
+       ]
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4195575,
+       "name": "Select a file this site can read",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 3888,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "pageState": "resolved",
+     "uploads": [
+      {
+       "case": "openpicker",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "picker",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q12_save_picker_without_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialog": [
+      {
+       "name": "Warning: this site can see edits you make",
+       "class": [
+        "chrome",
+        "Chrome"
+       ]
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4198061,
+       "name": "Warning: this site can see edits you make",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 3888,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "pageState": "saved picked.txt",
+     "uploads": [],
+     "savedOnDisk": {
+      "exists": true,
+      "size": 18,
+      "mode": "644"
+     }
+    }
+   },
+   "q12_open_picker_with_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"frameId\":\"B88F4C1120534293FF805E796EB99798\",\"mode\":\"selectSingle\"}",
+     "nativeDialog": [],
+     "typed": {
+      "typed": false,
+      "reason": "no dialog window on the display"
+     },
+     "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+     "uploads": []
+    }
+   },
+   "q12_save_picker_with_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"frameId\":\"D4B8B8AE0721606768E90B6CA196D475\",\"mode\":\"selectSingle\"}",
+     "nativeDialog": [],
+     "typed": {
+      "typed": false,
+      "reason": "no dialog window on the display"
+     },
+     "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+     "uploads": [],
+     "savedOnDisk": {
+      "exists": false
+     }
+    }
+   },
+   "q10_native_chooser_for_input": {
+    "ok": true,
+    "value": {
+     "chromePid": 3888,
+     "windowsWithDialog": [
+      {
+       "id": 2097154,
+       "name": "",
+       "class": [
+        "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-uploads)",
+        "Chromium-browser"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_NORMAL"
+       ],
+       "pid": 3888,
+       "transientFor": null
+      },
+      {
+       "id": 4201236,
+       "name": "Open File",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 3888,
+       "transientFor": 2097154
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4201236,
+       "name": "Open File",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 3888,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "uploads": [
+      {
+       "case": "f1",
+       "name": "second file.csv",
+       "size": 8,
+       "matchesStagedFile": "second",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "savePickerFileOnDisk": []
+  },
+  "uploads_no_file_access": {
+   "phase": "uploads_no_file_access",
+   "locale": "(unset: C)",
+   "extensionId": "(spike extension id)",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+   "installType": "development",
+   "fileSchemeAccess": false,
+   "q9_visible_input": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_hidden_input": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_multiple_three": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_name_accent": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_name_emoji": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_name_cjk": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_two_files_on_single_input": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "q9_big_64mb": {
+    "ok": false,
+    "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+   },
+   "domain_probe": {
+    "ok": true,
+    "value": {
+     "nothingEnabled": false,
+     "pageEnable": false,
+     "runtimeEnable": false,
+     "afterDisable": false
+    }
+   },
+   "chooser_intercept_without_Page_enable": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialogOpened": [
+      "Open File"
+     ]
+    }
+   },
+   "chooser_intercept_with_Page_enable": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"A1CD671A501BE5801F498497BD7615A1\",\"mode\":\"selectSingle\"}",
+     "nativeDialogOpened": [],
+     "set": {
+      "ok": false,
+      "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+     },
+     "uploads": []
+    }
+   },
+   "drop_trusted_drag": {
+    "ok": true,
+    "value": {
+     "steps": {
+      "dragEnter": {
+       "ok": false,
+       "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+      },
+      "dragOver": {
+       "ok": false,
+       "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+      },
+      "drop": {
+       "ok": false,
+       "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+      }
+     },
+     "uploads": []
+    }
+   },
+   "q11_datatransfer_1mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 1048576
+     },
+     "ms": 26,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 1048576,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 1048576,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q11_datatransfer_100mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 104857600
+     },
+     "ms": 659,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 104857600,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 104857600,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q11_datatransfer_500mb": {
+    "ok": true,
+    "value": {
+     "page": {
+      "ok": true,
+      "size": 524288000
+     },
+     "ms": 2019,
+     "input": [
+      {
+       "case": "f1",
+       "name": "from-datatransfer.bin",
+       "size": 524288000,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ],
+     "zone": [
+      {
+       "case": "zone",
+       "name": "from-datatransfer.bin",
+       "size": 524288000,
+       "matchesStagedFile": null,
+       "eventTrusted": "false",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q12_open_picker_without_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialog": [
+      {
+       "name": "Select a file this site can read",
+       "class": [
+        "chrome",
+        "Chrome"
+       ]
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4195571,
+       "name": "Select a file this site can read",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 4676,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "pageState": "resolved",
+     "uploads": [
+      {
+       "case": "openpicker",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "picker",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "q12_save_picker_without_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": null,
+     "nativeDialog": [
+      {
+       "name": "Warning: this site can see edits you make",
+       "class": [
+        "chrome",
+        "Chrome"
+       ]
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4198045,
+       "name": "Warning: this site can see edits you make",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 4676,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "pageState": "saved picked.txt",
+     "uploads": [],
+     "savedOnDisk": {
+      "exists": true,
+      "size": 18,
+      "mode": "644"
+     }
+    }
+   },
+   "q12_open_picker_with_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"frameId\":\"B3FCF081DDE5F794A8C3BB55B5329917\",\"mode\":\"selectSingle\"}",
+     "nativeDialog": [],
+     "typed": {
+      "typed": false,
+      "reason": "no dialog window on the display"
+     },
+     "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+     "uploads": []
+    }
+   },
+   "q12_save_picker_with_interception": {
+    "ok": true,
+    "value": {
+     "fileChooserOpened": "{\"frameId\":\"7405B780BB040BEE4136A4F662EFB0EA\",\"mode\":\"selectSingle\"}",
+     "nativeDialog": [],
+     "typed": {
+      "typed": false,
+      "reason": "no dialog window on the display"
+     },
+     "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+     "uploads": [],
+     "savedOnDisk": {
+      "exists": false
+     }
+    }
+   },
+   "q10_native_chooser_for_input": {
+    "ok": true,
+    "value": {
+     "chromePid": 4676,
+     "windowsWithDialog": [
+      {
+       "id": 2097154,
+       "name": "",
+       "class": [
+        "chromium-browser (/tmp/hexactra-files-spike-pdK19b/profile-nofile)",
+        "Chromium-browser"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_NORMAL"
+       ],
+       "pid": 4676,
+       "transientFor": null
+      },
+      {
+       "id": 4201107,
+       "name": "Open File",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 4676,
+       "transientFor": 2097154
+      }
+     ],
+     "typed": {
+      "typed": true,
+      "dialog": {
+       "id": 4201107,
+       "name": "Open File",
+       "class": [
+        "chrome",
+        "Chrome"
+       ],
+       "type": [
+        "_NET_WM_WINDOW_TYPE_DIALOG"
+       ],
+       "pid": 4676,
+       "transientFor": 2097154,
+       "w": 1124,
+       "h": 822
+      },
+      "stillOpen": true
+     },
+     "uploads": [
+      {
+       "case": "f1",
+       "name": "second file.csv",
+       "size": 8,
+       "matchesStagedFile": "second",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    }
+   },
+   "howFileAccessWasSwitchedOff": [
+    {
+     "file": "Preferences",
+     "was": true
+    }
+   ]
+  },
+  "uploads_force_installed": {
+   "force_installed": {
+    "policy": {
+     "installation_mode": "force_installed",
+     "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
+     "override_update_url": true
+    },
+    "expectedId": "(spike extension id)",
+    "prefWrites": [],
+    "phase": "uploads_force_installed",
+    "locale": "(unset: C)",
+    "extensionId": "(spike extension id)",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "installType": "admin",
+    "fileSchemeAccess": false,
+    "detailsPageScreenshot": {
+     "file": "/tmp/hexactra-files-spike-pdK19b/shots/extension-details-1795978477621.png"
+    },
+    "q9_visible_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_hidden_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_multiple_three": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_accent": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_emoji": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_cjk": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_two_files_on_single_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_big_64mb": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "domain_probe": {
+     "ok": true,
+     "value": {
+      "nothingEnabled": false,
+      "pageEnable": false,
+      "runtimeEnable": false,
+      "afterDisable": false
+     }
+    },
+    "chooser_intercept_without_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialogOpened": [
+       "Open File"
+      ]
+     }
+    },
+    "chooser_intercept_with_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"C81FDBEFDCF386199538F52D8976485A\",\"mode\":\"selectSingle\"}",
+      "nativeDialogOpened": [],
+      "set": {
+       "ok": false,
+       "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+      },
+      "uploads": []
+     }
+    },
+    "drop_trusted_drag": {
+     "ok": true,
+     "value": {
+      "steps": {
+       "dragEnter": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       },
+       "dragOver": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       },
+       "drop": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       }
+      },
+      "uploads": []
+     }
+    },
+    "q11_datatransfer_1mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 1048576
+      },
+      "ms": 24,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_100mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 104857600
+      },
+      "ms": 667,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_500mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 524288000
+      },
+      "ms": 2344,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_open_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4195574,
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 5288,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "resolved",
+      "uploads": [
+       {
+        "case": "openpicker",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "picker",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_save_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4198164,
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 5288,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "saved picked.txt",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": true,
+       "size": 18,
+       "mode": "644"
+      }
+     }
+    },
+    "q12_open_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"BF32C7F8974A8E052481C63AEAB27346\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": []
+     }
+    },
+    "q12_save_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"85F3E8A0B7460B5343DE34F20298C588\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": false
+      }
+     }
+    },
+    "q10_native_chooser_for_input": {
+     "ok": true,
+     "value": {
+      "chromePid": 5288,
+      "windowsWithDialog": [
+       {
+        "id": 2097154,
+        "name": "",
+        "class": [
+         "chromium-browser (/tmp/hexactra-files-spike-8mLYTP/profile-force_installed)",
+         "Chromium-browser"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_NORMAL"
+        ],
+        "pid": 5288,
+        "transientFor": null
+       },
+       {
+        "id": 4201353,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 5288,
+        "transientFor": 2097154
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4201353,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 5288,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    }
+   },
+   "force_installed_file_url_navigation_allowed": {
+    "policy": {
+     "installation_mode": "force_installed",
+     "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
+     "override_update_url": true,
+     "file_url_navigation_allowed": true
+    },
+    "expectedId": "(spike extension id)",
+    "prefWrites": [],
+    "phase": "uploads_force_installed",
+    "locale": "(unset: C)",
+    "extensionId": "(spike extension id)",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "installType": "admin",
+    "fileSchemeAccess": false,
+    "detailsPageScreenshot": {
+     "file": "/tmp/hexactra-files-spike-pdK19b/shots/extension-details-1795978527326.png"
+    },
+    "q9_visible_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_hidden_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_multiple_three": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_accent": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_emoji": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_name_cjk": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_two_files_on_single_input": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "q9_big_64mb": {
+     "ok": false,
+     "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+    },
+    "domain_probe": {
+     "ok": true,
+     "value": {
+      "nothingEnabled": false,
+      "pageEnable": false,
+      "runtimeEnable": false,
+      "afterDisable": false
+     }
+    },
+    "chooser_intercept_without_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialogOpened": [
+       "Open File"
+      ]
+     }
+    },
+    "chooser_intercept_with_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"7276927DD31BDC56FF0E3D1A6F23212D\",\"mode\":\"selectSingle\"}",
+      "nativeDialogOpened": [],
+      "set": {
+       "ok": false,
+       "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+      },
+      "uploads": []
+     }
+    },
+    "drop_trusted_drag": {
+     "ok": true,
+     "value": {
+      "steps": {
+       "dragEnter": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       },
+       "dragOver": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       },
+       "drop": {
+        "ok": false,
+        "error": "{\"code\":-32602,\"message\":\"Not allowed\"}"
+       }
+      },
+      "uploads": []
+     }
+    },
+    "q11_datatransfer_1mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 1048576
+      },
+      "ms": 21,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_100mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 104857600
+      },
+      "ms": 659,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_500mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 524288000
+      },
+      "ms": 2506,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_open_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4195574,
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 6091,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "resolved",
+      "uploads": [
+       {
+        "case": "openpicker",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "picker",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_save_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4198143,
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 6091,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "saved picked.txt",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": true,
+       "size": 18,
+       "mode": "644"
+      }
+     }
+    },
+    "q12_open_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"D4A114BE4838CA4584DB31DC8D66A449\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": []
+     }
+    },
+    "q12_save_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"854D067D31B85218E784E7B3DB07D23F\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": false
+      }
+     }
+    },
+    "q10_native_chooser_for_input": {
+     "ok": true,
+     "value": {
+      "chromePid": 6091,
+      "windowsWithDialog": [
+       {
+        "id": 2097154,
+        "name": "",
+        "class": [
+         "chromium-browser (/tmp/hexactra-files-spike-8mLYTP/profile-force_installed_file_url_navigation_allowed)",
+         "Chromium-browser"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_NORMAL"
+        ],
+        "pid": 6091,
+        "transientFor": null
+       },
+       {
+        "id": 4201174,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 6091,
+        "transientFor": 2097154
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4201174,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 6091,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    }
+   },
+   "force_installed_pref_written_after_install": {
+    "policy": {
+     "installation_mode": "force_installed",
+     "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
+     "override_update_url": true
+    },
+    "expectedId": "(spike extension id)",
+    "prefWrites": [
+     {
+      "file": "Preferences",
+      "was": null
+     }
+    ],
+    "phase": "uploads_force_installed",
+    "locale": "(unset: C)",
+    "extensionId": "(spike extension id)",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "installType": "admin",
+    "fileSchemeAccess": true,
+    "detailsPageScreenshot": {
+     "file": "/tmp/hexactra-files-spike-pdK19b/shots/extension-details-1795978578072.png"
+    },
+    "q9_visible_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "f1",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_hidden_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "hidden",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_multiple_three": {
+     "ok": true,
+     "value": [
+      {
+       "case": "fm",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 2
+      },
+      {
+       "case": "fm",
+       "name": "second file.csv",
+       "size": 8,
+       "matchesStagedFile": "second",
+       "eventTrusted": "true",
+       "index": 1,
+       "of": 2
+      }
+     ]
+    },
+    "q9_name_accent": {
+     "ok": true,
+     "value": []
+    },
+    "q9_name_emoji": {
+     "ok": true,
+     "value": []
+    },
+    "q9_name_cjk": {
+     "ok": true,
+     "value": []
+    },
+    "q9_two_files_on_single_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "f1",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_big_64mb": {
+     "ok": true,
+     "value": {
+      "ms": 215,
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "big-64mb.bin",
+        "size": 67108864,
+        "matchesStagedFile": "big",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "domain_probe": {
+     "ok": true,
+     "value": {
+      "nothingEnabled": false,
+      "pageEnable": false,
+      "runtimeEnable": false,
+      "afterDisable": false
+     }
+    },
+    "chooser_intercept_without_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialogOpened": [
+       "Open File"
+      ]
+     }
+    },
+    "chooser_intercept_with_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"2E029563775A9BF1CD9DE7E450C9A720\",\"mode\":\"selectSingle\"}",
+      "nativeDialogOpened": [],
+      "set": {
+       "ok": true,
+       "value": {}
+      },
+      "uploads": [
+       {
+        "case": "scripted",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "drop_trusted_drag": {
+     "ok": true,
+     "value": {
+      "steps": {
+       "dragEnter": {
+        "ok": true,
+        "value": {}
+       },
+       "dragOver": {
+        "ok": true,
+        "value": {}
+       },
+       "drop": {
+        "ok": true,
+        "value": {}
+       }
+      },
+      "uploads": [
+       {
+        "case": "zone",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 2
+       },
+       {
+        "case": "zone",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 1,
+        "of": 2
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_1mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 1048576
+      },
+      "ms": 27,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_100mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 104857600
+      },
+      "ms": 703,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_500mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 524288000
+      },
+      "ms": 2930,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_open_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4195572,
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7092,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "resolved",
+      "uploads": [
+       {
+        "case": "openpicker",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "picker",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_save_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4198164,
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7092,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "saved picked.txt",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": true,
+       "size": 18,
+       "mode": "644"
+      }
+     }
+    },
+    "q12_open_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"A57485513A572818B955B94E59369367\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": []
+     }
+    },
+    "q12_save_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"4AEE0B9DF51FE98B06C44E19AC5518FD\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": false
+      }
+     }
+    },
+    "q10_native_chooser_for_input": {
+     "ok": true,
+     "value": {
+      "chromePid": 7092,
+      "windowsWithDialog": [
+       {
+        "id": 2097154,
+        "name": "",
+        "class": [
+         "chromium-browser (/tmp/hexactra-files-spike-8mLYTP/profile-force_installed_pref_written_after_install)",
+         "Chromium-browser"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_NORMAL"
+        ],
+        "pid": 7092,
+        "transientFor": null
+       },
+       {
+        "id": 4201193,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7092,
+        "transientFor": 2097154
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4201193,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7092,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    }
+   },
+   "force_installed_pref_written_before_first_launch": {
+    "policy": {
+     "installation_mode": "force_installed",
+     "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
+     "override_update_url": true
+    },
+    "expectedId": "(spike extension id)",
+    "prefWrites": [
+     {
+      "file": "Preferences",
+      "was": "no entry: written before the extension was installed"
+     }
+    ],
+    "phase": "uploads_force_installed",
+    "locale": "(unset: C)",
+    "extensionId": "(spike extension id)",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "installType": "admin",
+    "fileSchemeAccess": true,
+    "detailsPageScreenshot": {
+     "file": "/tmp/hexactra-files-spike-pdK19b/shots/extension-details-1795978634934.png"
+    },
+    "q9_visible_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "f1",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_hidden_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "hidden",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_multiple_three": {
+     "ok": true,
+     "value": [
+      {
+       "case": "fm",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 2
+      },
+      {
+       "case": "fm",
+       "name": "second file.csv",
+       "size": 8,
+       "matchesStagedFile": "second",
+       "eventTrusted": "true",
+       "index": 1,
+       "of": 2
+      }
+     ]
+    },
+    "q9_name_accent": {
+     "ok": true,
+     "value": []
+    },
+    "q9_name_emoji": {
+     "ok": true,
+     "value": []
+    },
+    "q9_name_cjk": {
+     "ok": true,
+     "value": []
+    },
+    "q9_two_files_on_single_input": {
+     "ok": true,
+     "value": [
+      {
+       "case": "f1",
+       "name": "hello-upload.txt",
+       "size": 20,
+       "matchesStagedFile": "small",
+       "eventTrusted": "true",
+       "index": 0,
+       "of": 1
+      }
+     ]
+    },
+    "q9_big_64mb": {
+     "ok": true,
+     "value": {
+      "ms": 216,
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "big-64mb.bin",
+        "size": 67108864,
+        "matchesStagedFile": "big",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "domain_probe": {
+     "ok": true,
+     "value": {
+      "nothingEnabled": false,
+      "pageEnable": false,
+      "runtimeEnable": false,
+      "afterDisable": false
+     }
+    },
+    "chooser_intercept_without_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialogOpened": [
+       "Open File"
+      ]
+     }
+    },
+    "chooser_intercept_with_Page_enable": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"backendNodeId\":4,\"frameId\":\"AE5DDDDFA92A71CE1EF8DA65CEBDC03C\",\"mode\":\"selectSingle\"}",
+      "nativeDialogOpened": [],
+      "set": {
+       "ok": true,
+       "value": {}
+      },
+      "uploads": [
+       {
+        "case": "scripted",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "drop_trusted_drag": {
+     "ok": true,
+     "value": {
+      "steps": {
+       "dragEnter": {
+        "ok": true,
+        "value": {}
+       },
+       "dragOver": {
+        "ok": true,
+        "value": {}
+       },
+       "drop": {
+        "ok": true,
+        "value": {}
+       }
+      },
+      "uploads": [
+       {
+        "case": "zone",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 2
+       },
+       {
+        "case": "zone",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 1,
+        "of": 2
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_1mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 1048576
+      },
+      "ms": 229,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 1048576,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_100mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 104857600
+      },
+      "ms": 736,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 104857600,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q11_datatransfer_500mb": {
+     "ok": true,
+     "value": {
+      "page": {
+       "ok": true,
+       "size": 524288000
+      },
+      "ms": 3237,
+      "input": [
+       {
+        "case": "f1",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ],
+      "zone": [
+       {
+        "case": "zone",
+        "name": "from-datatransfer.bin",
+        "size": 524288000,
+        "matchesStagedFile": null,
+        "eventTrusted": "false",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_open_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4195496,
+        "name": "Select a file this site can read",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7850,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "resolved",
+      "uploads": [
+       {
+        "case": "openpicker",
+        "name": "hello-upload.txt",
+        "size": 20,
+        "matchesStagedFile": "small",
+        "eventTrusted": "picker",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    },
+    "q12_save_picker_without_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": null,
+      "nativeDialog": [
+       {
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ]
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4198002,
+        "name": "Warning: this site can see edits you make",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7850,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "pageState": "saved picked.txt",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": true,
+       "size": 18,
+       "mode": "644"
+      }
+     }
+    },
+    "q12_open_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"F56AC11C7C356745A28C711AD95D9FF1\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showOpenFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": []
+     }
+    },
+    "q12_save_picker_with_interception": {
+     "ok": true,
+     "value": {
+      "fileChooserOpened": "{\"frameId\":\"02D2AB4A9B479D61B97658CFA7998308\",\"mode\":\"selectSingle\"}",
+      "nativeDialog": [],
+      "typed": {
+       "typed": false,
+       "reason": "no dialog window on the display"
+      },
+      "pageState": "AbortError: Failed to execute 'showSaveFilePicker' on 'Window': Intercepted by Page.setInterceptFileChooserDialog().",
+      "uploads": [],
+      "savedOnDisk": {
+       "exists": false
+      }
+     }
+    },
+    "q10_native_chooser_for_input": {
+     "ok": true,
+     "value": {
+      "chromePid": 7850,
+      "windowsWithDialog": [
+       {
+        "id": 2097154,
+        "name": "",
+        "class": [
+         "chromium-browser (/tmp/hexactra-files-spike-8mLYTP/profile-force_installed_pref_written_before_first_launch)",
+         "Chromium-browser"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_NORMAL"
+        ],
+        "pid": 7850,
+        "transientFor": null
+       },
+       {
+        "id": 4201029,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7850,
+        "transientFor": 2097154
+       }
+      ],
+      "typed": {
+       "typed": true,
+       "dialog": {
+        "id": 4201029,
+        "name": "Open File",
+        "class": [
+         "chrome",
+         "Chrome"
+        ],
+        "type": [
+         "_NET_WM_WINDOW_TYPE_DIALOG"
+        ],
+        "pid": 7850,
+        "transientFor": 2097154,
+        "w": 1124,
+        "h": 822
+       },
+       "stillOpen": true
+      },
+      "uploads": [
+       {
+        "case": "f1",
+        "name": "second file.csv",
+        "size": 8,
+        "matchesStagedFile": "second",
+        "eventTrusted": "true",
+        "index": 0,
+        "of": 1
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

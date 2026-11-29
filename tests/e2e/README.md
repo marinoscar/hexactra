@@ -127,3 +127,9 @@ The tests simulate connection failures by:
 - No secrets (passwords, tokens, API keys) are included in audit evidence
 - Chrome profile is stored in a temporary directory
 - Test results are written to `/tmp` for easy cleanup
+
+## Spikes
+
+`tests/e2e/spikes/` holds harnesses that answer a question once on real, headful Chrome. They are not tests and are not run in CI.
+
+- [`spikes/files/`](spikes/files/README.md): how files leave and enter Chrome (E57.1, #1134). Run with `xvfb-run -a node tests/e2e/spikes/files/run.mjs`.

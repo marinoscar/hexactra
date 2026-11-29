@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Hexactra files spike (E57.1)",
+  "version": "0.0.1",
+  "description": "Spike only: answers how files leave and enter Chrome. Not the product extension.",
+  "permissions": ["downloads", "downloads.ui", "webRequest", "webNavigation", "debugger", "tabs", "scripting", "storage", "contentSettings"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" }
+}

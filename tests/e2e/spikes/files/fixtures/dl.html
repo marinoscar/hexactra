@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>E57.1 spike: downloads</title>
+<style>
+  a, button { display: block; margin: 6px; padding: 6px; width: 320px; border: 1px solid #888; }
+  iframe { width: 340px; height: 60px; display: block; }
+</style>
+<a id="attachment" href="/file/attachment">Content-Disposition: attachment</a>
+<a id="unicode" href="/file/unicode">attachment with a non-ASCII name</a>
+<a id="adownload" download="named.csv" href="/file/plain">a download</a>
+<button id="blob">blob made by script</button>
+<a id="data" download="data.txt" href="data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==">data URL</a>
+<form method="post" action="/file/post"><input type="hidden" name="k" value="v" /><button id="post">form POST</button></form>
+<a id="redirect" href="/redir1">redirect chain to another host</a>
+<a id="blank" target="_blank" href="/file/attachment?blank">new tab, direct attachment</a>
+<button id="popup">popup that downloads and closes</button>
+<button id="delayed">blob, 6 s after the click</button>
+<button id="multi">three files from one click</button>
+<div id="extra"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('noref')) document.head.insertAdjacentHTML('beforeend', '<meta name="referrer" content="no-referrer">');
+  const B = '__B__';
+  function blobDownload(name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['made,by,script\n'], { type: 'text/csv' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  document.querySelector('#blob').onclick = () => blobDownload('blob.csv');
+  document.querySelector('#delayed').onclick = () => setTimeout(() => blobDownload('delayed.csv'), 6000);
+  document.querySelector('#popup').onclick = () => window.open('/popup.html');
+  document.querySelector('#multi').onclick = () => {
+    for (const n of [1, 2, 3]) {
+      const a = document.createElement('a');
+      a.href = `/file/plain?multi=${n}`;
+      a.download = `multi-${n}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  };
+  const extra = document.querySelector('#extra');
+  if (q.get('frame')) extra.innerHTML = `<iframe id="frame" src="${B}/frame.html"></iframe>`;
+  if (q.get('ext')) extra.innerHTML = `<a id="danger" href="/file/danger.${q.get('ext').replace(/\W/g, '')}">dangerous type</a>`;
+</script>
