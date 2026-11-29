@@ -43,6 +43,15 @@ const inbox = await hx.data(hx.api.GET('/api/inbox')); // what the agent is wait
   const history = await hx.tasks.outputs(task.id, { limit: 20 });       // { columns, items: [{ runId, values }], nextCursor }, newest first
   ```
   Deleting needs the `runs:delete` permission. The routes, their answers and error codes: [docs/api-tasks-runs.md](../../docs/api-tasks-runs.md).
+- **`hx.files`** (E57.4) reaches the files your agent holds; they are temporary (24 hours by default):
+  ```ts
+  const file = await hx.files.upload(createReadStream('statement.pdf'), { name: 'statement.pdf' }); // streamed; a Blob or bytes work too
+  const page = await hx.files.list({ runId, limit: 50 });               // { items, nextCursor }, newest first
+  const { stream } = await hx.files.download(file.id);                   // a stream of the bytes, through a link valid 15 minutes
+  await hx.files.delete(file.handle);                                    // the id or the handle
+  const usage = await hx.files.usage();                                  // { enabled, files, bytes, quotaBytes, maxFileBytes, keepHours }
+  ```
+  A file's `name` is text a web page may have chosen: show it as text and never build a path from it. Routes and error codes: [docs/files.md](../../docs/files.md#the-files-api).
 - **`hx.api`** is an [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) client over the whole API, including the platform's routes (personal access tokens, notifications, …).
 - **Diagnostics** (E50.10 to E50.13) are typed through `hx.api`. A report is ordered stages with closed codes; the words for a code are in `packages/shared/diagnostics.json` (`DIAGNOSTIC_REMEDIES` of `@app/shared`), never in the report. Run one and print the failing stage:
   ```ts
@@ -61,7 +70,7 @@ const inbox = await hx.data(hx.api.GET('/api/inbox')); // what the agent is wait
 HEXACTRA_CONSOLE_URL=https://console.example.test HEXACTRA_TOKEN=pat_… node dist/examples/tasks.js
 ```
 
-The example (`src/examples/tasks.ts`) saves a task, changes its goal, lists tasks and runs, then uses the schedule preview, a task with schedules, pause and resume, a page of runs and a delete by filter. `src/examples/policies.ts` creates, edits, exports and imports a policy, then runs a goal and a task under it. `src/examples/task-outputs.ts` saves a task with outputs, starts a run and reads the history of what runs returned. `src/examples/run-stats.ts` prints the last 7 days of runs per task: success rate and the p50/p90 of steps, tokens and cost. `src/examples/run-dataset.ts` saves the last 7 days of runs as the masked run dataset (it needs object storage, so CI checks its route, not the example). CI runs the others against a live console: `apps/api/test/sdk.db.spec.ts`.
+The example (`src/examples/tasks.ts`) saves a task, changes its goal, lists tasks and runs, then uses the schedule preview, a task with schedules, pause and resume, a page of runs and a delete by filter. `src/examples/policies.ts` creates, edits, exports and imports a policy, then runs a goal and a task under it. `src/examples/task-outputs.ts` saves a task with outputs, starts a run and reads the history of what runs returned. `src/examples/run-stats.ts` prints the last 7 days of runs per task: success rate and the p50/p90 of steps, tokens and cost. `src/examples/run-dataset.ts` saves the last 7 days of runs as the masked run dataset (it needs object storage, so CI checks its route, not the example). `src/examples/files.ts` uploads a stream, lists, downloads and deletes a file. CI runs the others against a live console: `apps/api/test/sdk.db.spec.ts`.
 
 ## Regenerating
 

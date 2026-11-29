@@ -85,6 +85,45 @@ export interface ConsoleClient {
   schedules: SchedulesClient;
   /** Proposals for better task goals (E52.8): read and dismiss. Applying one is the task form's Save, in the console. */
   taskImprovements: TaskImprovementsClient;
+  /** Agent files (E57.4): the files your agent holds. List, read, upload, download and delete; they are temporary. */
+  files: FilesClient;
+}
+
+/** A file your agent holds (`GET /api/files`): metadata only. `name` is text a web page may have chosen: show it as text. */
+export type AgentFile = Schema<'AgentFileResponseDto'>;
+/** A page of files: `items` newest first, and `nextCursor` (null at the end). */
+export type AgentFilePage = Schema<'FilePageResponseDto'>;
+/** How much file storage you use, and the limits (`GET /api/files/usage`). */
+export type AgentFileUsage = Schema<'FileUsageResponseDto'>;
+/** A short-lived download link (`POST /api/files/{id}/link`): `url` is a path on the console, valid until `expiresAt`. */
+export type AgentFileLink = Schema<'FileLinkResponseDto'>;
+/** The filter of `files.list`. */
+export type AgentFileQuery = NonNullable<paths['/api/files']['get']['parameters']['query']>;
+/** What `files.upload` takes: a `Blob` or `File` (browsers and Node), bytes, or a stream of bytes (Node; sent as it is read). */
+export type AgentFileBody = Blob | Uint8Array | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
+
+export interface FilesClient {
+  /** One page of your stored files, newest first. Filter with `runId` and `source`; pass `nextCursor` back as `cursor`. Needs `files:read`. */
+  list(query?: AgentFileQuery): Promise<AgentFilePage>;
+  /** One file's details, by id or handle (`file_…`). 404 `FILE_NOT_FOUND`; 410 `FILE_EXPIRED` once it is past its expiry. */
+  get(id: string): Promise<AgentFile>;
+  /**
+   * Give your agent a file of your own (`source: owner`). A stream is sent as it is read, never held whole; `name` is the file's name
+   * (a `File` brings its own). 413 `FILE_TOO_LARGE` over the largest file allowed (500 MB by default); 409 `QUOTA_EXCEEDED` with no
+   * room left. Needs `files:write`. Example: `src/examples/files.ts`.
+   */
+  upload(body: AgentFileBody, options?: { name?: string }): Promise<AgentFile>;
+  /**
+   * A file's bytes as a stream, with its details: asks for a link (valid 15 minutes) and opens it. Read `stream` to its end or cancel
+   * it. Needs `files:download`.
+   */
+  download(id: string): Promise<{ file: AgentFile; stream: ReadableStream<Uint8Array> }>;
+  /** A link to the bytes, for a browser or another program: no token is sent to it. Needs `files:download`. */
+  link(id: string): Promise<AgentFileLink>;
+  /** Delete a file now. Needs `files:delete`. */
+  delete(id: string): Promise<void>;
+  /** Your files and bytes, your quota, the largest file allowed and how many hours a file is kept. `enabled: false` while agent files are switched off. */
+  usage(): Promise<AgentFileUsage>;
 }
 
 /** A policy reference: an own policy's UUID, or `builtin:economy|balanced|thorough|unlimited`. */
@@ -218,6 +257,40 @@ export interface SchedulesClient {
   preview(body: { cron: string; timezone?: string; count?: number }): Promise<SchedulePreview>;
 }
 
+/** One multipart file part around a stream of bytes, as a stream: nothing is held but the chunk in hand. */
+function multipartStream(body: Uint8Array | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>, name: string, boundary: string): ReadableStream<Uint8Array> {
+  const text = new TextEncoder();
+  // The name travels in a quoted header value: no quote, backslash or line break in it. The console sanitises it again.
+  const safe = name.replace(/["\\\r\n]/g, '_');
+  const head = text.encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safe}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
+  const tail = text.encode(`\r\n--${boundary}--\r\n`);
+  async function* parts(): AsyncGenerator<Uint8Array> {
+    yield head;
+    if (body instanceof Uint8Array) yield body;
+    else if (Symbol.asyncIterator in body) yield* body as AsyncIterable<Uint8Array>;
+    else {
+      const reader = (body as ReadableStream<Uint8Array>).getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        yield value;
+      }
+    }
+    yield tail;
+  }
+  const source = parts();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await source.next();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    async cancel() {
+      await source.return(undefined);
+    },
+  });
+}
+
 export function createConsoleClient(options: ConsoleClientOptions): ConsoleClient {
   const api = createClient<paths>({
     baseUrl: options.baseUrl.replace(/\/+$/, ''),
@@ -293,5 +366,56 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
   const schedules: SchedulesClient = {
     preview: (body) => data(api.POST('/api/schedules/preview', { body })) as never,
   };
-  return { api, data, policies, tasks, runs, schedules, taskImprovements };
+  const baseUrl = options.baseUrl.replace(/\/+$/, '');
+  const rawFetch: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
+  /** An error answer of a route called outside `api` (a multipart upload, the bytes of a link). */
+  async function refused(response: Response): Promise<ConsoleApiError> {
+    let e: { code?: string; message?: string; details?: unknown } = {};
+    try {
+      e = (await response.json()) as typeof e;
+    } catch {
+      // not JSON: the status says enough
+    }
+    return new ConsoleApiError(response.status, e.code, e.message ?? `HTTP ${response.status}`, e.details);
+  }
+  const files: FilesClient = {
+    list: (query) => data(api.GET('/api/files', { params: { query: { ...query } } } as never)) as never,
+    get: (id) => data(api.GET('/api/files/{id}', { params: { path: { id } } })) as never,
+    upload: async (body, o) => {
+      const authorization = `Bearer ${options.token}`;
+      let response: Response;
+      if (typeof Blob !== 'undefined' && body instanceof Blob) {
+        // A Blob or File: the platform's own multipart encoding (it streams a File from disk in browsers and in Node).
+        const form = new FormData();
+        form.append('file', body, o?.name ?? (body as { name?: string }).name ?? 'file');
+        response = await rawFetch(`${baseUrl}/api/files`, { method: 'POST', headers: { authorization }, body: form });
+      } else {
+        // A boundary no file contains by chance: random for every upload.
+        const boundary = `----hexactra-console-sdk-${globalThis.crypto.randomUUID()}`;
+        response = await rawFetch(`${baseUrl}/api/files`, {
+          method: 'POST',
+          headers: { authorization, 'content-type': `multipart/form-data; boundary=${boundary}` },
+          body: multipartStream(body as Exclude<AgentFileBody, Blob>, o?.name ?? 'file', boundary),
+          // A streamed request body: fetch asks for this.
+          duplex: 'half',
+        } as RequestInit);
+      }
+      if (!response.ok) throw await refused(response);
+      return ((await response.json()) as { data: AgentFile }).data;
+    },
+    link: (id) => data(api.POST('/api/files/{id}/link', { params: { path: { id } } })) as never,
+    download: async (id) => {
+      const file = await files.get(id);
+      const link = await files.link(file.id);
+      // The link carries its own authority: the token is not sent to it.
+      const response = await rawFetch(new URL(link.url, `${baseUrl}/`).toString());
+      if (!response.ok || !response.body) throw await refused(response);
+      return { file, stream: response.body };
+    },
+    delete: async (id) => {
+      await data(api.DELETE('/api/files/{id}', { params: { path: { id } } }));
+    },
+    usage: () => data(api.GET('/api/files/usage')) as never,
+  };
+  return { api, data, policies, tasks, runs, schedules, taskImprovements, files };
 }

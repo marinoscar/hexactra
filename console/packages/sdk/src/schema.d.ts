@@ -8619,6 +8619,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the files your agent holds
+         * @description Your stored files that have not expired, newest first: what the agent downloaded, what you added, and what came from an account, mail, a tool or the web. Metadata only. A file name is text a web page may have chosen: show it as text. `409 FILES_OFF` while agent files are switched off.
+         *
+         *     **Requires:** authentication, plus permission `files:read`.
+         */
+        get: operations["agentFiles_list"];
+        put?: never;
+        /**
+         * Give your agent a file of your own
+         * @description `multipart/form-data` with one file part. The file is stored as it arrives (`source: owner`), its name sanitised and its type read from its bytes; it lives as long as any agent file. `413 FILE_TOO_LARGE` above the largest file allowed (500 MB by default), refused while it streams; `409 QUOTA_EXCEEDED` with no room left; `400 FILE_UPLOAD_INVALID` without a file part; `400 FILE_UPLOAD_FAILED` when the upload broke off. On any refusal nothing is kept.
+         *
+         *     **Requires:** authentication, plus permission `files:write`.
+         */
+        post: operations["agentFiles_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much file storage you use, and the limits
+         * @description Your files and bytes, your quota, the largest file allowed and how many hours a file is kept. Answers also while agent files are switched off (`enabled: false`, zero counts), so a page can say so.
+         *
+         *     **Requires:** authentication, plus permission `files:read`.
+         */
+        get: operations["agentFiles_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One file's details
+         * @description Metadata only. `404 FILE_NOT_FOUND` for a file that is not yours or was deleted; `410 FILE_EXPIRED` once it is past its expiry.
+         *
+         *     **Requires:** authentication, plus permission `files:read`.
+         */
+        get: operations["agentFiles_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a file now
+         * @description The file and its bytes are removed at once, before its expiry. `404 FILE_NOT_FOUND` for a file that is not yours or is already deleted; `410 FILE_EXPIRED` once it is past its expiry (the cleanup removes it).
+         *
+         *     **Requires:** authentication, plus permission `files:delete`.
+         */
+        delete: operations["agentFiles_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A short-lived link to download a file
+         * @description A stored file only. The link is valid for 15 minutes (or until the file expires, if sooner), names this one file and needs no token: fetch it, or open it in the browser. The bytes are always sent as an attachment. Not offered to hosted AI apps: file content never leaves through MCP.
+         *
+         *     **Requires:** authentication, plus permission `files:download`.
+         */
+        post: operations["agentFiles_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/content/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A file's bytes, by its download link
+         * @description No session: the signed token from `POST /files/{id}/link` is the authority, for 15 minutes, for that one file. Streams the bytes as `application/octet-stream` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`; HTTP Range is supported (206). An expired, altered or unknown link is `404 FILE_LINK_INVALID`; a deleted file `404 FILE_NOT_FOUND`; an expired file `410 FILE_EXPIRED`.
+         */
+        get: operations["agentFiles_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/files/settings": {
         parameters: {
             query?: never;
@@ -11250,6 +11370,15 @@ export interface components {
              * @example TASK_BUILDER_ARCHIVED
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
+             * @example FILE_NOT_FOUND
+             * @example FILE_EXPIRED
+             * @example FILE_TOO_LARGE
+             * @example QUOTA_EXCEEDED
+             * @example FILES_OFF
+             * @example STORAGE_UNAVAILABLE
+             * @example FILE_LINK_INVALID
+             * @example FILE_UPLOAD_INVALID
+             * @example FILE_UPLOAD_FAILED
              * @example INVALID_DELIVERY
              * @example DELIVERY_NOT_FOUND
              * @example TOO_MANY_DELIVERIES
@@ -24551,6 +24680,105 @@ export interface components {
         RecordingLinkDto: {
             /** @description A same-origin path to the video, valid until expiresAt */
             url: string;
+            expiresAt: string;
+        };
+        FilePageResponseDto: {
+            /** @description Stored files that have not expired, newest first. */
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** @description What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle. */
+                handle: string;
+                /** @description The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it. */
+                name: string;
+                /** @description The type found in the bytes, not the one a page or a name claimed. */
+                contentType: string;
+                /** @description The type found in the bytes disagrees with the name's extension. */
+                mismatch: boolean;
+                /** @description Bytes. */
+                size: number;
+                /** @description The SHA-256 of the bytes, hex; null until the file is stored. */
+                sha256: string | null;
+                /**
+                 * @description Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`.
+                 * @enum {string}
+                 */
+                source: "download" | "owner" | "account" | "mail" | "mcp" | "web" | "generated" | "benchmark";
+                /** @description The run that stored it; null for a file you added, a chat file, or after the run was deleted. */
+                runId: string | null;
+                chatId: string | null;
+                /** @description The site it came from (the registrable domain only); null for a file you added. */
+                originDomain: string | null;
+                /**
+                 * @description `ready` is stored and usable. A list holds `ready` files only.
+                 * @enum {string}
+                 */
+                state: "pending" | "ready" | "failed";
+                /** @description Why storing it failed; null otherwise. */
+                failureCode: ("FILE_NOT_FOUND" | "FILE_EXPIRED" | "FILE_TOO_LARGE" | "QUOTA_EXCEEDED" | "FILES_OFF" | "STORAGE_UNAVAILABLE") | null;
+                createdAt: string;
+                /** @description When it is deleted. Fixed when the file is stored; nothing extends it. */
+                expiresAt: string;
+            }[];
+            /** @description Pass it back as `cursor` for the next page; null is the end. */
+            nextCursor: string | null;
+        };
+        FileUsageResponseDto: {
+            /** @description Whether agent files are switched on (`files.enabled`). Off: the counts are zero and every other route answers `409 FILES_OFF`. */
+            enabled: boolean;
+            /** @description Your stored files that have not expired. */
+            files: number;
+            /** @description Their bytes. */
+            bytes: number;
+            /** @description Bytes that count against your quota. */
+            quotaUsedBytes: number;
+            /** @description The most you may hold at a time (`files.ownerQuotaMb`). */
+            quotaBytes: number;
+            /** @description The largest one file may be (`files.maxFileMb`). */
+            maxFileBytes: number;
+            /** @description A file is deleted this many hours after it is stored (`files.keepHours`). */
+            keepHours: number;
+        };
+        AgentFileResponseDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle. */
+            handle: string;
+            /** @description The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it. */
+            name: string;
+            /** @description The type found in the bytes, not the one a page or a name claimed. */
+            contentType: string;
+            /** @description The type found in the bytes disagrees with the name's extension. */
+            mismatch: boolean;
+            /** @description Bytes. */
+            size: number;
+            /** @description The SHA-256 of the bytes, hex; null until the file is stored. */
+            sha256: string | null;
+            /**
+             * @description Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`.
+             * @enum {string}
+             */
+            source: "download" | "owner" | "account" | "mail" | "mcp" | "web" | "generated" | "benchmark";
+            /** @description The run that stored it; null for a file you added, a chat file, or after the run was deleted. */
+            runId: string | null;
+            chatId: string | null;
+            /** @description The site it came from (the registrable domain only); null for a file you added. */
+            originDomain: string | null;
+            /**
+             * @description `ready` is stored and usable. A list holds `ready` files only.
+             * @enum {string}
+             */
+            state: "pending" | "ready" | "failed";
+            /** @description Why storing it failed; null otherwise. */
+            failureCode: ("FILE_NOT_FOUND" | "FILE_EXPIRED" | "FILE_TOO_LARGE" | "QUOTA_EXCEEDED" | "FILES_OFF" | "STORAGE_UNAVAILABLE") | null;
+            createdAt: string;
+            /** @description When it is deleted. Fixed when the file is stored; nothing extends it. */
+            expiresAt: string;
+        };
+        FileLinkResponseDto: {
+            /** @description A same-origin path to the bytes. It needs no token and names this one file; it stops working at `expiresAt`. */
+            url: string;
+            /** @description 15 minutes from now, or when the file itself expires if that is sooner. */
             expiresAt: string;
         };
         FilesAdminSettingsResponseDto: {
@@ -55824,6 +56052,377 @@ export interface operations {
             };
             /** @description `RECORDING_LINK_INVALID`. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_list: {
+        parameters: {
+            query?: {
+                /** @description Only the files this run stored. */
+                runId?: string;
+                /** @description Only files from this source. */
+                source?: "download" | "owner" | "account" | "mail" | "mcp" | "web" | "generated" | "benchmark";
+                /** @description Page size, 1 to 200. Default 50. */
+                limit?: number;
+                /** @description `nextCursor` of the page before, with the same filters. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FilePageResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The file. Its name is the part's file name.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentFileResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FileUsageResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The file: its id, or its handle (`file_` and ten hex digits). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentFileResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The file: its id, or its handle (`file_` and ten hex digits). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The file: its id, or its handle (`file_` and ten hex digits). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FileLinkResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFiles_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signed token of the download link. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `FILE_LINK_INVALID` or `FILE_NOT_FOUND`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `FILE_EXPIRED`. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The range cannot be satisfied. */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };
