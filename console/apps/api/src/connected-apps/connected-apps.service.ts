@@ -36,6 +36,7 @@ export const SCOPE_LABELS: Readonly<Record<string, string>> = {
   'procedures:run': 'Run procedures',
   'site_facts:read': 'Site facts',
   'site_facts:write': 'Propose site facts',
+  'files:manage': 'Files',
   'browser:drive': 'Drive browser',
   'browser:evaluate': 'JavaScript',
   'desktop:control': 'Desktop',

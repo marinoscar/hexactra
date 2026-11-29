@@ -11,7 +11,7 @@ import type { OAuthScopeRisk } from '@marinoscar/platform-api/identity';
 import type { McpToolFeature } from './mcp.tools';
 
 /** Every scope a tool may name, in consent order (low risk first). */
-export const MCP_SCOPE_IDS = ['runs:read', 'usage:read', 'runs:write', 'tasks:write', 'inbox:read', 'inbox:write', 'procedures:read', 'procedures:run', 'site_facts:read', 'site_facts:write', 'browser:drive', 'browser:evaluate', 'desktop:control', 'policies:write'] as const;
+export const MCP_SCOPE_IDS = ['runs:read', 'usage:read', 'runs:write', 'tasks:write', 'inbox:read', 'inbox:write', 'procedures:read', 'procedures:run', 'site_facts:read', 'site_facts:write', 'files:manage', 'browser:drive', 'browser:evaluate', 'desktop:control', 'policies:write'] as const;
 export type McpScope = (typeof MCP_SCOPE_IDS)[number];
 
 /**
@@ -166,6 +166,17 @@ export const MCP_SCOPES: readonly McpScopeDefinition[] = [
     default: false,
     // POST /kgraph/sites/:site/facts/proposals (always stored proposed; approving is console-only).
     permissions: ['kgraph:write'],
+  },
+  {
+    id: 'files:manage',
+    title: 'See and delete the files your agent holds',
+    description: 'See the names, sizes and sources of the files your Hexactra agent holds, and delete them. It can never read, download or add a file.',
+    risk: 'elevated',
+    // Opt-in (E57.4, #1137; epic #1133, owner decision 8): list and delete only. The scope carries neither `files:download`
+    // (the signed link) nor `files:write` (the upload), so a token narrowed to it cannot reach a file's bytes through any route.
+    default: false,
+    // GET /files, DELETE /files/:id.
+    permissions: ['files:read', 'files:delete'],
   },
   {
     id: 'browser:drive',

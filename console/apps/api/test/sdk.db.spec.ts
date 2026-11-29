@@ -3,13 +3,16 @@
 //    with UPDATE_SDK_OPENAPI=1, then `npm run generate --workspace=@hexactra/console-sdk`);
 // 2. the SDK's example runs end to end against a real listening API.
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createApp } from '../src/main';
+// After `main`: the order modules load in decides the order of the settings namespaces in the served document.
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
 
 const SPEC = resolve(__dirname, '../../../packages/sdk/openapi.json');
 
@@ -131,6 +134,40 @@ describe('the console SDK', () => {
     const file = JSON.parse(readFileSync(join(cwd, out.file), 'utf8')) as { run: { id: string } };
     expect(file.run.id).toBe(out.runId);
     expect(stdout).not.toContain(token);
+  });
+
+  it('moves a file through the files client: a streamed upload, the list, a streamed download and delete (E57.4, #1137)', async () => {
+    // The test deployment has no configured storage: the store keeps its objects in a temporary directory.
+    const dir = mkdtempSync(join(tmpdir(), 'sdk-files-'));
+    const at = (key: string) => join(dir, encodeURIComponent(key));
+    (app.get(AgentFilesService, { strict: false }) as unknown as { objects: unknown }).objects = {
+      put: async (key: string, body: NodeJS.ReadableStream) => {
+        await pipeline(body, createWriteStream(at(key)));
+      },
+      get: async (key: string) => createReadStream(at(key)),
+      delete: async (key: string) => rmSync(at(key), { force: true }),
+    };
+    const res = await app.inject({ method: 'POST', url: '/api/auth/test/login', payload: { email: `sdk-files-${Date.now()}@example.test`, role: 'contributor' } });
+    const token = new URL(String(res.headers.location)).searchParams.get('token')!;
+    const { stdout } = await promisify(execFile)(process.execPath, [resolve(__dirname, '../../../packages/sdk/dist/examples/files.js')], {
+      env: { ...process.env, HEXACTRA_CONSOLE_URL: base, HEXACTRA_TOKEN: token },
+      timeout: 60_000,
+    });
+    const out = JSON.parse(stdout.trim().split('\n').pop()!) as Record<string, unknown>;
+    expect(out).toEqual({
+      stored: { name: 'notes for the portal.txt', source: 'owner', size: 32 * 64 * 1024, contentType: 'text/plain', state: 'ready' },
+      sha256Matches: true,
+      downloaded: 32 * 64 * 1024,
+      downloadedName: 'notes for the portal.txt',
+      listed: true,
+      sameByHandle: true,
+      small: { size: 5, name: 'hello.txt' },
+      keepHours: 24,
+      enabled: true,
+      afterDelete: 'FILE_NOT_FOUND',
+    });
+    expect(stdout).not.toContain(token);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('reads run statistics (E53.4, #1072)', async () => {

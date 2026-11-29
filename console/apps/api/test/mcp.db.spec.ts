@@ -342,7 +342,9 @@ describe('MCP tasks, schedules and the paged run list (#432)', () => {
     expect(Object.keys(tool('task_create').inputSchema.properties)).toContain('schedules');
     expect(Object.keys(tool('runs_list').inputSchema.properties)).toEqual(expect.arrayContaining(['status', 'task_id', 'stop_reason', 'limit', 'cursor']));
     // An agent must not erase its own history: deleting runs is not an MCP tool, under any name.
-    expect(tools.map((x) => x.name).filter((n) => /delete|retention|purge/.test(n))).toEqual([]);
+    // (`files_delete`, E57.4, deletes a temporary agent file, never a run or its steps.)
+    expect(tools.map((x) => x.name).filter((n) => /delete|retention|purge/.test(n))).toEqual(['files_delete']);
+    expect(tools.map((x) => x.name).filter((n) => /run/.test(n) && /delete|retention|purge/.test(n))).toEqual([]);
   });
 
   it('schedule_preview says what an expression means, or why it would be refused, and saves nothing', async () => {

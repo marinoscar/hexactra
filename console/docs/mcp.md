@@ -66,6 +66,7 @@ Every tool also carries `securitySchemes: [{ "type": "oauth2", "scopes": [<its s
 | `procedures:run` | Run a learned procedure | low | no | — | `procedure_run` | `kgraph:read`, `runs:write`, `runs:read` |
 | `site_facts:read` | See the facts your agent keeps about sites | low | no | — | `site_facts_list` | `kgraph:read` |
 | `site_facts:write` | Propose facts about sites for you to review | low | no | — | `site_fact_propose` | `kgraph:write` |
+| `files:manage` | See and delete the files your agent holds | elevated | no | — | `files_list`, `files_delete` | `files:read`, `files:delete` |
 | `browser:drive` | Control a browser on your machines directly, step by step | elevated | no | — | `browser_open`, `browser_navigate`, `browser_elements`, `browser_text`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_wait_for`, `browser_back`, `browser_tabs`, `browser_screenshot`, `browser_click_at`, `browser_inspect_at`, `browser_hover_at`, `browser_drag`, `browser_scroll_at`, `browser_type_keys`, `browser_key`, `browser_request_human`, `browser_handoff_status`, `browser_type_secret`, `browser_close` | `runs:write`, `runs:read` |
 | `browser:evaluate` | Run JavaScript in pages you are signed in to | high | no | `browser:drive` | `browser_evaluate` | `runs:write` |
 | `desktop:control` | Control the whole desktop of your machines (mouse, keyboard, screen) | high | no | `browser:drive` | `browser_desktop_screenshot`, `browser_desktop_click`, `browser_desktop_type`, `browser_desktop_key`, `browser_desktop_scroll`, `browser_desktop_drag` | `runs:write`, `runs:read` |
@@ -334,6 +335,8 @@ Every tool, as `tools/list` announces it (generated from the registry by `apps/a
 | `browser_handoff_status` | Check a help request | `browser:drive` | read | yes | yes | yes |
 | `browser_type_secret` | Type a secret the user gave | `browser:drive` | destructive | yes | no | no |
 | `browser_close` | Close a browser session | `browser:drive` | destructive | yes | yes | no |
+| `files_list` | List agent files | `files:manage` | read | no | yes | yes |
+| `files_delete` | Delete an agent file | `files:manage` | destructive | no | no | yes |
 | `procedures_list` | List learned procedures | `procedures:read` | read | no | yes | yes |
 | `procedure_get` | Read a learned procedure | `procedures:read` | read | no | yes | yes |
 | `procedure_run` | Run a learned procedure | `procedures:run` | write | yes | no | yes |
@@ -440,6 +443,15 @@ Under the same two switches (`McpTool.feature`, as above), two more tools read t
 - **`site_fact_propose`** (`site_facts:write`): `site`, `kind` and `text`, through `POST /api/kgraph/sites/{site}/facts/proposals`. The fact is always stored `proposed` with source `agent_proposed`, never active; it returns `{ outcome, fact_id, status, review_url }`, where `outcome` is `proposed`, `known` (the owner already has it) or `suppressed` (declined in the last 30 days), and the summary tells the caller the owner approves it in Hexactra at `review_url`. A password, code, token or full number, a credential given in words ("The password is …", "PIN: 4821", E46.39), an instruction or another site is refused (`KGRAPH_SITE_FACT_REFUSED`) naming the rule, never echoing the text. The owner's opt-in auto-approve never applies to a proposal from MCP: it covers only facts the server derived from a run's records.
 
 Both scopes are opt-in. **Never over MCP:** approving, declining, editing, archiving, restoring or deleting a fact (approving is console-only, `KGRAPH_REVIEW_CONSOLE_ONLY`). Proven end to end in `apps/api/test/scenarios/kgraph/phase6-mcp.db.spec.ts`: a hosted client with both scopes lists facts under the untrusted notice, its proposal stays `proposed` with the owner's auto-approve on, and its token cannot approve.
+
+## Agent files (E57.4)
+
+Two tools reach the files the owner's agent holds ([reference](files.md#mcp-list-and-delete-only)), under the opt-in scope `files:manage`. **List and delete only** (epic #1133, owner decision 8).
+
+- **`files_list`** (read): each file's `id`, `handle`, `name`, `type`, `type_mismatch`, `size`, `source`, `run_id`, `origin_domain`, `created_at`, `expires_at` and `expires_in_s`; optional `run_id`, `source`, `limit` (default 50, at most 200) and `cursor` (`next_cursor` of the page before). A file name can come from a web page: the result starts with the untrusted notice and sets `untrusted: true`.
+- **`files_delete`** (destructive): `file_id` is the id or the handle. It answers `{ deleted: true, file_id }` and never repeats the file's name.
+
+**Never over MCP:** a file's bytes, a hash of them, a download link, or adding a file. The scope carries `files:read` and `files:delete` and neither `files:download` nor `files:write`, so the REST routes behind a link and an upload refuse the same token. While agent files are switched off the tools answer `FILES_OFF`. Proven in `apps/api/test/mcp-files.db.spec.ts`.
 
 ## Asking the user
 

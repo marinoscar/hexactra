@@ -4,6 +4,7 @@
 // JSON; `tools/list` carries titles, every hint and output schemas on
 // 2025-06-18; REST failures come back as the sentences of the error table.
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import Ajv2020 from 'ajv/dist/2020';
 import { z } from 'zod';
@@ -13,6 +14,8 @@ import { procedureVersionSchema } from '@marinoscar/hexactra-kgraph';
 
 import { PrismaProcedureStore } from '../src/kgraph/prisma-procedure-store';
 import { createApp } from '../src/main';
+// After `main`, as the app loads it.
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
 import { FabricClient } from '../src/fabric/fabric.client';
 import { MCP_TOOLS } from '../src/mcp/mcp.tools';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -213,6 +216,29 @@ describe('structured results validate against the output schemas (real REST answ
     } finally {
       await settings.patchSettings({ kgraph: { enabled: false } } as never, userId);
     }
+  });
+
+  it('the agent-file tools (E57.4): the list and the delete answer their schemas from real REST answers', async () => {
+    const email = `mcp-contract-files-${stamp}@example.test`;
+    const t = await token(email, 'contributor');
+    const userId = (await app.get(PrismaService).user.findUniqueOrThrow({ where: { email }, select: { id: true } })).id;
+    // The test deployment has no configured storage: the store keeps its objects in memory here.
+    const files = app.get(AgentFilesService, { strict: false });
+    const objects = new Map<string, Buffer>();
+    (files as unknown as { objects: unknown }).objects = {
+      put: async (key: string, body: AsyncIterable<Buffer>) => {
+        const chunks: Buffer[] = [];
+        for await (const c of body) chunks.push(c);
+        objects.set(key, Buffer.concat(chunks));
+      },
+      get: async (key: string) => Readable.from([objects.get(key)!]),
+      delete: async (key: string) => void objects.delete(key),
+    };
+    const runId = randomUUID();
+    const file = await files.put({ userId }, { source: 'download', name: 'statement.pdf', runId, origin: 'bank.example.test' }, Readable.from([Buffer.from('%PDF-1.7 statement')]));
+    expect(await call(t, 'files_list', { run_id: runId })).toMatchObject({ files: [{ id: file.id, handle: file.handle, name: 'statement.pdf', type: 'application/pdf', type_mismatch: false, source: 'download', run_id: runId, origin_domain: 'example.test' }], next_cursor: null, untrusted: true });
+    expect(await call(t, 'files_delete', { file_id: file.handle })).toEqual({ deleted: true, file_id: file.id });
+    expect(objects.size).toBe(0);
   });
 
   it('covered every tool with an output schema', () => {
