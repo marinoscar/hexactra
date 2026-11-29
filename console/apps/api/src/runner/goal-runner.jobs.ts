@@ -39,6 +39,7 @@ export class GoalRunHandler implements JobHandler, OnModuleInit {
     private readonly jobs: JobsService,
     @Optional() private readonly events?: RunEvents,
     @Optional() private readonly endHooks?: RunEndHooks,
+    @Optional() private readonly fabric?: FabricClient,
   ) {}
 
   onModuleInit(): void {
@@ -59,10 +60,15 @@ export class GoalRunHandler implements JobHandler, OnModuleInit {
       if (e instanceof AiError) this.log.warn(`run ${p.runId}: the model call failed (${e.code}) ${aiErrorLogDetails(e)}`.trimEnd());
       const why = e instanceof AiError ? providerWhy(e) : '';
       const message = e instanceof AiError ? `${e.code}${why ? ` (${why})` : ''}: ${e.message}` : e instanceof Error ? e.message : String(e);
-      await this.prisma.forUser({ userId: p.userId }).run.updateMany({
+      const { count } = await this.prisma.forUser({ userId: p.userId }).run.updateMany({
         where: { id: p.runId, status: { in: ['queued', 'running', 'waiting_human'] } },
         data: { status: 'failed', error: message.slice(0, 1_900), stopReason: e instanceof AiError && /^No model selected/.test(e.message) ? 'no_model' : 'error', finishedAt: new Date() },
       });
+      // A failed run holds no browser (#1132): end the session it opened, before the run-end hooks start anything on the profile.
+      if (count === 1 && this.fabric) {
+        const row = await this.prisma.forUser({ userId: p.userId }).run.findFirst({ where: { id: p.runId }, select: { sessionId: true } });
+        if (row?.sessionId) await new FabricSession(this.fabric).end(row.sessionId);
+      }
       await this.events?.publish({ type: 'run.status', runId: p.runId, ownerUserId: p.userId, status: 'failed' });
       await this.endHooks?.fire(p.userId, p.runId);
       if (e instanceof AiError) throw e.toRateLimitError() ?? e;

@@ -220,7 +220,7 @@ export class ExternalBrowserController {
     if (!run) throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Browser session not found' });
     if (run.cancelRequested && run.status !== 'cancelled') {
       if (run.sessionId) await new FabricSession(this.fabric).end(run.sessionId);
-      await this.tasks.transition(userId, runId, 'cancelled', { error: 'Stopped by the user', stopReason: 'cancelled' });
+      await this.tasks.transition(userId, runId, 'cancelled', { error: 'Stopped by the user', stopReason: 'cancelled' }, { sessionEnded: !!run.sessionId });
       throw new ConflictException({ code: 'SESSION_CANCELLED', message: 'The user stopped this session' });
     }
     if (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled' || !run.sessionId) {
@@ -464,7 +464,7 @@ export class ExternalBrowserController {
     if (!run) throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Browser session not found' });
     if (run.sessionId) await new FabricSession(this.fabric).end(run.sessionId);
     if (run.status === 'running' || run.status === 'waiting_human' || run.status === 'queued') {
-      return this.tasks.transition(userId, runId, body.success ? 'succeeded' : 'failed', { result: body.result ?? null, handoffId: null, stopReason: 'finished' });
+      return this.tasks.transition(userId, runId, body.success ? 'succeeded' : 'failed', { result: body.result ?? null, handoffId: null, stopReason: 'finished' }, { sessionEnded: !!run.sessionId });
     }
     return run;
   }

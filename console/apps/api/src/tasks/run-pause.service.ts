@@ -91,7 +91,7 @@ export class RunPauseService {
     if (this.fabric && r.sessionId) await this.fabric.request('DELETE', `/v1/sessions/${r.sessionId}`).catch(() => undefined);
     const error = `${PAUSED_TOO_LONG}: more than ${limitHours} hour${limitHours === 1 ? '' : 's'} without being resumed`;
     try {
-      const done = await this.tasks.transition(r.userId, r.id, 'cancelled', { error, stopReason: 'cancelled' });
+      const done = await this.tasks.transition(r.userId, r.id, 'cancelled', { error, stopReason: 'cancelled' }, { sessionEnded: !!r.sessionId });
       this.log.log(`run ${r.id}: cancelled, paused for more than ${limitHours} h`);
       await this.notifier?.finished(r.userId, r, 'cancelled', done.result ?? error);
       return true;

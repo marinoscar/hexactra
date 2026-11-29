@@ -8,7 +8,7 @@ import { readConfirmedActions, withConfirmedLead } from '../runner/confirmed-act
 import { STEP_QUESTION_SELECT, stepView } from './run-trace.view';
 import { assertTransition, isTerminal, type RunStatus } from './run-status';
 import type { CreateTaskDto, UpdateTaskDto } from './tasks.schemas';
-import { FabricClient } from '../fabric/fabric.client';
+import { FabricClient, FabricError } from '../fabric/fabric.client';
 import { activeElapsedMs } from '../runner/active-time';
 import { RunEndHooks } from './run-end-hooks';
 import { HIDDEN_RUN_TRIGGERS } from './runs.schemas';
@@ -226,12 +226,13 @@ export class TasksService {
 
   /**
    * Move a run to `to`, enforcing the state machine. Sets `startedAt` on the
-   * first `running` and `finishedAt` on a terminal state.
+   * first `running` and `finishedAt` on a terminal state. A terminal state ends the run's browser session (#1132) unless the caller
+   * already did (`sessionEnded`).
    */
-  async transition(userId: string, id: string, to: RunStatus, patch: RunPatch = {}) {
+  async transition(userId: string, id: string, to: RunStatus, patch: RunPatch = {}, opts: { sessionEnded?: boolean } = {}) {
     const db = this.db(userId);
     for (let attempt = 0; attempt < 5; attempt++) {
-      const run = await db.run.findFirst({ where: { id }, select: { status: true, startedAt: true, createdAt: true, trigger: true, activeMs: true, activeSince: true, result: true, confirmedActions: true, cancelRequestedAt: true, outputsSpec: true, outputsComplete: true } });
+      const run = await db.run.findFirst({ where: { id }, select: { status: true, startedAt: true, createdAt: true, trigger: true, activeMs: true, activeSince: true, result: true, confirmedActions: true, cancelRequestedAt: true, outputsSpec: true, outputsComplete: true, sessionId: true } });
       if (!run) throw new NotFoundException({ code: 'RUN_NOT_FOUND', message: 'Run not found' });
       assertTransition(run.status as RunStatus, to);
       const now = new Date();
@@ -267,6 +268,9 @@ export class TasksService {
         // A finished run asks nothing any more: withdraw its pending questions.
         // A memory proposal (#553) is not a request of the run: it stays for its owner to answer.
         if (isTerminal(to)) await this.prisma.question.updateMany({ where: { runId: id, status: 'pending', blocking: true }, data: { status: 'cancelled' } });
+        // A finished run holds no browser (#1132): whatever ended it, its session ends here, before the run-end hooks, so the next run
+        // on the profile is not told another session is using it.
+        if (isTerminal(to) && !opts.sessionEnded) await this.endBrowserSession(id, fields.sessionId ?? run.sessionId);
         if (to === 'running' && !run.startedAt) this.metrics.started(run.trigger);
         if (to === 'waiting_human') this.metrics.handoff();
         const saved = await db.run.findFirstOrThrow({ where: { id }, omit: { transcript: true, spanId: true, traceIds: true } });
@@ -290,6 +294,15 @@ export class TasksService {
     throw new ConflictException({ code: 'RUN_BUSY', message: 'The run changed while it was being updated; try again' });
   }
 
+  /** Ends a run's fabric session (#1132). Best effort: a session already ended, or a fabric that cannot be reached, changes nothing. */
+  async endBrowserSession(runId: string, sessionId: string | null | undefined): Promise<void> {
+    if (!this.fabric || !sessionId) return;
+    await this.fabric.request('DELETE', `/v1/sessions/${encodeURIComponent(sessionId)}`).catch((e: unknown) => {
+      if (e instanceof FabricError && (e.status === 404 || e.status === 409)) return;
+      this.log.warn(`run ${runId}: could not end its browser session: ${e instanceof Error ? e.message : String(e)}`);
+    });
+  }
+
   /**
    * Cancel: at once while queued or waiting for a person; otherwise flag it for the runner and tell it now (`run.cancel`,
    * E38.1): the runner stops before its next action and aborts the model call or wait in flight, within about two seconds.
@@ -303,14 +316,14 @@ export class TasksService {
     // Paused (E38.2): no job holds it. End the browser session and cancel now.
     if (run.status === 'paused') {
       if (this.fabric && run.sessionId) await this.fabric.request('DELETE', `/v1/sessions/${run.sessionId}`).catch(() => undefined);
-      return this.transition(userId, id, 'cancelled', { error: 'Cancelled by the user', stopReason: 'cancelled' });
+      return this.transition(userId, id, 'cancelled', { error: 'Cancelled by the user', stopReason: 'cancelled' }, { sessionEnded: true });
     }
     // Waiting for a person, nothing is running to see the flag: withdraw the
     // request, end the browser session and cancel now (best effort on the fabric).
     if (run.status === 'waiting_human') {
       if (this.fabric && run.handoffId) await this.fabric.request('POST', `/v1/handoffs/${run.handoffId}/cancel`).catch(() => undefined);
       if (this.fabric && run.sessionId) await this.fabric.request('DELETE', `/v1/sessions/${run.sessionId}`).catch(() => undefined);
-      return this.transition(userId, id, 'cancelled', { error: 'Cancelled by the user', stopReason: 'cancelled' });
+      return this.transition(userId, id, 'cancelled', { error: 'Cancelled by the user', stopReason: 'cancelled' }, { sessionEnded: true });
     }
     await this.db(userId).run.updateMany({ where: { id }, data: { cancelRequested: true } });
     // After the write, so the worker that hears it finds the flag set; the poll covers a lost event.
