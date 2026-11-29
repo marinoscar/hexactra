@@ -1480,6 +1480,23 @@ exports[`buildBenchmarkReportDefinition matches the snapshot 1`] = `
       ],
     },
     {
+      "margin": [
+        0,
+        4,
+        0,
+        2,
+      ],
+      "style": "boxTitle",
+      "text": "Policy settings",
+    },
+    {
+      "style": "body",
+      "ul": [
+        "Economy: not recorded (no trial ran)",
+        "=HYPERLINK("x"): not recorded (no trial ran)",
+      ],
+    },
+    {
       "id": "categories",
       "outline": true,
       "outlineText": "By category",

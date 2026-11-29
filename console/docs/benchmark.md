@@ -190,6 +190,8 @@ The CLI is `apps/cli/src/benchmarks.command.ts` (the commands) and `benchmarks.t
 
 `GET /api/benchmarks/{id}/scorecard` (`benchmarks:read`) turns the trials into a comparison of the policies. Every number is computed by the pure functions of `scorecard.ts` from the metrics copied onto the trials, so a deleted run, or a run past its retention, changes nothing. The shapes are in `scorecard.schemas.ts` (`scorecardSchema`, `benchmarkComparisonSchema`); the pages and the report files render them as they are.
 
+**The settings each policy ran with** (E56.3, #1124): `policies[].settings` is read from the policy snapshot of the policy's first trial run (`policy-settings.ts`), so it is what ran, not what the policy says now. It holds the policy version, the start and highest tier, the context settings, and `summary`, which names what differs from the defaults (`actions per reply 3`, `what changed after each action`, `screenshot only on change`, `inspector`). The leaderboard shows it under each policy, and the PDF lists it under "Policy settings". It is null before a trial ran, and absent on a scorecard cached before it existed.
+
 ### Which trials count
 
 | Trials | In the rates | In the cost and tokens |

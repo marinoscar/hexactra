@@ -28024,6 +28024,24 @@ export interface components {
                         models: string[];
                     };
                 }[];
+                settings?: {
+                    /** @description The policy version the trial ran. */
+                    policyVersion: number;
+                    startTier: string;
+                    maxTier: string;
+                    /** @description The policy's context settings. */
+                    context: {
+                        screenshotsKept?: number;
+                        callsPerChunk?: number;
+                        observationChars?: number;
+                        actionsPerReply?: number;
+                        actionResults?: string;
+                        screenshotWhen?: string;
+                        elements?: string;
+                    };
+                    /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
+                    summary: string[];
+                } | null;
             }[];
             /** @description The categories the benchmark has, in the suite's order. */
             categories: {
@@ -28734,6 +28752,24 @@ export interface components {
                             models: string[];
                         };
                     }[];
+                    settings?: {
+                        /** @description The policy version the trial ran. */
+                        policyVersion: number;
+                        startTier: string;
+                        maxTier: string;
+                        /** @description The policy's context settings. */
+                        context: {
+                            screenshotsKept?: number;
+                            callsPerChunk?: number;
+                            observationChars?: number;
+                            actionsPerReply?: number;
+                            actionResults?: string;
+                            screenshotWhen?: string;
+                            elements?: string;
+                        };
+                        /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
+                        summary: string[];
+                    } | null;
                 }[];
                 /** @description The categories the benchmark has, in the suite's order. */
                 categories: {

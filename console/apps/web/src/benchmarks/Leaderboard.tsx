@@ -30,6 +30,11 @@ export function storePreset(p: ScorePreset): void {
 }
 
 /** The policies in their order under a preset. */
+/** What a policy ran with, in one line (E56.3): its version, its tiers and the settings that differ from the defaults. */
+export function settingsText(s: NonNullable<PolicyScore['settings']>): string {
+  return `v${s.policyVersion} · ${s.startTier} to ${s.maxTier} · ${s.summary.length ? s.summary.join(', ') : 'default round settings'}`;
+}
+
 export function rankedUnder(scorecard: Scorecard, preset: ScorePreset): PolicyScore[] {
   return [...scorecard.policies].sort((a, b) => a.score.overall[preset].rank - b.score.overall[preset].rank);
 }
@@ -189,6 +194,11 @@ function Row({ p, preset }: { p: PolicyScore; preset: ScorePreset }) {
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
           {p.metrics.counts.judged} judged · {p.metrics.models.join(', ') || 'no model recorded'}
         </Typography>
+        {p.settings && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5, overflowWrap: 'anywhere' }} data-testid="row-settings">
+            {settingsText(p.settings)}
+          </Typography>
+        )}
         <Flags p={p} preset={preset} />
       </Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
