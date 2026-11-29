@@ -128,12 +128,12 @@ async fn register(host: &HostClient, name: &str) -> Uuid {
 
 /// A node: the control plane, a registered host with a session, the agent's
 /// files and bridge, and a fake extension that answers with `answer`. An
-/// unattended node (it stages inside the profile).
+/// unattended node (it stages beside its profiles directory).
 async fn node(min_free: u64, answer: Answer) -> Node {
     node_in(false, min_free, answer).await
 }
 
-/// An attended node: the person's own Chrome, staging in their cache.
+/// An attended node: the person's own Chrome, staging in their state directory.
 async fn attended_node(answer: Answer) -> Node {
     node_in(true, 0, answer).await
 }
@@ -166,17 +166,18 @@ async fn node_in(attended: bool, min_free: u64, mut answer: Answer) -> Node {
             home: dir.path().join("home"),
             xdg_config_home: None,
             xdg_cache_home: Some(dir.path().join("cache")),
+            xdg_state_home: None,
             chrome_user_data_dir: None,
             downloads_override: None,
         };
         (
             NodeFiles::attended(&env, cfg),
-            dir.path().join("cache/hexactra/staging"),
+            dir.path().join("home/.local/state/hexactra/staging"),
         )
     } else {
         (
             NodeFiles::per_profile(&profiles, cfg),
-            profiles.join("default/hexactra-files/staging"),
+            dir.path().join("hexactra-staging/default"),
         )
     };
     let files = Arc::new(files);
@@ -939,11 +940,50 @@ async fn a_picker_page_reports_what_is_known() {
     n.assert_kept_until_session_end(&["cv.pdf"]);
 }
 
-/// Chrome's own picker (`showOpenFilePicker`) refuses a file from inside
-/// the browser's data directory, where an unattended node stages: the
-/// agent says so, closes the dialog and types nothing.
+/// #1174: an unattended node stages beside its profiles directory, which
+/// Chrome's own picker (`showOpenFilePicker`) takes a file from: the agent
+/// types the staged path into the dialog, as on an attended node.
 #[tokio::test]
-async fn a_picker_page_on_an_unattended_node_is_refused_honestly() {
+async fn a_picker_page_on_an_unattended_node_is_given_the_staged_file() {
+    let n = node(
+        0,
+        Box::new(|req| match req["action"]["type"].as_str().unwrap() {
+            "upload_set" => {
+                json!({ "ok": true, "result": { "native_chooser": true, "reason": "picker" } })
+            }
+            _ => json!({ "ok": true, "result": { "set": 1, "verified": false } }),
+        }),
+    )
+    .await;
+    let r = n.run(vec![n.file("cv.pdf", b"%PDF").await]).await;
+    assert!(r.ok, "{:?}", r.error);
+    assert_eq!(
+        r.result,
+        Some(json!({ "set": 1, "mechanism": "native_chooser", "verified": false }))
+    );
+    assert_no_path(&r, &n);
+    let typed = n.dialogs.typed.lock().unwrap().clone();
+    assert_eq!(typed.len(), 1);
+    // The typed path is outside the profile and everything Chrome's picker
+    // refuses for a browser on that profile.
+    let profile = std::fs::canonicalize(&n.profiles).unwrap().join("default");
+    assert!(!typed[0].starts_with(&profile));
+    assert!(typed[0].starts_with(std::fs::canonicalize(n.staging()).unwrap()));
+    let cmdline = format!("chrome\0--user-data-dir={}\0", profile.display());
+    let environ = format!("HOME={}\0", n._dir.path().join("home").display());
+    assert!(!hexactra_desktop_input::file_dialog::picker_refuses_in(
+        cmdline.as_bytes(),
+        environ.as_bytes(),
+        &typed[0]
+    ));
+    n.assert_kept_until_session_end(&["cv.pdf"]);
+}
+
+/// A node whose staging directory is one Chrome's own picker refuses (set
+/// up some other way: a state directory inside the cache, say): the agent
+/// says so, closes the dialog and types nothing.
+#[tokio::test]
+async fn a_picker_page_the_browser_would_refuse_is_refused_honestly() {
     let n = node(
         0,
         Box::new(
@@ -951,6 +991,7 @@ async fn a_picker_page_on_an_unattended_node_is_refused_honestly() {
         ),
     )
     .await;
+    *n.dialogs.picker_refuses.lock().unwrap() = true;
     let r = n.run(vec![n.file("cv.pdf", b"%PDF").await]).await;
     assert!(!r.ok);
     assert_eq!(code_of(&r), codes::CHOOSER_NOT_FOUND);
@@ -961,8 +1002,7 @@ async fn a_picker_page_on_an_unattended_node_is_refused_honestly() {
     assert_eq!(*n.dialogs.dismissed_expected.lock().unwrap(), 1);
     assert_eq!(n.frames().len(), 1);
     n.assert_clean();
-    // An attended node whose Chrome keeps its cache where the agent stages
-    // is refused the same way.
+    // An attended node is refused the same way.
     let n = attended_node(Box::new(
         |_| json!({ "ok": true, "result": { "native_chooser": true, "reason": "picker" } }),
     ))

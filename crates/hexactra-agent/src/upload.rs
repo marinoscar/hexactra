@@ -54,7 +54,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::browser_bridge::BrowserBridge;
-use crate::files::{FileRoots, FilesError, FilesMode, NodeFiles};
+use crate::files::{FileRoots, FilesError, NodeFiles};
 
 /// How often a broken content read is resumed from where it stopped.
 const FETCH_ATTEMPTS: u32 = 4;
@@ -108,7 +108,8 @@ pub trait FileDialogs: Send + Sync {
     /// Returns how many were closed.
     async fn dismiss(&self, chrome_pid: u32, expected: bool) -> usize;
     /// Whether Chrome's own file picker (`showOpenFilePicker`) refuses
-    /// `path` for this browser: a file inside its profile or its cache
+    /// `path` for this browser: a file inside its profile, its cache or
+    /// its home's settings and data directories (`picker_refused_dirs`).
     /// directory. A file field's dialog has no such rule.
     fn picker_refuses(&self, chrome_pid: u32, path: &Path) -> bool {
         file_dialog::picker_refuses(chrome_pid, path)
@@ -568,20 +569,20 @@ pub async fn set_on_page(
         return failed(no_dialog().text(), blocked);
     };
     // Chrome's own file picker (`showOpenFilePicker`) refuses a file that
-    // is inside the browser's profile directory or its cache directory:
-    // it shows "this folder contains system files" and the page gets
-    // nothing (seen on real Chrome 158). An unattended node stages inside
-    // the profile and an attended one in the cache (#1143), so today this
-    // page cannot be given a file from either; say so instead of typing a
-    // path that cannot work. A file field's own dialog has no such rule.
-    if !access_off
-        && (staged.roots.mode() == FilesMode::Unattended || dialogs.picker_refuses(pid, &only.path))
-    {
+    // is inside the browser's profile directory, its cache directory,
+    // `~/.config` or `~/.local/share`: it shows "this folder contains
+    // system files" and the page gets nothing (seen on real Chrome 158).
+    // A node stages outside all of them (#1174: beside the profiles, or in
+    // the state directory), so this is a guard for a node set up some
+    // other way (a state directory inside the cache, a Chrome with another
+    // home): say so instead of typing a path that cannot work. A file
+    // field's own dialog has no such rule.
+    if !access_off && dialogs.picker_refuses(pid, &only.path) {
         close(true).await;
         return failed(
             UploadFailure::new(
                 codes::CHOOSER_NOT_FOUND,
-                "this page reads files through the browser's own file picker, which refuses a file from the browser's profile and cache directories, where this node stages uploads; the picker was closed",
+                "this page reads files through the browser's own file picker, which refuses a file from the directory this node stages uploads in (it is inside the browser's profile, cache, settings or data directory); the picker was closed",
             )
             .text(),
             blocked,

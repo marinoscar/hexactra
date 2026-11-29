@@ -735,7 +735,13 @@ mod tests {
         upload.abort();
         let _ = upload.await;
         // Nothing was staged, and nothing is left.
-        let staging = dir.path().join("profiles/default/hexactra-files/staging");
+        let staging = p
+            .files()
+            .roots("default")
+            .unwrap()
+            .staging_root()
+            .to_path_buf();
+        assert_eq!(staging, dir.path().join("hexactra-staging/default"));
         let left = std::fs::read_dir(staging.join(session.to_string()))
             .map(|d| d.count())
             .unwrap_or(0);

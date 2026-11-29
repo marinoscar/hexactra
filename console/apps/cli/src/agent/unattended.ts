@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { DESKTOP_INPUT_PACKAGES } from './desktopTools.js';
 import { runPrivileged, type ChromeDeps, type PrivilegedStep } from './googleChrome.js';
@@ -131,13 +131,21 @@ export interface UnattendedConfig {
 export const vncSocket = (layout: NodeLayout) => `${layout.runtimeDir}/vnc.sock`;
 
 /**
- * A profile's agent files directories (E57.9, #1143; docs/nodes.md, "Agent files"): what the agent downloads and what it stages for an
- * upload stay inside the profile's own directory, private to the node user. The agent makes the same directories for every profile
- * when it starts and before each launch; the installer makes the `default` profile's so they exist, with the right owner, from the start.
+ * A profile's agent files directories (E57.9, #1143; docs/nodes.md, "Agent files"), private to the node user: what the agent downloads
+ * stays inside the profile's own directory, and what it stages for an upload is beside the profiles directory, one directory per profile
+ * (`<home>/hexactra-staging/<profile>`, #1174). Staging is never inside a profile: Chrome's own file picker refuses a file from the
+ * browser's profile directory. The agent makes the same directories for every profile itself (downloads before each launch, staging when
+ * it starts and before it stages a file); the installer makes the `default` profile's so they exist, with the right owner, from the start.
  */
 export function profileFilesDirs(layout: NodeLayout, profile = 'default'): string[] {
   const base = `${layout.home}/profiles/${profile}/hexactra-files`;
-  return [`${layout.home}/profiles`, `${layout.home}/profiles/${profile}`, base, `${base}/downloads`, `${base}/downloads/Hexactra`, `${base}/staging`];
+  const staging = profileStagingDir(layout, profile);
+  return [`${layout.home}/profiles`, `${layout.home}/profiles/${profile}`, base, `${base}/downloads`, `${base}/downloads/Hexactra`, dirname(staging), staging];
+}
+
+/** Where a profile's uploads are staged on an unattended node: beside the profiles directory, outside every profile (#1174). */
+export function profileStagingDir(layout: NodeLayout, profile = 'default'): string {
+  return `${layout.home}/hexactra-staging/${profile}`;
 }
 
 /** The root step that creates them (0700, owned by the node user). Safe to repeat. */
@@ -337,6 +345,8 @@ export function uninstallSteps(o: { purgeProfiles: boolean }, layout: NodeLayout
     steps.push({ what: `delete the ${NODE_USER} user, its browser profiles and sign-ins`, argv: ['userdel', '--remove', NODE_USER] });
   } else {
     steps.push({ what: `remove the host credential (profiles stay in ${layout.home}/profiles)`, argv: ['rm', '-f', `${layout.home}/.config/hexactra/host-credential.json`] });
+    // The profiles stay; the copies the agent staged for uploads are beside them (#1174) and do not.
+    steps.push({ what: 'delete the files the agent staged for uploads', argv: ['rm', '-rf', dirname(profileStagingDir(layout))] });
   }
   return steps;
 }
