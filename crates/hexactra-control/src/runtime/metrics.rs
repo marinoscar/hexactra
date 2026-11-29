@@ -105,3 +105,38 @@ pub(super) fn desktop_closed(reason: &'static str, up: u64, down: u64, seconds: 
     i.desktop_duration
         .record(seconds, &[KeyValue::new("reason", reason)]);
 }
+
+struct TransferInstruments {
+    bytes: Counter<u64>,
+    open: opentelemetry::metrics::UpDownCounter<i64>,
+}
+
+fn transfer_instruments() -> &'static TransferInstruments {
+    static I: OnceLock<TransferInstruments> = OnceLock::new();
+    I.get_or_init(|| {
+        let m = global::meter("hexactra-control");
+        TransferInstruments {
+            bytes: m
+                .u64_counter("fabric_transfer_bytes_total")
+                .with_unit("By")
+                .with_description("Bytes spooled by the transfer store, by direction")
+                .build(),
+            open: m
+                .i64_up_down_counter("fabric_transfers_open")
+                .with_description("Transfers in state open")
+                .build(),
+        }
+    })
+}
+
+/// Bytes of a stored part (E57.7). The label is the direction only.
+pub(super) fn transfer_bytes(direction: &'static str, bytes: u64) {
+    transfer_instruments()
+        .bytes
+        .add(bytes, &[KeyValue::new("direction", direction)]);
+}
+
+/// A transfer entered (`1`) or left (`-1`) the state `open`.
+pub(super) fn transfers_open(delta: i64) {
+    transfer_instruments().open.add(delta, &[]);
+}

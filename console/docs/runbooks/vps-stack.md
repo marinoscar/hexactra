@@ -160,8 +160,9 @@ A browser host only makes outbound HTTPS requests to the console's own domain, a
 **What is published there.** Only the host protocol (`infra/nginx/app.d/locations/fabric-agents.conf`):
 - `POST /v1/hosts/enroll`: takes a single-use `hxe_` token an admin minted;
 - `register`, `next`, `offline`, and the result posts: each takes that host's own credential, and a host may act only for its own id.
+- the node's side of the file transfer store (`…/sessions/<id>/transfers`, `…/transfers/<id>`, its `parts/<n>`, `content` and `complete`): a download leaves the node in 8 MiB parts and a file to upload is read from here. nginx accepts at most 9 MB a request on these routes and buffers nothing (`client_max_body_size 9m`, `proxy_request_buffering off`, `proxy_buffering off`). A host reaches only the transfers of sessions on it ([remote control API, Transfers](../../../docs/remote-control-api.md#transfers)).
 
-Everything else under `/fabric/` answers 404: the fabric's client, admin and operator APIs, sessions, events and artifacts. The console still reaches the fabric privately.
+Everything else under `/fabric/` answers 404: the fabric's client, admin and operator APIs, sessions, events, artifacts and the client side of transfers. The console still reaches the fabric privately.
 
 **Real time.** The agent keeps one long-poll request open (`GET …/next`, up to 30 s). The fabric answers it the moment work is queued for that host, and the agent posts each result straight back. Work starts within milliseconds, with no polling delay. A 4-core machine handles over 1,000 actions a second ([capacity.md](capacity.md)).
 
