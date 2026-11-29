@@ -354,7 +354,9 @@ for (const phase of wanted) {
 }
 serverA.close();
 serverB.close();
-const text = JSON.stringify(results, null, 1);
+// An extension id here is a throwaway one (it comes from a temporary path or key). It is replaced so that nothing in a
+// tracked results file looks like the product's extension id (scripts/extension-id.mjs --check).
+const text = JSON.stringify(results, null, 1).replace(/\b[a-p]{32}\b/g, '(spike extension id)');
 const outFile = arg('out');
 if (outFile) writeFileSync(outFile, text);
 console.log(text);

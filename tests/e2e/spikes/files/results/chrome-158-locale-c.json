@@ -35,7 +35,7 @@
   "downloads": {
    "phase": "downloads",
    "locale": "(unset: C)",
-   "extensionId": "jnonkojebdcjbkhhfbdgijjlnoidmkef",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "q8_ui": {
@@ -873,7 +873,7 @@
         "state": "complete",
         "danger": "safe",
         "paused": false,
-        "byExtensionId": "jnonkojebdcjbkhhfbdgijjlnoidmkef",
+        "byExtensionId": "(spike extension id)",
         "bytesReceived": 193,
         "totalBytes": 193,
         "exists": true,
@@ -902,7 +902,7 @@
         "state": "complete",
         "danger": "safe",
         "paused": false,
-        "byExtensionId": "jnonkojebdcjbkhhfbdgijjlnoidmkef",
+        "byExtensionId": "(spike extension id)",
         "bytesReceived": 70,
         "totalBytes": 70,
         "exists": true,
@@ -931,7 +931,7 @@
         "state": "complete",
         "danger": "safe",
         "paused": false,
-        "byExtensionId": "jnonkojebdcjbkhhfbdgijjlnoidmkef",
+        "byExtensionId": "(spike extension id)",
         "bytesReceived": 12,
         "totalBytes": 12,
         "exists": true,
@@ -1257,7 +1257,7 @@
   "prefs": {
    "phase": "prefs",
    "locale": "(unset: C)",
-   "extensionId": "lpcjgdnnknelliffamopgkkojpbknfij",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "multiWithPreference": {
@@ -1301,7 +1301,7 @@
   "prompt": {
    "phase": "prompt",
    "locale": "(unset: C)",
-   "extensionId": "pdbiljhmfmglbpgobhpigdikldpkbmpl",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "baselineWindows": [
@@ -1333,7 +1333,7 @@
       "state": "in_progress",
       "danger": "safe",
       "paused": false,
-      "byExtensionId": "pdbiljhmfmglbpgobhpigdikldpkbmpl",
+      "byExtensionId": "(spike extension id)",
       "bytesReceived": 12,
       "totalBytes": 12,
       "exists": true,
@@ -1512,7 +1512,7 @@
   "extras": {
    "phase": "extras",
    "locale": "(unset: C)",
-   "extensionId": "cjejefbflfaoaipahpkjkheopdifkfjc",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "printToPDF_without_Page_enable": {
@@ -1539,7 +1539,7 @@
   "uploads": {
    "phase": "uploads",
    "locale": "(unset: C)",
-   "extensionId": "lloabccenoeanliiaidfngnebgdgjcbk",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "fileSchemeAccess": true,
@@ -1997,7 +1997,7 @@
   "uploads_no_file_access": {
    "phase": "uploads_no_file_access",
    "locale": "(unset: C)",
-   "extensionId": "dgihlcfgkbiapakohbehclbdebnjjdkl",
+   "extensionId": "(spike extension id)",
    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
    "installType": "development",
    "fileSchemeAccess": false,
@@ -2373,11 +2373,11 @@
      "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
      "override_update_url": true
     },
-    "expectedId": "bodfckafhmbfdbdedajdapbpknkndeic",
+    "expectedId": "(spike extension id)",
     "prefWrites": [],
     "phase": "uploads_force_installed",
     "locale": "(unset: C)",
-    "extensionId": "bodfckafhmbfdbdedajdapbpknkndeic",
+    "extensionId": "(spike extension id)",
     "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     "installType": "admin",
     "fileSchemeAccess": false,
@@ -2750,11 +2750,11 @@
      "override_update_url": true,
      "file_url_navigation_allowed": true
     },
-    "expectedId": "hdepdflibdcbacdebahflfpjcgbeecok",
+    "expectedId": "(spike extension id)",
     "prefWrites": [],
     "phase": "uploads_force_installed",
     "locale": "(unset: C)",
-    "extensionId": "hdepdflibdcbacdebahflfpjcgbeecok",
+    "extensionId": "(spike extension id)",
     "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     "installType": "admin",
     "fileSchemeAccess": false,
@@ -3126,7 +3126,7 @@
      "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
      "override_update_url": true
     },
-    "expectedId": "kddngahaoikoelpbehffeegpnklpippn",
+    "expectedId": "(spike extension id)",
     "prefWrites": [
      {
       "file": "Preferences",
@@ -3135,7 +3135,7 @@
     ],
     "phase": "uploads_force_installed",
     "locale": "(unset: C)",
-    "extensionId": "kddngahaoikoelpbehffeegpnklpippn",
+    "extensionId": "(spike extension id)",
     "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     "installType": "admin",
     "fileSchemeAccess": true,
@@ -3598,7 +3598,7 @@
      "update_url": "http://127.0.0.1:35493/ctl/updates.xml",
      "override_update_url": true
     },
-    "expectedId": "bgeeghnfkbgnfggjfbpedogofgegjifh",
+    "expectedId": "(spike extension id)",
     "prefWrites": [
      {
       "file": "Preferences",
@@ -3607,7 +3607,7 @@
     ],
     "phase": "uploads_force_installed",
     "locale": "(unset: C)",
-    "extensionId": "bgeeghnfkbgnfggjfbpedogofgegjifh",
+    "extensionId": "(spike extension id)",
     "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     "installType": "admin",
     "fileSchemeAccess": true,
