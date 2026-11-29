@@ -9,6 +9,7 @@ pub mod browser_bridge;
 pub mod chrome;
 pub mod desktop;
 pub mod desktop_tunnel;
+pub mod download_pull;
 pub mod files;
 pub mod launcher;
 pub mod platform;

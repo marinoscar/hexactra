@@ -1060,6 +1060,19 @@ pub enum RemoteAction {
     /// after it moved the bytes (#1145). Result:
     /// `{ "download_id": n, "released": true, "file_removed": bool }`.
     DownloadRelease { download_id: u64 },
+    /// Move one of the session's finished downloads off the node (E57.11,
+    /// #1145; `docs/decisions/agent-files.md`, sections 9 and 10). Run by
+    /// the **host agent**, not by the extension: it asks the extension for
+    /// the download (it must be this session's and `complete`), confines the
+    /// reported path to the profile's download root, streams the file to an
+    /// `up` transfer of the session in 8 MiB parts while computing its
+    /// sha256, completes the transfer, and only then deletes the file and
+    /// has the extension forget the download (`download_release`). The
+    /// result ([`crate::downloads::DownloadPullResult`]) is a handle and
+    /// metadata: never bytes, never a node path. A failure is one of
+    /// [`crate::downloads::pull_codes`]; after `TRANSFER_FAILED` the file is
+    /// still on the node and the same action may be sent again.
+    DownloadPull { download_id: u64 },
     /// Put files into a page's file field, as a person's pick does (E57.15,
     /// #1149; `docs/decisions/agent-files.md`, section 7). The control
     /// message carries handles and metadata only, never bytes: each file is
@@ -1408,6 +1421,12 @@ pub const MAX_UPLOAD_TIMEOUT_MS: u64 = 30 * 60 * 1000;
 /// (`caps=upload_file`). The control plane answers `unsupported` itself for
 /// a host that does not: an older agent cannot even read the action.
 pub const HOST_CAP_UPLOAD_FILE: &str = "upload_file";
+/// What a host agent that runs `download_pull` names in its poll (E57.11,
+/// #1145), as [`HOST_CAP_UPLOAD_FILE`] does for `upload_file`.
+pub const HOST_CAP_DOWNLOAD_PULL: &str = "download_pull";
+/// Longest a `download_pull` action may take: up to 500 MiB leave the node
+/// over a home line.
+pub const MAX_DOWNLOAD_PULL_TIMEOUT_MS: u64 = 30 * 60 * 1000;
 
 /// What `upload_file` acts on: an element by selector (a deep selector
 /// `host >>> inner` enters open shadow roots and same-origin frames), or a
@@ -1651,6 +1670,7 @@ impl RemoteAction {
             RemoteAction::DownloadUrl { .. } => "download_url",
             RemoteAction::DownloadCancel { .. } => "download_cancel",
             RemoteAction::DownloadRelease { .. } => "download_release",
+            RemoteAction::DownloadPull { .. } => "download_pull",
             RemoteAction::UploadFile { .. } => "upload_file",
             RemoteAction::PasskeySignIn { .. } => "passkey_sign_in",
             RemoteAction::PasskeyCreate { .. } => "passkey_create",
@@ -1698,6 +1718,7 @@ impl RemoteAction {
     pub fn required_host_cap(&self) -> Option<&'static str> {
         match self {
             RemoteAction::UploadFile { .. } => Some(HOST_CAP_UPLOAD_FILE),
+            RemoteAction::DownloadPull { .. } => Some(HOST_CAP_DOWNLOAD_PULL),
             _ => None,
         }
     }
@@ -1707,6 +1728,7 @@ impl RemoteAction {
     pub fn max_timeout_ms(&self) -> Option<u64> {
         match self {
             RemoteAction::UploadFile { .. } => Some(MAX_UPLOAD_TIMEOUT_MS),
+            RemoteAction::DownloadPull { .. } => Some(MAX_DOWNLOAD_PULL_TIMEOUT_MS),
             _ => None,
         }
     }
@@ -1745,6 +1767,16 @@ impl RemoteAction {
             self,
             RemoteAction::RecordPull { .. } | RemoteAction::RecordStop { .. }
         )
+    }
+
+    /// `download_pull` (E57.11, #1145): run by the host agent itself, which
+    /// streams the file to the transfer store; the extension never carries
+    /// the bytes. Its download id, or `None` for any other action.
+    pub fn download_pull_id(&self) -> Option<u64> {
+        match self {
+            RemoteAction::DownloadPull { download_id } => Some(*download_id),
+            _ => None,
+        }
     }
 
     /// The download actions (E57.10, #1144): answered by the browser
@@ -1985,7 +2017,8 @@ impl RemoteAction {
             RemoteAction::DownloadsPoll { .. } => Ok(()),
             RemoteAction::DownloadUrl { url } => check_download_url(url),
             RemoteAction::DownloadCancel { download_id }
-            | RemoteAction::DownloadRelease { download_id } => check_download_id(*download_id),
+            | RemoteAction::DownloadRelease { download_id }
+            | RemoteAction::DownloadPull { download_id } => check_download_id(*download_id),
             RemoteAction::UploadFile { target, files, .. } => check_upload(target, files),
             RemoteAction::DesktopClick {
                 x, y, click_count, ..
@@ -3808,6 +3841,37 @@ mod tests {
             let a: RemoteAction = serde_json::from_value(bad.clone()).unwrap();
             assert!(a.validate().is_err(), "{bad}");
         }
+    }
+
+    // #1145: `download_pull` is the host agent's, behind a capability.
+    #[test]
+    fn download_pull_round_trips_and_needs_a_capable_host() {
+        let a: RemoteAction =
+            serde_json::from_value(json!({"type": "download_pull", "download_id": 7})).unwrap();
+        assert_eq!(a, RemoteAction::DownloadPull { download_id: 7 });
+        assert_eq!(a.kind(), "download_pull");
+        assert_eq!(a.download_pull_id(), Some(7));
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_DOWNLOAD_PULL));
+        assert_eq!(a.max_timeout_ms(), Some(MAX_DOWNLOAD_PULL_TIMEOUT_MS));
+        assert!(a.validate().is_ok());
+        // The extension answers the other download actions; not this one.
+        assert!(!a.is_download());
+        assert!(!a.is_desktop());
+        assert_eq!(
+            serde_json::to_value(&a).unwrap(),
+            json!({"type": "download_pull", "download_id": 7})
+        );
+        let too_big: RemoteAction = serde_json::from_value(
+            json!({"type": "download_pull", "download_id": crate::downloads::MAX_DOWNLOAD_ID + 1}),
+        )
+        .unwrap();
+        assert!(too_big.validate().is_err());
+        assert_eq!(RemoteAction::Tabs.download_pull_id(), None);
+        // No path and no bytes can be named.
+        assert!(serde_json::from_value::<RemoteAction>(
+            json!({"type": "download_pull", "path": "/etc/passwd"})
+        )
+        .is_err());
     }
 
     // #1144: the four download actions.

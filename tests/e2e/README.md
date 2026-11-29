@@ -128,6 +128,10 @@ The tests simulate connection failures by:
 - Chrome profile is stored in a temporary directory
 - Test results are written to `/tmp` for easy cleanup
 
+## Download pull (E57.11, #1145)
+
+`remote-control.e2e.mjs` proves `download_pull` on real, headful Chromium in both modes. In the person's own Chrome (attach mode, step "downloads"): a finished download is pulled, the transfer's bytes have the fixture's sha256, the file, its directory and Chrome's history entry are gone, another session cannot pull it, and the person's own download is untouched. In launch mode (step "agent files"): a blob export and a 20 MiB file (three parts of 8 MiB) are pulled and compared by sha256, and nothing Chrome downloaded is left in the profile's download directory.
+
 ## Uploads (E57.15, #1149)
 
 `files-upload.e2e.mjs` proves the fabric `upload_file` action on real, headful Chromium, through the whole chain (control plane, host agent, native host, extension, a page whose server records every file it receives by name, size and sha256): each mechanism (`input`, `chooser`, `drop`, `native_chooser` with `xdotool` on an attended and on an unattended node, #1174), a node that stages where Chrome's picker refuses, target resolution, `FIELD_SINGLE`, a wrong hash, another session's transfer, an old node, and what is left on the node. It runs in CI after the remote-control e2e.

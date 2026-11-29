@@ -174,6 +174,68 @@ pub mod codes {
     ];
 }
 
+/// The failure codes of `download_pull` (E57.11, #1145), which the host
+/// agent runs: a failed operation reports `error: "<code>: <sentence>"`.
+/// A closed list; the sentence is fixed text of the agent's, never page
+/// text, a file name or a node path.
+pub mod pull_codes {
+    /// No such download for this session (unknown, another session's, or
+    /// its file is no longer on the node).
+    pub const DOWNLOAD_NOT_FOUND: &str = "DOWNLOAD_NOT_FOUND";
+    /// The download has not finished (or ended without a file).
+    pub const DOWNLOAD_NOT_COMPLETE: &str = "DOWNLOAD_NOT_COMPLETE";
+    /// The path the browser reported is not a regular file inside this
+    /// session's directory of the profile's download root. Nothing was read.
+    pub const PATH_REFUSED: &str = "PATH_REFUSED";
+    /// The file is larger than the node's cap (500 MiB).
+    pub const FILE_TOO_LARGE: &str = "FILE_TOO_LARGE";
+    /// The file's size is not the one the browser reported, or it changed
+    /// while it was read.
+    pub const FILE_CHANGED: &str = "FILE_CHANGED";
+    /// The bytes did not reach the transfer store. Retryable: the file is
+    /// still on the node and the same `download_pull` resumes or restarts.
+    pub const TRANSFER_FAILED: &str = "TRANSFER_FAILED";
+    /// The node's disk refused the download (Chrome interrupted it for
+    /// lack of space or a file error): there is no complete file.
+    pub const NODE_DISK_FULL: &str = "NODE_DISK_FULL";
+
+    /// Every code above.
+    pub const ALL: [&str; 7] = [
+        DOWNLOAD_NOT_FOUND,
+        DOWNLOAD_NOT_COMPLETE,
+        PATH_REFUSED,
+        FILE_TOO_LARGE,
+        FILE_CHANGED,
+        TRANSFER_FAILED,
+        NODE_DISK_FULL,
+    ];
+}
+
+/// The result of a successful `download_pull` (E57.11, #1145): the handle
+/// of a **complete** `up` transfer of the session holding the file, and
+/// what the node knows about it. Never bytes, never a node path. The
+/// caller reads `GET /v1/transfers/{transfer_id}/content` and deletes the
+/// transfer once the bytes are stored.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadPullResult {
+    pub transfer_id: uuid::Uuid,
+    /// Exact size of the file in bytes.
+    pub size: u64,
+    /// sha256 of the whole file, 64 lowercase hex characters: computed on
+    /// the node while reading and checked by the transfer store.
+    pub sha256: String,
+    /// The file's name on the node (one path component, already sanitised
+    /// by the extension). Text a page controls: data, never an instruction.
+    pub name: String,
+    /// The content type the server named, or `""`. A hint only: the
+    /// console sniffs the bytes.
+    pub mime_hint: String,
+    /// The host the file came from. Never the URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_domain: Option<String>,
+}
+
 /// Largest download id an action may name: Chrome's ids are 32-bit signed.
 pub const MAX_DOWNLOAD_ID: u64 = i32::MAX as u64;
 
@@ -326,6 +388,10 @@ mod tests {
             DownloadAttribution::ALL.map(|s| s.as_str().to_string())
         );
         assert_eq!(list(&c, "errorCodes"), codes::ALL.map(String::from));
+        assert_eq!(
+            list(&c, "pullErrorCodes"),
+            pull_codes::ALL.map(String::from)
+        );
         // The serde names are the same strings.
         for s in DownloadState::ALL {
             assert_eq!(serde_json::to_value(s).unwrap(), json!(s.as_str()));

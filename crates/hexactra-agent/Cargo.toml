@@ -31,6 +31,10 @@ hexactra-client = { path = "../hexactra-client" }
 hexactra-desktop-input = { path = "../hexactra-desktop-input" }
 sha2 = "0.10"
 hex = "0.4"
+# One 8 MiB part of a download, sent (and sent again) without a copy (#1145).
+bytes = "1"
+# The download counters (`hexactra_otel` owns the exporter).
+opentelemetry = "0.33"
 
 # Optional Windows support
 [target.'cfg(target_os = "windows")'.dependencies]

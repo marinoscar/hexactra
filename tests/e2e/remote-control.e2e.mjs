@@ -100,6 +100,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- fixture site ----------------------------------------------------------
 const DOWNLOAD_BODY = 'id,total\n1,10\n2,32\n';
+// 20 MiB that differ from megabyte to megabyte, so a part put in the wrong place changes the hash.
+const LARGE_BODY = Buffer.alloc(20 * 1024 * 1024);
+for (let i = 0; i < LARGE_BODY.length; i += 4096) LARGE_BODY.writeUInt32LE((i * 2654435761) >>> 0, i);
+const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const fixture = createServer((req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   if (path === '/files/report.csv') {
@@ -109,6 +113,12 @@ const fixture = createServer((req, res) => {
       'content-disposition': 'attachment; filename="report.csv"',
     });
     res.end(DOWNLOAD_BODY);
+    return;
+  }
+  if (path === '/files/large.bin') {
+    // A file of several transfer parts (E57.11, #1145): 20 MiB, three parts of 8 MiB.
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="large.bin"', 'content-length': String(LARGE_BODY.length) });
+    res.end(LARGE_BODY);
     return;
   }
   if (path === '/files/big.bin') {
@@ -903,7 +913,7 @@ try {
     assert.match(await ok('navigate', `${site}/index.html`), /Hexactra Fixture Home/);
   });
 
-  await step('downloads (#1144): an attachment link and a blob download are captured, attributed and complete; the person\'s own download is left alone', async () => {
+  await step('downloads (#1144, #1145): an attachment link and a blob download are captured, attributed and complete; one is pulled off the node; the person\'s own download is left alone', async () => {
     const api = async (method, path, body) => {
       const r = await fetch(`${controlUrl}${path}`, {
         method,
@@ -1070,6 +1080,47 @@ try {
     assert.match(foreign.error, /^DOWNLOAD_NOT_FOUND: /);
     assert.ok(existsSync(second.path));
 
+    // 10b. `download_pull` (#1145): the host agent streams a finished download to a transfer of the session and removes
+    // it from the node. The operation carries a handle and metadata: no bytes, no path.
+    const content = async (transferId) => {
+      const r = await fetch(`${controlUrl}/v1/transfers/${transferId}/content`, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal(r.status, 200);
+      return Buffer.from(await r.arrayBuffer());
+    };
+    // Another session cannot pull it.
+    const foreignPull = await run(b.id, { type: 'download_pull', download_id: second.download_id });
+    assert.equal(foreignPull.state, 'failed');
+    assert.match(foreignPull.error, /^DOWNLOAD_NOT_FOUND: /);
+    assert.ok(existsSync(second.path));
+    // An unknown one is typed too.
+    assert.match((await run(a.id, { type: 'download_pull', download_id: 999_999 })).error, /^DOWNLOAD_NOT_FOUND: /);
+    const pulled = await act(a.id, { type: 'download_pull', download_id: second.download_id });
+    assert.deepEqual(Object.keys(pulled).sort(), ['mime_hint', 'name', 'origin_domain', 'sha256', 'size', 'transfer_id']);
+    assert.equal(pulled.name, 'report.csv');
+    assert.equal(pulled.size, DOWNLOAD_BODY.length);
+    assert.equal(pulled.sha256, sha256(DOWNLOAD_BODY));
+    assert.equal(pulled.mime_hint, 'text/csv');
+    assert.equal(pulled.origin_domain, new URL(site).hostname);
+    assert.ok(!JSON.stringify(pulled).includes(downloadDir), 'no node path leaves the node');
+    // The transfer is complete, this session's, and holds the fixture's bytes.
+    const transfer = await api('GET', `/v1/transfers/${pulled.transfer_id}`);
+    assert.equal(transfer.state, 'complete');
+    assert.equal(transfer.direction, 'up');
+    assert.equal(transfer.session_id, a.id);
+    assert.equal(sha256(await content(pulled.transfer_id)), sha256(DOWNLOAD_BODY));
+    // The node let go of it: the file and its directory are gone, the session no longer lists it, and (attended mode)
+    // the entry left the person's download list. The person's own download is untouched.
+    assert.ok(!existsSync(second.path));
+    assert.ok(!existsSync(dirname(second.path)));
+    assert.ok(!(await poll(a.id)).downloads.some((d) => d.download_id === second.download_id));
+    const afterPull = await inServiceWorker(`chrome.downloads.search({}).then((all) => all.map((d) => d.id))`);
+    assert.ok(!afterPull.includes(second.download_id));
+    assert.ok(afterPull.includes(theirs.id), 'the person\'s entry is still in their list');
+    assert.equal(readFileSync(own, 'utf8'), DOWNLOAD_BODY);
+    // Pulling it again finds nothing; the console deletes the transfer once it has stored the bytes.
+    assert.match((await run(a.id, { type: 'download_pull', download_id: second.download_id })).error, /^DOWNLOAD_NOT_FOUND: /);
+    await api('DELETE', `/v1/transfers/${pulled.transfer_id}`);
+
     // 11. The session ends: its remaining downloads are removed from Chrome's list and from the node; the person's stays.
     await act(a.id, { type: 'close_tab', tab_id: tabA });
     await api('DELETE', `/v1/sessions/${a.id}`);
@@ -1186,7 +1237,7 @@ try {
     const host = (await api('GET', '/v1/hosts')).body.hosts.find((h) => h.name === 'e2e-launch-host');
     for (const p of ['default', 'travel', 'work']) assert.ok(host.profiles.includes(p), JSON.stringify(host));
   });
-  await step('agent files: each profile downloads into its own private directory (E57.9)', async () => {
+  await step('agent files: each profile downloads into its own private directory (E57.9); download_pull empties it (E57.11)', async () => {
     const api = async (method, path, body) => {
       const r = await fetch(`${controlUrl}${path}`, {
         method,
@@ -1318,8 +1369,49 @@ try {
     }, 30_000);
     assert.equal(mine.rule, 'page_origin');
     assert.equal(readFileSync(mine.path, 'utf8'), 'name,amount\nexport,42\n');
-    await act(travel.id, { type: 'download_release', download_id: mine.download_id });
+    // E57.11 (#1145), unattended mode: `download_pull` moves the file to a transfer and removes it from the node.
+    const content = async (transferId) => {
+      const r = await fetch(`${controlUrl}/v1/transfers/${transferId}/content`, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal(r.status, 200);
+      return Buffer.from(await r.arrayBuffer());
+    };
+    const exportBody = 'name,amount\nexport,42\n';
+    const pulled = await act(travel.id, { type: 'download_pull', download_id: mine.download_id });
+    assert.equal(pulled.name, 'export.csv');
+    assert.equal(pulled.size, exportBody.length);
+    assert.equal(pulled.sha256, sha256(exportBody));
+    assert.equal(sha256(await content(pulled.transfer_id)), sha256(exportBody));
     assert.ok(!existsSync(mine.path));
+    assert.ok(!existsSync(dirname(mine.path)));
+    assert.ok(!(await act(travel.id, { type: 'downloads_poll' })).downloads.some((d) => d.download_id === mine.download_id));
+    // A file of several parts (20 MiB, three parts of 8 MiB): the sha256 of what reaches the store is the fixture's.
+    const startedLarge = await act(travel.id, { type: 'download_url', url: `${site}/files/large.bin` });
+    let large;
+    await until('the large download is complete', async () => {
+      large = (await act(travel.id, { type: 'downloads_poll' })).downloads.find((d) => d.download_id === startedLarge.download_id);
+      return large?.state === 'complete';
+    }, 60_000);
+    assert.equal(statSync(large.path).size, LARGE_BODY.length);
+    const pulledLarge = await act(travel.id, { type: 'download_pull', download_id: large.download_id });
+    assert.equal(pulledLarge.size, LARGE_BODY.length);
+    assert.equal(pulledLarge.sha256, sha256(LARGE_BODY));
+    assert.equal(pulledLarge.name, 'large.bin');
+    const stored = (await api('GET', `/v1/transfers/${pulledLarge.transfer_id}`)).body;
+    assert.equal(stored.state, 'complete');
+    assert.equal(stored.parts, 3);
+    assert.equal(sha256(await content(pulledLarge.transfer_id)), sha256(LARGE_BODY));
+    // Both pulled downloads are gone from the node: what is left in the session's directory is the first step's
+    // report.csv (never pulled) and the file this test planted, which the session's end removes below.
+    const leftOnNode = find(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id));
+    assert.deepEqual(leftOnNode.filter((f) => /export\.csv|large\.bin|\.crdownload$/.test(f)), []);
+    assert.ok(!existsSync(dirname(large.path)));
+    // The first step's report.csv is pulled too: then nothing Chrome downloaded is left on the node at all.
+    const firstReport = (await act(travel.id, { type: 'downloads_poll' })).downloads.find((d) => d.name === 'report.csv');
+    const pulledReport = await act(travel.id, { type: 'download_pull', download_id: firstReport.download_id });
+    assert.equal(pulledReport.sha256, sha256(DOWNLOAD_BODY));
+    assert.deepEqual((await act(travel.id, { type: 'downloads_poll' })).downloads, []);
+    assert.deepEqual(find(join(filesDir('travel'), 'downloads')), [join(left, 'file.bin')], 'only the planted file is left');
+    for (const t of [pulled, pulledLarge, pulledReport]) assert.equal((await api('DELETE', `/v1/transfers/${t.transfer_id}`)).status, 204);
     await act(travel.id, { type: 'close_tab', tab_id: tabT });
 
     await api('DELETE', `/v1/sessions/${travel.id}`);

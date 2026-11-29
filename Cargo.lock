@@ -1164,6 +1164,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "bytes",
  "chrono",
  "clap",
  "futures-util",
@@ -1175,6 +1176,7 @@ dependencies = [
  "hexactra-otel",
  "hexactra-telemetry",
  "libc",
+ "opentelemetry",
  "serde",
  "serde_json",
  "sha2",
