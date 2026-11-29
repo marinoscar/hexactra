@@ -12756,6 +12756,16 @@ export interface components {
                 /** @description The longest one recording may be. The recorder stops at this length; the run goes on. Default 60. */
                 maxMinutes: number;
             };
+            files: {
+                /** @description Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on. */
+                enabled: boolean;
+                /** @description A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24. */
+                keepHours: number;
+                /** @description The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500. */
+                maxFileMb: number;
+                /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
+                ownerQuotaMb: number;
+            };
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
@@ -13100,6 +13110,16 @@ export interface components {
                 keepDays: number | null;
                 /** @description The longest one recording may be. The recorder stops at this length; the run goes on. Default 60. */
                 maxMinutes: number;
+            };
+            files?: {
+                /** @description Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on. */
+                enabled: boolean;
+                /** @description A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24. */
+                keepHours: number;
+                /** @description The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500. */
+                maxFileMb: number;
+                /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
+                ownerQuotaMb: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -13449,6 +13469,16 @@ export interface components {
                 keepDays?: number | null;
                 /** @description The longest one recording may be. The recorder stops at this length; the run goes on. Default 60. */
                 maxMinutes?: number;
+            };
+            files?: {
+                /** @description Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on. */
+                enabled?: boolean;
+                /** @description A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24. */
+                keepHours?: number;
+                /** @description The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500. */
+                maxFileMb?: number;
+                /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
+                ownerQuotaMb?: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */

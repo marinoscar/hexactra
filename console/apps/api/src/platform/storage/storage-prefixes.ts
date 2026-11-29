@@ -38,5 +38,17 @@ export const RUN_RECORDING_KEY_PREFIX: StorageKeyPrefixDef = {
   description: 'Video recordings of runs the owner chose to record (not masked), under run-recordings/<userId>/<runId>/',
 };
 
+/**
+ * The files the agent holds (epic E57, #1133; E57.2, #1135), `agent-files/<userId>/<fileId>`: ids only, never a file's name.
+ * Removed by the agent files retention job, with the user, and by the storage purge and the factory reset.
+ */
+export const AGENT_FILES_KEY_PREFIX: StorageKeyPrefixDef = {
+  id: 'agent-files',
+  prefix: 'agent-files/',
+  owner: 'agent-files',
+  scope: 'user',
+  description: 'Files the agent holds for its owner (downloads, the owner\'s own files, files from connected accounts), under agent-files/<userId>/',
+};
+
 /** Every prefix this app adds. Append here. */
-export const APP_STORAGE_KEY_PREFIXES: readonly StorageKeyPrefixDef[] = [NOTE_ATTACHMENTS_KEY_PREFIX, RUN_TRACE_KEY_PREFIX, RUN_RECORDING_KEY_PREFIX];
+export const APP_STORAGE_KEY_PREFIXES: readonly StorageKeyPrefixDef[] = [NOTE_ATTACHMENTS_KEY_PREFIX, RUN_TRACE_KEY_PREFIX, RUN_RECORDING_KEY_PREFIX, AGENT_FILES_KEY_PREFIX];

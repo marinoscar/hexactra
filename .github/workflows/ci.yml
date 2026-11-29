@@ -85,6 +85,8 @@ jobs:
       - run: node scripts/extension-id.mjs --check
       # The extension's copy of the console's sensitive-text patterns is generated, never hand-copied (#538).
       - run: node scripts/gen-sensitive-patterns.mjs --check
+      # The extension's copy of the console's file name rules is generated too (E57.2, #1135).
+      - run: node scripts/gen-file-name-rules.mjs --check
 
   agent-sync:
     name: Agent instructions sync

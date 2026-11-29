@@ -56,6 +56,8 @@ function runArtifactStore(): { imports: DynamicModule['imports']; providers: Pro
             if (!(await provider.exists(key))) return null;
             const chunks: Buffer[] = [];
             for await (const c of await provider.download(key)) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c as Uint8Array));
+            // Guessed from the key: right for what this store holds (run screenshots are .jpg or .png). Agent files never go through
+            // it (E57.2, #1135): their type is sniffed from the bytes and stored (src/agent-files/).
             return { bytes: Buffer.concat(chunks), contentType: key.endsWith('.png') ? 'image/png' : 'image/jpeg' };
           },
           delete: (key) => provider.delete(key),

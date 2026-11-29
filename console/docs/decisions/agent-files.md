@@ -95,6 +95,21 @@ Closed lists. A sentence shown to the model or the owner comes from the code, ne
 
 [`console/docs/security-files.md`](../security-files.md) holds the headings and the threats; #1158 finishes it. The spike adds four threats to the fifteen in #1158: file access for the extension, `download_url` carrying the owner's cookies, the native dialog step in a session with allowed sites, and the one CDP domain an upload may enable.
 
+### 8. The store as built (#1135)
+
+Section 1 stands. #1135 fixed these details, which the issue bodies left open or said differently. Reference: [../files.md](../files.md). [decided]
+
+- **Three more columns** on `agent_files`: `handle` (unique per owner, so a handle is a lookup, not a search), `mismatch` (the API and the tools show it) and `failure_code` (why a write failed).
+- **`storage_key` is nullable**: it is set while an object may exist and cleared once the object is known to be gone. The retention job (#1136) retries the rows that still have one.
+- **No foreign key on `run_id`, `chat_id` or `trial_id`.** A deleted trial's file can never fall back to its owner. Deleting a run keeps its files and clears their `run_id` (`RunDeleteService`, as for every run id held without a foreign key), until #1136 makes the delete remove the run's files.
+- **Every method takes the owner first**, `write` included: `write(owner, ref, stream)`. An owner is `{ userId, trialId? }`; a trial's scope and the owner's never see each other's files (#1159 needs no second switch).
+- **A broken source stream is not a store code.** `write` rethrows the stream's own error; the caller maps it (`TRANSFER_FAILED` for a download).
+- **Text has no signature.** Bytes that are valid text get a text type chosen by the extension among text types. `file_read` (#1152) needs CSV, JSON and HTML told apart, and magic bytes cannot.
+- **The name rule list lives in `console/packages/shared/file-name.js`**, and `packages/contracts/file-name-rules.json` is its generated copy for the extension (#1144), as `sensitive-patterns.json` already is.
+- **Metric names** follow the platform registry: `app.agent_files.bytes`, `app.agent_files.count`, `app.agent_files.rejected`.
+- **No seam request.** The platform provider's `upload` already streams.
+- **`RunArtifactStore.get` is unchanged** and documented as for run screenshots only.
+
 ## Not built / follow-ups
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
