@@ -70,6 +70,7 @@ import { NotesPage } from './pages/NotesPage';
 import { AgentPoliciesPage } from './pages/AgentPoliciesPage';
 import { MemoriesPage } from './pages/MemoriesPage';
 import { SkillsAdminPage, SkillsPage } from './pages/SkillsPage';
+import { FilesPage } from './pages/FilesPage';
 import { MemoriesMenuItem } from './memories/MemoriesMenuItem';
 import { AgentPolicyEditorPage } from './pages/AgentPolicyEditorPage';
 import { ModelTiersPage } from './pages/ModelTiersPage';
@@ -360,6 +361,8 @@ export function AppRoutes() {
           <Route path="admin/settings/ai-app-limits" element={<Gate permission="system_settings:read"><AiAppCeilingsPage /></Gate>} />
           <Route path="admin/settings/run-history" element={<Gate permission="system_settings:read"><RunRetentionCeilingPage /></Gate>} />
           <Route path="admin/settings/run-recordings" element={<Gate permission="system_settings:read"><RecordingRetentionPage /></Gate>} />
+          {/* Agent files (E57.5, #1138): `files:read` is what GET /api/files and /api/files/usage enforce; add, download and delete are gated in the page. */}
+          <Route path="files" element={<Gate permission="files:read"><FilesPage /></Gate>} />
           <Route path="admin/settings/agent-files" element={<Gate permission="system_settings:read"><AgentFilesSettingsPage /></Gate>} />
           <Route path="admin/settings/skills" element={<Gate permission="system_settings:read"><SkillsAdminPage /></Gate>} />
           <Route path="admin/settings/request-history" element={<Gate permission="system_settings:read"><RequestHistorySettingsPage /></Gate>} />

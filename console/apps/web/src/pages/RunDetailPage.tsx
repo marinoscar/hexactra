@@ -38,6 +38,7 @@ import { UsedSavedIdentity } from '../components/UsedSavedIdentity';
 import { UsedSavedCards } from '../components/UsedSavedCards';
 import { RunTimeline } from '../components/RunTimeline';
 import { RunRecording } from '../components/RunRecording';
+import { RunFiles } from '../files/RunFiles';
 import { RunKgraphPanel } from '../kgraph/RunKgraphPanel';
 import { RunTraceId } from '../components/RunTraceId';
 import { withStreamedSteps } from '../components/runTimeline';
@@ -442,6 +443,8 @@ export function RunDetailPage() {
   const deliveries = !isLive && run.taskId && viewer.hasPermission('runs:read') ? <RunDeliveries runId={run.id} canRetryDelivery={viewer.hasPermission('runs:write')} taskId={run.taskId} canOpenLinks={viewer.hasPermission('connections:read')} /> : null;
   // The run's video, when its owner chose to record it (epic #755): not masked, owner-only. Nothing for a run without one.
   const recording = viewer.hasPermission('runs:read') ? <RunRecording runId={run.id} canDelete={viewer.hasPermission('runs:delete')} /> : null;
+  // The files the run stored (E57.5): the ones the agent still holds, with their actions, and the deleted ones as plain lines. Nothing for a run without files.
+  const files = <RunFiles runId={run.id} steps={run.steps} refreshKey={run.status} />;
   // How the run used the Knowledge Graph (E46.20): only when it took part (a `kg_runs` row) and the viewer may read it.
   const kgraph = <RunKgraphPanel runId={run.id} refreshKey={run.status} />;
   // Paused: nothing happens until the owner resumes or stops. The browser stays in view, and takeover stays available.
@@ -587,6 +590,7 @@ export function RunDetailPage() {
               {findings}
               {outputs}
               {deliveries}
+              {files}
               {recording}
               {kgraph}
             </Box>
@@ -607,6 +611,7 @@ export function RunDetailPage() {
       {findings}
       {outputs}
       {deliveries}
+      {files}
       {recording}
       {kgraph}
       {waiting}

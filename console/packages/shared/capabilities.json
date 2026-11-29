@@ -2425,9 +2425,10 @@
       "tui": {
         "none": "The TUI is for watching and answering; files are managed with the CLI or the web app"
       },
-      "web": {
-        "none": "Arrives with the Files page (E57.5, #1138)"
-      }
+      "web": [
+        "/files",
+        "/runs/:id"
+      ]
     },
     {
       "id": "files.get",
@@ -2442,9 +2443,10 @@
       "tui": {
         "none": "The TUI is for watching and answering; files are managed with the CLI or the web app"
       },
-      "web": {
-        "none": "Arrives with the Files page (E57.5, #1138)"
-      }
+      "web": [
+        "/files",
+        "/runs/:id"
+      ]
     },
     {
       "id": "files.upload",
@@ -2459,9 +2461,7 @@
       "tui": {
         "none": "The TUI is for watching and answering; files are managed with the CLI or the web app"
       },
-      "web": {
-        "none": "Arrives with the Files page (E57.5, #1138)"
-      }
+      "web": "/files"
     },
     {
       "id": "files.download",
@@ -2476,9 +2476,10 @@
       "tui": {
         "none": "The TUI is for watching and answering; files are managed with the CLI or the web app"
       },
-      "web": {
-        "none": "Arrives with the Files page (E57.5, #1138)"
-      }
+      "web": [
+        "/files",
+        "/runs/:id"
+      ]
     },
     {
       "id": "files.delete",
@@ -2491,9 +2492,10 @@
       "tui": {
         "none": "The TUI is for watching and answering; files are managed with the CLI or the web app"
       },
-      "web": {
-        "none": "Arrives with the Files page (E57.5, #1138)"
-      }
+      "web": [
+        "/files",
+        "/runs/:id"
+      ]
     }
   ]
 }
