@@ -11,7 +11,7 @@ import { resetCdp } from '../src/cdp';
 import { handleRequest, type BridgeRequest } from '../src/remote';
 import { pageFileInput, resetUploads } from '../src/upload';
 
-const STAGING = '/home/node/profiles/default/hexactra-files/staging/3b7c/9f1e';
+const STAGING = '/home/node/hexactra-staging/default/3b7c/9f1e';
 const staged = (...names: string[]) => names.map((name) => ({ path: `${STAGING}/${name}`, name }));
 
 /** What the fake browser was told, in order. */

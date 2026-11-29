@@ -21,24 +21,24 @@ describe('agent files checks', () => {
   it("turns the agent's lines into checks, one per profile", () => {
     const { d, calls, current } = deps(
       [
-        'ok   files default: downloads 3 files 12.0 MiB, staging 1 files 2.0 KiB, 80.5 GiB free (/home/ana/.local/share/hexactra/profiles/default/hexactra-files)',
-        'warn files work: downloads 0 files 0 B, staging 0 files 0 B, 512.0 MiB free, under the 2.0 GiB floor: downloads and uploads are refused (/p/work/hexactra-files)',
+        'ok   files default: downloads 3 files 12.0 MiB, staging 1 files 2.0 KiB, 80.5 GiB free (downloads /home/ana/.local/share/hexactra/profiles/default/hexactra-files/downloads, staging /home/ana/.local/state/hexactra/profile-staging/default)',
+        'warn files work: downloads 0 files 0 B, staging 0 files 0 B, 512.0 MiB free, under the 2.0 GiB floor: downloads and uploads are refused (downloads /p/work/hexactra-files/downloads, staging /hexactra-staging/work)',
         'something else',
       ].join('\n'),
     );
     const checks = nodeFilesChecks(d, { profilesDir: '/p' });
     expect(calls).toEqual([[join(current, 'bin', 'hexactra-agent'), 'files', '--profiles-dir', '/p']]);
     expect(checks).toEqual([
-      { name: 'files default', ok: true, warning: false, detail: 'downloads 3 files 12.0 MiB, staging 1 files 2.0 KiB, 80.5 GiB free (/home/ana/.local/share/hexactra/profiles/default/hexactra-files)' },
-      { name: 'files work', ok: true, warning: true, detail: 'downloads 0 files 0 B, staging 0 files 0 B, 512.0 MiB free, under the 2.0 GiB floor: downloads and uploads are refused (/p/work/hexactra-files)' },
+      { name: 'files default', ok: true, warning: false, detail: 'downloads 3 files 12.0 MiB, staging 1 files 2.0 KiB, 80.5 GiB free (downloads /home/ana/.local/share/hexactra/profiles/default/hexactra-files/downloads, staging /home/ana/.local/state/hexactra/profile-staging/default)' },
+      { name: 'files work', ok: true, warning: true, detail: 'downloads 0 files 0 B, staging 0 files 0 B, 512.0 MiB free, under the 2.0 GiB floor: downloads and uploads are refused (downloads /p/work/hexactra-files/downloads, staging /hexactra-staging/work)' },
     ]);
   });
 
   it("attended: asks for the Hexactra folder in the person's Downloads, as one check", () => {
-    const { d, calls, current } = deps('ok   files default: downloads 0 files 0 B, staging 0 files 0 B, 200.0 GiB free (/home/ana/Downloads/Hexactra)');
+    const { d, calls, current } = deps('ok   files default: downloads 0 files 0 B, staging 0 files 0 B, 200.0 GiB free (downloads /home/ana/Downloads/Hexactra, staging /home/ana/.local/state/hexactra/staging)');
     const checks = nodeFilesChecks(d, { attended: true });
     expect(calls).toEqual([[join(current, 'bin', 'hexactra-agent'), 'files', '--attended']]);
-    expect(checks).toEqual([{ name: 'files', ok: true, warning: false, detail: 'downloads 0 files 0 B, staging 0 files 0 B, 200.0 GiB free (/home/ana/Downloads/Hexactra)' }]);
+    expect(checks).toEqual([{ name: 'files', ok: true, warning: false, detail: 'downloads 0 files 0 B, staging 0 files 0 B, 200.0 GiB free (downloads /home/ana/Downloads/Hexactra, staging /home/ana/.local/state/hexactra/staging)' }]);
   });
 
   it('adds nothing when the agent is older (no `files` command) or missing', () => {

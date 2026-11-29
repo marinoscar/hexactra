@@ -1202,6 +1202,9 @@ try {
     };
     const running = (p) => spawnSync('pgrep', ['-f', `user-data-dir=${join(work_dir_profiles, p)}`]).status === 0;
     const filesDir = (p) => join(work_dir_profiles, p, 'hexactra-files');
+    // Upload staging is beside the profiles directory, per profile (#1174): Chrome's own file picker refuses a file from
+    // inside a profile.
+    const stagingDir = (p) => join(work, 'hexactra-staging', p);
     const prefs = (p) => JSON.parse(readFileSync(join(work_dir_profiles, p, 'Default', 'Preferences'), 'utf8'));
     const mode = (f) => statSync(f).mode & 0o777;
 
@@ -1214,7 +1217,10 @@ try {
     assert.equal(w.profile.default_content_setting_values.automatic_downloads, 1);
     assert.ok(Object.keys(w).length > 5, `Chrome's own keys are kept: ${Object.keys(w)}`);
     for (const p of ['default', 'travel', 'work']) {
-      for (const d of ['', 'downloads', join('downloads', 'Hexactra'), 'staging']) assert.equal(mode(join(filesDir(p), d)), 0o700, `${p}/${d}`);
+      for (const d of ['', 'downloads', join('downloads', 'Hexactra')]) assert.equal(mode(join(filesDir(p), d)), 0o700, `${p}/${d}`);
+      // The agent makes a profile's staging directory when it starts and before it stages a file (files-upload.e2e.mjs).
+      if (existsSync(stagingDir(p))) assert.equal(mode(stagingDir(p)), 0o700, `staging of ${p}`);
+      assert.ok(!existsSync(join(filesDir(p), 'staging')), `${p}: nothing is staged inside the profile`);
     }
 
     // A real download in `travel`: the file lands under that profile's own download directory, nowhere else.
@@ -1258,16 +1264,18 @@ try {
     // `hexactra-agent files` reports it, with counts and sizes and no file name.
     const report = spawnSync(join(binDir, 'hexactra-agent'), ['files', '--profiles-dir', work_dir_profiles, '--files-min-free-bytes', '0'], { env, encoding: 'utf8' });
     assert.equal(report.status, 0, report.stderr);
-    assert.match(report.stdout, /^ok {3}files travel: downloads 1 files \d+ B, staging 0 files 0 B, .* free \(.*travel\/hexactra-files\)$/m);
+    assert.match(report.stdout, /^ok {3}files travel: downloads 1 files \d+ B, staging 0 files 0 B, .* free \(downloads .*travel\/hexactra-files\/downloads, staging .*\/hexactra-staging\/travel\)$/m);
     assert.match(report.stdout, /^ok {3}files work: downloads 0 files 0 B, /m);
     assert.doesNotMatch(report.stdout, /report\.csv/);
 
     // Ending the session: the fabric tells the node (#1142) and the node removes what the session staged and what it left
     // in `Hexactra/`, and nothing of another session.
-    const staged = join(filesDir('travel'), 'staging', travel.id, 'upload-1');
+    const staged = join(stagingDir('travel'), travel.id, 'upload-1');
+    // What an agent older than #1174 staged inside the profile goes with the session too.
+    const stagedOld = join(filesDir('travel'), 'staging', travel.id, 'upload-1');
     const left = join(filesDir('travel'), 'downloads', 'Hexactra', travel.id, '7');
-    const other = join(filesDir('travel'), 'staging', '00000000-0000-4000-8000-000000000001', 'upload-1');
-    for (const d of [staged, left, other]) {
+    const other = join(stagingDir('travel'), '00000000-0000-4000-8000-000000000001', 'upload-1');
+    for (const d of [staged, stagedOld, left, other]) {
       mkdirSync(d, { recursive: true });
       writeFileSync(join(d, 'file.bin'), 'x');
     }
@@ -1315,7 +1323,7 @@ try {
     await act(travel.id, { type: 'close_tab', tab_id: tabT });
 
     await api('DELETE', `/v1/sessions/${travel.id}`);
-    await until("the ended session's files are removed", async () => !existsSync(join(filesDir('travel'), 'staging', travel.id)) && !existsSync(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id)), 30_000);
+    await until("the ended session's files are removed", async () => !existsSync(join(stagingDir('travel'), travel.id)) && !existsSync(join(filesDir('travel'), 'staging', travel.id)) && !existsSync(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id)), 30_000);
     assert.ok(existsSync(join(other, 'file.bin')));
   });
   await step('CLI and MCP pick profiles by name', async () => {

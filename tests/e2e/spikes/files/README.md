@@ -87,6 +87,26 @@ node tests/e2e/spikes/files/transport.mjs                            # question 
 | 13 | 500 MiB from a node to console storage: part size, time, memory per hop | **Works with condition** | 1, 8 and 32 MiB parts: 1.2 to 1.6 s up and 0.9 to 1.0 s down on loopback, sha256 equal, peak resident memory 82 to 90 MB in every process whatever the part size. The proxy is a Node stand-in: **nginx, the Rust control plane and a real uplink are not verified here** (`apt-get install nginx` finds no package) (T) |
 | 13 | Which design? | **Decided: (a)** | A disk-spooled transfer store in the control plane, 8 MiB parts. Reasons in the fabric record, section 9 |
 
+### Where Chrome's own file picker takes a file from (#1174)
+
+`picker-dirs.mjs` (run on headful Chrome for Testing 158, one browser per case; the native dialog is typed with `xdotool`):
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/spikes/files/picker-dirs.mjs
+```
+
+| A file under | `showOpenFilePicker` |
+|---|---|
+| The browser's profile directory | **Refused** ("can't open files in this folder because it contains system files"; the page's promise stays pending) |
+| `~/.cache`, also with `XDG_CACHE_HOME` elsewhere; the directory `XDG_CACHE_HOME` names | **Refused** |
+| `~/.config`; `~/.local/share`, also with `XDG_DATA_HOME` elsewhere | **Refused** |
+| A directory `XDG_CONFIG_HOME` or `XDG_DATA_HOME` names elsewhere | Taken |
+| `~/.local/state`, `XDG_STATE_HOME` elsewhere, `~/.local/<other>`, a hidden folder in `~`, `~` itself, a folder in Downloads, outside the home | Taken |
+| Beside the profiles directory (`<profiles dir>/../hexactra-staging/<profile>`) | Taken, unless the profiles directory is itself under `~/.local/share` |
+
+- The node's staging layout follows from this: fabric record, section 10, "Amended by #1174".
+- Seen on the way: in a 900x600 window `showOpenFilePicker` rejected with `AbortError` at once and no dialog opened; in a 1280x1000 window it opened. Not looked into further.
+
 ## What this container could not show
 
 - Branded Google Chrome (what a node runs). Everything is Chrome for Testing.
