@@ -444,6 +444,19 @@ mod tests {
         else {
             return;
         };
+        // `spawn` returns while the kernel is still finishing the exec: the
+        // child's command line can read as empty for a moment (seen in CI,
+        // #1136). Chrome writes its lock long after it started, so the test
+        // waits for the command line as well.
+        let cmdline = format!("/proc/{}/cmdline", child.id());
+        for _ in 0..200 {
+            let ready = std::fs::read(&cmdline)
+                .is_ok_and(|c| String::from_utf8_lossy(&c).contains("--user-data-dir="));
+            if ready {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let host = hostname().unwrap();
         let lock = profile.join("SingletonLock");
         std::os::unix::fs::symlink(format!("{host}-{}", child.id()), &lock).unwrap();
