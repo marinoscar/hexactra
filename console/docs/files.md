@@ -1,6 +1,6 @@
 # Agent files: the store
 
-**Status:** the store only (E57.2, #1135, epic E57 #1133). There is no tool, route or page yet: retention is #1136, the API, SDK, CLI and MCP tools are #1137, the Files page is #1138, the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
+**Status:** the store (E57.2, #1135) and its retention (E57.3, #1136), epic E57 #1133. There is no owner route, page or tool yet: the API, SDK, CLI and MCP tools are #1137, the Files page is #1138, the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
 
 Every file the agent holds (a download, a file the owner gave it, a file from a connected account, a mail attachment, a file from an added tool, a saved web response) is kept in one place: `AgentFilesService` (`console/apps/api/src/agent-files/`).
 
@@ -17,12 +17,12 @@ The model and the owner name a file by its **handle**: `file_` and ten hex digit
 
 ## Settings
 
-System settings, namespace `files` (Administration; the settings page is #1136):
+System settings, namespace `files`. An administrator sets them under Administration → Browser agent → **Agent files** (`/admin/settings/agent-files`), which also shows what is stored now:
 
 | Key | Default | Range | Meaning |
 |---|---|---|---|
 | `files.enabled` | `true` | | Off: every store method answers `FILES_OFF` and writes nothing; no file tool is offered (#1146). |
-| `files.keepHours` | `24` | 1 to 720 | How long a file lives. Applies to files created afterwards. |
+| `files.keepHours` | `24` | 1 to 720 | How long a file lives. Applies to files created afterwards; a lower value also shortens the files already held, on the next hourly pass, and a higher one never extends a file (see [Retention](#retention)). |
 | `files.maxFileMb` | `500` | 1 to 500 | The largest one file may be. A longer stream is aborted while it is written. |
 | `files.ownerQuotaMb` | `5120` | 1 to 1,048,576 | The most one owner may hold at a time. Ready, unexpired files count; a benchmark trial's files count against their user. |
 
@@ -37,7 +37,7 @@ A stored value that is missing or malformed takes its default, field by field.
 | `id` | uuid |
 | `user_id` | the owner; deleted with the user |
 | `handle` | `file_` and the first ten hex digits of `id`; unique per owner |
-| `run_id`, `chat_id` | the run or chat that made it; no foreign key. Deleting a run keeps the file and clears its `run_id` (`RunDeleteService`); #1136 changes that to deleting the run's files |
+| `run_id`, `chat_id` | the run or chat that made it; no foreign key. Deleting a run deletes its files (`RunDeleteService`): the rows become `deleted` and forget the run, the objects are removed after the commit |
 | `trial_id` | set for a benchmark trial's file |
 | `source` | `download`, `owner`, `account`, `mail`, `mcp`, `web`, `generated`, `benchmark` |
 | `name` | sanitised, at most 200 characters; the original is not kept |
@@ -48,7 +48,7 @@ A stored value that is missing or malformed takes its default, field by field.
 | `state` | `pending`, `ready`, `failed`, `deleted` |
 | `failure_code` | why a write failed: `FILE_TOO_LARGE`, `QUOTA_EXCEEDED`, `STORAGE_UNAVAILABLE`; null when the source stream broke off |
 | `storage_key` | `agent-files/<userId>/<id>` while an object may exist; null once the object is known to be gone |
-| `expires_at` | `created_at + files.keepHours`, fixed at creation |
+| `expires_at` | `created_at + files.keepHours`, fixed at creation. Only the retention job changes it, and only to an earlier time, when `files.keepHours` was lowered |
 | `created_at`, `deleted_at` | |
 
 Indexes: `(user_id, handle)` unique, `(user_id, state, expires_at)`, `(run_id)`, `(trial_id)`, `(expires_at)`.
@@ -111,8 +111,40 @@ The store uses the platform `StorageProvider` through a three-method port (`agen
 - Metrics `app.agent_files.bytes{source}`, `app.agent_files.count{state}` (`ready`, `failed`, `deleted`) and `app.agent_files.rejected{reason}`.
 - Audit events `agent_file.created` (when a file becomes ready) and `agent_file.deleted`: target `agent_file`, with file id, source, size and run id.
 
+## Retention
+
+Every stored file is gone `files.keepHours` after it was stored, on every path that can leave one behind (E57.3, #1136; `apps/api/src/agent-files/agent-files-retention.jobs.ts`).
+
+**At read time.** `open`, `get`, `list` and `usage` treat a file past `expiresAt` as gone (`FILE_EXPIRED`), whether or not the job ran. A file is never served after its expiry.
+
+**The hourly job, `agent.files.retention`** (17 minutes past every hour; the `@Cron` only enqueues it; 15 minutes, 2 attempts). It reads the table and the storage port directly, so it also runs while `files.enabled` is off. One pass:
+
+1. **A lower `files.keepHours`** shortens the files already held: `expiresAt = min(expiresAt, createdAt + keepHours)`. A higher value changes no existing file.
+2. **Rows past `expiresAt`** become `deleted`, 500 at a time, at most 25,000 per pass. So do a `pending` or `failed` row two hours after it was created: a write that never finished.
+3. **Their objects are removed**, after the commit. A row forgets its `storageKey` only when its object is gone; an object that could not be deleted keeps its row's key and is tried again by the next pass. This step also takes the rows the owner's delete or a run's delete left with a key.
+4. **A `deleted` row is forgotten** (removed from the table) seven days after its object went.
+
+A pass stops starting batches after 10 minutes; the next hour goes on. Each pass writes one audit event, `agent_files.purged` (target `job`), with `keepHours`, `shortened`, `expired`, `deleted`, `bytes`, `objectsFailed` and `forgotten`. `deleted` and `bytes` count the files that are gone for good in that pass: row `deleted` **and** object removed. No name, handle, key or owner is in the event or in a log line.
+
+**The daily orphan sweep, `agent.files.orphans`** (04:47 server time). It lists the objects under `agent-files/` and deletes each one that no row holds. A row holds an object while its `storageKey` names it, whatever its state, and a row is always written before its object, so an object with a row is never touched. A key under the prefix that is not `agent-files/<userId>/<fileId>` is counted and left alone. Storage that cannot list its keys is skipped. Audit event `agent_files.orphans_swept` with `supported`, `listed`, `deleted`, `failed`, `unrecognised`.
+
+**The other paths:**
+
+| Path | What happens |
+|---|---|
+| The owner deletes a file (`remove`) | The row is `deleted` at once, then the object; a failed object delete is retried by the hourly job. |
+| A run is deleted (by hand, by filter, by run retention) | The files with that `run_id` become `deleted` in the same transaction and their objects are removed after the commit. Run retention needs no rule of its own: files expire long before a run does. |
+| A user is removed (factory reset, offboarding) | The rows go with the user (the user-owned data registry). A removal hook (`agent-files.objects`) deletes everything under `agent-files/<userId>/` at once. |
+| A user deletes their data but stays | The rows go with the data category; the objects are orphans and the daily sweep deletes them. |
+| Factory reset, `npm run storage:purge` | The registered prefix `agent-files/` is purged. |
+
+The node's and the fabric's own copies are not this job's: #1143 and #1141 delete theirs.
+
+**The Doctor check `runs.agent_files_retention`** (Administration → Doctor) warns when the hourly job has not succeeded in 3 hours, and when an owner holds more than 80% of `files.ownerQuotaMb`. That setting is the only storage budget there is: nothing limits the deployment as a whole. Its data has the last pass's totals and the files and bytes stored now.
+
+**The administrator's routes** (`apps/api/src/agent-files/agent-files-admin.controller.ts`): `GET /api/admin/files/settings` (`system_settings:read`) answers the four settings and `usage: { files, bytes, owners }` over every owner; `PUT /api/admin/files/settings` (`system_settings:write`) changes the fields sent and records the audit event `files.settings.changed` with the keys changed and the new values. They write the same document `/api/system-settings` does.
+
 ## What is not here yet
 
-- **The retention job** (#1136). Until it runs, an expired file cannot be read but its row and object remain. It finds leftover objects by `state = 'deleted'` (or `failed`) with `storage_key` not null.
 - **Range reads** (#1137). `open` returns the whole object.
-- **Routes, the Files page, the tools** (#1137, #1138, #1146).
+- **Owner routes, the Files page, the tools** (#1137, #1138, #1146).

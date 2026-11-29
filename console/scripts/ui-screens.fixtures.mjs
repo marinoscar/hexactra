@@ -1097,6 +1097,8 @@ RESPONSES['GET /kgraph/sites/example.test/facts'] = (url) => {
 };
 RESPONSES['GET /kgraph/reviews/site-facts'] = (url) => (url.searchParams.get('approvedBy') === 'auto' ? [kgFactAuto] : [kgFactProposal]);
 RESPONSES['GET /kgraph/sites/a-very-long-registrable-domain-name-for-a-supplier.example/facts'] = [kgFact('kgsf-ui-5', 'a-very-long-registrable-domain-name-for-a-supplier.example', 'other', 'Closed on public holidays')];
+// Agent files (E57.3, #1136): the settings and what is stored now.
+RESPONSES['GET /admin/files/settings'] = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, usage: { files: 1284, bytes: 48_532_480_000, owners: 37 } };
 RESPONSES['GET /admin/kgraph/settings'] ={ enabled: true, auditEvery: 10, suspendAfterFailures: 3, retentionDays: null, pacing: 'human' };
 
 // ---- Benchmarks (E44.5, #743): the list, the new form, a completed benchmark's scorecard and trials, a live one, the comparison ----

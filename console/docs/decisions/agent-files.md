@@ -110,6 +110,21 @@ Section 1 stands. #1135 fixed these details, which the issue bodies left open or
 - **No seam request.** The platform provider's `upload` already streams.
 - **`RunArtifactStore.get` is unchanged** and documented as for run screenshots only.
 
+### 9. Retention as built (#1136)
+
+Reference: [../files.md](../files.md#retention). #1136 fixed these details, which the issue body left open or said differently. [decided]
+
+- **Two job types, both permanent:** `agent.files.retention` (hourly, at 17 minutes past) and `agent.files.orphans` (daily, 04:47). The orphan sweep is its own job so that a storage listing never delays an expiry.
+- **A pass handles at most 25,000 rows** and stops starting batches after 10 minutes, inside the 15-minute profile. 50,000 expired rows take two passes.
+- **"Deleted" in the totals means gone:** the row is `deleted` and its object is removed. A row whose object delete failed is counted in `objectsFailed`, keeps its key and is counted as deleted by the pass that removes the object.
+- **A `deleted` row leaves the table after seven days.** The issue kept the row forever; a table that only grows is not wanted, and a run's page names its deleted files from its steps (#1138), not from these rows.
+- **Deleting a run deletes its files** (it kept them and cleared `run_id` until this issue). The rows also forget the run, so `AgentFile.runId` stays in the list of plain run-id columns the delete clears.
+- **The storage port grew two optional methods:** `deleteMany` (the platform's bulk delete: 1,000 keys a call on S3) and `list` (the active driver's `listKeys`, as `npm run storage:purge` uses it). A port without them still works: the job deletes one at a time and the sweep is skipped. No seam request.
+- **A removed user's objects are deleted by a user removal hook** that lists `agent-files/<userId>/`. The platform's purge deletes the rows but knows only the objects in its own `storage_objects` table. A data reset that keeps the user has no hook: the daily sweep covers it.
+- **"The storage budget" in the Doctor check is `files.ownerQuotaMb`:** the check warns when an owner holds more than 80% of it. There is no deployment-wide limit on agent files, and this issue adds none.
+- **The Doctor check's id is `runs.agent_files_retention`**, in the `runs` category next to `runs.recordings_retention`.
+- **The settings page has its own routes** (`GET`/`PUT /api/admin/files/settings`), because it shows usage over every owner, which the settings document does not hold. They enforce `system_settings:read` and `system_settings:write`: no new permission.
+
 ## Not built / follow-ups
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
