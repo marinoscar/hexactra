@@ -14,7 +14,7 @@
 //
 // Both switches must be on for anything to be looked up or released. Registered before
 // `SettingsModule.forRoot()` composes the request bodies (the import in src/platform/platform.ts).
-import { registerSystemSettingsNamespaces, registerUserSettingsNamespaces, type SystemSettingsNamespace, type UserSettingsNamespace } from '@marinoscar/platform-api/settings';
+import { registerSystemSettingsNamespaces, registerUserSettingsNamespaces, type SettingsTx, type SettingsWriteContext, type SystemSettingsNamespace, type UserSettingsNamespace } from '@marinoscar/platform-api/settings';
 import { z } from 'zod';
 
 const hostName = z.string().trim().toLowerCase().min(1).max(253).regex(/^[a-z0-9.-]+$/, 'A host name, such as vault.example.test');
@@ -161,6 +161,24 @@ export function neverSaveLoginSitesOf(doc: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
+/** The audit actions of the owner's secrets settings (#1180). */
+export const SECRETS_SETTINGS_AUDIT = {
+  providerChanged: 'secrets.provider.changed',
+  agentUseChanged: 'secrets.agent_use.changed',
+} as const;
+
+/** What a write of the owner's `secrets` settings audits: a changed provider, a changed agent-use switch; nothing else. Stored defaults are absent. */
+export function secretsUserSettingsAudit(before: SecretsUserSettings | undefined, after: SecretsUserSettings | undefined): { action: string; meta: Record<string, unknown> }[] {
+  const out: { action: string; meta: Record<string, unknown> }[] = [];
+  const from = before?.provider ?? 'vault';
+  const to = after?.provider ?? 'vault';
+  if (from !== to) out.push({ action: SECRETS_SETTINGS_AUDIT.providerChanged, meta: { from, to } });
+  const was = before?.agentUse?.enabled === true;
+  const is = after?.agentUse?.enabled === true;
+  if (was !== is) out.push({ action: SECRETS_SETTINGS_AUDIT.agentUseChanged, meta: { enabled: is } });
+  return out;
+}
+
 export const SECRETS_USER_SETTINGS = {
   key: 'secrets',
   description: 'Secrets: whether the agent may use your saved logins and one-time codes (off by default), and whether new tasks and chats start with them on (off by default).',
@@ -177,6 +195,14 @@ export const SECRETS_USER_SETTINGS = {
     // Defaults are never stored: `vault`, "off", "off" and no site.
     if (!enabled && !useByDefault && provider !== 'builtin' && never.length === 0) return undefined;
     return { agentUse: { enabled }, ...(useByDefault ? { defaultUseSavedLogins: true } : {}), ...(provider === 'builtin' ? { provider } : {}), ...(never.length > 0 ? { neverSaveLoginSites: never } : {}) };
+  },
+  // The owner's provider and their agent-use switch are audited (#1180), in the write's own transaction: which provider a past run saw can be
+  // dated. Names and booleans only; the "Never for this site" list and the default for new tasks write nothing.
+  onWrite: async (tx: SettingsTx, { userId, scope, before, after }: SettingsWriteContext<SecretsUserSettings>) => {
+    if (scope !== 'user') return;
+    for (const e of secretsUserSettingsAudit(before, after)) {
+      await tx.auditEvent.create({ data: { actorUserId: userId, action: e.action, targetType: 'user', targetId: userId, orgId: null, meta: e.meta } });
+    }
   },
 } satisfies Omit<UserSettingsNamespace<'secrets', SecretsUserSettings, SecretsUserPatch>, never> & { defaults: SecretsUserSettings };
 
