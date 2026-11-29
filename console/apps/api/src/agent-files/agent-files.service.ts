@@ -26,7 +26,7 @@ import { agentFileKey, fileHandle, parseFileRef } from './agent-file-keys';
 import { AgentFileError, isAgentFileError, type AgentFileErrorCode } from './agent-files.errors';
 import { AGENT_FILE_SOURCES, AgentFileMetrics, type AgentFileRejectReason, type AgentFileSource } from './agent-files.metrics';
 import { AGENT_FILE_OBJECTS, type AgentFileObjects } from './agent-files.objects';
-import { fileExpiresAt, filesLimits, readFilesSettings, type FilesLimits, type FilesSettings } from './agent-files.settings';
+import { filesLimits, readFilesSettings, type FilesLimits, type FilesSettings } from './agent-files.settings';
 import { sanitiseFileName } from './file-name';
 import { OCTET_STREAM, SNIFF_BYTES, sniffFileType } from './file-type';
 
@@ -209,7 +209,8 @@ export class AgentFilesService {
       originDomain: input.source === 'owner' ? null : originDomainOf(input.origin),
       state: 'pending',
       createdAt,
-      expiresAt: fileExpiresAt(createdAt, limits.keepMs / 3_600_000),
+      // Written once, here. Nothing else in this file sets it.
+      expiresAt: new Date(createdAt.getTime() + limits.keepMs),
     };
     // The handle is the first ten hex digits of a random id: unique per owner, so a clash takes a new id.
     for (let attempt = 0; ; attempt++) {
