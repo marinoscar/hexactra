@@ -20,6 +20,8 @@ pub mod secrets;
 mod secrets_api;
 pub mod store;
 pub mod takeover;
+pub mod transfers;
+mod transfers_api;
 mod webhook_api;
 pub mod webhooks;
 
@@ -116,6 +118,7 @@ pub async fn serve(
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
     state.webhooks.spawn_dispatcher(&state.store);
+    state.transfers.spawn_janitor(transfers::JANITOR_INTERVAL);
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown)
         .await

@@ -125,6 +125,24 @@ zero=00000000-0000-4000-8000-000000000000
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$fabric_pub/v1/hosts/$host_id/desktop-sessions")" = 404 ] || fail "desktop-sessions must not be published"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$fabric_pub/v1/desktop/$zero/connect")" = 404 ] || fail "the viewer's tunnel leg must not be published"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$fabric_pub/v1/hosts/$host_id/desktop/$zero")" = 401 ] || fail "the node's tunnel leg must require the host credential"
+# The transfer store (E57.7, #1141): only the node's side is published, it needs the host credential, the fabric
+# (not nginx) answers for a transfer, and nginx takes at most 9 MB a part.
+for private in "GET /v1/transfers/$zero" "GET /v1/transfers/$zero/content" "PUT /v1/transfers/$zero/parts/0" "POST /v1/sessions/$zero/transfers"; do
+  set -- $private
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -X "$1" "$fabric_pub$2")" = 404 ] || fail "$1 /fabric$2 must not be published"
+done
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$fabric_pub/v1/hosts/$host_id/transfers/$zero")" = 401 ] || fail "the node's transfer routes must require the host credential"
+for route in "GET transfers/$zero" "GET transfers/$zero/content" "POST transfers/$zero/complete"; do
+  set -- $route
+  curl -s -X "$1" -H "authorization: Bearer $host_token" "$fabric_pub/v1/hosts/$host_id/$2" | grep '"error":"not_found"' >/dev/null \
+    || fail "$1 /fabric/v1/hosts/<id>/$2 did not reach the fabric"
+done
+curl -s -X POST -H "authorization: Bearer $host_token" -H 'content-type: application/json' -d '{"size":1}' \
+  "$fabric_pub/v1/hosts/$host_id/sessions/$zero/transfers" | grep '"error":"not_found"' >/dev/null || fail "the node's transfer create did not reach the fabric"
+[ "$(head -c 1048576 /dev/zero | curl -s -o /dev/null -w '%{http_code}' -X PUT -H "authorization: Bearer $host_token" --data-binary @- \
+  "$fabric_pub/v1/hosts/$host_id/transfers/$zero/parts/0")" = 404 ] || fail "a transfer part did not reach the fabric"
+[ "$(head -c 10485760 /dev/zero | curl -s -o /dev/null -w '%{http_code}' -X PUT -H "authorization: Bearer $host_token" --data-binary @- \
+  "$fabric_pub/v1/hosts/$host_id/transfers/$zero/parts/0")" = 413 ] || fail "nginx must refuse a transfer part over 9 MB"
 dc exec -T fabric-control hexactra-fabric --url http://127.0.0.1:8787 admin revoke-host "$host_id" >/dev/null 2>&1 || true
 pass "browser hosts enroll, register and long-poll over HTTPS at /fabric/; private APIs are not published"
 

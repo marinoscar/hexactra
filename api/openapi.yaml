@@ -787,6 +787,278 @@ paths:
           description: Token not allowed here
         '404':
           description: Unknown host
+  /v1/hosts/{host_id}/sessions/{session_id}/transfers:
+    post:
+      tags:
+      - agent
+      description: The node opens an `up` transfer for a session on it (a finished download leaving the node). Limits as for `POST /v1/sessions/{id}/transfers`.
+      operationId: host_create
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: session_id
+        in: path
+        description: A session on this host
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HostCreateTransferRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '400':
+          description: Invalid sha256
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown session, or a session on another host
+        '409':
+          description: Session ended
+        '413':
+          description: '`transfer_too_large`'
+        '507':
+          description: '`transfer_budget_exceeded`'
+  /v1/hosts/{host_id}/transfers/{id}:
+    get:
+      tags:
+      - agent
+      description: 'A transfer of a session on this host: its state, size, sha256 and the parts received (to resume a broken send).'
+      operationId: host_read
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or of a session on another host
+    delete:
+      tags:
+      - agent
+      description: 'The node gives up an `up` transfer (the file changed or could not be read): it becomes `aborted`, its bytes are removed and it no longer counts against the budget. A `down` transfer is the client''s to delete: `transfer_wrong_direction`.'
+      operationId: host_abort
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or of a session on another host
+        '409':
+          description: '`transfer_wrong_direction`'
+  /v1/hosts/{host_id}/transfers/{id}/complete:
+    post:
+      tags:
+      - agent
+      description: Finish an `up` transfer. Same rules as `POST /v1/transfers/{id}/complete`; the answer's `sha256` is the control plane's own.
+      operationId: host_complete
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: 'null'
+              - $ref: '#/components/schemas/CompleteTransferRequest'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or of a session on another host
+        '409':
+          description: '`transfer_incomplete`, `transfer_wrong_direction` or `transfer_aborted`'
+        '422':
+          description: '`transfer_sha256_mismatch`'
+  /v1/hosts/{host_id}/transfers/{id}/content:
+    get:
+      tags:
+      - agent
+      description: The bytes of a complete `down` transfer, streamed. With `Range` the answer is `206` with `Content-Range`.
+      operationId: host_content
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Range
+        in: header
+        description: '`bytes=a-`, `bytes=a-b` or `bytes=-n`, to resume a broken download'
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '200':
+          description: The whole file
+          content:
+            application/octet-stream:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '206':
+          description: The requested range
+          content:
+            application/octet-stream:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or of a session on another host
+        '409':
+          description: '`transfer_not_complete`, `transfer_wrong_direction` or `transfer_aborted`'
+        '416':
+          description: '`range_not_satisfiable`'
+  /v1/hosts/{host_id}/transfers/{id}/parts/{n}:
+    put:
+      tags:
+      - agent
+      description: Send one part of an `up` transfer. Same rules as `PUT /v1/transfers/{id}/parts/{n}`.
+      operationId: host_put_part
+      parameters:
+      - name: host_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: n
+        in: path
+        description: Part number, from 0; part `n` starts at `n × part_size`
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      requestBody:
+        description: 'The part''s bytes: exactly `part_size` (8 MiB), or what is left for the last part'
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '400':
+          description: '`transfer_part_invalid`'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or of a session on another host
+        '409':
+          description: '`transfer_wrong_direction`, `transfer_part_conflict`, `transfer_part_in_progress` or `transfer_aborted`'
+        '413':
+          description: '`transfer_size_exceeded`'
+        '507':
+          description: '`transfer_store_full`'
   /v1/hosts/{id}/desktop-sessions:
     post:
       tags:
@@ -1293,6 +1565,265 @@ paths:
           description: Token not allowed here
         '409':
           description: Session ended or a handoff is pending
+  /v1/sessions/{id}/transfers:
+    post:
+      tags:
+      - transfers
+      description: 'Create a transfer for a session: `down` (the client then sends the parts and the session''s host reads the content) or `up` (the session''s host sends the parts and the client reads the content). `owner_id` must equal the session''s owner. Refused with `transfer_too_large` (413) when `size` is over the limit for one transfer and `transfer_budget_exceeded` (507) when the live transfers together would be over the store''s budget; nothing is stored in either case.'
+      operationId: create
+      parameters:
+      - name: id
+        in: path
+        description: The session
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransferRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '400':
+          description: Invalid sha256
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: '`owner_id` is not the session''s owner, or the token is not allowed here'
+        '404':
+          description: Unknown session
+        '409':
+          description: Session ended
+        '413':
+          description: '`transfer_too_large`'
+        '507':
+          description: '`transfer_budget_exceeded`'
+  /v1/transfers/{id}:
+    get:
+      tags:
+      - transfers
+      operationId: read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: owner_id
+        in: query
+        description: The owner the caller acts for; must be the session's owner
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or another owner's
+    delete:
+      tags:
+      - transfers
+      description: 'Delete a transfer and its bytes, in any state. Do this as soon as the bytes are stored elsewhere: a transfer counts against the store''s budget until it is deleted, aborted or expired.'
+      operationId: remove
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: owner_id
+        in: query
+        description: The owner the caller acts for
+        required: false
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or another owner's
+  /v1/transfers/{id}/complete:
+    post:
+      tags:
+      - transfers
+      description: 'Finish a `down` transfer. Every part must be there (`transfer_incomplete`, 409, names the missing ones). The control plane hashes the spooled bytes and compares them with the sha256 given at creation or here: a difference aborts the transfer (`transfer_sha256_mismatch`, 422).'
+      operationId: complete
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: owner_id
+        in: query
+        description: The owner the caller acts for
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: 'null'
+              - $ref: '#/components/schemas/CompleteTransferRequest'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or another owner's
+        '409':
+          description: '`transfer_incomplete`, `transfer_wrong_direction` or `transfer_aborted`'
+        '422':
+          description: '`transfer_sha256_mismatch`'
+  /v1/transfers/{id}/content:
+    get:
+      tags:
+      - transfers
+      description: The bytes of a complete `up` transfer, streamed. With `Range` the answer is `206` with `Content-Range`.
+      operationId: content
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: owner_id
+        in: query
+        description: The owner the caller acts for
+        required: false
+        schema:
+          type: string
+      - name: Range
+        in: header
+        description: '`bytes=a-`, `bytes=a-b` or `bytes=-n`, to resume a broken download'
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '200':
+          description: The whole file
+          content:
+            application/octet-stream:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '206':
+          description: The requested range
+          content:
+            application/octet-stream:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or another owner's
+        '409':
+          description: '`transfer_not_complete`, `transfer_wrong_direction` or `transfer_aborted`'
+        '416':
+          description: '`range_not_satisfiable`'
+  /v1/transfers/{id}/parts/{n}:
+    put:
+      tags:
+      - transfers
+      description: 'Send one part of a `down` transfer. Parts may arrive in any order and are idempotent by number: a part sent again with the same bytes succeeds, with different bytes it is `transfer_part_conflict` (409). A body shorter than the part is `transfer_part_invalid` (400) and can be sent again. Bytes beyond the declared size abort the transfer: `transfer_size_exceeded` (413).'
+      operationId: put_part
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: n
+        in: path
+        description: Part number, from 0; part `n` starts at `n × part_size`
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      - name: owner_id
+        in: query
+        description: The owner the caller acts for
+        required: false
+        schema:
+          type: string
+      requestBody:
+        description: 'The part''s bytes: exactly `part_size` (8 MiB), or what is left for the last part'
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferView'
+        '400':
+          description: '`transfer_part_invalid`'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Token not allowed here
+        '404':
+          description: Unknown, expired or another owner's
+        '409':
+          description: '`transfer_wrong_direction`, `transfer_part_conflict`, `transfer_part_in_progress` or `transfer_aborted`'
+        '413':
+          description: '`transfer_size_exceeded`'
+        '507':
+          description: '`transfer_store_full`'
   /v1/webhooks:
     get:
       tags:
@@ -1461,6 +1992,17 @@ components:
       properties:
         value:
           type: string
+    CompleteTransferRequest:
+      type: object
+      description: Body of `POST …/complete` (optional).
+      properties:
+        sha256:
+          type:
+          - string
+          - 'null'
+          description: |-
+            The sha256 the writer computed while sending. The control plane
+            computes its own over the spooled bytes and refuses a difference.
     CreateDesktopSessionRequest:
       type: object
       description: '`POST /v1/hosts/{id}/desktop-sessions`'
@@ -1613,6 +2155,34 @@ components:
           - string
           - 'null'
           description: Browser profile to use (default `default`).
+    CreateTransferRequest:
+      type: object
+      description: '`POST /v1/sessions/{id}/transfers` (client).'
+      required:
+      - direction
+      - size
+      properties:
+        direction:
+          $ref: '#/components/schemas/TransferDirection'
+        owner_id:
+          type:
+          - string
+          - 'null'
+          description: |-
+            The owner the caller acts for. Must equal the session's owner
+            (absent for a session without one).
+        sha256:
+          type:
+          - string
+          - 'null'
+          description: |-
+            Expected sha256 of the whole file (64 hex characters), checked at
+            `complete`.
+        size:
+          type: integer
+          format: int64
+          description: Exact size of the file in bytes.
+          minimum: 0
     CreateWebhookRequest:
       type: object
       description: '`POST /v1/webhooks`'
@@ -2317,6 +2887,24 @@ components:
         result: {}
         state:
           $ref: '#/components/schemas/OperationState'
+    HostCreateTransferRequest:
+      type: object
+      description: |-
+        `POST /v1/hosts/{host_id}/sessions/{session_id}/transfers` (host): always
+        an `up` transfer.
+      required:
+      - size
+      properties:
+        sha256:
+          type:
+          - string
+          - 'null'
+          description: Expected sha256 of the whole file, when already known.
+        size:
+          type: integer
+          format: int64
+          description: Exact size of the file in bytes.
+          minimum: 0
     HostList:
       type: object
       required:
@@ -4274,6 +4862,89 @@ components:
           - 'null'
           format: int64
           minimum: 0
+    TransferDirection:
+      type: string
+      description: Which way the bytes go.
+      enum:
+      - up
+      - down
+    TransferState:
+      type: string
+      description: Where a transfer is.
+      enum:
+      - open
+      - complete
+      - aborted
+    TransferView:
+      type: object
+      description: A transfer as the API returns it. Never holds bytes, a path or the owner.
+      required:
+      - transfer_id
+      - session_id
+      - direction
+      - state
+      - size
+      - received
+      - part_size
+      - parts
+      - received_parts
+      - created_at
+      - expires_at
+      properties:
+        abort_reason:
+          type:
+          - string
+          - 'null'
+          description: Why an aborted transfer was aborted (an error code).
+        created_at:
+          type: string
+          format: date-time
+        direction:
+          $ref: '#/components/schemas/TransferDirection'
+        expires_at:
+          type: string
+          format: date-time
+        part_size:
+          type: integer
+          format: int64
+          description: Size of every part but the last.
+          minimum: 0
+        parts:
+          type: integer
+          format: int32
+          description: How many parts the transfer has (`ceil(size / part_size)`).
+          minimum: 0
+        received:
+          type: integer
+          format: int64
+          description: Bytes of the parts received so far.
+          minimum: 0
+        received_parts:
+          type: array
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+          description: Numbers of the parts received, ascending (to resume a broken send).
+        session_id:
+          type: string
+          format: uuid
+        sha256:
+          type:
+          - string
+          - 'null'
+          description: 'sha256 of the whole file: the control plane''s own, once complete.'
+        size:
+          type: integer
+          format: int64
+          description: Declared size in bytes.
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/TransferState'
+        transfer_id:
+          type: string
+          format: uuid
+          description: The handle. Unguessable; a capability for this transfer only.
     ViewportPoint:
       type: object
       description: A point in a page's viewport, in CSS pixels.
@@ -4383,6 +5054,8 @@ tags:
   description: Server-sent event stream
 - name: artifacts
   description: Short-lived screenshot bytes
+- name: transfers
+  description: Files moved between a node and the console by handle, in parts (up to 500 MiB)
 - name: secrets
   description: Per-owner secrets providers the fabric types stored secrets from
 - name: credentials
