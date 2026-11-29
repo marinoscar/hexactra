@@ -19,7 +19,7 @@
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import crypto from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,8 +99,18 @@ function stop(child) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- fixture site ----------------------------------------------------------
+const DOWNLOAD_BODY = 'id,total\n1,10\n2,32\n';
 const fixture = createServer((req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
+  if (path === '/files/report.csv') {
+    // A download (E57.9, #1143).
+    res.writeHead(200, {
+      'content-type': 'text/csv',
+      'content-disposition': 'attachment; filename="report.csv"',
+    });
+    res.end(DOWNLOAD_BODY);
+    return;
+  }
   const file = join(fixtureDir, path === '/' ? 'index.html' : path.replace(/^\/+/, ''));
   if (!file.startsWith(fixtureDir) || !existsSync(file)) {
     res.writeHead(404).end('not found');
@@ -854,6 +864,66 @@ try {
 
     const host = (await api('GET', '/v1/hosts')).body.hosts.find((h) => h.name === 'e2e-launch-host');
     for (const p of ['default', 'travel', 'work']) assert.ok(host.profiles.includes(p), JSON.stringify(host));
+  });
+  await step('agent files: each profile downloads into its own private directory (E57.9)', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const act = async (session, action) => {
+      const r = await api('POST', `/v1/sessions/${session}/actions`, { action, timeout_ms: 60000 });
+      assert.equal(r.body.state, 'succeeded', JSON.stringify(r.body));
+      return r.body.result;
+    };
+    const running = (p) => spawnSync('pgrep', ['-f', `user-data-dir=${join(work_dir_profiles, p)}`]).status === 0;
+    const filesDir = (p) => join(work_dir_profiles, p, 'hexactra-files');
+    const prefs = (p) => JSON.parse(readFileSync(join(work_dir_profiles, p, 'Default', 'Preferences'), 'utf8'));
+    const mode = (f) => statSync(f).mode & 0o777;
+
+    // `work` ran and was closed (capacity 1): real Chrome rewrote its Preferences on exit and kept what the agent merged in
+    // before the launch, beside its own keys.
+    assert.equal(running('work'), false);
+    const w = prefs('work');
+    assert.equal(w.download.default_directory, join(filesDir('work'), 'downloads'));
+    assert.equal(w.download.prompt_for_download, false);
+    assert.equal(w.profile.default_content_setting_values.automatic_downloads, 1);
+    assert.ok(Object.keys(w).length > 5, `Chrome's own keys are kept: ${Object.keys(w)}`);
+    for (const p of ['default', 'travel', 'work']) {
+      for (const d of ['', 'downloads', join('downloads', 'Hexactra'), 'staging']) assert.equal(mode(join(filesDir(p), d)), 0o700, `${p}/${d}`);
+    }
+
+    // A real download in `travel`: the file lands under that profile's own download directory, nowhere else.
+    const travel = (await api('POST', '/v1/sessions', { profile: 'travel' })).body;
+    await act(travel.id, { type: 'navigate', url: `${site}/index.html` });
+    await act(travel.id, { type: 'evaluate', script: `const a = document.createElement('a'); a.href = '/files/report.csv'; a.download = ''; document.body.appendChild(a); a.click(); 1` });
+    const find = (dir) => {
+      const out = [];
+      for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+        if (e.isDirectory()) out.push(...find(join(dir, e.name)));
+        else out.push(join(dir, e.name));
+      }
+      return out;
+    };
+    const landed = () => find(join(filesDir('travel'), 'downloads')).filter((f) => f.endsWith('report.csv'));
+    await until('the download in the travel profile', async () => landed().length === 1, 30_000);
+    assert.equal(readFileSync(landed()[0], 'utf8'), DOWNLOAD_BODY);
+    // The janitor's clock: the inode change time, set by the kernel when Chrome wrote the file.
+    assert.ok(Date.now() - statSync(landed()[0]).ctimeMs < 120_000);
+    // Nothing in another profile, and the home directory's Downloads did not get it.
+    for (const p of ['default', 'work']) assert.deepEqual(find(join(filesDir(p), 'downloads')), []);
+    assert.deepEqual(find(join(env.HOME ?? work, 'Downloads')).filter((f) => f.endsWith('report.csv')), []);
+
+    // `hexactra-agent files` reports it, with counts and sizes and no file name.
+    const report = spawnSync(join(binDir, 'hexactra-agent'), ['files', '--profiles-dir', work_dir_profiles, '--files-min-free-bytes', '0'], { env, encoding: 'utf8' });
+    assert.equal(report.status, 0, report.stderr);
+    assert.match(report.stdout, /^ok {3}files travel: downloads 1 files \d+ B, staging 0 files 0 B, .* free \(.*travel\/hexactra-files\)$/m);
+    assert.match(report.stdout, /^ok {3}files work: downloads 0 files 0 B, /m);
+    assert.doesNotMatch(report.stdout, /report\.csv/);
+    await api('DELETE', `/v1/sessions/${travel.id}`);
   });
   await step('CLI and MCP pick profiles by name', async () => {
     const list = await ok('profile', 'list');

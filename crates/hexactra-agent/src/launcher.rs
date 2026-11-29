@@ -46,6 +46,26 @@ pub fn refuse_headless(browser: &Path, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// The `LC_ALL` to launch Chrome with, when the agent's environment gives
+/// it no character set: `C.UTF-8` when the effective locale (`LC_ALL`, else
+/// `LC_CTYPE`, else `LANG`) is unset, `C` or `POSIX`. A locale the owner set
+/// is left alone.
+pub fn utf8_locale_for(
+    lc_all: Option<&str>,
+    lc_ctype: Option<&str>,
+    lang: Option<&str>,
+) -> Option<&'static str> {
+    let effective = [lc_all, lc_ctype, lang]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|v| !v.is_empty());
+    match effective {
+        None | Some("C") | Some("POSIX") => Some("C.UTF-8"),
+        Some(_) => None,
+    }
+}
+
 /// Launch settings.
 #[derive(Debug, Clone)]
 pub struct LaunchConfig {
@@ -146,6 +166,22 @@ impl BrowserLauncher {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(profile, std::fs::Permissions::from_mode(0o700))?;
         }
+        // Agent files (E57.9, #1143): the profile's own download and staging
+        // directories, and the download preferences. Read before the stale
+        // locks go: the lock is how a Chrome still running on this profile
+        // is seen, and then nothing is written. A failure here costs file
+        // downloads, not the launch.
+        match crate::files::prefs::prepare_unattended_profile(
+            profile,
+            hexactra_core::bridge::EXTENSION_ID,
+        ) {
+            Ok(outcome) => {
+                tracing::debug!(?outcome, profile = %profile.display(), "download preferences")
+            }
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), profile = %profile.display(), "could not prepare the profile for agent files")
+            }
+        }
         clear_stale_locks(profile);
         let dir = profile.join("NativeMessagingHosts");
         std::fs::create_dir_all(&dir)?;
@@ -207,9 +243,20 @@ impl BrowserLauncher {
         let log_path = self.log_path();
         let log = std::fs::File::create(&log_path)
             .with_context(|| format!("creating {}", log_path.display()))?;
-        let child = Command::new(&self.cfg.browser)
+        let mut command = Command::new(&self.cfg.browser);
+        command
             .args(args)
-            .env(BRIDGE_SOCKET_ENV, &self.cfg.bridge_socket)
+            .env(BRIDGE_SOCKET_ENV, &self.cfg.bridge_socket);
+        // In the C locale Chrome saves a download with a non-ASCII name as
+        // `download` and drops such a file from an upload (#1134).
+        if let Some(locale) = utf8_locale_for(
+            std::env::var("LC_ALL").ok().as_deref(),
+            std::env::var("LC_CTYPE").ok().as_deref(),
+            std::env::var("LANG").ok().as_deref(),
+        ) {
+            command.env("LC_ALL", locale);
+        }
+        let child = command
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)
@@ -368,7 +415,7 @@ while True:
         sys.exit(0)
     if m.get('type') == 'request':
         launches = len(open(os.path.join(profile, 'launched')).read())
-        send({'type': 'response', 'id': m['id'], 'ok': True, 'result': {'launches': launches, 'profile': profile}})
+        send({'type': 'response', 'id': m['id'], 'ok': True, 'result': {'launches': launches, 'profile': profile, 'lc_all': os.environ.get('LC_ALL')}})
         if left is not None:
             left -= 1
             if left == 0: sys.exit(0)
@@ -442,6 +489,74 @@ mod tests {
             .arg("--version")
             .output()
             .is_ok()
+    }
+
+    #[test]
+    fn chrome_gets_a_utf8_locale_when_the_environment_has_none() {
+        assert_eq!(utf8_locale_for(None, None, None), Some("C.UTF-8"));
+        assert_eq!(utf8_locale_for(Some(""), None, Some("  ")), Some("C.UTF-8"));
+        assert_eq!(utf8_locale_for(None, None, Some("C")), Some("C.UTF-8"));
+        assert_eq!(utf8_locale_for(Some("POSIX"), None, None), Some("C.UTF-8"));
+        // A locale the owner set is kept, and LC_ALL decides before LANG.
+        assert_eq!(utf8_locale_for(None, None, Some("en_US.UTF-8")), None);
+        assert_eq!(utf8_locale_for(None, Some("es_ES.UTF-8"), Some("C")), None);
+        assert_eq!(
+            utf8_locale_for(Some("C"), None, Some("en_US.UTF-8")),
+            Some("C.UTF-8")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_launch_writes_the_download_preferences_and_a_utf8_locale() {
+        if !python_available() {
+            eprintln!("skipping: python3 not available");
+            return;
+        }
+        let (dir, l, b) = setup(None, None).await;
+        let profile = dir.path().join("profile");
+        // What Chrome left from an earlier run.
+        std::fs::create_dir_all(profile.join("Default")).unwrap();
+        std::fs::write(
+            profile.join("Default/Preferences"),
+            br#"{"account_info":[{"email":"owner@example.com"}],"download":{"directory_upgrade":true}}"#,
+        )
+        .unwrap();
+        let result = run_action(&l, &b).await;
+        let prefs: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(profile.join("Default/Preferences")).unwrap())
+                .unwrap();
+        assert_eq!(
+            prefs["download"]["default_directory"],
+            serde_json::json!(profile.join("hexactra-files/downloads").to_string_lossy())
+        );
+        assert_eq!(prefs["download"]["prompt_for_download"], false);
+        assert_eq!(prefs["download"]["directory_upgrade"], true);
+        assert_eq!(prefs["account_info"][0]["email"], "owner@example.com");
+        assert_eq!(
+            prefs["profile"]["default_content_setting_values"]["automatic_downloads"],
+            1
+        );
+        assert_eq!(
+            prefs["extensions"]["settings"][hexactra_core::bridge::EXTENSION_ID]
+                ["newAllowFileAccess"],
+            true
+        );
+        assert!(profile.join("hexactra-files/downloads/Hexactra").is_dir());
+        assert!(profile.join("hexactra-files/staging").is_dir());
+        // The browser's locale: UTF-8 when this environment gives none.
+        let wanted = utf8_locale_for(
+            std::env::var("LC_ALL").ok().as_deref(),
+            std::env::var("LC_CTYPE").ok().as_deref(),
+            std::env::var("LANG").ok().as_deref(),
+        );
+        match wanted {
+            Some(locale) => assert_eq!(result["lc_all"], locale),
+            None => assert_eq!(
+                result["lc_all"].as_str().map(str::to_string),
+                std::env::var("LC_ALL").ok()
+            ),
+        }
+        l.shutdown().await;
     }
 
     #[tokio::test]

@@ -50,6 +50,11 @@ pub struct DaemonConfig {
     pub mode: Option<hexactra_core::remote::HostMode>,
     /// The local desktop server the fabric may relay to (#338).
     pub desktop: Option<crate::desktop::DesktopTarget>,
+    /// Agent files in attach mode (E57.9, #1143): the settings, and the
+    /// person's own download directory when the owner names it
+    /// (`--downloads-dir`). Launch mode takes its settings from the pool.
+    pub files: crate::files::FilesConfig,
+    pub downloads_dir: Option<PathBuf>,
 }
 
 fn load_host_id(file: &Option<PathBuf>) -> Option<Uuid> {
@@ -381,6 +386,14 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let bridge = BrowserBridge::bind(&cfg.bridge_socket)
         .await
         .context("starting browser bridge")?;
+    // Agent files (E57.9): in the person's own Chrome only `Hexactra/` in
+    // their Downloads and the agent's staging directory are ever cleaned,
+    // and no preference of theirs is written.
+    let files = Arc::new(crate::files::NodeFiles::attended(
+        &crate::files::AttendedEnv::from_process(cfg.downloads_dir.clone()),
+        cfg.files.clone(),
+    ));
+    let _janitor = files.spawn_janitor();
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
@@ -482,6 +495,9 @@ async fn run_launch_mode(
     pool_cfg: PoolConfig,
 ) -> Result<()> {
     let pool = BrowserPool::new(pool_cfg)?;
+    // Agent files (E57.9): clean every profile's download and staging
+    // directories now and every hour.
+    let _janitor = pool.files().spawn_janitor();
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
     let current: CurrentHost = Default::default();
     {
