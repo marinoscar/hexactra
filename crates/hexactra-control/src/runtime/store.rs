@@ -13,8 +13,8 @@ use chrono::{DateTime, Utc};
 use hexactra_core::remote::{
     valid_profile_name, DispatchedOperation, HostMode, HostView, HostWork, OperationResult,
     OperationState, OperationView, ProfileAccount, ProfileSignin, ProfileStatus,
-    ProfileStatusReport, RemoteAction, RemoteSessionStatus, SessionView, SigninState,
-    DEFAULT_PROFILE, REDACTED_TEXT,
+    ProfileStatusReport, RemoteAction, RemoteSessionStatus, SessionClosed, SessionView,
+    SigninState, DEFAULT_PROFILE, REDACTED_TEXT,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -89,9 +89,16 @@ pub(super) struct HostEntry {
     /// The agent polls with `commands=true` and can run host commands.
     pub(super) accepts_commands: bool,
     pub(super) command_queue: VecDeque<Uuid>,
+    /// The agent polls with `session_events=true` (E57.8, #1142).
+    session_events: bool,
+    /// Ended sessions the agent has not been told about yet; not persisted.
+    ended_sessions: VecDeque<SessionClosed>,
     /// A person's takeover lease (#342); not persisted.
     pub(super) takeover: Option<super::takeover::Lease>,
 }
+
+/// Most ended-session notices kept for one host; the oldest is dropped.
+const MAX_ENDED_SESSION_NOTICES: usize = 256;
 
 struct OperationEntry {
     view: OperationView,
@@ -446,6 +453,8 @@ impl RuntimeStore {
                         draining: h.draining,
                         accepts_commands: false,
                         command_queue: VecDeque::new(),
+                        session_events: false,
+                        ended_sessions: VecDeque::new(),
                         takeover: None,
                     },
                 );
@@ -504,6 +513,8 @@ impl RuntimeStore {
                         draining: false,
                         accepts_commands: false,
                         command_queue: VecDeque::new(),
+                        session_events: false,
+                        ended_sessions: VecDeque::new(),
                         takeover: None,
                     },
                 );
@@ -600,6 +611,22 @@ impl RuntimeStore {
             .get_mut(&id)
             .ok_or(StoreError::NotFound("host"))?;
         h.on_demand = on_demand;
+        Ok(())
+    }
+
+    /// Record whether a host's agent wants to hear when a session ends
+    /// (`session_events=true` on its poll; E57.8, #1142). An agent that
+    /// stops asking loses the notices still waiting for it.
+    pub fn set_host_session_events(&self, id: Uuid, wanted: bool) -> Result<(), StoreError> {
+        let mut inner = self.lock();
+        let h = inner
+            .hosts
+            .get_mut(&id)
+            .ok_or(StoreError::NotFound("host"))?;
+        h.session_events = wanted;
+        if !wanted {
+            h.ended_sessions.clear();
+        }
         Ok(())
     }
 
@@ -751,6 +778,14 @@ impl RuntimeStore {
                     if let Some(cmd) = Self::dispatch_next_command(&mut inner, host_id, &self.log) {
                         return Ok(Some(HostWork::Command { command: cmd }));
                     }
+                }
+                // A session that ended (#1142): the agent tells its browser.
+                if let Some(session_closed) = inner
+                    .hosts
+                    .get_mut(&host_id)
+                    .and_then(|h| h.ended_sessions.pop_front())
+                {
+                    return Ok(Some(HostWork::SessionClosed { session_closed }));
                 }
                 let host = inner
                     .hosts
@@ -990,11 +1025,31 @@ impl RuntimeStore {
             .sessions
             .get_mut(&id)
             .ok_or(StoreError::NotFound("session"))?;
-        if session.status == RemoteSessionStatus::Active {
+        let just_ended = session.status == RemoteSessionStatus::Active;
+        if just_ended {
             session.status = RemoteSessionStatus::Ended;
             session.ended_at = Some(now);
         }
         let ended = session.clone();
+        // Tell the host's agent, when it asked to hear (#1142), so the
+        // browser forgets the session's tabs. Never queued for an agent
+        // that does not ask: an older one could not read the notice.
+        if just_ended {
+            if let Some(h) = inner
+                .hosts
+                .get_mut(&ended.host_id)
+                .filter(|h| h.session_events)
+            {
+                if h.ended_sessions.len() >= MAX_ENDED_SESSION_NOTICES {
+                    h.ended_sessions.pop_front();
+                }
+                h.ended_sessions.push_back(SessionClosed {
+                    session_id: id,
+                    profile: ended.profile.clone(),
+                });
+                h.notify.notify_one();
+            }
+        }
         for op in inner.operations.values_mut() {
             if op.view.session_id == id && op.view.state == OperationState::Queued {
                 op.secret_text = None;

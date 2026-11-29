@@ -103,7 +103,7 @@ The full reference is [`api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.1).
 | `GET /v1/hosts/{id}/transfers/{tid}/content` | host | The bytes of a complete `down` transfer, streamed; `Range` resumes |
 | `DELETE /v1/hosts/{id}/transfers/{tid}` | host | The node gives up an `up` transfer: it becomes `aborted` |
 | `POST /v1/hosts/register` | host | Register; body `{ "name", "version", "host_id"?, "viewer_url"? }`. *Planned* (#336, #338): `mode`, `desktop`, `desktop_protocol` (`rfb` or `kasmvnc`) |
-| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first); `204` when none |
+| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none |
 | `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"? }`. Only the host the operation was dispatched to may report, once |
 | `POST /v1/hosts/{id}/commands` | client | Run a [host command](#host-commands); body `{ "command": {...}, "timeout_ms"? }`. Waits for the result; `?async=true` returns `202` |
 | `GET /v1/hosts/{id}/commands`, `GET /v1/host-commands/{cmd}?wait_ms=` | client | Recent commands for a host (newest first), or one command |
@@ -159,6 +159,15 @@ A session created with `allowed_domains` may only load top-level pages on those 
 - **Desktop actions are refused** in a confined session: desktop input reaches every window on the node, so the sites could not be enforced there.
 - **Scope.** The host agent sends the list with every action, and the extension applies it to the whole browser of that profile until the next action brings another list. An action of an unconfined session lifts it. Use a separate profile for confined sessions when a person shares the browser (attended mode).
 - **CLI.** `hexactra-fabric session create --allow-domain example.com --allow-domain example.org`.
+
+## Session events
+
+An agent that polls with `session_events=true` hears when a session on its host ends (E57.8, #1142): its next poll returns `{ "session_closed": { "session_id", "profile" } }`, after any host command and before the next operation. The agent passes it to that profile's browser as a `session_closed` bridge frame, and the extension forgets the tabs the session owned (`apps/chrome-extension/README.md`, "Sessions and tabs").
+
+- **No report.** A notice is told once and needs no answer.
+- **Best effort.** At most 256 notices wait for a host; they are not kept across a control plane restart, and are dropped for an agent that stops asking. A missed notice leaves entries that go when their tabs close or the browser exits.
+- **Agent support.** An older agent never asks, so it is never handed a notice it could not read.
+- **The session in the frame.** The agent also puts `session_id` (the operation's session) in every `request` frame it sends the extension. An older extension ignores it.
 
 ## Host commands
 
