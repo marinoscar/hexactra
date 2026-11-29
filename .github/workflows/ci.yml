@@ -143,6 +143,11 @@ jobs:
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           echo "Chromium: $CHROMIUM_PATH"
           CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/remote-control.e2e.mjs
+      # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
+      - name: Run the upload e2e
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload.e2e.mjs
 
   container:
     name: Container stack e2e (Docker)

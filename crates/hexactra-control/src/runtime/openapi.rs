@@ -131,7 +131,7 @@ impl Modify for Bearer {
         super::transfers_api::host_complete,
         super::transfers_api::host_abort,
     ),
-    components(schemas(ScreenshotResult)),
+    components(schemas(ScreenshotResult, UploadFileResult)),
     tags(
         (name = "sessions", description = "Sessions, actions and operations"),
         (name = "hosts", description = "Registered hosts"),

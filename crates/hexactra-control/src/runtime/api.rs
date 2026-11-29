@@ -430,6 +430,9 @@ struct PollQuery {
     /// The agent wants to hear when a session ends (E57.8, #1142).
     #[serde(default)]
     session_events: bool,
+    /// Comma-separated newer actions the agent runs (E57.15, #1149):
+    /// `upload_file`. An agent that names none is handed none of them.
+    caps: Option<String>,
 }
 
 fn split_list(s: &Option<String>) -> Vec<String> {
@@ -445,7 +448,7 @@ fn split_list(s: &Option<String>) -> Vec<String> {
     get,
     path = "/v1/hosts/{host_id}/next",
     tag = "agent",
-    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends")),
+    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends"), ("caps" = Option<String>, Query, description = "Comma-separated newer actions this agent runs (`upload_file`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once")),
     responses((status = 200, description = "An operation, `{ \"command\": … }` or `{ \"session_closed\": … }`", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
 )]
 async fn next_operation(
@@ -458,6 +461,7 @@ async fn next_operation(
     let wait = Duration::from_millis(q.wait_ms.unwrap_or(25_000)).min(MAX_HOST_POLL);
     s.store.set_host_on_demand(host_id, q.on_demand)?;
     s.store.set_host_session_events(host_id, q.session_events)?;
+    s.store.set_host_caps(host_id, split_list(&q.caps))?;
     if q.profiles.is_some() {
         s.store
             .set_host_profiles(host_id, split_list(&q.profiles), split_list(&q.running))?;
@@ -653,12 +657,32 @@ async fn run_action(
     req.action
         .validate()
         .map_err(|e| AppError(StatusCode::BAD_REQUEST, "invalid_action", e.0))?;
+    // An upload first fetches its files on the node, so it may ask for longer.
+    let max_timeout = req
+        .action
+        .max_timeout_ms()
+        .map(Duration::from_millis)
+        .unwrap_or(MAX_ACTION_TIMEOUT);
     let timeout = req
         .timeout_ms
         .map(Duration::from_millis)
         .unwrap_or(DEFAULT_ACTION_TIMEOUT)
-        .clamp(Duration::from_millis(100), MAX_ACTION_TIMEOUT);
+        .clamp(Duration::from_millis(100), max_timeout);
     let kind = req.action.kind();
+    if let RemoteAction::UploadFile { files, .. } = &req.action {
+        // Every file must be a complete `down` transfer of this session
+        // (E57.15): a session never sets another session's file.
+        if let Some(error) = upload_transfers_refusal(&s, session_id, files)? {
+            let (op, _rx) = s.store.refuse(session_id, req.action, error)?;
+            tracing::info!(op_id = %op.id, %session_id, kind, "upload refused: a transfer is not this session's");
+            let status = if q.is_async {
+                StatusCode::ACCEPTED
+            } else {
+                StatusCode::OK
+            };
+            return Ok((status, Json(op)).into_response());
+        }
+    }
     if req.action.is_provider_action() {
         // Answered by the control plane from the session owner's secrets
         // provider; never queued for a host as it is (#590).
@@ -695,6 +719,33 @@ async fn run_action(
         tracing::warn!(op_id = %done.id, kind, "operation timed out");
     }
     Ok(Json(done).into_response())
+}
+
+/// Why an `upload_file` cannot be queued: a file that is not a complete
+/// `down` transfer of this session. One sentence for every case, so the
+/// answer does not say whether another session's transfer exists.
+fn upload_transfers_refusal(
+    s: &ApiState,
+    session_id: Uuid,
+    files: &[hexactra_core::remote::UploadFileRef],
+) -> Result<Option<String>, AppError> {
+    use hexactra_core::transfer::{TransferDirection, TransferState};
+    let actor = super::transfers::TransferActor::Client {
+        owner_id: s.store.session_owner(session_id)?,
+    };
+    let all_ours = files.iter().all(|f| {
+        s.transfers.view(f.transfer_id, &actor).is_ok_and(|t| {
+            t.session_id == session_id
+                && t.direction == TransferDirection::Down
+                && t.state == TransferState::Complete
+        })
+    });
+    Ok((!all_ours).then(|| {
+        format!(
+            "{}: a file's transfer is not a complete transfer to this session's node",
+            hexactra_core::remote::upload_error_codes::TRANSFER_FAILED
+        )
+    }))
 }
 
 #[derive(Deserialize)]

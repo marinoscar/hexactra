@@ -166,9 +166,16 @@ async fn report_command(client: &HostClient, host_id: Uuid, id: Uuid, result: &O
     }
 }
 
+/// The newer actions this agent runs, named on every poll (`caps=`): the
+/// control plane hands an action that needs one only to an agent that
+/// names it, and answers `unsupported` itself otherwise (E57.15, #1149).
+pub const HOST_CAPS: &[&str] = &[hexactra_core::remote::HOST_CAP_UPLOAD_FILE];
+
 /// Run until the process is stopped.
 pub async fn run(cfg: DaemonConfig) -> Result<()> {
-    let client = HostClient::new(&cfg.control_url, &cfg.token).context("control plane URL")?;
+    let client = HostClient::new(&cfg.control_url, &cfg.token)
+        .context("control plane URL")?
+        .with_caps(HOST_CAPS);
     match cfg.launch.clone() {
         Some(pool_cfg) => run_launch_mode(cfg, client, pool_cfg).await,
         None => run_attach_mode(cfg, client).await,
@@ -395,6 +402,8 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
         cfg.files.clone(),
     ));
     let _janitor = files.spawn_janitor();
+    // The node's one keyboard, for the native file dialog of an upload.
+    let desktop_input = tokio::sync::Mutex::new(());
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
@@ -460,7 +469,29 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 let span = op_span(&op);
                 async {
                     tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
-                    let result = if op.action.is_desktop() && !op.allowed_domains.is_empty() {
+                    let result = if crate::upload::parts(&op.action).is_some() {
+                        // The agent fetches the files and sets them itself (E57.15).
+                        if op.profile != DEFAULT_PROFILE {
+                            failure(format!(
+                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
+                                op.profile
+                            ))
+                        } else {
+                            crate::upload::run_on_bridge(
+                                &crate::upload::UploadCtx::new(client.clone(), host_id),
+                                &files,
+                                DEFAULT_PROFILE,
+                                &bridge,
+                                &desktop_input,
+                                op.session_id,
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await
+                        }
+                    } else if op.action.is_desktop() && !op.allowed_domains.is_empty() {
                         failure(crate::pool::DESKTOP_REFUSED)
                     } else if op.action.is_desktop() {
                         // The node's OS desktop (#366): the agent drives it itself,
@@ -609,8 +640,20 @@ async fn run_launch_mode(
                 let client = client.clone();
                 let span = op_span(&op);
                 tokio::spawn(async move {
-                    let result = pool
-                        .execute_for(
+                    let result = if crate::upload::parts(&op.action).is_some() {
+                        // The agent fetches the files and sets them itself (E57.15).
+                        pool.upload_file(
+                            &crate::upload::UploadCtx::new(client.clone(), host_id),
+                            op.session_id,
+                            &op.profile,
+                            op.id,
+                            &op.action,
+                            op.deadline,
+                            &op.allowed_domains,
+                        )
+                        .await
+                    } else {
+                        pool.execute_for(
                             Some(op.session_id),
                             &op.profile,
                             op.id,
@@ -618,7 +661,8 @@ async fn run_launch_mode(
                             op.deadline,
                             &op.allowed_domains,
                         )
-                        .await;
+                        .await
+                    };
                     if let Some(e) = &result.error {
                         if e.starts_with("browser unavailable") {
                             tracing::error!(error = %e, profile = %op.profile, "browser unavailable");

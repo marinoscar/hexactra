@@ -5,7 +5,7 @@
 //! restart drops sessions and in-flight operations, and callers see them as
 //! not found. Durable sessions and audit are follow-up work on epic #173.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -91,10 +91,24 @@ pub(super) struct HostEntry {
     pub(super) command_queue: VecDeque<Uuid>,
     /// The agent polls with `session_events=true` (E57.8, #1142).
     session_events: bool,
+    /// Newer actions the agent says it runs (`caps=` on its poll; E57.15,
+    /// #1149). Not persisted: the next poll names them again.
+    caps: BTreeSet<String>,
     /// Ended sessions the agent has not been told about yet; not persisted.
     ended_sessions: VecDeque<SessionClosed>,
     /// A person's takeover lease (#342); not persisted.
     pub(super) takeover: Option<super::takeover::Lease>,
+}
+
+/// Most capabilities kept from one host's poll.
+const MAX_HOST_CAPS: usize = 32;
+
+/// What an operation says when its host's agent is older than the action.
+pub fn unsupported_by_host(kind: &str) -> String {
+    format!(
+        "{}: this node's agent is older than the {kind} action; update the node (hexactra agent update)",
+        hexactra_core::remote::upload_error_codes::UNSUPPORTED
+    )
 }
 
 /// Most ended-session notices kept for one host; the oldest is dropped.
@@ -454,6 +468,7 @@ impl RuntimeStore {
                         accepts_commands: false,
                         command_queue: VecDeque::new(),
                         session_events: false,
+                        caps: BTreeSet::new(),
                         ended_sessions: VecDeque::new(),
                         takeover: None,
                     },
@@ -514,6 +529,7 @@ impl RuntimeStore {
                         accepts_commands: false,
                         command_queue: VecDeque::new(),
                         session_events: false,
+                        caps: BTreeSet::new(),
                         ended_sessions: VecDeque::new(),
                         takeover: None,
                     },
@@ -611,6 +627,24 @@ impl RuntimeStore {
             .get_mut(&id)
             .ok_or(StoreError::NotFound("host"))?;
         h.on_demand = on_demand;
+        Ok(())
+    }
+
+    /// Record the newer actions a host's agent says it runs (`caps=` on its
+    /// poll; E57.15, #1149). An action that needs one
+    /// ([`RemoteAction::required_host_cap`]) is never handed to a host that
+    /// did not name it: an older agent could not even read it.
+    pub fn set_host_caps(&self, id: Uuid, caps: Vec<String>) -> Result<(), StoreError> {
+        let mut inner = self.lock();
+        let h = inner
+            .hosts
+            .get_mut(&id)
+            .ok_or(StoreError::NotFound("host"))?;
+        h.caps = caps
+            .into_iter()
+            .filter(|c| c.len() <= 64)
+            .take(MAX_HOST_CAPS)
+            .collect();
         Ok(())
     }
 
@@ -1191,6 +1225,19 @@ impl RuntimeStore {
             _ => None,
         };
         let deadline = now + chrono::Duration::from_std(timeout).unwrap_or_default();
+        // Version skew is typed (epic #1133): an agent that did not name the
+        // capability is older than the action and could not even read it,
+        // so it is never queued for it. The operation fails at once.
+        let missing_cap = action.required_host_cap().filter(|cap| {
+            !inner
+                .hosts
+                .get(&host_id)
+                .is_some_and(|h| h.caps.contains(*cap))
+        });
+        if missing_cap.is_some() {
+            let error = unsupported_by_host(action.kind());
+            return Ok(self.insert_refused(&mut inner, session_id, host_id, action, error, now));
+        }
         let view = OperationView {
             id: Uuid::new_v4(),
             session_id,
@@ -1233,6 +1280,67 @@ impl RuntimeStore {
             Self::prune(&mut inner, now);
         }
         Ok((view, rx))
+    }
+
+    /// Record an operation that failed before it was queued, with a typed
+    /// error: the caller reads it like any failed operation.
+    fn insert_refused(
+        &self,
+        inner: &mut Inner,
+        session_id: Uuid,
+        host_id: Uuid,
+        action: RemoteAction,
+        error: String,
+        now: DateTime<Utc>,
+    ) -> (OperationView, watch::Receiver<OperationState>) {
+        let view = OperationView {
+            id: Uuid::new_v4(),
+            session_id,
+            host_id,
+            action,
+            state: OperationState::Failed,
+            result: None,
+            error: Some(error),
+            created_at: now,
+            completed_at: Some(now),
+            navigation_blocked: Vec::new(),
+        };
+        let (tx, rx) = watch::channel(OperationState::Failed);
+        inner.operations.insert(
+            view.id,
+            OperationEntry {
+                view: view.clone(),
+                deadline: now,
+                tx,
+                inline_artifacts: false,
+                traceparent: hexactra_otel::current_traceparent(),
+                secret_text: None,
+                internal: true,
+            },
+        );
+        self.log.emit("operation.failed", op_event(&view));
+        (view, rx)
+    }
+
+    /// An action of an active session that is refused with a typed error
+    /// before anything is queued (E57.15: a file of an `upload_file` that
+    /// is not this session's): a failed operation, never handed to a host.
+    pub fn refuse(
+        &self,
+        session_id: Uuid,
+        action: RemoteAction,
+        error: String,
+    ) -> Result<(OperationView, watch::Receiver<OperationState>), StoreError> {
+        let mut inner = self.lock();
+        let session = inner
+            .sessions
+            .get(&session_id)
+            .ok_or(StoreError::NotFound("session"))?;
+        if session.status != RemoteSessionStatus::Active {
+            return Err(StoreError::Conflict("session has ended".into()));
+        }
+        let host_id = session.host_id;
+        Ok(self.insert_refused(&mut inner, session_id, host_id, action, error, Utc::now()))
     }
 
     /// Whose session this is (the console's user id), if it has an owner.

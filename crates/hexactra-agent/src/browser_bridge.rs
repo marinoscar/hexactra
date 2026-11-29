@@ -25,11 +25,11 @@ use uuid::Uuid;
 use crate::signin::{live_unknown_reason, parse_live_frame, SigninCheck};
 
 #[derive(Serialize)]
-struct RequestFrame<'a> {
+struct RequestFrame<'a, A: Serialize + ?Sized> {
     #[serde(rename = "type")]
     kind: &'static str,
     id: String,
-    action: &'a RemoteAction,
+    action: &'a A,
     deadline_ms: i64,
     /// The session's allowed sites (#508). Always sent, so an empty list
     /// lifts the previous session's confinement on this browser.
@@ -73,6 +73,9 @@ struct Connection {
     id: u64,
     tx: mpsc::Sender<Vec<u8>>,
     hello: bool,
+    /// The native messaging host's process, from the socket's credentials:
+    /// Chrome starts it, so its parent is the browser this bridge drives.
+    peer_pid: Option<u32>,
 }
 
 #[derive(Default)]
@@ -206,11 +209,25 @@ impl BrowserBridge {
                     }
                 }
             }
-            self.attach(stream);
+            #[cfg(unix)]
+            let peer_pid = stream
+                .peer_cred()
+                .ok()
+                .and_then(|c| c.pid())
+                .and_then(|p| u32::try_from(p).ok());
+            #[cfg(not(unix))]
+            let peer_pid = None;
+            self.attach(stream, peer_pid);
         }
     }
 
-    fn attach(&self, stream: UnixStream) {
+    /// The process of the connected native messaging host (E57.15): the
+    /// native file dialog check finds the browser's own process from it.
+    pub fn peer_pid(&self) -> Option<u32> {
+        self.lock().conn.as_ref().and_then(|c| c.peer_pid)
+    }
+
+    fn attach(&self, stream: UnixStream, peer_pid: Option<u32>) {
         let (mut rd, mut wr) = stream.into_split();
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
         let conn_id = {
@@ -224,6 +241,7 @@ impl BrowserBridge {
                 id,
                 tx,
                 hello: false,
+                peer_pid,
             });
             id
         };
@@ -440,6 +458,22 @@ impl BrowserBridge {
         session_id: Option<Uuid>,
         op_id: Uuid,
         action: &RemoteAction,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
+        self.execute_raw(session_id, op_id, action, deadline, allowed_domains)
+            .await
+    }
+
+    /// [`Self::execute_for`] with an action of the agent's own that is not
+    /// a [`RemoteAction`]: a step the agent asks of the extension inside an
+    /// action it runs itself (E57.15: `upload_set` and `upload_check`, with
+    /// the staged paths no API caller can name).
+    pub async fn execute_raw<A: Serialize + ?Sized>(
+        &self,
+        session_id: Option<Uuid>,
+        op_id: Uuid,
+        action: &A,
         deadline: DateTime<Utc>,
         allowed_domains: &[String],
     ) -> OperationResult {
