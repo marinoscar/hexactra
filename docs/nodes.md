@@ -207,6 +207,13 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 - The agent reads your download directory from your Chrome's settings (read only), falling back to your desktop's Downloads folder. If it guesses wrong (an unusual Chrome setup), name it: `HEXACTRA_DOWNLOADS_DIR=/path/to/Downloads` (or `--downloads-dir`).
 - Only the `Hexactra` subfolder is ever read, cleaned or deleted from. A file of yours beside it is never listed, opened, copied or removed. If `Hexactra` is a link to somewhere else, the agent refuses to use it.
 
+**Which downloads are the agent's** (E57.10, #1144). The extension gives a download to a session only when it is certain whose it is: the session started it itself, the response was seen on a tab only that session owns, or a page-made file comes from a page only that session has open ([the ladder](../apps/chrome-extension/README.md#downloads-e5710-1144)). Such a download is written to `Hexactra/<session>/<download id>/<name>`; a download larger than 500 MiB is cancelled before it is written.
+- **Unattended:** a download no session can be given is cancelled and removed from Chrome's list. Nobody else uses that Chrome. The download bubble is hidden there.
+- **Attended:** a download no session can be given is yours. It is not moved, not read, not reported to any run and not removed from your download list. An agent download does appear in your list until its bytes are in agent storage, then it is removed.
+- **Attended, known limits:** with "Ask where to save each file" switched on, an agent download waits for Chrome's Save dialog (`awaiting_save_dialog`, #1148). A page-made file (a `blob:` export) on a site you also have open in a tab of your own is treated as yours and not given to the run.
+
+**New extension permissions.** Download capture added `downloads`, `downloads.ui` and `webRequest` to the extension. On a node the extension is force-installed by policy and updates silently, permissions included. A copy somebody loaded by hand (developer mode) is switched off by Chrome when the update arrives, until they accept the new permissions on `chrome://extensions`; until then download actions answer `DOWNLOADS_UNAVAILABLE` or the node reports the extension as not connected.
+
 **Confinement.** Every path the agent reads or writes for a file is checked to be inside its root: no `..`, no absolute path outside, no symbolic link anywhere on the path, and only a regular file is read (never a directory, a FIFO or a device). The path the extension reports for a download is checked the same way; a path that fails is refused with `PATH_REFUSED`. A file is never opened by a program or executed on the node, and there is no "run a command" action.
 
 **Cleaning (the janitor):**

@@ -1005,6 +1005,36 @@
     "outputSchema": null
   },
   {
+    "name": "files_list",
+    "title": "List agent files",
+    "scope": "files:manage",
+    "effect": "read",
+    "annotations": {
+      "title": "List agent files",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": "4d8ac3cf9d831290",
+    "outputSchema": "556fe65a5f18d949"
+  },
+  {
+    "name": "files_delete",
+    "title": "Delete an agent file",
+    "scope": "files:manage",
+    "effect": "destructive",
+    "annotations": {
+      "title": "Delete an agent file",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": "5182c2b4e8d5f3f9",
+    "outputSchema": "697fecec5d0ae3f9"
+  },
+  {
     "name": "procedures_list",
     "title": "List learned procedures",
     "scope": "procedures:read",

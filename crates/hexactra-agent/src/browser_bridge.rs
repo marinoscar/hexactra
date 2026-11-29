@@ -16,6 +16,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use hexactra_core::bridge::{read_frame, write_frame, MAX_FROM_EXTENSION, MAX_TO_EXTENSION};
+use hexactra_core::downloads::{BrowserMode, DownloadPolicy, DownloadStarted};
 use hexactra_core::remote::{BlockedNavigation, OperationResult, RemoteAction};
 use serde::{Deserialize, Serialize};
 use tokio::net::{UnixListener, UnixStream};
@@ -39,6 +40,16 @@ struct RequestFrame<'a, A: Serialize + ?Sized> {
     /// runs for itself. An extension that does not know the field ignores it.
     #[serde(skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
+    /// How this node's Chrome is run (E57.10, #1144): `unattended` or
+    /// `attended`. It decides what the extension does with a download no
+    /// session owns. Absent until the daemon set it: the extension then
+    /// leaves such a download alone, as in attended mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    browser_mode: Option<BrowserMode>,
+    /// The largest file a session may download here, in bytes (#1144): the
+    /// extension cancels a larger one at the source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_file_bytes: Option<u64>,
 }
 
 /// `{"type":"session_closed","session_id":…}`: the session ended, so the
@@ -67,6 +78,10 @@ struct IncomingFrame {
     /// Top-level navigations the extension blocked since the last action.
     #[serde(default)]
     navigation_blocked: Vec<BlockedNavigation>,
+    /// Downloads that began for the request's session since its previous
+    /// action (#1144).
+    #[serde(default)]
+    downloads_started: Vec<DownloadStarted>,
 }
 
 struct Connection {
@@ -86,6 +101,8 @@ struct Inner {
     extension_version: Option<String>,
     /// Receives the extension's live sign-in checks (E48, #928).
     signin_sink: Option<SigninSink>,
+    /// What every request frame tells the extension about downloads (#1144).
+    downloads: Option<DownloadPolicy>,
 }
 
 /// Where a bridge hands the extension's live sign-in checks.
@@ -113,6 +130,7 @@ pub fn reply_wait(deadline: DateTime<Utc>, now: DateTime<Utc>) -> Duration {
 fn failure(msg: impl Into<String>) -> OperationResult {
     OperationResult {
         navigation_blocked: Vec::new(),
+        downloads_started: Vec::new(),
         ok: false,
         result: None,
         error: Some(msg.into()),
@@ -169,6 +187,13 @@ impl BrowserBridge {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Tell the extension, with every action from now on, how this node's
+    /// Chrome is run and the largest file a session may download (#1144).
+    /// The daemon calls it once, right after binding the bridge.
+    pub fn set_download_policy(&self, policy: DownloadPolicy) {
+        self.lock().downloads = Some(policy);
     }
 
     /// True when the extension is connected and has said hello.
@@ -316,12 +341,20 @@ impl BrowserBridge {
                             error: if ok {
                                 None
                             } else {
-                                Some(msg.error.unwrap_or_else(|| "action failed".into()))
+                                let e = msg.error.unwrap_or_else(|| "action failed".into());
+                                // An extension older than this agent does not
+                                // know the action: the typed `unsupported`.
+                                Some(hexactra_core::remote::unsupported_error(&e).unwrap_or(e))
                             },
                             navigation_blocked: msg
                                 .navigation_blocked
                                 .into_iter()
                                 .take(50)
+                                .collect(),
+                            downloads_started: msg
+                                .downloads_started
+                                .into_iter()
+                                .take(hexactra_core::downloads::MAX_DOWNLOADS_STARTED)
                                 .collect(),
                         });
                     }
@@ -483,6 +516,7 @@ impl BrowserBridge {
             .min(Duration::from_secs(5));
         self.wait_connected(grace).await;
         let id = op_id.to_string();
+        let downloads = self.lock().downloads;
         let frame = RequestFrame {
             kind: "request",
             id: id.clone(),
@@ -490,6 +524,8 @@ impl BrowserBridge {
             deadline_ms: deadline.timestamp_millis(),
             allowed_domains,
             session_id: session_id.map(|s| s.to_string()),
+            browser_mode: downloads.map(|d| d.mode),
+            max_file_bytes: downloads.map(|d| d.max_file_bytes),
         };
         let payload = match serde_json::to_vec(&frame) {
             Ok(p) => p,
@@ -785,6 +821,100 @@ mod tests {
             .await;
         assert!(r.ok, "{:?}", r.error);
         let _ext = ext_task.await.unwrap();
+    }
+
+    // #1144: the frame carries the download policy; `downloads_started`
+    // comes back; an old extension's answer is the typed `unsupported`.
+    #[tokio::test]
+    async fn the_download_policy_goes_out_and_started_downloads_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("b.sock");
+        let b = BrowserBridge::bind(&sock).await.unwrap();
+        let mut ext = fake_extension(&sock).await;
+        wait_connected(&b).await;
+        let server = tokio::spawn(async move {
+            // 1: before the daemon set a policy, the frame names none.
+            let req: serde_json::Value =
+                serde_json::from_slice(&read_frame(&mut ext, 1 << 20).await.unwrap().unwrap())
+                    .unwrap();
+            assert!(req.get("browser_mode").is_none() && req.get("max_file_bytes").is_none());
+            let resp = json!({"type": "response", "id": req["id"], "ok": true});
+            write_frame(&mut ext, &serde_json::to_vec(&resp).unwrap(), 1 << 20)
+                .await
+                .unwrap();
+            // 2: with a policy; the answer names a started download.
+            let req: serde_json::Value =
+                serde_json::from_slice(&read_frame(&mut ext, 1 << 20).await.unwrap().unwrap())
+                    .unwrap();
+            assert_eq!(req["browser_mode"], "unattended");
+            assert_eq!(req["max_file_bytes"], json!(500u64 * 1024 * 1024));
+            assert_eq!(req["action"], json!({"type": "downloads_poll", "since": 4}));
+            let resp = json!({"type": "response", "id": req["id"], "ok": true,
+                "result": {"downloads": [], "cursor": 4, "unattributed_total": 0},
+                "downloads_started": [{"download_id": 9, "name": "report.csv", "total_bytes": 19}]});
+            write_frame(&mut ext, &serde_json::to_vec(&resp).unwrap(), 1 << 20)
+                .await
+                .unwrap();
+            // 3: an extension that does not know the action.
+            let req: serde_json::Value =
+                serde_json::from_slice(&read_frame(&mut ext, 1 << 20).await.unwrap().unwrap())
+                    .unwrap();
+            assert_eq!(req["action"]["type"], "download_url");
+            let resp = json!({"type": "response", "id": req["id"], "ok": false,
+                "error": "unsupported action download_url"});
+            write_frame(&mut ext, &serde_json::to_vec(&resp).unwrap(), 1 << 20)
+                .await
+                .unwrap();
+            ext
+        });
+        let deadline = || Utc::now() + chrono::Duration::seconds(5);
+        let session = Uuid::new_v4();
+        let r = b
+            .execute_for(
+                Some(session),
+                Uuid::new_v4(),
+                &RemoteAction::Tabs,
+                deadline(),
+                &[],
+            )
+            .await;
+        assert!(r.ok && r.downloads_started.is_empty());
+        b.set_download_policy(DownloadPolicy::new(BrowserMode::Unattended));
+        let r = b
+            .execute_for(
+                Some(session),
+                Uuid::new_v4(),
+                &RemoteAction::DownloadsPoll { since: Some(4) },
+                deadline(),
+                &[],
+            )
+            .await;
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.downloads_started.len(), 1);
+        assert_eq!(r.downloads_started[0].download_id, 9);
+        assert_eq!(r.downloads_started[0].name, "report.csv");
+        let poll: hexactra_core::downloads::DownloadsPollResult =
+            serde_json::from_value(r.result.unwrap()).unwrap();
+        assert_eq!(poll.cursor, 4);
+        let r = b
+            .execute_for(
+                Some(session),
+                Uuid::new_v4(),
+                &RemoteAction::DownloadUrl {
+                    url: "https://example.com/a.pdf".into(),
+                },
+                deadline(),
+                &[],
+            )
+            .await;
+        assert!(!r.ok);
+        let e = r.error.unwrap();
+        assert!(
+            e.starts_with(&format!("{}: ", hexactra_core::remote::UNSUPPORTED)),
+            "{e}"
+        );
+        assert!(e.contains("unsupported action download_url"), "{e}");
+        drop(server.await.unwrap());
     }
 
     #[tokio::test]

@@ -1,0 +1,53 @@
+{
+  "$comment": "The closed code lists of download capture (E57.10, #1144; docs/decisions/agent-files.md, section 12). Read by the Chrome extension's test (apps/chrome-extension/src/downloads.ts), by hexactra-core's test (crates/hexactra-core/src/downloads.rs) and by scripts/ci/validate-contracts.py. A code is never page or provider text.",
+  "version": 1,
+  "states": [
+    "in_progress",
+    "awaiting_save_dialog",
+    "complete",
+    "interrupted",
+    "blocked_dangerous",
+    "too_large",
+    "cancelled"
+  ],
+  "interruptReasons": [
+    "network",
+    "server",
+    "disk",
+    "user",
+    "blocked",
+    "other"
+  ],
+  "attributionRules": [
+    "agent_started",
+    "request_tab",
+    "page_origin"
+  ],
+  "errorCodes": [
+    "DOWNLOAD_NOT_FOUND",
+    "DOWNLOAD_SESSION_REQUIRED",
+    "DOWNLOAD_FAILED",
+    "DOWNLOADS_UNAVAILABLE"
+  ],
+  "interruptReasonOf": {
+    "prefixes": {
+      "NETWORK_": "network",
+      "SERVER_": "server"
+    },
+    "exact": {
+      "FILE_NO_SPACE": "disk",
+      "FILE_TOO_LARGE": "disk",
+      "FILE_NAME_TOO_LONG": "disk",
+      "FILE_ACCESS_DENIED": "disk",
+      "FILE_TRANSIENT_ERROR": "disk",
+      "FILE_FAILED": "disk",
+      "USER_CANCELED": "user",
+      "USER_SHUTDOWN": "user",
+      "FILE_BLOCKED": "blocked",
+      "FILE_VIRUS_INFECTED": "blocked",
+      "FILE_SECURITY_CHECK_FAILED": "blocked"
+    },
+    "otherwise": "other"
+  },
+  "routedDirectory": "Hexactra"
+}

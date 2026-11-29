@@ -212,6 +212,7 @@ async fn type_secret_types_the_answer_without_returning_it() {
             op.id,
             &OperationResult {
                 navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
                 ok: true,
                 result: Some(json!({})),
                 error: None,

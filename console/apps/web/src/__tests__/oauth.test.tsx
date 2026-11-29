@@ -37,6 +37,7 @@ const API_SCOPE_TITLES = (() => {
 })();
 
 const RISK: Record<string, 'low' | 'elevated' | 'high'> = {
+  'files:manage': 'elevated',
   'browser:drive': 'elevated',
   'browser:evaluate': 'high',
   'desktop:control': 'high',
@@ -101,8 +102,8 @@ describe('OAuth routes (#459)', () => {
 
 describe('the consent page scope icons', () => {
   it('cover exactly the scopes the API registers', () => {
-    // The ten scopes of E33, plus procedures:read and procedures:run (E46.22), plus site_facts:read and site_facts:write (E46.35).
-    expect(API_SCOPE_IDS).toHaveLength(14);
+    // The ten scopes of E33, plus procedures:read and procedures:run (E46.22), plus site_facts:read and site_facts:write (E46.35), plus files:manage (E57.4).
+    expect(API_SCOPE_IDS).toHaveLength(15);
     expect(Object.keys(MCP_SCOPE_ICONS).sort()).toEqual([...API_SCOPE_IDS].sort());
     expect(API_SCOPE_TITLES.map((s) => s.id)).toEqual(API_SCOPE_IDS);
   });

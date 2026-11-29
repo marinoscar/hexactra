@@ -13,7 +13,10 @@
     "debugger",
     "declarativeNetRequest",
     "offscreen",
-    "webNavigation"
+    "webNavigation",
+    "downloads",
+    "downloads.ui",
+    "webRequest"
   ],
   "host_permissions": [
     "<all_urls>"

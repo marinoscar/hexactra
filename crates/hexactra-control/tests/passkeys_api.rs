@@ -132,6 +132,7 @@ async fn start() -> Fabric {
                         op.id,
                         &OperationResult {
                             navigation_blocked: Vec::new(),
+                            downloads_started: Vec::new(),
                             ok: true,
                             result: Some(result),
                             error: None,

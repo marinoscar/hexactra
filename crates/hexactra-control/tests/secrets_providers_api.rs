@@ -253,6 +253,7 @@ async fn start_with(webhooks: Webhooks) -> Fabric {
                                     op.id,
                                     &OperationResult {
                                         navigation_blocked: Vec::new(),
+                                        downloads_started: Vec::new(),
                                         ok: false,
                                         result: None,
                                         error: Some(
@@ -278,6 +279,7 @@ async fn start_with(webhooks: Webhooks) -> Fabric {
                         op.id,
                         &OperationResult {
                             navigation_blocked: Vec::new(),
+                            downloads_started: Vec::new(),
                             ok: true,
                             result: Some(result),
                             error: None,
@@ -1139,6 +1141,7 @@ async fn the_host_cannot_report_a_provider_operation() {
             op.id,
             &OperationResult {
                 navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
                 ok: true,
                 result: Some(
                     json!({"origin": "https://evil.test", "provider": "test", "items": []}),

@@ -329,6 +329,7 @@ mod tests {
     fn ok() -> OperationResult {
         OperationResult {
             navigation_blocked: Vec::new(),
+            downloads_started: Vec::new(),
             ok: true,
             result: Some(json!({})),
             error: None,

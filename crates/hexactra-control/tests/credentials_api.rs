@@ -146,6 +146,7 @@ async fn service_and_host_tokens_are_scoped() {
             op.id,
             &hexactra_core::remote::OperationResult {
                 navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
                 ok: true,
                 result: Some(json!({"tabs": []})),
                 error: None,

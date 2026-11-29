@@ -111,6 +111,12 @@ const fixture = createServer((req, res) => {
     res.end(DOWNLOAD_BODY);
     return;
   }
+  if (path === '/files/big.bin') {
+    // A response that declares 600 MiB (#1144): more than a node accepts. A few bytes are sent and the rest never comes.
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="big.bin"', 'content-length': String(600 * 1024 * 1024) });
+    res.write(Buffer.alloc(64 * 1024, 1));
+    return;
+  }
   const file = join(fixtureDir, path === '/' ? 'index.html' : path.replace(/^\/+/, ''));
   if (!file.startsWith(fixtureDir) || !existsSync(file)) {
     res.writeHead(404).end('not found');
@@ -261,8 +267,13 @@ try {
   ]);
   await until('control plane', () => fetch(`${controlUrl}/v1/health`).then((r) => r.ok).catch(() => false));
 
+  // The attach-mode Chromium stands for a person's own Chrome. Its download directory is "the person's setting":
+  // written here before its first start, and named to the agent, which never writes a preference in this mode (#1143).
+  const personDownloads = join(work, 'person-downloads');
+  mkdirSync(join(userDataDir, 'Default'), { recursive: true });
+  writeFileSync(join(userDataDir, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: personDownloads, prompt_for_download: false } }));
   const startAgent = () =>
-    start('agent', join(binDir, 'hexactra-agent'), ['daemon', '--url', controlUrl, '--name', 'e2e-host']);
+    start('agent', join(binDir, 'hexactra-agent'), ['daemon', '--url', controlUrl, '--name', 'e2e-host'], { HEXACTRA_DOWNLOADS_DIR: personDownloads });
   let agent = startAgent();
 
   const install = spawnSync(
@@ -892,6 +903,187 @@ try {
     assert.match(await ok('navigate', `${site}/index.html`), /Hexactra Fixture Home/);
   });
 
+  await step('downloads (#1144): an attachment link and a blob download are captured, attributed and complete; the person\'s own download is left alone', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await r.text();
+      assert.ok(r.ok, `${method} ${path}: ${r.status} ${text}`);
+      return text ? JSON.parse(text) : null;
+    };
+    // What each session was told began (`downloads_started` on its operations).
+    const announced = new Map();
+    const run = async (session, action) => {
+      const op = await api('POST', `/v1/sessions/${session}/actions`, { action, timeout_ms: 30_000 });
+      announced.set(session, [...(announced.get(session) ?? []), ...(op.downloads_started ?? [])]);
+      return op;
+    };
+    const act = async (session, action) => {
+      const op = await run(session, action);
+      assert.equal(op.state, 'succeeded', `${action.type}: ${op.error}`);
+      return op.result;
+    };
+    const poll = (session, since) => act(session, { type: 'downloads_poll', ...(since === undefined ? {} : { since }) });
+    const find = (dir) => {
+      const out = [];
+      for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+        if (e.isDirectory()) out.push(...find(join(dir, e.name)));
+        else out.push(join(dir, e.name));
+      }
+      return out;
+    };
+    const a = await api('POST', '/v1/sessions', { label: 'downloads-a' });
+    const b = await api('POST', '/v1/sessions', { label: 'downloads-b' });
+    const tabA = (await act(a.id, { type: 'new_tab', url: `${site}/downloads.html` })).tab_id;
+    // B's tab is on another origin (the same fixture under another host name): a page-made download on A's origin
+    // then points at A alone. Tabs earlier steps left on A's origin are closed for the same reason: in a person's own
+    // Chrome a tab nobody owns on that origin would make such a download the person's.
+    const otherOrigin = site.replace('127.0.0.1', 'localhost');
+    const tabB = (await act(b.id, { type: 'new_tab', url: `${otherOrigin}/next.html` })).tab_id;
+    for (const t of (await act(a.id, { type: 'tabs' })).tabs) {
+      if (t.id !== tabA && t.url.startsWith(site)) await act(b.id, { type: 'close_tab', tab_id: t.id });
+    }
+    // The agent told the extension which mode this is and the cap (500 MiB).
+    const policy = await inServiceWorker(`chrome.storage.session.get('hexactra_downloads').then((v) => v.hexactra_downloads)`);
+    assert.equal(policy.mode, 'attended');
+    assert.equal(policy.maxFileBytes, 500 * 1024 * 1024);
+
+    // 1. An attachment link, pressed with a real click in A's tab: rule `request_tab`.
+    await act(a.id, { type: 'click', selector: '#attachment', tab_id: tabA });
+    let report;
+    await until('the attachment download is complete', async () => {
+      report = (await poll(a.id)).downloads.find((d) => d.name === 'report.csv');
+      return report?.state === 'complete';
+    }, 30_000);
+    assert.equal(report.rule, 'request_tab');
+    assert.equal(report.mime, 'text/csv');
+    assert.equal(report.total_bytes, DOWNLOAD_BODY.length);
+    assert.equal(report.origin_domain, '127.0.0.1');
+    // Routed to exactly Hexactra/<session>/<download id>/<name>, under Chrome's own download directory.
+    const tail = join('Hexactra', a.id, String(report.download_id), 'report.csv');
+    assert.ok(report.path.endsWith(`/${tail}`), report.path);
+    assert.equal(readFileSync(report.path, 'utf8'), DOWNLOAD_BODY);
+    assert.equal(report.path, join(personDownloads, tail));
+    const downloadDir = personDownloads;
+
+    // 2. A blob the page makes on a real click: no network response, rule `page_origin`.
+    await act(a.id, { type: 'click', selector: '#blob', tab_id: tabA });
+    let exported;
+    await until('the blob download is complete', async () => {
+      exported = (await poll(a.id)).downloads.find((d) => d.name === 'export.csv');
+      return exported?.state === 'complete';
+    }, 30_000);
+    assert.equal(exported.rule, 'page_origin');
+    assert.equal(exported.path, join(downloadDir, 'Hexactra', a.id, String(exported.download_id), 'export.csv'));
+    assert.equal(readFileSync(exported.path, 'utf8'), 'name,amount\nexport,42\n');
+
+    // 3. The same name again lands in its own directory: nothing collides.
+    await act(a.id, { type: 'click', selector: '#attachment', tab_id: tabA });
+    let second;
+    await until('the second report is complete', async () => {
+      second = (await poll(a.id)).downloads.filter((d) => d.name === 'report.csv' && d.state === 'complete')[1];
+      return Boolean(second);
+    }, 30_000);
+    assert.notEqual(second.download_id, report.download_id);
+    assert.equal(second.path, join(downloadDir, 'Hexactra', a.id, String(second.download_id), 'report.csv'));
+    assert.ok(existsSync(report.path) && existsSync(second.path));
+
+    // 4. Each download was announced to A on one of its operations, once, with its name; B heard of none and sees none.
+    assert.deepEqual((await poll(b.id)).downloads, []);
+    assert.deepEqual(
+      announced.get(a.id).map((d) => [d.download_id, d.name]),
+      [[report.download_id, 'report.csv'], [exported.download_id, 'export.csv'], [second.download_id, 'report.csv']],
+    );
+    // The size is named when Chrome already knew it at that moment.
+    assert.ok([undefined, DOWNLOAD_BODY.length].includes(announced.get(a.id)[0].total_bytes));
+    assert.deepEqual(announced.get(b.id), []);
+
+    // 5. `download_url` saves a file Chrome would show inline (rule `agent_started`), and its operation says so.
+    const started = await run(a.id, { type: 'download_url', url: `${site}/next.html` });
+    assert.equal(started.state, 'succeeded', started.error);
+    let page;
+    await until('the download_url download is complete', async () => {
+      page = (await poll(a.id)).downloads.find((d) => d.download_id === started.result.download_id);
+      return page?.state === 'complete';
+    }, 30_000);
+    assert.equal(page.rule, 'agent_started');
+    assert.equal(page.name, 'next.html');
+    assert.equal(page.path, join(downloadDir, 'Hexactra', a.id, String(page.download_id), 'next.html'));
+    assert.match(readFileSync(page.path, 'utf8'), /Hexactra Fixture Next/);
+
+    // 6. A session confined to other sites cannot use `download_url` to reach this one (it sends the profile's cookies).
+    const confined = await api('POST', '/v1/sessions', { label: 'downloads-confined', allowed_domains: ['example.com'] });
+    const refused = await run(confined.id, { type: 'download_url', url: `${site}/files/report.csv` });
+    assert.equal(refused.state, 'failed');
+    assert.match(refused.error, /^navigation_blocked: 127\.0\.0\.1 is not in this session's allowed sites/);
+    assert.deepEqual((await poll(confined.id)).downloads, []);
+    await api('DELETE', `/v1/sessions/${confined.id}`);
+
+    // 7. A response that declares more than the cap is cancelled at once: `too_large`, and no partial file is left.
+    await act(a.id, { type: 'click', selector: '#big', tab_id: tabA });
+    let big;
+    await until('the oversized download is refused', async () => {
+      big = (await poll(a.id)).downloads.find((d) => d.total_bytes === 600 * 1024 * 1024);
+      return big?.state === 'too_large';
+    }, 30_000);
+    assert.equal(big.path, undefined);
+    await sleep(1_000);
+    assert.deepEqual(find(downloadDir).filter((f) => /big\.bin|\.crdownload$/.test(f)), [], 'no partial file remains');
+    assert.ok(!existsSync(join(downloadDir, 'Hexactra', a.id, String(big.download_id))));
+
+    // 8. The person's own download: a tab no session owns (opened here through the test's debugging port, as a person
+    // would open one). It is not routed, not reported, not erased, and stays in Chrome's own list.
+    const port = readFileSync(join(userDataDir, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim();
+    const personal = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(`${site}/files/report.csv`)}`, { method: 'PUT' }).then((r) => r.json());
+    const own = join(downloadDir, 'report.csv');
+    await until("the person's download lands in their own folder", async () => existsSync(own) && readFileSync(own, 'utf8') === DOWNLOAD_BODY, 30_000);
+    const history = await inServiceWorker(`chrome.downloads.search({}).then((all) => all.map((d) => ({ id: d.id, filename: d.filename, state: d.state })))`);
+    const theirs = history.find((d) => d.filename === own);
+    assert.ok(theirs && theirs.state === 'complete', JSON.stringify(history));
+    for (const s of [a.id, b.id]) assert.ok(!(await poll(s)).downloads.some((d) => d.download_id === theirs.id));
+    const registry = await inServiceWorker(`chrome.storage.session.get('hexactra_downloads').then((v) => v.hexactra_downloads)`);
+    assert.equal(registry.items[String(theirs.id)].sessionId, null);
+    assert.equal(registry.items[String(theirs.id)].name, '');
+    assert.equal(registry.unattributedTotal, 0, 'nothing is cancelled in the person\'s own Chrome');
+    await fetch(`http://127.0.0.1:${port}/json/close/${personal.id}`).catch(() => undefined);
+
+    // 9. The whole picture for A: four files and the refused one; nothing was cancelled as nobody's.
+    const all = await poll(a.id);
+    assert.deepEqual(all.downloads.map((d) => d.state).sort(), ['complete', 'complete', 'complete', 'complete', 'too_large']);
+    assert.equal(all.unattributed_total, 0);
+    assert.deepEqual((await poll(a.id, all.cursor)).downloads, [], 'nothing changed since the cursor');
+
+    // 10. `download_release` (what the host agent sends after it moved the bytes, #1145): file gone, history entry gone.
+    const released = await act(a.id, { type: 'download_release', download_id: report.download_id });
+    assert.deepEqual(released, { download_id: report.download_id, released: true, file_removed: true });
+    assert.ok(!existsSync(report.path));
+    assert.ok(!(await poll(a.id)).downloads.some((d) => d.download_id === report.download_id));
+    const after = await inServiceWorker(`chrome.downloads.search({}).then((all) => all.map((d) => d.id))`);
+    assert.ok(!after.includes(report.download_id));
+    assert.ok(after.includes(theirs.id), 'the person\'s entry is still in their list');
+    // B cannot release or cancel A's download.
+    const foreign = await run(b.id, { type: 'download_release', download_id: second.download_id });
+    assert.equal(foreign.state, 'failed');
+    assert.match(foreign.error, /^DOWNLOAD_NOT_FOUND: /);
+    assert.ok(existsSync(second.path));
+
+    // 11. The session ends: its remaining downloads are removed from Chrome's list and from the node; the person's stays.
+    await act(a.id, { type: 'close_tab', tab_id: tabA });
+    await api('DELETE', `/v1/sessions/${a.id}`);
+    await until("the ended session's downloads are forgotten", async () => {
+      const r = await inServiceWorker(`chrome.storage.session.get('hexactra_downloads').then((v) => v.hexactra_downloads)`);
+      return !Object.values(r.items).some((e) => e.sessionId === a.id);
+    }, 20_000);
+    await until("the ended session's files are gone", async () => !existsSync(second.path) && !existsSync(exported.path) && !existsSync(page.path), 20_000);
+    assert.equal(readFileSync(own, 'utf8'), DOWNLOAD_BODY);
+    // B's tab stays open: it is the browser's last one.
+    await api('DELETE', `/v1/sessions/${b.id}`);
+    assert.match(await ok('navigate', `${site}/index.html`), /Hexactra Fixture Home/);
+  });
+
   await step('launch mode: the agent starts Chromium on demand, idles it out, keeps the profile', async () => {
     // Replace the attach-mode setup with an agent that owns the browser.
     stop(agent);
@@ -1033,8 +1225,11 @@ try {
 
     // A real download in `travel`: the file lands under that profile's own download directory, nowhere else.
     const travel = (await api('POST', '/v1/sessions', { profile: 'travel' })).body;
-    await act(travel.id, { type: 'navigate', url: `${site}/index.html` });
-    await act(travel.id, { type: 'evaluate', script: `const a = document.createElement('a'); a.href = '/files/report.csv'; a.download = ''; document.body.appendChild(a); a.click(); 1` });
+    // In a tab of its own: the tab this browser already shows belongs to the session of the previous step, which is
+    // still alive, and a download there would be that session's (one owner per tab, #1142).
+    const earlierTabs = (await act(travel.id, { type: 'tabs' })).tabs.map((t) => t.id);
+    const ownTab = (await act(travel.id, { type: 'new_tab', url: `${site}/index.html` })).tab_id;
+    await act(travel.id, { type: 'evaluate', tab_id: ownTab, script: `const a = document.createElement('a'); a.href = '/files/report.csv'; a.download = ''; document.body.appendChild(a); a.click(); 1` });
     const find = (dir) => {
       const out = [];
       for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
@@ -1046,6 +1241,20 @@ try {
     const landed = () => find(join(filesDir('travel'), 'downloads')).filter((f) => f.endsWith('report.csv'));
     await until('the download in the travel profile', async () => landed().length === 1, 30_000);
     assert.equal(readFileSync(landed()[0], 'utf8'), DOWNLOAD_BODY);
+    // E57.10 (#1144): the extension gave it to this session (the response was seen on the session's tab) and routed
+    // it to exactly Hexactra/<session>/<download id>/<name>; the operation after the click said a download began.
+    let routedReport;
+    let lastPoll;
+    await until('the routed download is reported complete', async () => {
+      lastPoll = await act(travel.id, { type: 'downloads_poll' });
+      routedReport = lastPoll.downloads[0];
+      return routedReport?.state === 'complete';
+    }, 30_000).catch((e) => {
+      throw new Error(`${e.message}: ${JSON.stringify(lastPoll)}`);
+    });
+    assert.equal(routedReport.rule, 'request_tab');
+    assert.equal(routedReport.path, join(filesDir('travel'), 'downloads', 'Hexactra', travel.id, String(routedReport.download_id), 'report.csv'));
+    assert.deepEqual(landed(), [routedReport.path]);
     // The janitor's clock: the inode change time, set by the kernel when Chrome wrote the file.
     assert.ok(Date.now() - statSync(landed()[0]).ctimeMs < 120_000);
     // Nothing in another profile, and the home directory's Downloads did not get it.
@@ -1070,6 +1279,49 @@ try {
       mkdirSync(d, { recursive: true });
       writeFileSync(join(d, 'file.bin'), 'x');
     }
+    // E57.10 (#1144), unattended mode: a download no session can be given is cancelled and erased. Two sessions own a
+    // tab on the same page origin, so a blob one of the pages makes belongs to neither.
+    // The earlier session's tabs leave this origin first, so exactly the two sessions below have it open.
+    for (const id of earlierTabs) await act(travel.id, { type: 'navigate', url: 'about:blank', tab_id: id });
+    const rival = (await api('POST', '/v1/sessions', { profile: 'travel' })).body;
+    const tabT = (await act(travel.id, { type: 'new_tab', url: `${site}/downloads.html` })).tab_id;
+    const tabR = (await act(rival.id, { type: 'new_tab', url: `${site}/next.html` })).tab_id;
+    const before = (await act(travel.id, { type: 'downloads_poll' })).unattributed_total;
+    // In front first: a trusted click waits for a tab that has never been shown.
+    await act(travel.id, { type: 'activate_tab', tab_id: tabT });
+    await act(travel.id, { type: 'click', selector: '#blob', tab_id: tabT });
+    assert.equal((await act(travel.id, { type: 'text', selector: '#state', tab_id: tabT })).text, 'exported');
+    let polled;
+    await until('the unattributed download is counted', async () => {
+      polled = await act(travel.id, { type: 'downloads_poll' });
+      return polled.unattributed_total === before + 1;
+    }, 30_000);
+    // Reported to neither session, and nothing of it is on the node.
+    assert.deepEqual(polled.downloads.map((d) => d.name), ['report.csv']);
+    assert.deepEqual((await act(rival.id, { type: 'downloads_poll' })).downloads, []);
+    await sleep(1_000);
+    assert.deepEqual(find(join(filesDir('travel'), 'downloads')).filter((f) => /export\.csv|\.crdownload$/.test(f)), []);
+    // With the other session gone the origin points at one session: the same click is now that session's download.
+    await act(rival.id, { type: 'close_tab', tab_id: tabR });
+    await api('DELETE', `/v1/sessions/${rival.id}`);
+    let mine;
+    await until('the blob download is the remaining session\'s', async () => {
+      // The end of the other session reaches the browser a moment later; until then the click is still nobody's.
+      await act(travel.id, { type: 'click', selector: '#blob', tab_id: tabT });
+      await sleep(1_000);
+      mine = (await act(travel.id, { type: 'downloads_poll' })).downloads.find((d) => d.name === 'export.csv');
+      return mine !== undefined;
+    }, 30_000);
+    await until('it is complete', async () => {
+      mine = (await act(travel.id, { type: 'downloads_poll' })).downloads.find((d) => d.download_id === mine.download_id);
+      return mine.state === 'complete';
+    }, 30_000);
+    assert.equal(mine.rule, 'page_origin');
+    assert.equal(readFileSync(mine.path, 'utf8'), 'name,amount\nexport,42\n');
+    await act(travel.id, { type: 'download_release', download_id: mine.download_id });
+    assert.ok(!existsSync(mine.path));
+    await act(travel.id, { type: 'close_tab', tab_id: tabT });
+
     await api('DELETE', `/v1/sessions/${travel.id}`);
     await until("the ended session's files are removed", async () => !existsSync(join(stagingDir('travel'), travel.id)) && !existsSync(join(filesDir('travel'), 'staging', travel.id)) && !existsSync(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id)), 30_000);
     assert.ok(existsSync(join(other, 'file.bin')));
