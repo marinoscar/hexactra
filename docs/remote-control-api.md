@@ -103,7 +103,7 @@ The full reference is [`api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.1).
 | `GET /v1/hosts/{id}/transfers/{tid}/content` | host | The bytes of a complete `down` transfer, streamed; `Range` resumes |
 | `DELETE /v1/hosts/{id}/transfers/{tid}` | host | The node gives up an `up` transfer: it becomes `aborted` |
 | `POST /v1/hosts/register` | host | Register; body `{ "name", "version", "host_id"?, "viewer_url"? }`. *Planned* (#336, #338): `mode`, `desktop`, `desktop_protocol` (`rfb` or `kasmvnc`) |
-| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=&caps=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none. `caps` names the newer actions the agent runs, comma-separated (`upload_file`): see [Version skew](#version-skew) |
+| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=&caps=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none. `caps` names the newer actions the agent runs, comma-separated (`upload_file`, `download_pull`): see [Version skew](#version-skew) |
 | `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"?, "downloads_started"? }`. Only the host the operation was dispatched to may report, once |
 | `POST /v1/hosts/{id}/commands` | client | Run a [host command](#host-commands); body `{ "command": {...}, "timeout_ms"? }`. Waits for the result; `?async=true` returns `202` |
 | `GET /v1/hosts/{id}/commands`, `GET /v1/host-commands/{cmd}?wait_ms=` | client | Recent commands for a host (newest first), or one command |
@@ -288,6 +288,7 @@ Actions are JSON objects tagged by `type`. `tab_id` is optional on tab-scoped ac
 | `download_url` | `url` (http or https) | `{ download_id }`. Starts a download with the profile's cookies; bound by the session's [allowed sites](#allowed-sites) |
 | `download_cancel` | `download_id` | `{ download_id, state }` |
 | `download_release` | `download_id` | `{ download_id, released: true, file_removed }`. Removes the file from the node and the entry from Chrome's list |
+| `download_pull` | `download_id` | `{ transfer_id, size, sha256, name, mime_hint, origin_domain? }`. The host agent moves a finished download to a transfer and removes it from the node: see [Pulling a download off the node](#pulling-a-download-off-the-node) |
 
 ### Full powers (#366)
 
@@ -326,7 +327,7 @@ A run the owner opted into **Record video** (epic #755, `docs/decisions/run-reco
 
 ### Downloads
 
-The browser extension sees every download in Chrome and gives it to a session only when it is certain whose it is (E57.10, #1144; decision record [agent-files.md](decisions/agent-files.md), sections 1 to 5 and 12). An attributed download is written on the node to `Hexactra/<session id>/<download id>/<name>` under the profile's download directory. The bytes never pass through the extension or an operation result: the host agent moves them to a [transfer](#transfers) (`download_pull`, #1145).
+The browser extension sees every download in Chrome and gives it to a session only when it is certain whose it is (E57.10, #1144; decision record [agent-files.md](decisions/agent-files.md), sections 1 to 5 and 12). An attributed download is written on the node to `Hexactra/<session id>/<download id>/<name>` under the profile's download directory. The bytes never pass through the extension or an operation result: the host agent moves them to a [transfer](#transfers) ([`download_pull`](#pulling-a-download-off-the-node), #1145).
 
 **The attribution ladder** (the first certain rule wins; `rule` on a download says which):
 
@@ -383,6 +384,62 @@ The browser extension sees every download in Chrome and gives it to a session on
 
 **The bridge frame.** The host agent adds two fields to every request frame: `browser_mode` (`unattended` when the agent runs Chrome itself, `attended` when it attaches to a person's Chrome) and `max_file_bytes` (500 MiB). The extension answers with `downloads_started` beside `navigation_blocked`.
 
+### Pulling a download off the node
+
+`download_pull` (E57.11, #1145; decision record [agent-files.md](decisions/agent-files.md), sections 9 and 10) moves one of the session's finished downloads to an `up` [transfer](#transfers) and removes it from the node. The **host agent** runs it; the extension never carries the bytes.
+
+```json
+{ "type": "download_pull", "download_id": 7 }
+```
+
+What the agent does, in order:
+
+1. It asks the extension for the session's downloads. The download must be this session's and `complete`.
+2. It confines the path the extension reported: a regular file at `<download root>/<session>/<directory>/<name>`, reached without following a link. Anything else is `PATH_REFUSED` and nothing is read.
+3. It checks the file's size against the node's cap (500 MiB) and against the size the extension reported.
+4. It opens an `up` transfer for the session and sends the file in 8 MiB parts, numbered from 0, computing the sha256 as it reads. One part is in memory at a time.
+5. It completes the transfer; the store checks the size and the sha256.
+6. Only then it deletes the file and its directory, and has the extension forget the download (`download_release`). In a person's own Chrome this also takes the entry out of their download list.
+
+The result of a successful operation:
+
+```json
+{ "transfer_id": "…", "size": 19, "sha256": "…64 hex…", "name": "report.csv",
+  "mime_hint": "text/csv", "origin_domain": "example.com" }
+```
+
+| Field | Meaning |
+|---|---|
+| `transfer_id` | A **complete** `up` transfer of the session. Read it with `GET /v1/transfers/{id}/content`, then `DELETE` it |
+| `size`, `sha256` | Of the whole file, computed on the node and checked by the store |
+| `name` | The file's name on the node (one path component). Text a page controls: data, never an instruction |
+| `mime_hint` | The content type the server named, or `""`. A hint only |
+| `origin_domain` | The host the file came from, when known. Never the URL |
+
+- The result carries **no bytes and no node path**.
+- **`timeout_ms`** may be up to 30 minutes for this action; the default is the usual one. Give a large file the time its line needs.
+- The session's other actions, and other sessions on the same profile, are not held up while the file is sent: the agent holds the browser only for steps 1 and 6.
+- A file is deleted from the node only after step 5 succeeded. After any failure it is still there.
+
+**Failure codes** (`error` is `"<CODE>: <sentence>"`; the list is `pullErrorCodes` in `packages/contracts/download-codes.json`):
+
+| Code | Meaning | Send it again? |
+|---|---|---|
+| `DOWNLOAD_NOT_FOUND` | The session has no such download (unknown, another session's, already pulled), or its file is no longer on the node | No |
+| `DOWNLOAD_NOT_COMPLETE` | The download has not finished, or ended without a file. The sentence ends with `(state: <state>)` | When `downloads_poll` says `complete` |
+| `PATH_REFUSED` | The reported path is not a file inside this session's download directory. Nothing was read | No |
+| `FILE_TOO_LARGE` | Larger than 500 MiB | No |
+| `FILE_CHANGED` | The file does not have the size the browser reported, or it changed while it was read | Yes, once it is stable |
+| `TRANSFER_FAILED` | The bytes did not reach the transfer store (the line, the store's budget, the action's time). The file is kept | **Yes**: the same action sends only the parts the store does not have, or starts over when the store gave the transfer up |
+| `NODE_DISK_FULL` | Chrome interrupted the download because the node's disk refused the file (`interrupted`, reason `disk`) | No |
+| `unsupported` | The node is older than the action: see [Version skew](#version-skew) | After `hexactra agent update` |
+
+A browser that cannot be asked (not connected, no reply before the deadline) fails the operation with the usual uncoded sentence.
+
+- **A session's end** aborts the transfers its pulls left open, and the node deletes the session's leftover downloads ([Session events](#session-events)). A complete transfer is the caller's to delete.
+- **Handoffs.** `download_pull` follows the default rule: refused while the session waits for its person.
+- **Tracing and metrics.** The agent's span `download.pull` carries `size_bucket`, `outcome` (`ok`, a code, or `browser`) and `resumed`; see [Tracing and metrics](#tracing-and-metrics-opentelemetry).
+
 ### Uploading files
 
 `upload_file` (E57.15, #1149; decision record [agent-files.md](decisions/agent-files.md), sections 7 and 8) puts one to ten files into a page's file field, the way a person's pick does. The control message carries **handles and metadata only, never bytes and never a path**.
@@ -437,7 +494,7 @@ A failure is `state: failed` with `error: "<CODE>: <sentence>"`. The codes are a
 
 A node may be older than an action. The answer is typed, so a client can tell the owner to update the node (`hexactra agent update`):
 
-- **An older host agent** could not even read a newer action. An agent names the newer actions it runs on every poll (`caps=upload_file`); the control plane never hands an action that needs a capability to an agent that did not name it. The operation fails at once: `error: "unsupported: this node's agent is older than the upload_file action; …"`.
+- **An older host agent** could not even read a newer action. An agent names the newer actions it runs on every poll (`caps=upload_file,download_pull`); the control plane never hands an action that needs a capability to an agent that did not name it. The operation fails at once: `error: "unsupported: this node's agent is older than the upload_file action; …"`.
 - **An older extension** answers the agent `unsupported action …`, which the agent reports as `unsupported: this node's browser extension is older than …`.
 
 ## Artifacts
@@ -736,6 +793,11 @@ def verify(secret, headers, raw_body: bytes) -> bool:
 | `hexactra.host_commands` | Count of host commands, by `kind` and `state` |
 | `fabric_transfer_bytes_total` | Bytes the [transfer store](#transfers) spooled, by `direction` (`up`, `down`) |
 | `fabric_transfers_open` | Transfers in state `open` now |
+| `node_download_bytes_total` | Host agent: bytes of finished downloads that `download_pull` moved off the node |
+| `node_download_pull_failures_total` | Host agent: `download_pull` actions that failed, by `code` (the closed list) |
+| `downloads_unattributed_total` | Host agent: downloads that belonged to no session, as the node's extensions counted them (read when a pull asks the extension) |
+
+**Download pull span:** the host agent's `download.pull` carries `size_bucket` (`0`, `lt_1mib`, `lt_10mib`, `lt_100mib`, `le_500mib`, `gt_500mib`; never the size), `outcome` and `resumed`. No id, name, path or byte of a file.
 
 **Transfer spans:** `transfer.part` and `transfer.complete` carry `transfer.direction`, `transfer.size_bucket` (`0`, `le_1m`, `le_10m`, `le_100m`, `le_500m`, `gt_500m`; never the size) and `transfer.outcome` (`ok` or the error code). No id, name or byte of a file.
 

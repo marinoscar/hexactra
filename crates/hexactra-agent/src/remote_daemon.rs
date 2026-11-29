@@ -169,7 +169,10 @@ async fn report_command(client: &HostClient, host_id: Uuid, id: Uuid, result: &O
 /// The newer actions this agent runs, named on every poll (`caps=`): the
 /// control plane hands an action that needs one only to an agent that
 /// names it, and answers `unsupported` itself otherwise (E57.15, #1149).
-pub const HOST_CAPS: &[&str] = &[hexactra_core::remote::HOST_CAP_UPLOAD_FILE];
+pub const HOST_CAPS: &[&str] = &[
+    hexactra_core::remote::HOST_CAP_UPLOAD_FILE,
+    hexactra_core::remote::HOST_CAP_DOWNLOAD_PULL,
+];
 
 /// Run until the process is stopped.
 pub async fn run(cfg: DaemonConfig) -> Result<()> {
@@ -409,6 +412,8 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
         cfg.files.clone(),
     ));
     let _janitor = files.spawn_janitor();
+    // The pulls in flight and the transfers a failed one can resume (E57.11).
+    let pulls = crate::download_pull::PullTracker::new();
     // The node's one keyboard, for the native file dialog of an upload.
     let desktop_input = tokio::sync::Mutex::new(());
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
@@ -469,7 +474,50 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 let swept = tokio::task::spawn_blocking(move || files.end_session(session))
                     .await
                     .unwrap_or_default();
-                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, "session closed");
+                // And its pulls let go of the transfers they left open
+                // (E57.11): the transfer store does not abort them itself.
+                let transfers_aborted = crate::download_pull::end_session(
+                    &pulls,
+                    &crate::download_pull::HostFabric {
+                        client: client.clone(),
+                        host_id,
+                    },
+                    session,
+                )
+                .await;
+                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
+            }
+            Ok(Some(HostWork::Operation(op)))
+                if op.action.download_pull_id().is_some() && op.profile == DEFAULT_PROFILE =>
+            {
+                // The agent streams the file itself (E57.11), as a task of
+                // its own: a large pull does not hold up the next action.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, bridge, files) = (client.clone(), bridge.clone(), files.clone());
+                let ctx =
+                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
+                tokio::spawn(
+                    async move {
+                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
+                        let browser = crate::download_pull::BridgeBrowser {
+                            bridge: &bridge,
+                            session: op.session_id,
+                            allowed_domains: &op.allowed_domains,
+                        };
+                        let req = crate::download_pull::PullRequest {
+                            profile: DEFAULT_PROFILE,
+                            session: op.session_id,
+                            op_id: op.id,
+                            download_id: op.action.download_pull_id().unwrap_or_default(),
+                            deadline: op.deadline,
+                        };
+                        let result = crate::download_pull::run(&ctx, &browser, &files, &req).await;
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
@@ -638,7 +686,18 @@ async fn run_launch_mode(
                 // And the node forgets its files (E57.9, #1143): its staging
                 // directory and its leftover downloads.
                 let swept = pool.end_session_files(session_closed.session_id).await;
-                tracing::info!(session_id = %session_closed.session_id, profile = %session_closed.profile, told, files_removed = swept.files_removed, "session closed");
+                // And its pulls let go of the transfers they left open
+                // (E57.11): the transfer store does not abort them itself.
+                let transfers_aborted = crate::download_pull::end_session(
+                    pool.pulls(),
+                    &crate::download_pull::HostFabric {
+                        client: client.clone(),
+                        host_id,
+                    },
+                    session_closed.session_id,
+                )
+                .await;
+                tracing::info!(session_id = %session_closed.session_id, profile = %session_closed.profile, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
@@ -655,6 +714,22 @@ async fn run_launch_mode(
                             &op.profile,
                             op.id,
                             &op.action,
+                            op.deadline,
+                            &op.allowed_domains,
+                        )
+                        .await
+                    } else if let Some(download_id) = op.action.download_pull_id() {
+                        // The agent streams the file itself (E57.11).
+                        pool.download_pull(
+                            &crate::download_pull::PullCtx::new(
+                                client.clone(),
+                                host_id,
+                                pool.pulls().clone(),
+                            ),
+                            op.session_id,
+                            &op.profile,
+                            op.id,
+                            download_id,
                             op.deadline,
                             &op.allowed_domains,
                         )

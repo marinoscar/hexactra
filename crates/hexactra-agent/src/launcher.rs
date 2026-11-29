@@ -386,7 +386,10 @@ pub(crate) mod tests_support {
 
     /// A stand-in browser: connects to the bridge socket like the native
     /// host would, says hello and answers every request. With
-    /// `--fake-exit-after=N` it exits after N requests (a crash).
+    /// `--fake-exit-after=N` it exits after N requests (a crash). A file
+    /// `fake-answers.json` in the profile (`{ "<action type>": <result> }`)
+    /// gives the result of an action type; each such answer is noted in
+    /// `fake-asked`.
     const FAKE_BROWSER: &str = r#"#!/usr/bin/env python3
 import json, os, socket, struct, sys
 args = sys.argv[1:]
@@ -415,7 +418,16 @@ while True:
         sys.exit(0)
     if m.get('type') == 'request':
         launches = len(open(os.path.join(profile, 'launched')).read())
-        send({'type': 'response', 'id': m['id'], 'ok': True, 'result': {'launches': launches, 'profile': profile, 'lc_all': os.environ.get('LC_ALL')}})
+        kind = (m.get('action') or {}).get('type')
+        try:
+            canned = json.load(open(os.path.join(profile, 'fake-answers.json')))
+        except Exception:
+            canned = {}
+        if kind in canned:
+            open(os.path.join(profile, 'fake-asked'), 'a').write(kind + '\n')
+            send({'type': 'response', 'id': m['id'], 'ok': True, 'result': canned[kind]})
+        else:
+            send({'type': 'response', 'id': m['id'], 'ok': True, 'result': {'launches': launches, 'profile': profile, 'lc_all': os.environ.get('LC_ALL')}})
         if left is not None:
             left -= 1
             if left == 0: sys.exit(0)

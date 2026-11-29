@@ -67,6 +67,40 @@ pub struct BrowserPool {
     signin: Arc<SigninTracker>,
     /// Each profile's download and staging directories (E57.9, #1143).
     files: Arc<crate::files::NodeFiles>,
+    /// The pulls in flight and the transfers a failed one can resume
+    /// (E57.11, #1145).
+    pulls: Arc<crate::download_pull::PullTracker>,
+}
+
+/// A profile's browser, as a `download_pull` asks it: each frame takes the
+/// profile's `busy` lock for itself, and the lock is free while the file
+/// is streamed.
+struct PoolBrowser<'a> {
+    pool: &'a BrowserPool,
+    session: Uuid,
+    profile: &'a str,
+    allowed_domains: &'a [String],
+}
+
+#[async_trait::async_trait]
+impl crate::download_pull::PullBrowser for PoolBrowser<'_> {
+    async fn ask(
+        &self,
+        op_id: Uuid,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+    ) -> OperationResult {
+        self.pool
+            .execute_for(
+                Some(self.session),
+                self.profile,
+                op_id,
+                action,
+                deadline,
+                self.allowed_domains,
+            )
+            .await
+    }
 }
 
 /// Desktop input reaches every window on the node, so a session confined to
@@ -103,6 +137,7 @@ impl BrowserPool {
             capacity: Mutex::new(()),
             desktop: Mutex::new(()),
             signin: Arc::new(SigninTracker::new()),
+            pulls: crate::download_pull::PullTracker::new(),
         }))
     }
 
@@ -435,6 +470,49 @@ impl BrowserPool {
         r
     }
 
+    /// The pulls in flight and their open transfers (E57.11, #1145).
+    pub fn pulls(&self) -> &Arc<crate::download_pull::PullTracker> {
+        &self.pulls
+    }
+
+    /// Run a `download_pull` action (E57.11, #1145): stream one of the
+    /// session's finished downloads to the transfer store, then delete it
+    /// from the node.
+    ///
+    /// The profile's `busy` lock is held only while the extension is asked
+    /// about the download and, at the end, told to forget it. It is **not**
+    /// held while the file is streamed: a 500 MiB pull does not hold up the
+    /// session's other actions, nor another session on the profile.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn download_pull(
+        &self,
+        ctx: &crate::download_pull::PullCtx,
+        session_id: Uuid,
+        profile: &str,
+        op_id: Uuid,
+        download_id: u64,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
+        if !valid_profile_name(profile) {
+            return failure(format!("invalid profile name {profile:?}"));
+        }
+        let browser = PoolBrowser {
+            pool: self,
+            session: session_id,
+            profile,
+            allowed_domains,
+        };
+        let req = crate::download_pull::PullRequest {
+            profile,
+            session: session_id,
+            op_id,
+            download_id,
+            deadline,
+        };
+        crate::download_pull::run(ctx, &browser, &self.files, &req).await
+    }
+
     /// A session on `profile` ended (#1142): tell its browser, if one is
     /// running, to forget the session's tabs. Never starts a browser, and
     /// does not wait for an action in flight. Returns whether it was told.
@@ -747,6 +825,183 @@ mod tests {
             .map(|d| d.count())
             .unwrap_or(0);
         assert_eq!(left, 0);
+        p.shutdown().await;
+    }
+
+    /// A transfer store whose line stalls: parts wait until the test lets
+    /// them through.
+    struct SlowFabric {
+        id: Uuid,
+        sent: std::sync::Mutex<Vec<u32>>,
+        line: tokio::sync::Semaphore,
+    }
+
+    impl SlowFabric {
+        fn view(
+            &self,
+            session: Uuid,
+            size: u64,
+            state: hexactra_core::transfer::TransferState,
+        ) -> hexactra_core::transfer::TransferView {
+            hexactra_core::transfer::TransferView {
+                transfer_id: self.id,
+                session_id: session,
+                direction: hexactra_core::transfer::TransferDirection::Up,
+                state,
+                size,
+                received: 0,
+                part_size: hexactra_core::transfer::TRANSFER_PART_SIZE,
+                parts: 1,
+                received_parts: Vec::new(),
+                sha256: None,
+                abort_reason: None,
+                created_at: Utc::now(),
+                expires_at: Utc::now(),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl crate::download_pull::PullFabric for SlowFabric {
+        async fn create(
+            &self,
+            session: Uuid,
+            size: u64,
+        ) -> Result<hexactra_core::transfer::TransferView, hexactra_client::ClientError> {
+            Ok(self.view(session, size, hexactra_core::transfer::TransferState::Open))
+        }
+        async fn state(
+            &self,
+            _transfer: Uuid,
+        ) -> Result<hexactra_core::transfer::TransferView, hexactra_client::ClientError> {
+            Err(hexactra_client::ClientError::Decode("not asked".into()))
+        }
+        async fn put_part(
+            &self,
+            _transfer: Uuid,
+            n: u32,
+            _bytes: bytes::Bytes,
+        ) -> Result<(), hexactra_client::ClientError> {
+            self.sent.lock().unwrap().push(n);
+            self.line.acquire().await.unwrap().forget();
+            Ok(())
+        }
+        async fn complete(
+            &self,
+            _transfer: Uuid,
+            _sha256: String,
+        ) -> Result<hexactra_core::transfer::TransferView, hexactra_client::ClientError> {
+            Ok(self.view(
+                Uuid::nil(),
+                0,
+                hexactra_core::transfer::TransferState::Complete,
+            ))
+        }
+        async fn abort(&self, _transfer: Uuid) -> Result<(), hexactra_client::ClientError> {
+            Ok(())
+        }
+    }
+
+    /// E57.11: a pull streams its file without the profile's `busy` lock.
+    /// While its transfer is stalled, another action of the same session
+    /// and an action of another session on the same profile complete; the
+    /// lock is taken only to ask about the download and to release it.
+    #[tokio::test]
+    async fn a_slow_pull_does_not_hold_the_profiles_browser() {
+        if !python_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let p = pool(dir.path(), 1);
+        let (session, other) = (Uuid::new_v4(), Uuid::new_v4());
+        // Start the browser, then put a finished download where Chrome
+        // routes one and have the stand-in extension report it.
+        act(&p, "default").await;
+        let roots = p.files().roots("default").unwrap();
+        let file = roots.download_dir(session, 7).join("report.csv");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"id,amount\n1,20.00\n").unwrap();
+        let profile_dir = dir.path().join("profiles/default");
+        std::fs::write(
+            profile_dir.join("fake-answers.json"),
+            serde_json::json!({
+                "downloads_poll": { "downloads": [{
+                    "download_id": 7, "state": "complete", "rule": "request_tab",
+                    "name": "report.csv", "bytes_received": 18, "total_bytes": 18, "path": file,
+                }], "cursor": 1, "unattributed_total": 0 },
+                "download_release": { "download_id": 7, "released": true, "file_removed": false },
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let fabric = Arc::new(SlowFabric {
+            id: Uuid::new_v4(),
+            sent: Default::default(),
+            line: tokio::sync::Semaphore::new(0),
+        });
+        let ctx = crate::download_pull::PullCtx {
+            fabric: fabric.clone(),
+            tracker: p.pulls().clone(),
+            max_file_bytes: 1 << 20,
+        };
+        let pulling = {
+            let p = p.clone();
+            tokio::spawn(async move {
+                p.download_pull(
+                    &ctx,
+                    session,
+                    "default",
+                    Uuid::new_v4(),
+                    7,
+                    Utc::now() + chrono::Duration::seconds(60),
+                    &[],
+                )
+                .await
+            })
+        };
+        // The pull has asked the extension and its part is on the line.
+        for _ in 0..1000 {
+            if !fabric.sent.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        if pulling.is_finished() {
+            panic!("the pull ended early: {:?}", pulling.await.unwrap());
+        }
+        assert_eq!(*fabric.sent.lock().unwrap(), [0]);
+        // Meanwhile the same session and another session act on the profile.
+        for s in [session, other] {
+            let r = tokio::time::timeout(
+                Duration::from_secs(5),
+                p.execute_for(
+                    Some(s),
+                    "default",
+                    Uuid::new_v4(),
+                    &RemoteAction::Tabs,
+                    Utc::now() + chrono::Duration::seconds(5),
+                    &[],
+                ),
+            )
+            .await
+            .expect("an action waited for the pull");
+            assert!(r.ok, "{:?}", r.error);
+        }
+        assert!(!pulling.is_finished());
+        // Nothing is deleted or released before the transfer is complete.
+        assert!(file.exists());
+        let asked = || std::fs::read_to_string(profile_dir.join("fake-asked")).unwrap();
+        assert_eq!(asked(), "downloads_poll\n");
+        // The line recovers: the pull completes, deletes and releases.
+        fabric.line.add_permits(1);
+        let r = pulling.await.unwrap();
+        assert!(r.ok, "{:?}", r.error);
+        let got = r.result.unwrap();
+        assert_eq!(got["transfer_id"], serde_json::json!(fabric.id));
+        assert_eq!(got["size"], 18);
+        assert!(!file.exists());
+        assert!(!roots.download_dir(session, 7).exists());
+        assert_eq!(asked(), "downloads_poll\ndownload_release\n");
         p.shutdown().await;
     }
 

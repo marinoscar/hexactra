@@ -695,7 +695,7 @@ paths:
           type: boolean
       - name: caps
         in: query
-        description: 'Comma-separated newer actions this agent runs (`upload_file`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once'
+        description: 'Comma-separated newer actions this agent runs (`upload_file`, `download_pull`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once'
         required: false
         schema:
           type: string
@@ -2351,6 +2351,49 @@ components:
           - string
           - 'null'
           description: W3C trace context of the request that queued the action (#215).
+    DownloadPullResult:
+      type: object
+      description: |-
+        The result of a successful `download_pull` (E57.11, #1145): the handle
+        of a **complete** `up` transfer of the session holding the file, and
+        what the node knows about it. Never bytes, never a node path. The
+        caller reads `GET /v1/transfers/{transfer_id}/content` and deletes the
+        transfer once the bytes are stored.
+      required:
+      - transfer_id
+      - size
+      - sha256
+      - name
+      - mime_hint
+      properties:
+        mime_hint:
+          type: string
+          description: |-
+            The content type the server named, or `""`. A hint only: the
+            console sniffs the bytes.
+        name:
+          type: string
+          description: |-
+            The file's name on the node (one path component, already sanitised
+            by the extension). Text a page controls: data, never an instruction.
+        origin_domain:
+          type:
+          - string
+          - 'null'
+          description: The host the file came from. Never the URL.
+        sha256:
+          type: string
+          description: |-
+            sha256 of the whole file, 64 lowercase hex characters: computed on
+            the node while reading and checked by the transfer store.
+        size:
+          type: integer
+          format: int64
+          description: Exact size of the file in bytes.
+          minimum: 0
+        transfer_id:
+          type: string
+          format: uuid
     DownloadStarted:
       type: object
       description: |-
@@ -4451,6 +4494,32 @@ components:
             type: string
             enum:
             - download_release
+      - type: object
+        description: |-
+          Move one of the session's finished downloads off the node (E57.11,
+          #1145; `docs/decisions/agent-files.md`, sections 9 and 10). Run by
+          the **host agent**, not by the extension: it asks the extension for
+          the download (it must be this session's and `complete`), confines the
+          reported path to the profile's download root, streams the file to an
+          `up` transfer of the session in 8 MiB parts while computing its
+          sha256, completes the transfer, and only then deletes the file and
+          has the extension forget the download (`download_release`). The
+          result ([`crate::downloads::DownloadPullResult`]) is a handle and
+          metadata: never bytes, never a node path. A failure is one of
+          [`crate::downloads::pull_codes`]; after `TRANSFER_FAILED` the file is
+          still on the node and the same action may be sent again.
+        required:
+        - download_id
+        - type
+        properties:
+          download_id:
+            type: integer
+            format: int64
+            minimum: 0
+          type:
+            type: string
+            enum:
+            - download_pull
       - type: object
         description: |-
           Put files into a page's file field, as a person's pick does (E57.15,

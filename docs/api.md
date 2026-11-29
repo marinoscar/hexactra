@@ -142,7 +142,7 @@ The authoritative list, with fields and results, is [remote-control-api.md, Acti
 - **The node's OS desktop:** `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_type`, `desktop_key`, `desktop_scroll`.
 - **Files (E57):** `upload_file` puts files into a page's file field by handle (a `down` transfer per file), never bytes in the message; the result names the mechanism used (`input`, `chooser`, `drop`, `native_chooser`).
 - **Run recordings (#755):** `record_start`, `record_pull`, `record_pause`, `record_stop`: an opt-in, unmasked video of a tab, pulled in chunks.
-- **Downloads (E57.10, #1144):** `downloads_poll`, `download_url`, `download_cancel`, `download_release`: a session's own downloads, attributed by the extension; see [remote-control-api.md](remote-control-api.md#downloads).
+- **Downloads (E57.10, #1144):** `downloads_poll`, `download_url`, `download_cancel`, `download_release`: a session's own downloads, attributed by the extension; see [remote-control-api.md](remote-control-api.md#downloads). `download_pull` (E57.11, #1145) moves a finished one to an `up` transfer and removes it from the node; the result is a handle, a size and a sha256, never bytes ([remote-control-api.md](remote-control-api.md#pulling-a-download-off-the-node)).
 - **Tabs and history:** `tabs`, `new_tab`, `activate_tab`, `close_tab`, `back`, `forward`, `reload`.
 
 ## Security Considerations

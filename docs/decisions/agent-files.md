@@ -201,6 +201,19 @@ The host agent merges these keys into `<profile dir>/Default/Preferences` while 
 
   Memory is flat and independent of the part size (a bare Node process rests near 50 MB). **Not verified here:** the nginx hop itself (the proxy is a Node stand-in), the Rust control plane, and a real uplink. #1141's own 500 MiB test and #1162 cover them.
 
+- **As built (#1145).** `download_pull` ([`crates/hexactra-agent/src/download_pull.rs`](../../crates/hexactra-agent/src/download_pull.rs); the contract is [`remote-control-api.md`, Pulling a download off the node](../remote-control-api.md#pulling-a-download-off-the-node)). What it adds to, or changes in, the issue's lines: [code] [decided]
+  - The agent runs it behind the capability `download_pull` (`caps=` on the host poll, as `upload_file` does): an older agent is never handed it and the operation fails `unsupported` at once.
+  - The path must be exactly `<download root>/<session>/<directory>/<name>`: three components, the first the session. A shallower or deeper path is `PATH_REFUSED` too. After `complete` the agent deletes the file and that directory, then sends `download_release`.
+  - **Resume.** After `TRANSFER_FAILED` the agent remembers the open transfer (in memory, per session and download). The next pull reads the store's `received_parts` and sends only the others; every byte is still read and hashed, so a file that changed between the attempts fails the store's sha256 check, and the pull after that starts over. A transfer the store aborted or expired is started over at once. A `complete` whose answer was lost is found complete on the next pull and nothing is sent twice.
+  - **`NODE_DISK_FULL`** is what a download that Chrome interrupted with reason `disk` answers: the node's disk refused the file, so there is nothing to pull. A pull itself needs no disk.
+  - **`FILE_CHANGED`** also covers a file whose size is not the one the extension reported; the half-sent transfer is aborted.
+  - **`DOWNLOAD_NOT_FOUND`** also covers a download whose file is gone from the node (the janitor, or a person in attended mode).
+  - **Session end.** The agent aborts the `up` transfers its pulls left open (`DELETE /v1/hosts/{host_id}/transfers/{id}`); a pull still running finds its transfer gone and stops with `TRANSFER_FAILED`. The store does not do this itself (#1141).
+  - **Locking.** In launch mode the profile's `busy` lock is taken for the two extension frames only (`downloads_poll`, `download_release`); in attach mode the pull runs as a task of its own beside the agent's action loop. One pull of a download at a time: a second waits for the first.
+  - The result's `name` is the file's name on disk (one path component), not the extension's word; `mime_hint` is kept only when it is a plain `type/subtype`, `origin_domain` only when it is a host.
+  - The agent exports `node_download_bytes_total`, `node_download_pull_failures_total{code}` and `downloads_unattributed_total` (the extension's counter, added up per profile as a pull reads it).
+  - Measured (`crates/hexactra-agent/tests/download_pull_large.rs`): a 500 MiB file pulled with the process's peak resident memory growing by about 10 MiB. On real headful Chrome (`tests/e2e/remote-control.e2e.mjs`): a 20 MiB download leaves the node in three parts with the fixture's sha256, in both modes the file, its directory and Chrome's history entry are gone afterwards, and the person's own download is untouched.
+
 ### 10. Node directory layout
 
 | Mode | Chrome's download directory | A routed download | Upload staging |
@@ -250,6 +263,7 @@ Shared in `packages/contracts` (#1144). A code is never page or provider text. [
 | `save_dialog_accept` failure | `NO_SAVE_DIALOG` |
 | Any new action on an old node | `unsupported` |
 
+- **`download_pull` failures (#1145)** are `pullErrorCodes` in the same file; `hexactra-core` compares its list (`downloads::pull_codes`) with it.
 - **Download action failures (#1144):** `DOWNLOAD_NOT_FOUND` (also for another session's download), `DOWNLOAD_SESSION_REQUIRED`, `DOWNLOAD_FAILED`, `DOWNLOADS_UNAVAILABLE`, and the existing `navigation_blocked` for a `download_url` outside the allowed sites. The lists are in `packages/contracts/download-codes.json`; the extension's and `hexactra-core`'s tests compare their own lists with it.
 - Changes against the issue bodies: `needs_permission` removed (section 4); `awaiting_save_dialog` added (section 2); `native_chooser` added and `chooser` now means the intercepted one (section 7); `FILES_NOT_SET` and `FILE_ACCESS_OFF` added (section 7).
 - `interrupted` reason from Chrome's `DownloadItem.error` [docs]: `NETWORK_*` is `network`; `SERVER_*` is `server`; `FILE_NO_SPACE`, `FILE_TOO_LARGE`, `FILE_NAME_TOO_LONG`, `FILE_ACCESS_DENIED`, `FILE_TRANSIENT_ERROR`, `FILE_FAILED` are `disk`; `USER_CANCELED`, `USER_SHUTDOWN` are `user`; `FILE_BLOCKED`, `FILE_VIRUS_INFECTED`, `FILE_SECURITY_CHECK_FAILED` are `blocked`; anything else is `other`.

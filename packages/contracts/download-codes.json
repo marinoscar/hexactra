@@ -1,5 +1,5 @@
 {
-  "$comment": "The closed code lists of download capture (E57.10, #1144; docs/decisions/agent-files.md, section 12). Read by the Chrome extension's test (apps/chrome-extension/src/downloads.ts), by hexactra-core's test (crates/hexactra-core/src/downloads.rs) and by scripts/ci/validate-contracts.py. A code is never page or provider text.",
+  "$comment": "The closed code lists of download capture (E57.10, #1144; docs/decisions/agent-files.md, section 12). Read by the Chrome extension's test (apps/chrome-extension/src/downloads.ts), by hexactra-core's test (crates/hexactra-core/src/downloads.rs) and by scripts/ci/validate-contracts.py. 'pullErrorCodes' are the failures of download_pull, which the host agent runs (E57.11, #1145). A code is never page or provider text.",
   "version": 1,
   "states": [
     "in_progress",
@@ -28,6 +28,15 @@
     "DOWNLOAD_SESSION_REQUIRED",
     "DOWNLOAD_FAILED",
     "DOWNLOADS_UNAVAILABLE"
+  ],
+  "pullErrorCodes": [
+    "DOWNLOAD_NOT_FOUND",
+    "DOWNLOAD_NOT_COMPLETE",
+    "PATH_REFUSED",
+    "FILE_TOO_LARGE",
+    "FILE_CHANGED",
+    "TRANSFER_FAILED",
+    "NODE_DISK_FULL"
   ],
   "interruptReasonOf": {
     "prefixes": {

@@ -219,7 +219,7 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 - When a session ends, its staging directory and its leftover downloads are deleted: the fabric tells the node (`session_closed`, #1142) and the agent removes them at once. The notice is best effort; a file it misses goes with the next hourly pass once it is old enough.
 - Deleting a profile deletes its files with it.
 - Age is counted from when the file was written on the node (its inode change time), not from a date the file carries.
-- A downloaded file is normally gone much sooner: it is removed from the node as soon as its bytes are in agent storage (#1145).
+- A downloaded file is normally gone much sooner: the agent sends it to the console in 8 MiB parts (`download_pull`, #1145) and deletes it from the node, with its entry in Chrome's download list, as soon as the console's transfer store has checked every byte. If the line breaks, the file stays and the next attempt sends only what is missing. Sending a large file does not hold up the browser.
 
 **Disk.** A download or an upload is refused with `NODE_DISK_FULL` when the disk that holds the files has less than 2 GiB free (`HEXACTRA_FILES_MIN_FREE_BYTES`, `--files-min-free-bytes`).
 
