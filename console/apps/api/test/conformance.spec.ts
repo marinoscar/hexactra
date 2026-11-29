@@ -162,6 +162,10 @@ runPlatformConformance({
           why: 'Skills (#1008) take a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtext(\'skills:<user id>\'))`) before checking the 100-skill limit and the case-insensitive name rule, so two concurrent writes of one user cannot both pass; Prisma has no lock primitive. The only value is the bound caller id; the statement reads and writes no rows.',
         },
         {
+          file: 'agent-files/agent-files.service.ts',
+          why: 'The agent file store (E57.2, #1135) takes a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtextextended(\'agent-files:<user id>\', 0))`) before it sums the owner\'s stored bytes and makes a written file ready, so two concurrent writes of one user cannot both pass the owner quota; Prisma has no lock primitive. The only value is the bound owner id; the statement reads and writes no rows.',
+        },
+        {
           file: 'connections/connections.service.ts',
           why: 'Connections (E39.2) take a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtext(\'connections:<user id>\'))`) before moving a default account (at most one per provider and capability group) so two concurrent writers of one user cannot both claim it; Prisma has no lock primitive. The only value is the bound caller id; the statement reads and writes no rows.',
         },

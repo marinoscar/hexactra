@@ -7,7 +7,8 @@
 // chrome.debugger (cdp.ts) for trusted input, JavaScript and capture (#366).
 //
 // Wire format (both directions are JSON objects):
-//   agent -> extension: { "type": "request", "id": string, "action": RemoteAction, "deadline_ms": number, "allowed_domains"?: string[] }
+//   agent -> extension: { "type": "request", "id": string, "action": RemoteAction, "deadline_ms": number, "allowed_domains"?: string[], "session_id"?: string }
+//   agent -> extension: { "type": "session_closed", "session_id": string }  (the session ended: its tabs are forgotten, #1142)
 //   extension -> agent: { "type": "response", "id": string, "ok": boolean, "result"?: any, "error"?: string }
 //   extension -> agent: { "type": "hello", "version": string }
 //   agent <-> extension: { "type": "ping" } / { "type": "pong" }
@@ -21,6 +22,7 @@ import { isGoogleAccountsUrl, reportSignin } from './signin.js';
 import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskText, pageClearMask, pageMask, pageNextFrame, type MaskPattern } from './mask.js';
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
 import { rememberTyped, scrubTyped } from './typed-secrets.js';
+import { own, readSessionId, sessionClosed, startSessionTabs } from './session-tabs.js';
 
 export const NATIVE_HOST_NAME = 'com.hexactra.nativehost';
 
@@ -71,6 +73,12 @@ export interface BridgeRequest {
   deadline_ms?: number;
   /** The session's allowed sites (#508); empty or absent: any site. */
   allowed_domains?: string[];
+  /**
+   * The fabric session the action belongs to (E57.8, #1142). Absent from an
+   * older agent, and for an action the agent runs for itself: the action
+   * runs the same, and no tab is recorded for any session.
+   */
+  session_id?: string;
 }
 
 export interface BridgeResponse {
@@ -1597,9 +1605,38 @@ export function answerBudget(deadline: number, now = Date.now()): number {
   return Math.max(0, window - Math.min(REPLY_MARGIN_MS, Math.floor(window / 4)));
 }
 
-/** Handle one request frame and build the response frame. */
 /** The actions whose result carries what the page holds: a typed secret is replaced with `[secret]` in them (E49.3). */
 const READS_PAGE = new Set<string>(['evaluate', 'text', 'elements']);
+
+/** The actions that resolve no tab of their own (`new_tab` is recorded from its result). */
+const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop']);
+
+/**
+ * Record, for attribution (#1142), the tab the session's action lands on:
+ * the same `resolveTab` answer the action is about to get. It changes
+ * nothing about which tab that is, and a failure here never fails the action.
+ */
+async function ownActionTab(session: string, action: RemoteAction): Promise<void> {
+  if (NO_TAB.has(action.type)) return;
+  try {
+    const tab = await resolveTab((action as { tab_id?: number }).tab_id);
+    await own(session, tab.id);
+  } catch {
+    // No such tab: the action reports it.
+  }
+}
+
+/** Record the tab a session's `new_tab` created. */
+async function ownCreatedTab(session: string, result: unknown): Promise<void> {
+  try {
+    const id = (result as { tab_id?: unknown } | null)?.tab_id;
+    if (typeof id === 'number') await own(session, id);
+  } catch {
+    // Attribution only.
+  }
+}
+
+/** Handle one request frame and build the response frame. */
 
 export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse> {
   const deadline = req.deadline_ms ?? Date.now() + DEFAULT_NAV_TIMEOUT_MS;
@@ -1624,7 +1661,14 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
     const a = req.action;
     // A secret the fabric types is remembered, so a later read cannot hand it back (E49.3).
     if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) rememberTyped(a.text);
-    const raw = await Promise.race([executeAction(a, deadline), late]);
+    const session = readSessionId(req.session_id);
+    const run = async () => {
+      if (session !== undefined) await ownActionTab(session, a);
+      const out = await executeAction(a, deadline);
+      if (session !== undefined && a.type === 'new_tab') await ownCreatedTab(session, out);
+      return out;
+    };
+    const raw = await Promise.race([run(), late]);
     const result = READS_PAGE.has(a.type) ? scrubTyped(raw) : raw;
     return withBlocked({ type: 'response', id: req.id, ok: true, result });
   } catch (e) {
@@ -1681,6 +1725,10 @@ function connect() {
       // The host agent is closing this browser: close every window so
       // Chromium exits normally and flushes cookies and site storage.
       void closeAllWindows();
+    } else if (m?.type === 'session_closed') {
+      // The session ended (#1142): it owns no tab any more.
+      const session = readSessionId((msg as { session_id?: unknown }).session_id);
+      if (session !== undefined) void sessionClosed(session);
     } else if (m?.type === 'check_signin') {
       void reportSignin((s) => p.postMessage(s));
     } else if (m?.type === 'agent_connected') {
@@ -1718,6 +1766,9 @@ function scheduleReconnect() {
 export function startRemoteBridge() {
   if (started) return;
   started = true;
+  // Which session owns which tab (#1142). Registered now, synchronously, so
+  // a tab event that wakes the service worker is delivered.
+  startSessionTabs();
   // A page on accounts.google.com finished loading: the person may have
   // just signed in or out, so check at once (E48.4's success detection).
   try {

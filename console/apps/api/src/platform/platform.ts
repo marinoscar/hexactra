@@ -23,6 +23,7 @@ import '../runner/budget-ceilings.settings';
 import '../tasks/runs.settings';
 import '../questions/questions.settings';
 import '../recordings/recordings.settings';
+import '../agent-files/agent-files.settings';
 import '../memories/memories.settings';
 import '../chat/chat.settings';
 import '../ai-helpers/ai-helpers.settings';

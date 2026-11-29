@@ -34,6 +34,20 @@ struct RequestFrame<'a> {
     /// The session's allowed sites (#508). Always sent, so an empty list
     /// lifts the previous session's confinement on this browser.
     allowed_domains: &'a [String],
+    /// The session the action belongs to (E57.8, #1142), so the extension
+    /// knows which session owns which tab. Absent for an action the agent
+    /// runs for itself. An extension that does not know the field ignores it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_id: Option<String>,
+}
+
+/// `{"type":"session_closed","session_id":…}`: the session ended, so the
+/// extension forgets its tabs (#1142). An older extension ignores the frame.
+#[derive(Serialize)]
+struct SessionClosedFrame {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    session_id: String,
 }
 
 #[derive(Deserialize)]
@@ -355,6 +369,27 @@ impl BrowserBridge {
             .is_ok()
     }
 
+    /// Tell the extension that a session ended (#1142), so it forgets the
+    /// tabs the session owned. Returns false if the frame could not be sent
+    /// (no browser is connected: its tab map went with it).
+    pub async fn session_closed(&self, session_id: Uuid) -> bool {
+        let sender = {
+            let inner = self.lock();
+            match inner.conn.as_ref().filter(|c| c.hello) {
+                Some(c) => c.tx.clone(),
+                None => return false,
+            }
+        };
+        let frame = SessionClosedFrame {
+            kind: "session_closed",
+            session_id: session_id.to_string(),
+        };
+        match serde_json::to_vec(&frame) {
+            Ok(payload) => sender.send(payload).await.is_ok(),
+            Err(_) => false,
+        }
+    }
+
     /// Ask the extension to close the browser's windows (graceful
     /// shutdown). Returns false if the request could not be sent.
     pub async fn request_shutdown(&self) -> bool {
@@ -393,6 +428,21 @@ impl BrowserBridge {
         deadline: DateTime<Utc>,
         allowed_domains: &[String],
     ) -> OperationResult {
+        self.execute_for(None, op_id, action, deadline, allowed_domains)
+            .await
+    }
+
+    /// [`Self::execute_in`] for an action of session `session_id` (#1142):
+    /// the frame names the session, so the extension can tell which session
+    /// owns the tab the action lands on.
+    pub async fn execute_for(
+        &self,
+        session_id: Option<Uuid>,
+        op_id: Uuid,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
         let grace = (deadline - Utc::now())
             .to_std()
             .unwrap_or(Duration::ZERO)
@@ -405,6 +455,7 @@ impl BrowserBridge {
             action,
             deadline_ms: deadline.timestamp_millis(),
             allowed_domains,
+            session_id: session_id.map(|s| s.to_string()),
         };
         let payload = match serde_json::to_vec(&frame) {
             Ok(p) => p,
@@ -595,6 +646,120 @@ mod tests {
         let r = pending.await.unwrap();
         assert!(!r.ok);
         assert!(r.error.unwrap().contains("disconnected"));
+    }
+
+    /// E57.8 (#1142): every action of a session names the session in its
+    /// frame; an action the agent runs for itself names none; the end of a
+    /// session is its own frame.
+    #[tokio::test]
+    async fn the_session_id_goes_out_on_every_request_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("b.sock");
+        let b = BrowserBridge::bind(&sock).await.unwrap();
+        let mut ext = fake_extension(&sock).await;
+        wait_connected(&b).await;
+        let (a, z) = (Uuid::new_v4(), Uuid::new_v4());
+        let ext_task = tokio::spawn(async move {
+            let mut seen = Vec::new();
+            for _ in 0..5 {
+                let f = read_frame(&mut ext, 1 << 20).await.unwrap().unwrap();
+                let req: Value = serde_json::from_slice(&f).unwrap();
+                if req["type"] == "request" {
+                    let resp = json!({"type": "response", "id": req["id"], "ok": true});
+                    write_frame(&mut ext, resp.to_string().as_bytes(), 1 << 20)
+                        .await
+                        .unwrap();
+                }
+                seen.push(req);
+            }
+            (ext, seen)
+        });
+        let soon = || Utc::now() + chrono::Duration::seconds(5);
+        let nav = RemoteAction::NewTab { url: None };
+        for (session, action) in [
+            (Some(a), &RemoteAction::Tabs),
+            (Some(a), &nav),
+            (Some(z), &RemoteAction::Tabs),
+            (None, &RemoteAction::Tabs),
+        ] {
+            let r = b
+                .execute_for(session, Uuid::new_v4(), action, soon(), &[])
+                .await;
+            assert!(r.ok, "{:?}", r.error);
+        }
+        assert!(b.session_closed(a).await);
+        let (_ext, seen) = ext_task.await.unwrap();
+        assert_eq!(seen[0]["session_id"], json!(a.to_string()));
+        assert_eq!(seen[1]["session_id"], json!(a.to_string()));
+        assert_eq!(seen[1]["action"]["type"], "new_tab");
+        assert_eq!(seen[2]["session_id"], json!(z.to_string()));
+        // No session: the field is absent, as before #1142.
+        assert!(seen[3].get("session_id").is_none());
+        assert_eq!(
+            seen[4],
+            json!({"type": "session_closed", "session_id": a.to_string()})
+        );
+    }
+
+    /// An extension from before #1142 reads the frame it always read: the
+    /// fields it knows are unchanged, and it answers as it always did.
+    #[tokio::test]
+    async fn an_older_extension_still_reads_the_frame_and_ignores_session_closed() {
+        #[derive(Deserialize)]
+        struct OldRequest {
+            #[serde(rename = "type")]
+            kind: String,
+            id: String,
+            action: Value,
+            deadline_ms: i64,
+            allowed_domains: Vec<String>,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("b.sock");
+        let b = BrowserBridge::bind(&sock).await.unwrap();
+        let mut ext = fake_extension(&sock).await;
+        wait_connected(&b).await;
+        let ext_task = tokio::spawn(async move {
+            loop {
+                let f = read_frame(&mut ext, 1 << 20).await.unwrap().unwrap();
+                let any: Value = serde_json::from_slice(&f).unwrap();
+                // What the old extension did with a type it does not know.
+                if any["type"] != "request" {
+                    continue;
+                }
+                let req: OldRequest = serde_json::from_slice(&f).unwrap();
+                assert_eq!(req.kind, "request");
+                assert_eq!(req.action["type"], "tabs");
+                assert!(req.deadline_ms > 0 && req.allowed_domains.is_empty());
+                let resp = json!({"type": "response", "id": req.id, "ok": true});
+                write_frame(&mut ext, resp.to_string().as_bytes(), 1 << 20)
+                    .await
+                    .unwrap();
+                return ext;
+            }
+        });
+        let session = Uuid::new_v4();
+        assert!(b.session_closed(session).await);
+        let r = b
+            .execute_for(
+                Some(session),
+                Uuid::new_v4(),
+                &RemoteAction::Tabs,
+                Utc::now() + chrono::Duration::seconds(5),
+                &[],
+            )
+            .await;
+        assert!(r.ok, "{:?}", r.error);
+        let _ext = ext_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn session_closed_without_a_browser_is_not_sent() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = BrowserBridge::bind(&dir.path().join("b.sock"))
+            .await
+            .unwrap();
+        assert!(!b.session_closed(Uuid::new_v4()).await);
     }
 
     #[test]

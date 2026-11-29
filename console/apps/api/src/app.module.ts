@@ -24,6 +24,7 @@ import { RunTitlesModule } from './run-titles/run-titles.module';
 import { ConnectedAppsModule } from './connected-apps/connected-apps.module';
 import { QuestionsModule } from './questions/questions.module';
 import { RecordingsModule } from './recordings/recordings.module';
+import { AgentFilesModule } from './agent-files/agent-files.module';
 import { RunnerModule } from './runner/runner.module';
 import { SchedulesModule } from './schedules/schedules.module';
 import { PoliciesModule } from './policies/policies.module';
@@ -101,6 +102,7 @@ import { BenchmarkModule } from './benchmark/benchmark.module';
     UsageModule,
     QuestionsModule,
     RecordingsModule,
+    AgentFilesModule,
     BrowserModule,
     McpSecurityModule,
     McpModule,

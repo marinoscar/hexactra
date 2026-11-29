@@ -81,6 +81,8 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'RunBatch', category: 'browser-tasks' },
   // A run's video (epic #755): with its run.
   { model: 'RunRecording', category: 'browser-tasks' },
+  // The files the agent holds (epic E57, #1135): with the runs and chats that made them.
+  { model: 'AgentFile', category: 'browser-tasks' },
   // The Knowledge Graph (epic E46).
   { model: 'KgTaskSettings', category: 'kgraph' },
   { model: 'KgRun', category: 'kgraph' },

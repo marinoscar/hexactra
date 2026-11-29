@@ -12,7 +12,8 @@
     "nativeMessaging",
     "debugger",
     "declarativeNetRequest",
-    "offscreen"
+    "offscreen",
+    "webNavigation"
   ],
   "host_permissions": [
     "<all_urls>"
