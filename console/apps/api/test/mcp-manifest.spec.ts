@@ -176,16 +176,16 @@ describe('MCP tool manifest (#462)', () => {
 
   it('classifies the tools by the rules of #462', () => {
     const by = (n: string) => MCP_TOOLS.find((t) => t.name === n)!;
-    // 72 tools for the model (browser_inspect_at, E55.3; runs_stats, E53.4; run_pause and run_resume, E38.2; usage_report, #733; procedures_list, procedure_get and procedure_run, E46.22; site_facts_list and site_fact_propose, E46.35; task_run_batch and batch_status, E51.1; run_diagnostics, task_consistency, task_improvement_request and task_improvement_get, E52.10), plus the widgets' app-only helpers: run_card_poll (#466) and question_card_answer (#467).
-    expect(MCP_TOOLS).toHaveLength(74);
-    for (const n of ['run_cancel', 'browser_close', 'task_update', 'policy_update', 'policy_set_default', 'policies_import', 'task_pause', 'browser_click', 'browser_type', 'browser_press', 'browser_click_at', 'browser_drag', 'browser_type_keys', 'browser_key', 'browser_evaluate', 'browser_type_secret']) {
+    // 74 tools for the model (files_list and files_delete, E57.4; browser_inspect_at, E55.3; runs_stats, E53.4; run_pause and run_resume, E38.2; usage_report, #733; procedures_list, procedure_get and procedure_run, E46.22; site_facts_list and site_fact_propose, E46.35; task_run_batch and batch_status, E51.1; run_diagnostics, task_consistency, task_improvement_request and task_improvement_get, E52.10), plus the widgets' app-only helpers: run_card_poll (#466) and question_card_answer (#467).
+    expect(MCP_TOOLS).toHaveLength(76);
+    for (const n of ['run_cancel', 'browser_close', 'task_update', 'policy_update', 'policy_set_default', 'policies_import', 'task_pause', 'browser_click', 'browser_type', 'browser_press', 'browser_click_at', 'browser_drag', 'browser_type_keys', 'browser_key', 'browser_evaluate', 'browser_type_secret', 'files_delete']) {
       expect([n, by(n).effect]).toEqual([n, 'destructive']);
     }
     for (const t of MCP_TOOLS.filter((x) => x.name.startsWith('browser_desktop_'))) expect([t.name, t.effect]).toEqual([t.name, t.name === 'browser_desktop_screenshot' ? 'read' : 'destructive']);
     for (const n of ['browser_navigate', 'browser_scroll', 'browser_hover_at', 'browser_wait_for', 'browser_back', 'browser_open', 'run_goal', 'task_run', 'ask_human', 'inbox_answer', 'browser_request_human', 'run_pause', 'run_resume', 'procedure_run', 'site_fact_propose']) {
       expect([n, by(n).effect]).toEqual([n, 'write']);
     }
-    for (const n of ['policies_export', 'run_export', 'schedule_preview', 'browser_handoff_status', 'browser_screenshot', 'browser_text', 'browser_elements', 'browser_inspect_at', 'browser_tabs', 'run_diagnostics', 'runs_stats', 'task_consistency', 'task_improvement_get']) expect([n, by(n).effect]).toEqual([n, 'read']);
+    for (const n of ['policies_export', 'run_export', 'schedule_preview', 'browser_handoff_status', 'browser_screenshot', 'browser_text', 'browser_elements', 'browser_inspect_at', 'browser_tabs', 'run_diagnostics', 'runs_stats', 'task_consistency', 'task_improvement_get', 'files_list']) expect([n, by(n).effect]).toEqual([n, 'read']);
     // Proposals (E52.10): asking for one writes a proposal row only; nothing applies, dismisses or approves.
     expect([by('task_improvement_request').effect, by('task_improvement_request').scope]).toEqual(['write', 'tasks:write']);
     expect(MCP_TOOLS.filter((t) => /improvement/.test(t.name) && /apply|approve|dismiss/.test(t.name))).toEqual([]);
@@ -222,6 +222,21 @@ describe('MCP tool manifest (#462)', () => {
       ['site_facts:read', false, ['kgraph:read']],
       ['site_facts:write', false, ['kgraph:write']],
     ]);
+  });
+
+  it('the agent-file tools (E57.4): one lists, one deletes, under files:manage; nothing returns bytes or a link, and nothing adds a file', () => {
+    expect(MCP_TOOLS.filter((t) => t.scope === 'files:manage').map((t) => [t.name, t.title, t.effect, t.openWorld, t.feature])).toEqual([
+      ['files_list', 'List agent files', 'read', false, undefined],
+      ['files_delete', 'Delete an agent file', 'destructive', false, undefined],
+    ]);
+    expect(MCP_TOOLS.map((t) => t.name).filter((n) => /(^|_)files?(_|$)/.test(n))).toEqual(['files_list', 'files_delete']);
+    // The scope: opt-in, and exactly the permissions of GET /files and DELETE /files/:id. No scope carries the download link's
+    // permission or the upload's, so a hosted app's token is refused by those routes whatever it was granted.
+    expect(MCP_SCOPES.filter((s) => s.id.startsWith('files:')).map((s) => [s.id, s.default, s.risk, s.permissions])).toEqual([['files:manage', false, 'elevated', ['files:read', 'files:delete']]]);
+    expect(MCP_SCOPES.filter((s) => s.permissions.some((p) => p === 'files:download' || p === 'files:write')).map((s) => s.id)).toEqual([]);
+    // The output of the list holds no hash, link or content field.
+    const fileFields = Object.keys(((MCP_TOOLS.find((t) => t.name === 'files_list')!.output!.shape.files as unknown as { element: { shape: Record<string, unknown> } }).element.shape));
+    expect(fileFields.sort()).toEqual(['created_at', 'expires_at', 'expires_in_s', 'handle', 'id', 'name', 'origin_domain', 'run_id', 'size', 'source', 'type', 'type_mismatch']);
   });
 
   it('declares an output schema for the 22 tools #462 lists', () => {

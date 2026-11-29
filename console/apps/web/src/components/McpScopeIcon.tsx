@@ -10,6 +10,7 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
 import DesktopWindowsOutlinedIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import EditCalendarOutlinedIcon from '@mui/icons-material/EditCalendarOutlined';
+import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import MouseOutlinedIcon from '@mui/icons-material/MouseOutlined';
@@ -33,6 +34,7 @@ export const MCP_SCOPE_ICONS: Readonly<Record<string, { Icon: SvgIconComponent }
   'procedures:run': { Icon: RepeatOutlinedIcon },
   'site_facts:read': { Icon: PlaceOutlinedIcon },
   'site_facts:write': { Icon: AddLocationAltOutlinedIcon },
+  'files:manage': { Icon: FolderOutlinedIcon },
   'browser:drive': { Icon: MouseOutlinedIcon },
   'browser:evaluate': { Icon: CodeOutlinedIcon },
   'desktop:control': { Icon: DesktopWindowsOutlinedIcon },

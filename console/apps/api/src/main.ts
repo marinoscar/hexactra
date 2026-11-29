@@ -10,6 +10,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { APP_NAME, REPO_URL } from '@app/shared';
 import { verifyEncryptionKeyAtStartup } from '@marinoscar/platform-api/core';
+import { registerFileLinkLogRedaction } from './agent-files/agent-files.log-redaction';
 import { registerBenchmarkSiteLogRedaction } from './benchmark/site/site.log-redaction';
 import { registerVaultCallbackLogRedaction } from './secrets/secrets.log-redaction';
 import { registerRequestSpanAttributes } from '@marinoscar/platform-api/otel-core';
@@ -80,6 +81,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<NestFas
   registerVaultCallbackLogRedaction(app.getHttpAdapter().getInstance());
   // A trial's site token is a path segment of every challenge page: it stays out of the request log too (E44.2).
   registerBenchmarkSiteLogRedaction(app.getHttpAdapter().getInstance());
+  // A download link's token is the last path segment of the file content route: it stays out of the request log too (E57.4).
+  registerFileLinkLogRedaction(app.getHttpAdapter().getInstance());
   await app.register(fastifyCookie, { secret: process.env.COOKIE_SECRET || process.env.JWT_SECRET });
   if (isSliceEnabled('storage')) {
     // The simple (single request) upload route reads multipart bodies; its size

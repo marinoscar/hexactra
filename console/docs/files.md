@@ -1,6 +1,6 @@
 # Agent files: the store
 
-**Status:** the store (E57.2, #1135) and its retention (E57.3, #1136), epic E57 #1133. There is no owner route, page or tool yet: the API, SDK, CLI and MCP tools are #1137, the Files page is #1138, the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
+**Status:** the store (E57.2, #1135), its retention (E57.3, #1136) and the owner's API, SDK, CLI and MCP tools (E57.4, #1137), epic E57 #1133. There is no page and no agent tool yet: the Files page is #1138, the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
 
 Every file the agent holds (a download, a file the owner gave it, a file from a connected account, a mail attachment, a file from an added tool, a saved web response) is kept in one place: `AgentFilesService` (`console/apps/api/src/agent-files/`).
 
@@ -144,7 +144,95 @@ The node's and the fabric's own copies are not this job's: #1143 and #1141 delet
 
 **The administrator's routes** (`apps/api/src/agent-files/agent-files-admin.controller.ts`): `GET /api/admin/files/settings` (`system_settings:read`) answers the four settings and `usage: { files, bytes, owners }` over every owner; `PUT /api/admin/files/settings` (`system_settings:write`) changes the fields sent and records the audit event `files.settings.changed` with the keys changed and the new values. They write the same document `/api/system-settings` does.
 
+## The Files API
+
+How the owner reaches their files (E57.4, #1137; `apps/api/src/agent-files/agent-files.controller.ts`). Every route is the caller's own: another user's file, a benchmark trial's file and a file that never existed are the same `404 FILE_NOT_FOUND`. `{id}` is the file's id or its handle.
+
+| Route | Permission | Does |
+|---|---|---|
+| `GET /api/files` | `files:read` | `{ items, nextCursor }`: the stored, unexpired files, newest first. Query: `runId`, `source`, `limit` (1 to 200, default 50), `cursor` |
+| `GET /api/files/usage` | `files:read` | `{ enabled, files, bytes, quotaUsedBytes, quotaBytes, maxFileBytes, keepHours }`. Answers also while files are off (`enabled: false`), so a page can say so |
+| `GET /api/files/{id}` | `files:read` | One file's details |
+| `POST /api/files` | `files:write` | The owner's upload: `multipart/form-data` with one file part. `201` with the file (`source: owner`) |
+| `POST /api/files/{id}/link` | `files:download` | `{ url, expiresAt }`: a signed link valid 15 minutes |
+| `GET /api/files/content/{token}` | none (the token) | The bytes |
+| `DELETE /api/files/{id}` | `files:delete` | Deletes now. `204` |
+
+**A file in an answer** has `id`, `handle`, `name`, `contentType`, `mismatch`, `size`, `sha256`, `source`, `runId`, `chatId`, `originDomain`, `state`, `failureCode`, `createdAt` and `expiresAt`. Never the bytes, the storage key or the user id. `name` is text a web page may have chosen: a client shows it as text and never builds a path or a link from it.
+
+**Permissions.** Four, seeded for the usual roles: `files:read` and `files:download` (contributor, viewer, organization administrator), `files:write` and `files:delete` (contributor, organization administrator). They are separate so that a hosted AI app's scope can carry list and delete without download or upload (see [MCP](#mcp-list-and-delete-only)).
+
+### Upload
+
+- The body goes from the request to the store as it arrives. Nothing is held whole, for a file of any size.
+- The size cap (`files.maxFileMb`) is enforced while the body streams: the store stops at the first byte over it, the partial object is deleted, the row is `failed` and the answer is `413 FILE_TOO_LARGE`. A request whose declared length is over the cap is refused before it is read. The connection is closed with a refusal, so the rest of the body is not read.
+- `409 QUOTA_EXCEEDED` with no room left; `400 FILE_UPLOAD_INVALID` when the request is not multipart or has no file part; `400 FILE_UPLOAD_FAILED` when the upload broke off (the store kept nothing).
+- The name is the part's file name, sanitised by the store; the type is read from the bytes.
+
+### Download
+
+- `POST /api/files/{id}/link` signs a token that names one file of one owner and expires after 15 minutes (`FILE_LINK_TTL_S`; HMAC, the helper run report links use). The link is a path on the console, `/api/files/content/<token>`; there is no file id in it to change.
+- `GET /api/files/content/{token}` needs no session, so a browser can download it and a program can fetch it. A token that is altered, expired, made for something else or unknown is `404 FILE_LINK_INVALID`. The file is read as its owner: a deleted file is `404 FILE_NOT_FOUND`, an expired one `410 FILE_EXPIRED`, whatever the token says.
+- **The bytes are always an attachment.** `Content-Disposition: attachment` (the name as an ASCII fallback and as `filename*`), `Content-Type: application/octet-stream` whatever the file is, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`. A stored HTML or SVG file is never rendered in the console's origin.
+- **Range requests** are answered (`206`, `Content-Range`; `416` for a range that cannot be satisfied). The storage port has no range read, so the object is read from its start and the bytes before the range are dropped; reading stops at the end of the range.
+- The token is a credential for 15 minutes: the API's request log, its traces and nginx's access log leave it out.
+
+### Errors
+
+The store's codes, one status each (`agent-files.http.ts`). The message is the code's fixed sentence.
+
+| Code | Status |
+|---|---|
+| `FILE_NOT_FOUND` | 404 |
+| `FILE_EXPIRED` | 410, on every route, for a file past its expiry |
+| `FILE_TOO_LARGE` | 413 |
+| `QUOTA_EXCEEDED` | 409 |
+| `FILES_OFF` | 409, on every route but `usage` |
+| `STORAGE_UNAVAILABLE` | 503 |
+| `FILE_LINK_INVALID` | 404 |
+| `FILE_UPLOAD_INVALID`, `FILE_UPLOAD_FAILED` | 400 |
+
+### nginx
+
+`infra/nginx/app.d/locations/files.conf`: the upload location takes a body of up to 512 MB and passes it on as it arrives (`proxy_request_buffering off`); the content location streams the answer (`proxy_buffering off`) and is not logged. `apps/api/test/agent-files-streaming.db.spec.ts` sends 500 MB up and down through a real nginx with this configuration and checks that neither the API nor nginx held or spooled it.
+
+### SDK
+
+`@hexactra/console-sdk`, `hx.files` (example: `packages/sdk/src/examples/files.ts`):
+
+| Method | Does |
+|---|---|
+| `list(query?)` | One page: `{ items, nextCursor }` |
+| `get(id)` | One file |
+| `upload(body, { name? })` | `body` is a `Blob` or `File`, bytes, or a stream of bytes (sent as it is read) |
+| `download(id)` | `{ file, stream }`: asks for a link and opens it |
+| `link(id)` | `{ url, expiresAt }` |
+| `delete(id)` | |
+| `usage()` | |
+
+### CLI
+
+```bash
+hexactra files ls [--run <id>] [--source <source>] [--json]   # handle, size, time left, source, name
+hexactra files show <id|handle> [--json]
+hexactra files get <id|handle> [-o <path>] [--force]          # the stored name in this directory, or -o
+hexactra files put <path> [--json]
+hexactra files rm <id|handle>
+hexactra files usage [--json]
+```
+
+`get` writes the stored name, sanitised again on your machine, directly inside the current directory (or the directory given with `-o`); a name can never choose another directory. `-o` with a file path writes exactly there. It refuses to replace an existing file without `--force`, downloads to `<name>.part` and renames it only when the size and the hash match.
+
+### MCP: list and delete only
+
+Hexactra's MCP server has two file tools, under the opt-in scope **`files:manage`** (epic #1133, owner decision 8):
+
+- **`files_list`** (read): `id`, `handle`, `name`, `type`, `type_mismatch`, `size`, `source`, `run_id`, `origin_domain`, `created_at`, `expires_at` and `expires_in_s` of each file; `run_id`, `source`, `limit` and `cursor` filter and page. Names can come from web pages: the result starts with the untrusted notice and sets `untrusted: true`.
+- **`files_delete`** (destructive): deletes one file by id or handle and answers `{ deleted: true, file_id }`.
+
+**No tool returns a file's bytes, a hash or a download link, and none adds a file.** The scope maps to `files:read` and `files:delete` only, so a hosted app's token is also refused by `POST /api/files/{id}/link` and `POST /api/files`, whatever else it was granted (`apps/api/test/mcp-files.db.spec.ts`). A personal access token keeps full authority over REST, as everywhere.
+
 ## What is not here yet
 
-- **Range reads** (#1137). `open` returns the whole object.
-- **Owner routes, the Files page, the tools** (#1137, #1138, #1146).
+- **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
+- **The Files page and the agent's tools** (#1138, #1146).

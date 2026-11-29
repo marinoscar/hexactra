@@ -36,7 +36,8 @@ Decisions it rests on: [decisions/agent-files.md](decisions/agent-files.md) (con
 
 ### Surfaces
 
-13. Hosted MCP clients: list and delete only.
+13. Hosted MCP clients: list and delete only. Built in #1137: scope `files:manage` maps to `files:read` and `files:delete`; no scope carries `files:download` or `files:write`; names are marked untrusted ([files.md](files.md#mcp-list-and-delete-only)).
+    - The owner's download: a signed link for one file of one owner, 15 minutes, always an attachment as `application/octet-stream` with `nosniff` and a sandboxing policy, so a stored HTML file never runs in the console's origin; the token stays out of logs and traces ([files.md](files.md#download)).
 14. Storage exhaustion and cost.
 15. An MCP server or a connection receiving a file: always a write with approval.
 
