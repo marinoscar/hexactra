@@ -50,6 +50,17 @@ export function benchmarkLimits(run: Pick<LimitedRun, 'trigger' | 'context'>): R
   return { allowedDomains: domains.length > 0 ? domains : [NO_SITE], confirmRiskyActions: b.confirmRiskyActions === true };
 }
 
+/**
+ * A benchmark trial runs isolated (E56.1, #1122): it is a measurement of the agent and its policy, not the owner's work, so it reads
+ * nothing the owner's account learned or connected and writes nothing back. No connections, no web search, no memories, no skills, no
+ * Knowledge Graph (site notes, procedures, capture), no memory or save-login proposals. The one exception to the rule that a tool set up
+ * and switched on is always available (AGENTS.md, E50.17). Read ONLY for a server-created `trigger: benchmark` run, like the limits;
+ * every other run is unchanged. Isolation only narrows a run.
+ */
+export function benchmarkIsolated(run: Pick<LimitedRun, 'trigger'>): boolean {
+  return run.trigger === BENCHMARK_TRIGGER;
+}
+
 /** The run's own limits (an AI app's limits narrow them further, where they are used). */
 export function runLimits(run: LimitedRun): RunLimits {
   return (

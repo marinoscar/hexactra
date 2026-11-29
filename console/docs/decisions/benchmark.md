@@ -123,7 +123,7 @@ Nothing was switched off for a benchmark run: it has no task and no chat, and ea
 
 | | Why a trial run has none |
 |---|---|
-| Connections | **Changed by E50.17:** `runConnections` gives every run every connection its owner switched on, a trial run included. A trial runs as the benchmark's owner, so their switched-on accounts and MCP tools are offered (the scripted owner never approves a write: every send or change waits and is withdrawn when the trial is graded). Run benchmarks as an owner with no connection switched on when the measure must not include them. |
+| Connections | **Changed by E50.17, restored by E56.1 (#1122):** E50.17 gave every run every connection its owner switched on, a trial run included. Since E56.1 a trial runs isolated (`benchmarkIsolated`, `runner/host/run-limits.ts`): no connection, web search, memory, skill or Knowledge Graph read or capture, and no proposal. A benchmark measures the agent and its policy, not the owner's account, and all challenges share one host, so a site note learned on one challenge would steer the others. |
 | Saved logins, identity details, cards | `runner/host/start.ts` reads `useSavedLogins`, `useSavedIdentity` and `useSavedCards` from the task, else the chat, else off. |
 | Saved approvals, memories | The scripted owner never ticks "remember" and passes `rememberAllowed: false`; the broker refuses a memory or a saved-login card on the `benchmark` channel, saved or declined. A card the run leaves for its owner is withdrawn unanswered when the trial is graded. |
 

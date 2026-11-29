@@ -44,7 +44,7 @@ import { readMasking } from './read-masking';
 import { aboutOwner } from './about-owner';
 import { buildSavedCardContext } from './card-context';
 import { mailContextLines } from './mail-context';
-import { runLimits } from './run-limits';
+import { benchmarkIsolated, runLimits } from './run-limits';
 import { priceTable } from './policy-snapshot';
 import { controlPort } from './control-port';
 import type { RunStart } from './start';
@@ -127,7 +127,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const masking = readMasking(memory, browser, () => currentUrlOf(browser));
   // The Knowledge Graph's capture (E46.5): bound only when the run's mode is learn or reuse; otherwise no observer at all. Its writes are
   // queued off the run's path and flushed by the store before the run pauses or finishes (#922).
-  const observer = await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
+  // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.
+  const isolated = benchmarkIsolated(run);
+  const observer = isolated ? undefined : await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
   const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
@@ -219,11 +221,11 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
 
   // The owner's learned procedures as tools (E46.22): only when the run's Knowledge Graph mode is reuse; otherwise not even constructed.
   const isTaskRun = run.taskId !== null && run.trigger !== 'chat' && !run.conversationId;
-  const kgMode: string = d.kgraph && (d.kgraphStore || d.kgraphSiteFacts) ? await d.kgraph.modeFor({ userId, taskId: run.taskId ?? null, run: { isTaskRun } }) : 'off';
+  const kgMode: string = !isolated && d.kgraph && (d.kgraphStore || d.kgraphSiteFacts) ? await d.kgraph.modeFor({ userId, taskId: run.taskId ?? null, run: { isTaskRun } }) : 'off';
   const reuse = Boolean(d.kgraphStore) && kgMode === 'reuse';
   // The everyday switch (E46.28): a chat or one-off run is offered the owner's procedures that fit its goal, and a block naming them. Off: null,
   // and nothing below changes.
-  const everyday = reuse
+  const everyday = reuse || isolated
     ? null
     : await everydayBinding(d, userId, isTaskRun, { run: { id: run.id, goal: run.goal, taskId: run.taskId ?? null, inputs: run.inputs }, allowedDomains: [...allowedDomains, ...appDomains], connections: s.connections.list, profile: () => profile });
   const procedures = reuse ? { tools: procedureTools(subProcedures(d, userId, run.taskId ?? null, run.inputs, () => profile)), family: proceduresFamily } : (everyday?.procedures ?? null);
@@ -233,11 +235,11 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const facts = factMode ? await siteFactsBinding(d, userId, run, factMode, await runCandidateSites(d, userId, run, [...allowedDomains, ...appDomains])) : null;
   const siteFacts = facts?.tools ?? null;
   // The owner's skills (#1008): null without a fitting one (or with a switch off), and then nothing below changes.
-  const skills = await skillsBinding(d, userId, run, memory.context, [...allowedDomains, ...appDomains], s.connections.list);
+  const skills = isolated ? null : await skillsBinding(d, userId, run, memory.context, [...allowedDomains, ...appDomains], s.connections.list);
   // The tools, in the order the model has always been offered them (one function, shared with the scenario kit).
   const registry = registerRunTools<HostContext>({
     needsBrowser: s.connections.needsBrowser,
-    proposeMemory: d.proposals ? proposeMemory : null,
+    proposeMemory: d.proposals && !isolated ? proposeMemory : null,
     proposeSavingLogin: flags.saveLogin ? proposeSavingLogin : null,
     savedLogins: flags.savedLogins ? savedLoginTools : null,
     savedIdentity: flags.savedIdentity ? savedIdentityTools : null,
@@ -276,7 +278,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     summarizeGuidance: guidanceSummary,
     // The memories, then the owner's skills that fit (#1008), then "About these sites" (E46.32), then (everyday, E46.28) the saved procedures
     // that may fit: all in the stable prefix.
-    aboutOwner: [await aboutOwner(d, userId, run, memory.context), skills?.block ?? '', facts?.block ?? '', everyday?.block ?? ''].filter(Boolean).join('\n\n'),
+    aboutOwner: [isolated ? '' : await aboutOwner(d, userId, run, memory.context), skills?.block ?? '', facts?.block ?? '', everyday?.block ?? ''].filter(Boolean).join('\n\n'),
     beforeImplicitFinish: (c) => outputsNudge(c.ext.outputs, c.memory),
     wrapUpNote: (c) => outputsWrapUpNote(c.ext.outputs),
   };

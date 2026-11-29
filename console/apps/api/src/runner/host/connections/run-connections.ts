@@ -6,7 +6,8 @@
 //
 // The list is written onto the policy snapshot at the first advance, so a later flip of a switch never alters a live run (the capability hub
 // and `McpRunService.check` still re-read the connection at every call, so a tool switched off mid-run is refused when it is called).
-// Web search follows the same shape (`web-availability.ts`, E50.7). Guarded by `test/tools-always-available.db.spec.ts`.
+// Web search follows the same shape (`web-availability.ts`, E50.7). Guarded by `test/tools-always-available.db.spec.ts`. A benchmark trial gets
+// none (E56.1): `policy-snapshot.ts` does not call this for one (`benchmarkIsolated`).
 import { capabilitiesOf } from '../../../connections/connection-view';
 import { isWriteCapability } from '../../../connections/connections.constants';
 import type { SnapshotAppLimits, SnapshotConnection } from '../../../policies/policy-snapshot';
