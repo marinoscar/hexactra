@@ -36,6 +36,7 @@ import {
   takeStarted,
   type DownloadStarted,
 } from './downloads.js';
+import { UploadError, uploadCheck, uploadSet, type UploadCheckAction, type UploadSetAction, type UploadTarget } from './upload.js';
 
 export const NATIVE_HOST_NAME = 'com.hexactra.nativehost';
 
@@ -75,6 +76,9 @@ export type RemoteAction =
   | { type: 'download_url'; url: string }
   | { type: 'download_cancel'; download_id: number }
   | { type: 'download_release'; download_id: number }
+  // Uploads (E57.15): sent only by the host agent, which staged the files, for an `upload_file` action.
+  | UploadSetAction
+  | UploadCheckAction
   // Hexactra passkeys (E47.4): queued only by the control plane inside passkey_sign_in / passkey_create.
   | { type: 'webauthn_arm'; kind: 'get' | 'create'; tab_id?: number }
   | { type: 'webauthn_pending'; wait_ms: number; tab_id?: number }
@@ -1229,6 +1233,37 @@ async function viaCdp<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Run an upload step: a typed failure keeps its `CODE: sentence`; anything else is an ordinary action error. */
+async function viaUpload<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof UploadError) throw new ActionError(e.message);
+    throw new ActionError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Whether the extension may read file URLs ("Allow access to file URLs"): asked for every upload, never assumed (E57.15). */
+async function fileAccess(): Promise<boolean> {
+  try {
+    return await chrome.extension.isAllowedFileSchemeAccess();
+  } catch {
+    return false;
+  }
+}
+
+/** Where a trusted click on an upload's target lands: the point itself, or the point `click` would use for the selector. */
+async function uploadClickPoint(tabId: number, target: UploadTarget): Promise<{ x: number; y: number } | null> {
+  if ('selector' in target) {
+    try {
+      return (await inPage(tabId, pageClickPoint, [target.selector])).point ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return { x: target.x, y: target.y };
+}
+
 /**
  * Type into a segmented code field `pageCodeBoxes` prepared (E49.1): real keys
  * first, so the site's own auto-advance moves focus as for a person; then
@@ -1598,6 +1633,14 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       return viaRecorder(async () => recordPause(action.recording_id, action.paused));
     case 'record_stop':
       return viaRecorder(() => recordStop(action.recording_id));
+    case 'upload_set': {
+      const tab = await resolveTab(action.tab_id);
+      return viaUpload(() => uploadSet(tab.id!, action, { fileAccess, clickPoint: uploadClickPoint }));
+    }
+    case 'upload_check': {
+      const tab = await resolveTab(action.tab_id);
+      return viaUpload(() => uploadCheck(tab.id!, action));
+    }
     case 'webauthn_arm': {
       const tab = await resolveTab(action.tab_id);
       await inMain(tab.id!, pageWebauthnArm, [action.kind, WEBAUTHN_HOLD_MS]);

@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Upload fixture: a same-origin frame</title>
+<input type="file" id="framed" style="width: 280px" />
+<script>
+  document.getElementById('framed').addEventListener('change', (e) => parent.send('framed', e.target.files, e));
+</script>

@@ -17,7 +17,8 @@ export function runAsCommit<T>(fn: () => T): T {
 }
 
 /** Fabric actions that change the page or the machine, as opposed to reading it. After an approved confirmation each of them is intent-recorded. */
-const MUTATING = new Set(['click', 'click_at', 'type', 'type_keys', 'key', 'press', 'evaluate', 'drag', 'type_secret', 'desktop_click', 'desktop_type', 'desktop_key', 'desktop_drag']);
+// `upload_file` (E57.15): putting a file on a page changes it, and many sites send the file the moment it is chosen.
+const MUTATING = new Set(['click', 'click_at', 'type', 'type_keys', 'key', 'press', 'evaluate', 'drag', 'type_secret', 'upload_file', 'desktop_click', 'desktop_type', 'desktop_key', 'desktop_drag']);
 export function mutatingAction(type: string): boolean {
   return MUTATING.has(type);
 }

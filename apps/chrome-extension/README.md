@@ -12,8 +12,21 @@ The MV3 extension that drives the browser for Hexactra. It works standalone (sid
   - `click_at`, `mouse`, `drag`, `scroll_at`, `type_keys`, `key` dispatch `Input.*` events that pages see as `isTrusted`; `type` and `type_keys` take an optional `expect_origin` and type nothing (error `origin_mismatch: ...`) when the tab's top-level origin is not that one at the moment of typing (E37.10);
   - `evaluate` runs `Runtime.evaluate` in REPL mode, whatever the page's CSP.
 - **Screenshots** are captured with `Page.captureScreenshot` (`captureVisibleTab` as a fallback) and scaled to CSS pixels, so image coordinates are `click_at` coordinates. With `marks`, interactive elements are boxed and numbered for the model, then the overlay is removed. With `mask` (#539, `src/mask.ts`), passwords, one-time codes, card and account numbers and the other patterns of `packages/contracts/sensitive-patterns.json` (copied into `dist/` by the build) are covered with opaque boxes before the capture and uncovered after; a page that cannot be masked fails with `mask_unavailable` and no image. Text in images, canvases and videos is not masked (no OCR; a canvas over half the viewport is covered whole). See docs/remote-control-api.md, "Masked screenshots".
-- **Stealth:** no CDP domain is ever `enable`d, and the host agent starts Chrome with `--silent-debugger-extension-api`, so there is no debugging bar.
+- **Stealth:** no CDP domain is `enable`d, and the host agent starts Chrome with `--silent-debugger-extension-api`, so there is no debugging bar. The one exception is the `chooser` mechanism of an upload (below): `Page` is enabled on one tab for one action.
 - `navigate` and `new_tab` open any URL but `javascript:`.
+
+## Uploads (E57.15, #1149)
+
+`src/upload.ts` puts files the host agent staged on the node into a page's file field. The fabric's `upload_file` action is run by the host agent, which sends this extension `upload_set` with the staged paths (and `upload_check` after a native dialog). Bytes never pass through the extension: Chrome reads the files from disk. The decision record is [docs/decisions/agent-files.md](../../docs/decisions/agent-files.md), section 7.
+
+- **File access is read for every upload** (`chrome.extension.isAllowedFileSchemeAccess()`): an unpacked extension has it, a force-installed one only when the agent wrote the preference (unattended) or the person switched on "Allow access to file URLs" (attended).
+- **`input`:** the target is, or controls, an `<input type=file>`: itself, its label's control, a file input it wraps or names (`for`, `aria-controls`), the single file input of its form or of its shadow root. A deep selector (`host >>> inner`) and a point are followed into open shadow roots and same-origin frames. `Runtime.evaluate` returns the element's object id and `DOM.setFileInputFiles` sets the paths. No click, no CDP domain.
+- **`chooser`:** nothing resolves: `Page.enable`, `Page.setInterceptFileChooserDialog`, a trusted click, and the chooser the page opens is answered on the node Chrome names (`Page.fileChooserOpened`). Interception and the domain go off in a `finally`.
+- **`drop`:** the click opened no chooser: `Input.dispatchDragEvent` `dragEnter` and `dragOver`, and `drop` only when the page's `dragover` was default-prevented (Chrome opens a dropped file in the tab when a page does not take it); otherwise `NO_FILE_FIELD`.
+- **`native_chooser`:** no file access, or the page called `showOpenFilePicker`: a trusted click opens the native dialog and the extension answers `{ native_chooser: true }`; the host agent types the staged path. One file per upload.
+- **Checked before anything is set:** `FIELD_DISABLED`, and `FIELD_SINGLE` (Chrome sets the first of two files on a single input and reports no error).
+- **Read back after every set** (`FILES_NOT_SET`): a capture listener records the field's files at its `input` and `change` events, because many sites empty the field in their own handler.
+- A staged path is never in a result or an error.
 
 ## Sessions and tabs (E57.8, #1142)
 

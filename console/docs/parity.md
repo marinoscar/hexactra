@@ -154,6 +154,14 @@ Web search for the agent (E50.5 to E50.7), the keys of outside services (E50.2),
 | Test the deployment's app at Google or Microsoft (`connections.app_diagnostics`, E50.11) | **Implemented.** `POST /api/connections/admin/apps/{provider}/diagnose`, `GET …/diagnostics` | **Not offered, because** it is an administrator's setup check | **Implemented.** `hexactra connections app-test google\|microsoft [--json]` | **Not offered** | Typed through `hx.api` | The app test of Administration → Connections (E50.14, #984) | Through the web app |
 | MCP servers: try a Read tool, and the presets (`connections.mcp_tools`, `connections.mcp`, E50.12) | **Implemented.** `POST /api/connections/{id}/tools/{toolId}/try`, `GET /api/connections/mcp/presets` | **Not offered, because** an MCP server the owner added is never exposed through Hexactra's MCP server | **Implemented for trying.** `hexactra connections try <connection> <tool> [--arg key=value ...] [--json-args file]` prints a notice that the text is the server's, then the text. **Not offered for presets, because** adding a server is done in the web app | **Not offered** | Typed through `hx.api` | **Implemented.** The tool review's Try, and the Add dialog's list | Through the web app |
 
+## What agent files added (E57)
+
+The files the agent holds for its owner ([docs/files.md](files.md), epic #1133). They are temporary: 24 hours by default.
+
+| Capability (registry id) | REST | MCP | CLI | TUI | SDK | Web | Android |
+|---|---|---|---|---|---|---|---|
+| The deployment's agent files settings and what is stored now (`files.admin`, E57.3, #1136) | **Implemented.** `GET /api/admin/files/settings` (`system_settings:read`), `PUT /api/admin/files/settings` (`system_settings:write`): the `files` namespace `/api/system-settings` edits, with the files, bytes and owners stored right now. Counts only | **Not offered, because** no hosted AI app changes a deployment setting | **Not offered, because** an administrator sets it in the web app | **Not offered, because** settings are set in the web app | Typed through `hx.api` | **Implemented.** Administration, Agent files (`/admin/settings/agent-files`) | Through the web app |
+
 ## The Android column
 
 The Android app opens the console in a Trusted Web Activity, so every page above is there.

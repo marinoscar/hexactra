@@ -360,6 +360,81 @@ impl BrowserPool {
         r
     }
 
+    /// Run an `upload_file` action (E57.15, #1149) on a profile's browser.
+    ///
+    /// The files are fetched and checked first, **without** the profile's
+    /// `busy` lock: a large fetch must not hold up the browser. The lock is
+    /// taken only to set the staged files on the page. A failed upload
+    /// leaves nothing on the node; files the page took stay until the
+    /// session ends ([`Self::end_session_files`]).
+    ///
+    /// Unlike a model's `desktop_*` action, the native file dialog step is
+    /// allowed in a session confined to allowed sites: the agent types only
+    /// a path it built, into a dialog it checked is this profile's Chrome's
+    /// (`docs/decisions/agent-files.md`, section 8).
+    pub async fn upload_file(
+        &self,
+        ctx: &crate::upload::UploadCtx,
+        session_id: Uuid,
+        profile: &str,
+        op_id: Uuid,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
+        if !valid_profile_name(profile) {
+            return failure(format!("invalid profile name {profile:?}"));
+        }
+        let Some((target, refs, tab_id)) = crate::upload::parts(action) else {
+            return failure("not an upload_file action");
+        };
+        let staged =
+            match crate::upload::stage(ctx, &self.files, profile, session_id, refs, deadline).await
+            {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::info!(code = e.code, "upload refused before the browser");
+                    return e.into();
+                }
+            };
+        let (launcher, bridge, busy) = match self.entry(profile).await {
+            Ok(e) => e,
+            Err(e) => return failure(format!("profile {profile}: {e:#}")),
+        };
+        let _busy = busy.lock().await; // per-profile ordering
+        if Utc::now() >= deadline {
+            return failure(
+                "expired while an earlier action on this browser was still running; it did not run",
+            );
+        }
+        let left = (deadline - Utc::now()).to_std().unwrap_or(Duration::ZERO);
+        if let Err(e) = self
+            .ensure_started(profile, &launcher, Instant::now() + left)
+            .await
+        {
+            return failure(format!("browser unavailable for profile {profile}: {e:#}"));
+        }
+        let req = crate::upload::UploadRequest {
+            session: session_id,
+            op_id,
+            target,
+            tab_id,
+            deadline,
+            allowed_domains,
+        };
+        let r =
+            crate::upload::set_on_page(&bridge, &self.desktop, ctx.dialogs.as_ref(), &req, &staged)
+                .await;
+        launcher.touch().await;
+        if let Some(e) = self.entries.lock().await.get_mut(profile) {
+            e.last_used = Instant::now();
+        }
+        // Kept until the session ends when the page took the files (it
+        // reads them when its site sends them); deleted now when it did not.
+        crate::upload::finish(staged, &r);
+        r
+    }
+
     /// A session on `profile` ended (#1142): tell its browser, if one is
     /// running, to forget the session's tabs. Never starts a browser, and
     /// does not wait for an action in flight. Returns whether it was told.
@@ -600,6 +675,79 @@ mod tests {
             .arg("--version")
             .output()
             .is_ok()
+    }
+
+    /// E57.15: an upload fetches its files without the profile's `busy`
+    /// lock, so the browser keeps answering other actions meanwhile.
+    #[tokio::test]
+    async fn an_upload_fetching_its_files_does_not_hold_the_browser() {
+        if !python_available() {
+            return;
+        }
+        // A control plane that accepts the request for the transfer and
+        // never answers: the fetch hangs.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (asked_tx, asked_rx) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            let mut asked = Some(asked_tx);
+            while let Ok((s, _)) = listener.accept().await {
+                held.push(s);
+                if let Some(tx) = asked.take() {
+                    let _ = tx.send(());
+                }
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let p = pool(dir.path(), 1);
+        let ctx = crate::upload::UploadCtx::new(
+            hexactra_client::HostClient::new(&url, "t").unwrap(),
+            Uuid::new_v4(),
+        );
+        let session = Uuid::new_v4();
+        let upload = {
+            let p = p.clone();
+            tokio::spawn(async move {
+                let action = RemoteAction::UploadFile {
+                    target: hexactra_core::remote::UploadTarget::Selector {
+                        selector: "#f".into(),
+                    },
+                    files: vec![hexactra_core::remote::UploadFileRef {
+                        transfer_id: Uuid::new_v4(),
+                        name: "a.txt".into(),
+                        size: 1,
+                        sha256: "0".repeat(64),
+                    }],
+                    tab_id: None,
+                };
+                p.upload_file(
+                    &ctx,
+                    session,
+                    "default",
+                    Uuid::new_v4(),
+                    &action,
+                    Utc::now() + chrono::Duration::seconds(60),
+                    &[],
+                )
+                .await
+            })
+        };
+        asked_rx.await.unwrap();
+        // The upload is fetching. Another action on the same profile runs now.
+        let started = Instant::now();
+        act(&p, "default").await;
+        assert!(started.elapsed() < Duration::from_secs(9));
+        assert!(!upload.is_finished(), "the fetch should still be waiting");
+        upload.abort();
+        let _ = upload.await;
+        // Nothing was staged, and nothing is left.
+        let staging = dir.path().join("profiles/default/hexactra-files/staging");
+        let left = std::fs::read_dir(staging.join(session.to_string()))
+            .map(|d| d.count())
+            .unwrap_or(0);
+        assert_eq!(left, 0);
+        p.shutdown().await;
     }
 
     #[tokio::test]

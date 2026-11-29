@@ -301,6 +301,8 @@ export const ROUTES = [
   ['admin-factory-reset', '/admin/settings/factory-reset'],
   ['admin-run-history', '/admin/settings/run-history'],
   ['admin-run-recordings', '/admin/settings/run-recordings'],
+  // Agent files (E57.3, #1136): the administrator's settings and what is stored now.
+  ['admin-agent-files', '/admin/settings/agent-files'],
   ['admin-oauth-clients', '/admin/settings/oauth-clients'],
   ['admin-ai-app-limits', '/admin/settings/ai-app-limits'],
   // Outside the shell.

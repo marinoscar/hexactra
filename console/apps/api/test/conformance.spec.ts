@@ -166,6 +166,10 @@ runPlatformConformance({
           why: 'The agent file store (E57.2, #1135) takes a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtextextended(\'agent-files:<user id>\', 0))`) before it sums the owner\'s stored bytes and makes a written file ready, so two concurrent writes of one user cannot both pass the owner quota; Prisma has no lock primitive. The only value is the bound owner id; the statement reads and writes no rows.',
         },
         {
+          file: 'agent-files/agent-files-retention.jobs.ts',
+          why: 'The agent files retention job (E57.3, #1136) shortens the files already held when the administrator lowers `files.keepHours`: one UPDATE sets `expires_at = created_at + make_interval(hours => <keepHours>)` where that is earlier than the stored expiry. Prisma cannot set a column from another column. It is a deployment-wide housekeeping job with no caller, so it is not scoped to a user; the only value is the bound number of hours, read from the validated system settings.',
+        },
+        {
           file: 'connections/connections.service.ts',
           why: 'Connections (E39.2) take a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtext(\'connections:<user id>\'))`) before moving a default account (at most one per provider and capability group) so two concurrent writers of one user cannot both claim it; Prisma has no lock primitive. The only value is the bound caller id; the statement reads and writes no rows.',
         },

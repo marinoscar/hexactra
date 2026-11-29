@@ -6,6 +6,7 @@
 //! - Simple native dialog handling
 //! - Capability reporting
 
+pub mod file_dialog;
 pub mod xdotool;
 
 use anyhow::Result;

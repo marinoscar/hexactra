@@ -43513,6 +43513,166 @@
         ]
       }
     },
+    "/api/admin/files/settings": {
+      "get": {
+        "description": "Whether the agent may hold files, how many hours a file is kept, the largest file and the storage one owner may hold (the system setting `files`), with the files and bytes stored right now over every owner. Counts only: never a file or its name.\n\n**Requires:** authentication, plus permission `system_settings:read`.",
+        "operationId": "agentFilesAdmin_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "The agent files settings and current usage",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "The fields sent change; the others keep their value. A new number of hours applies to files stored afterwards; a lower one also shortens the files already held, on the next hourly cleanup, and a higher one never extends a file.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "agentFilesAdmin_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutFilesAdminSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Change the agent files settings",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
     "/api/browser/sessions": {
       "post": {
         "operationId": "externalBrowser_open",
@@ -112411,6 +112571,96 @@
           "url",
           "expiresAt"
         ]
+      },
+      "FilesAdminSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+          },
+          "keepHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+          },
+          "maxFileMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+          },
+          "ownerQuotaMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Files stored right now, over every owner: ready and not past their expiry."
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Their bytes."
+              },
+              "owners": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Owners who hold at least one file."
+              }
+            },
+            "required": [
+              "files",
+              "bytes",
+              "owners"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "keepHours",
+          "maxFileMb",
+          "ownerQuotaMb",
+          "usage"
+        ]
+      },
+      "PutFilesAdminSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+          },
+          "keepHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+          },
+          "maxFileMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+          },
+          "ownerQuotaMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          }
+        },
+        "additionalProperties": false
       },
       "OpenDto": {
         "type": "object",

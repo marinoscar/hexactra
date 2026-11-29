@@ -18,6 +18,7 @@
 
 import { UserDataModule, composedSchemaDatamodel } from '@marinoscar/platform-api/user-data';
 
+import { agentFilesRemovalHook } from '../../agent-files/agent-files-retention.jobs';
 import { ENABLED } from '../slices/manifest';
 import './user-data.manifest';
 import { UserDataHostModule } from './user-data-host.module';
@@ -27,6 +28,7 @@ const sliceParts = ENABLED.map((slice) => slice.userData?.() ?? {});
 export const userDataModule = UserDataModule.forRoot({
   imports: [UserDataHostModule],
   datamodel: composedSchemaDatamodel(__dirname),
-  userRemovalHooks: sliceParts.flatMap((part) => part.userRemovalHooks ?? []),
+  // A removed user's agent file objects go at once (E57.3, #1136); the rows go with the user-owned data registry.
+  userRemovalHooks: [...sliceParts.flatMap((part) => part.userRemovalHooks ?? []), agentFilesRemovalHook],
   factoryReset: { keepJobsReferencedBy: sliceParts.flatMap((part) => part.keepJobsReferencedBy ?? []) },
 });

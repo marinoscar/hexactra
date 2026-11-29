@@ -18,6 +18,7 @@ import LeaderboardOutlinedIcon from '@mui/icons-material/LeaderboardOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import TravelExploreOutlinedIcon from '@mui/icons-material/TravelExploreOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
@@ -201,6 +202,14 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         Icon: InsightsOutlinedIcon,
         path: '/admin/runs/analytics',
         permission: 'run_stats:read_all',
+      },
+      // Agent files (E57.3, #1136), appended: `system_settings:read` is what GET /api/admin/files/settings enforces.
+      {
+        title: 'Agent files',
+        description: 'Whether the agent may hold files, how many hours a file is kept (24 by default), the largest file and the storage per owner, with what is stored now.',
+        Icon: FolderOutlinedIcon,
+        path: '/admin/settings/agent-files',
+        permission: 'system_settings:read',
       },
     ],
   },

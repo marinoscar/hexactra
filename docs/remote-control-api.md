@@ -103,7 +103,7 @@ The full reference is [`api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.1).
 | `GET /v1/hosts/{id}/transfers/{tid}/content` | host | The bytes of a complete `down` transfer, streamed; `Range` resumes |
 | `DELETE /v1/hosts/{id}/transfers/{tid}` | host | The node gives up an `up` transfer: it becomes `aborted` |
 | `POST /v1/hosts/register` | host | Register; body `{ "name", "version", "host_id"?, "viewer_url"? }`. *Planned* (#336, #338): `mode`, `desktop`, `desktop_protocol` (`rfb` or `kasmvnc`) |
-| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none |
+| `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=&caps=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none. `caps` names the newer actions the agent runs, comma-separated (`upload_file`): see [Version skew](#version-skew) |
 | `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"?, "downloads_started"? }`. Only the host the operation was dispatched to may report, once |
 | `POST /v1/hosts/{id}/commands` | client | Run a [host command](#host-commands); body `{ "command": {...}, "timeout_ms"? }`. Waits for the result; `?async=true` returns `202` |
 | `GET /v1/hosts/{id}/commands`, `GET /v1/host-commands/{cmd}?wait_ms=` | client | Recent commands for a host (newest first), or one command |
@@ -281,6 +281,7 @@ Actions are JSON objects tagged by `type`. `tab_id` is optional on tab-scoped ac
 | `desktop_scroll` | `dy` (−100–100 wheel clicks), `x`? and `y`? (both or neither) | `{}` |
 | `record_start` | `max_width`? (320–1920, default 1280), `quality`? (10–100, default 70), `tab_id`? | `{ recording_id, tab_id }`. Starts a run recording (epic #755): a CDP screencast of the tab, encoded to VP8 in the extension's offscreen document. **Not masked** (see [Run recordings](#run-recordings)). `recording_active` if the tab is already recorded; `encoder_unavailable` without WebCodecs or offscreen documents |
 | `record_pull` | `recording_id` | `{ mime: "application/x-hexactra-recording", data, seq, frames, dropped, bytes_total, duration_ms, ended? }`: the encoded frames since the last pull (at most 8 MiB), stored as an artifact like a screenshot. `recording_not_found` for an unknown id |
+| `upload_file` | `target` (`{ selector }` or `{ x, y }`), `files` (1 to 10 of `{ transfer_id, name, size, sha256 }`), `tab_id`? | `{ set, mechanism, field_accepts?, verified }`. Puts files into a page's file field, by handle: see [Uploading files](#uploading-files) |
 | `record_pause` | `recording_id`, `paused` | `{ paused }`. No frame is kept while paused |
 | `record_stop` | `recording_id` | Like `record_pull`, with the last bytes and `done: true`; the screencast ends |
 | `downloads_poll` | `since`? | `{ downloads: [...], cursor, unattributed_total }`: the session's own downloads; see [downloads](#downloads) |
@@ -291,7 +292,7 @@ Actions are JSON objects tagged by `type`. `tab_id` is optional on tab-scoped ac
 ### Full powers (#366)
 
 Hexactra is a human emulator for its owner (VISION §27): an agent may do anything a person at the machine could do.
-- **In the page:** the extension executes `evaluate` and the positional actions through `chrome.debugger`. Pages receive trusted events (`isTrusted: true`). No CDP domain is ever `enable`d, and Chrome runs with `--silent-debugger-extension-api`, so there is no debugging bar.
+- **In the page:** the extension executes `evaluate` and the positional actions through `chrome.debugger`. Pages receive trusted events (`isTrusted: true`). No CDP domain is `enable`d (the one exception is the `chooser` mechanism of [`upload_file`](#uploading-files), for one action on one tab), and Chrome runs with `--silent-debugger-extension-api`, so there is no debugging bar.
 - **On the desktop:** the host agent runs the `desktop_*` actions itself, on its X11 display, with `xdotool` (arguments are passed directly, never through a shell). It captures the screen with ImageMagick `import`, or `xwd` + `convert`. `hexactra agent install` and `update` install both. A node without them fails the action and names the package to install. Desktop actions are serialised per node: one pointer, one keyboard.
 
 Policy enforced before an action is queued:
@@ -381,6 +382,63 @@ The browser extension sees every download in Chrome and gives it to a session on
 **Version skew.** When the node's extension is older than its agent and does not know an action, the operation fails with the typed code `unsupported` (`unsupported: unsupported action download_url ...`). The console maps it to `node_outdated`. An agent older than the control plane fails to read the action, as for any new action.
 
 **The bridge frame.** The host agent adds two fields to every request frame: `browser_mode` (`unattended` when the agent runs Chrome itself, `attended` when it attaches to a person's Chrome) and `max_file_bytes` (500 MiB). The extension answers with `downloads_started` beside `navigation_blocked`.
+
+### Uploading files
+
+`upload_file` (E57.15, #1149; decision record [agent-files.md](decisions/agent-files.md), sections 7 and 8) puts one to ten files into a page's file field, the way a person's pick does. The control message carries **handles and metadata only, never bytes and never a path**.
+
+```json
+{ "type": "upload_file",
+  "target": { "selector": "#cv" },
+  "files": [{ "transfer_id": "…", "name": "cv.pdf", "size": 48213, "sha256": "…64 hex…" }],
+  "tab_id": 12 }
+```
+
+- **`target`** is the file field, or the button or drop zone that takes the file: `{ "selector": … }` (a deep selector `host >>> inner` enters open shadow roots and same-origin frames), or `{ "x": …, "y": … }`, a point of the viewport in CSS pixels (what a mark resolves to).
+- **`files`**: each is a complete `down` [transfer](#transfers) of **this** session. The control plane checks that before it queues the action, and the node checks it again; a session cannot use another session's transfer. `name` is what the site reads; it is sanitised again on the node (the last path component, no control characters, at most 255 bytes) and two files of one upload cannot have the same name. `size` is at most 500 MiB.
+- **`timeout_ms`** may be up to 30 minutes for this action (the node first fetches the files); the default is the usual one.
+
+What the node does:
+
+1. **Stage.** The host agent fetches each transfer into `<staging>/<session>/<upload id>/<name>` (0600 in 0700 directories, [nodes.md](nodes.md), "Agent files on a node") and checks its size and sha256. A difference refuses the whole upload before the browser hears of it. The profile's browser is not held up while the files are fetched.
+2. **Set.** The extension puts the staged files on the target and reads the field back. The result names how:
+
+   | `mechanism` | When | How |
+   |---|---|---|
+   | `input` | The target is, or controls, an `<input type=file>` (itself, its label, a button that wraps or names it, the single file input of the same form or shadow root) | `DOM.setFileInputFiles`; no click |
+   | `chooser` | No input can be resolved (a script makes one, a styled button) | A trusted click with Chrome's file chooser interception on; the chooser the page opens is answered. No native dialog. The `Page` CDP domain is enabled on that tab for this one action only |
+   | `drop` | The click opened no chooser | A trusted file drag onto the target, only when the page accepts the drag |
+   | `native_chooser` | The extension has no access to file URLs, or the page called `showOpenFilePicker` | A trusted click opens the node's native file dialog; the host agent checks that the dialog is this session's Chrome's and types the staged path with `xdotool` (an argument vector). One file per upload |
+
+3. **Clean up.** A failed upload leaves nothing on the node. Files the page took stay staged until the session ends, then go with the session's staging directory: Chrome does not copy a picked file, the page reads it from disk when its site sends it (for a form, at submit).
+
+Result: `{ "set": n, "mechanism": …, "field_accepts"?: ".pdf,image/*", "verified": bool }`. `field_accepts` is the field's `accept` attribute, so a caller can tell a file the site will not take. `verified` is `false` only when there was nothing to read back (a `showOpenFilePicker` page: the dialog took the path and closed).
+
+A failure is `state: failed` with `error: "<CODE>: <sentence>"`. The codes are a closed list; the sentence never holds page text, a file name or a path:
+
+| Code | Meaning |
+|---|---|
+| `NO_FILE_FIELD` | The target is not, and does not lead to, anything that takes a file |
+| `FIELD_SINGLE` | More than one file for a field (or a dialog) that takes one. Nothing was set |
+| `FIELD_DISABLED` | The file field is disabled |
+| `FILES_NOT_SET` | The field does not hold the files after they were set |
+| `FILE_ACCESS_OFF` | The extension has no access to file URLs and no native dialog could be used: switch on "Allow access to file URLs" for the extension |
+| `CHOOSER_NOT_FOUND` | No native file dialog of this session's Chrome was found, or it is one the agent cannot answer. Also: a `showOpenFilePicker` page on a node whose staging directory is inside the browser's profile or cache directory, which Chrome's own picker refuses (every node today; see the decision record) |
+| `TRANSFER_FAILED` | A file could not be fetched: unknown, another session's, not complete, or a broken read |
+| `FILE_CORRUPT` | The fetched bytes do not have the declared size or sha256. Nothing was set |
+| `NODE_DISK_FULL` | The node's disk is under its floor |
+| `unsupported` | The node is older than the action: see [Version skew](#version-skew) |
+
+- A pending handoff refuses it like any action that changes the page (`409 handoff_pending`); a session's allowed sites do not: the agent's own dialog step can act only on that session's Chrome.
+- Logs and spans hold the action kind, counts and sizes: never a name, a path or a byte.
+- `hexactra-mcp` does not expose it.
+
+### Version skew
+
+A node may be older than an action. The answer is typed, so a client can tell the owner to update the node (`hexactra agent update`):
+
+- **An older host agent** could not even read a newer action. An agent names the newer actions it runs on every poll (`caps=upload_file`); the control plane never hands an action that needs a capability to an agent that did not name it. The operation fails at once: `error: "unsupported: this node's agent is older than the upload_file action; …"`.
+- **An older extension** answers the agent `unsupported action …`, which the agent reports as `unsupported: this node's browser extension is older than …`.
 
 ## Artifacts
 

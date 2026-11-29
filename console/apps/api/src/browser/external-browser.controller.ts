@@ -62,6 +62,8 @@ const openSchema = z.object({
 });
 class OpenDto extends createZodDto(openSchema) {}
 
+// Not here: `upload_file` (E57.15, #1149). Its files are fabric transfer handles, which only the console's own files port
+// creates for a stored file of the owner (#1150); this route has no way to name one, so the kind is not accepted from it.
 const ACTION_TYPES = [
   'navigate', 'click', 'type', 'press', 'scroll', 'screenshot', 'text', 'elements', 'inspect', 'wait_for', 'tabs', 'new_tab', 'activate_tab', 'close_tab', 'back', 'forward', 'reload',
   // Full powers (#366): JavaScript, trusted positional input, the OS desktop.
