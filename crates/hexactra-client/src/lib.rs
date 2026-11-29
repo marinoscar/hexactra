@@ -531,6 +531,8 @@ pub struct HostPollStatus {
 #[derive(Clone)]
 pub struct HostClient {
     http: Http,
+    /// Newer actions this agent runs, named on every poll (`caps=`).
+    caps: Vec<&'static str>,
 }
 
 /// Result of exchanging an enrollment token.
@@ -545,7 +547,17 @@ impl HostClient {
     pub fn new(base_url: &str, token: &str) -> Result<Self> {
         Ok(Self {
             http: Http::new(base_url, token, Duration::from_secs(60))?,
+            caps: Vec::new(),
         })
+    }
+
+    /// Name the newer actions this agent runs on every poll (E57.15,
+    /// #1149: `upload_file`). The control plane never hands an action that
+    /// needs a capability to an agent that did not name it; it answers
+    /// `unsupported` itself. Names are `[a-z0-9_]`, so they need no escaping.
+    pub fn with_caps(mut self, caps: &[&'static str]) -> Self {
+        self.caps = caps.to_vec();
+        self
     }
 
     /// Exchange a single-use enrollment token (`hxe_…`) for a host
@@ -642,6 +654,9 @@ impl HostClient {
         );
         if status.session_events {
             path.push_str("&session_events=true");
+        }
+        if !self.caps.is_empty() {
+            path.push_str(&format!("&caps={}", self.caps.join(",")));
         }
         if let Some((profiles, running)) = &status.profiles {
             // Profile names are [a-z0-9_-], so they need no escaping.

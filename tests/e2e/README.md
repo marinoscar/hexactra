@@ -128,6 +128,14 @@ The tests simulate connection failures by:
 - Chrome profile is stored in a temporary directory
 - Test results are written to `/tmp` for easy cleanup
 
+## Uploads (E57.15, #1149)
+
+`files-upload.e2e.mjs` proves the fabric `upload_file` action on real, headful Chromium, through the whole chain (control plane, host agent, native host, extension, a page whose server records every file it receives by name, size and sha256): each mechanism (`input`, `chooser`, `drop`, `native_chooser` with `xdotool`), target resolution, `FIELD_SINGLE`, a wrong hash, another session's transfer, an old node, and what is left on the node. It runs in CI after the remote-control e2e.
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-upload.e2e.mjs
+```
+
 ## Spikes
 
 `tests/e2e/spikes/` holds harnesses that answer a question once on real, headful Chrome. They are not tests and are not run in CI.
