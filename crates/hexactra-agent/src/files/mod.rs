@@ -194,6 +194,45 @@ impl NodeFiles {
                     root.keep_child,
                 ));
             }
+            // Where uploads were staged before #1174: once it is empty it
+            // goes, and nothing makes it again.
+            roots.retire_old_staging();
+        }
+        total.add(self.sweep_orphan_staging(now));
+        total
+    }
+
+    /// Unattended staging is beside the profiles, so it does not go with a
+    /// profile that is deleted: clean what such a profile left (by the same
+    /// age rule) and remove its directory once it is empty.
+    fn sweep_orphan_staging(&self, now: SystemTime) -> Sweep {
+        let mut total = Sweep::default();
+        let Layout::PerProfile { profiles_dir } = &self.layout else {
+            return total;
+        };
+        let live: Vec<PathBuf> = self
+            .all_roots()
+            .into_iter()
+            .map(|(_, r)| r.staging_root().to_path_buf())
+            .collect();
+        // The two places an unattended profile can stage (`roots.rs`).
+        let probe = FileRoots::unattended(&profiles_dir.join("default"));
+        let Some(parent) = probe.staging_root().parent() else {
+            return total;
+        };
+        let Ok(entries) = std::fs::read_dir(parent) else {
+            return total;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            let real_dir = std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir());
+            if !real_dir || live.contains(&dir) {
+                continue;
+            }
+            total.add(janitor::sweep_dir(&dir, self.cfg.keep(), now));
+            if std::fs::remove_dir(&dir).is_ok() {
+                total.dirs_removed += 1;
+            }
         }
         total
     }
@@ -205,7 +244,12 @@ impl NodeFiles {
         let mut total = Sweep::default();
         let name = session.to_string();
         for (_, roots) in self.all_roots() {
-            for root in [roots.download_root(), roots.staging_root().to_path_buf()] {
+            // Also where an agent older than #1174 staged this session's files.
+            for root in [
+                roots.download_root(),
+                roots.staging_root().to_path_buf(),
+                roots.old_staging_root().to_path_buf(),
+            ] {
                 // The root must be a real directory before anything under
                 // it is even counted.
                 let opened = match confine::Root::open(&root) {
@@ -288,7 +332,11 @@ impl NodeFiles {
                 FilesMode::Attended => roots.download_root(),
             });
             let (sf, sb) = janitor::usage(roots.staging_root());
-            let free = disk::free_bytes(roots.chrome_download_dir()).ok();
+            // Downloads and staging may be on two file systems: the smaller.
+            let free = [roots.chrome_download_dir(), roots.staging_root()]
+                .into_iter()
+                .filter_map(|d| disk::free_bytes(d).ok())
+                .min();
             let low = free.is_some_and(|f| f < self.cfg.files_min_free_bytes);
             let free_text = match free {
                 Some(f) if low => format!(
@@ -300,19 +348,16 @@ impl NodeFiles {
                 None => "free space unknown".to_string(),
             };
             let at = match self.mode() {
-                FilesMode::Unattended => roots
-                    .staging_root()
-                    .parent()
-                    .unwrap_or(roots.staging_root())
-                    .to_path_buf(),
+                FilesMode::Unattended => roots.chrome_download_dir().to_path_buf(),
                 FilesMode::Attended => roots.download_root(),
             };
             lines.push(format!(
-                "{} files {profile}: downloads {df} files {}, staging {sf} files {}, {free_text} ({})",
+                "{} files {profile}: downloads {df} files {}, staging {sf} files {}, {free_text} (downloads {}, staging {})",
                 if low { "warn" } else { "ok  " },
                 human(db),
                 human(sb),
-                at.display()
+                at.display(),
+                roots.staging_root().display()
             ));
         }
         lines
@@ -401,7 +446,105 @@ mod tests {
         );
         assert!(files.roots("../etc").is_none());
         files.ensure();
-        assert!(profiles.join("work/hexactra-files/staging").is_dir());
+        // Staging is beside the profiles directory (#1174), per profile.
+        assert_eq!(
+            files.roots("work").unwrap().staging_root(),
+            dir.path().join("hexactra-staging/work")
+        );
+        assert!(dir.path().join("hexactra-staging/work").is_dir());
+        assert!(!profiles.join("work/hexactra-files/staging").exists());
+    }
+
+    /// #1174: what an older agent staged inside the profile (or in the
+    /// cache) is still cleaned by age and at session end; the directory
+    /// goes once it is empty, and nothing is staged there again.
+    #[test]
+    fn the_old_staging_directories_are_cleaned_then_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let profiles = dir.path().join("profiles");
+        let files = NodeFiles::per_profile(&profiles, FilesConfig::default());
+        let r = FileRoots::unattended(&profiles.join("default"));
+        r.ensure().unwrap();
+        let old = profiles.join("default/hexactra-files/staging");
+        assert_eq!(r.old_staging_root(), old);
+        for s in [S1, S2] {
+            let d = old.join(s.to_string()).join(U1.to_string());
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("left.pdf"), b"12345").unwrap();
+        }
+        // A session that ends takes its old staging directory with it.
+        let s = files.end_session(S1);
+        assert_eq!((s.files_removed, s.bytes_freed, s.errors), (1, 5, 0));
+        assert!(!old.join(S1.to_string()).exists());
+        assert!(old.join(S2.to_string()).exists());
+        // Inside the keep time the rest stays, and so does the directory.
+        assert!(files.sweep(SystemTime::now() + HOUR).is_empty());
+        assert!(old.is_dir());
+        // After it, the file goes and the empty directory with it.
+        let s = files.sweep(SystemTime::now() + 25 * HOUR);
+        assert_eq!((s.files_removed, s.errors), (1, 0));
+        assert!(!old.exists());
+        // Nothing writes there again: a new upload is staged beside the profiles.
+        files.ensure();
+        let f = r.create_staged(S2, U1, "new.pdf").unwrap();
+        assert!(!old.exists());
+        assert!(f
+            .path
+            .starts_with(dir.path().join("hexactra-staging").canonicalize().unwrap()));
+        assert!(!f.path.starts_with(profiles.canonicalize().unwrap()));
+
+        // Attended: the cache directory the agent made is cleaned and goes.
+        let home = dir.path().join("home/ana");
+        let files = attended(&home);
+        let roots = files.roots("default").unwrap();
+        let old = home.join(".cache/hexactra/staging");
+        std::fs::create_dir_all(old.join(S1.to_string())).unwrap();
+        std::fs::write(old.join(S1.to_string()).join("left"), b"1").unwrap();
+        std::fs::write(home.join(".cache/theirs"), b"theirs").unwrap();
+        files.ensure();
+        assert_eq!(files.sweep(SystemTime::now() + 25 * HOUR).files_removed, 1);
+        assert!(!home.join(".cache/hexactra").exists());
+        assert!(home.join(".cache/theirs").exists());
+        let f = roots.create_staged(S1, U1, "new.pdf").unwrap();
+        assert!(f.path.starts_with(
+            home.join(".local/state/hexactra/staging")
+                .canonicalize()
+                .unwrap()
+        ));
+        assert!(!home.join(".cache/hexactra").exists());
+    }
+
+    /// Staging is beside the profiles, so a deleted profile's staging
+    /// directory is cleaned by the janitor too.
+    #[test]
+    fn a_deleted_profiles_staging_is_cleaned_and_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let profiles = dir.path().join("profiles");
+        let files = NodeFiles::per_profile(&profiles, FilesConfig::default());
+        for p in ["default", "gone"] {
+            let r = FileRoots::unattended(&profiles.join(p));
+            r.ensure().unwrap();
+            let mut f = r.create_staged(S1, U1, "u.bin").unwrap();
+            std::io::Write::write_all(&mut f.file, b"abc").unwrap();
+        }
+        std::fs::remove_dir_all(profiles.join("gone")).unwrap();
+        let gone = dir.path().join("hexactra-staging/gone");
+        // Not before its files are old.
+        assert!(files.sweep(SystemTime::now() + HOUR).is_empty());
+        assert!(gone.join(S1.to_string()).is_dir());
+        let s = files.sweep(SystemTime::now() + 25 * HOUR);
+        assert_eq!((s.files_removed, s.bytes_freed, s.errors), (2, 6, 0));
+        assert!(!gone.exists());
+        // A live profile's staging root stays.
+        assert!(dir.path().join("hexactra-staging/default").is_dir());
+        // A link beside them is never followed or removed.
+        let target = dir.path().join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("mine"), b"m").unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("hexactra-staging/link")).unwrap();
+        files.sweep(SystemTime::now() + 1000 * HOUR);
+        assert!(target.join("mine").exists());
+        assert!(dir.path().join("hexactra-staging/link").exists());
     }
 
     #[test]
@@ -650,10 +793,15 @@ mod tests {
             "{}",
             lines[0]
         );
-        assert!(lines[0].ends_with(&format!(
-            "({})",
-            profiles.join("default/hexactra-files").display()
-        )));
+        assert!(
+            lines[0].ends_with(&format!(
+                "(downloads {}, staging {})",
+                profiles.join("default/hexactra-files/downloads").display(),
+                dir.path().join("hexactra-staging/default").display()
+            )),
+            "{}",
+            lines[0]
+        );
         assert!(!lines[0].contains("payslip"));
         assert_eq!(human(0), "0 B");
         assert_eq!(human(1536), "1.5 KiB");
@@ -667,7 +815,7 @@ mod tests {
         std::fs::create_dir_all(profiles.join("default")).unwrap();
         let files = Arc::new(NodeFiles::per_profile(&profiles, FilesConfig::default()));
         let handle = files.spawn_janitor();
-        let staging = profiles.join("default/hexactra-files/staging");
+        let staging = dir.path().join("hexactra-staging/default");
         for _ in 0..200 {
             if staging.is_dir() {
                 break;

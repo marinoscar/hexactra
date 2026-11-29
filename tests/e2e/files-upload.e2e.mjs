@@ -5,10 +5,11 @@
 //     -> native host -> Hexactra extension -> a page's file field -> the page's own server
 //
 // The page's server records every file it receives (name, size, sha256), so each step proves what a website would get.
-// Most steps run on an unattended node (launch mode: the agent starts Chromium itself and stages under the profile). The
-// native file dialog is proven on an attended node (attach mode: a Chromium the test starts, staging in the cache
-// directory), with a Chromium that keeps its own cache elsewhere: Chrome's file picker refuses a file from inside its
-// profile directory or its cache directory.
+// Most steps run on an unattended node (launch mode: the agent starts Chromium itself and stages beside its profiles
+// directory). The native file dialog is proven on both kinds of node: an attended one (attach mode: a Chromium the test
+// starts, staging in the state directory) and the unattended one. Chrome's own file picker refuses a file from inside the
+// browser's profile directory, its cache directory, `~/.config` and `~/.local/share`, so a node stages outside all of
+// them (#1174); a node set up to stage inside the cache shows the agent's honest refusal.
 //
 // Requirements (as tests/e2e/remote-control.e2e.mjs): built binaries in target/debug (or HEXACTRA_BIN_DIR), the built
 // extension in apps/chrome-extension/dist, a Chromium that honours --load-extension in CHROMIUM_PATH, a display, and
@@ -42,8 +43,13 @@ const haveXdotool = spawnSync('xdotool', ['version']).status === 0;
 const work = mkdtempSync(join(tmpdir(), 'hexactra-upload-e2e-'));
 const token = 'e2e-token-' + crypto.randomBytes(12).toString('hex');
 const profiles = join(work, 'profiles');
-const staging = join(profiles, 'default', 'hexactra-files', 'staging');
-const attendedStaging = join(work, 'cache', 'hexactra', 'staging');
+// An unattended node stages beside its profiles directory, per profile: never inside a profile.
+const staging = join(work, 'hexactra-staging', 'default');
+// Where nodes staged before #1174: nothing is written there any more.
+const oldStaging = join(profiles, 'default', 'hexactra-files', 'staging');
+const oldAttendedStaging = join(work, 'cache', 'hexactra', 'staging');
+// An attended node stages in the person's state directory.
+const attendedStaging = join(work, 'state', 'hexactra', 'staging');
 const env = {
   ...process.env,
   HEXACTRA_API_TOKEN: token,
@@ -51,8 +57,10 @@ const env = {
   XDG_CONFIG_HOME: join(work, 'config'),
   // The control plane keeps its state and its transfer spool here, not in the developer's own.
   XDG_DATA_HOME: join(work, 'data'),
-  // An attended node stages uploads here.
+  // The browser's cache (Chrome's own file picker refuses a file from it).
   XDG_CACHE_HOME: join(work, 'cache'),
+  // An attended node stages uploads here.
+  XDG_STATE_HOME: join(work, 'state'),
   RUST_LOG: 'info',
 };
 const children = [];
@@ -210,46 +218,26 @@ try {
   await until('control plane', () => fetch(`${controlUrl}/v1/health`).then((r) => r.ok).catch(() => false));
 
   // --- an attended node: the test's own Chromium, the agent attached to it ---------------------------------------
-  await step('mechanism `native_chooser` (attended node): showOpenFilePicker is answered through the native file dialog, typed with xdotool', async () => {
+  /** Start an attended node (agent and Chromium, both with `extraEnv`), open the upload page in a session, run `fn`, stop both. */
+  async function onAttendedNode(name, extraEnv, fn) {
     if (!haveXdotool) throw new Error('xdotool is not installed: the native file dialog step cannot run');
-    const attached = start('attached-agent', join(binDir, 'hexactra-agent'), ['daemon', '--url', controlUrl, '--name', 'upload-e2e-attended', '--files-min-free-bytes', '1048576']);
-    const userDataDir = join(work, 'attended-chrome');
+    const attached = start(`attached-agent-${name}`, join(binDir, 'hexactra-agent'), ['daemon', '--url', controlUrl, '--name', name, '--files-min-free-bytes', '1048576'], extraEnv);
+    const userDataDir = join(work, `chrome-${name}`);
     const install = spawnSync('bash', [join(root, 'scripts', 'install-native-host.sh'), '--binary', join(binDir, 'hexactra-native-host'), '--user-data-dir', userDataDir, '--allow-root'], { env, encoding: 'utf8' });
     assert.equal(install.status, 0, install.stderr);
     const chromeArgs = [`--user-data-dir=${userDataDir}`, `--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1280,1000'];
     if (process.getuid?.() === 0) chromeArgs.push('--no-sandbox');
-    // Chrome's own picker refuses a file from inside its profile or its cache directory ("this folder contains system
-    // files"). The agent stages in its cache directory (`XDG_CACHE_HOME`), so this Chromium keeps its cache elsewhere;
-    // when both are the same directory, as on a person's desktop, the agent refuses the picker honestly (the next phase
-    // shows that refusal on an unattended node, and the Rust tests show both).
-    const chrome = start('attended-chromium', chromium, [...chromeArgs, 'about:blank'], { XDG_CACHE_HOME: join(work, 'chromium-cache') });
+    // This Chromium has the same environment as the agent, as on a person's desktop: the same cache directory.
+    const chrome = start(`chromium-${name}`, chromium, [...chromeArgs, 'about:blank'], extraEnv);
     let attendedHost;
     await until('the attended node and its browser', async () => {
-      attendedHost = (await api('GET', '/v1/hosts')).body?.hosts?.find((h) => h.name === 'upload-e2e-attended' && h.online && h.browser_connected);
+      attendedHost = (await api('GET', '/v1/hosts')).body?.hosts?.find((h) => h.name === name && h.online && h.browser_connected);
       return !!attendedHost;
     }, 60_000);
     const s = (await api('POST', '/v1/sessions', { host_id: attendedHost.id })).body.id;
     const nav = await act(s, { type: 'navigate', url: `${siteUrl}/upload.html` });
     assert.equal(nav.state, 'succeeded', JSON.stringify(nav));
-
-    const bytes = crypto.randomBytes(40_000);
-    const op = await upload(s, { selector: '#openpicker' }, [await fileRef(s, 'picked file.bin', bytes)], 90_000);
-    assert.equal(op.state, 'succeeded', JSON.stringify(op));
-    // Nothing to read back on a page with no file input: the result says so.
-    assert.deepEqual(op.result, { set: 1, mechanism: 'native_chooser', verified: false });
-    const [got] = await receivedFor('openpicker', 1, 20_000);
-    assert.equal(got.name, 'picked file.bin');
-    assert.equal(got.size, bytes.length);
-    assert.equal(got.sha256, sha256(bytes));
-    assert.equal(await evaluate(s, 'window.__picker'), 'resolved');
-    // An attended node stages in the person's cache directory, never in their profile.
-    assert.deepEqual(stagedFiles(attendedStaging).map((f) => f.split('/').pop()), ['picked file.bin']);
-    assert.equal(statSync(stagedFiles(attendedStaging)[0]).mode & 0o777, 0o600);
-    // A plain file field works there too, and the session's end removes what was staged.
-    const plain = Buffer.from('attended input\n');
-    const viaInput = await upload(s, { selector: '#f1' }, [await fileRef(s, 'plain.txt', plain)]);
-    assert.deepEqual(viaInput.result, { set: 1, mechanism: 'input', verified: true });
-    assert.equal((await receivedFor('f1', 1))[0].sha256, sha256(plain));
+    await fn(s);
     assert.equal((await api('DELETE', `/v1/sessions/${s}`)).status, 200);
     await until('the attended staging directory to be empty', () => stagedFiles(attendedStaging).length === 0, 20_000);
     for (const c of [chrome, attached]) {
@@ -257,6 +245,52 @@ try {
       await new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()));
     }
     received.length = 0;
+  }
+
+  await step('mechanism `native_chooser` (attended node): showOpenFilePicker is answered through the native file dialog, typed with xdotool', async () => {
+    await onAttendedNode('upload-e2e-attended', {}, async (s) => {
+      const bytes = crypto.randomBytes(40_000);
+      const op = await upload(s, { selector: '#openpicker' }, [await fileRef(s, 'picked file.bin', bytes)], 90_000);
+      assert.equal(op.state, 'succeeded', JSON.stringify(op));
+      // Nothing to read back on a page with no file input: the result says so.
+      assert.deepEqual(op.result, { set: 1, mechanism: 'native_chooser', verified: false });
+      const [got] = await receivedFor('openpicker', 1, 20_000);
+      assert.equal(got.name, 'picked file.bin');
+      assert.equal(got.size, bytes.length);
+      assert.equal(got.sha256, sha256(bytes));
+      assert.equal(await evaluate(s, 'window.__picker'), 'resolved');
+      // An attended node stages in the person's state directory: never in their cache, never in their Chrome's profile.
+      assert.deepEqual(stagedFiles(attendedStaging).map((f) => f.split('/').pop()), ['picked file.bin']);
+      assert.equal(statSync(stagedFiles(attendedStaging)[0]).mode & 0o777, 0o600);
+      assert.ok(!existsSync(oldAttendedStaging), 'nothing is staged in the cache directory');
+      // A plain file field works there too, and the session's end removes what was staged.
+      const plain = Buffer.from('attended input\n');
+      const viaInput = await upload(s, { selector: '#f1' }, [await fileRef(s, 'plain.txt', plain)]);
+      assert.deepEqual(viaInput.result, { set: 1, mechanism: 'input', verified: true });
+      assert.equal((await receivedFor('f1', 1))[0].sha256, sha256(plain));
+    });
+  });
+
+  await step('a node set up to stage where Chrome\'s picker refuses says so honestly, and closes the dialog it opened', async () => {
+    // A state directory inside the cache directory: Chrome's own picker answers "this folder contains system files" for a
+    // file from there. The agent reads that from the browser's process and never types a path that cannot work.
+    const refusedState = join(work, 'cache', 'state');
+    await onAttendedNode('upload-e2e-refused', { XDG_STATE_HOME: refusedState }, async (s) => {
+      const op = await upload(s, { selector: '#openpicker' }, [await fileRef(s, 'never.bin', Buffer.from('never'))], 60_000);
+      assert.equal(op.state, 'failed', JSON.stringify(op));
+      assert.match(op.error, /^CHOOSER_NOT_FOUND: .*file picker/);
+      // The native dialog was closed with Escape: the page's picker call ended, and the browser still answers.
+      await until('the picker to be dismissed', async () => /user aborted/i.test(await evaluate(s, 'String(window.__picker)')), 15_000);
+      assert.deepEqual(received, []);
+      // The refused upload left nothing on the node.
+      assert.deepEqual(stagedFiles(join(refusedState, 'hexactra', 'staging')), []);
+      // A file field on the same node has no such rule.
+      const plain = Buffer.from('a file field takes it\n');
+      const viaInput = await upload(s, { selector: '#f1' }, [await fileRef(s, 'field.txt', plain)]);
+      assert.deepEqual(viaInput.result, { set: 1, mechanism: 'input', verified: true });
+      assert.equal((await receivedFor('f1', 1))[0].sha256, sha256(plain));
+      kept.delete(s);
+    });
   });
 
   // --- an unattended node: the agent launches Chromium on a profile it owns ---------------------------------------
@@ -454,15 +488,27 @@ try {
     await act(session, { type: 'tabs' });
   });
 
-  await step('an unattended node says honestly that it cannot answer showOpenFilePicker, and closes the dialog it opened', async () => {
+  await step('mechanism `native_chooser` (unattended node): showOpenFilePicker receives the staged file through the native file dialog, and the page reads the exact bytes', async () => {
+    if (!haveXdotool) throw new Error('xdotool is not installed: the native file dialog step cannot run');
     await fresh();
-    const op = await upload(session, { selector: '#openpicker' }, [await fileRef(session, 'never.bin', Buffer.from('never'))], 60_000);
-    assert.equal(op.state, 'failed', JSON.stringify(op));
-    assert.match(op.error, /^CHOOSER_NOT_FOUND: .*file picker/);
-    // The native dialog was closed with Escape: the page's picker call ended, and the browser still answers.
-    if (haveXdotool) await until('the picker to be dismissed', async () => /user aborted/i.test(await evaluate(session, 'String(window.__picker)')), 15_000);
-    assert.deepEqual(received, []);
+    const bytes = crypto.randomBytes(70_000);
+    const op = await upload(session, { selector: '#openpicker' }, [await fileRef(session, 'picked on the node.bin', bytes)], 90_000);
+    assert.equal(op.state, 'succeeded', JSON.stringify(op));
+    assert.deepEqual(op.result, { set: 1, mechanism: 'native_chooser', verified: false });
+    const [got] = await receivedFor('openpicker', 1, 20_000);
+    assert.equal(got.name, 'picked on the node.bin');
+    assert.equal(got.size, bytes.length);
+    assert.equal(got.sha256, sha256(bytes));
+    assert.equal(await evaluate(session, 'window.__picker'), 'resolved');
+    // The file Chrome's picker took was staged beside the profiles directory, in the unattended layout.
+    const picked = stagedFiles(join(staging, session)).filter((f) => f.endsWith('/picked on the node.bin'));
+    assert.equal(picked.length, 1);
+    assert.ok(picked[0].startsWith(join(work, 'hexactra-staging', 'default', session) + '/'), picked[0]);
+    assert.deepEqual(readFileSync(picked[0]), bytes);
     assertStaged(session);
+    // Nothing is staged under the profile or the cache directory (where nodes staged before #1174).
+    assert.ok(!existsSync(oldStaging), 'nothing is staged inside the profile');
+    assert.ok(!existsSync(oldAttendedStaging), 'nothing is staged in the cache directory');
   });
 
   await step('an old node answers `unsupported`, at once', async () => {
@@ -485,10 +531,10 @@ try {
   await step('no bytes and no node path are in any answer or in the agent\'s log; the staging directory is empty once the session ends', async () => {
     assert.ok(answers.length >= 20, `${answers.length} upload answers`);
     for (const a of answers) {
-      assert.ok(!a.includes('hexactra-files') && !a.includes(work), `a node path is in an answer: ${a}`);
+      assert.ok(!a.includes('hexactra-files') && !a.includes('hexactra-staging') && !a.includes(work), `a node path is in an answer: ${a}`);
     }
-    assert.ok(!logs.agent.includes(`${staging}/`) && !logs['attached-agent'].includes(`${attendedStaging}/`), 'a staged path is in an agent log');
-    for (const name of ['quarterly report', 'zebra.txt', 'contract.pdf', 'picked file']) {
+    assert.ok(!logs.agent.includes(`${staging}/`) && !logs['attached-agent-upload-e2e-attended'].includes(`${attendedStaging}/`), 'a staged path is in an agent log');
+    for (const name of ['quarterly report', 'zebra.txt', 'contract.pdf', 'picked file', 'picked on the node', 'never.bin']) {
       for (const [who, log] of Object.entries(logs)) assert.ok(!log.includes(name), `the file name ${name} is in the ${who} log`);
     }
     assert.match(logs.agent, /upload files staged/);
@@ -500,6 +546,9 @@ try {
     assert.equal((await api('DELETE', `/v1/sessions/${session}`)).status, 200);
     await until('the staging directory to be empty', () => stagedFiles().length === 0 && !existsSync(join(staging, session)), 20_000);
     assert.deepEqual(readdirSync(staging), []);
+    // The directory that holds every profile's staging is private too, and the profile holds no staging directory.
+    assert.equal(statSync(dirname(staging)).mode & 0o777, 0o700);
+    assert.ok(!existsSync(oldStaging));
   });
 } catch (e) {
   failed = true;
