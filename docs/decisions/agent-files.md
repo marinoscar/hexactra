@@ -182,6 +182,13 @@ The host agent merges these keys into `<profile dir>/Default/Preferences` while 
 - **Attended staging moves from `$XDG_RUNTIME_DIR` (#1143) to the cache directory.** [decided] The runtime directory is usually a memory-backed file system with a small quota [docs]; ten staged files of 500 MB do not belong in memory.
 - Chrome creates the routed directories itself and writes files with mode 0644 [spike]; the roots are created 0700 by the agent, and staging files 0600 (#1143, #1149).
 - The agent confines every path, including the one the extension reports, to these roots (#1143, unchanged).
+- **As built in #1143** (`crates/hexactra-agent/src/files/`, [docs/nodes.md](../nodes.md), "Agent files on a node"): [decided]
+  - the confined download root is `<Chrome's download directory>/Hexactra` in both modes; the root's own last component must be a real directory, so a `Hexactra` that is a link is refused;
+  - the janitor's clock is a file's inode change time, not its modification time: whoever writes a file can set the modification time to any date, and the change time is the kernel's;
+  - in unattended mode the janitor also cleans files that land directly in `hexactra-files/downloads` (a download the extension did not route);
+  - attended mode finds the person's download directory in the `Preferences` of the profile Chrome used last (`Local State`, `profile.last_used`), in Google Chrome's user data directory, else Chromium's; `HEXACTRA_DOWNLOADS_DIR` names it when that guess is wrong;
+  - the UTF-8 locale is set when the effective locale (`LC_ALL`, else `LC_CTYPE`, else `LANG`) is unset, `C` or `POSIX`; a locale the owner set is kept;
+  - a `Preferences` file that is not a JSON object is left as it is (the agent never replaces what it cannot read), and the launch goes on without the download settings.
 
 ### 11. Manifest permissions
 

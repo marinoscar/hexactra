@@ -173,6 +173,50 @@ Also:
 - The unattended desktop runs as a separate `hexactra` user, so a page in its browser cannot reach your home directory.
 - With nobody logged in there is no keyring. Chrome then stores saved passwords and cookies with a fixed key (`--password-store=basic`), so use full-disk encryption on the node.
 
+## Agent files on a node
+
+When the agent downloads a file or uploads one to a website (epic E57, #1133), the bytes pass through the node. They live in directories the node's agent owns and cleans, and nothing the agent does touches a person's own files. Decision record: [decisions/agent-files.md](decisions/agent-files.md), section 10. Code: `crates/hexactra-agent/src/files/`.
+
+**Where they are:**
+
+| Mode | Chrome's download directory | A download the agent made | A file staged for an upload |
+|---|---|---|---|
+| Unattended | `<profile dir>/hexactra-files/downloads` | `<profile dir>/hexactra-files/downloads/Hexactra/<session>/<download id>/<name>` | `<profile dir>/hexactra-files/staging/<session>/<upload id>/<name>` |
+| Attended | Your own, unchanged | `<your Downloads>/Hexactra/<session>/<download id>/<name>` | `~/.cache/hexactra/staging/<session>/<upload id>/<name>` (`$XDG_CACHE_HOME` when set) |
+
+- `<profile dir>` on an unattended node is `/var/lib/hexactra/profiles/<profile>`. Each profile has its own directories, so two profiles never share a download folder.
+- Directories the agent creates are private to the user Chrome runs as (mode 0700); a staged file is 0600.
+- Every directory name is an id (a session, Chrome's download id, an upload). No model text and no page text becomes a path.
+
+**Unattended: what the agent sets in the profile.** Before it starts a profile's Chrome, the agent merges four settings into that profile's `Default/Preferences`, keeping every other key, with a temporary file and a rename, and only while that profile's Chrome is not running:
+
+| Setting | Value | Why |
+|---|---|---|
+| `download.default_directory` | `<profile dir>/hexactra-files/downloads` | Each profile downloads into its own directory |
+| `download.prompt_for_download` | `false` | Nobody is there to answer a Save dialog |
+| `profile.default_content_setting_values.automatic_downloads` | `1` | A click that starts several files gets all of them |
+| `extensions.settings.<extension id>.newAllowFileAccess` | `true` | The extension can set a file on an upload field |
+
+The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its environment sets none, so a file named `año 報告.csv` keeps its name.
+
+**Attended: nothing of yours is changed.**
+- No preference is written. Your Chrome asks, saves and behaves exactly as before.
+- The agent reads your download directory from your Chrome's settings (read only), falling back to your desktop's Downloads folder. If it guesses wrong (an unusual Chrome setup), name it: `HEXACTRA_DOWNLOADS_DIR=/path/to/Downloads` (or `--downloads-dir`).
+- Only the `Hexactra` subfolder is ever read, cleaned or deleted from. A file of yours beside it is never listed, opened, copied or removed. If `Hexactra` is a link to somewhere else, the agent refuses to use it.
+
+**Confinement.** Every path the agent reads or writes for a file is checked to be inside its root: no `..`, no absolute path outside, no symbolic link anywhere on the path, and only a regular file is read (never a directory, a FIFO or a device). The path the extension reports for a download is checked the same way; a path that fails is refused with `PATH_REFUSED`. A file is never opened by a program or executed on the node, and there is no "run a command" action.
+
+**Cleaning (the janitor):**
+- When the agent starts and every hour: anything in a download root or a staging directory older than 24 hours is deleted, with the empty directories left behind. `HEXACTRA_FILES_KEEP_HOURS` (`--files-keep-hours`, default 24, at least 1) changes the hours.
+- When a session ends, its staging directory and its leftover downloads are deleted. (The host agent has the function, `BrowserPool::end_session_files`; the fabric's session-end signal that calls it arrives with #1142.)
+- Deleting a profile deletes its files with it.
+- Age is counted from when the file was written on the node (its inode change time), not from a date the file carries.
+- A downloaded file is normally gone much sooner: it is removed from the node as soon as its bytes are in agent storage (#1145).
+
+**Disk.** A download or an upload is refused with `NODE_DISK_FULL` when the disk that holds the files has less than 2 GiB free (`HEXACTRA_FILES_MIN_FREE_BYTES`, `--files-min-free-bytes`).
+
+**Checking.** `hexactra agent doctor` prints one `files` line per profile (one `files` line in attended mode): how many files are in the download and staging directories, their size and the free space. A disk under the floor is a warning. The line never holds a file's name. On the node itself: `hexactra-agent files --profiles-dir <dir>` or `hexactra-agent files --attended`.
+
 ## What a node holds of a secret
 
 **Nothing secret is stored on a node by Hexactra.** The node never holds a secrets-provider token, a vault key or a saved login, and it cannot ask a provider for anything: the control plane (the fabric) fetches a saved login, identity detail or card from the owner's provider ([console/docs/secrets.md](../console/docs/secrets.md)), and the node's own credential can act only for itself.
@@ -187,7 +231,7 @@ What the node does see is the value **inside the one action that types it**, bec
 - **The origin comes from the node.** The control plane reads the tab's URL by asking the host for its tabs, so a compromised node can report an origin of its choosing (and a compromised extension can ignore `expect_origin`). That is why the node is the owner's own machine, with full-disk encryption, and why [the threat model](../console/docs/security-secrets.md) lists a compromised node.
 - **No picture while a value is in flight.** The control plane refuses a screenshot of the session while a typing action holds a value (`409`), and a box covers what the fabric filled in every picture the model is shown.
 
-What the node has always held is unchanged: the browser profiles, with their cookies and saved site sessions, and the Chrome policy file. A secrets provider adds nothing to that on the node except the typing windows above.
+What the node has always held is unchanged: the browser profiles, with their cookies and saved site sessions, the Chrome policy file, and for up to 24 hours the files the agent is moving ([Agent files on a node](#agent-files-on-a-node)). A secrets provider adds nothing to that on the node except the typing windows above.
 
 ## Acceptance and security review
 
@@ -211,6 +255,7 @@ What the node has always held is unchanged: the browser profiles, with their coo
 | The extension is not connected | `hexactra agent doctor` checks the policy, the native host and the extension |
 | The node shows offline | `hexactra agent status`, then `hexactra agent logs`. The node needs outbound HTTPS to the console. |
 | Profile shows **Not signed in to Google** or **Google session expired** | Click **Sign in** on it in Fleet (unattended nodes) and sign in on the desktop. On an attended node, sign in in your own Chrome; on a browser-only host, use `hexactra fleet profile show`. The warning clears within seconds of the sign-in. |
+| A download or an upload fails with `NODE_DISK_FULL` | The node's disk has less than 2 GiB free. `hexactra agent doctor` shows the `files` lines with the free space; free some disk. |
 | Profile shows **Sign-in not checked** | Its browser has not run yet, or the node could not read its settings. Start a run or open the profile once; `hexactra agent doctor` on the node prints what it read. When the check with Google fails, the node agent's log has a line `live sign-in check could not tell` with the reason (`http_<status>`, `timeout`, `network`, `parse`). |
 | Every profile shows **Sign-in not checked**, and its tooltip says **Not reported** | The status is not reaching the console. Hover the chip: "the server's fabric does not accept sign-in status yet" means the server is older than the node: update it (`hexactra deploy update`). "This node has not sent its sign-in status" means the node's agent is older: `hexactra agent update`. On the node, `hexactra agent doctor` shows a **sign-in reports** line (for example `HTTP 404 … update the server`), and the node agent's journal has `reporting profile sign-in status failed` (#998). |
 | A warning about software graphics | The machine has no usable Intel or AMD GPU (or uses NVIDIA's proprietary driver). The node works but is easier to detect. |

@@ -130,6 +130,21 @@ export interface UnattendedConfig {
 
 export const vncSocket = (layout: NodeLayout) => `${layout.runtimeDir}/vnc.sock`;
 
+/**
+ * A profile's agent files directories (E57.9, #1143; docs/nodes.md, "Agent files"): what the agent downloads and what it stages for an
+ * upload stay inside the profile's own directory, private to the node user. The agent makes the same directories for every profile
+ * when it starts and before each launch; the installer makes the `default` profile's so they exist, with the right owner, from the start.
+ */
+export function profileFilesDirs(layout: NodeLayout, profile = 'default'): string[] {
+  const base = `${layout.home}/profiles/${profile}/hexactra-files`;
+  return [`${layout.home}/profiles`, `${layout.home}/profiles/${profile}`, base, `${base}/downloads`, `${base}/downloads/Hexactra`, `${base}/staging`];
+}
+
+/** The root step that creates them (0700, owned by the node user). Safe to repeat. */
+export function filesDirsStep(layout: NodeLayout = DEFAULT_LAYOUT): PrivilegedStep {
+  return { what: `create the agent files directories (private to ${NODE_USER})`, argv: ['install', '-d', '-m', '0700', '-o', NODE_USER, '-g', NODE_USER, ...profileFilesDirs(layout)] };
+}
+
 const q = (v: string) => `"${v.replace(/(["\\])/g, '\\$1')}"`;
 
 /** Chrome flags for a node: no keyring (nobody logs in), and the GPU when there is one. */
@@ -288,6 +303,7 @@ export function installSteps(
     { what: `make ${layout.home} private to ${NODE_USER}`, argv: ['chmod', '0700', layout.home] },
     // Owned by the node user, so the agent can write its own state next to the credential.
     { what: `create ${NODE_USER}'s config directory`, argv: ['install', '-d', '-m', '0700', '-o', NODE_USER, '-g', NODE_USER, `${layout.home}/.config`, `${layout.home}/.config/hexactra`] },
+    filesDirsStep(layout),
     { what: `create ${target}`, argv: ['install', '-d', '-m', '0755', target] },
     { what: `copy the agent ${o.bundleId} there (root-owned, read-only for ${NODE_USER})`, argv: ['cp', '-a', '--no-preserve=ownership', `${o.bundleDir}/.`, `${target}/`] },
     { what: 'point the agent at this version', argv: ['ln', '-sfn', target, `${layout.opt}/agent/current`] },

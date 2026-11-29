@@ -23,6 +23,7 @@ import {
   installedDisplay,
   freeDisplay,
   installSteps,
+  profileFilesDirs,
   readUnattended,
   sessionUnit,
   uninstallSteps,
@@ -109,6 +110,11 @@ describe('install and uninstall steps', () => {
     // The agent (user hexactra) can write next to its credential.
     expect(cmds).toContain('install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/.config /var/lib/hexactra/.config/hexactra');
     expect(cmds.indexOf('install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/.config /var/lib/hexactra/.config/hexactra')).toBeLessThan(cmds.findIndex((c) => c.includes('host-credential.json')));
+    // The default profile's agent files directories (E57.9): private to the node user, made before the agent starts.
+    const filesStep =
+      'install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/profiles /var/lib/hexactra/profiles/default /var/lib/hexactra/profiles/default/hexactra-files /var/lib/hexactra/profiles/default/hexactra-files/downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads/Hexactra /var/lib/hexactra/profiles/default/hexactra-files/staging';
+    expect(cmds).toContain(filesStep);
+    expect(cmds.indexOf(filesStep)).toBeLessThan(cmds.findIndex((c) => c.startsWith('systemctl enable')));
     expect(cmds.at(-2)).toBe(`systemctl enable --now ${UNITS.display} ${UNITS.session} ${UNITS.agent}`);
     expect(readdirSync(stage).sort()).toEqual(['hexactra-desktop.service', 'hexactra-node-agent.service', 'hexactra-session.service']);
 
@@ -227,6 +233,36 @@ describe('hexactra agent install --mode unattended', () => {
     const checks = await agentDoctor(h.d, h.layout);
     expect(h.exec).toContainEqual(['sudo', '-n', '-u', 'hexactra', bin, 'doctor', '--profiles-dir', join(h.layout.home, 'profiles')]);
     expect(checks.find((c) => c.name === 'profile default')).toMatchObject({ ok: true, warning: false, detail: 'signed in to Google as owner@example.com' });
+  });
+
+  it("doctor shows what each profile's agent files directories hold, read as the node user (E57.9)", async () => {
+    const h = harness();
+    await installUnattended(h.d, { bundle: makeBundle(join(h.root, 'b')), layout: h.layout });
+    const bin = join(h.layout.opt, 'agent/current/bin/hexactra-agent');
+    mkdirSync(dirname(bin), { recursive: true });
+    writeFileSync(bin, '');
+    const run = h.d.exec;
+    h.d.exec = (argv, opts) =>
+      argv[0] === 'sudo' && argv.includes(bin) && argv.includes('files')
+        ? (h.exec.push(argv),
+          {
+            code: 0,
+            stdout:
+              'ok   files default: downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (/var/lib/hexactra/profiles/default/hexactra-files)\n' +
+              'warn files work: downloads 0 files 0 B, staging 0 files 0 B, 1.0 GiB free, under the 2.0 GiB floor: downloads and uploads are refused (/var/lib/hexactra/profiles/work/hexactra-files)\n',
+            stderr: '',
+          })
+        : run(argv, opts);
+    const checks = await agentDoctor(h.d, h.layout);
+    expect(h.exec).toContainEqual(['sudo', '-n', '-u', 'hexactra', bin, 'files', '--profiles-dir', join(h.layout.home, 'profiles')]);
+    expect(checks.find((c) => c.name === 'files default')).toEqual({
+      name: 'files default',
+      ok: true,
+      warning: false,
+      detail: 'downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (/var/lib/hexactra/profiles/default/hexactra-files)',
+    });
+    // A disk under the floor is a warning, never a failure: the node still runs.
+    expect(checks.find((c) => c.name === 'files work')).toMatchObject({ ok: true, warning: true, detail: expect.stringContaining('downloads and uploads are refused') });
   });
 
   it('controls and removes the node with sudo, keeping profiles by default', async () => {
@@ -376,6 +412,10 @@ describe('the desktop tools the agent drives the whole screen with (#373)', () =
     expect(aptCalls(h)).toEqual([['sudo', '-n', ...APT, 'xdotool']]);
     expect(h.exec).toContainEqual(['sudo', '-n', 'systemctl', 'restart', UNITS.agent]);
     expect(h.exec.some((a) => a[2] === 'cp')).toBe(false);
+    // A node installed before agent files (E57.9) gets its directories on update, before the agent restarts.
+    const made = h.exec.findIndex((a) => a[2] === 'install' && a.includes(join(h.layout.home, 'profiles/default/hexactra-files/staging')));
+    expect(h.exec[made]).toEqual(['sudo', '-n', 'install', '-d', '-m', '0700', '-o', 'hexactra', '-g', 'hexactra', ...profileFilesDirs(h.layout)]);
+    expect(made).toBeLessThan(h.exec.findIndex((a) => a[2] === 'systemctl' && a[3] === 'restart'));
   });
 
   it('doctor reports them and how to fix them', async () => {
