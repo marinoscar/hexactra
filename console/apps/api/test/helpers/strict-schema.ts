@@ -5,6 +5,8 @@ import { z } from 'zod';
 
 type Schema = Record<string, unknown> & { type?: unknown; properties?: Record<string, Schema>; required?: string[]; items?: Schema; anyOf?: Schema[] };
 
+const LOOKAROUND = /\(\?(?:=|!|<=|<!)/;
+
 const NOT_IN_STRICT = ['propertyNames', 'patternProperties', 'oneOf', 'allOf', 'not', 'if', 'then', 'else', 'dependentSchemas', 'default'] as const;
 
 /** What in `schema` strict mode would refuse, one line each (empty: accepted). */
@@ -21,6 +23,8 @@ export function strictViolations(tool: string, schema: Schema, path = ''): strin
     for (const k of keys) out.push(...strictViolations(tool, schema.properties![k]!, `${path}.${k}`));
   }
   for (const kw of NOT_IN_STRICT) if (kw in schema) out.push(`${here}: keyword "${kw}" is not accepted`);
+  // OpenAI refuses a lookahead or a lookbehind in a pattern (#1117: `regex lookaround is not supported`), which failed every run with web search.
+  if (typeof schema.pattern === 'string' && LOOKAROUND.test(schema.pattern)) out.push(`${here}: a pattern may not use a lookahead or lookbehind`);
   if (schema.type === 'array') {
     if (!schema.items) out.push(`${here}: an array needs items`);
     else out.push(...strictViolations(tool, schema.items, `${path}[]`));

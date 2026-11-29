@@ -11,13 +11,16 @@ import { cleanUrl, formatSearch, providerId, searchErrorText, siteRefusal, WEB_S
 export { WEB_SPAN_ATTRS };
 
 const DEFAULT_COUNT = 5;
-const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+// A host name. The pattern travels to the provider as JSON Schema (#1117): no lookaround (OpenAI's strict mode refuses one, and every
+// call with this tool failed) and no flag (a JSON Schema pattern has none), so both cases are listed and the length is `.max(253)`.
+export const HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
+export const HOST_MAX = 253;
 
 const parameters = z.object({
   query: z.string().min(2).max(400),
   count: z.number().int().min(1).max(10).nullable(),
   freshness: z.enum(['day', 'week', 'month', 'year']).nullable(),
-  site: z.string().regex(HOST).nullable(),
+  site: z.string().max(HOST_MAX).regex(HOST).nullable(),
 });
 
 /** The host a search is narrowed to: the model's own, or the run's one allowed host. */

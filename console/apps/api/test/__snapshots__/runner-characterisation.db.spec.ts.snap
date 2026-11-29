@@ -4849,7 +4849,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
               "site": {
                 "anyOf": [
                   {
-                    "pattern": "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+                    "maxLength": 253,
+                    "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$",
                     "type": "string",
                   },
                   {
