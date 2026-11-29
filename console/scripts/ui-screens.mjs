@@ -52,6 +52,7 @@
 // has settled and before the check, to open what needs a press (a dialog, a
 // menu): the screenshot and the overflow check then include it. `viewport: true`
 // saves the window as it is seen (an open dialog) instead of the full page.
+// `mockOnly: true` keeps a route that writes (it adds a file) out of a run against a real account.
 //
 // Playwright is the one already on the machine (`require('playwright')`); this
 // script never installs a browser.
@@ -70,6 +71,14 @@ function pressButton(name) {
   return async (page) => {
     await page.getByRole('button', { name, exact: true }).first().click({ timeout: 5_000 });
     await page.waitForTimeout(500);
+  };
+}
+
+/** A route action (#1138): give the page's file picker these files (a name and a size in bytes), then let the uploads settle. */
+function addFiles(files) {
+  return async (page) => {
+    await page.locator('[data-testid="file-picker-input"]').setInputFiles(files.map((f) => ({ name: f.name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(f.bytes, 0x61) })));
+    await page.waitForTimeout(800);
   };
 }
 
@@ -303,6 +312,13 @@ export const ROUTES = [
   ['admin-run-recordings', '/admin/settings/run-recordings'],
   // Agent files (E57.3, #1136): the administrator's settings and what is stored now.
   ['admin-agent-files', '/admin/settings/agent-files'],
+  // The Files page (E57.5, #1138): the list, one file's details, a filter with no match, nothing stored, switched off, and an added file beside a refused one (mock only).
+  ['files', '/files'],
+  ['files-details', '/files', { action: pressButton('Details of invoice.pdf'), viewport: true }],
+  ['files-no-match', '/files?source=generated'],
+  ['files-empty', '/files?state=empty'],
+  ['files-off', '/files?state=off'],
+  ['files-uploads', '/files?state=small', { action: addFiles([{ name: 'notes for the agent.txt', bytes: 600 }, { name: 'too large for the limit.bin', bytes: 4096 }]), mockOnly: true }],
   ['admin-oauth-clients', '/admin/settings/oauth-clients'],
   ['admin-ai-app-limits', '/admin/settings/ai-app-limits'],
   // Outside the shell.
@@ -703,7 +719,8 @@ async function main() {
       const contexts = { true: null, false: null };
       for (const [name, template, options = {}] of routes) {
         const path = fill(template, ids);
-        if (path.includes('{')) {
+        // A `mockOnly` route changes data when it is opened (it adds a file): it is never run against a real account.
+        if (path.includes('{') || (options.mockOnly && !args.mock)) {
           note(name, width, 'skipped');
           continue;
         }

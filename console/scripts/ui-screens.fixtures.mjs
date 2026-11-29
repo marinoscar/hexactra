@@ -53,6 +53,7 @@ const PERMISSIONS = [
   'memories:read', 'memories:write', 'skills:read', 'skills:write', 'secrets:read', 'secrets:write', 'connections:read', 'connections:write', 'web_search:read', 'web_search:write',
   'kgraph:read', 'kgraph:write', 'kgraph:admin',
   'benchmarks:read', 'benchmarks:run',
+  'files:read', 'files:write', 'files:download', 'files:delete',
 ];
 
 const limits = { maxActions: 60, maxModelCalls: 120, maxActiveMinutes: 20, maxInputTokens: null, maxOutputTokens: null, maxCostUsd: 2 };
@@ -1099,6 +1100,47 @@ RESPONSES['GET /kgraph/reviews/site-facts'] = (url) => (url.searchParams.get('ap
 RESPONSES['GET /kgraph/sites/a-very-long-registrable-domain-name-for-a-supplier.example/facts'] = [kgFact('kgsf-ui-5', 'a-very-long-registrable-domain-name-for-a-supplier.example', 'other', 'Closed on public holidays')];
 // Agent files (E57.3, #1136): the settings and what is stored now.
 RESPONSES['GET /admin/files/settings'] = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, usage: { files: 1284, bytes: 48_532_480_000, owners: 37 } };
+
+// The Files page and the Files section of a run (E57.5, #1138). `?state=empty`, `off` and `small` (a 1 KB cap, so an added file is refused in the page) pick another answer.
+const MIB = 1024 * 1024;
+const agentFile = (n, name, extra = {}) => ({
+  id: `f1000000-0000-4000-8000-00000000000${n}`, handle: `file_00000000a${n}`, name, contentType: 'application/pdf', mismatch: false, size: 84 * 1024, sha256: `${n}`.repeat(64),
+  source: 'download', runId: IDS.finishedRun, chatId: null, originDomain: 'statements.bank.example.test', state: 'ready', failureCode: null, createdAt: iso(-3 * 3_600_000), expiresAt: iso(5 * 3_600_000 + 12 * 60_000), ...extra,
+});
+const agentFiles = [
+  agentFile(1, 'statement-march.pdf'),
+  agentFile(2, 'A very long file name that a bank portal produced for the yearly summary of every account and card, final version (2) copy.pdf', { size: 212 * MIB, expiresAt: iso(26 * 3_600_000) }),
+  agentFile(3, 'invoice.pdf', { contentType: 'text/html', mismatch: true, size: 18_400, originDomain: 'billing.shop.example.test', expiresAt: iso(40 * 60_000) }),
+  agentFile(4, 'receipts-to-upload.csv', { source: 'owner', runId: null, originDomain: null, contentType: 'text/csv', size: 3_200, expiresAt: iso(23 * 3_600_000) }),
+  agentFile(5, 'Budget 2026.xlsx', { source: 'account', runId: null, chatId: IDS.chat, originDomain: null, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 2 * MIB }),
+  agentFile(6, 'itinerary.pdf', { source: 'mail', runId: '33333333-3333-4333-8333-333333333333', originDomain: null, size: 640 * 1024 }),
+  agentFile(7, '<img src=x onerror=alert(1)>.png', { source: 'web', runId: null, originDomain: 'cdn.example.test', contentType: 'image/png', size: 5 * MIB }),
+  agentFile(8, 'export.json', { source: 'mcp', runId: null, originDomain: null, contentType: 'application/json', size: 912 }),
+];
+const filesUsage = { enabled: true, files: agentFiles.length, bytes: agentFiles.reduce((n, f) => n + f.size, 0), quotaUsedBytes: agentFiles.reduce((n, f) => n + f.size, 0), quotaBytes: 5120 * MIB, maxFileBytes: 500 * MIB, keepHours: 24 };
+const filesState = (referer) => (referer ? new URL(referer).searchParams.get('state') : null);
+RESPONSES['GET /files/usage'] = (_url, _body, referer) => {
+  const st = filesState(referer);
+  if (st === 'off') return { ...filesUsage, enabled: false, files: 0, bytes: 0, quotaUsedBytes: 0 };
+  if (st === 'empty') return { ...filesUsage, files: 0, bytes: 0, quotaUsedBytes: 0 };
+  if (st === 'small') return { ...filesUsage, maxFileBytes: 1024 };
+  return filesUsage;
+};
+RESPONSES['GET /files'] = (url, _body, referer) => {
+  if (filesState(referer) === 'empty') return { items: [], nextCursor: null };
+  const source = url.searchParams.get('source');
+  const runId = url.searchParams.get('runId');
+  return { items: agentFiles.filter((f) => (!source || f.source === source) && (!runId || f.runId === runId)), nextCursor: null };
+};
+for (const f of agentFiles) RESPONSES[`GET /files/${f.id}`] = f;
+RESPONSES['POST /files'] = agentFile(9, 'notes for the agent.txt', { source: 'owner', runId: null, originDomain: null, contentType: 'text/plain', size: 600, expiresAt: iso(24 * 3_600_000) });
+// The finished run stored three files; one is no longer stored, and the run page names it from the step.
+finishedRun.steps = [
+  ...finishedRun.steps,
+  step(26, 'action', 'wait_for_download', 'Stored 3 downloaded files', {
+    args: { files: [...agentFiles.slice(0, 3).map((f) => ({ handle: f.handle, name: f.name, size: f.size })), { handle: 'file_00000000ff', name: 'statement-february (already deleted).pdf', size: 96 * 1024 }] },
+  }),
+];
 RESPONSES['GET /admin/kgraph/settings'] ={ enabled: true, auditEvery: 10, suspendAfterFailures: 3, retentionDays: null, pacing: 'human' };
 
 // ---- Benchmarks (E44.5, #743): the list, the new form, a completed benchmark's scorecard and trials, a live one, the comparison ----

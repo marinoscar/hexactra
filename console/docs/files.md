@@ -1,6 +1,6 @@
 # Agent files: the store
 
-**Status:** the store (E57.2, #1135), its retention (E57.3, #1136) and the owner's API, SDK, CLI and MCP tools (E57.4, #1137), epic E57 #1133. There is no page and no agent tool yet: the Files page is #1138, the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
+**Status:** the store (E57.2, #1135), its retention (E57.3, #1136) and the owner's API, SDK, CLI and MCP tools (E57.4, #1137), epic E57 #1133. The Files page and the Files section of a run are E57.5 (#1138). There is no agent tool yet: the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
 
 Every file the agent holds (a download, a file the owner gave it, a file from a connected account, a mail attachment, a file from an added tool, a saved web response) is kept in one place: `AgentFilesService` (`console/apps/api/src/agent-files/`).
 
@@ -232,7 +232,35 @@ Hexactra's MCP server has two file tools, under the opt-in scope **`files:manage
 
 **No tool returns a file's bytes, a hash or a download link, and none adds a file.** The scope maps to `files:read` and `files:delete` only, so a hosted app's token is also refused by `POST /api/files/{id}/link` and `POST /api/files`, whatever else it was granted (`apps/api/test/mcp-files.db.spec.ts`). A personal access token keeps full authority over REST, as everywhere.
 
+## The Files page
+
+**Files** (`/files`, permission `files:read`; E57.5, #1138) is where the owner sees what the agent holds. It is a destination of the rail; on a phone it is in the user menu. Code: `apps/web/src/pages/FilesPage.tsx` and `apps/web/src/files/`.
+
+- **The usage line:** "12 files, 310 MB of 5 GB. Files are deleted 24 hours after they are stored." The hours are `files.keepHours`.
+- **Each file:** its name, type (read from the bytes), size, a source chip (Downloaded, Added by you, From an account, From mail, From a tool, From the web), the site it came from, a link to the run or chat that stored it, and the time left ("deleted in 5 h 12 min"). A table from 900 px, cards below.
+- **A type-mismatch note** on a file whose content is not what its extension says.
+- **Actions:** Details (`GET /api/files/{id}`: the handle, the dates and the SHA-256), Download (`POST /api/files/{id}/link`, then the browser goes to the link, which always answers an attachment) and Delete (after a confirmation). Each is a button named after the file, reachable by keyboard. Download needs `files:download`, Delete `files:delete`.
+- **Add file** (`files:write`): the browser's file picker, or a drop on the page. Several files go up one after another. Each has a progress bar and Cancel; progress is announced to a screen reader in quarters, then the outcome. A file over `files.maxFileMb` is refused in the page before it is sent. `FILE_TOO_LARGE`, `QUOTA_EXCEEDED` and the other codes are shown as plain sentences chosen by the code; a server's text is never shown.
+- **Filters:** source and run, kept in the address (`/files?source=download&run=<id>`) and applied by the list call.
+- **Time left counts down without a reload** (the page's clock ticks every 30 seconds). A file past its time leaves the list, and the usage line is read again.
+- **Empty:** the page says what agent files are and how to give the agent one.
+- **Switched off:** the page reads `GET /api/files/usage` first. With `enabled: false` it says "Files are switched off by the administrator." and makes no list call.
+
+![Files on a desktop: the usage line, the filters and the table of files with their source, site, run and time left](images/files-desktop.png)
+
+![Files on a phone: each file is a card with its actions](images/files-phone.png)
+
+![Adding files: one added, one refused because it is over the limit](images/files-uploads-tablet.png)
+
+**A name is text.** A file's name can be chosen by a web page. The page renders it as text only, never as markup, and builds no link or path from it: a link is built from an id the server issued, and a download link is accepted only when it is the console's own `/api/files/content/<token>` path (`apps/web/src/__tests__/FilesPage.test.tsx`).
+
+### Files on a run
+
+A run's page has a **Files** section (`apps/web/src/files/RunFiles.tsx`) when the run stored a file: the files with that `runId` that are still stored, with the same actions, and under them the files that are gone, as plain lines ("statement.pdf · 84 KB · deleted") with no link and no action.
+
+A deleted file's row leaves the table after seven days ([Retention](#retention)), so the deleted lines come from the run's **steps**, not from the table. The section reads a step whose `args` hold `files: [{ handle, name, size }]` (or one `file: { handle, name, size }`): the name as the step recorded it (masked), the size in bytes, and the handle or id that tells a stored file from a deleted one. This is the shape the agent's file tools record (#1146). A step without it names no file. The section shows nothing for a run without files, makes no list call while files are off, and needs `files:read`.
+
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- **The Files page and the agent's tools** (#1138, #1146).
+- **The agent's tools** (#1146), and giving the agent a file in a chat or when a run starts (#1140).
