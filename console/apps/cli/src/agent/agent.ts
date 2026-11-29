@@ -16,6 +16,7 @@ import {
   detectGpu,
   freeDisplay,
   installedDisplay,
+  filesDirsStep,
   installSteps,
   readUnattended,
   runPrivileged,
@@ -522,6 +523,7 @@ export async function agentDoctor(d: AgentDeps, layout: NodeLayout = DEFAULT_LAY
     // The node's profiles belong to its own user (#991): read them with the
     // node's agent binary, as that user when this user cannot.
     checks.push(...profileSigninChecks(d, `${layout.home}/profiles`, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER }));
+    checks.push(...nodeFilesChecks(d, { profilesDir: `${layout.home}/profiles` }, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER }));
   }
   if (!s) {
     if (!u.state) add('agent', false, 'not installed: run `hexactra agent install`');
@@ -532,7 +534,35 @@ export async function agentDoctor(d: AgentDeps, layout: NodeLayout = DEFAULT_LAY
   if (s.service) add('service', st.service?.active === 'active', `${UNIT_NAME}: ${st.service?.active ?? 'unknown'} (${st.service?.sub ?? 'unknown'})`);
   add('fleet', !!st.fleet?.online, st.fleet ? `${st.fleet.online ? 'online' : 'offline'}${st.fleet.browserConnected ? ', extension connected' : ', extension not connected yet'}` : (st.fleetError ?? 'unknown'));
   if (!u.state) checks.push(...profileSigninChecks(d, d.paths.profilesDir));
+  // Agent files (E57.9): the person's Chrome in attended mode, else this agent's own profiles.
+  if (s.attended) checks.push(...nodeFilesChecks(d, { attended: true }));
+  else if (!u.state) checks.push(...nodeFilesChecks(d, { profilesDir: d.paths.profilesDir }));
   return checks;
+}
+
+/**
+ * What the node's agent files directories hold (E57.9, #1143), from the agent's own `hexactra-agent files`: per browser, how many files
+ * the agent downloaded or staged are on disk, their size and the free space. A disk under the floor is a warning: downloads and uploads
+ * are refused until there is room. Counts and sizes only, never a file's name. An agent older than this prints nothing.
+ */
+export function nodeFilesChecks(d: AgentDeps, where: { profilesDir: string } | { attended: true }, opts: { bin?: string; runAs?: string } = {}): DoctorCheck[] {
+  const bin = opts.bin ?? join(d.paths.current, 'bin', 'hexactra-agent');
+  if (!existsSync(bin)) return [];
+  const argv = 'attended' in where ? [bin, 'files', '--attended'] : [bin, 'files', '--profiles-dir', where.profilesDir];
+  // An unattended node's profiles are private to its user (#991).
+  const direct = !opts.runAs || 'attended' in where || readableDir(where.profilesDir);
+  const r = direct ? d.exec(argv) : d.exec(['sudo', '-n', '-u', opts.runAs!, ...argv]);
+  if (r.code !== 0) {
+    if (direct) return [];
+    return [{ name: 'files', ok: true, warning: true, detail: `the agent files directories need ${opts.runAs}'s access: run \`sudo -u ${opts.runAs} ${argv.join(' ')}\`` }];
+  }
+  const out: DoctorCheck[] = [];
+  for (const line of r.stdout.split('\n')) {
+    const m = /^(ok|warn)\s+files ([^:]+): (.*)$/.exec(line.trim());
+    if (!m) continue;
+    out.push({ name: 'attended' in where ? 'files' : `files ${m[2]}`, ok: true, warning: m[1] === 'warn', detail: m[3]! });
+  }
+  return out;
 }
 
 /**
@@ -700,6 +730,8 @@ export function updateUnattended(d: AgentDeps, interactive = true, layout: NodeL
             { what: 'point the agent at this version', argv: ['ln', '-sfn', target, `${layout.opt}/agent/current`] },
           ]
         : []),
+      // Agent files (E57.9): a node installed before them gets its directories on update.
+      filesDirsStep(layout),
       { what: 'restart the unattended agent', argv: ['systemctl', 'restart', UNITS.agent] },
     ],
     interactive,

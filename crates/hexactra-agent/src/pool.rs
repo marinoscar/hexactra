@@ -40,6 +40,8 @@ pub struct PoolConfig {
     /// Settings shared by every profile's browser; `profile_dir` and
     /// `bridge_socket` are replaced per profile.
     pub launch: LaunchConfig,
+    /// Agent files (E57.9, #1143): how long they are kept, the disk floor.
+    pub files: crate::files::FilesConfig,
 }
 
 struct Entry {
@@ -63,6 +65,8 @@ pub struct BrowserPool {
     desktop: Mutex<()>,
     /// Each profile's Google sign-in status (E48, #928).
     signin: Arc<SigninTracker>,
+    /// Each profile's download and staging directories (E57.9, #1143).
+    files: Arc<crate::files::NodeFiles>,
 }
 
 /// Desktop input reaches every window on the node, so a session confined to
@@ -87,7 +91,12 @@ impl BrowserPool {
         }
         std::fs::create_dir_all(&cfg.profiles_dir)
             .with_context(|| format!("creating {}", cfg.profiles_dir.display()))?;
+        let files = Arc::new(crate::files::NodeFiles::per_profile(
+            &cfg.profiles_dir,
+            cfg.files.clone(),
+        ));
         Ok(Arc::new(Self {
+            files,
             cfg,
             entries: Mutex::new(HashMap::new()),
             capacity: Mutex::new(()),
@@ -103,6 +112,21 @@ impl BrowserPool {
     /// Profiles on disk (plus `default`, which always exists logically).
     pub fn profiles(&self) -> Vec<String> {
         crate::signin::list_profiles(&self.cfg.profiles_dir)
+    }
+
+    /// The node's agent files: each profile's download root and staging
+    /// directory, confinement, the janitor and the disk floor (E57.9).
+    pub fn files(&self) -> &Arc<crate::files::NodeFiles> {
+        &self.files
+    }
+
+    /// A session ended: delete its staging directory and its leftover
+    /// downloads, on every profile (E57.9, #1143).
+    pub async fn end_session_files(&self, session: Uuid) -> crate::files::Sweep {
+        let files = self.files.clone();
+        tokio::task::spawn_blocking(move || files.end_session(session))
+            .await
+            .unwrap_or_default()
     }
 
     /// The profiles' sign-in tracker.
@@ -536,6 +560,7 @@ mod tests {
             profiles_dir: dir.join("profiles"),
             socket_dir: dir.join("run"),
             max_browsers: max,
+            files: Default::default(),
             launch: LaunchConfig {
                 browser: fake_browser(dir),
                 profile_dir: PathBuf::new(),
@@ -623,6 +648,60 @@ mod tests {
         assert!(r.error.unwrap().contains("did not run"));
         // The browser is still usable.
         act(&p, "travel").await;
+        p.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn each_profile_downloads_into_its_own_directory() {
+        if !python_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let p = pool(dir.path(), 2);
+        act(&p, "travel").await;
+        act(&p, "work").await;
+        let download_dir = |name: &str| {
+            let prefs: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(
+                    dir.path()
+                        .join(format!("profiles/{name}/Default/Preferences")),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            prefs["download"]["default_directory"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let (travel, work) = (download_dir("travel"), download_dir("work"));
+        assert_ne!(travel, work);
+        assert!(travel.ends_with("profiles/travel/hexactra-files/downloads"));
+        assert!(work.ends_with("profiles/work/hexactra-files/downloads"));
+        assert_eq!(
+            Path::new(&travel),
+            p.files().roots("travel").unwrap().chrome_download_dir()
+        );
+
+        // Ending a session removes what it staged and what it left, on
+        // whichever profile, and nothing of another session.
+        let (s1, s2, u) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let roots = p.files().roots("work").unwrap();
+        roots.create_staged(s1, u, "a.pdf").unwrap();
+        roots.create_staged(s2, u, "b.pdf").unwrap();
+        std::fs::create_dir_all(roots.download_dir(s1, 4)).unwrap();
+        std::fs::write(roots.download_dir(s1, 4).join("left.csv"), b"x").unwrap();
+        let swept = p.end_session_files(s1).await;
+        assert_eq!((swept.dirs_removed, swept.files_removed), (2, 2));
+        assert!(!roots.session_staging(s1).exists());
+        assert!(!roots.session_downloads(s1).exists());
+        assert!(roots.upload_dir(s2, u).join("b.pdf").exists());
+
+        // Deleting a profile takes its files with it.
+        p.delete_profile("work", Duration::from_secs(10))
+            .await
+            .unwrap();
+        assert!(!dir.path().join("profiles/work").exists());
         p.shutdown().await;
     }
 
