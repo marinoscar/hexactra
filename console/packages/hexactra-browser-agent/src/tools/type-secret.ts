@@ -4,6 +4,13 @@ import { actionTarget, defineRunnerTool, LEASE_LOST_TEXT, inCommitTool } from '@
 import type { BrowserContext } from '../context';
 import { CODE_BOXES_REFUSED_HINT, codeBoxesNote, isCodeBoxesRefusal } from '../fill-report';
 
+/** What the browser reports when it refused before typing anything (#1178): the fabric then keeps the secret for another try. */
+export const NOTHING_TYPED = 'nothing was typed';
+
+function nothingTyped(error: string | null | undefined): boolean {
+  return typeof error === 'string' && error.includes(NOTHING_TYPED);
+}
+
 export const typeHandoffSecret = defineRunnerTool({
   name: 'type_handoff_secret',
   group: 'human',
@@ -58,6 +65,12 @@ export const typeHandoffSecret = defineRunnerTool({
     // The owner's own sign-in was typed (E37.4b): the host remembers which one, so it can be offered for saving.
     if (ok && !parameter) await ctx.ext.hooks.secretTyped?.({ handoffId });
     if (ok) return `${typed.charAt(0).toUpperCase()}${typed.slice(1)}.`;
+    // The browser typed nothing (no field matched yet: a two-step sign-in's password page): the fabric gave the secret back to its
+    // handoff (#1178), so it is kept for the right field instead of asking the owner again.
+    if (!parameter && nothingTyped(op.error)) {
+      memory.secretHandoffId = handoffId;
+      return `Failed: ${op.error}. The secret is still available: when the right field is on the page, call type_handoff_secret again with its selector. Do not ask the person again.`;
+    }
     return isCodeBoxesRefusal(op.error) ? `Failed: ${op.error}. ${CODE_BOXES_REFUSED_HINT}` : `Failed: ${op.error ?? op.state}`;
   },
 });

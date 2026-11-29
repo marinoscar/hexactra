@@ -183,10 +183,13 @@ export function originOf(url: string | undefined): string | null {
  * script, a click) types nothing. Without `expect_origin` (an ordinary `type`)
  * there is no check. The tab's URL is not echoed: it can carry a token.
  */
-export function assertTabOrigin(tab: { url?: string }, expect: string | undefined): void {
+export function assertTabOrigin(tab: { url?: string }, expect: string | undefined, message: string = ORIGIN_MISMATCH): void {
   if (expect === undefined) return;
-  if (originOf(tab.url) !== originOf(expect)) throw new ActionError(ORIGIN_MISMATCH);
+  if (originOf(tab.url) !== originOf(expect)) throw new ActionError(message);
 }
+
+/** The origin guard after the value was typed: it says so, because only a refusal before typing may say "nothing was typed" (#1178). */
+export const ORIGIN_MISMATCH_AFTER_TYPING = 'origin_mismatch: the tab left the page the value was released for after it was typed; nothing was submitted';
 
 /** Wait until a tab finishes loading (status "complete") or the deadline passes. */
 export function waitForTabComplete(tabId: number, timeoutMs: number): Promise<chrome.tabs.Tab> {
@@ -377,7 +380,8 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
     return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed' };
   }
   const el = hxq(selector) as HTMLElement | null;
-  if (!el) return { __error: `no element matches ${selector}` };
+  // "nothing was typed" tells the fabric a handoff secret was not used up: it goes back to its handoff (#1178).
+  if (!el) return { __error: `no element matches ${selector}; nothing was typed` };
   el.scrollIntoView({ block: 'center' });
   el.focus();
   // The element's own window: an input of a same-origin frame (E55.1) is that frame's HTMLInputElement.
@@ -1463,7 +1467,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       // the window's keyboard focus); a composer outside a form gets a real, trusted Enter, which a script Enter is not. The tab's origin
       // is checked again before either; without the debugger, the script Enter as before.
       const typed = await inPage(tab.id!, pageType, [action.selector, action.text, !!action.clear, false, action.expect_origin ?? null]);
-      assertTabOrigin(await resolveTab(tab.id), action.expect_origin);
+      assertTabOrigin(await resolveTab(tab.id), action.expect_origin, ORIGIN_MISMATCH_AFTER_TYPING);
       const viaForm = await inPage(tab.id!, pageSubmitForm, [action.selector, action.expect_origin ?? null]);
       if (viaForm.submitted) return { ...(typed ?? {}), submitted: 'form' };
       try {
