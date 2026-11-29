@@ -84,7 +84,7 @@ node tests/e2e/spikes/files/transport.mjs                            # question 
 
 | # | Question | Result | Detail |
 |---|---|---|---|
-| 13 | 500 MiB from a node to console storage: part size, time, memory per hop | **Works with condition** | 1, 8 and 32 MiB parts: 1.1 to 1.5 s up and 0.9 to 1.0 s down on loopback, sha256 equal, peak resident memory 82 to 90 MB in every process whatever the part size. The proxy is a Node stand-in: **nginx, the Rust control plane and a real uplink are not verified here** (`apt-get install nginx` finds no package) (T) |
+| 13 | 500 MiB from a node to console storage: part size, time, memory per hop | **Works with condition** | 1, 8 and 32 MiB parts: 1.2 to 1.6 s up and 0.9 to 1.0 s down on loopback, sha256 equal, peak resident memory 82 to 90 MB in every process whatever the part size. The proxy is a Node stand-in: **nginx, the Rust control plane and a real uplink are not verified here** (`apt-get install nginx` finds no package) (T) |
 | 13 | Which design? | **Decided: (a)** | A disk-spooled transfer store in the control plane, 8 MiB parts. Reasons in the fabric record, section 9 |
 
 ## What this container could not show

@@ -163,9 +163,11 @@ The host agent merges these keys into `<profile dir>/Default/Preferences` while 
 
   | Part | Parts | Node to spool | Spool to storage | Peak resident memory per process |
   |---|---|---|---|---|
-  | 1 MiB | 500 | 1.5 s | 1.0 s | 82 to 90 MB |
-  | 8 MiB | 63 | 1.1 s | 0.9 s | 86 to 88 MB |
-  | 32 MiB | 16 | 1.1 s | 0.9 s | 86 to 88 MB |
+  | 1 MiB | 500 | 1.6 s | 0.9 s | 82 to 90 MB |
+  | 8 MiB | 63 | 1.2 s | 1.0 s | 87 to 89 MB |
+  | 32 MiB | 16 | 1.2 s | 1.0 s | 86 to 89 MB |
+
+  These are the figures in `tests/e2e/spikes/files/results/transport-500mib.json`; a second run differed by about 0.1 s.
 
   Memory is flat and independent of the part size (a bare Node process rests near 50 MB). **Not verified here:** the nginx hop itself (the proxy is a Node stand-in), the Rust control plane, and a real uplink. #1141's own 500 MiB test and #1162 cover them.
 
