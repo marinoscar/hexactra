@@ -100,6 +100,9 @@ jobs:
       # Never a headless browser (AGENTS.md, #1091): fails when tracked code launches one.
       - run: node scripts/ci/check-no-headless.mjs
       - run: node --test scripts/ci/check-no-headless.test.mjs
+      # Every path the node agent calls is forwarded by the console nginx to the fabric (#1128).
+      - run: node scripts/ci/check-fabric-agent-routes.mjs
+      - run: node --test scripts/ci/check-fabric-agent-routes.test.mjs
 
   e2e-remote-control:
     name: Remote control e2e (real Chromium)
