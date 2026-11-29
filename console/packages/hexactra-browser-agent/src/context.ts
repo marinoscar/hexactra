@@ -3,7 +3,7 @@
 import type { z } from 'zod';
 
 import type { GateTarget, HarnessMemory, Observation, ResultField, RunContext } from '@marinoscar/hexactra-agent';
-import type { BrowserPort } from './browser-port';
+import type { BrowserPort, DownloadStarted } from './browser-port';
 import type { ScreenshotWindow } from './context-settings';
 import type { TargetFacts } from './policy';
 import type { Screen, ScreenMark, ScreenView } from './vision';
@@ -89,6 +89,11 @@ export interface BrowserHooks {
   savedApprovalBlocked?(target: GateTarget): boolean;
   /** The owner's own secret was typed with `type_handoff_secret` (not a task parameter): remember which sign-in, so it can be offered for saving. */
   secretTyped?(info: { handoffId: string }): Promise<void>;
+  /**
+   * An action started downloads (E57.12, #1146): the host notes them for the run and answers the line the model reads after the action's
+   * result ('' for none). Absent (a host without agent files): nothing is added, and an action's result is what it always was.
+   */
+  downloadsStarted?(started: readonly DownloadStarted[]): string | Promise<string>;
 }
 
 /**

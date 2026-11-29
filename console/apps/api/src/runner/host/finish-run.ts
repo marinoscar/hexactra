@@ -12,6 +12,7 @@ import { answerSummary } from '../trace';
 import { readUsedSavedLogins } from '../saved-logins';
 import { RunUsage, type RunStopReason, type RunOutcome, type UsageDelta } from '@marinoscar/hexactra-agent';
 import type { HostDeps } from './deps';
+import { drainRunDownloads } from './files/drain';
 
 /** Record the handoff in the question broker (the inbox and the channels read it there). Never fails the run. Returns the question's id, so the step that asked it links to it (#541); null without the broker or on a failure. */
 export async function mirror(d: HostDeps, userId: string, runId: string, sessionId: string, created: CreatedHandoff, spec: QuestionSpec): Promise<string | null> {
@@ -93,6 +94,9 @@ export async function pauseEarly(d: HostDeps, userId: string, runId: string, mem
 }
 
 export async function finishRun(d: HostDeps, userId: string, runId: string, sessionId: string | null, session: FabricSession, to: 'succeeded' | 'failed' | 'cancelled', patch: { result?: string; error?: string; stopReason?: RunStopReason; outputs?: Record<string, { value: unknown; ok: boolean; note?: string }>; outputsComplete?: boolean }): Promise<void> {
+  // Agent files (E57.12): a finished download the run did not wait for is stored before its browser goes, and one still running is
+  // cancelled and recorded. Only for a run with the file tools, never after Stop, and it never changes how the run ends.
+  await drainRunDownloads(d, { userId, runId, sessionId, session, to });
   if (sessionId) await session.end(sessionId);
   const done = await d.tasks.transition(userId, runId, to, patch as RunPatch, { sessionEnded: sessionId !== null });
   d.log.log(`run ${runId}: ${to}`);

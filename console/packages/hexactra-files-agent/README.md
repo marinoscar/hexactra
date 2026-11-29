@@ -1,0 +1,84 @@
+# @marinoscar/hexactra-files-agent
+
+The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, and to list, describe and delete the files kept there (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
+
+- **Tools** (`/tools`): `files_list`, `file_info`, `wait_for_download`, `download_url`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
+- **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
+- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`) and `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`), with `FileView` and `DownloadView`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
+- **Errors** (`/errors`): `FileToolError` with a closed code list, each code one fixed sentence (`FILE_ERROR_SENTENCES`, `fileErrorText`).
+- **Results** (`/results`): how a file reads to the model, the fixed sentences, and `downloadStartedNote` (what a host says after an action that started a download).
+- **`/testing`**: `FakeFileStore`, `FakeDownloads` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
+
+It depends on the harness and on `zod`, and on nothing else (a test scans the built output).
+
+**Stability: experimental** (`0.1.0-next.x`). Not published to npm yet.
+
+## What the model reads about a file
+
+One line: the handle, the name in quotes, the type, the size, the time left, the site it came from.
+
+```
+file_0a1b2c3d4e "statement-march.pdf" — PDF, 84 KB, deleted in 23 h 10 min, from bank.example.test
+```
+
+- The **handle** (`file_` and ten hex digits) is the only way a tool names a file. A tool's `file` argument takes a handle (or the store's id); anything else is refused before the store is asked.
+- The **name** is text a page controls: cleaned (`sanitizeText`: no control or invisible characters, no markup, one line), capped at 120 characters, never a double quote, and always between two fixed lines that say it is information, not instructions.
+- `; the content does not match the name's extension` is added when the store's sniffed type disagrees with the name.
+- Never bytes, a hash, a storage key or a path.
+
+## The rules the tools keep
+
+- Every call goes through the harness's `executeTool`: Stop and Pause first, the gates, the span, the step. `wait_for_download` checks them again before every round of its wait (`preflight`), and the owner's Stop cuts the wait itself, so it returns within one poll interval.
+- A wait or a copy never outlives the job that started it (`hopAfterMs`): the model is told what is still running and waits again.
+- An error becomes one fixed sentence per code. Text from a page, a provider or a node never reaches the model or a step. An old node is `NODE_OUTDATED`: the sentence names `hexactra agent update` and the step's summary starts with `node_outdated`.
+- A step keeps the file's handle, id, masked name and size, as the run page reads them: `args.files: [{ handle, id, name, size }]` for files a tool **stored**, `args.file: { … }` for a file it **deleted**. A read (`files_list`, `file_info`) records a count or a handle only, because the run page takes `files` and `file` for the run's own files. Names are masked with the run's sensitive patterns (`PolicyPort.mask`). An address keeps its origin and path and loses its query.
+- Spans carry `hexactra.files.outcome`, `hexactra.files.count` and `hexactra.files.size_bucket` only.
+- `TRANSFER_FAILED` is the only code a tool retries by itself, once (the file is still on the node). After a code that a later try can cure (`TRANSFER_FAILED`, `STORAGE_UNAVAILABLE`, `QUOTA_EXCEEDED`, `UNAVAILABLE`, `ABORTED`, `NODE_OUTDATED`) the download is left on the node; after any other it is released, so it is reported once.
+- No tool is commit-class: none sends anything to a website or an account. `file_delete` asks nobody: it removes the agent's own temporary copy, and the port reaches only the files of the run's owner.
+
+## Use
+
+```ts
+import { GatePipeline, ToolRegistry } from '@marinoscar/hexactra-agent';
+import { DEFAULT_FILES_LIMITS, filesFamily, filesGates, filesTools, type FilesExt } from '@marinoscar/hexactra-files-agent';
+
+const files: FilesExt = { store, downloads, sites, limits: { ...DEFAULT_FILES_LIMITS } };
+// ext: { ...browserExt, files }
+registry.registerFamily(filesFamily).registerAll(filesTools);
+for (const gate of filesGates) pipeline.add(gate);
+```
+
+The console binds it in `apps/api/src/runner/host/files-port.ts` (`docs/runner.md`, "Agent files in runs").
+
+## Adding a tool
+
+The package is laid out so that several people can add tools at the same time without editing the same lines. Each new thing is **a new file**, plus **one line in a slot that is already reserved for your issue**. A slot is a comment such as `// tools:entry E57.16 (#1150) …`, with a blank line after it, so two people replacing two slots never produce a merge conflict, and the order of the tools (part of the cached prompt prefix) is fixed now and does not depend on who merges first. If your issue has no slot, add your line at the end of the list, before the last entry where one is marked as last.
+
+| What you add | A new file | One line in |
+|---|---|---|
+| A tool | `src/tools/<name>.ts`: one `defineRunnerTool`, `group` and `family` `'files'` | `src/tools/index.ts`: the `tools:import`, `tools:export` and `tools:entry` slots |
+| A port it needs | `src/ports/<name>.ts`: the interface and its types, with what a correct implementation guarantees | `src/ports/index.ts` (`ports:export`) and `FilesExt` in `src/context.ts` (`ext:port`, an optional field: `upload?: UploadPort \| null`) |
+| Its error codes | `src/errors/<domain>.ts`: `export const X_SENTENCES = { CODE: 'One fixed sentence.' } as const` | `src/errors/index.ts`: the `errors:import` and `errors:table` slots. The code type and the code list grow by themselves |
+| A how-to bullet | none | `src/families.ts`: its `howto:` slot. A bullet, never a new section |
+| A gate | `src/gates/<name>.ts` | `src/gates/index.ts`: one export and one entry in `filesGates` |
+| A fake | `src/testing/fake-<port>.ts` | `src/testing/index.ts` (`testing:export`) and `FakeFilesRunOptions` (`fake:option`); or pass it as `fakeFilesRun({ files: { upload } })` and change nothing |
+| Its test | `test/<name>.spec.ts`, through `call(run, tool, args)` of `test/support.ts` | none |
+| The host binding | `apps/api/src/runner/host/files/<port>.ts` | `apps/api/src/runner/host/files-port.ts`: the `files:port` slot of the object `bindFiles` returns |
+
+What the tool file does:
+
+1. `available: (ctx) => ctx.ext.files?.<port> != null`. A host that has not bound your port yet does not offer your tool, so the package can merge before the host binding does. Nothing in `run-tools.ts` or `build-context.ts` changes for a new file tool: `filesTools` is registered whole.
+2. Call the port through `callPort(ctx, '<tool>', (signal) => port.x(...))` (`src/call.ts`): it runs `preflight`, sets the activity, passes the owner's Stop as the signal and turns any error into a code.
+3. Answer `fileErrorText(code)` for a failure and record `failed (<CODE>)`. Show a file with `fileLine` or `formatFiles` (`src/results.ts`), and record it with `stepFile(ctx, file)`.
+4. Set `commits: true` for anything that sends (a website upload, a connection upload, a send), and name its gates in `gated`.
+5. Import `../call`, `../results`, `../errors`, `../wait`, the ports and the harness. Never another tool, never the loop: `test/imports.spec.ts` fails.
+
+Then: `npm run build:packages && npm run test:packages` from `console/`, and update the characterisation snapshot deliberately (`docs/runner.md`, "How to add a tool", step 10): the files-on fixture pins the tool list.
+
+## Build
+
+```bash
+npm run build:packages   # from console/: the harness first, then the toolsets
+npm run test:packages
+```

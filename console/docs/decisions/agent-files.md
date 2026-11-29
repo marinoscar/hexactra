@@ -125,6 +125,26 @@ Reference: [../files.md](../files.md#retention). #1136 fixed these details, whic
 - **The Doctor check's id is `runs.agent_files_retention`**, in the `runs` category next to `runs.recordings_retention`.
 - **The settings page has its own routes** (`GET`/`PUT /api/admin/files/settings`), because it shows usage over every owner, which the settings document does not hold. They enforce `system_settings:read` and `system_settings:write`: no new permission.
 
+### 10. The tools and the host binding as built (#1146)
+
+Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's [README](../../packages/hexactra-files-agent/README.md). #1146 fixed these details, which the issue body left open or said differently. [decided]
+
+- **`DownloadPort` has five methods, not four:** `release` beside `poll`, `pull`, `startUrl` and `cancel`. A download that ended without a file stays in the browser's list until it is released; without it every later wait would report it again.
+- **`pull` takes the poll's view and a time limit and answers the stored file.** The whole of section 2's download (the pull, the transfer, the store, the check, the delete) is one port call: the package never sees a transfer.
+- **Room is checked before the pull**, by creating the pending row with the announced size (`create` with `expectedSize`). A refusal (`FILE_TOO_LARGE`, `QUOTA_EXCEEDED`) leaves the file on the node, so the model can delete files and wait again.
+- **The store does not check a hash it is given.** The binding compares the stored size and sha256 with the node's and deletes a file that differs: `FILE_CHANGED`.
+- **The session's owner for the transfer routes is found by trying.** A run's session is opened for an owner only when it uses saved logins; a transfer is reached with `owner_id` for such a session and without it otherwise, and the fabric answers 404 for the wrong form. The binding tries the owner's id first and remembers what worked.
+- **A pull is given at most ten minutes** (512 KiB a second and a minute, capped), and never more than is left of the job: a job is 30 minutes. A copy cut off reads as `TRANSFER_FAILED`, the file is still on the node and the next wait resumes the transfer (fabric record, section 9).
+- **`downloads_started` reaches the model through a hook of the browser toolset** (`BrowserHooks.downloadsStarted`), not through a change of every tool: the browser toolset stays ignorant of files, and a host without agent files reads exactly what it read.
+- **Stall detection needed no new rule:** the file reads became observation types, whose returned content already is progress.
+- **The run-end drain is not a tool** and runs outside `executeTool`, on the footing of the run recording: after the loop, once, for a run with the file tools, never after the owner's Stop. Its steps have kind `files`.
+- **A benchmark trial is offered no file tool yet.** A trial's files would count against its owner's quota and nothing removes them; #1159 gives a trial its scope and its cleanup. `fileOwnerOf` already returns the trial's scope.
+- **A hosted AI app's run is offered the file tools** like any run of its owner: there is no per-app `allowFiles` limit. #1158 decides whether one is wanted.
+- **The chat's own model has no file tool.** A chat's run has them. #1140 gives the chat files.
+- **No refusal of an address that looks like it holds a secret.** A download link very often carries a signed token in its query; `download_url` sends the address as given and the step keeps it without its query, as `navigate` does.
+- **`awaiting_save_dialog` names `save_dialog_accept`** "if you have that tool", because #1148 has not landed.
+- **One more code than section 5 lists for a download:** `DOWNLOAD_FAILED` and `DOWNLOADS_UNAVAILABLE` (the extension's, #1144), `NOT_ALLOWED` (the browser refused the address under the allowed sites), `NODE_OUTDATED`, `NO_BROWSER`, and the general `UNAVAILABLE` and `ABORTED`.
+
 ## Not built / follow-ups
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).

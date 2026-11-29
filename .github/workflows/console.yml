@@ -79,7 +79,7 @@ jobs:
       # it fails when the document is stale, so the table cannot drift from the remedies the app shows.
       - run: npm run docs:diagnostics -- --check
 
-      # The agent packages (E38.9, packages/hexactra-agent, hexactra-browser-agent, hexactra-kgraph and hexactra-web-agent, E50.4) before the apps: the API imports their built output.
+      # The agent packages (E38.9, packages/hexactra-agent, hexactra-browser-agent, hexactra-kgraph, hexactra-web-agent, E50.4, and hexactra-files-agent, E57.12) before the apps: the API imports their built output.
       # `test:packages` fails, rather than passes, when a package has no dist or a test did not run; `check:package-pack` dry-runs `npm pack`
       # (nothing is published) and checks the tarballs hold dist/, README and LICENSE only.
       - run: npm run build:packages

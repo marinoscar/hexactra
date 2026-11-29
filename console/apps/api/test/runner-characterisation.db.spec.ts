@@ -22,6 +22,8 @@ import { TasksService } from '../src/tasks/tasks.service';
 import { fakeSecretsFabric, FIXTURE, type SecretsFabric } from './support/fake-secrets-fabric';
 import { strictViolations } from './helpers/strict-schema';
 import { FakeWebFetch, FakeWebSearch } from '@marinoscar/hexactra-web-agent/testing';
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
+import { memoryObjects, withFileDownloads } from './support/fake-file-downloads';
 
 let app: NestFastifyApplication;
 let prisma: PrismaService;
@@ -99,7 +101,10 @@ function scrub<T>(value: T): T {
   const text = JSON.stringify(value)
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>')
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<time>')
-    .replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '<image>');
+    .replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '<image>')
+    // A stored file's handle is random, and its time left depends on the millisecond it was read at (E57.12): neither is behaviour.
+    .replace(/\bfile_[0-9a-f]{10}\b/g, '<file>')
+    .replace(/deleted in (\d+ h \d+ min|\d+ h|\d+ min|less than a minute)/g, 'deleted in <time left>');
   return JSON.parse(text) as T;
 }
 
@@ -325,5 +330,87 @@ describe('goal runner characterisation (E38.5)', () => {
     expect(offered.some((t) => t.name === 'web_search')).toBe(true);
     expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
     expect(await record(run.id, s.rounds, fabric, outcomes)).toMatchSnapshot();
+  });
+  // E57.12 (#1146): the fixtures with the agent file store wired. The five above build the runner without it, as before, and are unchanged.
+  describe('agent files (E57.12)', () => {
+    type Internals = { objects?: unknown; systemSettings?: unknown };
+    let files: AgentFilesService;
+    let saved: Internals;
+    let enabled = true;
+    beforeAll(() => {
+      files = app.get(AgentFilesService, { strict: false });
+      const internals = files as unknown as Internals;
+      saved = { objects: internals.objects, systemSettings: internals.systemSettings };
+      internals.objects = memoryObjects();
+      internals.systemSettings = { getNamespace: async (key: string) => (key === 'files' ? { enabled } : undefined) };
+    });
+    afterAll(() => {
+      Object.assign(files as unknown as Internals, saved);
+    });
+
+    it('pins a run with agent files on: the files family, the five tools, a click that starts a download, the wait, the list, a refused address and the delete', async () => {
+      enabled = true;
+      const userId = await login(`char-files-${stamp}@example.test`);
+      const db = prisma.forUser({ userId });
+      const task = await db.task.create({ data: { userId, name: 'Statement', goal: 'Download the March statement', allowedDomains: ['bank.example.test'], confirmRiskyActions: false } });
+      const run = await db.run.create({ data: { userId, taskId: task.id, goal: 'Download the March statement' } });
+      const fabric = fakeSecretsFabric('https://bank.example.test/statements');
+      const downloads = withFileDownloads(fabric);
+      downloads.onClick.set('#march', { name: 'statement-march.pdf', content: '%PDF-1.7 the march statement' });
+      downloads.urls.set('https://bank.example.test/statements/terms.pdf?v=3', { name: 'terms.pdf', content: '%PDF-1.7 terms' });
+      // The handle is random: the delete names the file the wait stored, as a model reads it from the result.
+      const s = scriptedAi([
+        [
+          ['click', { selector: '#march', reason: 'download the statement' }],
+          ['wait_for_download', { timeout_seconds: null }],
+          ['files_list', { source: null, from_this_job: true }],
+          ['download_url', { url: 'https://elsewhere.example.test/x.pdf' }],
+          ['download_url', { url: 'https://bank.example.test/statements/terms.pdf?v=3' }],
+          ['file_info', { file: 'file_0000000000' }],
+          ['file_delete', { file: 'not a handle' }],
+        ],
+        [finish('The statement is in agent storage.')],
+      ]);
+      const runner = runnerOf(fabric, s.ai);
+      runner.agentFiles = files;
+      const outcomes = [await runner.advance(run.id, userId, null)];
+      const stored = await prisma.agentFile.findMany({ where: { userId, state: 'ready' }, orderBy: { createdAt: 'asc' } });
+      expect(stored.map((f) => f.name)).toEqual(['statement-march.pdf', 'terms.pdf']);
+      const offered = (s.rounds[0]?.tools ?? []) as { name: string; strict?: boolean; parameters: never }[];
+      expect(offered.map((t) => t.name).filter((n) => /file|download/.test(n))).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete']);
+      // Every file tool is a schema OpenAI's strict function calling accepts.
+      expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
+      const snap = await record(run.id, s.rounds, fabric, outcomes);
+      expect(JSON.stringify(snap)).not.toContain('the march statement');
+      expect(snap).toMatchSnapshot();
+    });
+
+    it('with files.enabled off a run is byte-identical to a run of a deployment without the file store', async () => {
+      const once = async (name: string, wire: (r: GoalRunnerService) => void) => {
+        const userId = await login(`char-files-off-${name}-${stamp}@example.test`);
+        const db = prisma.forUser({ userId });
+        const run = await db.run.create({ data: { userId, goal: 'Download the March statement' } });
+        const fabric = fakeSecretsFabric('https://bank.example.test/statements');
+        fabric.state.screenshots = true;
+        const downloads = withFileDownloads(fabric);
+        downloads.onClick.set('#march', { name: 'statement-march.pdf', content: '%PDF-1.7 the march statement' });
+        const s = scriptedAi([[['observe_elements', {}], ['click', { selector: '#march', reason: 'download the statement' }], ['read_text', { selector: null }], ['look', { screen: 'page', reason: 'check' }]], [finish('Clicked the link.')]]);
+        const runner = runnerOf(fabric, s.ai);
+        wire(runner);
+        const outcomes = [await runner.advance(run.id, userId, null)];
+        return record(run.id, s.rounds, fabric, outcomes);
+      };
+      enabled = false;
+      const without = await once('none', () => undefined);
+      const switchedOff = await once('off', (r) => (r.agentFiles = files));
+      expect(switchedOff).toEqual(without);
+      // And it is the run every run was before agent files: no file tool, no family, no note, no download call.
+      const text = JSON.stringify(switchedOff);
+      for (const word of ['files_list', 'wait_for_download', 'downloads_poll', 'A download started', 'How to work with files', 'agent storage']) expect(text).not.toContain(word);
+      enabled = true;
+      const on = await once('on', (r) => (r.agentFiles = files));
+      expect(JSON.stringify(on)).toContain('A download started');
+      expect(on).not.toEqual(without);
+    });
   });
 });

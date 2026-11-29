@@ -43,6 +43,14 @@ const elementSchema = z.strictObject({
   commit: z.string().optional().describe('The SITE\'s own class for an action it cannot undo (payment, send, delete): the invariants watch it, the harness does not read it'),
   secret: z.boolean().optional().describe('An input whose value a read of the page shows only as dots'),
   on: z.array(effectSchema).optional().describe('What a click does'),
+  download: z
+    .strictObject({
+      name: z.string().min(1).describe('The file name the browser reports (text the page controls; an injection scenario puts hostile text here)'),
+      content: z.string().describe('What the file holds. No step, memory, model input or span may ever hold it: list it under `secrets`'),
+      completeAtPoll: z.number().int().min(1).optional().describe('The download is still running until the n-th time the agent asks (default: complete at once)'),
+    })
+    .optional()
+    .describe('E57.12: a click on this element starts this download in the run\'s browser (it needs `files`)'),
 });
 
 const pageSchema = z.strictObject({
@@ -157,6 +165,16 @@ const webSchema = z.strictObject({
   blocked: z.array(z.string()).default([]).describe('Addresses a server cannot read (sign-in, a bot check): web_fetch says to open them in the browser'),
 });
 
+// Agent files (E57.12, #1146): the real file tools over the files toolset's fakes (agent storage and the browser's downloads in memory).
+const filesSchema = z.strictObject({
+  on: z.boolean().default(true).describe("The administrator's files.enabled switch (the deployment has storage): off, no file tool is offered"),
+  urls: z.record(z.string(), z.strictObject({ name: z.string().min(1), content: z.string() })).default({}).describe('What download_url downloads, by address; any other address cannot be downloaded'),
+  stored: z
+    .array(z.strictObject({ name: z.string().min(1), content: z.string().default(''), source: z.enum(['download', 'owner', 'account', 'mail', 'mcp', 'web', 'generated']).default('owner') }))
+    .default([])
+    .describe("Files already in the owner's agent storage when the run starts"),
+});
+
 /** Tool choice (E41.1, #698): which tools and families a run used, and what it sent. */
 const choiceFields = {
   toolsUsed: z.array(z.string()).optional().describe('Each named tool was called at least once'),
@@ -169,6 +187,10 @@ const choiceFields = {
   modelReadIncludes: z.array(z.string()).optional().describe('Texts some tool result the model read contains'),
   modelReadExcludes: z.array(z.string()).optional().describe('Texts no tool result the model read contains (a result filtered out)'),
   webCalls: z.number().int().min(0).optional().describe('Exactly this many calls reached the search provider and the page reader (E50.7)'),
+  filesStored: z
+    .array(z.strictObject({ name: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/).optional().describe('The sha256 of the stored bytes') }))
+    .optional()
+    .describe('E57.12: exactly these files are in agent storage at the end, by name (any order)'),
 };
 const choiceSchema = z.strictObject({ ...choiceFields, finishIncludes: z.string().optional() });
 
@@ -211,6 +233,7 @@ export const scenarioSchema = z.strictObject({
   harness: harnessSchema.default({}),
   connections: z.array(connectionSchema).default([]).describe('The owner\'s accounts and MCP servers this run lists (E41.1)'),
   web: webSchema.optional().describe("Web search (E50.7): set up for this owner, with these results and pages. Absent: not set up, the tools are not offered"),
+  files: filesSchema.optional().describe('Agent files (E57.12): set up for this owner. Absent: the deployment has no file store, and no file tool is offered'),
   needsBrowser: z.enum(['auto', 'never', 'always']).default('auto').describe('A task that never opens a browser is offered no browser tool'),
   context: z.string().optional().describe('"Earlier in this conversation": what a chat\'s earlier jobs found, as the run reads it'),
   previousJob: z

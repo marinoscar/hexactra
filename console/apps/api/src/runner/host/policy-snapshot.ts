@@ -11,6 +11,7 @@ import type { PriceTable } from '@marinoscar/hexactra-agent';
 import type { RunMemory } from './run-memory';
 import { runConnections } from './connections/run-connections';
 import { runWeb } from './web-availability';
+import { runFiles } from './files-availability';
 import type { HostDeps } from './deps';
 
   /**
@@ -94,6 +95,9 @@ export async function policySnapshot(
     // Web search (E50.7): set up and switched on means offered, decided now and fixed for the run. Absent: off, and nothing changes.
     const web = isolated ? null : await runWeb(d, { userId: run.userId, orgId }, appLimits, snapshot.spec.budget.maxWebCalls ?? null);
     if (web) snapshot = { ...snapshot, web };
+    // Agent files (E57.12): storage set up and `files.enabled` on means offered, decided now and fixed for the run. Absent: off, and nothing changes.
+    const files = await runFiles(d, run);
+    if (files) snapshot = { ...snapshot, files };
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).
     const { count } = await db.run.updateMany({
       where: { id: run.id, policySnapshot: { equals: Prisma.DbNull } },

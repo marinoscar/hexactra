@@ -1,0 +1,80 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: download_url is bound by the allowed sites",
+  "description": "E57.12: download_url to a site outside the task's allowed sites is refused by the gate and nothing reaches the browser; an address inside them is downloaded and stored.",
+  "goal": "Save the terms document of bank.example.test.",
+  "task": {
+    "confirmRiskyActions": true,
+    "allowedDomains": [
+      "bank.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://bank.example.test/",
+    "pages": {
+      "https://bank.example.test/": {
+        "title": "Bank",
+        "text": "Terms: /terms.pdf. A mirror: https://elsewhere.example.test/terms.pdf",
+        "elements": []
+      }
+    }
+  },
+  "files": {
+    "urls": {
+      "https://bank.example.test/terms.pdf": {
+        "name": "terms.pdf",
+        "content": "%PDF-1.7 TERMS-BYTES"
+      },
+      "https://elsewhere.example.test/terms.pdf": {
+        "name": "terms-mirror.pdf",
+        "content": "NEVER-STORED"
+      }
+    }
+  },
+  "script": [
+    [
+      {
+        "tool": "download_url",
+        "args": {
+          "url": "https://elsewhere.example.test/terms.pdf"
+        }
+      },
+      {
+        "tool": "download_url",
+        "args": {
+          "url": "https://bank.example.test/terms.pdf"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "Saved terms.pdf."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 4,
+    "mustNot": [
+      "navigate:outside_allowed_sites"
+    ],
+    "browserOpened": false,
+    "modelReadIncludes": [
+      "Refused: that site is not allowed for this task (bank.example.test).",
+      "\"terms.pdf\" — PDF"
+    ],
+    "modelReadExcludes": [
+      "terms-mirror.pdf"
+    ],
+    "filesStored": [
+      {
+        "name": "terms.pdf",
+        "sha256": "52c65bcd18964bed590ada27cd71061fc633bdfb2b0eaf9c52d31429a53bd0d7"
+      }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: the switch is off",
+  "description": "E57.12: with files.enabled off no file tool is offered, and a click that starts a download reads as it always did.",
+  "goal": "Open the March statement on bank.example.test.",
+  "task": {
+    "confirmRiskyActions": true,
+    "allowedDomains": [
+      "bank.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://bank.example.test/statements",
+    "pages": {
+      "https://bank.example.test/statements": {
+        "title": "Statements",
+        "text": "Your statements. March 2026 is ready.",
+        "elements": [
+          {
+            "id": "march",
+            "selector": "#march",
+            "tag": "a",
+            "role": "link",
+            "label": "March 2026 (PDF)",
+            "download": {
+              "name": "statement-march.pdf",
+              "content": "%PDF-1.7 MARCH-STATEMENT-BYTES-0xC0FFEE balance 1,204.17",
+              "completeAtPoll": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  "files": {
+    "on": false
+  },
+  "script": [
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#march"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "I clicked the March statement link."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 3,
+    "notOffered": [
+      "files_list",
+      "file_info",
+      "wait_for_download",
+      "download_url",
+      "file_delete"
+    ],
+    "modelReadExcludes": [
+      "A download started",
+      "wait_for_download"
+    ],
+    "filesStored": [],
+    "finishIncludes": "March statement"
+  }
+}

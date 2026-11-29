@@ -5,6 +5,7 @@ import type { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
 import type { CapabilityHub } from '../../connections/capability-hub';
 import type { McpRunService } from '../../connections/mcp/mcp-run.service';
+import type { AgentFilesService } from '../../agent-files/agent-files.service';
 import type { ApprovalRulesService } from '../../approvals/approval-rules.service';
 import type { FabricClient } from '../../fabric/fabric.client';
 import type { KgraphAfterRun } from '../../kgraph/kgraph-compile.job';
@@ -66,6 +67,8 @@ export interface HostDeps {
   webSearch?: Pick<WebSearchService, 'system' | 'userSettings' | 'candidates' | 'costOf' | 'forUser'>;
   /** `web_fetch` on the console server (E50.6): the port of a run. Absent: no run is offered `web_fetch`. */
   webFetch?: Pick<WebFetchService, 'forRun'>;
+  /** The agent file store (E57.2, E57.12): what the file tools list, describe and delete, and where a download is stored. Absent: no run is offered a file tool. */
+  agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'list' | 'usage' | 'remove'>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
   log: Logger;

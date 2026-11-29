@@ -260,7 +260,11 @@ A run's page has a **Files** section (`apps/web/src/files/RunFiles.tsx`) when th
 
 A deleted file's row leaves the table after seven days ([Retention](#retention)), so the deleted lines come from the run's **steps**, not from the table. The section reads a step whose `args` hold `files: [{ handle, name, size }]` (or one `file: { handle, name, size }`): the name as the step recorded it (masked), the size in bytes, and the handle or id that tells a stored file from a deleted one. This is the shape the agent's file tools record (#1146). A step without it names no file. The section shows nothing for a run without files, makes no list call while files are off, and needs `files:read`.
 
+## The agent's file tools
+
+The agent reaches this store through five tools (E57.12, #1146): `files_list`, `file_info`, `wait_for_download`, `download_url` and `file_delete`. They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes. A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
+
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- **The agent's tools** (#1146), and giving the agent a file in a chat or when a run starts (#1140).
+- **Giving the agent a file** in a chat or when a run starts (#1140), reading a file's text (#1152), and uploading one to a website (#1150) or a connected account (#1154).

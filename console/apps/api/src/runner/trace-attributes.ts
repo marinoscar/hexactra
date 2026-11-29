@@ -104,12 +104,17 @@ export const ATTR = {
   webResults: 'hexactra.web.results',
   webKind: 'hexactra.web.kind',
   webOutcome: 'hexactra.web.outcome',
+  // A file tool (E57.12): what the call came to (`ok`, `stored`, `running`, `none`, `stopped`, or a code or a download outcome in lower
+  // case), how many files, and the size bucket of the largest. Never a name, a handle, an address, a hash or a byte.
+  filesOutcome: 'hexactra.files.outcome',
+  filesCount: 'hexactra.files.count',
+  filesSizeBucket: 'hexactra.files.size_bucket',
   /** A click or key press after which the page digest did not change (E52.3, #1018): `true`, or absent. */
   pageUnchanged: 'hexactra.page.unchanged',
 } as const;
 
 /** The only attributes a tool may add to its own span with `toolAttributes`: closed, content-free names. */
-export const TOOL_ATTRIBUTES: readonly string[] = [ATTR.connectionProvider, ATTR.connectionCapability, ATTR.connectionEffect, ATTR.artifactSource, ATTR.artifactRun, ATTR.webProvider, ATTR.webResults, ATTR.webKind, ATTR.webOutcome, ATTR.pageUnchanged];
+export const TOOL_ATTRIBUTES: readonly string[] = [ATTR.connectionProvider, ATTR.connectionCapability, ATTR.connectionEffect, ATTR.artifactSource, ATTR.artifactRun, ATTR.webProvider, ATTR.webResults, ATTR.webKind, ATTR.webOutcome, ATTR.pageUnchanged, ATTR.filesOutcome, ATTR.filesCount, ATTR.filesSizeBucket];
 
 /** Why a span link exists (`hexactra.link.type`). */
 export const LINK = { previousJob: 'previous_job', startedBy: 'started_by' } as const;

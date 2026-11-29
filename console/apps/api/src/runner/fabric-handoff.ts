@@ -8,6 +8,8 @@ export interface FabricOperation {
   error?: string;
   /** Top-level navigations the browser blocked under the session's allowed sites since the previous action (#508). */
   navigation_blocked?: Array<{ host: string; at: string }>;
+  /** Downloads this action started, each announced once to its own session (#1144). Absent: none. */
+  downloads_started?: Array<{ download_id: number; name: string; total_bytes?: number | null }>;
 }
 
 export type FabricHandoffInput = 'none' | 'text' | 'secret' | 'choice' | 'multi_choice' | 'number' | 'confirm' | 'takeover' | 'credentials';
