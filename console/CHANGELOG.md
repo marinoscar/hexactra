@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Agent files are deleted after 24 hours, and an administrator sets the hours** (#1136, console 1.181.0; E57.3, epic #1133). A file the agent holds can no longer be read once its time is up, and an hourly cleanup removes it from storage. Administration → Browser agent → **Agent files** switches agent files on or off, sets the hours a file is kept (24 by default), the largest file and the storage per owner, and shows how much is stored now. A shorter time also applies to the files already stored; a longer one never extends a file. Deleting a run deletes its files, and removing an account removes all of them. The Doctor warns when the cleanup has not succeeded in 3 hours or when someone is close to their storage limit. Nothing stores a file yet: the agent's file tools and the Files page come in later releases.
+
 ### Changed
 
 - **On a phone or a tablet, a run's secondary facts are behind Details** (#1119, console 1.177.0; E55.6, epic #1093). The policy and model, the inputs, the memories and skills a run used, the saved logins and details it used and its trace id now sit under one **Details** header on the run page, closed until you press it, so the status, the result and the browser come first. The header says what is inside. An error, a card payment with its amount warning, and "this could have used your account" are never folded. On a desktop the page is unchanged.

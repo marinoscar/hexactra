@@ -1,6 +1,9 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 
 import { isSliceEnabled } from '../platform/slices/manifest';
+import { AgentFilesAdminController } from './agent-files-admin.controller';
+import { AgentFilesAdminService } from './agent-files-admin.service';
+import { AgentFilesOrphanHandler, AgentFilesRetentionDoctorCheck, AgentFilesRetentionHandler, AgentFilesRetentionTask, AgentFilesUserRemoval } from './agent-files-retention.jobs';
 import { AgentFileMetrics } from './agent-files.metrics';
 import { agentFileObjectsProvider } from './agent-files.objects';
 import { AgentFilesService } from './agent-files.service';
@@ -8,13 +11,24 @@ import { AgentFilesService } from './agent-files.service';
 const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
 
 /**
- * Agent files (epic E57, #1133; docs/files.md): the one owner-scoped store for every file the agent holds. This module is the
- * store only (E57.2, #1135): no route, tool or page. Retention (#1136), the API (#1137), the files tools (#1146), `file_read`
+ * Agent files (epic E57, #1133; docs/files.md): the one owner-scoped store for every file the agent holds (E57.2, #1135), its
+ * retention jobs, Doctor check and administrator settings (E57.3, #1136). The API (#1137), the files tools (#1146), `file_read`
  * (#1152) and the connection file port (#1153) import it and use `AgentFilesService`.
  */
 @Module({
   imports: [...(objects.imports as NonNullable<DynamicModule['imports']>)],
-  providers: [AgentFilesService, AgentFileMetrics, ...objects.providers],
+  controllers: [AgentFilesAdminController],
+  providers: [
+    AgentFilesService,
+    AgentFileMetrics,
+    AgentFilesAdminService,
+    AgentFilesRetentionHandler,
+    AgentFilesOrphanHandler,
+    AgentFilesRetentionTask,
+    AgentFilesRetentionDoctorCheck,
+    AgentFilesUserRemoval,
+    ...objects.providers,
+  ],
   exports: [AgentFilesService, AgentFileMetrics],
 })
 export class AgentFilesModule {}

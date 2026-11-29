@@ -2388,6 +2388,26 @@
       "web": {
         "none": "Not in the web app yet: export and import go through the REST API"
       }
+    },
+    {
+      "id": "files.admin",
+      "description": "Switch agent files on or off for the whole deployment, set how many hours a file is kept, the largest file and the storage per owner, and see what is stored now (administrators)",
+      "rest": [
+        "GET /api/admin/files/settings",
+        "PUT /api/admin/files/settings"
+      ],
+      "cli": {
+        "none": "Deliberate: a deployment setting is changed by an administrator in the web app's settings"
+      },
+      "mcp": {
+        "none": "Deliberate: no hosted AI app or MCP client changes a deployment setting"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; deployment settings are set in the web app"
+      },
+      "web": [
+        "/admin/settings/agent-files"
+      ]
     }
   ]
 }
