@@ -126,6 +126,10 @@ struct OperationEntry {
     /// the view (which shows `[secret]`) until the host takes it, and
     /// dropped (zeroed) when the operation ends without being dispatched.
     secret_text: Option<Zeroizing<String>>,
+    /// The handoff secret a `type_secret` took, kept until the operation
+    /// ends: it goes back to its handoff when the browser typed nothing
+    /// (#1178), and is dropped (zeroed) otherwise.
+    in_flight: Option<super::handoff::InFlightSecret>,
     /// Answered by the control plane itself (a secrets provider action,
     /// #590): never in a host's queue, and no host may report it.
     internal: bool,
@@ -481,6 +485,28 @@ impl RuntimeStore {
         };
         for (id, expires_at) in pending {
             self.schedule_handoff_expiry(id, expires_at);
+        }
+    }
+
+    /// Tests: whether an operation still holds a taken handoff secret.
+    #[cfg(test)]
+    pub(super) fn holds_in_flight_secret(&self, op_id: Uuid) -> bool {
+        self.lock()
+            .operations
+            .get(&op_id)
+            .is_some_and(|o| o.in_flight.is_some())
+    }
+
+    /// Tests: move the deadline of the handoff secret an operation took.
+    #[cfg(test)]
+    pub(super) fn set_in_flight_deadline(&self, op_id: Uuid, at: DateTime<Utc>) {
+        if let Some(f) = self
+            .lock()
+            .operations
+            .get_mut(&op_id)
+            .and_then(|o| o.in_flight.as_mut())
+        {
+            f.set_deadline(at);
         }
     }
 
@@ -1087,6 +1113,7 @@ impl RuntimeStore {
         for op in inner.operations.values_mut() {
             if op.view.session_id == id && op.view.state == OperationState::Queued {
                 op.secret_text = None;
+                op.in_flight = None;
                 op.view.state = OperationState::Cancelled;
                 op.view.error = Some("session ended".into());
                 op.view.completed_at = Some(now);
@@ -1211,23 +1238,11 @@ impl RuntimeStore {
             return Err(StoreError::NotFound("host"));
         }
         let now = Utc::now();
-        // Last check: the secret is consumed only if the action is queued.
-        let used_handoff = match &action {
-            RemoteAction::TypeSecret { handoff_id, .. } => {
-                secret_text = Some(Self::take_handoff_secret(
-                    &mut inner,
-                    *handoff_id,
-                    Some(session_id),
-                    now,
-                )?);
-                Some(*handoff_id)
-            }
-            _ => None,
-        };
         let deadline = now + chrono::Duration::from_std(timeout).unwrap_or_default();
         // Version skew is typed (epic #1133): an agent that did not name the
         // capability is older than the action and could not even read it,
-        // so it is never queued for it. The operation fails at once.
+        // so it is never queued for it. The operation fails at once (before
+        // a secret is taken: nothing was typed, so none is used up).
         let missing_cap = action.required_host_cap().filter(|cap| {
             !inner
                 .hosts
@@ -1238,6 +1253,22 @@ impl RuntimeStore {
             let error = unsupported_by_host(action.kind());
             return Ok(self.insert_refused(&mut inner, session_id, host_id, action, error, now));
         }
+        // Last check: the secret is consumed only if the action is queued.
+        // It stays with the operation until it ends (#1178).
+        let mut in_flight = None;
+        let used_handoff = match &action {
+            RemoteAction::TypeSecret { handoff_id, .. } => {
+                let held = Self::take_held_secret(&mut inner, *handoff_id, Some(session_id), now)?;
+                let taken = super::handoff::InFlightSecret {
+                    handoff_id: *handoff_id,
+                    held,
+                };
+                secret_text = Some(taken.text());
+                in_flight = Some(taken);
+                Some(*handoff_id)
+            }
+            _ => None,
+        };
         let view = OperationView {
             id: Uuid::new_v4(),
             session_id,
@@ -1261,6 +1292,7 @@ impl RuntimeStore {
                 inline_artifacts,
                 traceparent: hexactra_otel::current_traceparent(),
                 secret_text,
+                in_flight,
                 internal: false,
             },
         );
@@ -1317,6 +1349,7 @@ impl RuntimeStore {
                 inline_artifacts: false,
                 traceparent: hexactra_otel::current_traceparent(),
                 secret_text: None,
+                in_flight: None,
                 internal: true,
             },
         );
@@ -1412,6 +1445,7 @@ impl RuntimeStore {
                 inline_artifacts: false,
                 traceparent: hexactra_otel::current_traceparent(),
                 secret_text: None,
+                in_flight: None,
                 internal: true,
             },
         );
@@ -1538,6 +1572,16 @@ impl RuntimeStore {
             OperationState::Failed
         };
         op.secret_text = None;
+        // A `type_secret` the browser refused before typing anything gives
+        // its secret back to the handoff, to be typed once on the right field
+        // (#1178). Every other outcome drops it (zeroed).
+        let give_back = op.in_flight.take().filter(|_| {
+            !result.ok
+                && result
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.contains(super::handoff::NOTHING_WAS_TYPED))
+        });
         op.view.state = state;
         op.view.result = result.result;
         if !result.navigation_blocked.is_empty() {
@@ -1588,7 +1632,17 @@ impl RuntimeStore {
             },
             op_event(&op.view),
         );
-        Ok(op.view.clone())
+        let view = op.view.clone();
+        if let Some(back) = give_back {
+            let handoff_id = back.handoff_id;
+            if Self::return_handoff_secret(&mut inner, back, Utc::now()) {
+                self.log.emit(
+                    "handoff.secret_returned",
+                    json!({ "handoff_id": handoff_id, "session_id": view.session_id, "op_id": view.id }),
+                );
+            }
+        }
+        Ok(view)
     }
 
     /// Move a screenshot's base64 `data` into the artifact store and put a
@@ -1639,6 +1693,7 @@ impl RuntimeStore {
         let op = inner.operations.get_mut(&op_id)?;
         if !op.view.state.is_terminal() {
             op.secret_text = None;
+            op.in_flight = None;
             let was_dispatched = op.view.state == OperationState::Dispatched;
             op.view.state = OperationState::TimedOut;
             op.view.error = Some(if was_dispatched {

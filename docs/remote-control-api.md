@@ -131,6 +131,7 @@ data: {"seq":42,"type":"operation.succeeded","at":"…","data":{"op_id":"…","s
 | `handoff.created`, `handoff.resolved`, `handoff.cancelled`, `handoff.expired` | Human handoffs |
 | `secrets.lookup`, `secrets.release`, `secrets.provider_registered`, `secrets.provider_removed` | A [secrets provider](#secrets-from-a-provider-e37) was asked, a value was released (or refused) and typed, a provider was registered or removed. Never a value or a token |
 | `handoff.secret_used`, `handoff.secret_claimed` | A `secret` answer was consumed by a `type_secret` action (with its `op_id`) or by the deprecated claim route. Never the value |
+| `handoff.secret_returned` | A `type_secret` typed nothing (no field matched) and its value went back to the handoff for one more try (#1178). Never the value |
 | `host.command.queued`, `.dispatched`, `.succeeded`, `.failed`, `.timed_out`; `host.draining` | [Host commands](#host-commands) |
 | `reset` | You missed events. Re-read state and continue from the new position |
 
@@ -610,6 +611,7 @@ POST /v1/sessions/{session_id}/actions
 - The operation view (`GET /v1/operations/{id}`), events, webhooks, logs and traces show the `type_secret` action (handoff id and selector), never the value. The host's result is reported as for `type`.
 - Errors: `404 not_found` (unknown handoff), `422 handoff_wrong_session` (the handoff belongs to another session), `422 handoff_not_secret`, and `409 secret_unavailable` (not answered yet, cancelled or expired, already used, or erased).
 - Lifetime: the value is kept in memory only (never persisted) and erased, with its memory zeroed, when it is used, when the session ends, or 10 minutes after the person answered if nothing used it. A value taken by a `type_secret` that then times out before a host picks it up is dropped too; ask the person again.
+- **Typed nothing, kept (#1178).** When the browser refuses the `type` before typing anything (no field matches the selector yet, as on a sign-in whose password page has not loaded), its error ends in `nothing was typed` and the value goes back to the handoff, with its original deadline, for one more `type_secret` (event `handoff.secret_returned`, with its `op_id`; never the value). Any other outcome (success, any other failure, a timeout, the end of the session) uses it up as before. An extension older than this rule never says `nothing was typed`, so nothing is given back.
 - The MCP tool is `browser_type_secret { handoff_id, selector, clear?, submit? }`; `browser_request_human` with `input: "secret"` answers `{"status": "completed", "value_withheld": true, …}`. The CLI is `hexactra-fabric handoff type-secret <id> --selector <css> [--clear] [--submit]`; `handoff request --wait` and `handoff show` never print a secret.
 - `POST /v1/handoffs/{id}/claim` still returns the value once, for operator and service tokens only, with a `Deprecation: true` header. It shares the single use: whichever of claim and `type_secret` comes first gets the value. The Hexactra Console, the SDK and the MCP server no longer call it; it will be removed in a later release.
 

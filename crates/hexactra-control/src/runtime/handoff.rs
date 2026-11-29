@@ -35,6 +35,32 @@ pub(super) struct HeldSecret {
     expires_at: DateTime<Utc>,
 }
 
+/// What a failed `type_secret` reports when the browser typed nothing (no
+/// field matched the selector, or the tab had left the page): the secret it
+/// took is given back to its handoff (#1178). The extension writes it; any
+/// other failure, and an older extension, never gives a secret back.
+pub(crate) const NOTHING_WAS_TYPED: &str = "nothing was typed";
+
+/// A secret taken by a queued `type_secret` operation, kept until the
+/// operation ends so it can go back to its handoff when nothing was typed
+/// (#1178). Zeroed when dropped.
+pub(super) struct InFlightSecret {
+    pub(super) handoff_id: Uuid,
+    pub(super) held: HeldSecret,
+}
+
+impl InFlightSecret {
+    /// The text the host types: a copy, zeroed when dropped.
+    pub(super) fn text(&self) -> Zeroizing<String> {
+        self.held.value.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_deadline(&mut self, at: DateTime<Utc>) {
+        self.held.expires_at = at;
+    }
+}
+
 /// The password of a sign-in the owner typed by hand, kept so the secrets
 /// provider can still be asked to save it (E37.4b). It is made only for a
 /// `credentials` handoff created with `offer_save`, when a `type_secret`
@@ -551,6 +577,37 @@ impl RuntimeStore {
         session_id: Option<Uuid>,
         now: DateTime<Utc>,
     ) -> Result<Zeroizing<String>, StoreError> {
+        Self::take_held_secret(inner, id, session_id, now).map(|h| h.value)
+    }
+
+    /// Give a secret back to its handoff after a `type_secret` that typed
+    /// nothing (#1178): only to the same handoff, still completed, holding no
+    /// other secret, and only before the secret's own deadline. Otherwise it
+    /// is dropped (zeroed). Returns whether it went back.
+    pub(super) fn return_handoff_secret(
+        inner: &mut Inner,
+        back: InFlightSecret,
+        now: DateTime<Utc>,
+    ) -> bool {
+        if back.held.expires_at <= now {
+            return false;
+        }
+        match inner.handoffs.get_mut(&back.handoff_id) {
+            Some(h) if h.view.status == HandoffStatus::Completed && h.secret.is_none() => {
+                h.secret = Some(back.held);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// [`Self::take_handoff_secret`] with the secret's deadline.
+    pub(super) fn take_held_secret(
+        inner: &mut Inner,
+        id: Uuid,
+        session_id: Option<Uuid>,
+        now: DateTime<Utc>,
+    ) -> Result<HeldSecret, StoreError> {
         let h = inner
             .handoffs
             .get_mut(&id)
@@ -594,7 +651,7 @@ impl RuntimeStore {
                 expires_at: secret.expires_at,
             });
         }
-        Ok(secret.value)
+        Ok(secret)
     }
 
     /// Take the password kept for saving a sign-in (E37.4b), once, for the
@@ -1163,6 +1220,137 @@ mod tests {
         let log = serde_json::to_string(&log).unwrap();
         assert!(!log.contains("424242"));
         assert!(log.contains("handoff.secret_used"));
+    }
+
+    /// Queue a `type_secret` for `id`, hand it to the host and report `result`.
+    async fn type_and_report(
+        s: &RuntimeStore,
+        sess: Uuid,
+        id: Uuid,
+        ok: bool,
+        error: Option<&str>,
+    ) {
+        let host = s.get_session(sess).unwrap().host_id;
+        let (view, _) = s
+            .enqueue(sess, type_secret(id), Duration::from_secs(5))
+            .unwrap();
+        let Some(HostWork::Operation(op)) = s
+            .next_work(host, true, false, Duration::from_millis(50))
+            .await
+            .unwrap()
+        else {
+            panic!("no work");
+        };
+        assert_eq!(op.id, view.id);
+        s.complete(
+            host,
+            op.id,
+            hexactra_core::remote::OperationResult {
+                navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
+                ok,
+                result: ok.then(|| serde_json::json!({})),
+                error: error.map(str::to_string),
+            },
+        )
+        .unwrap();
+    }
+
+    // #1178: a two-step sign-in. The password field is not on the page yet,
+    // the browser types nothing, and the owner's password is not lost.
+    #[tokio::test]
+    async fn a_type_secret_that_typed_nothing_gives_the_secret_back_once() {
+        let (s, sess) = setup();
+        let id = answered_secret(&s, sess, "424242");
+        type_and_report(
+            &s,
+            sess,
+            id,
+            false,
+            Some("no element matches input[type=password]; nothing was typed"),
+        )
+        .await;
+        let super::super::events::Replay::Events(log) = s.log.subscribe_from(Some(0)).1 else {
+            panic!("gap");
+        };
+        let log = serde_json::to_string(&log).unwrap();
+        assert!(log.contains("handoff.secret_returned"), "{log}");
+        assert!(!log.contains("424242"));
+        // Typed on the right field, it is used up as before.
+        type_and_report(&s, sess, id, true, None).await;
+        assert!(matches!(
+            s.enqueue(sess, type_secret(id), Duration::from_secs(5)),
+            Err(StoreError::SecretUnavailable(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn any_other_failure_still_uses_the_secret_up() {
+        for error in [
+            Some("no element matches #otp"), // an older extension, or a failure after typing
+            Some("element is not editable"),
+            None,
+        ] {
+            let (s, sess) = setup();
+            let id = answered_secret(&s, sess, "424242");
+            type_and_report(&s, sess, id, false, error).await;
+            assert!(
+                matches!(
+                    s.enqueue(sess, type_secret(id), Duration::from_secs(5)),
+                    Err(StoreError::SecretUnavailable(_))
+                ),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_returned_secret_keeps_its_deadline() {
+        let (s, sess) = setup();
+        let id = answered_secret(&s, sess, "424242");
+        let host = s.get_session(sess).unwrap().host_id;
+        s.enqueue(sess, type_secret(id), Duration::from_secs(5))
+            .unwrap();
+        let Some(HostWork::Operation(op)) = s
+            .next_work(host, true, false, Duration::from_millis(50))
+            .await
+            .unwrap()
+        else {
+            panic!("no work");
+        };
+        // The deadline passes while the browser is busy: nothing comes back.
+        s.set_in_flight_deadline(op.id, Utc::now() - chrono::Duration::seconds(1));
+        s.complete(
+            host,
+            op.id,
+            hexactra_core::remote::OperationResult {
+                navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
+                ok: false,
+                result: None,
+                error: Some("no element matches #pw; nothing was typed".into()),
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            s.enqueue(sess, type_secret(id), Duration::from_secs(5)),
+            Err(StoreError::SecretUnavailable(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_timed_out_type_secret_gives_nothing_back() {
+        let (s, sess) = setup();
+        let id = answered_secret(&s, sess, "424242");
+        let (view, _) = s
+            .enqueue(sess, type_secret(id), Duration::from_secs(5))
+            .unwrap();
+        s.time_out(view.id).unwrap();
+        assert!(!s.holds_in_flight_secret(view.id));
+        assert!(matches!(
+            s.enqueue(sess, type_secret(id), Duration::from_secs(5)),
+            Err(StoreError::SecretUnavailable(_))
+        ));
     }
 
     #[tokio::test]
