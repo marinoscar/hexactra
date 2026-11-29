@@ -79,11 +79,13 @@ Manage it with `hexactra agent status | logs | start | stop | restart | uninstal
 **Is a node current?** A console deploy updates the console and the fabric, never a node: run `hexactra agent update` on each node machine (or **Update** on the terminal UI's Agent screen, the same routine). It does everything, and nothing is left for you to restart:
 
 1. installs the latest agent and restarts the agent services (and the unattended node, with sudo);
-2. on an attended node, restarts your Google Chrome gracefully (`--restore-last-session`: your tabs come back), so Chrome fetches the new extension from its policy within seconds;
-3. waits for the extension to connect to the agent again and checks its version;
+2. restarts the browsers, so Chrome fetches the new extension from its policy within seconds:
+   - on an attended node, your Google Chrome, gracefully (`--restore-last-session`: your tabs come back);
+   - on an unattended node, each profile whose browser is running, through Fleet (the same call as `hexactra fleet profile restart <host> <profile>`). This happens whenever the connected extension is older than the released one, even if the agent was already current; `--force` restarts them anyway. A profile whose browser is not running starts with the new extension at its next run;
+3. waits for the extension to connect to the agent again and checks it against the released, build-stamped version (`0.2.0.138`, not just `0.2.0`);
 4. prints what runs now, for example `Agent 0.2.0 (c278006)` and `Extension 0.2.0.81 connected`, or says what is wrong and how to fix it.
 
-An unattended node's browsers belong to its agent: the restart closes them and each starts with the new extension at its next run. Version **0.2.0** is the first with run recordings (epic #755); an older node records nothing. The extension's version is the agent's plus a build number.
+Restarting an unattended node's agent does not close its browsers, and a run does not restart a browser while another session holds its profile, so before #1130 a node could keep an old extension for days. Version **0.2.0** is the first with run recordings (epic #755); an older node records nothing. The extension's version is the agent's plus a build number.
 
 ### Attended mode and Wayland
 Ubuntu 22.04 and later log in to Wayland by default. Wayland blocks the tools that share a live desktop, so attended mode needs an X11 session for now.
