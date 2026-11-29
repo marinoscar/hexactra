@@ -33,6 +33,36 @@ export interface FleetCommandResult {
   completedAt: string | null;
 }
 
+/** A browser session (`/api/fleet/sessions`, #1164). */
+export interface FleetSession {
+  id: string;
+  hostId: string;
+  hostName: string | null;
+  profile: string;
+  status: string;
+  createdAt: string | null;
+  endedAt: string | null;
+  runId: string | null;
+  runStatus: string | null;
+  run: 'own' | 'other' | 'none';
+  stale: boolean;
+}
+
+/** `3m`, `5h`, `2d`: how long ago. */
+export function age(iso: string | null, now = Date.now()): string {
+  const t = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(t)) return '?';
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86_400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86_400)}d`;
+}
+
+/** One line per session: id prefix, host, profile, age, its run and whether a finished run left it (STALE). */
+export function sessionLine(s: FleetSession, now = Date.now()): string {
+  const run = s.run === 'none' ? 'not a console run' : s.run === 'other' ? `run ${s.runId!.slice(0, 8)} (not yours)` : `run ${s.runId!.slice(0, 8)} ${s.runStatus}`;
+  const status = s.status === 'ended' ? '  ended' : s.stale ? '  STALE' : '';
+  return `${s.id.slice(0, 8)}  ${s.hostName ?? s.hostId.slice(0, 8)}/${s.profile}  ${age(s.createdAt, now)} old  ${run}${status}`;
+}
+
 /** One line per host, for the CLI and the TUI. */
 export function hostLine(h: FleetHost): string {
   const flags = [

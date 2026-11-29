@@ -123,7 +123,8 @@ export class FleetService {
   constructor(private readonly fabric: FabricClient) {}
 
   /** Maps a fabric failure to the console's HTTP error. */
-  private rethrow(e: unknown): never {
+  /** A fabric error as the console's HTTP error (also for `FleetSessionsService`). */
+  rethrow(e: unknown): never {
     if (!(e instanceof FabricError)) throw e;
     switch (e.kind) {
       case 'not_configured':

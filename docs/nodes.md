@@ -85,7 +85,17 @@ Manage it with `hexactra agent status | logs | start | stop | restart | uninstal
 3. waits for the extension to connect to the agent again and checks it against the released, build-stamped version (`0.2.0.138`, not just `0.2.0`);
 4. prints what runs now, for example `Agent 0.2.0 (c278006)` and `Extension 0.2.0.81 connected`, or says what is wrong and how to fix it.
 
-Restarting an unattended node's agent does not close its browsers, and a run does not restart a browser while another session holds its profile, so before #1130 a node could keep an old extension for days. Version **0.2.0** is the first with run recordings (epic #755); an older node records nothing. The extension's version is the agent's plus a build number.
+Restarting an unattended node's agent does not close its browsers, and a run does not restart a browser while another session holds its profile, so before #1130 a node could keep an old extension for days.
+
+**A run says "Kept the browser as it was: another session is using the same profile".** An open browser session holds its profile, and a new run does not restart a browser another session uses. A finished run ends its session (#1132), and the console ends any session a finished run left open every 10 minutes. To look and fix it now (#1164):
+
+```bash
+hexactra fleet sessions list            # open sessions; STALE: a finished run left it open
+hexactra fleet sessions clean           # end the stale ones now
+hexactra fleet sessions end <id>        # end one (a live run's needs --force: Stop the run instead)
+```
+
+A session that is not a console run (`not a console run`, opened with the fabric's own CLI) is never ended for you: end it with `hexactra fleet sessions end <id>`. Version **0.2.0** is the first with run recordings (epic #755); an older node records nothing. The extension's version is the agent's plus a build number.
 
 ### Attended mode and Wayland
 Ubuntu 22.04 and later log in to Wayland by default. Wayland blocks the tools that share a live desktop, so attended mode needs an X11 session for now.
