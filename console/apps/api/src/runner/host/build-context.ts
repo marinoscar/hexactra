@@ -53,7 +53,7 @@ import { buildSavedCardTools } from './tools/saved-card-tools';
 import { savedIdentityTools } from './tools/saved-identity';
 import { savedLoginTools } from './tools/saved-logins';
 import { passkeyTools } from './tools/passkeys';
-import { proposeMemory, proposeSavingLogin } from './tools/propose';
+import { offerSavingLoginAtEnd, proposeMemory, proposeSavingLogin } from './tools/propose';
 import { kgraphObserverFor } from './kgraph/kgraph-observer';
 import { surfaceCapture } from './kgraph/surface';
 import { subProcedures } from './kgraph/sub-procedure';
@@ -130,7 +130,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.
   const isolated = benchmarkIsolated(run);
   const observer = isolated ? undefined : await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
-  const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
+  // Set once the context exists (#1179): the run's last offers, made while its browser is still open.
+  let beforeFinish: ((to: 'succeeded' | 'failed' | 'cancelled') => Promise<void>) | null = null;
+  const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, beforeFinish: async (to) => beforeFinish?.(to), ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
     store,
@@ -201,6 +203,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ext,
   });
   const ctx: HostContext = loop.context;
+  // "Save this login?" when the agent did not offer it (#1179): only for a run that succeeded and may save sign-ins.
+  if (flags.saveLogin && !isolated) beforeFinish = async (to) => (to === 'succeeded' ? offerSavingLoginAtEnd(ctx) : undefined);
 
   // The saved cards' own context: the rules of a card are in saved-card-tools; this hands them the run's helpers.
   const cardCtx: SavedCardToolsContext = buildSavedCardContext(ctx);

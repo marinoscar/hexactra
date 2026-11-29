@@ -223,6 +223,37 @@ describe('offering to save a sign-in the owner typed', () => {
     expect(second.card).toBeNull();
   });
 
+  // #1179: the offer no longer depends on the model remembering to make it.
+  it('when the agent did not offer it, a run that succeeded offers it at its end, once, under the site\'s name, with a step that says so', async () => {
+    const o = await owner('atend');
+    const w = world();
+    const { run, card, outputs } = await signedIn(o, w, { calls: [] });
+    expect(outputs).toEqual(['ok', 'Typed the secret.', 'Finished.']);
+    expect(card).toMatchObject({ input: 'save_login', blocking: false, status: 'pending', runId: run.id });
+    expect(card!.proposal).toMatchObject({ site: 'login.example.com', origin: ORIGIN, name: 'login.example.com', username: USERNAME });
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(1);
+    const steps = await prisma.runStep.findMany({ where: { runId: run.id, action: 'propose_saving_login' } });
+    expect(steps).toEqual([expect.objectContaining({ ok: true, summary: 'offered to save the sign-in for login.example.com (the run ended without offering it)' })]);
+    expect(JSON.stringify(steps)).not.toContain(PASSWORD);
+    expect(JSON.stringify(steps)).not.toContain(USERNAME);
+    expect(w.fabric.saves).toEqual([]);
+  });
+
+  it('a run that did not succeed, or whose page still shows a password field, offers nothing at its end', async () => {
+    const o = await owner('atend-failed');
+    const w = world();
+    const run = await o.newRun();
+    expect(await w.runnerWith(scriptedAi([[credentials]]).ai).advance(run.id, o.userId, null)).toBe('waiting_human');
+    await w.questions.answerRun({ id: o.userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'web' });
+    expect(await w.runnerWith(scriptedAi([[typeUser, typePassword, ['finish', { success: false, result: 'Could not get in.' }]]]).ai).advance(run.id, o.userId, null)).not.toBe('succeeded');
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(0);
+
+    const shown = world();
+    shown.fabric.page.passwordShown = true;
+    const second = await signedIn(await owner('atend-shown'), shown, { calls: [] });
+    expect(second.card).toBeNull();
+  });
+
   it('never offers a sign-in the agent did not type from the owner\'s card: a saved-login sign-in, or nothing at all', async () => {
     const o = await owner('saved');
     const w = world();

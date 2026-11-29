@@ -21,7 +21,7 @@ export class PrismaRunStore implements RunStorePort {
     private readonly userId: string,
     private readonly runId: string,
     private readonly lease: RunLease,
-    private readonly hooks: { run: StoreRun; session: FabricSession; sessionId: () => string | null; beforeSettle?: () => Promise<void> },
+    private readonly hooks: { run: StoreRun; session: FabricSession; sessionId: () => string | null; beforeSettle?: () => Promise<void>; beforeFinish?: (to: 'succeeded' | 'failed' | 'cancelled') => Promise<void> },
   ) {
     this.db = d.prisma.forUser({ userId });
   }
@@ -152,6 +152,8 @@ export class PrismaRunStore implements RunStorePort {
   }
 
   async finish(to: 'succeeded' | 'failed' | 'cancelled', patch: { result?: string; error?: string; stopReason?: string; outputs?: Record<string, { value: unknown; ok: boolean; note?: string }>; outputsComplete?: boolean }): Promise<void> {
+    // While the browser is still open (#1179): the host's last offers to the owner. Never fails the run.
+    await this.hooks.beforeFinish?.(to).catch(() => undefined);
     await this.settleCapture();
     return finishRun(this.d, this.userId, this.runId, this.hooks.sessionId(), this.hooks.session, to, patch as { result?: string; error?: string; stopReason?: RunStopReason; outputs?: Record<string, { value: unknown; ok: boolean; note?: string }>; outputsComplete?: boolean });
   }
