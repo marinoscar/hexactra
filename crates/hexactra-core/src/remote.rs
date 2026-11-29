@@ -1009,6 +1009,22 @@ pub enum RemoteAction {
     /// Stop the recording and return its last bytes, like `record_pull`, with
     /// `"done": true`. The screencast ends and the encoder is released.
     RecordStop { recording_id: String },
+    /// Put files into a page's file field, as a person's pick does (E57.15,
+    /// #1149; `docs/decisions/agent-files.md`, section 7). The control
+    /// message carries handles and metadata only, never bytes: each file is
+    /// a complete `down` transfer of this session, which the host agent
+    /// fetches into its staging directory, checks (size and sha256) and
+    /// hands to the browser by path. The staged copies are deleted when the
+    /// action ends, however it ends. Result: [`UploadFileResult`]. A failure
+    /// is `error: "<CODE>: <message>"` with a code of [`upload_error_codes`].
+    UploadFile {
+        /// The file field, or the button or drop zone that takes the file.
+        target: UploadTarget,
+        /// 1 to [`MAX_UPLOAD_FILES`] files, in the order the page gets them.
+        files: Vec<UploadFileRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab_id: Option<i64>,
+    },
     /// Sign in with a Hexactra passkey (E47.4, #942). Answered by the control
     /// plane: it arms the tab, presses `selector`, reads the WebAuthn request
     /// the page made, checks its RP ID against the origin the browser reports,
@@ -1302,6 +1318,204 @@ fn check_provider_meta(
     Ok(())
 }
 
+// ------------------------------------------------------------------------
+// upload_file (E57.15, #1149)
+
+/// Most files one `upload_file` action sets.
+pub const MAX_UPLOAD_FILES: usize = 10;
+/// Longest file name, in bytes (one path component on the node).
+pub const MAX_UPLOAD_NAME_BYTES: usize = 255;
+/// Longest an `upload_file` action may take: the node first fetches the
+/// files (up to ten of 500 MiB over a home line).
+pub const MAX_UPLOAD_TIMEOUT_MS: u64 = 30 * 60 * 1000;
+/// What a host agent that runs `upload_file` names in its poll
+/// (`caps=upload_file`). The control plane answers `unsupported` itself for
+/// a host that does not: an older agent cannot even read the action.
+pub const HOST_CAP_UPLOAD_FILE: &str = "upload_file";
+
+/// What `upload_file` acts on: an element by selector (a deep selector
+/// `host >>> inner` enters open shadow roots and same-origin frames), or a
+/// point of the viewport in CSS pixels (what a mark resolves to).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum UploadTarget {
+    Selector { selector: String },
+    Point { x: i64, y: i64 },
+}
+
+/// One file of an `upload_file` action: a handle and what the node checks
+/// the fetched bytes against. Never bytes, never a path.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadFileRef {
+    /// A complete `down` transfer of this session (`POST
+    /// /v1/sessions/{id}/transfers`).
+    pub transfer_id: Uuid,
+    /// The name the site reads. Sanitised again on the node
+    /// ([`sanitize_upload_name`]); it becomes the staged file's name.
+    pub name: String,
+    /// Exact size in bytes.
+    pub size: u64,
+    /// sha256 of the whole file, 64 lowercase hex characters.
+    pub sha256: String,
+}
+
+/// How the files reached the page (`docs/decisions/agent-files.md`,
+/// section 7). The result always names the one used.
+pub mod upload_mechanisms {
+    /// `DOM.setFileInputFiles` on the `<input type=file>` the target is or
+    /// controls.
+    pub const INPUT: &str = "input";
+    /// The page opened a file chooser on a trusted click; Chrome's
+    /// interception answered it. No native dialog.
+    pub const CHOOSER: &str = "chooser";
+    /// A trusted file drag onto the target.
+    pub const DROP: &str = "drop";
+    /// The node's native file dialog, typed into by the host agent.
+    pub const NATIVE_CHOOSER: &str = "native_chooser";
+    pub const ALL: &[&str] = &[INPUT, CHOOSER, DROP, NATIVE_CHOOSER];
+}
+
+/// Result of a successful `upload_file`.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadFileResult {
+    /// How many files the page's field holds.
+    pub set: u32,
+    /// One of [`upload_mechanisms`].
+    pub mechanism: String,
+    /// The field's `accept` attribute, when it has one (`.pdf,image/*`), so
+    /// the caller can tell a file the site will not take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_accepts: Option<String>,
+    /// Whether the field's files were read back after setting them. `false`
+    /// only for `native_chooser` on a page with no file input to read (it
+    /// called `showOpenFilePicker`): the dialog took the path and closed.
+    pub verified: bool,
+}
+
+/// The closed list of `upload_file` failures: `error` starts with one of
+/// them and a colon. Never page text.
+pub mod upload_error_codes {
+    /// The target is not, and does not lead to, anything that takes a file.
+    pub const NO_FILE_FIELD: &str = "NO_FILE_FIELD";
+    /// More than one file for a field that takes one.
+    pub const FIELD_SINGLE: &str = "FIELD_SINGLE";
+    /// The file field is disabled.
+    pub const FIELD_DISABLED: &str = "FIELD_DISABLED";
+    /// The field does not hold the files after they were set.
+    pub const FILES_NOT_SET: &str = "FILES_NOT_SET";
+    /// The extension has no access to file URLs and no native dialog opened.
+    pub const FILE_ACCESS_OFF: &str = "FILE_ACCESS_OFF";
+    /// No native file chooser of this session's Chrome was found, or it is
+    /// one the agent does not know how to answer.
+    pub const CHOOSER_NOT_FOUND: &str = "CHOOSER_NOT_FOUND";
+    /// A file could not be fetched from the transfer store (unknown,
+    /// another session's, not complete, a broken read).
+    pub const TRANSFER_FAILED: &str = "TRANSFER_FAILED";
+    /// The fetched bytes do not have the declared size or sha256.
+    pub const FILE_CORRUPT: &str = "FILE_CORRUPT";
+    /// The node's disk is under its floor.
+    pub const NODE_DISK_FULL: &str = "NODE_DISK_FULL";
+    /// The node (its agent or its extension) is older than the action.
+    pub const UNSUPPORTED: &str = "unsupported";
+    pub const ALL: &[&str] = &[
+        NO_FILE_FIELD,
+        FIELD_SINGLE,
+        FIELD_DISABLED,
+        FILES_NOT_SET,
+        FILE_ACCESS_OFF,
+        CHOOSER_NOT_FOUND,
+        TRANSFER_FAILED,
+        FILE_CORRUPT,
+        NODE_DISK_FULL,
+        UNSUPPORTED,
+    ];
+}
+
+/// A file name safe to be one path component on a node and to be typed
+/// into a file dialog: the last path component of `name`, without control
+/// characters, `"`, a backslash or a leading `.` or `~`, trimmed, at most
+/// [`MAX_UPLOAD_NAME_BYTES`] bytes (cut on a character boundary, keeping
+/// the extension). Empty when nothing is left.
+pub fn sanitize_upload_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '"' | '\u{2028}' | '\u{2029}'))
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches(['.', '~']).trim_start();
+    if cleaned.len() <= MAX_UPLOAD_NAME_BYTES {
+        return cleaned.to_string();
+    }
+    // Too long: keep a short extension, cut the stem.
+    let (stem, ext) = match cleaned.rfind('.') {
+        Some(i) if i > 0 && cleaned.len() - i <= 16 => cleaned.split_at(i),
+        _ => (cleaned, ""),
+    };
+    let mut cut = MAX_UPLOAD_NAME_BYTES - ext.len();
+    while !stem.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}{ext}", stem[..cut].trim_end())
+}
+
+fn check_upload(
+    target: &UploadTarget,
+    files: &[UploadFileRef],
+) -> Result<(), ActionValidationError> {
+    match target {
+        UploadTarget::Selector { selector } => check_selector(selector)?,
+        UploadTarget::Point { x, y } => check_point(*x, *y)?,
+    }
+    if files.is_empty() || files.len() > MAX_UPLOAD_FILES {
+        return Err(ActionValidationError(format!(
+            "files must hold 1 to {MAX_UPLOAD_FILES} files"
+        )));
+    }
+    let mut names = std::collections::BTreeSet::new();
+    let mut transfers = std::collections::BTreeSet::new();
+    for f in files {
+        if f.size > crate::transfer::TRANSFER_FILE_MAX_BYTES {
+            return Err(ActionValidationError(format!(
+                "a file may be at most {} bytes",
+                crate::transfer::TRANSFER_FILE_MAX_BYTES
+            )));
+        }
+        if f.sha256.len() != 64
+            || !f
+                .sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(ActionValidationError(
+                "sha256 must be 64 lowercase hex characters".into(),
+            ));
+        }
+        if f.name.len() > 4 * MAX_UPLOAD_NAME_BYTES {
+            return Err(ActionValidationError("a file name is too long".into()));
+        }
+        let name = sanitize_upload_name(&f.name);
+        if name.is_empty() {
+            return Err(ActionValidationError(
+                "a file name must hold at least one usable character".into(),
+            ));
+        }
+        if !names.insert(name) {
+            return Err(ActionValidationError(
+                "two files of one upload cannot have the same name".into(),
+            ));
+        }
+        if !transfers.insert(f.transfer_id) {
+            return Err(ActionValidationError(
+                "a transfer can be named once in an upload".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_clicks(click_count: Option<u32>) -> Result<(), ActionValidationError> {
     match click_count {
         Some(n) if n == 0 || n > 3 => Err(ActionValidationError(
@@ -1357,6 +1571,7 @@ impl RemoteAction {
             RemoteAction::RecordPull { .. } => "record_pull",
             RemoteAction::RecordPause { .. } => "record_pause",
             RemoteAction::RecordStop { .. } => "record_stop",
+            RemoteAction::UploadFile { .. } => "upload_file",
             RemoteAction::PasskeySignIn { .. } => "passkey_sign_in",
             RemoteAction::PasskeyCreate { .. } => "passkey_create",
             RemoteAction::WebauthnArm { .. } => "webauthn_arm",
@@ -1393,6 +1608,27 @@ impl RemoteAction {
                 | RemoteAction::PasskeySignIn { .. }
                 | RemoteAction::PasskeyCreate { .. }
         )
+    }
+
+    /// The poll capability a host agent must name before the control plane
+    /// hands it this action (`caps=` on `GET /v1/hosts/{id}/next`); `None`
+    /// for the actions every agent has. A host without it gets no such
+    /// action: the operation fails `unsupported` at once (version skew is
+    /// typed, epic #1133).
+    pub fn required_host_cap(&self) -> Option<&'static str> {
+        match self {
+            RemoteAction::UploadFile { .. } => Some(HOST_CAP_UPLOAD_FILE),
+            _ => None,
+        }
+    }
+
+    /// The longest `timeout_ms` this action may ask for, when it is more
+    /// than the control plane's default cap.
+    pub fn max_timeout_ms(&self) -> Option<u64> {
+        match self {
+            RemoteAction::UploadFile { .. } => Some(MAX_UPLOAD_TIMEOUT_MS),
+            _ => None,
+        }
     }
 
     /// The extension's WebAuthn actions (E47.4): queued only by the control
@@ -1654,6 +1890,7 @@ impl RemoteAction {
             RemoteAction::RecordPull { recording_id }
             | RemoteAction::RecordPause { recording_id, .. }
             | RemoteAction::RecordStop { recording_id } => check_recording_id(recording_id),
+            RemoteAction::UploadFile { target, files, .. } => check_upload(target, files),
             RemoteAction::DesktopClick {
                 x, y, click_count, ..
             } => {
@@ -4593,5 +4830,201 @@ mod tests {
         assert!(d.contains("[redacted]"));
         assert!(SigninState::Expired.needs_signin());
         assert!(!SigninState::Unknown.needs_signin());
+    }
+    // ------------------------------------------------ upload_file (E57.15)
+
+    fn upload(files: Vec<UploadFileRef>) -> RemoteAction {
+        RemoteAction::UploadFile {
+            target: UploadTarget::Selector {
+                selector: "#cv".into(),
+            },
+            files,
+            tab_id: None,
+        }
+    }
+
+    fn upload_ref(name: &str) -> UploadFileRef {
+        UploadFileRef {
+            transfer_id: Uuid::new_v4(),
+            name: name.into(),
+            size: 12,
+            sha256: "ab".repeat(32),
+        }
+    }
+
+    #[test]
+    fn upload_file_serialises_handles_and_metadata_only() {
+        let id = Uuid::new_v4();
+        let wire = json!({
+            "type": "upload_file",
+            "target": { "selector": "#cv" },
+            "files": [{ "transfer_id": id, "name": "cv.pdf", "size": 12, "sha256": "ab".repeat(32) }],
+        });
+        let a: RemoteAction = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(a.kind(), "upload_file");
+        assert_eq!(serde_json::to_value(&a).unwrap(), wire);
+        a.validate().unwrap();
+        // A point target (what a mark resolves to), with a tab.
+        let by_point: RemoteAction = serde_json::from_value(json!({
+            "type": "upload_file",
+            "target": { "x": 120, "y": 80 },
+            "files": [{ "transfer_id": id, "name": "cv.pdf", "size": 0, "sha256": "ab".repeat(32) }],
+            "tab_id": 9,
+        }))
+        .unwrap();
+        by_point.validate().unwrap();
+        assert!(matches!(
+            by_point,
+            RemoteAction::UploadFile {
+                target: UploadTarget::Point { x: 120, y: 80 },
+                tab_id: Some(9),
+                ..
+            }
+        ));
+        // A target is one shape or the other, and a file is a handle: no
+        // path and no bytes can be sent in.
+        for bad in [
+            json!({"type": "upload_file", "target": {"selector": "#a", "x": 1, "y": 2}, "files": []}),
+            json!({"type": "upload_file", "target": {"x": 1}, "files": []}),
+            json!({"type": "upload_file", "target": {"path": "/etc/passwd"}, "files": []}),
+            json!({"type": "upload_file", "target": {"selector": "#a"}, "files": [{"path": "/etc/passwd", "name": "p", "size": 1, "sha256": "ab".repeat(32)}]}),
+        ] {
+            assert!(
+                serde_json::from_value::<RemoteAction>(bad.clone()).is_err(),
+                "{bad}"
+            );
+        }
+        // It is the host agent's action: not desktop, not the control plane's.
+        assert!(!a.is_desktop() && !a.is_provider_action() && !a.returns_artifact());
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_UPLOAD_FILE));
+        assert_eq!(a.max_timeout_ms(), Some(MAX_UPLOAD_TIMEOUT_MS));
+        assert_eq!(RemoteAction::Tabs.required_host_cap(), None);
+        assert_eq!(RemoteAction::Tabs.max_timeout_ms(), None);
+    }
+
+    #[test]
+    fn upload_file_validates_its_files() {
+        upload(vec![upload_ref("a.txt")]).validate().unwrap();
+        upload((0..10).map(|i| upload_ref(&format!("f{i}.txt"))).collect())
+            .validate()
+            .unwrap();
+        let err = |a: RemoteAction| a.validate().unwrap_err().0;
+        assert!(err(upload(vec![])).contains("1 to 10"));
+        assert!(err(upload(
+            (0..11).map(|i| upload_ref(&format!("f{i}"))).collect()
+        ))
+        .contains("1 to 10"));
+        // Size, hash and name.
+        let mut big = upload_ref("a");
+        big.size = crate::transfer::TRANSFER_FILE_MAX_BYTES + 1;
+        assert!(err(upload(vec![big])).contains("at most"));
+        for sha in [
+            "",
+            "AB",
+            &"AB".repeat(32),
+            &"zz".repeat(32),
+            &"ab".repeat(33),
+        ] {
+            let mut f = upload_ref("a");
+            f.sha256 = sha.to_string();
+            assert!(err(upload(vec![f])).contains("sha256"), "{sha}");
+        }
+        for name in ["", "  ", "..", "/", "dir/", "\u{0}\u{7}", "~"] {
+            assert!(
+                err(upload(vec![upload_ref(name)])).contains("usable character"),
+                "{name:?}"
+            );
+        }
+        // Two files that would be one staged file, and one transfer twice.
+        assert!(
+            err(upload(vec![upload_ref("a.txt"), upload_ref("dir/a.txt")])).contains("same name")
+        );
+        let one = upload_ref("a.txt");
+        let mut again = one.clone();
+        again.name = "b.txt".into();
+        assert!(err(upload(vec![one, again])).contains("named once"));
+        // The target is checked like a click's.
+        let bad_target = |target| RemoteAction::UploadFile {
+            target,
+            files: vec![upload_ref("a")],
+            tab_id: None,
+        };
+        assert!(bad_target(UploadTarget::Selector {
+            selector: " ".into()
+        })
+        .validate()
+        .is_err());
+        assert!(bad_target(UploadTarget::Point { x: -1, y: 0 })
+            .validate()
+            .is_err());
+    }
+
+    #[test]
+    fn upload_names_are_one_safe_path_component() {
+        for (given, safe) in [
+            ("report.pdf", "report.pdf"),
+            ("año 報告 📄.csv", "año 報告 📄.csv"),
+            ("report (1).csv", "report (1).csv"),
+            ("../../etc/passwd", "passwd"),
+            ("C:\\Users\\me\\cv.docx", "cv.docx"),
+            ("/abs/path/x.txt", "x.txt"),
+            (".bashrc", "bashrc"),
+            ("..hidden", "hidden"),
+            ("~root", "root"),
+            ("  spaced.txt  ", "spaced.txt"),
+            ("tab\tand\nnewline.txt", "tabandnewline.txt"),
+            ("quo\"te.txt", "quote.txt"),
+            ("-rf", "-rf"),
+            ("", ""),
+            ("...", ""),
+            ("dir/", ""),
+        ] {
+            assert_eq!(sanitize_upload_name(given), safe, "{given:?}");
+        }
+        // Too long: cut on a character boundary, keeping the extension.
+        let long = format!("{}.pdf", "é".repeat(400));
+        let cut = sanitize_upload_name(&long);
+        assert!(cut.len() <= MAX_UPLOAD_NAME_BYTES);
+        assert!(cut.ends_with(".pdf") && cut.starts_with("é"));
+        let no_ext = sanitize_upload_name(&"x".repeat(1000));
+        assert_eq!(no_ext.len(), MAX_UPLOAD_NAME_BYTES);
+        // Sanitising twice changes nothing: the node gets the same name.
+        for n in ["../a b.txt", &long, ".x", "ok.txt"] {
+            let once = sanitize_upload_name(n);
+            assert_eq!(sanitize_upload_name(&once), once);
+        }
+    }
+
+    #[test]
+    fn upload_codes_and_mechanisms_are_the_decided_lists() {
+        assert_eq!(
+            upload_mechanisms::ALL,
+            ["input", "chooser", "drop", "native_chooser"]
+        );
+        assert_eq!(
+            upload_error_codes::ALL,
+            [
+                "NO_FILE_FIELD",
+                "FIELD_SINGLE",
+                "FIELD_DISABLED",
+                "FILES_NOT_SET",
+                "FILE_ACCESS_OFF",
+                "CHOOSER_NOT_FOUND",
+                "TRANSFER_FAILED",
+                "FILE_CORRUPT",
+                "NODE_DISK_FULL",
+                "unsupported",
+            ]
+        );
+        let r = UploadFileResult {
+            set: 2,
+            mechanism: upload_mechanisms::INPUT.into(),
+            field_accepts: None,
+            verified: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            json!({ "set": 2, "mechanism": "input", "verified": true })
+        );
     }
 }

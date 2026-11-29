@@ -693,6 +693,12 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: caps
+        in: query
+        description: 'Comma-separated newer actions this agent runs (`upload_file`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once'
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: 'An operation, `{ "command": … }` or `{ "session_closed": … }`'
@@ -4335,6 +4341,38 @@ components:
             - record_stop
       - type: object
         description: |-
+          Put files into a page's file field, as a person's pick does (E57.15,
+          #1149; `docs/decisions/agent-files.md`, section 7). The control
+          message carries handles and metadata only, never bytes: each file is
+          a complete `down` transfer of this session, which the host agent
+          fetches into its staging directory, checks (size and sha256) and
+          hands to the browser by path. The staged copies are deleted when the
+          action ends, however it ends. Result: [`UploadFileResult`]. A failure
+          is `error: "<CODE>: <message>"` with a code of [`upload_error_codes`].
+        required:
+        - target
+        - files
+        - type
+        properties:
+          files:
+            type: array
+            items:
+              $ref: '#/components/schemas/UploadFileRef'
+            description: 1 to [`MAX_UPLOAD_FILES`] files, in the order the page gets them.
+          tab_id:
+            type:
+            - integer
+            - 'null'
+            format: int64
+          target:
+            $ref: '#/components/schemas/UploadTarget'
+            description: The file field, or the button or drop zone that takes the file.
+          type:
+            type: string
+            enum:
+            - upload_file
+      - type: object
+        description: |-
           Sign in with a Hexactra passkey (E47.4, #942). Answered by the control
           plane: it arms the tab, presses `selector`, reads the WebAuthn request
           the page made, checks its RP ID against the origin the browser reports,
@@ -4973,6 +5011,88 @@ components:
           type: string
           format: uuid
           description: The handle. Unguessable; a capability for this transfer only.
+    UploadFileRef:
+      type: object
+      description: |-
+        One file of an `upload_file` action: a handle and what the node checks
+        the fetched bytes against. Never bytes, never a path.
+      required:
+      - transfer_id
+      - name
+      - size
+      - sha256
+      properties:
+        name:
+          type: string
+          description: |-
+            The name the site reads. Sanitised again on the node
+            ([`sanitize_upload_name`]); it becomes the staged file's name.
+        sha256:
+          type: string
+          description: sha256 of the whole file, 64 lowercase hex characters.
+        size:
+          type: integer
+          format: int64
+          description: Exact size in bytes.
+          minimum: 0
+        transfer_id:
+          type: string
+          format: uuid
+          description: |-
+            A complete `down` transfer of this session (`POST
+            /v1/sessions/{id}/transfers`).
+    UploadFileResult:
+      type: object
+      description: Result of a successful `upload_file`.
+      required:
+      - set
+      - mechanism
+      - verified
+      properties:
+        field_accepts:
+          type:
+          - string
+          - 'null'
+          description: |-
+            The field's `accept` attribute, when it has one (`.pdf,image/*`), so
+            the caller can tell a file the site will not take.
+        mechanism:
+          type: string
+          description: One of [`upload_mechanisms`].
+        set:
+          type: integer
+          format: int32
+          description: How many files the page's field holds.
+          minimum: 0
+        verified:
+          type: boolean
+          description: |-
+            Whether the field's files were read back after setting them. `false`
+            only for `native_chooser` on a page with no file input to read (it
+            called `showOpenFilePicker`): the dialog took the path and closed.
+    UploadTarget:
+      oneOf:
+      - type: object
+        required:
+        - selector
+        properties:
+          selector:
+            type: string
+      - type: object
+        required:
+        - x
+        - y
+        properties:
+          x:
+            type: integer
+            format: int64
+          y:
+            type: integer
+            format: int64
+      description: |-
+        What `upload_file` acts on: an element by selector (a deep selector
+        `host >>> inner` enters open shadow roots and same-origin frames), or a
+        point of the viewport in CSS pixels (what a mark resolves to).
     ViewportPoint:
       type: object
       description: A point in a page's viewport, in CSS pixels.

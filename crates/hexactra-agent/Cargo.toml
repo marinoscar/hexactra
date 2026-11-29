@@ -29,6 +29,8 @@ hexactra-core = { path = "../hexactra-core" }
 hexactra-telemetry = { path = "../hexactra-telemetry" }
 hexactra-client = { path = "../hexactra-client" }
 hexactra-desktop-input = { path = "../hexactra-desktop-input" }
+sha2 = "0.10"
+hex = "0.4"
 
 # Optional Windows support
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -39,3 +41,6 @@ winapi = { version = "0.3", features = ["winbase"] }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-test.workspace = true
 tempfile.workspace = true
+# The upload tests run against the real control plane (its transfer store
+# and its session authorization) over HTTP, with a fake extension (E57.15).
+hexactra-control = { path = "../hexactra-control" }

@@ -5,9 +5,16 @@
 // trusted (`isTrusted: true`), unlike synthetic DOM events; `Runtime.evaluate`
 // runs any script, whatever the page's CSP.
 //
-// Stealth: no CDP domain is ever `enable`d (pages can detect `Runtime.enable`
-// by its side effects), and the host agent launches Chrome with
+// Stealth: no CDP domain is `enable`d (pages can detect `Runtime.enable` by
+// its side effects), and the host agent launches Chrome with
 // `--silent-debugger-extension-api`, so no "is debugging this browser" bar.
+//
+// One exception (E57.15, #1149; docs/decisions/agent-files.md, section 7):
+// an upload to a page with no file input to resolve enables the `Page`
+// domain on that one tab for the length of that one `upload_file` action
+// (upload.ts, mechanism `chooser`), and disables it in a `finally`. Chrome
+// ignores `Page.setInterceptFileChooserDialog` without it, and the
+// alternative is the node's native file dialog. `Runtime` is never enabled.
 
 const PROTOCOL_VERSION = '1.3';
 
@@ -92,6 +99,37 @@ export async function send<T = Record<string, unknown>>(tabId: number, method: s
       throw new CdpError(`${method}: ${message(e2)}`);
     }
   }
+}
+
+/**
+ * The next `method` event of a tab, or null after `timeoutMs`. Call it before the command that causes the event; `cancel` stops
+ * listening. Most events need their domain enabled (see the stealth note above): only upload.ts waits for one.
+ */
+export function waitForEvent<T = Record<string, unknown>>(tabId: number, method: string, timeoutMs: number): { promise: Promise<T | null>; cancel: () => void } {
+  let done: (v: T | null) => void = () => undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listener = (source: chrome.debugger.Debuggee, m: string, params?: object) => {
+    if (source.tabId === tabId && m === method) finish((params ?? {}) as T);
+  };
+  const finish = (v: T | null) => {
+    clearTimeout(timer);
+    try {
+      chrome.debugger.onEvent.removeListener(listener);
+    } catch {
+      // No event API (tests): nothing to remove.
+    }
+    done(v);
+  };
+  const promise = new Promise<T | null>((resolve) => {
+    done = resolve;
+  });
+  try {
+    chrome.debugger.onEvent.addListener(listener);
+  } catch {
+    // No event API: the wait ends at the timeout.
+  }
+  timer = setTimeout(() => finish(null), timeoutMs);
+  return { promise, cancel: () => finish(null) };
 }
 
 /** Forget the attachment state (tests). */

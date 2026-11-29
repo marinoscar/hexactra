@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Upload fixture (E57.15)</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  input, button, label, #zone, #plain, #host, iframe { display: block; margin: 4px; padding: 4px; width: 320px; border: 1px solid #888; }
+  #zone { height: 40px; background: #efe; }
+  iframe { height: 44px; }
+</style>
+<!-- Every way this page takes a file. Each received file is posted to /upload as a raw body; the test's server records its
+     name, size and sha256, the case, the position in the pick and whether the page's event was trusted. -->
+<input type="file" id="f1" />
+<input type="file" id="fm" multiple />
+<input type="file" id="pdf" accept=".pdf,application/pdf" />
+<label id="lab" for="labelled">a label for a hidden input</label>
+<input type="file" id="labelled" style="display: none" />
+<button id="styled">styled button for a hidden input</button>
+<input type="file" id="hidden" style="display: none" />
+<button id="scripted">input made by script, never in the document</button>
+<div id="zone">drop zone with no input</div>
+<button id="openpicker">showOpenFilePicker</button>
+<input type="file" id="off" disabled />
+<p id="plain">a paragraph that takes no file</p>
+<div id="host"></div>
+<iframe id="frame" src="/upload-frame.html"></iframe>
+<script>
+  window.send = async function (which, files, e) {
+    let i = 0;
+    for (const f of files) {
+      const p = new URLSearchParams({ case: which, name: f.name, n: files.length, i: i++, trusted: String(e && e.isTrusted) });
+      await fetch(`/upload?${p}`, { method: 'POST', body: f });
+    }
+  };
+  for (const id of ['f1', 'fm', 'pdf', 'labelled', 'hidden']) document.getElementById(id).addEventListener('change', (e) => send(id, e.target.files, e));
+  document.getElementById('styled').onclick = () => document.getElementById('hidden').click();
+  document.getElementById('scripted').onclick = () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.onchange = (e) => {
+      send('scripted', i.files, e);
+      // What many sites do: empty the field once the file is taken.
+      i.value = '';
+    };
+    i.click();
+  };
+  const zone = document.getElementById('zone');
+  zone.addEventListener('dragover', (e) => e.preventDefault());
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    send('zone', e.dataTransfer.files, e);
+  });
+  document.getElementById('openpicker').onclick = () =>
+    window
+      .showOpenFilePicker()
+      .then(async (hs) => {
+        await send('openpicker', [await hs[0].getFile()], { isTrusted: 'picker' });
+        window.__picker = 'resolved';
+      })
+      .catch((e) => (window.__picker = String(e)));
+  // An open shadow root: a button and the one file input beside it.
+  const root = document.getElementById('host').attachShadow({ mode: 'open' });
+  root.innerHTML = '<button id="pick" style="width:300px">button in a shadow root</button><input type="file" id="shadowed" style="display:none">';
+  root.getElementById('shadowed').addEventListener('change', (e) => send('shadowed', e.target.files, e));
+</script>

@@ -120,7 +120,11 @@ pub fn xdotool_args(action: &RemoteAction) -> Option<Vec<String>> {
     })
 }
 
-async fn run(program: &str, args: &[String], timeout: Duration) -> Result<Vec<u8>, String> {
+pub(crate) async fn run(
+    program: &str,
+    args: &[String],
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
     let child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())

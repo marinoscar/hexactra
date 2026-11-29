@@ -22,6 +22,11 @@ base64.workspace = true
 
 hexactra-core = { path = "../hexactra-core" }
 
+# Reads window properties of the node's X display (the native file dialog,
+# E57.15). Pure Rust; keys still go through xdotool.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", default-features = false }
+
 [dev-dependencies]
 tokio-test.workspace = true
 tempfile.workspace = true
