@@ -5,8 +5,8 @@
 //
 // What goes with a run: its steps and its questions (foreign keys with ON
 // DELETE CASCADE), the `lastRunId` of a schedule that pointed at it (a plain
-// column, cleared here; so are the run and session ids of AI app activity rows, #465, the source run of a memory, #551, and the run ids of saved approvals and their uses, #554) and the stored screenshots of its steps (removed after
-// the commit). Its cost and stop reason go too, so task spend and the alert
+// column, cleared here; so are the run and session ids of AI app activity rows, #465, the source run of a memory, #551, and the run ids of saved approvals and their uses, #554), the stored screenshots of its steps (removed after
+// the commit) and the files the agent stored in it (E57.3, #1136: the rows become `deleted`, the objects are removed after the commit). Its cost and stop reason go too, so task spend and the alert
 // counts, which are computed from `runs`, drop accordingly.
 import { createHash } from 'node:crypto';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
@@ -264,7 +264,7 @@ export class RunDeleteService {
     // `run_steps`, which has no owner column of its own (a step is reached through its run).
     const result = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.run.findMany({ where: { id: { in: ids }, userId, status: { in: TERMINAL } }, select: { id: true, costUsd: true, modelCalls: true } });
-      if (rows.length === 0) return { ...none, keys: [] as string[] };
+      if (rows.length === 0) return { ...none, keys: [] as string[], files: [] as { id: string; storageKey: string | null }[] };
       const found = rows.map((r) => r.id);
       const steps = await tx.runStep.findMany({ where: { runId: { in: found }, run: { userId }, screenshotKey: { not: null } }, select: { runId: true, screenshotKey: true } });
       // A run's video (epic #755) goes with it: the row cascades, its objects are removed after the commit.
@@ -278,6 +278,7 @@ export class RunDeleteService {
       }
       const goneIds = gone.map((r) => r.id);
       const goneSet = new Set(goneIds);
+      let files: { id: string; storageKey: string | null }[] = [];
       // `last_run_id` is a plain column, not a foreign key: forget the deleted runs.
       if (goneIds.length > 0) await tx.taskSchedule.updateMany({ where: { userId, lastRunId: { in: goneIds } }, data: { lastRunId: null } });
       // The AI app activity (#465) outlives the run (it is the audit trail): its pointers to the run are forgotten.
@@ -297,10 +298,14 @@ export class RunDeleteService {
         await tx.passkeyCredential.updateMany({ where: { ownerUserId: userId, createdByRunId: { in: goneIds } }, data: { createdByRunId: null } });
         // What a mail trigger did with a message (E39.8) outlives the run it started: the row forgets which run it was.
         await tx.mailTriggerEvent.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });
-        // A file the agent stored in the run (E57.2, #1135) is the owner's and lives until its own expiry: it forgets which run made it.
+        // The files the agent stored in the run (E57.3, #1136) go with it: the rows become `deleted` and forget the run here, their
+        // objects are removed after the commit. A row keeps its key until its object is gone (the files retention job retries).
+        files = await tx.agentFile.findMany({ where: { userId, runId: { in: goneIds }, storageKey: { not: null } }, select: { id: true, storageKey: true } });
+        await tx.agentFile.updateMany({ where: { userId, runId: { in: goneIds }, state: { not: 'deleted' } }, data: { state: 'deleted', deletedAt: new Date() } });
         await tx.agentFile.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });
       }
       return {
+        files,
         ids: goneIds,
         costUsd: gone.reduce((sum, r) => sum.plus(r.costUsd), new Prisma.Decimal(0)),
         modelCalls: gone.reduce((n, r) => n + r.modelCalls, 0),
@@ -311,6 +316,7 @@ export class RunDeleteService {
       };
     });
     await this.removeObjects(result.keys);
+    await this.removeFileObjects(userId, result.files);
     return { ids: result.ids, costUsd: result.costUsd, modelCalls: result.modelCalls };
   }
 
@@ -326,6 +332,22 @@ export class RunDeleteService {
     }
     // Never the keys or the storage error text: a count is enough to look for orphans.
     if (failed > 0) this.log.warn(`runs.delete: ${failed} of ${keys.length} screenshot object(s) could not be removed from storage; the runs are deleted`);
+  }
+
+  /** The objects of the deleted runs' agent files. A row whose object is gone forgets its key; one that failed keeps it for the files retention job. */
+  private async removeFileObjects(userId: string, files: { id: string; storageKey: string | null }[]): Promise<void> {
+    if (!this.store || files.length === 0) return;
+    const gone: string[] = [];
+    for (const file of files) {
+      try {
+        await this.store.delete(file.storageKey!);
+        gone.push(file.id);
+      } catch {
+        // Kept: the retention job deletes it.
+      }
+    }
+    if (gone.length > 0) await this.prisma.agentFile.updateMany({ where: { id: { in: gone }, userId, state: 'deleted' }, data: { storageKey: null } }).catch(() => undefined);
+    if (gone.length < files.length) this.log.warn(`runs.delete: ${files.length - gone.length} of ${files.length} agent file object(s) could not be removed from storage; the files retention job tries again`);
   }
 
   /** The log line, the metric and the audit record of one call: counts and filter keys, never goal text or step content. */

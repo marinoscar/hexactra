@@ -61,8 +61,9 @@ export class AgentFileMetrics {
     });
   }
 
-  counted(state: Exclude<AgentFileCountedState, 'ready'>): void {
-    this.safe(() => this.metrics?.add('agentFilesCount', 1, { state }));
+  counted(state: Exclude<AgentFileCountedState, 'ready'>, files = 1): void {
+    if (files <= 0) return;
+    this.safe(() => this.metrics?.add('agentFilesCount', files, { state }));
   }
 
   rejected(reason: AgentFileRejectReason): void {

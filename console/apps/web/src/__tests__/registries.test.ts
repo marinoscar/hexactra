@@ -169,8 +169,12 @@ describe('browser agent cards', () => {
       ['Skills', '/admin/settings/skills', 'system_settings:read', undefined],
       // E53.5 (#1073), appended: what GET /api/admin/runs/stats enforces.
       ['Runs analytics', '/admin/runs/analytics', 'run_stats:read_all', undefined],
+      // E57.3 (#1136), appended: what GET /api/admin/files/settings enforces.
+      ['Agent files', '/admin/settings/agent-files', 'system_settings:read', undefined],
     ]);
     expect(/@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\)?\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(connectionsAdminController)?.[1]).toBe('system_settings:read');
+    // E57.3 (#1136): the Agent files card's permission is the one GET /api/admin/files/settings enforces.
+    expect(/@Get\('settings'\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(read('../../../api/src/agent-files/agent-files-admin.controller.ts'))?.[1]).toBe('system_settings:read');
     expect(/@Get\('admin\/summary'\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(secretsActivityController)?.[1]).toBe('system_settings:read');
   });
 

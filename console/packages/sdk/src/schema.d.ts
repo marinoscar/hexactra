@@ -8619,6 +8619,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/files/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The agent files settings and current usage
+         * @description Whether the agent may hold files, how many hours a file is kept, the largest file and the storage one owner may hold (the system setting `files`), with the files and bytes stored right now over every owner. Counts only: never a file or its name.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["agentFilesAdmin_get"];
+        /**
+         * Change the agent files settings
+         * @description The fields sent change; the others keep their value. A new number of hours applies to files stored afterwards; a lower one also shortens the files already held, on the next hourly cleanup, and a higher one never extends a file.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        put: operations["agentFilesAdmin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/browser/sessions": {
         parameters: {
             query?: never;
@@ -24524,6 +24552,34 @@ export interface components {
             /** @description A same-origin path to the video, valid until expiresAt */
             url: string;
             expiresAt: string;
+        };
+        FilesAdminSettingsResponseDto: {
+            /** @description Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on. */
+            enabled: boolean;
+            /** @description A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24. */
+            keepHours: number;
+            /** @description The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500. */
+            maxFileMb: number;
+            /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
+            ownerQuotaMb: number;
+            usage: {
+                /** @description Files stored right now, over every owner: ready and not past their expiry. */
+                files: number;
+                /** @description Their bytes. */
+                bytes: number;
+                /** @description Owners who hold at least one file. */
+                owners: number;
+            };
+        };
+        PutFilesAdminSettingsDto: {
+            /** @description Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on. */
+            enabled?: boolean;
+            /** @description A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24. */
+            keepHours?: number;
+            /** @description The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500. */
+            maxFileMb?: number;
+            /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
+            ownerQuotaMb?: number;
         };
         OpenDto: {
             /** @default default */
@@ -55772,6 +55828,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFilesAdmin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FilesAdminSettingsResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    agentFilesAdmin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutFilesAdminSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FilesAdminSettingsResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
             };
             /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
             default: {

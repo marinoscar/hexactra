@@ -95,6 +95,7 @@ import { AiAppsPage } from './pages/AiAppsPage';
 import { ConnectAiAppPage } from './pages/ConnectAiAppPage';
 import { RunRetentionCeilingPage } from './pages/RunRetentionCeilingPage';
 import { RecordingRetentionPage } from './pages/RecordingRetentionPage';
+import { AgentFilesSettingsPage } from './pages/AgentFilesSettingsPage';
 import { AdminWebSearchPage } from './pages/AdminWebSearchPage';
 import { RequestHistorySettingsPage } from './pages/RequestHistorySettingsPage';
 import { AgentPricingPage } from './pages/AgentPricingPage';
@@ -359,6 +360,7 @@ export function AppRoutes() {
           <Route path="admin/settings/ai-app-limits" element={<Gate permission="system_settings:read"><AiAppCeilingsPage /></Gate>} />
           <Route path="admin/settings/run-history" element={<Gate permission="system_settings:read"><RunRetentionCeilingPage /></Gate>} />
           <Route path="admin/settings/run-recordings" element={<Gate permission="system_settings:read"><RecordingRetentionPage /></Gate>} />
+          <Route path="admin/settings/agent-files" element={<Gate permission="system_settings:read"><AgentFilesSettingsPage /></Gate>} />
           <Route path="admin/settings/skills" element={<Gate permission="system_settings:read"><SkillsAdminPage /></Gate>} />
           <Route path="admin/settings/request-history" element={<Gate permission="system_settings:read"><RequestHistorySettingsPage /></Gate>} />
           {/* The Knowledge Graph (E46.20): `kgraph:read` is what /api/kgraph/* enforces (writes are gated in the pages); `kgraph:admin` what /api/admin/kgraph/settings enforces. */}

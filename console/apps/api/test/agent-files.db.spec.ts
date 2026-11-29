@@ -577,15 +577,16 @@ describe('the agent file store (#1135)', () => {
     expect(await rowOf(pending.id)).toMatchObject({ state: 'deleted', storageKey: null });
   });
 
-  it('keeps a file when its run is deleted: the file forgets the run and lives until its own expiry', async () => {
+  it('deletes a file with its run (E57.3, #1136)', async () => {
     const owner = await user();
     const run = await prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: 'Download the statement', trigger: 'api', status: 'succeeded' } });
     const file = await files.put(owner, { source: 'download', name: 'statement.pdf', runId: run.id }, bytes('%PDF-1.7\n'));
     await app.get(RunDeleteService, { strict: false }).deleteOne(owner.userId, run.id);
     expect(await prisma.run.findUnique({ where: { id: run.id } })).toBeNull();
-    expect(await files.get(owner, file.id)).toMatchObject({ state: 'ready', runId: null, expiresAt: file.expiresAt });
-    expect((await read((await files.open(owner, file.id)).stream)).size).toBe(9);
-    expect((await files.list(owner, { runId: run.id })).items).toEqual([]);
+    expect(await codeOf(files.get(owner, file.id))).toBe('FILE_NOT_FOUND');
+    expect(await codeOf(files.open(owner, file.id))).toBe('FILE_NOT_FOUND');
+    expect(await rowOf(file.id)).toMatchObject({ state: 'deleted', runId: null });
+    expect((await files.list(owner)).items).toEqual([]);
   });
 
   it('never puts a file name, a domain, a handle or an id in a log line, a span or a metric', async () => {
