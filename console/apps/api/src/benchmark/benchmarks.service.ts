@@ -134,6 +134,7 @@ export class BenchmarksService {
       capUsd: dto.capUsd === undefined ? settings.defaultCapUsd : dto.capUsd || null,
       trialTimeoutMinutes: dto.trialTimeoutMinutes ?? settings.trialTimeoutMinutes,
       recordVideo: dto.recordVideo ?? false,
+      useLearned: dto.useLearned === true,
       orgId,
     });
     const id = randomUUID();

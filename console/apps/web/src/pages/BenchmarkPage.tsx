@@ -69,6 +69,9 @@ function TotalsStrip({ b, scorecard }: { b: Benchmark; scorecard: Scorecard | nu
             Videos recorded: {recorded}
           </Typography>
         )}
+        <Typography variant="caption" color="text.secondary" component="div" data-testid="benchmark-isolation" sx={{ mt: 0.75 }}>
+          {b.config.useLearned ? 'Trials read this account\'s site notes and saved procedures (read only).' : 'Trials ran isolated from this account.'}
+        </Typography>
       </Paper>
     </Box>
   );

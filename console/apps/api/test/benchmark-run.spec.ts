@@ -232,7 +232,8 @@ describe('the stored config and the order of trials', () => {
   it('keeps the organization out of what the API returns, and reads an unreadable row as a benchmark with no budget', () => {
     const stored = readBenchmarkConfig({ ...config, orgId: 'org-1' });
     expect(stored.orgId).toBe('org-1');
-    expect(publicConfig(stored)).toEqual({ ...config, policies: config.policies.map((p) => ({ ...p, recordVideo: false })) });
+    // A config stored before E56.2 reads as an isolated benchmark: `useLearned: false`.
+    expect(publicConfig(stored)).toEqual({ ...config, policies: config.policies.map((p) => ({ ...p, recordVideo: false })), useLearned: false });
     expect(readBenchmarkConfig({})).toMatchObject({ challengeIds: [], policies: [], capUsd: 0 });
     // A benchmark stored before recordings (#841) reads as not recorded.
     const { recordVideo: _r, ...older } = config;

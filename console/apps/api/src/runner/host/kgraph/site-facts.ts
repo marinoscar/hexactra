@@ -86,6 +86,24 @@ export async function siteFactsBlockFor(facts: SiteFactsService, userId: string,
 }
 
 /**
+ * Site facts for a benchmark trial that reads what its owner learned (E56.2, #1123): the active facts of its sites as the block, and only
+ * the `site_facts` read tool. Read only: no `propose_site_fact`, nothing marked used, no "offered" row (no `kg_runs` row, so no derive job
+ * learns from the trial). The facts are chosen afresh each job, from the same active facts and the same goal.
+ */
+export async function siteFactsReadOnlyBinding(d: HostDeps, userId: string, run: { goal: string }, candidateSites: readonly string[]): Promise<{ block: string; tools: SiteFactTools } | null> {
+  const facts = d.kgraphSiteFacts;
+  if (!facts) return null;
+  let block = '';
+  try {
+    if (candidateSites.length > 0) block = siteFactsBlock(selectSiteFacts(await facts.activeFor(userId, candidateSites), { goal: run.goal, sites: candidateSites }));
+  } catch {
+    block = '';
+  }
+  const read = siteFactsTool<HostContext>({ location: (ctx: HostContext) => currentUrl(ctx as never), read: (_ctx, site) => facts.activeFor(userId, [site]), used: async () => undefined });
+  return { block, tools: { tools: [read], family: siteFactsFamily as unknown as ToolFamily<HostContext> } };
+}
+
+/**
  * Everything site facts add to one run, in one call: the block (after the memories block) and the tools (registered after every other
  * tool). The caller decides the mode; this is the function the everyday wiring calls too.
  */

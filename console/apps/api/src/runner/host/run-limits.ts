@@ -31,14 +31,15 @@ const BENCHMARK_TRIGGER = 'benchmark';
 
 /** `runs.context` of a trial run. Ids and the two limits: no token, no seed, no answer. */
 export interface BenchmarkRunContext {
-  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean };
+  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean; useLearned?: boolean };
 }
 
 /** The context the benchmark's run starter writes. A trial without a site to visit cannot be made. */
 export function benchmarkRunContext(v: BenchmarkRunContext['benchmark']): BenchmarkRunContext {
   const allowedDomains = v.allowedDomains.map((d) => d.trim().toLowerCase()).filter(Boolean);
   if (allowedDomains.length === 0) throw new Error('A benchmark run needs the challenge site as its allowed site');
-  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true } };
+  // E56.2: written only when asked, so a trial of an isolated benchmark carries the same context as before.
+  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true, ...(v.useLearned === true ? { useLearned: true } : {}) } };
 }
 
 /** The limits of a benchmark trial run, or null for any other run. Fails closed: no readable site list means no site. */
@@ -59,6 +60,17 @@ export function benchmarkLimits(run: Pick<LimitedRun, 'trigger' | 'context'>): R
  */
 export function benchmarkIsolated(run: Pick<LimitedRun, 'trigger'>): boolean {
   return run.trigger === BENCHMARK_TRIGGER;
+}
+
+/**
+ * Whether an isolated benchmark trial may READ what its owner's account learned (E56.2, #1123): the Knowledge Graph's active site notes and
+ * saved procedures, to measure the Knowledge Graph. Only when its benchmark asked for it; never connections, web search, memories or skills,
+ * and never a write (no capture, no proposal, no ledger or "offered" row).
+ */
+export function benchmarkReadsLearned(run: Pick<LimitedRun, 'trigger' | 'context'>): boolean {
+  if (run.trigger !== BENCHMARK_TRIGGER) return false;
+  const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: unknown }).benchmark : null;
+  return Boolean(entry && typeof entry === 'object' && (entry as { useLearned?: unknown }).useLearned === true);
 }
 
 /** The run's own limits (an AI app's limits narrow them further, where they are used). */

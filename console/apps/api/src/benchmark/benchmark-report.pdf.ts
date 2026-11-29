@@ -657,6 +657,8 @@ function methodSection(r: BenchmarkReport, preset: ScorePreset): Content[] {
       ['Trials', `${b.config.trials} per challenge and policy, one at a time, the policies alternating, on ${b.config.hostId ? 'one node' : 'a node the fabric picks'} (browser profile ${b.config.profile}).`],
       ['Spend cap', `${b.config.capUsd === null ? 'No cap: each run kept its own policy budget' : `${money(b.config.capUsd)}: no new trial starts once it is spent`}. Trial timeout ${b.config.trialTimeoutMinutes} min.`],
       ['Recordings', recordingsRow(r)],
+      // E56.1, E56.2: what the trials could read of the account.
+      ['Isolation', r.benchmark.config.useLearned ? "The trials read the account's Knowledge Graph site notes and saved procedures, read only; never its connections, web search, memories or skills." : 'Every trial ran isolated from the account: no connection, web search, memory, skill or Knowledge Graph.'],
     ]),
     { text: 'How a trial is graded', style: 'boxTitle', margin: [0, 8, 0, 2] },
     {

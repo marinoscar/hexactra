@@ -87,6 +87,8 @@ export interface NewBenchmarkForm {
   profile: string;
   /** The budget in USD (#844): empty or 0 is no budget, the benchmark runs every trial, each run within its own policy budget. */
   capUsd: string;
+  /** E56.2: the trials read the owner's Knowledge Graph site notes and procedures (read only); absent or false: isolated. */
+  useLearned?: boolean;
 }
 
 export type NewFormField = 'name' | 'challenges' | 'policies' | 'trials' | 'profile' | 'capUsd';

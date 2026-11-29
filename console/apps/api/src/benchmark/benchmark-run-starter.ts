@@ -93,7 +93,7 @@ export class BenchmarkRunStarter {
         policySource: 'run',
         // Fixed on the run when it is created (epic #755): the benchmark owner's opt-in for this trial's policy (#841, #845).
         recordVideo: recordsVideo(config, trial.policyRef),
-        context: benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true }) as unknown as Prisma.InputJsonValue,
+        context: benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true, useLearned: config.useLearned === true }) as unknown as Prisma.InputJsonValue,
       },
       select: { id: true },
     });

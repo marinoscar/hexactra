@@ -44,7 +44,7 @@ import { readMasking } from './read-masking';
 import { aboutOwner } from './about-owner';
 import { buildSavedCardContext } from './card-context';
 import { mailContextLines } from './mail-context';
-import { benchmarkIsolated, runLimits } from './run-limits';
+import { benchmarkIsolated, benchmarkReadsLearned, runLimits } from './run-limits';
 import { priceTable } from './policy-snapshot';
 import { controlPort } from './control-port';
 import type { RunStart } from './start';
@@ -59,7 +59,7 @@ import { surfaceCapture } from './kgraph/surface';
 import { subProcedures } from './kgraph/sub-procedure';
 import { procedureTools, proceduresFamily } from './tools/procedures';
 import { everydayBinding } from './kgraph/everyday';
-import { runCandidateSites, SITE_FACT_MODES, siteFactsBinding } from './kgraph/site-facts';
+import { runCandidateSites, SITE_FACT_MODES, siteFactsBinding, siteFactsReadOnlyBinding } from './kgraph/site-facts';
 import { webFamily, webSiteGate, webTools } from '@marinoscar/hexactra-web-agent';
 import { readSnapshotWeb } from './web-availability';
 import { bindWeb, earlierWebCalls, webSites } from './web-port';
@@ -225,14 +225,20 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const reuse = Boolean(d.kgraphStore) && kgMode === 'reuse';
   // The everyday switch (E46.28): a chat or one-off run is offered the owner's procedures that fit its goal, and a block naming them. Off: null,
   // and nothing below changes.
-  const everyday = reuse || isolated
+  // An isolated benchmark trial (E56.1) gets none, unless its benchmark reads what the owner learned (E56.2): then read only.
+  const readsLearned = isolated && benchmarkReadsLearned(run);
+  const everyday = reuse || (isolated && !readsLearned)
     ? null
-    : await everydayBinding(d, userId, isTaskRun, { run: { id: run.id, goal: run.goal, taskId: run.taskId ?? null, inputs: run.inputs }, allowedDomains: [...allowedDomains, ...appDomains], connections: s.connections.list, profile: () => profile });
+    : await everydayBinding(d, userId, isTaskRun, { run: { id: run.id, goal: run.goal, taskId: run.taskId ?? null, inputs: run.inputs }, allowedDomains: [...allowedDomains, ...appDomains], connections: s.connections.list, profile: () => profile, ...(readsLearned ? { readOnly: true } : {}) });
   const procedures = reuse ? { tools: procedureTools(subProcedures(d, userId, run.taskId ?? null, run.inputs, () => profile)), family: proceduresFamily } : (everyday?.procedures ?? null);
   // Site facts (E46.31, E46.32): the "About these sites" block and the tools, only in a learn, reuse or everyday run (E46.28's binding is
   // non-null exactly then); otherwise not even constructed.
   const factMode = SITE_FACT_MODES.has(kgMode) ? kgMode : everyday ? 'everyday' : null;
-  const facts = factMode ? await siteFactsBinding(d, userId, run, factMode, await runCandidateSites(d, userId, run, [...allowedDomains, ...appDomains])) : null;
+  const facts = readsLearned
+    ? await siteFactsReadOnlyBinding(d, userId, run, await runCandidateSites(d, userId, run, [...allowedDomains, ...appDomains]))
+    : factMode
+      ? await siteFactsBinding(d, userId, run, factMode, await runCandidateSites(d, userId, run, [...allowedDomains, ...appDomains]))
+      : null;
   const siteFacts = facts?.tools ?? null;
   // The owner's skills (#1008): null without a fitting one (or with a switch off), and then nothing below changes.
   const skills = isolated ? null : await skillsBinding(d, userId, run, memory.context, [...allowedDomains, ...appDomains], s.connections.list);
