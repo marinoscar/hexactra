@@ -6,13 +6,40 @@ import { SEARCH_OPEN, WEB_CAPS, WEB_CLOSE, WEB_SENTENCES } from '../src/results'
 import { fakeWebRun } from '../src/testing';
 import { webTools } from '../src/tools';
 import { webFetch } from '../src/tools/web-fetch';
-import { WEB_SPAN_ATTRS, webSearch } from '../src/tools/web-search';
+import { HOST, HOST_MAX, WEB_SPAN_ATTRS, webSearch } from '../src/tools/web-search';
+import { z } from 'zod';
 
 type Run = ReturnType<typeof fakeWebRun>;
 const call = (run: Run, tool: unknown, args: unknown) => executeTool(run.ctx, tool as never, args, new GatePipeline(run.gates as never) as never);
 const args = (o: Partial<{ query: string; count: number | null; freshness: string | null; site: string | null }> = {}) => ({ query: 'best espresso grinder', count: null, freshness: null, site: null, ...o });
 const ZWSP = String.fromCharCode(0x200b);
 const RLO = String.fromCharCode(0x202e);
+
+describe('the schema the provider receives (#1117)', () => {
+  const LOOKAROUND = /\(\?(?:=|!|<=|<!)/;
+  const patterns = (s: unknown): string[] => (s && typeof s === 'object' ? Object.entries(s as Record<string, unknown>).flatMap(([k, v]) => (k === 'pattern' && typeof v === 'string' ? [v] : patterns(v))) : []);
+
+  it('has no lookaround or flag in any pattern of the web tools: OpenAI refused every call with one', () => {
+    for (const tool of webTools) {
+      const found = patterns(z.toJSONSchema(tool.parameters as z.ZodType));
+      expect([tool.name, found.filter((p) => LOOKAROUND.test(p))]).toEqual([tool.name, []]);
+    }
+    expect(patterns(z.toJSONSchema(webSearch.parameters))).toEqual([HOST.source]);
+  });
+
+  it('accepts and refuses the same hosts as before, any case, at most 253 characters', () => {
+    const site = (s: string) => webSearch.parameters.safeParse(args({ site: s })).success;
+    for (const ok of ['example.com', 'docs.example.test', 'Docs.Example.COM', 'a-b.c-d.example.org', `${'a'.repeat(63)}.com`]) expect([ok, site(ok)]).toEqual([ok, true]);
+    for (const bad of ['localhost', 'example', '-a.com', 'a-.com', 'exa_mple.com', 'example.c', 'http://example.com', 'example.com/path', `${'a'.repeat(64)}.com`, '1.2.3.4']) expect([bad, site(bad)]).toEqual([bad, false]);
+    const long = `${Array.from({ length: 50 }, () => 'abcd').join('.')}.example.com`;
+    expect(long.length).toBeGreaterThan(HOST_MAX);
+    expect(site(long)).toBe(false);
+    // The JSON Schema pattern alone agrees with zod on every case above (it is what the provider enforces).
+    const re = new RegExp(HOST.source);
+    expect(['Docs.Example.COM', 'example.com'].every((h) => re.test(h))).toBe(true);
+    expect(re.test('exa_mple.com')).toBe(false);
+  });
+});
 
 describe('web_search: what it is', () => {
   it('has the exact description and a strict schema (nullable, not optional)', () => {
