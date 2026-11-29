@@ -73,6 +73,7 @@ async fn register(host: &HostClient, name: &str) -> uuid::Uuid {
             on_demand: true,
             profiles: Some((vec!["default".into(), "work".into()], vec!["work".into()])),
             accepts_commands: true,
+            session_events: false,
         },
         Duration::from_millis(10),
     )

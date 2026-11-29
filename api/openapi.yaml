@@ -687,9 +687,15 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: session_events
+        in: query
+        description: The agent wants to hear when a session ends
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
-          description: 'An operation, or `{ "command": … }`'
+          description: 'An operation, `{ "command": … }` or `{ "session_closed": … }`'
           content:
             application/json:
               schema:
@@ -3006,10 +3012,18 @@ components:
         properties:
           command:
             $ref: '#/components/schemas/DispatchedCommand'
+      - type: object
+        required:
+        - session_closed
+        properties:
+          session_closed:
+            $ref: '#/components/schemas/SessionClosed'
       - $ref: '#/components/schemas/DispatchedOperation'
       description: |-
         What `GET /v1/hosts/{id}/next` returns: an operation, or (to agents that
-        poll with `commands=true`) a host command wrapped as `{"command": …}`.
+        poll with `commands=true`) a host command wrapped as `{"command": …}`, or
+        (to agents that poll with `session_events=true`) a notice that a session
+        ended, wrapped as `{"session_closed": …}`. A notice needs no report.
     ItemKind:
       type: string
       description: |-
@@ -4771,6 +4785,20 @@ components:
           format: uuid
         name:
           type: string
+    SessionClosed:
+      type: object
+      description: |-
+        A session ended (E57.8, #1142): its host tells the browser, so the
+        extension forgets which tabs the session owned.
+      required:
+      - session_id
+      properties:
+        profile:
+          type: string
+          description: Profile whose browser the session used.
+        session_id:
+          type: string
+          format: uuid
     SessionList:
       type: object
       required:

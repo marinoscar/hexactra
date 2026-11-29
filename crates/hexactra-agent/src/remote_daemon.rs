@@ -50,6 +50,12 @@ pub struct DaemonConfig {
     pub mode: Option<hexactra_core::remote::HostMode>,
     /// The local desktop server the fabric may relay to (#338).
     pub desktop: Option<crate::desktop::DesktopTarget>,
+    /// Agent files in attach mode (E57.9, #1143): the settings, and where
+    /// the person's Chrome and download directory are looked for (their
+    /// environment, and `--downloads-dir` when the owner names it). Launch
+    /// mode takes its settings from the pool.
+    pub files: crate::files::FilesConfig,
+    pub attended: crate::files::AttendedEnv,
 }
 
 fn load_host_id(file: &Option<PathBuf>) -> Option<Uuid> {
@@ -381,6 +387,14 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let bridge = BrowserBridge::bind(&cfg.bridge_socket)
         .await
         .context("starting browser bridge")?;
+    // Agent files (E57.9): in the person's own Chrome only `Hexactra/` in
+    // their Downloads and the agent's staging directory are ever cleaned,
+    // and no preference of theirs is written.
+    let files = Arc::new(crate::files::NodeFiles::attended(
+        &cfg.attended,
+        cfg.files.clone(),
+    ));
+    let _janitor = files.spawn_janitor();
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
@@ -404,6 +418,7 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
             browser_connected: connected,
             on_demand: false,
             accepts_commands: true,
+            session_events: true,
             profiles: Some((
                 vec![DEFAULT_PROFILE.to_string()],
                 if connected {
@@ -425,6 +440,20 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 tracing::info!(command_id = %command.id, kind = command.command.kind(), "refusing host command");
                 let result = failure(attach_mode_refusal(&command.command));
                 report_command(&client, host_id, command.id, &result).await;
+            }
+            Ok(Some(HostWork::SessionClosed { session_closed })) => {
+                backoff = Duration::from_secs(1);
+                // The session ended (#1142): the browser forgets its tabs.
+                let told = session_closed.profile == DEFAULT_PROFILE
+                    && bridge.session_closed(session_closed.session_id).await;
+                // And the node forgets its files (E57.9, #1143): what it
+                // staged and what it left in `Hexactra/`.
+                let files = files.clone();
+                let session = session_closed.session_id;
+                let swept = tokio::task::spawn_blocking(move || files.end_session(session))
+                    .await
+                    .unwrap_or_default();
+                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, "session closed");
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
@@ -448,7 +477,13 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                         ))
                     } else {
                         bridge
-                            .execute_in(op.id, &op.action, op.deadline, &op.allowed_domains)
+                            .execute_for(
+                                Some(op.session_id),
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
                             .await
                     };
                     tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
@@ -482,6 +517,9 @@ async fn run_launch_mode(
     pool_cfg: PoolConfig,
 ) -> Result<()> {
     let pool = BrowserPool::new(pool_cfg)?;
+    // Agent files (E57.9): clean every profile's download and staging
+    // directories now and every hour.
+    let _janitor = pool.files().spawn_janitor();
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
     let current: CurrentHost = Default::default();
     {
@@ -529,6 +567,7 @@ async fn run_launch_mode(
             browser_connected: pool.any_connected().await,
             on_demand: true,
             accepts_commands: true,
+            session_events: true,
             profiles: Some((pool.profiles(), pool.running().await)),
         };
         // Short polls keep the reported running profiles fresh.
@@ -552,6 +591,17 @@ async fn run_launch_mode(
                     report_command(&client, host_id, command.id, &result).await;
                 }.instrument(span));
             }
+            Ok(Some(HostWork::SessionClosed { session_closed })) => {
+                backoff = Duration::from_secs(1);
+                // The session ended (#1142): its browser forgets its tabs.
+                let told = pool
+                    .session_closed(&session_closed.profile, session_closed.session_id)
+                    .await;
+                // And the node forgets its files (E57.9, #1143): its staging
+                // directory and its leftover downloads.
+                let swept = pool.end_session_files(session_closed.session_id).await;
+                tracing::info!(session_id = %session_closed.session_id, profile = %session_closed.profile, told, files_removed = swept.files_removed, "session closed");
+            }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
                 tracing::info!(op_id = %op.id, kind = op.action.kind(), profile = %op.profile, "executing operation");
@@ -560,7 +610,14 @@ async fn run_launch_mode(
                 let span = op_span(&op);
                 tokio::spawn(async move {
                     let result = pool
-                        .execute_in(&op.profile, op.id, &op.action, op.deadline, &op.allowed_domains)
+                        .execute_for(
+                            Some(op.session_id),
+                            &op.profile,
+                            op.id,
+                            &op.action,
+                            op.deadline,
+                            &op.allowed_domains,
+                        )
                         .await;
                     if let Some(e) = &result.error {
                         if e.starts_with("browser unavailable") {
@@ -651,6 +708,195 @@ mod tests {
             }
         });
         (url, rx)
+    }
+
+    /// A control plane that registers the host, hands out `work` one item
+    /// per poll (then `204`), and records every request's path.
+    async fn scripted_control(
+        host: Uuid,
+        work: Vec<Value>,
+    ) -> (String, mpsc::UnboundedReceiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = mpsc::unbounded_channel();
+        let work = Arc::new(std::sync::Mutex::new(
+            work.into_iter().collect::<std::collections::VecDeque<_>>(),
+        ));
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = listener.accept().await else {
+                    return;
+                };
+                let (tx, work) = (tx.clone(), work.clone());
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                            let len: usize = head
+                                .lines()
+                                .find_map(|l| {
+                                    let (k, v) = l.split_once(':')?;
+                                    k.eq_ignore_ascii_case("content-length")
+                                        .then(|| v.trim().parse().ok())?
+                                })
+                                .unwrap_or(0);
+                            if buf.len() >= end + 4 + len {
+                                let path = head
+                                    .lines()
+                                    .next()
+                                    .and_then(|l| l.split(' ').nth(1))
+                                    .unwrap_or("")
+                                    .to_string();
+                                let (status, body) = if path.ends_with("/register") {
+                                    (200, json!({ "host_id": host }).to_string())
+                                } else if path.contains("/next?") {
+                                    let next = work.lock().unwrap().pop_front();
+                                    match next {
+                                        Some(w) => (200, w.to_string()),
+                                        None => {
+                                            tokio::time::sleep(Duration::from_millis(50)).await;
+                                            (204, String::new())
+                                        }
+                                    }
+                                } else {
+                                    (200, "{}".to_string())
+                                };
+                                let _ = tx.send(path);
+                                let reply = format!(
+                                    "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                                    body.len()
+                                );
+                                let _ = s.write_all(reply.as_bytes()).await;
+                                return;
+                            }
+                        }
+                        match s.read(&mut chunk).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                        }
+                    }
+                });
+            }
+        });
+        (url, rx)
+    }
+
+    /// E57.8 (#1142): the daemon asks to hear session ends, puts each
+    /// operation's session in its bridge frame, and passes a session's end
+    /// on to the browser.
+    #[tokio::test]
+    async fn the_session_reaches_the_browser_and_so_does_its_end() {
+        let host = Uuid::new_v4();
+        let (session, other) = (Uuid::new_v4(), Uuid::new_v4());
+        let op = |session: Uuid| {
+            json!({
+                "id": Uuid::new_v4(), "session_id": session, "profile": "default",
+                "action": { "type": "tabs" },
+                "deadline": chrono::Utc::now() + chrono::Duration::seconds(20),
+            })
+        };
+        let (url, mut paths) = scripted_control(
+            host,
+            vec![
+                op(session),
+                op(other),
+                json!({ "session_closed": { "session_id": session, "profile": "default" } }),
+                // Another profile's session: this browser is not told.
+                json!({ "session_closed": { "session_id": other, "profile": "work" } }),
+                op(other),
+            ],
+        )
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("b.sock");
+        let cfg = DaemonConfig {
+            control_url: url,
+            token: "t".into(),
+            host_name: "test".into(),
+            host_id_file: None,
+            bridge_socket: sock.clone(),
+            poll_wait: Duration::from_millis(100),
+            launch: None,
+            launch_eagerly: false,
+            viewer_url: None,
+            mode: None,
+            desktop: None,
+            files: Default::default(),
+            // The "person's" home is the test's own directory.
+            attended: crate::files::AttendedEnv {
+                home: dir.path().join("home"),
+                ..Default::default()
+            },
+        };
+        // E57.9 (#1143): what the session staged and what it left in
+        // `Hexactra/`, and another session's file beside them.
+        let roots = crate::files::FileRoots::attended(&cfg.attended);
+        let (upload, kept) = (Uuid::new_v4(), Uuid::new_v4());
+        roots.create_staged(session, upload, "a.pdf").unwrap();
+        roots.create_staged(kept, upload, "b.pdf").unwrap();
+        std::fs::create_dir_all(roots.download_dir(session, 3)).unwrap();
+        std::fs::write(roots.download_dir(session, 3).join("left.csv"), b"x").unwrap();
+        let mine = roots.chrome_download_dir().join("mine.pdf");
+        std::fs::write(&mine, b"the person's own file").unwrap();
+        let daemon = tokio::spawn(run(cfg));
+
+        // The extension, through the native host.
+        let mut ext = loop {
+            if let Ok(s) = UnixStream::connect(&sock).await {
+                break s;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        write_frame(&mut ext, br#"{"type":"hello","version":"t"}"#, 1 << 20)
+            .await
+            .unwrap();
+        let mut seen: Vec<Value> = Vec::new();
+        while seen.len() < 4 {
+            let f = tokio::time::timeout(Duration::from_secs(20), read_frame(&mut ext, 1 << 20))
+                .await
+                .expect("the agent stopped sending frames")
+                .unwrap()
+                .unwrap();
+            let v: Value = serde_json::from_slice(&f).unwrap();
+            if v["type"] == "request" {
+                let resp =
+                    json!({"type": "response", "id": v["id"], "ok": true, "result": {"tabs": []}});
+                write_frame(&mut ext, resp.to_string().as_bytes(), 1 << 20)
+                    .await
+                    .unwrap();
+                seen.push(v);
+            } else if v["type"] == "session_closed" {
+                seen.push(v);
+            }
+        }
+        daemon.abort();
+        assert_eq!(seen[0]["session_id"], json!(session.to_string()));
+        assert_eq!(seen[1]["session_id"], json!(other.to_string()));
+        assert_eq!(
+            seen[2],
+            json!({"type": "session_closed", "session_id": session.to_string()})
+        );
+        // The other profile's notice produced no frame: the next is the action.
+        assert_eq!(seen[3]["type"], "request");
+        assert_eq!(seen[3]["session_id"], json!(other.to_string()));
+
+        // The ended session's files are gone from the node; another
+        // session's, and the person's own file beside `Hexactra/`, stay.
+        assert!(!roots.session_staging(session).exists());
+        assert!(!roots.session_downloads(session).exists());
+        assert!(roots.upload_dir(kept, upload).join("b.pdf").exists());
+        assert_eq!(std::fs::read(&mine).unwrap(), b"the person's own file");
+
+        let mut polled = false;
+        while let Ok(p) = paths.try_recv() {
+            if p.contains("/next?") {
+                assert!(p.contains("session_events=true"), "{p}");
+                polled = true;
+            }
+        }
+        assert!(polled);
     }
 
     async fn next_report(rx: &mut mpsc::UnboundedReceiver<(String, Value)>) -> (String, Value) {

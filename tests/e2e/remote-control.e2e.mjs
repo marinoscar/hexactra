@@ -19,7 +19,7 @@
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import crypto from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,8 +99,18 @@ function stop(child) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- fixture site ----------------------------------------------------------
+const DOWNLOAD_BODY = 'id,total\n1,10\n2,32\n';
 const fixture = createServer((req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
+  if (path === '/files/report.csv') {
+    // A download (E57.9, #1143).
+    res.writeHead(200, {
+      'content-type': 'text/csv',
+      'content-disposition': 'attachment; filename="report.csv"',
+    });
+    res.end(DOWNLOAD_BODY);
+    return;
+  }
   const file = join(fixtureDir, path === '/' ? 'index.html' : path.replace(/^\/+/, ''));
   if (!file.startsWith(fixtureDir) || !existsSync(file)) {
     res.writeHead(404).end('not found');
@@ -277,11 +287,52 @@ try {
     '--no-default-browser-check',
     '--disable-gpu',
     '--window-size=1280,900',
+    // Only this test reads it, to look at the extension's own state (#1142).
+    // No Hexactra client ever talks to a debugging port.
+    '--remote-debugging-port=0',
   ];
   // Chromium refuses to run as root with its sandbox (containers only).
   if (process.getuid?.() === 0) chromeArgs.push('--no-sandbox');
   chromeArgs.push('about:blank');
   const attachedChromium = start('chromium', chromium, chromeArgs);
+
+  // Evaluate an expression in the Hexactra extension's service worker (test only).
+  async function evaluateIn(target, expression) {
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    try {
+      await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', () => reject(new Error('cannot reach the service worker')), { once: true });
+      });
+      const answer = new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('the service worker did not answer')), 10_000);
+        ws.addEventListener('message', (m) => {
+          const msg = JSON.parse(m.data);
+          if (msg.id === 1) {
+            clearTimeout(t);
+            resolve(msg);
+          }
+        });
+      });
+      ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+      const msg = await answer;
+      assert.ok(!msg.error && !msg.result.exceptionDetails, JSON.stringify(msg));
+      return msg.result.result.value;
+    } finally {
+      ws.close();
+    }
+  }
+  async function inServiceWorker(expression) {
+    const port = readFileSync(join(userDataDir, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim();
+    const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
+    // Chromium runs service workers of its own built-in extensions too.
+    for (const t of targets) {
+      if (t.type !== 'service_worker' || !t.url.startsWith('chrome-extension://')) continue;
+      const name = await evaluateIn(t, 'chrome.runtime.getManifest().name').catch(() => undefined);
+      if (name === 'Hexactra AI') return evaluateIn(t, expression);
+    }
+    assert.fail(`no Hexactra service worker among ${targets.map((t) => `${t.type} ${t.url}`).join(', ')}`);
+  }
 
   // --- scenario --------------------------------------------------------------
   await step('extension connects through the native host to the agent', async () => {
@@ -753,6 +804,94 @@ try {
     await until('browser reconnected', async () => /browser=true/.test((await cli('status')).out), 30_000);
     assert.match(await ok('navigate', `${site}/index.html`), /Hexactra Fixture Home/);
   });
+  await step('sessions own their tabs in the real browser, and a session\'s end releases them (#1142)', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await r.text();
+      assert.ok(r.ok, `${method} ${path}: ${r.status} ${text}`);
+      return text ? JSON.parse(text) : null;
+    };
+    const act = async (session, action) => {
+      const op = await api('POST', `/v1/sessions/${session}/actions`, { action, timeout_ms: 30_000 });
+      assert.equal(op.state, 'succeeded', `${action.type}: ${op.error}`);
+      return op.result;
+    };
+    // The extension's map, as it is stored (apps/chrome-extension/src/session-tabs.ts).
+    const stored = async () =>
+      (await inServiceWorker(`chrome.storage.session.get('hexactra_session_tabs').then((v) => v.hexactra_session_tabs ?? { tabs: {}, ended: {} })`));
+    const ownerOf = (map, tab) => map.tabs[String(tab)]?.s;
+
+    // Two sessions on the one browser, each with a tab of its own.
+    const a = await api('POST', '/v1/sessions', { label: 'owner-a' });
+    const b = await api('POST', '/v1/sessions', { label: 'owner-b' });
+    const tabA = (await act(a.id, { type: 'new_tab', url: `${site}/index.html` })).tab_id;
+    const tabB = (await act(b.id, { type: 'new_tab', url: `${site}/next.html` })).tab_id;
+    let map = await stored();
+    assert.equal(ownerOf(map, tabA), a.id);
+    assert.equal(ownerOf(map, tabB), b.id);
+
+    // B acts on A's tab: the action runs, and the tab stays A's.
+    assert.match((await act(b.id, { type: 'text', selector: 'h1', tab_id: tabA })).text, /Fixture home/);
+    assert.equal(ownerOf(await stored(), tabA), a.id);
+
+    // A real click on a target=_blank link in A's tab, while B's tab is in
+    // front: the new tab is A's. (Chrome names B's tab as its `openerTabId`.)
+    const opened = async (how) => {
+      const before = new Set((await act(a.id, { type: 'tabs' })).tabs.map((t) => t.id));
+      await how();
+      let id;
+      await until('a new tab opens', async () => {
+        id = (await act(a.id, { type: 'tabs' })).tabs.find((t) => !before.has(t.id))?.id;
+        return id !== undefined;
+      });
+      await until('the opened tab belongs to the session whose page opened it', async () => ownerOf(await stored(), id) !== undefined, 10_000);
+      return id;
+    };
+    await act(a.id, { type: 'evaluate', script: "document.getElementById('next').target = '_blank'; true", tab_id: tabA });
+    const popup = await opened(() => act(a.id, { type: 'click', selector: '#next', tab_id: tabA }));
+    assert.equal(ownerOf(await stored(), popup), a.id);
+    // The same for window.open(), again from a tab that is not in front.
+    await act(b.id, { type: 'activate_tab', tab_id: tabB });
+    await act(a.id, {
+      type: 'evaluate',
+      script: "document.getElementById('counter').addEventListener('click', () => window.open('next.html')); true",
+      tab_id: tabA,
+    });
+    const scripted = await opened(() => act(a.id, { type: 'click', selector: '#counter', tab_id: tabA }));
+    map = await stored();
+    assert.equal(ownerOf(map, scripted), a.id);
+    assert.equal(ownerOf(map, tabB), b.id, 'the other session keeps its tab');
+    const mine = (m, session) => Object.entries(m.tabs).filter(([, o]) => o.s === session).map(([id]) => Number(id)).sort((x, y) => x - y);
+    assert.deepEqual(mine(map, a.id), [tabA, popup, scripted].sort((x, y) => x - y));
+    assert.deepEqual(mine(map, b.id), [tabB]);
+    await act(a.id, { type: 'close_tab', tab_id: scripted });
+
+    // A closed tab keeps its session for a while (a download may still name it).
+    await act(a.id, { type: 'close_tab', tab_id: popup });
+    await until('the closed tab is marked closed', async () => typeof (await stored()).tabs[String(popup)]?.closedAt === 'number', 10_000);
+    assert.equal(ownerOf(await stored(), popup), a.id);
+
+    // The session ends: control plane -> agent -> `session_closed` -> extension.
+    await api('DELETE', `/v1/sessions/${a.id}`);
+    await until('the ended session owns nothing', async () => {
+      const m = await stored();
+      return !Object.values(m.tabs).some((o) => o.s === a.id) && typeof m.ended[a.id] === 'number';
+    }, 20_000);
+    assert.equal(ownerOf(await stored(), tabB), b.id, 'the other session is untouched');
+    assert.match(logs.agent, new RegExp(`session closed.*${a.id}|${a.id}.*session closed`));
+
+    await act(b.id, { type: 'close_tab', tab_id: tabA });
+    await act(b.id, { type: 'close_tab', tab_id: tabB });
+    await api('DELETE', `/v1/sessions/${b.id}`);
+    await until('the second session is released too', async () => !Object.values((await stored()).tabs).some((o) => o.s === b.id), 20_000);
+    // The browser is still usable by the default session.
+    assert.match(await ok('navigate', `${site}/index.html`), /Hexactra Fixture Home/);
+  });
+
   await step('launch mode: the agent starts Chromium on demand, idles it out, keeps the profile', async () => {
     // Replace the attach-mode setup with an agent that owns the browser.
     stop(agent);
@@ -854,6 +993,78 @@ try {
 
     const host = (await api('GET', '/v1/hosts')).body.hosts.find((h) => h.name === 'e2e-launch-host');
     for (const p of ['default', 'travel', 'work']) assert.ok(host.profiles.includes(p), JSON.stringify(host));
+  });
+  await step('agent files: each profile downloads into its own private directory (E57.9)', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const act = async (session, action) => {
+      const r = await api('POST', `/v1/sessions/${session}/actions`, { action, timeout_ms: 60000 });
+      assert.equal(r.body.state, 'succeeded', JSON.stringify(r.body));
+      return r.body.result;
+    };
+    const running = (p) => spawnSync('pgrep', ['-f', `user-data-dir=${join(work_dir_profiles, p)}`]).status === 0;
+    const filesDir = (p) => join(work_dir_profiles, p, 'hexactra-files');
+    const prefs = (p) => JSON.parse(readFileSync(join(work_dir_profiles, p, 'Default', 'Preferences'), 'utf8'));
+    const mode = (f) => statSync(f).mode & 0o777;
+
+    // `work` ran and was closed (capacity 1): real Chrome rewrote its Preferences on exit and kept what the agent merged in
+    // before the launch, beside its own keys.
+    assert.equal(running('work'), false);
+    const w = prefs('work');
+    assert.equal(w.download.default_directory, join(filesDir('work'), 'downloads'));
+    assert.equal(w.download.prompt_for_download, false);
+    assert.equal(w.profile.default_content_setting_values.automatic_downloads, 1);
+    assert.ok(Object.keys(w).length > 5, `Chrome's own keys are kept: ${Object.keys(w)}`);
+    for (const p of ['default', 'travel', 'work']) {
+      for (const d of ['', 'downloads', join('downloads', 'Hexactra'), 'staging']) assert.equal(mode(join(filesDir(p), d)), 0o700, `${p}/${d}`);
+    }
+
+    // A real download in `travel`: the file lands under that profile's own download directory, nowhere else.
+    const travel = (await api('POST', '/v1/sessions', { profile: 'travel' })).body;
+    await act(travel.id, { type: 'navigate', url: `${site}/index.html` });
+    await act(travel.id, { type: 'evaluate', script: `const a = document.createElement('a'); a.href = '/files/report.csv'; a.download = ''; document.body.appendChild(a); a.click(); 1` });
+    const find = (dir) => {
+      const out = [];
+      for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+        if (e.isDirectory()) out.push(...find(join(dir, e.name)));
+        else out.push(join(dir, e.name));
+      }
+      return out;
+    };
+    const landed = () => find(join(filesDir('travel'), 'downloads')).filter((f) => f.endsWith('report.csv'));
+    await until('the download in the travel profile', async () => landed().length === 1, 30_000);
+    assert.equal(readFileSync(landed()[0], 'utf8'), DOWNLOAD_BODY);
+    // The janitor's clock: the inode change time, set by the kernel when Chrome wrote the file.
+    assert.ok(Date.now() - statSync(landed()[0]).ctimeMs < 120_000);
+    // Nothing in another profile, and the home directory's Downloads did not get it.
+    for (const p of ['default', 'work']) assert.deepEqual(find(join(filesDir(p), 'downloads')), []);
+    assert.deepEqual(find(join(env.HOME ?? work, 'Downloads')).filter((f) => f.endsWith('report.csv')), []);
+
+    // `hexactra-agent files` reports it, with counts and sizes and no file name.
+    const report = spawnSync(join(binDir, 'hexactra-agent'), ['files', '--profiles-dir', work_dir_profiles, '--files-min-free-bytes', '0'], { env, encoding: 'utf8' });
+    assert.equal(report.status, 0, report.stderr);
+    assert.match(report.stdout, /^ok {3}files travel: downloads 1 files \d+ B, staging 0 files 0 B, .* free \(.*travel\/hexactra-files\)$/m);
+    assert.match(report.stdout, /^ok {3}files work: downloads 0 files 0 B, /m);
+    assert.doesNotMatch(report.stdout, /report\.csv/);
+
+    // Ending the session: the fabric tells the node (#1142) and the node removes what the session staged and what it left
+    // in `Hexactra/`, and nothing of another session.
+    const staged = join(filesDir('travel'), 'staging', travel.id, 'upload-1');
+    const left = join(filesDir('travel'), 'downloads', 'Hexactra', travel.id, '7');
+    const other = join(filesDir('travel'), 'staging', '00000000-0000-4000-8000-000000000001', 'upload-1');
+    for (const d of [staged, left, other]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, 'file.bin'), 'x');
+    }
+    await api('DELETE', `/v1/sessions/${travel.id}`);
+    await until("the ended session's files are removed", async () => !existsSync(join(filesDir('travel'), 'staging', travel.id)) && !existsSync(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id)), 30_000);
+    assert.ok(existsSync(join(other, 'file.bin')));
   });
   await step('CLI and MCP pick profiles by name', async () => {
     const list = await ok('profile', 'list');

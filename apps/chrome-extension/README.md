@@ -15,6 +15,20 @@ The MV3 extension that drives the browser for Hexactra. It works standalone (sid
 - **Stealth:** no CDP domain is ever `enable`d, and the host agent starts Chrome with `--silent-debugger-extension-api`, so there is no debugging bar.
 - `navigate` and `new_tab` open any URL but `javascript:`.
 
+## Sessions and tabs (E57.8, #1142)
+
+The host agent names the fabric session of every action in its bridge frame (`session_id`), and `src/session-tabs.ts` remembers which session owns which tab. It is used to attribute a download to one session or to none (#1144); it never decides which tab an action runs on, and it authorises nothing.
+
+- **A session owns** the tab each of its actions resolved to, and the tab its `new_tab` created.
+- **One owner per tab.** A second session acting on an owned tab still runs, and does not take the tab.
+- **A tab a page opens** (a popup, a `target=_blank` link) belongs to the session of the tab whose page opened it. That tab is `chrome.webNavigation.onCreatedNavigationTarget`'s `sourceTabId` (permission `webNavigation`). `chrome.tabs.onCreated`'s `openerTabId` is not used: Chrome sets it to the tab that is active, also for a tab the person opens.
+- **A closed tab** leaves `tabsOf` at once and keeps answering `sessionOf` for 60 s (`CLOSED_TAB_GRACE_MS`): Chrome closes a `target=_blank` tab the moment it becomes a download. `forget(tabId)` drops it sooner.
+- **`{ "type": "session_closed", "session_id" }`** from the agent drops everything the session owned. The session is remembered as ended for 10 minutes, so a late result cannot own a tab for it.
+- **The map lives in `chrome.storage.session`** (key `hexactra_session_tabs`): it survives a service worker restart and goes with the browser, as tab ids do. At most 2,000 tabs.
+- **Queries** (all async): `sessionOf(tabId)`, `tabsOf(sessionId)`, `sessionsWithTabOnOrigin(origin)`.
+- **Version skew.** A frame without `session_id` (an older agent), or with one that is not `[A-Za-z0-9_-]{1,128}`, runs as before and records nothing. An older extension ignores the field and the `session_closed` frame.
+- The standalone assistant names no session, so without a bridge the map stays empty and nothing is stored.
+
 ## Build
 
 ```bash

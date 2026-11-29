@@ -427,6 +427,9 @@ struct PollQuery {
     /// The agent can run host commands (#213).
     #[serde(default)]
     commands: bool,
+    /// The agent wants to hear when a session ends (E57.8, #1142).
+    #[serde(default)]
+    session_events: bool,
 }
 
 fn split_list(s: &Option<String>) -> Vec<String> {
@@ -442,8 +445,8 @@ fn split_list(s: &Option<String>) -> Vec<String> {
     get,
     path = "/v1/hosts/{host_id}/next",
     tag = "agent",
-    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands")),
-    responses((status = 200, description = "An operation, or `{ \"command\": … }`", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
+    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends")),
+    responses((status = 200, description = "An operation, `{ \"command\": … }` or `{ \"session_closed\": … }`", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
 )]
 async fn next_operation(
     State(s): State<ApiState>,
@@ -454,6 +457,7 @@ async fn next_operation(
     check_host(p, host_id)?;
     let wait = Duration::from_millis(q.wait_ms.unwrap_or(25_000)).min(MAX_HOST_POLL);
     s.store.set_host_on_demand(host_id, q.on_demand)?;
+    s.store.set_host_session_events(host_id, q.session_events)?;
     if q.profiles.is_some() {
         s.store
             .set_host_profiles(host_id, split_list(&q.profiles), split_list(&q.running))?;
@@ -473,6 +477,7 @@ async fn next_operation(
             }
             Ok(Json(work).into_response())
         }
+        Some(work @ HostWork::SessionClosed { .. }) => Ok(Json(work).into_response()),
         None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }

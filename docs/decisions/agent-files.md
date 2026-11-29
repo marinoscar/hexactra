@@ -52,7 +52,7 @@ The agent cannot move a file. Three things the epic's design rested on were infe
 
 - Rule 2 details:
   - the extension observes requests with a non-blocking listener, filtered to the request types a download was seen to use: `main_frame`, `sub_frame`, `other`. No `responseHeaders` and no blocking; [spike] [decided]
-  - a popup tab inherits its opener's session through `chrome.tabs.onCreated`'s `openerTabId`, which was present for a `target=_blank` link (an implicit `noopener`) and for `window.open`. Chrome closes a `target=_blank` tab as soon as it becomes a download, so the extension keeps a closed tab's session until the downloads seen on it are settled; [spike] [decided]
+  - a popup tab inherits its opener's session. The opener is `chrome.webNavigation.onCreatedNavigationTarget`'s `sourceTabId`, not `chrome.tabs.onCreated`'s `openerTabId`. **Amended by #1142:** the spike saw `openerTabId` name the opener for a `target=_blank` link and for `window.open`, but only with the opener in front. When the page that opens the tab is in a background tab, Chrome sets `openerTabId` to the tab that is active (seen on real headful Chromium in `tests/e2e/remote-control.e2e.mjs`: session A's background tab opened a tab, and `openerTabId` named session B's tab), and it also sets it for a tab the person opens themselves. `sourceTabId` named the right tab in both shapes. Chrome closes a `target=_blank` tab as soon as it becomes a download, so the extension keeps a closed tab's session for 60 s (`CLOSED_TAB_GRACE_MS`), or until #1144 calls `forget`; [spike] [decided]
   - when responses for the same URL are pending on tabs of two different sessions, neither download is attributed. Timing only breaks a tie inside one session. [decided]
 - Rule 3's known hole: a `data:` URL download from a page that sends no referrer, and any script-made download on an origin two sessions both have open, are unattributed. [spike] [decided]
 - An unattributed download is never reported to a session, never routed and never ingested. Unattended: cancelled and erased. Attended: left entirely alone. (#1144, unchanged.)
@@ -187,6 +187,13 @@ The host agent merges these keys into `<profile dir>/Default/Preferences` while 
 - **Attended staging moves from `$XDG_RUNTIME_DIR` (#1143) to the cache directory.** [decided] The runtime directory is usually a memory-backed file system with a small quota [docs]; ten staged files of 500 MB do not belong in memory.
 - Chrome creates the routed directories itself and writes files with mode 0644 [spike]; the roots are created 0700 by the agent, and staging files 0600 (#1143, #1149).
 - The agent confines every path, including the one the extension reports, to these roots (#1143, unchanged).
+- **As built in #1143** (`crates/hexactra-agent/src/files/`, [docs/nodes.md](../nodes.md), "Agent files on a node"): [decided]
+  - the confined download root is `<Chrome's download directory>/Hexactra` in both modes; the root's own last component must be a real directory, so a `Hexactra` that is a link is refused;
+  - the janitor's clock is a file's inode change time, not its modification time: whoever writes a file can set the modification time to any date, and the change time is the kernel's;
+  - in unattended mode the janitor also cleans files that land directly in `hexactra-files/downloads` (a download the extension did not route);
+  - attended mode finds the person's download directory in the `Preferences` of the profile Chrome used last (`Local State`, `profile.last_used`), in Google Chrome's user data directory, else Chromium's; `HEXACTRA_DOWNLOADS_DIR` names it when that guess is wrong;
+  - the UTF-8 locale is set when the effective locale (`LC_ALL`, else `LC_CTYPE`, else `LANG`) is unset, `C` or `POSIX`; a locale the owner set is kept;
+  - a `Preferences` file that is not a JSON object is left as it is (the agent never replaces what it cannot read), and the launch goes on without the download settings.
 
 ### 11. Manifest permissions
 
@@ -198,7 +205,8 @@ Added to `apps/chrome-extension/manifest/manifest.json` by #1144: [decided]
 | `downloads.ui` | `setUiOptions`, unattended only | [spike] |
 | `webRequest` | Rule 2 of the ladder, observational | [spike] |
 
-- **Not added:** `webNavigation` (`chrome.tabs.onCreated`'s `openerTabId` gave the opener in both popup shapes, with the `tabs` permission the extension has [spike]; #1142 adds it only if one of its own cases needs `onCreatedNavigationTarget`), `contentSettings` (section 4), `downloads.open`, `downloads.shelf`.
+- **Added by #1142:** `webNavigation`, for `onCreatedNavigationTarget` only (section 3: `openerTabId` is not the opener when the opening tab is in the background). It reads no page content. Its install warning is the "read your browsing history" one that `tabs` already shows, so no new warning is expected; this was not checked on a sideloaded upgrade.
+- **Not added:** `contentSettings` (section 4), `downloads.open`, `downloads.shelf`.
 - Uploads need no new permission: `debugger` is already there. [code]
 - Chrome shows "Manage your downloads" for `downloads`. [spike]
 

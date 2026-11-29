@@ -86,6 +86,19 @@ enum Commands {
         /// unix:/path/to/vnc.sock or tcp:127.0.0.1:<port>.
         #[arg(long = "desktop-vnc", env = "HEXACTRA_DESKTOP_VNC")]
         desktop_vnc: Option<DesktopTarget>,
+        /// Agent files: delete a downloaded or staged file after this many
+        /// hours on the node.
+        #[arg(long, env = "HEXACTRA_FILES_KEEP_HOURS", default_value_t = hexactra_agent::files::DEFAULT_KEEP_HOURS, value_parser = clap::value_parser!(u64).range(1..))]
+        files_keep_hours: u64,
+        /// Agent files: refuse a download or an upload when the disk has
+        /// fewer free bytes than this (default 2 GiB).
+        #[arg(long, env = "HEXACTRA_FILES_MIN_FREE_BYTES", default_value_t = hexactra_agent::files::DEFAULT_MIN_FREE_BYTES)]
+        files_min_free_bytes: u64,
+        /// Attended mode: your Chrome's download directory, when the agent
+        /// cannot read it from Chrome's settings. Only its `Hexactra`
+        /// subfolder is ever used.
+        #[arg(long, env = "HEXACTRA_DOWNLOADS_DIR")]
+        downloads_dir: Option<PathBuf>,
     },
     /// Check this node: each browser profile's Google sign-in status, read
     /// from the profile on disk (the Fleet page also shows the live check).
@@ -94,6 +107,24 @@ enum Commands {
         /// (default: $XDG_DATA_HOME/hexactra/profiles).
         #[arg(long, env = "HEXACTRA_PROFILES_DIR")]
         profiles_dir: Option<PathBuf>,
+    },
+    /// What the node's agent files directories hold: one line per browser
+    /// with file counts, sizes and free space (never a file's name).
+    Files {
+        /// Directory with one subdirectory per browser profile
+        /// (default: $XDG_DATA_HOME/hexactra/profiles).
+        #[arg(long, env = "HEXACTRA_PROFILES_DIR")]
+        profiles_dir: Option<PathBuf>,
+        /// Attended mode: report `Hexactra/` in your own Downloads and the
+        /// staging directory instead of profiles.
+        #[arg(long)]
+        attended: bool,
+        /// Attended mode: your Chrome's download directory (see `daemon`).
+        #[arg(long, env = "HEXACTRA_DOWNLOADS_DIR")]
+        downloads_dir: Option<PathBuf>,
+        /// The free-space floor to report against (see `daemon`).
+        #[arg(long, env = "HEXACTRA_FILES_MIN_FREE_BYTES", default_value_t = hexactra_agent::files::DEFAULT_MIN_FREE_BYTES)]
+        files_min_free_bytes: u64,
     },
     /// Print the bridge socket path the native host will use.
     SocketPath,
@@ -220,6 +251,28 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Commands::Files {
+            profiles_dir,
+            attended,
+            downloads_dir,
+            files_min_free_bytes,
+        } => {
+            use hexactra_agent::files::{AttendedEnv, FilesConfig, NodeFiles};
+            let cfg = FilesConfig {
+                files_min_free_bytes,
+                ..Default::default()
+            };
+            let files = if attended {
+                NodeFiles::attended(&AttendedEnv::from_process(downloads_dir), cfg)
+            } else {
+                let dir = profiles_dir.unwrap_or_else(|| data_dir().join("profiles"));
+                NodeFiles::per_profile(&dir, cfg)
+            };
+            for line in files.status_lines() {
+                println!("{line}");
+            }
+            Ok(())
+        }
         Commands::SocketPath => {
             println!("{}", bridge_socket_path().display());
             Ok(())
@@ -242,7 +295,14 @@ async fn main() -> Result<()> {
             viewer_url,
             mode,
             desktop_vnc,
+            files_keep_hours,
+            files_min_free_bytes,
+            downloads_dir,
         } => {
+            let files = hexactra_agent::files::FilesConfig {
+                files_keep_hours,
+                files_min_free_bytes,
+            };
             let mode = Some(default_mode(mode, browser.is_some()));
             let bridge_socket = bridge_socket.unwrap_or_else(bridge_socket_path);
             let launch = match browser {
@@ -273,6 +333,7 @@ async fn main() -> Result<()> {
                         profiles_dir,
                         socket_dir,
                         max_browsers: max_browsers.max(1),
+                        files: files.clone(),
                         launch: LaunchConfig {
                             browser,
                             profile_dir: PathBuf::new(),
@@ -301,6 +362,8 @@ async fn main() -> Result<()> {
                 viewer_url,
                 mode,
                 desktop: desktop_vnc,
+                files,
+                attended: hexactra_agent::files::AttendedEnv::from_process(downloads_dir),
             };
             // SIGTERM/SIGINT are handled inside: browsers are closed
             // gracefully so their cookies and storage reach the disk.
@@ -370,6 +433,72 @@ mod tests {
             }
             _ => panic!("expected doctor"),
         }
+    }
+
+    #[test]
+    fn daemon_takes_the_files_settings() {
+        let cli = Cli::parse_from(["hexactra-agent", "daemon"]);
+        match cli.command {
+            Commands::Daemon {
+                files_keep_hours,
+                files_min_free_bytes,
+                downloads_dir,
+                ..
+            } => {
+                assert_eq!(files_keep_hours, 24);
+                assert_eq!(files_min_free_bytes, 2 * 1024 * 1024 * 1024);
+                assert_eq!(downloads_dir, None);
+            }
+            _ => panic!("expected daemon"),
+        }
+        let cli = Cli::parse_from([
+            "hexactra-agent",
+            "daemon",
+            "--files-keep-hours",
+            "6",
+            "--files-min-free-bytes",
+            "1048576",
+            "--downloads-dir",
+            "/data/dl",
+        ]);
+        match cli.command {
+            Commands::Daemon {
+                files_keep_hours,
+                files_min_free_bytes,
+                downloads_dir,
+                ..
+            } => {
+                assert_eq!(files_keep_hours, 6);
+                assert_eq!(files_min_free_bytes, 1_048_576);
+                assert_eq!(downloads_dir, Some(PathBuf::from("/data/dl")));
+            }
+            _ => panic!("expected daemon"),
+        }
+        // Keeping files for zero hours is not a setting.
+        assert!(
+            Cli::try_parse_from(["hexactra-agent", "daemon", "--files-keep-hours", "0"]).is_err()
+        );
+    }
+
+    #[test]
+    fn cli_parses_files() {
+        let cli = Cli::parse_from(["hexactra-agent", "files", "--profiles-dir", "/p"]);
+        match cli.command {
+            Commands::Files {
+                profiles_dir,
+                attended,
+                ..
+            } => {
+                assert_eq!(profiles_dir, Some(PathBuf::from("/p")));
+                assert!(!attended);
+            }
+            _ => panic!("expected files"),
+        }
+        let cli = Cli::parse_from(["hexactra-agent", "files", "--attended"]);
+        assert!(matches!(
+            cli.command,
+            Commands::Files { attended: true, .. }
+        ));
     }
 
     #[test]
