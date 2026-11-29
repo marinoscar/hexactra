@@ -208,7 +208,7 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 
 **Cleaning (the janitor):**
 - When the agent starts and every hour: anything in a download root or a staging directory older than 24 hours is deleted, with the empty directories left behind. `HEXACTRA_FILES_KEEP_HOURS` (`--files-keep-hours`, default 24, at least 1) changes the hours.
-- When a session ends, its staging directory and its leftover downloads are deleted. (The host agent has the function, `BrowserPool::end_session_files`; the fabric's session-end signal that calls it arrives with #1142.)
+- When a session ends, its staging directory and its leftover downloads are deleted: the fabric tells the node (`session_closed`, #1142) and the agent removes them at once. The notice is best effort; a file it misses goes with the next hourly pass once it is old enough.
 - Deleting a profile deletes its files with it.
 - Age is counted from when the file was written on the node (its inode change time), not from a date the file carries.
 - A downloaded file is normally gone much sooner: it is removed from the node as soon as its bytes are in agent storage (#1145).

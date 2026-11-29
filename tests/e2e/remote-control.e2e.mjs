@@ -19,7 +19,7 @@
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import crypto from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1052,7 +1052,19 @@ try {
     assert.match(report.stdout, /^ok {3}files travel: downloads 1 files \d+ B, staging 0 files 0 B, .* free \(.*travel\/hexactra-files\)$/m);
     assert.match(report.stdout, /^ok {3}files work: downloads 0 files 0 B, /m);
     assert.doesNotMatch(report.stdout, /report\.csv/);
+
+    // Ending the session: the fabric tells the node (#1142) and the node removes what the session staged and what it left
+    // in `Hexactra/`, and nothing of another session.
+    const staged = join(filesDir('travel'), 'staging', travel.id, 'upload-1');
+    const left = join(filesDir('travel'), 'downloads', 'Hexactra', travel.id, '7');
+    const other = join(filesDir('travel'), 'staging', '00000000-0000-4000-8000-000000000001', 'upload-1');
+    for (const d of [staged, left, other]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, 'file.bin'), 'x');
+    }
     await api('DELETE', `/v1/sessions/${travel.id}`);
+    await until("the ended session's files are removed", async () => !existsSync(join(filesDir('travel'), 'staging', travel.id)) && !existsSync(join(filesDir('travel'), 'downloads', 'Hexactra', travel.id)), 30_000);
+    assert.ok(existsSync(join(other, 'file.bin')));
   });
   await step('CLI and MCP pick profiles by name', async () => {
     const list = await ok('profile', 'list');

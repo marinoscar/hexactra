@@ -50,11 +50,12 @@ pub struct DaemonConfig {
     pub mode: Option<hexactra_core::remote::HostMode>,
     /// The local desktop server the fabric may relay to (#338).
     pub desktop: Option<crate::desktop::DesktopTarget>,
-    /// Agent files in attach mode (E57.9, #1143): the settings, and the
-    /// person's own download directory when the owner names it
-    /// (`--downloads-dir`). Launch mode takes its settings from the pool.
+    /// Agent files in attach mode (E57.9, #1143): the settings, and where
+    /// the person's Chrome and download directory are looked for (their
+    /// environment, and `--downloads-dir` when the owner names it). Launch
+    /// mode takes its settings from the pool.
     pub files: crate::files::FilesConfig,
-    pub downloads_dir: Option<PathBuf>,
+    pub attended: crate::files::AttendedEnv,
 }
 
 fn load_host_id(file: &Option<PathBuf>) -> Option<Uuid> {
@@ -390,7 +391,7 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     // their Downloads and the agent's staging directory are ever cleaned,
     // and no preference of theirs is written.
     let files = Arc::new(crate::files::NodeFiles::attended(
-        &crate::files::AttendedEnv::from_process(cfg.downloads_dir.clone()),
+        &cfg.attended,
         cfg.files.clone(),
     ));
     let _janitor = files.spawn_janitor();
@@ -445,7 +446,14 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 // The session ended (#1142): the browser forgets its tabs.
                 let told = session_closed.profile == DEFAULT_PROFILE
                     && bridge.session_closed(session_closed.session_id).await;
-                tracing::info!(session_id = %session_closed.session_id, told, "session closed");
+                // And the node forgets its files (E57.9, #1143): what it
+                // staged and what it left in `Hexactra/`.
+                let files = files.clone();
+                let session = session_closed.session_id;
+                let swept = tokio::task::spawn_blocking(move || files.end_session(session))
+                    .await
+                    .unwrap_or_default();
+                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, "session closed");
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
@@ -589,7 +597,10 @@ async fn run_launch_mode(
                 let told = pool
                     .session_closed(&session_closed.profile, session_closed.session_id)
                     .await;
-                tracing::info!(session_id = %session_closed.session_id, profile = %session_closed.profile, told, "session closed");
+                // And the node forgets its files (E57.9, #1143): its staging
+                // directory and its leftover downloads.
+                let swept = pool.end_session_files(session_closed.session_id).await;
+                tracing::info!(session_id = %session_closed.session_id, profile = %session_closed.profile, told, files_removed = swept.files_removed, "session closed");
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
@@ -812,7 +823,23 @@ mod tests {
             viewer_url: None,
             mode: None,
             desktop: None,
+            files: Default::default(),
+            // The "person's" home is the test's own directory.
+            attended: crate::files::AttendedEnv {
+                home: dir.path().join("home"),
+                ..Default::default()
+            },
         };
+        // E57.9 (#1143): what the session staged and what it left in
+        // `Hexactra/`, and another session's file beside them.
+        let roots = crate::files::FileRoots::attended(&cfg.attended);
+        let (upload, kept) = (Uuid::new_v4(), Uuid::new_v4());
+        roots.create_staged(session, upload, "a.pdf").unwrap();
+        roots.create_staged(kept, upload, "b.pdf").unwrap();
+        std::fs::create_dir_all(roots.download_dir(session, 3)).unwrap();
+        std::fs::write(roots.download_dir(session, 3).join("left.csv"), b"x").unwrap();
+        let mine = roots.chrome_download_dir().join("mine.pdf");
+        std::fs::write(&mine, b"the person's own file").unwrap();
         let daemon = tokio::spawn(run(cfg));
 
         // The extension, through the native host.
@@ -854,6 +881,13 @@ mod tests {
         // The other profile's notice produced no frame: the next is the action.
         assert_eq!(seen[3]["type"], "request");
         assert_eq!(seen[3]["session_id"], json!(other.to_string()));
+
+        // The ended session's files are gone from the node; another
+        // session's, and the person's own file beside `Hexactra/`, stay.
+        assert!(!roots.session_staging(session).exists());
+        assert!(!roots.session_downloads(session).exists());
+        assert!(roots.upload_dir(kept, upload).join("b.pdf").exists());
+        assert_eq!(std::fs::read(&mine).unwrap(), b"the person's own file");
 
         let mut polled = false;
         while let Ok(p) = paths.try_recv() {

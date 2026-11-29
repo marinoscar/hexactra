@@ -363,7 +363,7 @@ async fn main() -> Result<()> {
                 mode,
                 desktop: desktop_vnc,
                 files,
-                downloads_dir,
+                attended: hexactra_agent::files::AttendedEnv::from_process(downloads_dir),
             };
             // SIGTERM/SIGINT are handled inside: browsers are closed
             // gracefully so their cookies and storage reach the disk.
