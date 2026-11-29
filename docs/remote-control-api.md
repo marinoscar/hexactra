@@ -480,7 +480,7 @@ A failure is `state: failed` with `error: "<CODE>: <sentence>"`. The codes are a
 | `FIELD_DISABLED` | The file field is disabled |
 | `FILES_NOT_SET` | The field does not hold the files after they were set |
 | `FILE_ACCESS_OFF` | The extension has no access to file URLs and no native dialog could be used: switch on "Allow access to file URLs" for the extension |
-| `CHOOSER_NOT_FOUND` | No native file dialog of this session's Chrome was found, or it is one the agent cannot answer. Also: a `showOpenFilePicker` page on a node whose staging directory is inside the browser's profile or cache directory, which Chrome's own picker refuses (every node today; see the decision record) |
+| `CHOOSER_NOT_FOUND` | No native file dialog of this session's Chrome was found, or it is one the agent cannot answer. Also: a `showOpenFilePicker` page on a node whose staging directory is one Chrome's own picker refuses (inside the browser's profile, the cache, `~/.config` or `~/.local/share`). A node stages outside all of them (#1174), so this is a guard for an unusual setup; see the decision record, section 10 |
 | `TRANSFER_FAILED` | A file could not be fetched: unknown, another session's, not complete, or a broken read |
 | `FILE_CORRUPT` | The fetched bytes do not have the declared size or sha256. Nothing was set |
 | `NODE_DISK_FULL` | The node's disk is under its floor |

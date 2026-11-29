@@ -21,7 +21,7 @@
 //! the node). A dialog this module does not know how to answer (a portal or
 //! KDE dialog of another process, a display that is not X11) is "not found".
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::xdotool::run;
@@ -81,13 +81,74 @@ pub fn parse_ppid(stat: &str) -> Option<u32> {
     rest.split_whitespace().nth(1)?.parse().ok()
 }
 
+/// The directories Chrome's own file picker (`showOpenFilePicker`) refuses,
+/// with everything under them, for a browser whose `$HOME` is `home`:
+/// Chrome answers "can't open files in this folder because it contains
+/// system files" and the page gets nothing. Seen on real Chrome 158
+/// (`tests/e2e/spikes/files/picker-dirs.mjs`, #1174):
+///
+/// - the browser's profile directory (`--user-data-dir`);
+/// - `$HOME/.cache`, also when `XDG_CACHE_HOME` names another directory,
+///   and `XDG_CACHE_HOME` itself;
+/// - `$HOME/.config` and `$HOME/.local/share` (not the directories
+///   `XDG_CONFIG_HOME` or `XDG_DATA_HOME` name, when those are elsewhere).
+///
+/// `$HOME/.local/state`, any other folder under `$HOME` and a folder
+/// beside the profile are taken. A file field's own dialog has no such
+/// rule.
+pub fn picker_refused_dirs(
+    home: Option<&Path>,
+    xdg_cache_home: Option<&Path>,
+    user_data_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut blocked: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = user_data_dir {
+        blocked.push(dir.to_path_buf());
+    }
+    if let Some(cache) = xdg_cache_home {
+        blocked.push(cache.to_path_buf());
+    }
+    if let Some(home) = home {
+        for sub in [".cache", ".config", ".local/share"] {
+            blocked.push(home.join(sub));
+        }
+    }
+    blocked
+}
+
+/// Whether `path` is inside one of `dirs`, as written or with links
+/// resolved (`path` need not exist yet: its deepest existing ancestor is
+/// resolved).
+pub fn inside_any(dirs: &[PathBuf], path: &Path) -> bool {
+    let real = resolve_existing(path);
+    dirs.iter().any(|dir| {
+        let real_dir = resolve_existing(dir);
+        real.starts_with(&real_dir) || path.starts_with(dir)
+    })
+}
+
+/// `path` with links resolved as far as it exists.
+fn resolve_existing(path: &Path) -> PathBuf {
+    let mut rest: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return rest.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                at = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
 /// Whether Chrome's own file picker (`showOpenFilePicker`) refuses `path`
-/// for the browser process `chrome_pid`: Chrome answers "can't open files
-/// in this folder because it contains system files" for a file inside its
-/// profile directory or inside its cache directory (seen on Chrome 158; a
-/// file field's dialog has no such rule). Read from the process itself:
-/// its `--user-data-dir` argument, and `XDG_CACHE_HOME` (else
-/// `$HOME/.cache`) in its environment. `false` when neither can be read.
+/// for the browser process `chrome_pid` ([`picker_refused_dirs`]). Read
+/// from the process itself: its `--user-data-dir` argument, and `HOME` and
+/// `XDG_CACHE_HOME` in its environment. `false` when none can be read.
 pub fn picker_refuses(chrome_pid: u32, path: &Path) -> bool {
     let read = |what: &str| std::fs::read(format!("/proc/{chrome_pid}/{what}")).unwrap_or_default();
     picker_refuses_in(&read("cmdline"), &read("environ"), path)
@@ -102,31 +163,20 @@ pub fn picker_refuses_in(cmdline: &[u8], environ: &[u8], path: &Path) -> bool {
             .map(<[u8]>::to_vec)
             .collect()
     };
-    let value = |list: &[Vec<u8>], key: &[u8]| -> Option<std::path::PathBuf> {
+    let value = |list: &[Vec<u8>], key: &[u8]| -> Option<PathBuf> {
         list.iter()
             .find_map(|f| f.strip_prefix(key))
             .filter(|v| !v.is_empty())
-            .map(|v| std::path::PathBuf::from(std::ffi::OsStr::from_bytes(v)))
+            .map(|v| PathBuf::from(std::ffi::OsStr::from_bytes(v)))
     };
     let args = fields(cmdline);
     let env = fields(environ);
-    let mut blocked: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(dir) = value(&args, b"--user-data-dir=") {
-        blocked.push(dir);
-    }
-    match value(&env, b"XDG_CACHE_HOME=") {
-        Some(cache) => blocked.push(cache),
-        None => {
-            if let Some(home) = value(&env, b"HOME=") {
-                blocked.push(home.join(".cache"));
-            }
-        }
-    }
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    blocked.iter().any(|dir| {
-        let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
-        real.starts_with(&dir) || path.starts_with(&dir)
-    })
+    let blocked = picker_refused_dirs(
+        value(&env, b"HOME=").as_deref(),
+        value(&env, b"XDG_CACHE_HOME=").as_deref(),
+        value(&args, b"--user-data-dir=").as_deref(),
+    );
+    inside_any(&blocked, path)
 }
 
 #[cfg(target_os = "linux")]
@@ -557,18 +607,32 @@ mod tests {
     }
 
     #[test]
-    fn the_picker_refuses_the_browsers_profile_and_cache_directories() {
+    fn the_picker_refuses_the_browsers_profile_cache_settings_and_data_directories() {
         let cmd = b"/opt/google/chrome/chrome\0--user-data-dir=/var/lib/hexactra/profiles/default\0--no-first-run\0";
         let env = b"HOME=/var/lib/hexactra\0XDG_CACHE_HOME=/var/cache/node\0LANG=C.UTF-8\0";
         let refuses = |p: &str| picker_refuses_in(cmd, env, Path::new(p));
-        // Inside the profile (where an unattended node stages), inside the cache.
+        // Inside the profile and inside the cache: where nodes staged before #1174.
         assert!(refuses(
             "/var/lib/hexactra/profiles/default/hexactra-files/staging/s/u/a.pdf"
         ));
         assert!(refuses("/var/cache/node/hexactra/staging/s/u/a.pdf"));
-        // Anywhere else, and a sibling whose name only starts the same.
-        assert!(!refuses("/var/lib/hexactra/uploads/s/u/a.pdf"));
+        // `$HOME/.cache` is refused even with the cache elsewhere; so are
+        // the settings and data directories under `$HOME`.
+        assert!(refuses("/var/lib/hexactra/.cache/hexactra/staging/a.pdf"));
+        assert!(refuses("/var/lib/hexactra/.config/hexactra/a.pdf"));
+        assert!(refuses(
+            "/var/lib/hexactra/.local/share/hexactra/hexactra-staging/default/s/u/a.pdf"
+        ));
+        // Where a node stages now: beside the profiles, or in the state directory.
+        assert!(!refuses(
+            "/var/lib/hexactra/hexactra-staging/default/s/u/a.pdf"
+        ));
+        assert!(!refuses(
+            "/var/lib/hexactra/.local/state/hexactra/staging/s/u/a.pdf"
+        ));
+        // A sibling whose name only starts the same.
         assert!(!refuses("/var/lib/hexactra/profiles/default-2/a.pdf"));
+        assert!(!refuses("/var/lib/hexactra/.configs/a.pdf"));
         // No XDG_CACHE_HOME: the default cache under HOME.
         let env = b"HOME=/home/ana\0";
         assert!(picker_refuses_in(
@@ -584,6 +648,22 @@ mod tests {
         // Nothing readable: not known to refuse.
         assert!(!picker_refuses_in(b"", b"", Path::new("/x/a.pdf")));
         assert!(!picker_refuses(u32::MAX, Path::new("/x/a.pdf")));
+    }
+
+    #[test]
+    fn a_link_into_a_refused_directory_is_refused_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(home.join(".local/share/x")).unwrap();
+        std::os::unix::fs::symlink(home.join(".local/share/x"), home.join("staging")).unwrap();
+        let blocked = picker_refused_dirs(Some(&home), None, None);
+        // The directory does not exist yet below the link: still resolved.
+        assert!(inside_any(&blocked, &home.join("staging/s/u/a.pdf")));
+        assert!(!inside_any(&blocked, &home.join("other/s/u/a.pdf")));
+        assert_eq!(
+            picker_refused_dirs(None, Some(Path::new("/c")), Some(Path::new("/p"))),
+            vec![PathBuf::from("/p"), PathBuf::from("/c")]
+        );
     }
 
     #[tokio::test]

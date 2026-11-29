@@ -231,11 +231,13 @@ pub fn profile_chrome_running(profile_dir: &Path) -> bool {
 }
 
 /// Everything an unattended launch needs on disk for files: the profile's
-/// private directories, and the preferences (skipped while its Chrome
-/// runs). Called by the launcher before it starts Chrome.
+/// private download directories, and the preferences (skipped while its
+/// Chrome runs). Called by the launcher before it starts Chrome. Upload
+/// staging is not in the profile (#1174): the node's files make it, at
+/// agent start and before a file is staged.
 pub fn prepare_unattended_profile(profile_dir: &Path, extension_id: &str) -> Result<PrefsOutcome> {
     FileRoots::unattended(profile_dir)
-        .ensure()
+        .ensure_downloads()
         .with_context(|| {
             format!(
                 "creating the files directories of {}",
@@ -532,13 +534,13 @@ mod tests {
             prepare_unattended_profile(&profile, EXT).unwrap(),
             PrefsOutcome::Written
         );
-        for d in [
-            "hexactra-files/downloads/Hexactra",
-            "hexactra-files/staging",
-        ] {
+        for d in ["hexactra-files", "hexactra-files/downloads/Hexactra"] {
             let m = std::fs::metadata(profile.join(d)).unwrap();
             assert!(m.is_dir());
             assert_eq!(m.permissions().mode() & 0o777, 0o700);
         }
+        // Upload staging is not in the profile: Chrome's own file picker
+        // refuses a file from there (#1174).
+        assert!(!profile.join("hexactra-files/staging").exists());
     }
 }

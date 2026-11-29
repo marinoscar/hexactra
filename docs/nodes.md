@@ -181,10 +181,13 @@ When the agent downloads a file or uploads one to a website (epic E57, #1133), t
 
 | Mode | Chrome's download directory | A download the agent made | A file staged for an upload |
 |---|---|---|---|
-| Unattended | `<profile dir>/hexactra-files/downloads` | `<profile dir>/hexactra-files/downloads/Hexactra/<session>/<download id>/<name>` | `<profile dir>/hexactra-files/staging/<session>/<upload id>/<name>` |
-| Attended | Your own, unchanged | `<your Downloads>/Hexactra/<session>/<download id>/<name>` | `~/.cache/hexactra/staging/<session>/<upload id>/<name>` (`$XDG_CACHE_HOME` when set) |
+| Unattended | `<profile dir>/hexactra-files/downloads` | `<profile dir>/hexactra-files/downloads/Hexactra/<session>/<download id>/<name>` | `<profiles dir>/../hexactra-staging/<profile>/<session>/<upload id>/<name>` |
+| Attended | Your own, unchanged | `<your Downloads>/Hexactra/<session>/<download id>/<name>` | `~/.local/state/hexactra/staging/<session>/<upload id>/<name>` (`$XDG_STATE_HOME` when set) |
 
-- `<profile dir>` on an unattended node is `/var/lib/hexactra/profiles/<profile>`. Each profile has its own directories, so two profiles never share a download folder.
+- `<profile dir>` on an unattended node is `/var/lib/hexactra/profiles/<profile>`, so its uploads are staged in `/var/lib/hexactra/hexactra-staging/<profile>`. Each profile has its own directories, so two profiles never share a download or a staging folder.
+- **A staged file is never inside the browser's profile, the cache, `~/.config` or `~/.local/share`** (#1174). Chrome's own file picker (a page that calls `showOpenFilePicker`) refuses a file from any of them: "can't open files in this folder because it contains system files". So staging is beside the profiles directory, not in it.
+- An agent that launches Chrome with its profiles in a place the picker refuses (the default without `--profiles-dir` is `~/.local/share/hexactra/profiles`) stages in the state directory instead: `~/.local/state/hexactra/profile-staging/<profile>` (`$XDG_STATE_HOME` when set).
+- A node updated from an older agent may still hold `<profile dir>/hexactra-files/staging` or `~/.cache/hexactra/staging`. Nothing is written there any more: the janitor cleans what is left by the same age rule and removes the directory once it is empty.
 - Directories the agent creates are private to the user Chrome runs as (mode 0700); a staged file is 0600.
 - Every directory name is an id (a session, Chrome's download id, an upload). No model text and no page text becomes a path.
 
@@ -217,13 +220,18 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 - When the agent starts and every hour: anything in a download root or a staging directory older than 24 hours is deleted, with the empty directories left behind. `HEXACTRA_FILES_KEEP_HOURS` (`--files-keep-hours`, default 24, at least 1) changes the hours.
 - An upload's staged files (`upload_file`, #1149) stay while the session lives when the page took them: Chrome does not copy a picked file, the page reads it from the staged path when its site sends it. A failed upload's files are deleted at once.
 - When a session ends, its staging directory and its leftover downloads are deleted: the fabric tells the node (`session_closed`, #1142) and the agent removes them at once. The notice is best effort; a file it misses goes with the next hourly pass once it is old enough.
-- Deleting a profile deletes its files with it.
+- Deleting a profile deletes its downloads with it. Its staging directory is beside the profiles: the hourly pass cleans what a deleted profile left there and removes the directory.
+- `hexactra agent uninstall --mode unattended` deletes `hexactra-staging` (the profiles stay unless `--purge-profiles`).
 - Age is counted from when the file was written on the node (its inode change time), not from a date the file carries.
 - A downloaded file is normally gone much sooner: the agent sends it to the console in 8 MiB parts (`download_pull`, #1145) and deletes it from the node, with its entry in Chrome's download list, as soon as the console's transfer store has checked every byte. If the line breaks, the file stays and the next attempt sends only what is missing. Sending a large file does not hold up the browser.
 
 **Disk.** A download or an upload is refused with `NODE_DISK_FULL` when the disk that holds the files has less than 2 GiB free (`HEXACTRA_FILES_MIN_FREE_BYTES`, `--files-min-free-bytes`).
 
-**Checking.** `hexactra agent doctor` prints one `files` line per profile (one `files` line in attended mode): how many files are in the download and staging directories, their size and the free space. A disk under the floor is a warning. The line never holds a file's name. On the node itself: `hexactra-agent files --profiles-dir <dir>` or `hexactra-agent files --attended`.
+**Checking.** `hexactra agent doctor` prints one `files` line per profile (one `files` line in attended mode): how many files are in the download and staging directories, their size, the free space (the smaller, when the two are on different disks) and where both directories are. A disk under the floor is a warning. The line never holds a file's name. On the node itself: `hexactra-agent files --profiles-dir <dir>` or `hexactra-agent files --attended`:
+
+```
+ok   files default: downloads 0 files 0 B, staging 0 files 0 B, 120.0 GiB free (downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads, staging /var/lib/hexactra/hexactra-staging/default)
+```
 
 ## What a node holds of a secret
 

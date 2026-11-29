@@ -166,7 +166,7 @@ impl BrowserLauncher {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(profile, std::fs::Permissions::from_mode(0o700))?;
         }
-        // Agent files (E57.9, #1143): the profile's own download and staging
+        // Agent files (E57.9, #1143): the profile's own download
         // directories, and the download preferences. Read before the stale
         // locks go: the lock is how a Chrome still running on this profile
         // is seen, and then nothing is written. A failure here costs file
@@ -554,7 +554,8 @@ mod tests {
             true
         );
         assert!(profile.join("hexactra-files/downloads/Hexactra").is_dir());
-        assert!(profile.join("hexactra-files/staging").is_dir());
+        // Upload staging is never inside the profile (#1174).
+        assert!(!profile.join("hexactra-files/staging").exists());
         // The browser's locale: UTF-8 when this environment gives none.
         let wanted = utf8_locale_for(
             std::env::var("LC_ALL").ok().as_deref(),

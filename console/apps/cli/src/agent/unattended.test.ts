@@ -24,6 +24,7 @@ import {
   freeDisplay,
   installSteps,
   profileFilesDirs,
+  profileStagingDir,
   readUnattended,
   sessionUnit,
   uninstallSteps,
@@ -112,7 +113,7 @@ describe('install and uninstall steps', () => {
     expect(cmds.indexOf('install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/.config /var/lib/hexactra/.config/hexactra')).toBeLessThan(cmds.findIndex((c) => c.includes('host-credential.json')));
     // The default profile's agent files directories (E57.9): private to the node user, made before the agent starts.
     const filesStep =
-      'install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/profiles /var/lib/hexactra/profiles/default /var/lib/hexactra/profiles/default/hexactra-files /var/lib/hexactra/profiles/default/hexactra-files/downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads/Hexactra /var/lib/hexactra/profiles/default/hexactra-files/staging';
+      'install -d -m 0700 -o hexactra -g hexactra /var/lib/hexactra/profiles /var/lib/hexactra/profiles/default /var/lib/hexactra/profiles/default/hexactra-files /var/lib/hexactra/profiles/default/hexactra-files/downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads/Hexactra /var/lib/hexactra/hexactra-staging /var/lib/hexactra/hexactra-staging/default';
     expect(cmds).toContain(filesStep);
     expect(cmds.indexOf(filesStep)).toBeLessThan(cmds.findIndex((c) => c.startsWith('systemctl enable')));
     expect(cmds.at(-2)).toBe(`systemctl enable --now ${UNITS.display} ${UNITS.session} ${UNITS.agent}`);
@@ -126,6 +127,8 @@ describe('install and uninstall steps', () => {
   it('keeps profiles on uninstall unless asked to purge them', () => {
     expect(uninstallSteps({ purgeProfiles: false }).map((s) => s.argv[0])).not.toContain('userdel');
     expect(uninstallSteps({ purgeProfiles: true }).at(-1)!.argv).toEqual(['userdel', '--remove', 'hexactra']);
+    // Without a purge the profiles stay, and what the agent staged for uploads beside them goes (#1174).
+    expect(uninstallSteps({ purgeProfiles: false }).at(-1)!.argv).toEqual(['rm', '-rf', '/var/lib/hexactra/hexactra-staging']);
   });
 });
 
@@ -248,8 +251,8 @@ describe('hexactra agent install --mode unattended', () => {
           {
             code: 0,
             stdout:
-              'ok   files default: downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (/var/lib/hexactra/profiles/default/hexactra-files)\n' +
-              'warn files work: downloads 0 files 0 B, staging 0 files 0 B, 1.0 GiB free, under the 2.0 GiB floor: downloads and uploads are refused (/var/lib/hexactra/profiles/work/hexactra-files)\n',
+              'ok   files default: downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads, staging /var/lib/hexactra/hexactra-staging/default)\n' +
+              'warn files work: downloads 0 files 0 B, staging 0 files 0 B, 1.0 GiB free, under the 2.0 GiB floor: downloads and uploads are refused (downloads /var/lib/hexactra/profiles/work/hexactra-files/downloads, staging /var/lib/hexactra/hexactra-staging/work)\n',
             stderr: '',
           })
         : run(argv, opts);
@@ -259,7 +262,7 @@ describe('hexactra agent install --mode unattended', () => {
       name: 'files default',
       ok: true,
       warning: false,
-      detail: 'downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (/var/lib/hexactra/profiles/default/hexactra-files)',
+      detail: 'downloads 2 files 1.5 MiB, staging 0 files 0 B, 120.0 GiB free (downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads, staging /var/lib/hexactra/hexactra-staging/default)',
     });
     // A disk under the floor is a warning, never a failure: the node still runs.
     expect(checks.find((c) => c.name === 'files work')).toMatchObject({ ok: true, warning: true, detail: expect.stringContaining('downloads and uploads are refused') });
@@ -413,7 +416,11 @@ describe('the desktop tools the agent drives the whole screen with (#373)', () =
     expect(h.exec).toContainEqual(['sudo', '-n', 'systemctl', 'restart', UNITS.agent]);
     expect(h.exec.some((a) => a[2] === 'cp')).toBe(false);
     // A node installed before agent files (E57.9) gets its directories on update, before the agent restarts.
-    const made = h.exec.findIndex((a) => a[2] === 'install' && a.includes(join(h.layout.home, 'profiles/default/hexactra-files/staging')));
+    const made = h.exec.findIndex((a) => a[2] === 'install' && a.includes(join(h.layout.home, 'hexactra-staging/default')));
+    // Upload staging is beside the profiles, never inside one (#1174): Chrome's own file picker refuses a file from a profile.
+    expect(profileStagingDir(h.layout)).toBe(join(h.layout.home, 'hexactra-staging/default'));
+    expect(profileFilesDirs(h.layout).filter((d) => d.endsWith('staging') || d.includes('/staging/'))).toEqual([join(h.layout.home, 'hexactra-staging')]);
+    expect(profileFilesDirs(h.layout).some((d) => d.startsWith(join(h.layout.home, 'profiles')) && d.includes('staging'))).toBe(false);
     expect(h.exec[made]).toEqual(['sudo', '-n', 'install', '-d', '-m', '0700', '-o', 'hexactra', '-g', 'hexactra', ...profileFilesDirs(h.layout)]);
     expect(made).toBeLessThan(h.exec.findIndex((a) => a[2] === 'systemctl' && a[3] === 'restart'));
   });
