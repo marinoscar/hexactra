@@ -5,17 +5,22 @@
 //      which its enterprise policy fetches within seconds of starting;
 //   3. the command waits for the extension to connect to the agent again and checks its version;
 //   4. it says what is running now.
-// An unattended node's browsers are the agent's own: restarting the agent closes them, and each starts with the new extension at its
-// next run.
+// On an unattended node (#1130), restarting its agent does not close its browsers, and a run does not restart a browser while another
+// session holds the profile: each running profile's browser is restarted through Fleet (as `hexactra fleet profile restart`), and the
+// command waits for the extension to connect to the node's agent again with the released version.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { FleetCommandResult, FleetHost } from '../fleet.js';
 import { fetchAndActivate, readState, updateAgent, updateTargets, updateUnattended, type AgentDeps } from './agent.js';
 import { UNIT_NAME } from './paths.js';
-import { readUnattended } from './unattended.js';
+import { readUnattended, UNITS } from './unattended.js';
+import { connectedExtension, releasedExtension } from './versions.js';
 
 /** How long the extension has to connect again after Chrome restarts. */
 export const EXTENSION_WAIT_MS = 120_000;
+/** How long the node's agent has to be online in Fleet again after its restart. */
+export const HOST_ONLINE_WAIT_MS = 60_000;
 const POLL_MS = 2_000;
 const CHROME_EXIT_WAIT_MS = 20_000;
 const CHROME_BINARY = '/opt/google/chrome/chrome';
@@ -47,6 +52,14 @@ export function bundledExtensionVersion(d: Pick<AgentDeps, 'paths'>): string | n
   } catch {
     return null;
   }
+}
+
+/**
+ * The extension version Chrome should connect with: the released, build-stamped one its policy installs (`0.2.0.138`), else the
+ * bundle's. The bundle's own `0.2.0` is met by every `0.2.0.x`, so alone it never notices an old build.
+ */
+export async function expectedExtension(d: Pick<AgentDeps, 'paths' | 'fetch'>): Promise<string | null> {
+  return (await releasedExtension(d.paths.chromePolicyFile, d.fetch)) ?? bundledExtensionVersion(d);
 }
 
 /** The last extension version the agent logged as connected (`browser extension connected version=Some("…")`), since `since`. */
@@ -101,6 +114,64 @@ export async function waitForExtension(d: AgentDeps, since: Date, want: string |
   return last;
 }
 
+/** This node in Fleet once its agent is online again, or null when it is not online within `timeoutMs`. */
+export async function waitForHost(d: AgentDeps, hostId: string, timeoutMs = HOST_ONLINE_WAIT_MS): Promise<FleetHost | null> {
+  for (let waited = 0; waited <= timeoutMs; waited += POLL_MS) {
+    const host = (await d.api().get<FleetHost[]>('/fleet/hosts')).find((h) => h.id === hostId);
+    if (!host) throw new Error('This node is not in Fleet any more (revoked?). Run `hexactra agent install --mode unattended --reenroll`.');
+    if (host.online) return host;
+    await d.sleep(POLL_MS);
+  }
+  return null;
+}
+
+/** Waits for an extension to connect to the unattended node's agent after `since`, as new as `want`. Returns the last one seen since then. */
+export async function waitForNodeExtension(d: AgentDeps, since: Date, want: string | null, timeoutMs = EXTENSION_WAIT_MS): Promise<string | null> {
+  let last: string | null = null;
+  for (let waited = 0; waited <= timeoutMs; waited += POLL_MS) {
+    const c = connectedExtension(d.exec, UNITS.agent, 'system');
+    if (c && Date.parse(c.at) >= since.getTime()) {
+      last = c.version;
+      if (!want || atLeast(last, want)) return last;
+    }
+    await d.sleep(POLL_MS);
+  }
+  return last;
+}
+
+/**
+ * The unattended node's browsers (#1130): when the connected extension is older than `want`, unknown, or `force`, each running profile's
+ * browser is restarted through Fleet and the new extension is awaited. A profile whose browser is not running starts with it anyway.
+ */
+export async function restartNodeBrowsers(d: AgentDeps, hostId: string, want: string | null, o: { force?: boolean } = {}): Promise<string[]> {
+  const known = connectedExtension(d.exec, UNITS.agent, 'system');
+  if (!o.force && known && want && atLeast(known.version, want)) return [`Node extension ${known.version} connected (already current)`];
+  const host = await waitForHost(d, hostId);
+  if (!host) throw new Error('The node did not come back online in Fleet after its agent restarted. Run `hexactra agent doctor`.');
+  const running = host.profiles.filter((p) => p.running).map((p) => p.name);
+  if (!running.length) return ["No browser is running on the node: each starts with the new extension at its next run"];
+  const since = new Date(Date.now() - 1000);
+  for (const name of running) {
+    d.log(`Restarting the node's browser for profile ${name} so it loads the new extension…`);
+    const r = await d.api().post<FleetCommandResult>(`/fleet/hosts/${encodeURIComponent(hostId)}/profiles/${encodeURIComponent(name)}/restart`, {});
+    if (r.state !== 'succeeded') {
+      throw new Error(`The node's browser for profile ${name} did not restart (${r.error ?? r.state}). Run \`hexactra fleet profile restart ${host.name} ${name}\`, then \`hexactra agent doctor\`.`);
+    }
+  }
+  const got = await waitForNodeExtension(d, since, want);
+  if (got && (!want || atLeast(got, want))) return [`Node extension ${got} connected (restarted: ${running.join(', ')})`];
+  if (got) {
+    throw new Error(
+      `The node's Chrome is running the extension ${got}, older than ${want}. Chrome had not fetched the new one yet: run \`hexactra agent update\` again in a few minutes. ` +
+        'If it stays old, `hexactra agent doctor` checks the Chrome policy.',
+    );
+  }
+  // The node's journal needs sudo or the adm group; Fleet still says whether an extension is connected.
+  const after = await waitForHost(d, hostId, 0);
+  if (after?.browserConnected) return [`Node browsers restarted (${running.join(', ')}); the extension connected, its version is in \`hexactra agent status\``];
+  throw new Error("The extension did not connect to the node's agent after its browser restarted. Run `hexactra agent doctor`; it checks Chrome, the policy and the native host.");
+}
+
 /** The whole update. Returns the lines that say what runs now (the command prints them; the TUI shows them). */
 export async function updateEverything(d: AgentDeps, o: UpdateOptions = {}): Promise<string[]> {
   const targets = updateTargets(d);
@@ -112,8 +183,10 @@ export async function updateEverything(d: AgentDeps, o: UpdateOptions = {}): Pro
   else if (targets.unattended) await fetchAndActivate(d, o);
   updateUnattended(d, interactive);
 
-  const want = bundledExtensionVersion(d);
   const state = readState(d.paths);
+  const unattended = readUnattended(d.paths.agentDir);
+  const usesPolicy = !!unattended || state?.browserKind === 'google-chrome';
+  const want = usesPolicy ? await expectedExtension(d) : bundledExtensionVersion(d);
   if (state) out.push(`Agent ${state.version} (${state.commit.slice(0, 7)})`);
 
   if (targets.attended && state && state.attended && state.browserKind === 'google-chrome') {
@@ -138,7 +211,10 @@ export async function updateEverything(d: AgentDeps, o: UpdateOptions = {}): Pro
     // The agent starts its own browser (Chrome for Testing, a custom browser): the restart closed it, and the next one has the new extension.
     out.push('The browser restarts with the new extension at its next run');
   }
-  if (readUnattended(d.paths.agentDir)) out.push("Unattended node updated: its browsers restarted and start with the new extension at their next run");
+  if (unattended) {
+    out.push('Unattended node updated');
+    out.push(...(await restartNodeBrowsers(d, unattended.hostId, want, { force: o.force })));
+  }
   for (const line of out) d.log(line);
   return out;
 }

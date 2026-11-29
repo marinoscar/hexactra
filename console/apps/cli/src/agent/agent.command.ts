@@ -144,7 +144,7 @@ export const agentCommand: CliCommandRegistration = (program: Command) => {
 
   agent
     .command('update')
-    .description('Update everything on this node to the latest release: the agent, the extension (Chrome is restarted, its tabs restored) and the unattended node; then check what runs')
+    .description('Update everything on this node to the latest release: the agent, the extension (Chrome is restarted, its tabs restored; an unattended node restarts its running browsers) and the unattended node; then check what runs')
     .option('--bundle <file|url>', 'agent bundle to install')
     .option('--version <version>', 'agent release to install')
     .option('--force', 'reinstall even when up to date')
