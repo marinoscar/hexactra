@@ -320,6 +320,10 @@ describe('goal runner characterisation (E38.5)', () => {
     const outcomes = [await runner.advance(run.id, userId, null)];
     expect(search.calls).toHaveLength(1);
     expect(fetch.calls.map((c) => c.url)).toEqual(['https://history.example.test/bridge']);
+    // Every tool sent strict, the web tools included, is a schema OpenAI accepts (#1117: a lookaround in web_search's `site` failed every run).
+    const offered = (s.rounds[0]?.tools ?? []) as { name: string; strict?: boolean; parameters: never }[];
+    expect(offered.some((t) => t.name === 'web_search')).toBe(true);
+    expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
     expect(await record(run.id, s.rounds, fabric, outcomes)).toMatchSnapshot();
   });
 });
