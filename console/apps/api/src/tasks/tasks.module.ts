@@ -28,6 +28,7 @@ import { RunNotifier } from './run-notifier';
 import { RunRemindHandler, RunRemindTask, RunReminders } from './run-reminders';
 import { RunPauseService } from './run-pause.service';
 import { RunPausedSweepHandler, RunPausedSweepTask } from './run-paused.job';
+import { RunSessionSweep, RunSessionSweepHandler, RunSessionSweepTask } from './run-session-sweep.job';
 import { RunsQueryService } from './runs.query';
 import { TasksService } from './tasks.service';
 import { TaskSchedulesController } from './task-schedules.controller';
@@ -71,7 +72,7 @@ const artifacts = runArtifactStore();
   imports: [FabricModule, PoliciesModule, ...(artifacts.imports ?? [])],
   // RunsDeleteController and RunRetentionController first: their fixed paths are declared before any `:id` route.
   controllers: [TasksController, TaskSchedulesController, RunsDeleteController, RunRetentionController, RunReportLinkController, RunsController],
-  providers: [TasksService, RunPauseService, RunPausedSweepHandler, RunPausedSweepTask, RunsQueryService, RunTraceService, RunFilesService, RunReportLinks, RunDeleteService, RunsDeleteHandler, RunRetentionService, RunRetentionHandler, RunRetentionApplyHandler, RunRetentionTask, RunRetentionDoctorCheck, RunTraceDoctorCheck, ...artifacts.providers, TaskSchedulesService, TaskSummaryService, RunNotifier, RunMetrics, RunEvents, RunEndHooks, TaskDeleteHooks, ActionTokenStore, RunActionTokens, RunReminders, RunRemindHandler, RunRemindTask],
+  providers: [TasksService, RunPauseService, RunPausedSweepHandler, RunPausedSweepTask, RunSessionSweep, RunSessionSweepHandler, RunSessionSweepTask, RunsQueryService, RunTraceService, RunFilesService, RunReportLinks, RunDeleteService, RunsDeleteHandler, RunRetentionService, RunRetentionHandler, RunRetentionApplyHandler, RunRetentionTask, RunRetentionDoctorCheck, RunTraceDoctorCheck, ...artifacts.providers, TaskSchedulesService, TaskSummaryService, RunNotifier, RunMetrics, RunEvents, RunEndHooks, TaskDeleteHooks, ActionTokenStore, RunActionTokens, RunReminders, RunRemindHandler, RunRemindTask],
   exports: [...(artifacts.providers.length ? [RUN_ARTIFACT_STORE] : []), TasksService, RunPauseService, RunsQueryService, RunTraceService, RunFilesService, RunReportLinks, RunDeleteService, RunRetentionService, TaskSchedulesService, TaskSummaryService, RunNotifier, RunMetrics, RunEvents, RunEndHooks, TaskDeleteHooks, ActionTokenStore, RunActionTokens, RunReminders],
 })
 export class TasksModule {}
