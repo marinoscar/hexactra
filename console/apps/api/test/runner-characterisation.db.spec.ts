@@ -380,8 +380,11 @@ describe('goal runner characterisation (E38.5)', () => {
       expect(offered.map((t) => t.name).filter((n) => /file|download/.test(n))).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete']);
       // Every file tool is a schema OpenAI's strict function calling accepts.
       expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
-      const snap = await record(run.id, s.rounds, fabric, outcomes);
-      expect(JSON.stringify(snap)).not.toContain('the march statement');
+      const recorded = await record(run.id, s.rounds, fabric, outcomes);
+      expect(JSON.stringify(recorded)).not.toContain('the march statement');
+      // The stall detector's digests are taken over the steps' arguments, which name the stored files by their random handles: in this
+      // fixture alone they differ from run to run, so they are shown as a marker (a digest is 12 hex characters, and nothing else here is).
+      const snap = JSON.parse(JSON.stringify(recorded).replace(/"[0-9a-f]{12}"/g, '"<digest>"')) as typeof recorded;
       expect(snap).toMatchSnapshot();
     });
 

@@ -10,6 +10,10 @@ describe('the kgraph observer binding', () => {
   it('keeps the shape of an account result, not its values', () => {
     expect(postStateOf(obs({ family: 'accounts', resultText: JSON.stringify({ messages: [{ subject: 'Private', id: 'm1' }] }) }))).toEqual({ resultShape: '{messages:[{id:string,subject:string}]}' });
   });
+  it('records a file tool as the call only: its digest of the downloads is not a view of the page (E57.12)', () => {
+    expect(postStateOf(obs({ tool: 'wait_for_download', family: 'files', resultText: '- Stored: file_0123456789 "statement.pdf"', steps: [{ ok: true, url: null, contentHash: 'h7' }] }))).toEqual({});
+    expect(postStateOf(obs({ tool: 'download_url', family: 'files', steps: [{ ok: true, url: 'https://bank.example.test/a.pdf', contentHash: 'h8' }] }))).toEqual({});
+  });
   it('records a web search or page read as the call only: no result text, no shape, and not the page as the browser\'s site (E50.7)', async () => {
     expect(postStateOf(obs({ tool: 'web_fetch', family: 'web', resultText: 'MARKER third-party page text', steps: [{ ok: true, url: 'https://elsewhere.example.test/page', contentHash: 'h1' }] }))).toEqual({});
     const rows: unknown[] = [];

@@ -243,6 +243,9 @@ export function postStateOf(o: ToolCallObservation): PostState {
   // A web search or page read (E50.7) is recorded as the call (tool and argument bindings): its result is third-party text, so no shape, and
   // the page it read is not where the browser is (its host would be taken for the site of the next click).
   if (o.family === 'web') return post;
+  // A file tool (E57.12) is recorded as the call too: what it returned is a digest of the run's downloads or of agent storage, not a view of
+  // the page, and a download's address is not where the browser is.
+  if (o.family === 'files') return post;
   const last = [...o.steps].reverse().find((s) => s.url || s.contentHash);
   const at = hostAndPath(last?.url ?? null);
   if (at) {

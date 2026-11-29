@@ -283,6 +283,23 @@ describe('wait_for_download: Stop and Pause', () => {
     expect(run.store.rows()).toEqual([]);
   });
 
+  it('Pause while files are copied: the copy under way finishes, the rest stay on the node, and the run pauses', async () => {
+    const run = fakeFilesRun();
+    run.downloads.start({ name: 'a.pdf', content: 'a' });
+    run.downloads.start({ name: 'b.pdf', content: 'b' });
+    run.downloads.latencyMs = 20;
+    const pending = wait(run, 600);
+    await tick(30);
+    run.stop.pauseRequested = true;
+    const text = await pending;
+    expect(text).toContain('"a.pdf"');
+    expect(text).not.toContain('"b.pdf"');
+    expect(run.ctx.state.stop).toBe('owner_pause');
+    expect(run.fileStore.files.map((f) => f.name)).toEqual(['a.pdf']);
+    expect(run.downloads.downloads.map((d) => d.name)).toEqual(['b.pdf']);
+    expect(run.store.rows()).toMatchObject([{ ok: true, summary: 'stored 1 file (1 B): "a.pdf"' }]);
+  });
+
   it('another job took the run during the wait: nothing more is asked of the browser', async () => {
     const run = fakeFilesRun({ limits: { pollMs: 10 } });
     run.downloads.start({ name: 'slow.iso', state: 'in_progress' });

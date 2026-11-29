@@ -127,6 +127,12 @@ export async function waitForDownloads(ctx: FilesContext, tool: string, port: Do
           out.stopped = true;
           return out;
         }
+        // Pause pressed meanwhile: the copy that was under way finished (an action already sent is never cut off by a Pause), the files
+        // not yet copied stay on the node for the wait after Resume, and the run pauses after this call.
+        if (control.pauseRequested) {
+          ctx.state.stop ??= 'owner_pause';
+          return out;
+        }
       }
       if (settled(out)) return out;
       const elapsed = Date.now() - started;
