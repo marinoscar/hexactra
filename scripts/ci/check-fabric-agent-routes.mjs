@@ -19,7 +19,8 @@ export function agentPaths(clientSource) {
   const host = at >= 0 ? clientSource.slice(at) : clientSource;
   const out = new Set();
   for (const m of host.matchAll(/"(v1\/hosts\/[^"?]*)/g)) {
-    const p = m[1].replace(/\{[a-z_]+\}/g, ID);
+    // `{n}` is a transfer's part number (#1141); every other placeholder is an id.
+    const p = m[1].replace(/\{n\}/g, '0').replace(/\{[a-z_]+\}/g, ID);
     // `v1/hosts` itself is the admin listing, and a bare `v1/hosts/<id>` is admin too: only the host's own routes are forwarded.
     if (p === 'v1/hosts' || /^v1\/hosts\/[0-9a-f-]{36}$/.test(p)) continue;
     out.add(`/fabric/${p}`);

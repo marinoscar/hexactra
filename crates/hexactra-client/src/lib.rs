@@ -12,6 +12,9 @@ use hexactra_core::remote::{
     RegisterHostResponse, RemoteAction, RespondHandoffRequest, SessionView, WebhookDelivery,
     WebhookView,
 };
+use hexactra_core::transfer::{
+    CompleteTransferRequest, CreateTransferRequest, HostCreateTransferRequest, TransferView,
+};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use url::Url;
@@ -705,6 +708,273 @@ impl HostClient {
                 Method::POST,
                 &format!("v1/hosts/{host_id}/operations/{op_id}/result"),
                 Some(result),
+                None,
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+/// Longest one transfer part may take to send (8 MiB on a slow uplink).
+pub const TRANSFER_PART_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// Longest one content read may take; resume with an offset after it.
+pub const TRANSFER_CONTENT_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
+impl Http {
+    /// A request with a raw body (a transfer part) or none.
+    async fn send_raw(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<reqwest::Body>,
+        range_from: Option<u64>,
+        timeout: Duration,
+    ) -> Result<reqwest::Response> {
+        let mut req = self.http.request(method, self.url(path)?).timeout(timeout);
+        if !self.token.is_empty() {
+            req = req.bearer_auth(&self.token);
+        }
+        if let Some(b) = body {
+            req = req
+                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                .body(b);
+        }
+        if let Some(from) = range_from {
+            req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        let resp = req.send().await?;
+        if resp.status().is_success() {
+            return Ok(resp);
+        }
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        let (code, message) = match serde_json::from_str::<ApiError>(&text) {
+            Ok(e) => (e.error, e.message),
+            Err(_) => ("http_error".to_string(), text),
+        };
+        Err(ClientError::Api {
+            status,
+            code,
+            message,
+        })
+    }
+}
+
+/// The transfer store's host routes (E57.7, #1141): how the node moves a
+/// file's bytes to and from the control plane, by handle and in parts of
+/// [`hexactra_core::transfer::TRANSFER_PART_SIZE`]. A host reaches only
+/// transfers of sessions on it.
+impl HostClient {
+    /// Open an `up` transfer (node to console) of `size` bytes for a
+    /// session on this host.
+    pub async fn create_transfer(
+        &self,
+        host_id: Uuid,
+        session_id: Uuid,
+        size: u64,
+        sha256: Option<String>,
+    ) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::POST,
+                &format!("v1/hosts/{host_id}/sessions/{session_id}/transfers"),
+                Some(&HostCreateTransferRequest { size, sha256 }),
+                None,
+            )
+            .await
+    }
+
+    /// A transfer's state: its size, sha256 and the parts received.
+    pub async fn transfer(&self, host_id: Uuid, id: Uuid) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::GET,
+                &format!("v1/hosts/{host_id}/transfers/{id}"),
+                NO_BODY,
+                None,
+            )
+            .await
+    }
+
+    /// Send part `n` of an `up` transfer. Safe to repeat with the same
+    /// bytes after a broken request.
+    pub async fn put_transfer_part(
+        &self,
+        host_id: Uuid,
+        id: Uuid,
+        n: u32,
+        bytes: impl Into<reqwest::Body>,
+    ) -> Result<TransferView> {
+        Ok(self
+            .http
+            .send_raw(
+                Method::PUT,
+                &format!("v1/hosts/{host_id}/transfers/{id}/parts/{n}"),
+                Some(bytes.into()),
+                None,
+                TRANSFER_PART_TIMEOUT,
+            )
+            .await?
+            .json()
+            .await?)
+    }
+
+    /// Finish an `up` transfer; `sha256` is what the node computed while
+    /// sending. The answer's `sha256` is the control plane's own.
+    pub async fn complete_transfer(
+        &self,
+        host_id: Uuid,
+        id: Uuid,
+        sha256: Option<String>,
+    ) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::POST,
+                &format!("v1/hosts/{host_id}/transfers/{id}/complete"),
+                Some(&CompleteTransferRequest { sha256 }),
+                None,
+            )
+            .await
+    }
+
+    /// The bytes of a complete `down` transfer from byte `from` on, as a
+    /// response to read chunk by chunk (`chunk().await`), never whole.
+    pub async fn transfer_content(
+        &self,
+        host_id: Uuid,
+        id: Uuid,
+        from: u64,
+    ) -> Result<reqwest::Response> {
+        self.http
+            .send_raw(
+                Method::GET,
+                &format!("v1/hosts/{host_id}/transfers/{id}/content"),
+                None,
+                (from > 0).then_some(from),
+                TRANSFER_CONTENT_TIMEOUT,
+            )
+            .await
+    }
+
+    /// Give up an `up` transfer: its bytes are removed.
+    pub async fn abort_transfer(&self, host_id: Uuid, id: Uuid) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::DELETE,
+                &format!("v1/hosts/{host_id}/transfers/{id}"),
+                NO_BODY,
+                None,
+            )
+            .await
+    }
+}
+
+/// The transfer store's client routes (E57.7, #1141). `owner_id` on every
+/// call is the owner the caller acts for: it must be the session's owner.
+impl ControlClient {
+    /// Create a transfer for a session.
+    pub async fn create_transfer(
+        &self,
+        session_id: Uuid,
+        req: &CreateTransferRequest,
+    ) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::POST,
+                &format!("v1/sessions/{session_id}/transfers"),
+                Some(req),
+                None,
+            )
+            .await
+    }
+
+    fn transfer_path(id: Uuid, rest: &str, owner_id: Option<&str>) -> String {
+        let mut url = Url::parse("http://x/").expect("static URL");
+        if let Some(o) = owner_id {
+            url.query_pairs_mut().append_pair("owner_id", o);
+        }
+        match url.query() {
+            Some(q) => format!("v1/transfers/{id}{rest}?{q}"),
+            None => format!("v1/transfers/{id}{rest}"),
+        }
+    }
+
+    pub async fn transfer(&self, id: Uuid, owner_id: Option<&str>) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::GET,
+                &Self::transfer_path(id, "", owner_id),
+                NO_BODY,
+                None,
+            )
+            .await
+    }
+
+    /// Send part `n` of a `down` transfer.
+    pub async fn put_transfer_part(
+        &self,
+        id: Uuid,
+        owner_id: Option<&str>,
+        n: u32,
+        bytes: impl Into<reqwest::Body>,
+    ) -> Result<TransferView> {
+        Ok(self
+            .http
+            .send_raw(
+                Method::PUT,
+                &Self::transfer_path(id, &format!("/parts/{n}"), owner_id),
+                Some(bytes.into()),
+                None,
+                TRANSFER_PART_TIMEOUT,
+            )
+            .await?
+            .json()
+            .await?)
+    }
+
+    /// Finish a `down` transfer.
+    pub async fn complete_transfer(
+        &self,
+        id: Uuid,
+        owner_id: Option<&str>,
+        sha256: Option<String>,
+    ) -> Result<TransferView> {
+        self.http
+            .json(
+                Method::POST,
+                &Self::transfer_path(id, "/complete", owner_id),
+                Some(&CompleteTransferRequest { sha256 }),
+                None,
+            )
+            .await
+    }
+
+    /// The bytes of a complete `up` transfer from byte `from` on, to read
+    /// chunk by chunk.
+    pub async fn transfer_content(
+        &self,
+        id: Uuid,
+        owner_id: Option<&str>,
+        from: u64,
+    ) -> Result<reqwest::Response> {
+        self.http
+            .send_raw(
+                Method::GET,
+                &Self::transfer_path(id, "/content", owner_id),
+                None,
+                (from > 0).then_some(from),
+                TRANSFER_CONTENT_TIMEOUT,
+            )
+            .await
+    }
+
+    /// Delete a transfer and its bytes.
+    pub async fn delete_transfer(&self, id: Uuid, owner_id: Option<&str>) -> Result<()> {
+        self.http
+            .send(
+                Method::DELETE,
+                &Self::transfer_path(id, "", owner_id),
+                NO_BODY,
                 None,
             )
             .await?;

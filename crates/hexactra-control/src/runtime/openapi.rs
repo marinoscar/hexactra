@@ -7,6 +7,9 @@
 #![allow(unused_imports)]
 
 pub use hexactra_core::remote::*;
+pub use hexactra_core::transfer::{
+    CompleteTransferRequest, CreateTransferRequest, HostCreateTransferRequest, TransferView,
+};
 pub use serde_json::Value as Object;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi, ToSchema};
@@ -115,6 +118,18 @@ impl Modify for Bearer {
         super::takeover::renew,
         super::takeover::release,
         super::takeover::current,
+        super::transfers_api::create,
+        super::transfers_api::read,
+        super::transfers_api::put_part,
+        super::transfers_api::content,
+        super::transfers_api::complete,
+        super::transfers_api::remove,
+        super::transfers_api::host_create,
+        super::transfers_api::host_read,
+        super::transfers_api::host_put_part,
+        super::transfers_api::host_content,
+        super::transfers_api::host_complete,
+        super::transfers_api::host_abort,
     ),
     components(schemas(ScreenshotResult)),
     tags(
@@ -125,6 +140,7 @@ impl Modify for Bearer {
         (name = "webhooks", description = "Channels that reach a person"),
         (name = "events", description = "Server-sent event stream"),
         (name = "artifacts", description = "Short-lived screenshot bytes"),
+        (name = "transfers", description = "Files moved between a node and the console by handle, in parts (up to 500 MiB)"),
         (name = "secrets", description = "Per-owner secrets providers the fabric types stored secrets from"),
         (name = "credentials", description = "Host enrollment and service tokens"),
         (name = "agent", description = "Routes used by host agents"),

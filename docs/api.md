@@ -104,6 +104,17 @@ see [remote-control-api.md](remote-control-api.md#human-handoff). The
 TypeScript SDK wraps them as `createHandoff`, `listHandoffs`, `getHandoff`,
 `respondHandoff`, `cancelHandoff` and `typeSecret`.
 
+### File transfers
+
+Files of up to 500 MiB move between a node and the console by handle, in 8 MiB
+parts, through the remote control API's transfer store
+(`POST /v1/sessions/{id}/transfers`, `PUT /v1/transfers/{id}/parts/{n}`,
+`POST /v1/transfers/{id}/complete`, `GET /v1/transfers/{id}/content` with
+`Range`, `DELETE /v1/transfers/{id}`, and the node's own routes under
+`/v1/hosts/{id}/`): see
+[remote-control-api.md](remote-control-api.md#transfers). A control message
+carries the handle, never the bytes.
+
 ## MCP Tools
 
 The following MCP tools are available:

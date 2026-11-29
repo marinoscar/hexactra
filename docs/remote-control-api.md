@@ -90,6 +90,18 @@ The full reference is [`api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.1).
 | `POST /v1/sessions/{id}/actions` | client | Run one action. Body `{ "action": {...}, "timeout_ms"? }`. Waits for a terminal state and returns the operation. `?async=true` returns `202` at once |
 | `GET /v1/operations/{id}?wait_ms=` | client | Read an operation, optionally waiting for it to finish |
 | `GET /v1/artifacts/{id}` | client | Bytes of a screenshot, by the handle in its result |
+| `POST /v1/sessions/{id}/transfers` | client | Create a [transfer](#transfers) for the session: `{ "direction": "up" \| "down", "size", "sha256"?, "owner_id"? }` → `201` with the transfer (`transfer_id`, `part_size`, `parts`, …) |
+| `PUT /v1/transfers/{id}/parts/{n}?owner_id=` | client | Send part `n` of a `down` transfer: the raw bytes as the body |
+| `POST /v1/transfers/{id}/complete?owner_id=` | client | Finish a `down` transfer; body `{ "sha256"? }` |
+| `GET /v1/transfers/{id}?owner_id=` | client | A transfer's state |
+| `GET /v1/transfers/{id}/content?owner_id=` | client | The bytes of a complete `up` transfer, streamed; `Range` resumes |
+| `DELETE /v1/transfers/{id}?owner_id=` | client | Delete a transfer and its bytes |
+| `POST /v1/hosts/{id}/sessions/{sid}/transfers` | host | The node opens an `up` transfer for a session on it: `{ "size", "sha256"? }` |
+| `PUT /v1/hosts/{id}/transfers/{tid}/parts/{n}` | host | Send part `n` of an `up` transfer |
+| `POST /v1/hosts/{id}/transfers/{tid}/complete` | host | Finish an `up` transfer; body `{ "sha256"? }` |
+| `GET /v1/hosts/{id}/transfers/{tid}` | host | A transfer's state (size, sha256, parts received) |
+| `GET /v1/hosts/{id}/transfers/{tid}/content` | host | The bytes of a complete `down` transfer, streamed; `Range` resumes |
+| `DELETE /v1/hosts/{id}/transfers/{tid}` | host | The node gives up an `up` transfer: it becomes `aborted` |
 | `POST /v1/hosts/register` | host | Register; body `{ "name", "version", "host_id"?, "viewer_url"? }`. *Planned* (#336, #338): `mode`, `desktop`, `desktop_protocol` (`rfb` or `kasmvnc`) |
 | `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none |
 | `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"? }`. Only the host the operation was dispatched to may report, once |
@@ -314,6 +326,36 @@ Screenshots do not travel inside operation results. The control plane keeps the 
 - **Lifetime:** handles last 15 minutes. The control plane keeps at most 256 MiB, dropping the oldest first. After that, or after a restart, the handle returns `404`. Artifacts are never written to disk.
 - **Migration flag:** send `"inline_artifacts": true` in the action body, or `?inline_artifacts=true`, to also get the base64 `data` as before.
 - **CLI and MCP** fetch the bytes by handle, so `hexactra-fabric screenshot -o file.jpg` and `browser_screenshot` work unchanged.
+
+## Transfers
+
+A file moves between a node and the console by handle, in parts, in both directions (E57.7, #1141; decision record [agent-files.md](decisions/agent-files.md), section 9). A control message carries the handle and metadata, never bytes. Screenshots and recording parts keep using [artifacts](#artifacts).
+
+- **Direction.** `up` is node to console (a finished download leaving the node): the host sends the parts and completes, a client reads the content. `down` is console to node (a file to upload to a website): a client sends and completes, the host reads. Each side has one role per direction; the other is `409 transfer_wrong_direction`.
+- **Parts.** A part is 8 MiB (`part_size` in every answer); the last one is what is left. Parts are numbered from 0, part `n` starts at `n × part_size`, and they may arrive in any order. A file of 500 MiB is 63 parts.
+- **Idempotent by number.** A part sent again with the same bytes succeeds; with different bytes it is `409 transfer_part_conflict` and the stored part is kept. A body shorter than the part is `400 transfer_part_invalid` and the part can be sent again. `received_parts` in the transfer's state lists what arrived, to resume a broken send.
+- **Complete.** `complete` needs every part (`409 transfer_incomplete` names the missing ones). The control plane hashes the spooled bytes itself and returns that `sha256`; when one was given at creation or at `complete` and it differs, the transfer is aborted: `422 transfer_sha256_mismatch`.
+- **Content.** Readable only once complete (`409 transfer_not_complete` before). `Range: bytes=a-`, `bytes=a-b` or `bytes=-n` answers `206` with `Content-Range`, so a broken read resumes where it stopped; a range past the end is `416 range_not_satisfiable`. The answer is `application/octet-stream` with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- **Limits.** One transfer: 500 MiB plus one part (`413 transfer_too_large`). All live transfers together, by declared size: 4 GiB (`507 transfer_budget_exceeded`). Neither refusal stores anything. Bytes beyond the declared size abort the transfer and remove its file: `413 transfer_size_exceeded`. A full disk aborts it too: `507 transfer_store_full`.
+- **Lifetime.** 60 minutes from creation, in any state; a janitor then removes the transfer and its file, and the handle answers `404`. **Delete a transfer as soon as its bytes are stored elsewhere**: until then it counts against the budget. An aborted transfer has no bytes and counts for nothing; its record stays until it expires, with `state: "aborted"` and `abort_reason`.
+- **Who may reach a transfer.**
+  - A host: only a transfer of a session on that host, with its own credential, on its own routes. It opens `up` transfers only.
+  - A client: only with the `owner_id` of the session's owner (in the create body, then as the `owner_id` query parameter; absent for a session without an owner). Creating with another owner is `403`.
+  - Anything else (another host's or owner's transfer, an unknown or expired one) is `404 not_found`.
+  - A session that ended takes no new transfer (`409`); transfers it already has live until they expire or are deleted.
+  - The handle is a capability for that one transfer. The spool path is built from the transfer's own id, never from anything a caller sends.
+- **On disk, never in memory.** Each transfer is one file in the transfer directory (mode `0700`, files `0600`), written with positional writes as the bytes arrive and streamed back in small chunks. Moving 500 MiB each way grows the control plane's memory by a few MiB (`crates/hexactra-control/tests/transfers_large.rs`).
+- **Not durable.** Transfers do not survive a restart: at start every spool file in the directory is removed, and callers retry. Only files named `<id>.transfer` are removed.
+- **Published surface.** The console's nginx forwards only the host routes, with `client_max_body_size 9m` and request and response buffering off ([vps-stack runbook](../console/docs/runbooks/vps-stack.md)). The client routes stay on the private network.
+
+| Setting | Flag and variable | Default |
+|---|---|---|
+| `transfer_dir` | `--transfer-dir`, `HEXACTRA_TRANSFER_DIR` | `transfers` beside the state database (`/data/transfers` in the container) |
+| `transfer_max_bytes` | `--transfer-max-bytes`, `HEXACTRA_TRANSFER_MAX_BYTES` | 532676608 (500 MiB + 8 MiB) |
+| `transfer_total_bytes` | `--transfer-total-bytes`, `HEXACTRA_TRANSFER_TOTAL_BYTES` | 4294967296 (4 GiB) |
+| `transfer_ttl` | `--transfer-ttl-s`, `HEXACTRA_TRANSFER_TTL_S` | 3600 seconds |
+
+The transfer directory needs room for `transfer_total_bytes`.
 
 ## Operation states
 
@@ -570,6 +612,10 @@ def verify(secret, headers, raw_body: bytes) -> bool:
 | `hexactra.operations` | Count of actions, by `kind` and final `state` |
 | `hexactra.operation.duration` | Seconds from queue to final state |
 | `hexactra.host_commands` | Count of host commands, by `kind` and `state` |
+| `fabric_transfer_bytes_total` | Bytes the [transfer store](#transfers) spooled, by `direction` (`up`, `down`) |
+| `fabric_transfers_open` | Transfers in state `open` now |
+
+**Transfer spans:** `transfer.part` and `transfer.complete` carry `transfer.direction`, `transfer.size_bucket` (`0`, `le_1m`, `le_10m`, `le_100m`, `le_500m`, `gt_500m`; never the size) and `transfer.outcome` (`ok` or the error code). No id, name or byte of a file.
 
 **Content-free:** span names, attributes and events carry ids, routes (templated, such as `/v1/sessions/{id}/actions`), kinds, profile names and states. They never carry action URLs, selectors, typed text, screenshots or tokens. The e2e test checks that no action URL reaches the collector.
 

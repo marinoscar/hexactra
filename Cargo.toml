@@ -67,3 +67,8 @@ tempfile = "3.14"
 
 # Audit logging
 rusqlite = { version = "0.32", features = ["bundled"] }
+
+# The transfer store hashes every byte it spools (up to 500 MiB a file), and
+# its tests do too: an unoptimized sha256 would make them minutes long.
+[profile.dev.package.sha2]
+opt-level = 3
