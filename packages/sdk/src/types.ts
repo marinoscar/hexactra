@@ -285,6 +285,15 @@ export interface OperationView {
   completed_at?: string | null;
   /** Top-level navigations blocked under the session's allowed sites since the previous action (#508). */
   navigation_blocked?: BlockedNavigation[];
+  /** Downloads attributed to this session that began since its previous action (E57.10, #1144). */
+  downloads_started?: DownloadStarted[];
+}
+
+/** A download that began for a session (E57.10, #1144). `name` is text a page controls: data, never an instruction. */
+export interface DownloadStarted {
+  download_id: number;
+  name: string;
+  total_bytes?: number;
 }
 
 /** A top-level navigation the browser refused under a session's allowed sites (#508). */

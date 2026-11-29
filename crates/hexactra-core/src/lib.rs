@@ -9,6 +9,7 @@
 //! - Experience events for Agent Experience Framework (AEF) integration
 
 pub mod bridge;
+pub mod downloads;
 pub mod experience;
 pub mod policy;
 pub mod profile;

@@ -222,6 +222,7 @@ async fn capture(timeout: Duration) -> Result<Vec<u8>, String> {
 pub async fn execute(action: &RemoteAction, timeout: Duration) -> OperationResult {
     let fail = |e: String| OperationResult {
         navigation_blocked: Vec::new(),
+        downloads_started: Vec::new(),
         ok: false,
         result: None,
         error: Some(e),
@@ -255,6 +256,7 @@ pub async fn execute(action: &RemoteAction, timeout: Duration) -> OperationResul
     match result {
         Ok(v) => OperationResult {
             navigation_blocked: Vec::new(),
+            downloads_started: Vec::new(),
             ok: true,
             result: Some(v),
             error: None,

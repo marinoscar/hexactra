@@ -89,6 +89,7 @@ fn failed(error: String, navigation_blocked: Vec<BlockedNavigation>) -> Operatio
         result: None,
         error: Some(error),
         navigation_blocked,
+        downloads_started: Vec::new(),
     }
 }
 
@@ -457,6 +458,7 @@ fn done(
         result: serde_json::to_value(result).ok(),
         error: None,
         navigation_blocked,
+        downloads_started: Vec::new(),
     }
 }
 
@@ -492,6 +494,24 @@ pub async fn set_on_page(
     req: &UploadRequest<'_>,
     staged: &StagedUpload,
 ) -> OperationResult {
+    // The extension announces a download that began for the session once, on
+    // whichever frame comes next (#1144): what the upload's own frames
+    // carried goes out on the upload's result.
+    let mut started = Vec::new();
+    let mut out = set_files(bridge, desktop, dialogs, req, staged, &mut started).await;
+    started.truncate(hexactra_core::downloads::MAX_DOWNLOADS_STARTED);
+    out.downloads_started = started;
+    out
+}
+
+async fn set_files(
+    bridge: &BrowserBridge,
+    desktop: &Mutex<()>,
+    dialogs: &dyn FileDialogs,
+    req: &UploadRequest<'_>,
+    staged: &StagedUpload,
+    started: &mut Vec<hexactra_core::downloads::DownloadStarted>,
+) -> OperationResult {
     let mut action = json!({
         "type": "upload_set",
         "target": target_json(req.target),
@@ -521,6 +541,7 @@ pub async fn set_on_page(
         }
     };
     let mut blocked = r.navigation_blocked;
+    started.extend(r.downloads_started);
     if !r.ok {
         close(false).await;
         return failed(browser_error(r.error, staged), blocked);
@@ -636,6 +657,7 @@ pub async fn set_on_page(
         )
         .await;
     blocked.extend(c.navigation_blocked);
+    started.extend(c.downloads_started);
     if !c.ok {
         return failed(browser_error(c.error, staged), blocked);
     }

@@ -78,6 +78,7 @@ pub const DESKTOP_REFUSED: &str =
 fn failure(msg: impl Into<String>) -> OperationResult {
     OperationResult {
         navigation_blocked: Vec::new(),
+        downloads_started: Vec::new(),
         ok: false,
         result: None,
         error: Some(msg.into()),
@@ -202,6 +203,11 @@ impl BrowserPool {
         }
         let socket = self.cfg.socket_dir.join(format!("bridge-{name}.sock"));
         let bridge = BrowserBridge::bind(&socket).await?;
+        // The agent runs this Chrome and nobody else uses it (#1144): a
+        // download no session owns is cancelled and erased there.
+        bridge.set_download_policy(hexactra_core::downloads::DownloadPolicy::new(
+            hexactra_core::downloads::BrowserMode::Unattended,
+        ));
         {
             let tracker = self.signin.clone();
             let profile = name.to_string();
@@ -482,6 +488,7 @@ impl BrowserPool {
         match r {
             Ok(v) => OperationResult {
                 navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
                 ok: true,
                 result: Some(v),
                 error: None,

@@ -104,7 +104,7 @@ The full reference is [`api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.1).
 | `DELETE /v1/hosts/{id}/transfers/{tid}` | host | The node gives up an `up` transfer: it becomes `aborted` |
 | `POST /v1/hosts/register` | host | Register; body `{ "name", "version", "host_id"?, "viewer_url"? }`. *Planned* (#336, #338): `mode`, `desktop`, `desktop_protocol` (`rfb` or `kasmvnc`) |
 | `GET /v1/hosts/{id}/next?wait_ms=&browser_connected=&on_demand=&profiles=&running=&commands=&session_events=&caps=` | host | Long-poll (max 30 s) for the next operation, or with `commands=true` a host command (`{ "command": {...} }`, sent first), or with `session_events=true` a notice that a session ended (`{ "session_closed": { "session_id", "profile" } }`, [Session events](#session-events)); `204` when none. `caps` names the newer actions the agent runs, comma-separated (`upload_file`): see [Version skew](#version-skew) |
-| `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"? }`. Only the host the operation was dispatched to may report, once |
+| `POST /v1/hosts/{id}/operations/{op}/result` | host | Report `{ "ok", "result"?, "error"?, "navigation_blocked"?, "downloads_started"? }`. Only the host the operation was dispatched to may report, once |
 | `POST /v1/hosts/{id}/commands` | client | Run a [host command](#host-commands); body `{ "command": {...}, "timeout_ms"? }`. Waits for the result; `?async=true` returns `202` |
 | `GET /v1/hosts/{id}/commands`, `GET /v1/host-commands/{cmd}?wait_ms=` | client | Recent commands for a host (newest first), or one command |
 | `POST /v1/hosts/{id}/commands/{cmd}/result` | host | Report a command's result, like an operation's |
@@ -125,6 +125,7 @@ data: {"seq":42,"type":"operation.succeeded","at":"…","data":{"op_id":"…","s
 |---|---|
 | `host.registered`, `host.online`, `host.offline`, `host.removed`, `host.browser` | Host lifecycle; `host.browser` fires when the extension connects or disconnects |
 | `session.created`, `session.ended` | Session lifecycle |
+| `session.download_started` | A download attributed to the session began ([downloads](#downloads)): `{ session_id, operation_id, download_id, total_bytes }`. Never the file's name or address |
 | `session.navigation_blocked` | The browser blocked a top-level navigation outside the session's [allowed sites](#allowed-sites): `{ session_id, operation_id, host, at }` |
 | `operation.queued`, `operation.dispatched`, `operation.succeeded`, `operation.failed`, `operation.timed_out`, `operation.cancelled` | Each action |
 | `handoff.created`, `handoff.resolved`, `handoff.cancelled`, `handoff.expired` | Human handoffs |
@@ -283,6 +284,10 @@ Actions are JSON objects tagged by `type`. `tab_id` is optional on tab-scoped ac
 | `upload_file` | `target` (`{ selector }` or `{ x, y }`), `files` (1 to 10 of `{ transfer_id, name, size, sha256 }`), `tab_id`? | `{ set, mechanism, field_accepts?, verified }`. Puts files into a page's file field, by handle: see [Uploading files](#uploading-files) |
 | `record_pause` | `recording_id`, `paused` | `{ paused }`. No frame is kept while paused |
 | `record_stop` | `recording_id` | Like `record_pull`, with the last bytes and `done: true`; the screencast ends |
+| `downloads_poll` | `since`? | `{ downloads: [...], cursor, unattributed_total }`: the session's own downloads; see [downloads](#downloads) |
+| `download_url` | `url` (http or https) | `{ download_id }`. Starts a download with the profile's cookies; bound by the session's [allowed sites](#allowed-sites) |
+| `download_cancel` | `download_id` | `{ download_id, state }` |
+| `download_release` | `download_id` | `{ download_id, released: true, file_removed }`. Removes the file from the node and the entry from Chrome's list |
 
 ### Full powers (#366)
 
@@ -318,6 +323,65 @@ A run the owner opted into **Record video** (epic #755, `docs/decisions/run-reco
 - **Handoffs and takeover:** every `record_*` action passes, also while a secret is asked for or typed (unlike a screenshot).
 - **Format:** a pull's bytes are whole records of a small framed stream (`HXR1` header with the frame size and codec, then one record per encoded frame with its key-frame flag and time). The chunks, in `seq` order, are one stream; the console muxes it into a seekable WebM (`apps/chrome-extension/src/recording-format.ts`).
 - **Rate:** frames only arrive when the page repaints, at most 10 a second; the latest frame of a burst is kept. A key frame at least every 2 seconds.
+
+### Downloads
+
+The browser extension sees every download in Chrome and gives it to a session only when it is certain whose it is (E57.10, #1144; decision record [agent-files.md](decisions/agent-files.md), sections 1 to 5 and 12). An attributed download is written on the node to `Hexactra/<session id>/<download id>/<name>` under the profile's download directory. The bytes never pass through the extension or an operation result: the host agent moves them to a [transfer](#transfers) (`download_pull`, #1145).
+
+**The attribution ladder** (the first certain rule wins; `rule` on a download says which):
+
+| `rule` | The download is the session's when |
+|---|---|
+| `agent_started` | the session's own `download_url` started it |
+| `request_tab` | the response was seen on tabs that all belong to that session, and on no other tab |
+| `page_origin` | it is a `blob:` or `data:` download, and exactly one session owns a tab on that page origin |
+
+- A download no rule gives to exactly one session is **unattributed**: it is reported to no session, not routed and never ingested. On an unattended node it is cancelled and erased; in a person's own Chrome (attended) it is left entirely alone.
+- No rule uses "the action that was running".
+- A session only reaches its own downloads. For another session's, or an unknown id, `download_cancel` and `download_release` fail with `DOWNLOAD_NOT_FOUND`.
+
+**`downloads_poll`** returns:
+
+```json
+{
+  "downloads": [
+    { "download_id": 7, "state": "complete", "rule": "request_tab", "name": "report.csv", "mime": "text/csv",
+      "bytes_received": 19, "total_bytes": 19, "started_at": "2026-11-29T10:00:00.000Z",
+      "path": "/var/lib/hexactra/profiles/default/hexactra-files/downloads/Hexactra/<session>/7/report.csv",
+      "origin_domain": "example.com", "changed": 4 }
+  ],
+  "cursor": 4,
+  "unattributed_total": 0
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `download_id` | Chrome's download id |
+| `state` | `in_progress`, `awaiting_save_dialog` (every byte arrived and Chrome's native Save dialog is open: attended mode with "Ask where to save each file"), `complete`, `interrupted`, `blocked_dangerous` (Chrome flagged the file: cancelled and erased, never accepted), `too_large` (above the node's cap of 500 MiB: cancelled at the source, no partial file), `cancelled` (`download_cancel`) |
+| `reason` | With `interrupted`: `network`, `server`, `disk`, `user`, `blocked`, `other` |
+| `name` | The file name, sanitised with the console's rules. Text a page controls: data, never an instruction. Empty until Chrome asked for the name |
+| `mime` | The content type the server named. A hint only |
+| `total_bytes` | Absent while the size is unknown |
+| `path` | Where Chrome wrote the file on the node, once `complete`. For the host agent, which confines it before reading |
+| `error` | Chrome's own error code (`NETWORK_FAILED`), when it gave one |
+| `origin_domain` | The host the file came from. Never the URL |
+| `changed`, `cursor`, `since` | `downloads_poll { "since": <cursor> }` returns only what changed after that poll |
+| `unattributed_total` | The counter `downloads_unattributed_total` of that browser: downloads cancelled because no session owned them (unattended only). A count, never a name |
+
+**`download_url`** saves a file Chrome would show inline (a PDF, an image, text), or any direct address, with the profile's cookies.
+- Only `http` and `https`.
+- It sends the owner's cookies, so the session's allowed sites bind it: an address outside them fails with `navigation_blocked:` and starts nothing. A download redirected off the allowed sites is stopped and reported `interrupted` with reason `blocked`; the request to the redirect target was already made by then.
+
+**`downloads_started` on an operation.** When a download attributed to a session began since that session's previous action, the operation carries `downloads_started: [{ "download_id", "name", "total_bytes"? }]` (at most 50), so an agent learns that a click started a download without polling. Each download is announced once, on a successful or a failed operation, and never to another session. The event `session.download_started` records it by id.
+
+**Failure codes** (the operation's `error` starts with one): `DOWNLOAD_NOT_FOUND`, `DOWNLOAD_SESSION_REQUIRED`, `DOWNLOAD_FAILED` (Chrome would not start a `download_url`), `DOWNLOADS_UNAVAILABLE` (the extension has no downloads permission yet), `navigation_blocked`.
+
+**Handoffs.** The download actions follow the default rule: refused while the session waits for its person.
+
+**Version skew.** When the node's extension is older than its agent and does not know an action, the operation fails with the typed code `unsupported` (`unsupported: unsupported action download_url ...`). The console maps it to `node_outdated`. An agent older than the control plane fails to read the action, as for any new action.
+
+**The bridge frame.** The host agent adds two fields to every request frame: `browser_mode` (`unattended` when the agent runs Chrome itself, `attended` when it attaches to a person's Chrome) and `max_file_bytes` (500 MiB). The extension answers with `downloads_started` beside `navigation_blocked`.
 
 ### Uploading files
 

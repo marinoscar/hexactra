@@ -55,6 +55,7 @@ async fn fake_host(url: &str, bytes: &'static [u8]) {
                     op.id,
                     &OperationResult {
                         navigation_blocked: Vec::new(),
+                        downloads_started: Vec::new(),
                         ok: true,
                         result: Some(json!({ "mime": "image/jpeg", "data": data })),
                         error: None,
