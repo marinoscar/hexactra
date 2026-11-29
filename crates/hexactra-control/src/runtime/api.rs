@@ -46,6 +46,9 @@ pub struct ApiState {
     pub desktop: super::desktop::DesktopTunnels,
     /// Owners' secrets providers (#590); memory only.
     pub secrets: super::secrets::SecretsProviders,
+    /// The disk-spooled transfer store (E57.7, #1141). A private temporary
+    /// directory unless the server sets `transfer_dir`.
+    pub transfers: super::transfers::TransferStore,
 }
 
 impl ApiState {
@@ -76,6 +79,7 @@ impl ApiState {
             credentials,
             desktop: Default::default(),
             secrets: Default::default(),
+            transfers: Default::default(),
         }
     }
 
@@ -248,6 +252,7 @@ pub fn router(state: ApiState) -> Router {
             post(post_result).layer(DefaultBodyLimit::max(RESULT_BODY_LIMIT)),
         )
         .merge(super::host_commands_api::host_routes())
+        .merge(super::transfers_api::host_routes())
         .route(
             "/v1/hosts/{host_id}/desktop/{tunnel_id}",
             get(super::desktop::host_connect),
@@ -265,6 +270,7 @@ pub fn router(state: ApiState) -> Router {
         .merge(super::secrets_api::routes())
         .merge(super::events_api::routes())
         .merge(super::host_commands_api::client_routes())
+        .merge(super::transfers_api::client_routes())
         .route("/v1/artifacts/{id}", get(get_artifact))
         .route(
             "/v1/hosts/{id}/desktop-sessions",

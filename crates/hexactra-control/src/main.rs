@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use hexactra_control::runtime::credentials::Credentials;
 use hexactra_control::runtime::persist::StateDb;
+use hexactra_control::runtime::transfers::{TransferConfig, TransferStore};
 use hexactra_control::runtime::webhooks::{WebhookConfig, Webhooks};
 use hexactra_control::runtime::{self, ApiState, RuntimeStore};
 use std::time::Duration;
@@ -48,6 +49,21 @@ enum Command {
         /// to `$XDG_DATA_HOME/hexactra/control.db`.
         #[arg(long, env = "HEXACTRA_STATE_DB")]
         state_db: Option<PathBuf>,
+        /// Directory the transfer store spools files to (E57.7). Created
+        /// with mode 0700; spool files left by a previous start are removed.
+        /// Defaults to `transfers` beside the state database.
+        #[arg(long, env = "HEXACTRA_TRANSFER_DIR")]
+        transfer_dir: Option<PathBuf>,
+        /// Largest declared size of one transfer, in bytes (500 MiB plus one
+        /// 8 MiB part).
+        #[arg(long, env = "HEXACTRA_TRANSFER_MAX_BYTES", default_value_t = hexactra_core::transfer::TRANSFER_MAX_BYTES)]
+        transfer_max_bytes: u64,
+        /// Most declared bytes across all live transfers (4 GiB).
+        #[arg(long, env = "HEXACTRA_TRANSFER_TOTAL_BYTES", default_value_t = hexactra_core::transfer::TRANSFER_TOTAL_BYTES)]
+        transfer_total_bytes: u64,
+        /// Seconds a transfer lives, from its creation (60 minutes).
+        #[arg(long, env = "HEXACTRA_TRANSFER_TTL_S", default_value_t = hexactra_core::transfer::TRANSFER_TTL_SECS)]
+        transfer_ttl_s: u64,
     },
     /// Print the path of the default token file.
     TokenPath,
@@ -98,6 +114,10 @@ async fn main() -> Result<()> {
             webhooks_file,
             webhook_allow_insecure,
             state_db,
+            transfer_dir,
+            transfer_max_bytes,
+            transfer_total_bytes,
+            transfer_ttl_s,
         } => {
             runtime::check_bind(&bind, allow_remote_bind)?;
             let explicit = std::env::var("HEXACTRA_API_TOKEN").ok();
@@ -131,7 +151,21 @@ async fn main() -> Result<()> {
             let db = StateDb::open(&db_path)?;
             db.restore(&store, &credentials)?;
             db.spawn_saver(store.clone(), credentials.clone(), Duration::from_secs(1));
-            let state = ApiState::with_parts(store.clone(), webhooks, credentials.clone());
+            let mut state = ApiState::with_parts(store.clone(), webhooks, credentials.clone());
+            let transfer_dir = transfer_dir.unwrap_or_else(|| {
+                db_path
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .join("transfers")
+            });
+            let mut transfers = TransferConfig::new(&transfer_dir);
+            transfers.max_bytes = transfer_max_bytes;
+            transfers.total_bytes = transfer_total_bytes;
+            transfers.ttl = Duration::from_secs(transfer_ttl_s);
+            state.transfers = TransferStore::open(transfers).with_context(|| {
+                format!("opening the transfer directory {}", transfer_dir.display())
+            })?;
+            tracing::info!(path = %transfer_dir.display(), "transfer store ready");
             let result = runtime::serve(listener, state, stop_signal()).await;
             db.flush(&store, &credentials);
             tracing::info!(path = %db.path().display(), "state saved; stopped");
