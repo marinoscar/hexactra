@@ -104,6 +104,28 @@ describe('type with expect_origin', () => {
     expect(chromeMock.scripting.executeScript).toHaveBeenCalledTimes(1);
   });
 
+  // #1178: only a refusal before typing says "nothing was typed" (the fabric then gives a handoff secret back).
+  it('says nothing was typed when no field matches', async () => {
+    const r = await handleRequest(req({ type: 'type', selector: '#password', text: 'hunter2', tab_id: 1 }));
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('no element matches #password; nothing was typed');
+    expect(value()).toBe('');
+  });
+
+  it('does not say nothing was typed when the tab leaves after the typing, before the submit', async () => {
+    const run = chromeMock.scripting.executeScript.getMockImplementation()!;
+    chromeMock.scripting.executeScript.mockImplementation(async (a) => {
+      const out = await run(a);
+      tab.url = 'https://evil.example.test/';
+      return out;
+    });
+    const r = await handleRequest(req({ type: 'type', selector: '#pw', text: 'hunter2', submit: true, expect_origin: HERE, tab_id: 1 }));
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/^origin_mismatch: /);
+    expect(r.error).not.toContain('nothing was typed');
+    expect(value()).toBe('hunter2');
+  });
+
   it('is not required: an ordinary type works on any page', async () => {
     tab.url = 'https://anything.example.test/';
     const r = await handleRequest(req({ type: 'type', selector: '#pw', text: 'abc', tab_id: 1 }));

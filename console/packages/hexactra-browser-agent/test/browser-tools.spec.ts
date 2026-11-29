@@ -276,6 +276,30 @@ describe('look, request_human, finish, observe_elements and type_handoff_secret'
   });
 });
 
+describe('a field that is not on the page yet (#1178)', () => {
+  it('keeps the secret when the browser typed nothing, and uses it on the right field', async () => {
+    const run = fakeBrowserRun();
+    run.ctx.memory.secretHandoffId = 'handoff-9';
+    run.browser.secretOp = { state: 'failed', error: 'no element matches input[type=password]; nothing was typed' };
+    expect(await call(run, typeHandoffSecret, { selector: 'input[type=password]', submit: false, parameter: null })).toBe(
+      'Failed: no element matches input[type=password]; nothing was typed. The secret is still available: when the right field is on the page, call type_handoff_secret again with its selector. Do not ask the person again.',
+    );
+    expect(run.ctx.memory.secretHandoffId).toBe('handoff-9');
+    run.browser.secretOp = { state: 'succeeded', result: {} };
+    expect(await call(run, typeHandoffSecret, { selector: '#password', submit: false, parameter: null })).toBe('Typed the secret.');
+    expect(run.ctx.memory.secretHandoffId).toBeNull();
+    expect(run.browser.actions.map((a) => (a as { handoff_id: string }).handoff_id)).toEqual(['handoff-9', 'handoff-9']);
+  });
+
+  it('drops it on any other failure, as before', async () => {
+    const run = fakeBrowserRun();
+    run.ctx.memory.secretHandoffId = 'handoff-9';
+    run.browser.secretOp = { state: 'failed', error: 'no element matches #pw' };
+    expect(await call(run, typeHandoffSecret, { selector: '#pw', submit: false, parameter: null })).toBe('Failed: no element matches #pw');
+    expect(run.ctx.memory.secretHandoffId).toBeNull();
+  });
+});
+
 describe('a code split into boxes (E49.2, #959)', () => {
   const withSecret = () => {
     const run = fakeBrowserRun();
