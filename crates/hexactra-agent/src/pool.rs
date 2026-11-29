@@ -271,6 +271,20 @@ impl BrowserPool {
         deadline: DateTime<Utc>,
         allowed_domains: &[String],
     ) -> OperationResult {
+        self.execute_for(None, profile, op_id, action, deadline, allowed_domains)
+            .await
+    }
+
+    /// [`Self::execute_in`] for an action of session `session_id` (#1142).
+    pub async fn execute_for(
+        &self,
+        session_id: Option<Uuid>,
+        profile: &str,
+        op_id: Uuid,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
         if !valid_profile_name(profile) {
             return failure(format!("invalid profile name {profile:?}"));
         }
@@ -307,13 +321,29 @@ impl BrowserPool {
             return failure(format!("browser unavailable for profile {profile}: {e:#}"));
         }
         let r = bridge
-            .execute_in(op_id, action, deadline, allowed_domains)
+            .execute_for(session_id, op_id, action, deadline, allowed_domains)
             .await;
         launcher.touch().await;
         if let Some(e) = self.entries.lock().await.get_mut(profile) {
             e.last_used = Instant::now();
         }
         r
+    }
+
+    /// A session on `profile` ended (#1142): tell its browser, if one is
+    /// running, to forget the session's tabs. Never starts a browser, and
+    /// does not wait for an action in flight. Returns whether it was told.
+    pub async fn session_closed(&self, profile: &str, session_id: Uuid) -> bool {
+        let bridge = self
+            .entries
+            .lock()
+            .await
+            .get(profile)
+            .map(|e| e.bridge.clone());
+        match bridge {
+            Some(b) => b.session_closed(session_id).await,
+            None => false,
+        }
     }
 
     /// Start a profile's browser now (e.g. at startup).

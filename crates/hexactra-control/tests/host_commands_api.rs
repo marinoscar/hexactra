@@ -28,6 +28,7 @@ fn status(accepts: bool) -> HostPollStatus {
         on_demand: true,
         profiles: Some((vec!["default".into()], vec![])),
         accepts_commands: accepts,
+        session_events: false,
     }
 }
 

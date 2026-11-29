@@ -519,6 +519,9 @@ pub struct HostPollStatus {
     pub profiles: Option<(Vec<String>, Vec<String>)>,
     /// The agent runs host commands (#213); the poll may then return one.
     pub accepts_commands: bool,
+    /// The agent wants to hear when a session ends (E57.8, #1142); the poll
+    /// may then return [`HostWork::SessionClosed`].
+    pub session_events: bool,
 }
 
 /// Client used by a host agent.
@@ -609,6 +612,7 @@ impl HostClient {
                 on_demand,
                 profiles: None,
                 accepts_commands: false,
+                session_events: false,
             },
             wait,
         )
@@ -633,6 +637,9 @@ impl HostClient {
             status.on_demand,
             status.accepts_commands,
         );
+        if status.session_events {
+            path.push_str("&session_events=true");
+        }
         if let Some((profiles, running)) = &status.profiles {
             // Profile names are [a-z0-9_-], so they need no escaping.
             path.push_str(&format!(

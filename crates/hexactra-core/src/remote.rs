@@ -2329,13 +2329,27 @@ pub struct DispatchedCommand {
     pub traceparent: Option<String>,
 }
 
+/// A session ended (E57.8, #1142): its host tells the browser, so the
+/// extension forgets which tabs the session owned.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionClosed {
+    pub session_id: Uuid,
+    /// Profile whose browser the session used.
+    #[serde(default = "default_profile")]
+    pub profile: String,
+}
+
 /// What `GET /v1/hosts/{id}/next` returns: an operation, or (to agents that
-/// poll with `commands=true`) a host command wrapped as `{"command": …}`.
+/// poll with `commands=true`) a host command wrapped as `{"command": …}`, or
+/// (to agents that poll with `session_events=true`) a notice that a session
+/// ended, wrapped as `{"session_closed": …}`. A notice needs no report.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum HostWork {
     Command { command: DispatchedCommand },
+    SessionClosed { session_closed: SessionClosed },
     Operation(DispatchedOperation),
 }
 

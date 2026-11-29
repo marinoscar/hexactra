@@ -249,6 +249,7 @@ async fn profiles_over_http() {
             on_demand: true,
             profiles: Some((vec!["default".into(), "travel".into()], vec![])),
             accepts_commands: false,
+            session_events: false,
         },
         Duration::from_millis(10),
     )

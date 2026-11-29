@@ -52,7 +52,7 @@ The agent cannot move a file. Three things the epic's design rested on were infe
 
 - Rule 2 details:
   - the extension observes requests with a non-blocking listener, filtered to the request types a download was seen to use: `main_frame`, `sub_frame`, `other`. No `responseHeaders` and no blocking; [spike] [decided]
-  - a popup tab inherits its opener's session through `chrome.tabs.onCreated`'s `openerTabId`, which was present for a `target=_blank` link (an implicit `noopener`) and for `window.open`. Chrome closes a `target=_blank` tab as soon as it becomes a download, so the extension keeps a closed tab's session until the downloads seen on it are settled; [spike] [decided]
+  - a popup tab inherits its opener's session. The opener is `chrome.webNavigation.onCreatedNavigationTarget`'s `sourceTabId`, not `chrome.tabs.onCreated`'s `openerTabId`. **Amended by #1142:** the spike saw `openerTabId` name the opener for a `target=_blank` link and for `window.open`, but only with the opener in front. When the page that opens the tab is in a background tab, Chrome sets `openerTabId` to the tab that is active (seen on real headful Chromium in `tests/e2e/remote-control.e2e.mjs`: session A's background tab opened a tab, and `openerTabId` named session B's tab), and it also sets it for a tab the person opens themselves. `sourceTabId` named the right tab in both shapes. Chrome closes a `target=_blank` tab as soon as it becomes a download, so the extension keeps a closed tab's session for 60 s (`CLOSED_TAB_GRACE_MS`), or until #1144 calls `forget`; [spike] [decided]
   - when responses for the same URL are pending on tabs of two different sessions, neither download is attributed. Timing only breaks a tie inside one session. [decided]
 - Rule 3's known hole: a `data:` URL download from a page that sends no referrer, and any script-made download on an origin two sessions both have open, are unattributed. [spike] [decided]
 - An unattributed download is never reported to a session, never routed and never ingested. Unattended: cancelled and erased. Attended: left entirely alone. (#1144, unchanged.)
@@ -193,7 +193,8 @@ Added to `apps/chrome-extension/manifest/manifest.json` by #1144: [decided]
 | `downloads.ui` | `setUiOptions`, unattended only | [spike] |
 | `webRequest` | Rule 2 of the ladder, observational | [spike] |
 
-- **Not added:** `webNavigation` (`chrome.tabs.onCreated`'s `openerTabId` gave the opener in both popup shapes, with the `tabs` permission the extension has [spike]; #1142 adds it only if one of its own cases needs `onCreatedNavigationTarget`), `contentSettings` (section 4), `downloads.open`, `downloads.shelf`.
+- **Added by #1142:** `webNavigation`, for `onCreatedNavigationTarget` only (section 3: `openerTabId` is not the opener when the opening tab is in the background). It reads no page content. Its install warning is the "read your browsing history" one that `tabs` already shows, so no new warning is expected; this was not checked on a sideloaded upgrade.
+- **Not added:** `contentSettings` (section 4), `downloads.open`, `downloads.shelf`.
 - Uploads need no new permission: `debugger` is already there. [code]
 - Chrome shows "Manage your downloads" for `downloads`. [spike]
 

@@ -87,6 +87,7 @@ async fn host_leg(url: &str, host: &HostClient, id: uuid::Uuid) -> Ws {
         on_demand: true,
         profiles: None,
         accepts_commands: true,
+        session_events: false,
     };
     let work = host
         .poll(id, &status, Duration::from_secs(2))
@@ -350,6 +351,7 @@ async fn takeover_pauses_actions_and_is_held_by_one_person() {
         on_demand: false,
         profiles: None,
         accepts_commands: true,
+        session_events: false,
     };
     host.poll(id, &status, Duration::from_millis(10))
         .await
