@@ -688,7 +688,7 @@ For code: the list is `RunList` (`apps/web/src/components/RunList.tsx`) over the
 
 ### A run's page
 
-`/runs/:id` is headed by the run's **short title** (E55.4, [docs/runs.md](docs/runs.md#the-short-title-e552-1095)); without one, by its task's name, and without a task by the start of its goal. The whole goal is the **Goal** section under the heading: three lines, then **Show more**. The header's back link goes to the run's task, or to Runs. It tells the story of one run without leaving the console (#544): what it did, what it asked you and what you answered, what you added in the chat, and the masked picture of each key moment.
+`/runs/:id` is headed by the run's **short title** (E55.4, [docs/runs.md](docs/runs.md#the-short-title-e552-1095)); without one, by its task's name, and without a task by the start of its goal. The whole goal is the **Goal** section under the heading: three lines, then **Show more**. The header's back link goes to the run's task, or to Runs. On a phone or a tablet the secondary facts (the policy and model, the inputs, the memories and skills used, the saved logins and details used, the trace id) are behind one **Details** header, closed until you press it (E55.6); its header says what is inside. An error, a card payment with its amount warning, and "this could have used your account" are never folded. On a desktop everything is on the page. It tells the story of one run without leaving the console (#544): what it did, what it asked you and what you answered, what you added in the chat, and the masked picture of each key moment.
 
 | On a desktop | On a phone |
 |---|---|

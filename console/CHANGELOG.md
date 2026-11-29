@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **On a phone or a tablet, a run's secondary facts are behind Details** (#1119, console 1.177.0; E55.6, epic #1093). The policy and model, the inputs, the memories and skills a run used, the saved logins and details it used and its trace id now sit under one **Details** header on the run page, closed until you press it, so the status, the result and the browser come first. The header says what is inside. An error, a card payment with its amount warning, and "this could have used your account" are never folded. On a desktop the page is unchanged.
+
 ### Fixed
 
 - **Web search Test said "did not answer" when Brave refused the key** (#1111, console 1.175.1). Brave refuses a key with HTTP 422 and `SUBSCRIPTION_TOKEN_INVALID`, not 401, so a wrong key was reported as a provider that is down. It is now **The provider refused the key**. A request the provider refuses for another reason (an option the plan does not include, a bad request) is the new code **The provider refused the request** (`REQUEST_REJECTED`), which says waiting will not fix it. The Test report now shows the provider's HTTP status and a reason ("HTTP 422", "Key refused", "Not in your plan") so the cause can be told apart. The agent's tools are unchanged: they still never show the model a provider's own words.

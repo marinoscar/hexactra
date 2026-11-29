@@ -22,6 +22,7 @@ import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/co
 
 import { maskText } from '@app/shared/sensitive-patterns';
 
+import { RunDetails, counted } from '../components/RunDetails';
 import { RunGoal } from '../components/RunGoal';
 import { runLabel } from '../components/runLabel';
 
@@ -379,6 +380,17 @@ export function RunDetailPage() {
       </Stack>
     </PageHeader>
   );
+  // What the Details section holds, in words, for its header; nothing in it means no header.
+  const detailContents = [
+    run.mailTriggerId ? 'started by an email' : null,
+    run.policy ? `policy ${run.policy.name}` : null,
+    run.inputs?.length ? counted(run.inputs.length, 'input') : null,
+    run.memories?.length ? counted(run.memories.length, 'memory', 'memories') : null,
+    run.skills?.length ? counted(run.skills.length, 'skill') : null,
+    run.usedSavedLogins?.length ? counted(run.usedSavedLogins.length, 'saved login') : null,
+    run.usedSavedIdentity?.length ? counted(run.usedSavedIdentity.length, 'saved detail') : null,
+    run.traceId ? 'trace id' : null,
+  ].filter((x): x is string => x !== null);
   // The action error and the way back to the task sit under the header in every layout.
   const chips = (
     <>
@@ -386,17 +398,20 @@ export function RunDetailPage() {
       <ErrorBanner error={exporter.error} onClose={exporter.clearError} />
       {/* The goal as a person reads it here: masked (#553), so a remembered phone or account number is not shown in full. */}
       <RunGoal goal={maskText(run.goal).text} />
-      <StartedByEmail taskId={run.taskId ?? null} triggerId={run.mailTriggerId} canRead={viewer.hasPermission('runs:read')} />
-      <RunHeaderChips policy={run.policy} tier={run.tier} />
-      <RunInputs inputs={run.inputs} />
-      <UsedMemories memories={run.memories} />
-      <SkillsRead skills={run.skills} />
-      {/* The owner's unlisted account that could have done this without the browser (E41.5): information only. */}
+      {/* What a person must not miss stays outside Details at every width: the account that could have done this (E41.5), and a card payment with its amount warning. */}
       <SuggestedConnections items={run.suggestedConnections} taskId={run.taskId} />
-      <UsedSavedLogins logins={run.usedSavedLogins} />
-      <UsedSavedIdentity details={run.usedSavedIdentity} />
       <UsedSavedCards cards={run.usedSavedCards} />
-      <RunTraceId traceId={run.traceId} />
+      {/* The secondary facts: as they are on a desktop, behind one "Details" header on a phone or a tablet (E55.6). */}
+      <RunDetails folded={compact} contents={detailContents}>
+        <StartedByEmail taskId={run.taskId ?? null} triggerId={run.mailTriggerId} canRead={viewer.hasPermission('runs:read')} />
+        <RunHeaderChips policy={run.policy} tier={run.tier} />
+        <RunInputs inputs={run.inputs} />
+        <UsedMemories memories={run.memories} />
+        <SkillsRead skills={run.skills} />
+        <UsedSavedLogins logins={run.usedSavedLogins} />
+        <UsedSavedIdentity details={run.usedSavedIdentity} />
+        <RunTraceId traceId={run.traceId} />
+      </RunDetails>
     </>
   );
   // A typed stop reason (#404) says why in one line; older runs keep the plain result and error.
