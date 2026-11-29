@@ -31,6 +31,32 @@ pub const MAX_TYPE_TEXT_LEN: usize = 100_000;
 pub const MAX_WAIT_MS: u64 = 60_000;
 /// Maximum URL length accepted for navigation.
 pub const MAX_URL_LEN: usize = 8_192;
+
+/// The error code of an action the node's browser extension does not know
+/// (version skew: the extension is older than the agent). The operation's
+/// `error` starts with it (`unsupported: unsupported action <kind> ...`); the
+/// console maps it to `node_outdated` and tells the owner to update the node.
+pub const UNSUPPORTED: &str = "unsupported";
+
+/// What an extension answers for an action it does not know.
+const EXTENSION_UNSUPPORTED_PREFIX: &str = "unsupported action";
+
+/// The typed `unsupported` error for an extension's answer to an action it
+/// does not know; `None` for any other error text. The extension's own words
+/// are kept after the code, so an older console that looks for
+/// "unsupported action" still finds it.
+pub fn unsupported_error(extension_error: &str) -> Option<String> {
+    let rest = extension_error.strip_prefix(EXTENSION_UNSUPPORTED_PREFIX)?;
+    let kind: String = rest
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_')
+        .take(64)
+        .collect();
+    Some(format!(
+        "{UNSUPPORTED}: {EXTENSION_UNSUPPORTED_PREFIX} {kind} (this node's browser extension is older than its agent: update the node)"
+    ))
+}
 /// Maximum JavaScript source a single `evaluate` action may carry.
 pub const MAX_SCRIPT_LEN: usize = 200_000;
 /// Largest coordinate (CSS or screen pixels) a positional action accepts.
@@ -1009,6 +1035,31 @@ pub enum RemoteAction {
     /// Stop the recording and return its last bytes, like `record_pull`, with
     /// `"done": true`. The screencast ends and the encoder is released.
     RecordStop { recording_id: String },
+    /// The session's downloads, with their state (E57.10, #1144). Answered
+    /// by the browser extension from its registry; never another session's
+    /// download. Result: [`crate::downloads::DownloadsPollResult`]
+    /// (`{ downloads: [...], cursor, unattributed_total }`).
+    DownloadsPoll {
+        /// The `cursor` of an earlier poll: only downloads that changed
+        /// after it are returned. Absent: all of the session's downloads.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<u64>,
+    },
+    /// Start a download of `url` (http or https) with the profile's cookies,
+    /// for a file Chrome would show inline (a PDF, an image, text) or any
+    /// direct address. Bound by the session's allowed sites
+    /// (`navigation_blocked`). Result: `{ "download_id": n }`; follow it
+    /// with `downloads_poll`.
+    DownloadUrl { url: String },
+    /// Cancel one of the session's downloads. Result:
+    /// `{ "download_id": n, "state": "cancelled" }` (or the state it had
+    /// already ended in). `DOWNLOAD_NOT_FOUND` for another session's.
+    DownloadCancel { download_id: u64 },
+    /// Forget one of the session's downloads: remove the file if it is still
+    /// on the node and erase Chrome's history entry. The host agent sends it
+    /// after it moved the bytes (#1145). Result:
+    /// `{ "download_id": n, "released": true, "file_removed": bool }`.
+    DownloadRelease { download_id: u64 },
     /// Sign in with a Hexactra passkey (E47.4, #942). Answered by the control
     /// plane: it arms the tab, presses `selector`, reads the WebAuthn request
     /// the page made, checks its RP ID against the origin the browser reports,
@@ -1084,6 +1135,31 @@ pub enum WebauthnKind {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ActionValidationError(pub String);
+
+/// A download is fetched over http or https only: `download_url` sends the
+/// profile's cookies, and a `file:`, `data:` or `blob:` address is not a
+/// place a session downloads from (#1144).
+fn check_download_url(url: &str) -> Result<(), ActionValidationError> {
+    check_navigable_url(url)?;
+    let lower = url.trim().to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err(ActionValidationError(
+            "download_url takes an http or https address".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// A download id is Chrome's: a 32-bit signed integer, never negative.
+fn check_download_id(id: u64) -> Result<(), ActionValidationError> {
+    if id > crate::downloads::MAX_DOWNLOAD_ID {
+        return Err(ActionValidationError(format!(
+            "download_id must be at most {}",
+            crate::downloads::MAX_DOWNLOAD_ID
+        )));
+    }
+    Ok(())
+}
 
 /// A recording id is the extension's own: 1–64 ASCII letters, digits, `-` or `_`.
 fn check_recording_id(id: &str) -> Result<(), ActionValidationError> {
@@ -1357,6 +1433,10 @@ impl RemoteAction {
             RemoteAction::RecordPull { .. } => "record_pull",
             RemoteAction::RecordPause { .. } => "record_pause",
             RemoteAction::RecordStop { .. } => "record_stop",
+            RemoteAction::DownloadsPoll { .. } => "downloads_poll",
+            RemoteAction::DownloadUrl { .. } => "download_url",
+            RemoteAction::DownloadCancel { .. } => "download_cancel",
+            RemoteAction::DownloadRelease { .. } => "download_release",
             RemoteAction::PasskeySignIn { .. } => "passkey_sign_in",
             RemoteAction::PasskeyCreate { .. } => "passkey_create",
             RemoteAction::WebauthnArm { .. } => "webauthn_arm",
@@ -1428,6 +1508,18 @@ impl RemoteAction {
         matches!(
             self,
             RemoteAction::RecordPull { .. } | RemoteAction::RecordStop { .. }
+        )
+    }
+
+    /// The download actions (E57.10, #1144): answered by the browser
+    /// extension from its registry, and always for one session.
+    pub fn is_download(&self) -> bool {
+        matches!(
+            self,
+            RemoteAction::DownloadsPoll { .. }
+                | RemoteAction::DownloadUrl { .. }
+                | RemoteAction::DownloadCancel { .. }
+                | RemoteAction::DownloadRelease { .. }
         )
     }
 
@@ -1654,6 +1746,10 @@ impl RemoteAction {
             RemoteAction::RecordPull { recording_id }
             | RemoteAction::RecordPause { recording_id, .. }
             | RemoteAction::RecordStop { recording_id } => check_recording_id(recording_id),
+            RemoteAction::DownloadsPoll { .. } => Ok(()),
+            RemoteAction::DownloadUrl { url } => check_download_url(url),
+            RemoteAction::DownloadCancel { download_id }
+            | RemoteAction::DownloadRelease { download_id } => check_download_id(*download_id),
             RemoteAction::DesktopClick {
                 x, y, click_count, ..
             } => {
@@ -1767,6 +1863,11 @@ pub struct OperationView {
     /// sites since the previous action on this browser (#508).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub navigation_blocked: Vec<BlockedNavigation>,
+    /// Downloads that began for this session since its previous action
+    /// (E57.10, #1144): the agent learns that a click started a download
+    /// without polling. Each is attributed to this session and no other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub downloads_started: Vec<crate::downloads::DownloadStarted>,
 }
 
 /// The error code a `mask: true` screenshot fails with when the page cannot be
@@ -2189,6 +2290,11 @@ pub struct OperationResult {
     /// since the previous action (#508).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub navigation_blocked: Vec<BlockedNavigation>,
+    /// Downloads that began for this session since its previous action
+    /// (E57.10, #1144): the agent learns that a click started a download
+    /// without polling. Each is attributed to this session and no other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub downloads_started: Vec<crate::downloads::DownloadStarted>,
 }
 
 // ------------------------------------------------------------------------
@@ -3465,6 +3571,97 @@ mod tests {
             let a: RemoteAction = serde_json::from_value(bad.clone()).unwrap();
             assert!(a.validate().is_err(), "{bad}");
         }
+    }
+
+    // #1144: the four download actions.
+    #[test]
+    fn download_actions_round_trip_and_validate() {
+        for (v, kind) in [
+            (json!({"type": "downloads_poll"}), "downloads_poll"),
+            (
+                json!({"type": "downloads_poll", "since": 12}),
+                "downloads_poll",
+            ),
+            (
+                json!({"type": "download_url", "url": "https://example.com/a.pdf"}),
+                "download_url",
+            ),
+            (
+                json!({"type": "download_cancel", "download_id": 7}),
+                "download_cancel",
+            ),
+            (
+                json!({"type": "download_release", "download_id": 7}),
+                "download_release",
+            ),
+        ] {
+            let a: RemoteAction = serde_json::from_value(v.clone()).unwrap();
+            assert_eq!(a.kind(), kind);
+            assert!(a.validate().is_ok(), "{v}");
+            assert!(a.is_download());
+            // Answered by the extension: not the desktop, not a provider, no artifact.
+            assert!(!a.is_desktop() && !a.is_provider_action() && !a.returns_artifact());
+            assert_eq!(serde_json::to_value(&a).unwrap(), v);
+        }
+        assert_eq!(
+            serde_json::from_value::<RemoteAction>(json!({"type": "downloads_poll", "since": 3}))
+                .unwrap(),
+            RemoteAction::DownloadsPoll { since: Some(3) }
+        );
+        assert!(!RemoteAction::Tabs.is_download());
+        for bad in [
+            json!({"type": "download_url", "url": "file:///etc/passwd"}),
+            json!({"type": "download_url", "url": "data:text/plain,hi"}),
+            json!({"type": "download_url", "url": "blob:https://example.com/1"}),
+            json!({"type": "download_url", "url": "javascript:alert(1)"}),
+            json!({"type": "download_url", "url": "https://"}),
+            json!({"type": "download_url", "url": "example.com/a.pdf"}),
+            json!({"type": "download_cancel", "download_id": 2147483648u64}),
+            json!({"type": "download_release", "download_id": u64::MAX}),
+        ] {
+            let a: RemoteAction = serde_json::from_value(bad.clone()).unwrap();
+            assert!(a.validate().is_err(), "{bad}");
+        }
+        // A negative or missing id does not parse at all.
+        for bad in [
+            json!({"type": "download_cancel", "download_id": -1}),
+            json!({"type": "download_cancel"}),
+            json!({"type": "download_url"}),
+        ] {
+            assert!(serde_json::from_value::<RemoteAction>(bad).is_err());
+        }
+    }
+
+    // #1144: version skew is typed.
+    #[test]
+    fn an_old_extensions_answer_becomes_the_typed_unsupported_error() {
+        let e = unsupported_error("unsupported action download_url").unwrap();
+        assert!(e.starts_with("unsupported: "), "{e}");
+        assert!(e.contains("unsupported action download_url"), "{e}");
+        // Only the action's own name is kept from the extension's words.
+        let e = unsupported_error("unsupported action x<script> and more").unwrap();
+        assert!(!e.contains("<script>") && !e.contains("and more"), "{e}");
+        assert_eq!(unsupported_error("no tab with id 4"), None);
+        assert_eq!(
+            unsupported_error("DOWNLOAD_NOT_FOUND: no such download"),
+            None
+        );
+    }
+
+    // #1144: `downloads_started` on an operation.
+    #[test]
+    fn downloads_started_is_optional_on_a_result_and_a_view() {
+        let plain: OperationResult = serde_json::from_value(json!({"ok": true})).unwrap();
+        assert!(plain.downloads_started.is_empty());
+        assert_eq!(serde_json::to_value(&plain).unwrap(), json!({"ok": true}));
+        let with: OperationResult = serde_json::from_value(json!({
+            "ok": true,
+            "downloads_started": [{"download_id": 3, "name": "report.csv", "total_bytes": 19}, {"download_id": 4, "name": "x.bin"}],
+        }))
+        .unwrap();
+        assert_eq!(with.downloads_started.len(), 2);
+        assert_eq!(with.downloads_started[0].total_bytes, Some(19));
+        assert_eq!(with.downloads_started[1].total_bytes, None);
     }
 
     // #539: a masked screenshot, its result, and the absence of both.

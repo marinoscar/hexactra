@@ -7,9 +7,11 @@
 // chrome.debugger (cdp.ts) for trusted input, JavaScript and capture (#366).
 //
 // Wire format (both directions are JSON objects):
-//   agent -> extension: { "type": "request", "id": string, "action": RemoteAction, "deadline_ms": number, "allowed_domains"?: string[], "session_id"?: string }
+//   agent -> extension: { "type": "request", "id": string, "action": RemoteAction, "deadline_ms": number, "allowed_domains"?: string[], "session_id"?: string,
+//                         "browser_mode"?: "unattended" | "attended", "max_file_bytes"?: number }  (the last two: downloads, #1144)
 //   agent -> extension: { "type": "session_closed", "session_id": string }  (the session ended: its tabs are forgotten, #1142)
-//   extension -> agent: { "type": "response", "id": string, "ok": boolean, "result"?: any, "error"?: string }
+//   extension -> agent: { "type": "response", "id": string, "ok": boolean, "result"?: any, "error"?: string,
+//                         "navigation_blocked"?: [...], "downloads_started"?: [{ "download_id", "name", "total_bytes"? }] }
 //   extension -> agent: { "type": "hello", "version": string }
 //   agent <-> extension: { "type": "ping" } / { "type": "pong" }
 //   agent -> extension: { "type": "check_signin" }  (every 10 minutes, E48)
@@ -23,6 +25,17 @@ import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskT
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
 import { rememberTyped, scrubTyped } from './typed-secrets.js';
 import { own, readSessionId, sessionClosed, startSessionTabs } from './session-tabs.js';
+import {
+  cancelDownload,
+  downloadsSessionClosed,
+  pollDownloads,
+  releaseDownload,
+  setDownloadPolicy,
+  startDownload,
+  startDownloads,
+  takeStarted,
+  type DownloadStarted,
+} from './downloads.js';
 
 export const NATIVE_HOST_NAME = 'com.hexactra.nativehost';
 
@@ -57,6 +70,11 @@ export type RemoteAction =
   | { type: 'record_pull'; recording_id: string }
   | { type: 'record_pause'; recording_id: string; paused: boolean }
   | { type: 'record_stop'; recording_id: string }
+  // Downloads (E57.10, #1144): answered from the registry in downloads.ts, always for the frame's session.
+  | { type: 'downloads_poll'; since?: number }
+  | { type: 'download_url'; url: string }
+  | { type: 'download_cancel'; download_id: number }
+  | { type: 'download_release'; download_id: number }
   // Hexactra passkeys (E47.4): queued only by the control plane inside passkey_sign_in / passkey_create.
   | { type: 'webauthn_arm'; kind: 'get' | 'create'; tab_id?: number }
   | { type: 'webauthn_pending'; wait_ms: number; tab_id?: number }
@@ -79,6 +97,10 @@ export interface BridgeRequest {
    * runs the same, and no tab is recorded for any session.
    */
   session_id?: string;
+  /** How this node's Chrome is run (#1144): decides what happens to a download no session owns. */
+  browser_mode?: string;
+  /** The largest file a session may download here, in bytes (#1144). */
+  max_file_bytes?: number;
 }
 
 export interface BridgeResponse {
@@ -89,6 +111,8 @@ export interface BridgeResponse {
   error?: string;
   /** Top-level navigations blocked under the allowed sites since the last action (#508). */
   navigation_blocked?: BlockedNavigation[];
+  /** Downloads attributed to the request's session that began since its previous action (#1144). */
+  downloads_started?: DownloadStarted[];
 }
 
 /** Error raised for an action that cannot be performed. */
@@ -1365,7 +1389,7 @@ function refuseOutsideAllowed(url: string): void {
 }
 
 /** Execute one remote action. Throws ActionError on failure. */
-export async function executeAction(action: RemoteAction, deadline: number): Promise<unknown> {
+export async function executeAction(action: RemoteAction, deadline: number, session?: string): Promise<unknown> {
   switch (action.type) {
     case 'navigate': {
       if (!isNavigableUrl(action.url)) throw new ActionError('not an openable URL (javascript: URLs are refused: use evaluate)');
@@ -1587,6 +1611,19 @@ export async function executeAction(action: RemoteAction, deadline: number): Pro
       const tab = await resolveTab(action.tab_id);
       return inMain(tab.id!, pageWebauthnResolve, [action.request_id, action.credential ?? null, !!action.passthrough]);
     }
+    // Downloads (#1144). The session is the frame's, never the action's: a session only ever reaches its own downloads.
+    case 'downloads_poll':
+      return pollDownloads(session, action.since);
+    case 'download_url': {
+      // It sends the profile's cookies: http or https only, and inside the session's allowed sites.
+      if (!/^https?:\/\//i.test(action.url.trim()) || !isNavigableUrl(action.url)) throw new ActionError('download_url takes an http or https address');
+      refuseOutsideAllowed(action.url);
+      return startDownload(session, action.url.trim(), currentAllowed());
+    }
+    case 'download_cancel':
+      return cancelDownload(session, action.download_id);
+    case 'download_release':
+      return releaseDownload(session, action.download_id);
     default:
       throw new ActionError(`unsupported action ${(action as { type?: string }).type}`);
   }
@@ -1609,7 +1646,7 @@ export function answerBudget(deadline: number, now = Date.now()): number {
 const READS_PAGE = new Set<string>(['evaluate', 'text', 'elements']);
 
 /** The actions that resolve no tab of their own (`new_tab` is recorded from its result). */
-const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop']);
+const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop', 'downloads_poll', 'download_url', 'download_cancel', 'download_release']);
 
 /**
  * Record, for attribution (#1142), the tab the session's action lands on:
@@ -1652,19 +1689,27 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
   });
   // Reported with this response: what was blocked since the last action and
   // during this one. Taken in `finally` so a failure reports them too.
-  const withBlocked = (r: BridgeResponse): BridgeResponse => {
+  const session = readSessionId(req.session_id);
+  const withBlocked = async (r: BridgeResponse): Promise<BridgeResponse> => {
     const nb = takeBlocked();
-    return nb.length ? { ...r, navigation_blocked: nb } : r;
+    const out = nb.length ? { ...r, navigation_blocked: nb } : r;
+    if (session === undefined) return out;
+    // The downloads that began for this session since its previous action
+    // (#1144): a click that started one is told so without a poll. Never
+    // another session's, and a failure here never fails the action.
+    const started = await takeStarted(session).catch(() => []);
+    return started.length ? { ...out, downloads_started: started } : out;
   };
   try {
     await applyAllowedDomains(req.allowed_domains);
+    // How this Chrome is run and the file cap (#1144); an older agent names neither.
+    await setDownloadPolicy({ mode: req.browser_mode, maxFileBytes: req.max_file_bytes }).catch(() => undefined);
     const a = req.action;
     // A secret the fabric types is remembered, so a later read cannot hand it back (E49.3).
     if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) rememberTyped(a.text);
-    const session = readSessionId(req.session_id);
     const run = async () => {
       if (session !== undefined) await ownActionTab(session, a);
-      const out = await executeAction(a, deadline);
+      const out = await executeAction(a, deadline, session);
       if (session !== undefined && a.type === 'new_tab') await ownCreatedTab(session, out);
       return out;
     };
@@ -1728,7 +1773,8 @@ function connect() {
     } else if (m?.type === 'session_closed') {
       // The session ended (#1142): it owns no tab any more.
       const session = readSessionId((msg as { session_id?: unknown }).session_id);
-      if (session !== undefined) void sessionClosed(session);
+      // Its downloads are cancelled, removed and forgotten (#1144).
+      if (session !== undefined) void downloadsSessionClosed(session).then(() => sessionClosed(session));
     } else if (m?.type === 'check_signin') {
       void reportSignin((s) => p.postMessage(s));
     } else if (m?.type === 'agent_connected') {
@@ -1769,6 +1815,8 @@ export function startRemoteBridge() {
   // Which session owns which tab (#1142). Registered now, synchronously, so
   // a tab event that wakes the service worker is delivered.
   startSessionTabs();
+  // Download capture (#1144): the same, for a download that wakes the worker.
+  startDownloads();
   // A page on accounts.google.com finished loading: the person may have
   // just signed in or out, so check at once (E48.4's success detection).
   try {

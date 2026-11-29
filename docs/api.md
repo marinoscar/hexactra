@@ -141,6 +141,7 @@ The authoritative list, with fields and results, is [remote-control-api.md, Acti
 - **JavaScript:** `evaluate`, any script in the page.
 - **The node's OS desktop:** `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_type`, `desktop_key`, `desktop_scroll`.
 - **Run recordings (#755):** `record_start`, `record_pull`, `record_pause`, `record_stop`: an opt-in, unmasked video of a tab, pulled in chunks.
+- **Downloads (E57.10, #1144):** `downloads_poll`, `download_url`, `download_cancel`, `download_release`: a session's own downloads, attributed by the extension; see [remote-control-api.md](remote-control-api.md#downloads).
 - **Tabs and history:** `tabs`, `new_tab`, `activate_tab`, `close_tab`, `back`, `forward`, `reload`.
 
 ## Security Considerations

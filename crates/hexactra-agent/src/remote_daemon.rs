@@ -178,6 +178,7 @@ pub async fn run(cfg: DaemonConfig) -> Result<()> {
 fn failure(msg: impl Into<String>) -> OperationResult {
     OperationResult {
         navigation_blocked: Vec::new(),
+        downloads_started: Vec::new(),
         ok: false,
         result: None,
         error: Some(msg.into()),
@@ -357,6 +358,7 @@ fn spawn_open_desktop(
         {
             Ok(()) => OperationResult {
                 navigation_blocked: Vec::new(),
+                downloads_started: Vec::new(),
                 ok: true,
                 result: Some(serde_json::json!({ "tunnel_id": tunnel_id })),
                 error: None,
@@ -387,6 +389,11 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let bridge = BrowserBridge::bind(&cfg.bridge_socket)
         .await
         .context("starting browser bridge")?;
+    // The person's own Chrome (#1144): a download no session owns is theirs,
+    // and the extension leaves it entirely alone.
+    bridge.set_download_policy(hexactra_core::downloads::DownloadPolicy::new(
+        hexactra_core::downloads::BrowserMode::Attended,
+    ));
     // Agent files (E57.9): in the person's own Chrome only `Hexactra/` in
     // their Downloads and the agent's staging directory are ever cleaned,
     // and no preference of theirs is written.

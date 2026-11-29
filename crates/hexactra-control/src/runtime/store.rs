@@ -1202,6 +1202,7 @@ impl RuntimeStore {
             created_at: now,
             completed_at: None,
             navigation_blocked: Vec::new(),
+            downloads_started: Vec::new(),
         };
         let (tx, rx) = watch::channel(OperationState::Queued);
         inner.operations.insert(
@@ -1290,6 +1291,7 @@ impl RuntimeStore {
             created_at: now,
             completed_at: None,
             navigation_blocked: Vec::new(),
+            downloads_started: Vec::new(),
         };
         let (tx, _rx) = watch::channel(OperationState::Dispatched);
         inner.operations.insert(
@@ -1439,6 +1441,22 @@ impl RuntimeStore {
                 );
             }
             op.view.navigation_blocked = blocked;
+        }
+        if !result.downloads_started.is_empty() {
+            // Downloads that began for this session since its previous action
+            // (#1144). The event keeps the id and the size, never the name.
+            let started: Vec<_> = result
+                .downloads_started
+                .into_iter()
+                .take(hexactra_core::downloads::MAX_DOWNLOADS_STARTED)
+                .collect();
+            for d in &started {
+                self.log.emit(
+                    "session.download_started",
+                    json!({ "session_id": op.view.session_id, "operation_id": op.view.id, "download_id": d.download_id, "total_bytes": d.total_bytes }),
+                );
+            }
+            op.view.downloads_started = started;
         }
         if result.ok && op.view.action.returns_artifact() {
             if let Some(r) = op.view.result.as_mut() {
@@ -1950,6 +1968,7 @@ mod tests {
                 d.id,
                 OperationResult {
                     navigation_blocked: Vec::new(),
+                    downloads_started: Vec::new(),
                     ok: true,
                     result: Some(serde_json::json!({"url": "https://example.test/"})),
                     error: None,
@@ -1971,6 +1990,7 @@ mod tests {
                 op.id,
                 OperationResult {
                     navigation_blocked: Vec::new(),
+                    downloads_started: Vec::new(),
                     ok: true,
                     result: None,
                     error: None
@@ -2038,9 +2058,23 @@ mod tests {
                         host: "evil.test".into(),
                         at,
                     }],
+                    downloads_started: vec![
+                        hexactra_core::downloads::DownloadStarted {
+                            download_id: 7,
+                            name: "report.csv".into(),
+                            total_bytes: Some(19),
+                        };
+                        60
+                    ],
                 },
             )
             .unwrap();
+        // #1144: the downloads that began come back on the operation, bounded.
+        assert_eq!(
+            done.downloads_started.len(),
+            hexactra_core::downloads::MAX_DOWNLOADS_STARTED
+        );
+        assert_eq!(done.downloads_started[0].name, "report.csv");
         assert_eq!(done.navigation_blocked.len(), 1);
         assert_eq!(done.navigation_blocked[0].host, "evil.test");
         // A session without a list dispatches none.
@@ -2065,6 +2099,7 @@ mod tests {
                 op.id,
                 OperationResult {
                     navigation_blocked: Vec::new(),
+                    downloads_started: Vec::new(),
                     ok: true,
                     result: None,
                     error: None

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hexactra Fixture Downloads</title></head>
+<body>
+  <h1>Fixture downloads</h1>
+  <!-- A server response with Content-Disposition: attachment (the fixture server sets it). -->
+  <p><a id="attachment" href="/files/report.csv">Monthly report (CSV)</a></p>
+  <!-- A file the page makes itself: a blob URL, no network response. -->
+  <p><button id="blob" type="button">Export as CSV</button></p>
+  <!-- A response that declares more bytes than a node accepts. -->
+  <p><a id="big" href="/files/big.bin">Disk image</a></p>
+  <p id="state">idle</p>
+  <script>
+    document.getElementById('blob').addEventListener('click', () => {
+      const blob = new Blob(['name,amount\nexport,42\n'], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'export.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      document.getElementById('state').textContent = 'exported';
+    });
+  </script>
+</body>
+</html>

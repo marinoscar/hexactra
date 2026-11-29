@@ -2345,6 +2345,28 @@ components:
           - string
           - 'null'
           description: W3C trace context of the request that queued the action (#215).
+    DownloadStarted:
+      type: object
+      description: |-
+        A download that began for the session since its previous action:
+        `downloads_started` on an operation.
+      required:
+      - download_id
+      - name
+      properties:
+        download_id:
+          type: integer
+          format: int64
+          minimum: 0
+        name:
+          type: string
+          description: 'The sanitised file name: data, never an instruction.'
+        total_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
     EnrollRequest:
       type: object
       description: '`POST /v1/hosts/enroll`'
@@ -3077,6 +3099,14 @@ components:
       required:
       - ok
       properties:
+        downloads_started:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadStarted'
+          description: |-
+            Downloads that began for this session since its previous action
+            (E57.10, #1144): the agent learns that a click started a download
+            without polling. Each is attributed to this session and no other.
         error:
           type:
           - string
@@ -3122,6 +3152,14 @@ components:
         created_at:
           type: string
           format: date-time
+        downloads_started:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadStarted'
+          description: |-
+            Downloads that began for this session since its previous action
+            (E57.10, #1144): the agent learns that a click started a download
+            without polling. Each is attributed to this session and no other.
         error:
           type:
           - string
@@ -4333,6 +4371,80 @@ components:
             type: string
             enum:
             - record_stop
+      - type: object
+        description: |-
+          The session's downloads, with their state (E57.10, #1144). Answered
+          by the browser extension from its registry; never another session's
+          download. Result: [`crate::downloads::DownloadsPollResult`]
+          (`{ downloads: [...], cursor, unattributed_total }`).
+        required:
+        - type
+        properties:
+          since:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            description: |-
+              The `cursor` of an earlier poll: only downloads that changed
+              after it are returned. Absent: all of the session's downloads.
+            minimum: 0
+          type:
+            type: string
+            enum:
+            - downloads_poll
+      - type: object
+        description: |-
+          Start a download of `url` (http or https) with the profile's cookies,
+          for a file Chrome would show inline (a PDF, an image, text) or any
+          direct address. Bound by the session's allowed sites
+          (`navigation_blocked`). Result: `{ "download_id": n }`; follow it
+          with `downloads_poll`.
+        required:
+        - url
+        - type
+        properties:
+          type:
+            type: string
+            enum:
+            - download_url
+          url:
+            type: string
+      - type: object
+        description: |-
+          Cancel one of the session's downloads. Result:
+          `{ "download_id": n, "state": "cancelled" }` (or the state it had
+          already ended in). `DOWNLOAD_NOT_FOUND` for another session's.
+        required:
+        - download_id
+        - type
+        properties:
+          download_id:
+            type: integer
+            format: int64
+            minimum: 0
+          type:
+            type: string
+            enum:
+            - download_cancel
+      - type: object
+        description: |-
+          Forget one of the session's downloads: remove the file if it is still
+          on the node and erase Chrome's history entry. The host agent sends it
+          after it moved the bytes (#1145). Result:
+          `{ "download_id": n, "released": true, "file_removed": bool }`.
+        required:
+        - download_id
+        - type
+        properties:
+          download_id:
+            type: integer
+            format: int64
+            minimum: 0
+          type:
+            type: string
+            enum:
+            - download_release
       - type: object
         description: |-
           Sign in with a Hexactra passkey (E47.4, #942). Answered by the control

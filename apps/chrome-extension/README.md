@@ -29,6 +29,80 @@ The host agent names the fabric session of every action in its bridge frame (`se
 - **Version skew.** A frame without `session_id` (an older agent), or with one that is not `[A-Za-z0-9_-]{1,128}`, runs as before and records nothing. An older extension ignores the field and the `session_closed` frame.
 - The standalone assistant names no session, so without a bridge the map stays empty and nothing is stored.
 
+## Downloads (E57.10, #1144)
+
+`src/downloads.ts` sees every download in Chrome, decides which fabric session it belongs to (or that it belongs to none), routes it, and answers four actions. `src/remote.ts` only dispatches to it. Decision record: [docs/decisions/agent-files.md](../../docs/decisions/agent-files.md), sections 1 to 5, 11 and 12. The extension never carries a file's bytes: Chrome writes the file and the host agent reads it from disk (#1145).
+
+**The attribution ladder.** The first certain rule wins, and the rule is recorded with the download:
+
+| # | Rule | A download is the session's when |
+|---|---|---|
+| 1 | `agent_started` | its id is one our own `chrome.downloads.download` call returned for that session (`download_url`). `onCreated` arrives before the call returns, so the calls in flight are awaited first |
+| 2 | `request_tab` | a response for the item's `url` or `finalUrl` was seen (`chrome.webRequest.onHeadersReceived`) on tabs that all belong to that one session, and on no other tab |
+| 3 | `page_origin` | it is a `blob:` URL (the origin inside it) or a `data:` URL (its referrer), and exactly one session owns a tab on that page origin. In the person's own Chrome, a tab nobody owns on the same origin makes it the person's |
+| - | none | otherwise: unattributed |
+
+- **Unattributed** means never reported to a session, never routed, never ingested.
+  - Unattended mode (nobody but the agent uses that Chrome): cancelled and erased, and the counter `downloads_unattributed_total` goes up (`downloads_poll` reports it as `unattributed_total`).
+  - Attended mode, and until the agent has said which mode this is: left entirely alone. It is the person's. Only its id is remembered, so it is not looked at twice.
+- **No rule uses "the action that was running".** Timing only picks among responses that already point at the same session. A seen response is kept for 15 s.
+- **A network download is never attributed by its referrer.** Rule 3 is for `blob:` and `data:` only.
+- **Another extension's download** is nobody's.
+
+**Routing.** In `onDeterminingFilename` an attributed download is given the relative path `Hexactra/<session id>/<download id>/<sanitised name>` with `conflictAction: 'uniquify'`; for any other download the listener answers with no suggestion, so Chrome's own choice stands. The listener always answers (after 5 s at the latest).
+- One directory per download: two files with one name never collide, from one session or from two.
+- The name is sanitised by `src/file-name.ts` with the console's rules, read from `packages/contracts/file-name-rules.json` (the build copies it into `dist/`; the test runs the file's own cases). If the file cannot be read, the name is `file` plus a plain extension.
+
+**Limits at the source.** A download whose size is known and above the frame's `max_file_bytes` is cancelled at once (`too_large`); one of unknown size is cancelled when the bytes received pass it (checked every second while a download runs). Chrome deletes a cancelled download's partial file.
+
+**Dangerous files.** `chrome.downloads.acceptDanger` is never called. Any `danger` other than `safe` or `accepted` is cancelled, erased and reported `blocked_dangerous`.
+
+**Actions** (always for the frame's `session_id`; a session never reaches another session's download, and `DOWNLOAD_NOT_FOUND` does not say whether it exists):
+
+| Action | Result |
+|---|---|
+| `downloads_poll { since? }` | `{ downloads: [...], cursor, unattributed_total }` |
+| `download_url { url }` | `{ download_id }`. http or https only, inside the session's allowed sites (`navigation_blocked` otherwise): it sends the profile's cookies. A redirect off the allowed sites is stopped (`interrupted`, reason `blocked`) |
+| `download_cancel { download_id }` | `{ download_id, state }` |
+| `download_release { download_id }` | `{ download_id, released: true, file_removed }`: `removeFile` if the file is still there, `erase` the history entry, forget the download |
+
+**States** (closed list, `packages/contracts/download-codes.json`): `in_progress`, `awaiting_save_dialog`, `complete`, `interrupted` (with a reason: `network`, `server`, `disk`, `user`, `blocked`, `other`), `blocked_dangerous`, `too_large`, `cancelled`.
+
+**`downloads_started`.** Every response of a session carries `downloads_started: [{ download_id, name, total_bytes? }]` when a download attributed to that session began since its previous action. Each download is announced once.
+
+**The end of a session** (`session_closed`): its downloads are cancelled, their files removed, their history entries erased, and the registry forgets them.
+
+**The registry** lives in `chrome.storage.session` (key `hexactra_downloads`): it survives a service worker restart and goes with the browser. It holds a name, a content type, sizes, the host a file came from and the path Chrome wrote; never a URL. At most 1,000 downloads.
+
+**API for other modules** (all async): `startDownload(session, url, allowed)` (rule 1; how #1148 saves a page's PDF), `pollDownloads`, `cancelDownload`, `releaseDownload`, `takeStarted(session)`, `downloadsSessionClosed(session)`, `setDownloadPolicy({ mode, maxFileBytes })`, `downloadEntry(id)`, `unattributedCount()`.
+
+**Version skew.** An older agent sends no `browser_mode` and no `max_file_bytes`: unattributed downloads are left alone and no cap applies. An older extension answers a download action with `unsupported action <type>`, which the host agent reports as the typed `unsupported` error.
+
+The standalone assistant never names a session, so with no bridge nothing is attributed, routed or stored.
+
+## Permissions
+
+| Permission | What the extension uses it for |
+|---|---|
+| `sidePanel`, `activeTab`, `scripting`, `tabs`, `storage` | The side-panel assistant and the page actions |
+| `nativeMessaging` | The bridge to the node's host agent |
+| `debugger` | Trusted input, JavaScript and screenshots (`src/cdp.ts`) |
+| `declarativeNetRequest` | A session's allowed sites (#508) |
+| `offscreen` | The encoder of an opt-in run recording (#755) |
+| `webNavigation` | Which tab opened a tab (`onCreatedNavigationTarget`, #1142). Reads no page content |
+| `downloads` | The download events, `download`, `cancel`, `removeFile`, `erase` (#1144). Chrome shows "Manage your downloads" |
+| `downloads.ui` | `setUiOptions({ enabled: false })`: hides the download bubble, in unattended mode only (it covers the page in screenshots, and it is a setting of the whole browser) |
+| `webRequest` | Rule 2 of the ladder: which tab a response was seen on. Observational only: no blocking, no headers, request types `main_frame`, `sub_frame` and `other` |
+
+Not requested: `contentSettings`, `downloads.open`, `downloads.shelf`, `webRequestBlocking`.
+
+**Store listing notes** (what to write for each added permission if the extension is ever listed; today it is distributed as a signed CRX, below):
+- `downloads`: "Hexactra saves the files you ask your assistant to download into a `Hexactra` folder and removes them once they are in your Hexactra storage. It does not read or change your other downloads."
+- `downloads.ui`: "On a machine that runs Chrome only for Hexactra, the download bubble is hidden so it does not cover the page. Never on your own Chrome."
+- `webRequest`: "Hexactra observes which tab a download came from, to tell its own downloads from yours. It does not read, block or change any request."
+
+**A permission change and installed copies.** A sideloaded (unpacked or manually installed) extension is disabled by Chrome when an update asks for a new permission, until the person accepts it on `chrome://extensions`. The force-installed copy on a node (policy `ExtensionSettings`) updates silently. See [docs/nodes.md](../../docs/nodes.md), "Agent files on a node".
+
 ## Build
 
 ```bash
