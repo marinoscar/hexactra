@@ -9,7 +9,7 @@ import { APP_CLI_OPTIONS } from './app.js';
 
 import { setConsoleApiFactory } from './console-api.js';
 import { fleetCommand } from './fleet.command.js';
-import { hostLine, type FleetHost } from './fleet.js';
+import { hostLine, sessionLine, type FleetHost, type FleetSession } from './fleet.js';
 import { FleetScreen } from './fleet.screen.js';
 
 resetCliForTests();
@@ -118,6 +118,36 @@ describe('hexactra fleet', () => {
     await expect(run('fleet', 'profile', 'delete', 'vps', 'travel')).rejects.toThrow(/pass --yes/);
     await expect(run('fleet', 'revoke', 'vps')).rejects.toThrow(/pass --yes/);
     await expect(run('fleet', 'drain', 'nope')).rejects.toThrow(/No host matches "nope"/);
+  });
+});
+
+describe('hexactra fleet sessions (#1164)', () => {
+  const S1 = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const S2 = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const R1 = 'cccccccc-3333-4333-8333-333333333333';
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const sessions: FleetSession[] = [
+    { id: S1, hostId: ID, hostName: 'vps', profile: 'default', status: 'active', createdAt: hourAgo, endedAt: null, runId: R1, runStatus: 'failed', run: 'own', stale: true },
+    { id: S2, hostId: ID, hostName: 'vps', profile: 'travel', status: 'active', createdAt: hourAgo, endedAt: null, runId: null, runStatus: null, run: 'none', stale: false },
+  ];
+
+  it('lists sessions with their run and the stale mark, and says how to clean them', async () => {
+    fakeApi({ 'GET /fleet/sessions': sessions, 'GET /fleet/hosts': hosts });
+    const text = await run('fleet', 'sessions', 'list', '--host', 'vps');
+    expect(text).toContain('aaaaaaaa  vps/default  1h old  run cccccccc failed  STALE');
+    expect(text).toContain('bbbbbbbb  vps/travel  1h old  not a console run');
+    expect(text).toContain('1 stale: end them with `hexactra fleet sessions clean`');
+    expect(sessionLine({ ...sessions[0]!, run: 'other', runStatus: null, stale: false })).toContain('run cccccccc (not yours)');
+  });
+
+  it('ends one by id prefix, passing --force, and queues the sweep', async () => {
+    const calls = fakeApi({ 'GET /fleet/sessions': sessions, [`DELETE /fleet/sessions/${S1}`]: null, [`DELETE /fleet/sessions/${S2}`]: null, 'POST /fleet/sessions/sweep': { queued: true } });
+    expect(await run('fleet', 'sessions', 'end', 'aaaa')).toContain('ended aaaaaaaa (vps/default)');
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', path: `/fleet/sessions/${S1}` });
+    await run('fleet', 'sessions', 'end', S2.slice(0, 8), '--force');
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', path: `/fleet/sessions/${S2}` });
+    expect(await run('fleet', 'sessions', 'clean')).toContain('Queued: the stale sessions end within a minute');
+    await expect(run('fleet', 'sessions', 'end', 'zzzz')).rejects.toThrow(/No open session matches "zzzz"/);
   });
 });
 

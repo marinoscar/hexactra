@@ -1036,6 +1036,29 @@
       "web": "/fleet"
     },
     {
+      "id": "fleet.sessions",
+      "description": "List the browser sessions on the nodes (which run each belongs to, and which a finished run left open), end one, or sweep the stale ones now",
+      "rest": [
+        "GET /api/fleet/sessions",
+        "DELETE /api/fleet/sessions/{id}",
+        "POST /api/fleet/sessions/sweep"
+      ],
+      "cli": [
+        "fleet sessions list",
+        "fleet sessions end",
+        "fleet sessions clean"
+      ],
+      "mcp": {
+        "none": "An administrator's change, kept off agent surfaces"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; ending a session is a CLI or API change"
+      },
+      "web": {
+        "none": "The sweep ends stale sessions every 10 minutes; the CLI is the direct view (#1164)"
+      }
+    },
+    {
       "id": "fleet.desktop",
       "description": "See and use a host's remote desktop in the console (a viewer session bound to the host, the person and the organization; fleet:desktop), and open a profile's browser there to sign in",
       "rest": [

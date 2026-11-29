@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import type { CliCommandRegistration } from '@marinoscar/platform-cli/core';
 
 import { consoleApi, consoleWebUrl } from './console-api.js';
-import { desktopUrl, findHost, hostLine, type FleetCommandResult, type FleetEnrollment, type FleetHost } from './fleet.js';
+import { desktopUrl, findHost, hostLine, sessionLine, type FleetCommandResult, type FleetEnrollment, type FleetHost, type FleetSession } from './fleet.js';
 
 const out = (s: string): void => {
   process.stdout.write(`${s}\n`);
@@ -154,4 +154,44 @@ export const fleetCommand: CliCommandRegistration = (program: Command) => {
       if (!o.json && r.state === 'succeeded') out(`Now sign in on the desktop: ${desktopUrl(consoleWebUrl(), h.id)}`);
     });
   profile.command('close <host> <name>').description("Close the profile's browser").option('--json').action(profileAction('close'));
+
+  // Browser sessions (#1164): an open session holds its profile, so a stale one keeps runs from restarting the browser (#1132).
+  const sessions = fleet.command('sessions').description('Browser sessions on the nodes: list them, end one, or end the stale ones now');
+  sessions
+    .command('list')
+    .description('List open sessions (STALE: a finished run left it open; ending it is safe)')
+    .option('--host <name|id>', 'only this host')
+    .option('--all', 'include ended sessions')
+    .option('--json', 'print JSON')
+    .action(async (o: { host?: string; all?: boolean; json?: boolean }) => {
+      let list = await consoleApi().get<FleetSession[]>(`/fleet/sessions${o.all ? '?all=true' : ''}`);
+      if (o.host) {
+        const h = findHost(await consoleApi().get<FleetHost[]>('/fleet/hosts'), o.host);
+        list = list.filter((s) => s.hostId === h.id);
+      }
+      if (o.json) return json(list);
+      if (!list.length) return out(o.all ? 'No sessions.' : 'No open sessions.');
+      for (const s of list) out(sessionLine(s));
+      const stale = list.filter((s) => s.stale).length;
+      if (stale) out(`\n${stale} stale: end them with \`hexactra fleet sessions clean\` (or \`hexactra fleet sessions end <id>\`).`);
+    });
+  sessions
+    .command('end <id>')
+    .description("End a session (its id or id prefix). A live run's session needs --force; Stop the run instead")
+    .option('--force', "end it even when its run is still live (the run loses its browser)")
+    .action(async (ref: string, o: { force?: boolean }) => {
+      const list = await consoleApi().get<FleetSession[]>('/fleet/sessions');
+      const matches = list.filter((s) => s.id === ref || s.id.startsWith(ref));
+      if (matches.length !== 1) throw new Error(matches.length ? `"${ref}" matches ${matches.length} sessions; use more of the id.` : `No open session matches "${ref}". List them with \`hexactra fleet sessions list\`.`);
+      const s = matches[0]!;
+      await consoleApi().delete(`/fleet/sessions/${s.id}${o.force ? '?force=true' : ''}`);
+      out(`ended ${s.id.slice(0, 8)} (${s.hostName ?? s.hostId.slice(0, 8)}/${s.profile})`);
+    });
+  sessions
+    .command('clean')
+    .description('End the stale sessions now (the console also does it every 10 minutes)')
+    .action(async () => {
+      const r = await consoleApi().post<{ queued: boolean }>('/fleet/sessions/sweep', {});
+      out(r.queued ? 'Queued: the stale sessions end within a minute. Check with `hexactra fleet sessions list`.' : 'A sweep is already queued; check with `hexactra fleet sessions list` in a minute.');
+    });
 };
