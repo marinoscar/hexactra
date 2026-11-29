@@ -1,4 +1,5 @@
 // The run's policy, snapshotted once at its first advance (#401), and the deployment's price table and budget ceilings.
+import { benchmarkIsolated } from './run-limits';
 import { Prisma } from '@prisma/client';
 
 import { balancedSpec, builtinPolicy, SYSTEM_DEFAULT_POLICY_REF } from '../../policies/builtin-policies';
@@ -50,7 +51,7 @@ export async function ceilings(d: HostDeps): Promise<BudgetCeilings> {
    */
 export async function policySnapshot(
   d: HostDeps,
-  db: ReturnType<PrismaService['forUser']>, run: { id: string; userId: string; taskId: string | null; conversationId?: string | null; policyRef: string | null; policySource: RunPolicySnapshot['source'] | null; policySnapshot: Prisma.JsonValue | null; appLimits?: Prisma.JsonValue | null; trigger?: string | null; task: { policyRef: string | null } | null }, memory: RunMemory, orgId: string | null = null): Promise<RunPolicySnapshot> {
+  db: ReturnType<PrismaService['forUser']>, run: { id: string; userId: string; taskId: string | null; conversationId?: string | null; policyRef: string | null; policySource: RunPolicySnapshot['source'] | null; policySnapshot: Prisma.JsonValue | null; appLimits?: Prisma.JsonValue | null; trigger?: string | null; context?: Prisma.JsonValue | null; task: { policyRef: string | null } | null }, memory: RunMemory, orgId: string | null = null): Promise<RunPolicySnapshot> {
     const stored = readSnapshot(run.policySnapshot);
     if (stored) {
       // Upgrade an older snapshot once, then never change it: the effective budget (#404) and the model tiers (#403).
@@ -86,10 +87,12 @@ export async function policySnapshot(
     const appLimits = readAppLimits(run.appLimits);
     if (appLimits) snapshot = { ...snapshot, appLimits };
     // The connections it may use (E39.7), as the task or chat lists them now: fixed for the run.
-    const connections = await runConnections(d, run, appLimits);
+    // A benchmark trial gets neither (E56.1): it runs isolated from the owner's account.
+    const isolated = benchmarkIsolated(run);
+    const connections = isolated ? [] : await runConnections(d, run, appLimits);
     if (connections.length > 0) snapshot = { ...snapshot, connections };
     // Web search (E50.7): set up and switched on means offered, decided now and fixed for the run. Absent: off, and nothing changes.
-    const web = await runWeb(d, { userId: run.userId, orgId }, appLimits, snapshot.spec.budget.maxWebCalls ?? null);
+    const web = isolated ? null : await runWeb(d, { userId: run.userId, orgId }, appLimits, snapshot.spec.budget.maxWebCalls ?? null);
     if (web) snapshot = { ...snapshot, web };
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).
     const { count } = await db.run.updateMany({
