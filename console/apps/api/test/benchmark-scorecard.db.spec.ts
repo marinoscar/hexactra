@@ -3,6 +3,8 @@
 // comparison refused across suite versions. The benchmarks are written straight into the database (test/support/benchmark-fixtures.ts).
 //
 // The job worker is off (`JOBS_WORKER_MODE=off`): the spec runs the passes itself.
+import { builtinPolicy, cloneSpec } from '../src/policies/builtin-policies';
+import { settingsLine } from '../src/benchmark/benchmark-report.pdf';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Job } from '@marinoscar/platform-api/jobs';
 import { Prisma } from '@prisma/client';
@@ -136,6 +138,30 @@ describe('GET /api/benchmarks/{id}/scorecard', () => {
     await prisma.benchmark.update({ where: { id: b.id }, data: { summary: Prisma.DbNull } });
     expect(await summaryOf(b.id)).toBeNull();
     expect(timeless(await read<Scorecard>(admin.headers, `/${b.id}/scorecard`))).toEqual(timeless(before));
+  });
+});
+
+describe('the settings each policy ran with (E56.3, #1124)', () => {
+  it('are read from a trial run\'s policy snapshot: what ran, not what the policy says now', async () => {
+    const admin = await login('score-settings');
+    const snap = (key: 'economy' | 'balanced', context: Record<string, unknown>) => {
+      const p = builtinPolicy(`builtin:${key}`)!;
+      const spec = cloneSpec(p.spec);
+      Object.assign(spec.context, context);
+      return { schemaVersion: 1, ref: p.id, name: p.name, version: p.version, builtin: true, source: 'run', spec, tiers: null, takenAt: '2026-11-29T00:00:00Z' };
+    };
+    const runIds: Record<string, string[]> = { 'builtin:economy': [], 'builtin:balanced': [] };
+    for (const [ref, key, ctx] of [['builtin:economy', 'economy', { elements: 'inspector', actionsPerReply: 3 }], ['builtin:balanced', 'balanced', {}]] as const) {
+      for (let i = 0; i < 6; i++) runIds[ref]!.push((await prisma.run.create({ data: { userId: admin.id, goal: 'Fixture trial', trigger: 'benchmark', status: 'succeeded', stopReason: 'finished', policySnapshot: snap(key, ctx) } as never })).id);
+    }
+    const next: Record<string, number> = { 'builtin:economy': 0, 'builtin:balanced': 0 };
+    const b = track(await createGradedBenchmark(prisma, admin.id, { result: (c) => ({ runId: runIds[c.policyRef]![next[c.policyRef]!++]! }) }));
+    const card = await read<Scorecard>(admin.headers, `/${b.id}/scorecard`);
+    const by = (ref: string) => card.policies.find((p) => p.ref === ref)!.settings;
+    expect(by('builtin:economy')).toMatchObject({ startTier: expect.any(String), context: { elements: 'inspector', actionsPerReply: 3 }, summary: ['actions per reply 3', 'inspector'] });
+    expect(by('builtin:balanced')).toMatchObject({ summary: [] });
+    expect(settingsLine(by('builtin:economy'))).toMatch(/^version \d+, tiers \w+ to \w+; actions per reply 3, inspector$/);
+    expect(settingsLine(null)).toBe('not recorded (no trial ran)');
   });
 });
 

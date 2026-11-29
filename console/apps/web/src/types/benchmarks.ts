@@ -241,6 +241,17 @@ export interface PolicyScore {
   metrics: ScoreMetrics;
   score: BenchmarkScore;
   categories: { category: Category; label: string; metrics: ScoreMetrics }[];
+  /** E56.3: what the policy ran with, from a trial run's snapshot; null or absent before a trial ran (or on an older scorecard). */
+  settings?: PolicySettings | null;
+}
+
+export interface PolicySettings {
+  policyVersion: number;
+  startTier: string;
+  maxTier: string;
+  context: { screenshotsKept?: number; callsPerChunk?: number; observationChars?: number; actionsPerReply?: number; actionResults?: string; screenshotWhen?: string; elements?: string };
+  /** The settings that differ from the defaults, in words; empty: all default. */
+  summary: string[];
 }
 
 export interface MatrixCell {

@@ -126943,6 +126943,80 @@
                     ]
                   },
                   "description": "Only the categories the benchmark has, in the suite's order."
+                },
+                "settings": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "policyVersion": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The policy version the trial ran."
+                        },
+                        "startTier": {
+                          "type": "string"
+                        },
+                        "maxTier": {
+                          "type": "string"
+                        },
+                        "context": {
+                          "type": "object",
+                          "properties": {
+                            "screenshotsKept": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "callsPerChunk": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "observationChars": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "actionsPerReply": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "actionResults": {
+                              "type": "string"
+                            },
+                            "screenshotWhen": {
+                              "type": "string"
+                            },
+                            "elements": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The policy's context settings."
+                        },
+                        "summary": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default."
+                        }
+                      },
+                      "required": [
+                        "policyVersion",
+                        "startTier",
+                        "maxTier",
+                        "context",
+                        "summary"
+                      ],
+                      "description": "E56.3: the settings the policy ran with, from a trial run's policy snapshot; null before a trial ran."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -129843,6 +129917,80 @@
                         ]
                       },
                       "description": "Only the categories the benchmark has, in the suite's order."
+                    },
+                    "settings": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "policyVersion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "The policy version the trial ran."
+                            },
+                            "startTier": {
+                              "type": "string"
+                            },
+                            "maxTier": {
+                              "type": "string"
+                            },
+                            "context": {
+                              "type": "object",
+                              "properties": {
+                                "screenshotsKept": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "callsPerChunk": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "observationChars": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "actionsPerReply": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "actionResults": {
+                                  "type": "string"
+                                },
+                                "screenshotWhen": {
+                                  "type": "string"
+                                },
+                                "elements": {
+                                  "type": "string"
+                                }
+                              },
+                              "description": "The policy's context settings."
+                            },
+                            "summary": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default."
+                            }
+                          },
+                          "required": [
+                            "policyVersion",
+                            "startTier",
+                            "maxTier",
+                            "context",
+                            "summary"
+                          ],
+                          "description": "E56.3: the settings the policy ran with, from a trial run's policy snapshot; null before a trial ran."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [

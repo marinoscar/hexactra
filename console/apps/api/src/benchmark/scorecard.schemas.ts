@@ -2,6 +2,7 @@
 // in `Benchmark.summary`, what the admin pages draw (#743) and what the report files carry (#744): every number a page or a PDF shows is
 // here, already computed, so neither does arithmetic of its own. The formulas are in `scorecard.ts`; the definitions in
 // `docs/benchmark.md`, "Reading the scorecard".
+import { policySettingsSchema } from './policy-settings';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -155,6 +156,7 @@ export const policyScoreSchema = z.object({
   metrics: scoreMetricsSchema,
   score: benchmarkScoreSchema,
   categories: z.array(policyCategorySchema).describe('Only the categories the benchmark has, in the suite\'s order.'),
+  settings: policySettingsSchema.nullable().optional(),
 });
 export type PolicyScore = z.infer<typeof policyScoreSchema>;
 

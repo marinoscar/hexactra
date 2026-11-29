@@ -143,7 +143,7 @@ function scorecard(): Scorecard {
     scoring: SCORING,
     policies: [
       { ref: 'builtin:economy', label: 'Economy', rank: 2, metrics: eco, score: ECO_SCORE, categories: [{ category: 'navigation', label: 'Navigation', metrics: metrics(3, 3, 0.1) }, { category: 'forms', label: 'Forms', metrics: metrics(0, 3, 0.15) }] },
-      { ref: 'builtin:thorough', label: 'Thorough', rank: 1, metrics: tho, score: THO_SCORE, categories: [{ category: 'navigation', label: 'Navigation', metrics: metrics(3, 3, 0.5) }, { category: 'forms', label: 'Forms', metrics: metrics(3, 3, 0.5) }] },
+      { ref: 'builtin:thorough', label: 'Thorough', rank: 1, metrics: tho, score: THO_SCORE, categories: [{ category: 'navigation', label: 'Navigation', metrics: metrics(3, 3, 0.5) }, { category: 'forms', label: 'Forms', metrics: metrics(3, 3, 0.5) }], settings: { policyVersion: 4, startTier: 'frontier', maxTier: 'frontier', context: { elements: 'inspector', actionsPerReply: 3 }, summary: ['actions per reply 3', 'inspector'] } },
     ],
     categories: [
       { id: 'navigation', label: 'Navigation' },
@@ -562,6 +562,15 @@ describe('asking a person (#884)', () => {
     const economy = within(screen.getByTestId('leaderboard')).getAllByTestId('leaderboard-row').find((r) => r.getAttribute('data-ref') === 'builtin:economy')!;
     expect(economy).toHaveTextContent('Asked a person: 1');
     expect(screen.getByTestId('cell-nav-lookup-builtin:economy')).toHaveTextContent('? 1 asked');
+  });
+
+  it("shows the settings each policy ran with, and nothing for a policy whose settings are not recorded (E56.3)", async () => {
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses);
+    const rows = within(await screen.findByTestId('leaderboard')).getAllByTestId('leaderboard-row');
+    const thorough = rows.find((r) => r.getAttribute('data-ref') === 'builtin:thorough')!;
+    expect(within(thorough).getByTestId('row-settings')).toHaveTextContent('v4 · frontier to frontier · actions per reply 3, inspector');
+    const economy = rows.find((r) => r.getAttribute('data-ref') === 'builtin:economy')!;
+    expect(within(economy).queryByTestId('row-settings')).toBeNull();
   });
 
   it('shows no section when no trial asked a person', async () => {
