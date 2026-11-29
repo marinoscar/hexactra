@@ -97,6 +97,7 @@ interface RunOpts {
   timeoutMinutes?: string;
   /** `--record`: every policy (`true`); `--record <policy>` (repeatable): only those (#845). */
   record?: boolean | string[];
+  useLearned?: boolean;
   host?: string;
   profile?: string;
   name?: string;
@@ -144,6 +145,8 @@ export async function benchmarkRequest(o: RunOpts): Promise<Record<string, unkno
   if (o.timeoutMinutes !== undefined) body.trialTimeoutMinutes = positive('--timeout-minutes', o.timeoutMinutes, true);
   // `--record` alone (#841): every policy's trial runs record a video (not masked, owner-only).
   if (o.record === true) body.recordVideo = true;
+  // E56.2: the trials read the account's Knowledge Graph site notes and procedures (read only). Absent: isolated.
+  if (o.useLearned === true) body.useLearned = true;
   if (o.host && o.host !== 'any') body.hostId = findHost(await consoleApi().get<FleetHost[]>('/fleet/hosts'), o.host).id;
   if (o.profile) body.profile = o.profile;
   return body;
@@ -187,6 +190,7 @@ export const benchmarksCommand: CliCommandRegistration = (program: Command) => {
     .option('--cap <usd|none>', 'the same as --cap-usd')
     .option('--timeout-minutes <n>', 'how long one trial may take (default: the deployment setting)')
     .option('--record [policy]', 'record a video of the trial runs (not masked; watch it on the run page): alone, of every policy; with a policy (repeatable), of that one only', recordFlag)
+    .option('--use-learned', "the trials read this account's Knowledge Graph site notes and saved procedures for the challenge site (read only; default: every trial runs isolated from the account)")
     .option('--host <name|id>', 'the node every trial runs on ("any": the fabric picks one per trial)')
     .option('--profile <name>', 'the browser profile on the node', 'default')
     .option('--name <name>', 'the benchmark\'s name (default: "Benchmark" and the date)')

@@ -43,6 +43,11 @@ export interface EverydayInput {
   /** The accounts (connections) the run may use, fixed at its start. */
   connections: readonly SnapshotConnection[];
   profile: () => LoopProfile<HostContext>;
+  /**
+   * Read only (E56.2, a benchmark trial that reads what its owner learned): a procedure that runs is not noted in the savings ledger, so the
+   * trial leaves no `kg_runs` row behind (no ledger entry, no derive). Absent: as before.
+   */
+  readOnly?: boolean;
 }
 
 export interface EverydayBinding {
@@ -98,7 +103,7 @@ export async function everydayBinding(d: HostDeps, userId: string, isTaskRun: bo
   const sites = candidateSites(run.goal, input.allowedDomains, input.connections);
   const accounts = input.connections.map((c) => c.connectionId);
 
-  const base = subProcedures(d, userId, run.taskId, run.inputs, input.profile, (r) => noteRan(d, userId, run.id, r));
+  const base = subProcedures(d, userId, run.taskId, run.inputs, input.profile, input.readOnly ? undefined : (r) => noteRan(d, userId, run.id, r));
   const port: ProceduresPort = {
     run: base.run,
     async list(ctx, query) {

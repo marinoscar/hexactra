@@ -124066,6 +124066,11 @@
                       "default": false,
                       "description": "Every policy's trial runs record a video of their browser tab (not masked, owner-only): true when every policy's `recordVideo` is. Which policies are recorded is each policy's `recordVideo` (#845).",
                       "type": "boolean"
+                    },
+                    "useLearned": {
+                      "default": false,
+                      "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -124339,6 +124344,11 @@
                 "default": false,
                 "description": "Every policy's trial runs record a video of their browser tab (not masked, owner-only): true when every policy's `recordVideo` is. Which policies are recorded is each policy's `recordVideo` (#845).",
                 "type": "boolean"
+              },
+              "useLearned": {
+                "default": false,
+                "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -124606,6 +124616,10 @@
           },
           "recordVideo": {
             "description": "`true`: record a video of every trial's browser tab, for every policy, whatever each policy's own `recordVideo` says (run recordings, epic #755). The video is NOT masked, is owner-only and is kept per the recordings retention. Default false: only the policies that set `recordVideo` are recorded (#845).",
+            "type": "boolean"
+          },
+          "useLearned": {
+            "description": "`true`: the trials read what the benchmark owner's account learned (E56.2): the Knowledge Graph's active site notes and saved procedures for the challenge host, to measure the Knowledge Graph. Never their connections, web search, memories or skills, and nothing is written: no capture, no proposal, no ledger row. Default false: every trial runs isolated (E56.1).",
             "type": "boolean"
           }
         },
@@ -127851,6 +127865,11 @@
                   "recordVideo": {
                     "default": false,
                     "description": "Every policy's trial runs record a video of their browser tab (not masked, owner-only): true when every policy's `recordVideo` is. Which policies are recorded is each policy's `recordVideo` (#845).",
+                    "type": "boolean"
+                  },
+                  "useLearned": {
+                    "default": false,
+                    "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                     "type": "boolean"
                   }
                 },

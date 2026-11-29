@@ -6,7 +6,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createApp } from '../src/main';
 import { GoalRunnerService } from '../src/runner/goal-runner.service';
-import { benchmarkRunContext } from '../src/runner/host/run-limits';
+import { benchmarkReadsLearned, benchmarkRunContext } from '../src/runner/host/run-limits';
 import { RunStopSignal } from '../src/runner/stop-signal';
 import { connectionKit, fakeFabric, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 
@@ -56,6 +56,10 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
     await kit.prisma.skill.create({ data: { userId: owner.userId, name: 'Bench site', description: 'How the bench site works', body: 'Sign in first.', sites: ['example.test'] } });
     expect((await patch(admin.token, '/system-settings', { kgraph: { enabled: true, pacing: 'fast' } })).statusCode).toBeLessThan(300);
     expect((await patch(owner.token, '/user-settings', { kgraph: { enabled: true, everyday: true } })).statusCode).toBeLessThan(300);
+    // An active site note for the challenge host, as earlier runs left them (the contamination of 2026-11-29).
+    for (const site of [SITE, 'example.test']) {
+      await kit.prisma.kgSiteFact.create({ data: { id: `kgsf-bi-${site}-${stamp}`, userId: owner.userId, site, kind: 'sign_in', text: 'Ask the owner for the password before signing in', identity: `bi-${site}-${stamp}`, source: 'owner', status: 'active', evidence: {}, createdAt: new Date() } });
+    }
   });
   afterAll(async () => {
     await patch(admin.token, '/system-settings', { kgraph: { enabled: false } });
@@ -91,7 +95,33 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
     expect(snapshot.web).toBeUndefined();
     expect(r.input + r.request).not.toContain('My landlord');
     expect(r.input + r.request).not.toContain('Sign in first.');
+    expect(r.input + r.request).not.toContain('Ask the owner for the password');
     expect(r.run.memoryIds ?? []).toEqual([]);
     expect(await kit.prisma.kgRun.count({ where: { runId: r.run.id } })).toBe(0);
+  });
+
+  it('a trial of a benchmark that reads what the account learned gets its site notes and procedures, read only, and nothing else (E56.2)', async () => {
+    const trial = { trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-000000000003', trialId: '00000000-0000-4000-8000-000000000004', allowedDomains: [SITE], confirmRiskyActions: false, useLearned: true }) };
+    expect((trial.context.benchmark as { useLearned?: boolean }).useLearned).toBe(true);
+    const r = await advance(trial);
+    // Read: the notes as the block and the read tool, the procedures through the everyday tools.
+    expect(r.input + r.request).toContain('Ask the owner for the password');
+    for (const n of ['site_facts', 'procedures_list']) expect([n, r.tools.includes(n)]).toEqual([n, true]);
+    // Never the account's tools, memories or skills, and never a write.
+    for (const n of ['mail_search', 'mail_send', 'skill_read', 'propose_site_fact', 'site_fact_propose', 'propose_memory']) expect([n, r.tools.includes(n)]).toEqual([n, false]);
+    const snapshot = (r.run.policySnapshot ?? {}) as { connections?: unknown; web?: unknown };
+    expect(snapshot.connections).toBeUndefined();
+    expect(snapshot.web).toBeUndefined();
+    expect(r.input + r.request).not.toContain('My landlord');
+    expect(await kit.prisma.kgRun.count({ where: { runId: r.run.id } })).toBe(0);
+    const facts = await kit.prisma.kgSiteFact.findMany({ where: { userId: owner.userId }, select: { lastUsedAt: true } });
+    expect(facts.every((f) => f.lastUsedAt === null)).toBe(true);
+  });
+
+  it('writes no useLearned into a trial that did not ask, so an isolated benchmark carries the same context as before', () => {
+    const ctx = benchmarkRunContext({ benchmarkId: 'b', trialId: 't', allowedDomains: [SITE], confirmRiskyActions: false });
+    expect(ctx).toEqual({ benchmark: { benchmarkId: 'b', trialId: 't', allowedDomains: [SITE], confirmRiskyActions: false } });
+    expect(benchmarkReadsLearned({ trigger: 'benchmark', context: ctx })).toBe(false);
+    expect(benchmarkReadsLearned({ trigger: 'manual', context: { benchmark: { useLearned: true } } })).toBe(false);
   });
 });

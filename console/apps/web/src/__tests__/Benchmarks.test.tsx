@@ -325,6 +325,19 @@ describe('a new benchmark', () => {
     expect(post.body).toEqual({ challengeIds: ['nav-lookup', 'form-multistep'], policies: [{ ref: 'builtin:economy', label: 'Economy' }, { ref: 'builtin:thorough', label: 'Thorough' }], trials: 3, hostId: null, profile: 'default', capUsd: 25 });
   });
 
+  it('runs isolated by default, and reads what the account learned only when the owner ticks it (E56.2)', async () => {
+    const host = mount(<BenchmarkNewPage />, '/n', '/n', perms, { ...base, 'POST /benchmarks': benchmark({ status: 'queued' }) });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Economy/ }));
+    const learned = screen.getByRole('checkbox', { name: 'Use what this account learned' });
+    expect(learned).not.toBeChecked();
+    expect(screen.getByText(/every trial runs isolated from your account/)).toBeInTheDocument();
+    fireEvent.click(learned);
+    fireEvent.click(screen.getByRole('button', { name: 'Start benchmark' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start benchmark' }));
+    await screen.findByTestId('elsewhere');
+    expect(host.requests.find((r) => r.method === 'POST')!.body).toMatchObject({ useLearned: true });
+  });
+
   it.each([
     ['empty', ''],
     ['0', '0'],

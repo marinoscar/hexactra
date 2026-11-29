@@ -336,6 +336,11 @@ describe('hexactra benchmarks', () => {
     expect(out).toContain(`started ${ID} (12 trials, cap $10)`);
   });
 
+  it('run --use-learned asks the trials to read what the account learned; without it the request leaves it out (E56.2)', async () => {
+    expect(await benchmarkRequest({ policy: ['builtin:economy'], useLearned: true })).toMatchObject({ useLearned: true });
+    expect(await benchmarkRequest({ policy: ['builtin:economy'] })).not.toHaveProperty('useLearned');
+  });
+
   it('run --record <policy> records only that policy, --record alone every one, and the output names them (#845)', async () => {
     const { seen } = fakeConsole((u, init) => {
       if (u.pathname === '/api/agent-policies') return { body: [{ id: '44444444-4444-4444-8444-444444444444', name: 'Pinned A', builtin: false, description: null, version: 1, isDefault: false, hasNoHardStop: false, usage: { tasks: 0, schedules: 0 }, spec: {} }] };

@@ -26,6 +26,8 @@ export interface BenchmarkConfig {
   /** Every policy's trial runs record a video (#841): true when every policy's `recordVideo` is. */
   recordVideo: boolean;
   trialTimeoutMinutes: number;
+  /** E56.2: absent on a benchmark from an older console (isolated). */
+  useLearned?: boolean;
 }
 
 export interface BenchmarkProgress {
@@ -150,6 +152,8 @@ export interface CreateBenchmarkInput {
   /** Record a video of every trial run, for every policy (#841); the form sets each policy's own instead (#845). */
   recordVideo?: boolean;
   trialTimeoutMinutes?: number;
+  /** E56.2: the trials read what the account learned (site notes and procedures, read only). Absent: isolated. */
+  useLearned?: boolean;
 }
 
 // ---- Scorecard (#742) ----

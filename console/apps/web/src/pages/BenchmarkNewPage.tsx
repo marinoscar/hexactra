@@ -127,6 +127,7 @@ export function BenchmarkNewPage() {
       hostId: form.hostId,
       profile: form.profile,
       capUsd: budget ?? null,
+      ...(form.useLearned ? { useLearned: true } : {}),
     };
     setBusy(true);
     setError(null);
@@ -361,6 +362,15 @@ export function BenchmarkNewPage() {
               }
               slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> }, htmlInput: { inputMode: 'decimal' } }}
             />
+            <Box>
+              <FormControlLabel
+                control={<Checkbox checked={form.useLearned === true} onChange={(e) => update({ useLearned: e.target.checked })} slotProps={{ input: { 'aria-describedby': 'benchmark-learned-help' } }} />}
+                label="Use what this account learned"
+              />
+              <FormHelperText id="benchmark-learned-help" sx={{ mt: 0 }}>
+                Off (recommended): every trial runs isolated from your account, so the benchmark measures the agent and its policy. On: the trials also read your Knowledge Graph site notes and saved procedures for the challenge site, to measure what they add. Never your connections, web search, memories or skills, and nothing is learned from the trials.
+              </FormHelperText>
+            </Box>
           </Stack>
         </Section>
 

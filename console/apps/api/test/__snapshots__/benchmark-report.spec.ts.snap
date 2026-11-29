@@ -4070,6 +4070,16 @@ Forms",
               "text": "2 of 12 trials recorded a video of the browser tab: listed under "Trial recordings", each played on its run page (not in this report).",
             },
           ],
+          [
+            {
+              "style": "factKey",
+              "text": "Isolation",
+            },
+            {
+              "style": "factValue",
+              "text": "Every trial ran isolated from the account: no connection, web search, memory, skill or Knowledge Graph.",
+            },
+          ],
         ],
         "widths": [
           130,

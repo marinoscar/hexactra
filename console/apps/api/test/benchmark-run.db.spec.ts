@@ -503,6 +503,22 @@ describe('the spend cap, the timeout, cancel and a node that is down', () => {
     expect((await prisma.run.findUniqueOrThrow({ where: { id: t!.runId! }, select: { recordVideo: true } })).recordVideo).toBe(false);
   }, 120_000);
 
+  it('isolates every trial by default, and writes `useLearned` onto its trials only when the benchmark asked for it (E56)', async () => {
+    const admin = await login('bench-learned');
+    const plain = await start(admin, { trials: 1 });
+    expect(plain.config.useLearned).toBe(false);
+    const learned = await start(admin, { trials: 1, useLearned: true });
+    expect(learned.config.useLearned).toBe(true);
+    await drive(plain.id, admin.id);
+    await drive(learned.id, admin.id);
+    const ctxOf = async (id: string) => {
+      const [t] = await trialsOf(id);
+      return (await prisma.run.findUniqueOrThrow({ where: { id: t!.runId! }, select: { context: true } })).context as { benchmark: Record<string, unknown> };
+    };
+    expect((await ctxOf(plain.id)).benchmark).not.toHaveProperty('useLearned');
+    expect((await ctxOf(learned.id)).benchmark.useLearned).toBe(true);
+  }, 120_000);
+
   it("records only the trial runs of the policies the owner ticked (#845), and every one for a #841 config", async () => {
     const admin = await login('bench-record-mixed');
     const recordedBy = async (benchmarkId: string) => {

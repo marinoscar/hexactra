@@ -27342,6 +27342,11 @@ export interface components {
                      * @default false
                      */
                     recordVideo?: boolean;
+                    /**
+                     * @description The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.
+                     * @default false
+                     */
+                    useLearned?: boolean;
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;
@@ -27409,6 +27414,11 @@ export interface components {
                  * @default false
                  */
                 recordVideo?: boolean;
+                /**
+                 * @description The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.
+                 * @default false
+                 */
+                useLearned?: boolean;
             };
             /** @description The console version when the benchmark started. */
             appVersion: string;
@@ -27474,6 +27484,8 @@ export interface components {
             trialTimeoutMinutes?: number;
             /** @description `true`: record a video of every trial's browser tab, for every policy, whatever each policy's own `recordVideo` says (run recordings, epic #755). The video is NOT masked, is owner-only and is kept per the recordings retention. Default false: only the policies that set `recordVideo` are recorded (#845). */
             recordVideo?: boolean;
+            /** @description `true`: the trials read what the benchmark owner's account learned (E56.2): the Knowledge Graph's active site notes and saved procedures for the challenge host, to measure the Knowledge Graph. Never their connections, web search, memories or skills, and nothing is written: no capture, no proposal, no ledger row. Default false: every trial runs isolated (E56.1). */
+            useLearned?: boolean;
         };
         BenchmarkTrialListResponseDto: {
             /** @description In the order the trials run. */
@@ -28238,6 +28250,11 @@ export interface components {
                      * @default false
                      */
                     recordVideo?: boolean;
+                    /**
+                     * @description The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.
+                     * @default false
+                     */
+                    useLearned?: boolean;
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;

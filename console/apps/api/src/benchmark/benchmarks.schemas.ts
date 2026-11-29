@@ -44,6 +44,7 @@ export const createBenchmarkSchema = z
       .boolean()
       .optional()
       .describe("`true`: record a video of every trial's browser tab, for every policy, whatever each policy's own `recordVideo` says (run recordings, epic #755). The video is NOT masked, is owner-only and is kept per the recordings retention. Default false: only the policies that set `recordVideo` are recorded (#845)."),
+    useLearned: z.boolean().optional().describe("`true`: the trials read what the benchmark owner's account learned (E56.2): the Knowledge Graph's active site notes and saved procedures for the challenge host, to measure the Knowledge Graph. Never their connections, web search, memories or skills, and nothing is written: no capture, no proposal, no ledger row. Default false: every trial runs isolated (E56.1)."),
   })
   .strict();
 export class CreateBenchmarkDto extends createZodDto(createBenchmarkSchema) {}
@@ -67,6 +68,8 @@ export const benchmarkConfigSchema = z.object({
   trialTimeoutMinutes: z.number().int(),
   /** Every policy's trial runs record a video (#841): true when every policy's `recordVideo` is. A benchmark stored before it has none: false. */
   recordVideo: z.boolean().default(false).describe("Every policy's trial runs record a video of their browser tab (not masked, owner-only): true when every policy's `recordVideo` is. Which policies are recorded is each policy's `recordVideo` (#845)."),
+  /** E56.2: the trials read the owner's learned site notes and procedures. A benchmark stored before it has none: false (isolated). */
+  useLearned: z.boolean().default(false).describe("The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated."),
 });
 export type BenchmarkConfig = z.infer<typeof benchmarkConfigSchema>;
 
