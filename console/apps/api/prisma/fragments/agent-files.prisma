@@ -1,0 +1,60 @@
+// Agent files (#1135, E57.2, epic #1133): every file the agent holds. One row per file; its bytes are one object under the storage
+// prefix `agent-files/<userId>/<id>` (no name in the key). Owner-wide: a file from one run or chat can be used by a later one while it
+// lives. A file lives `files.keepHours` (24 by default) from its creation and nothing extends it; one file is at most `files.maxFileMb`.
+// Bytes never enter a model's context, a step, a log, a span, a screenshot, an export, a delivery or Hexactra's MCP server.
+// Read and written only by `AgentFilesService` (src/agent-files/), scoped with `PrismaService.forUser`.
+// Registered in the user-owned data registry (src/agent-files/agent-files.ownership.ts).
+// `run_id`, `chat_id` and `trial_id` record where a file came from and carry no foreign key: deleting a run or a chat does not delete
+// a file before its expiry (the retention job and the run's data deletion do, #1136), and a trial's file never becomes an owner's.
+
+model AgentFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// What the model names the file by: `file_` and the first ten hex digits of `id`. Unique per owner.
+  handle       String    @db.VarChar(24)
+  /// The run that made it, when one did.
+  runId        String?   @map("run_id") @db.Uuid
+  /// The chat (conversation) that made it, when one did.
+  chatId       String?   @map("chat_id") @db.Uuid
+  /// Set for a benchmark trial's file (#1159): seen only by that trial, never by the owner's runs or the Files page.
+  trialId      String?   @map("trial_id") @db.Uuid
+  /// download | owner | account | mail | mcp | web | generated | benchmark
+  source       String    @db.VarChar(12)
+  /// The sanitised display name (`@app/shared/file-name`), at most 200 characters. The original name is not stored.
+  name         String    @db.VarChar(200)
+  /// Sniffed from the first bytes while the file is written; `application/octet-stream` until then and when nothing is recognised.
+  contentType  String    @default("application/octet-stream") @map("content_type") @db.VarChar(128)
+  /// The sniffed type disagrees with the name's extension (a PNG named `report.pdf`).
+  mismatch     Boolean   @default(false)
+  /// Bytes, counted while streaming. 0 until the file is ready.
+  size         BigInt    @default(0)
+  /// Lowercase hex, computed while streaming. Null until the file is ready.
+  sha256       String?   @db.VarChar(64)
+  /// The registrable domain the file came from, never a full address. Null for the owner's own files.
+  originDomain String?   @map("origin_domain") @db.VarChar(253)
+  /// pending (created, bytes not yet stored) | ready | failed | deleted
+  state        String    @default("pending") @db.VarChar(8)
+  /// Why a write failed: one of the store's codes (`FILE_TOO_LARGE`, `QUOTA_EXCEEDED`, `STORAGE_UNAVAILABLE`). Never provider text.
+  failureCode  String?   @map("failure_code") @db.VarChar(24)
+  /// `agent-files/<userId>/<id>` while an object may exist under it; null once the object is known to be gone.
+  storageKey   String?   @map("storage_key") @db.VarChar(200)
+  /// `createdAt + files.keepHours`, fixed at creation. No service method extends it.
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, handle])
+  /// An owner's live files, and the quota sum.
+  @@index([userId, state, expiresAt])
+  @@index([runId])
+  @@index([trialId])
+  /// The retention job (#1136).
+  @@index([expiresAt])
+  @@map("agent_files")
+}
+
+extend model User {
+  agentFiles AgentFile[]
+}

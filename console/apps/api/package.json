@@ -61,6 +61,7 @@
     "fastify": "^5",
     "htmlparser2": "10.1.0",
     "jpeg-js": "^0.4.4",
+    "magic-bytes.js": "1.13.1",
     "nestjs-zod": "^5.4.0",
     "passport": "^0.7.0",
     "pdfmake": "^0.3.14",

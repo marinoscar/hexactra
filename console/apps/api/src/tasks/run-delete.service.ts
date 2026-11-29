@@ -42,6 +42,11 @@ export interface RunsDeletePayload {
  * Where the screenshots of run steps live (`run_steps.screenshot_key`). Bound
  * to the storage slice's provider when that slice is enabled (tasks.module.ts);
  * absent otherwise, and then no object is touched.
+ *
+ * For run screenshots, reports and recording parts only. It holds a whole
+ * object in memory, and `get` guesses the type from the key (PNG or JPEG).
+ * Agent files (epic E57) never go through it: they have their own streamed
+ * store with a sniffed, stored type (src/agent-files/agent-files.service.ts).
  */
 export const RUN_ARTIFACT_STORE = Symbol('RUN_ARTIFACT_STORE');
 export interface RunArtifactStore {
@@ -292,6 +297,8 @@ export class RunDeleteService {
         await tx.passkeyCredential.updateMany({ where: { ownerUserId: userId, createdByRunId: { in: goneIds } }, data: { createdByRunId: null } });
         // What a mail trigger did with a message (E39.8) outlives the run it started: the row forgets which run it was.
         await tx.mailTriggerEvent.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });
+        // A file the agent stored in the run (E57.2, #1135) is the owner's and lives until its own expiry: it forgets which run made it.
+        await tx.agentFile.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });
       }
       return {
         ids: goneIds,
