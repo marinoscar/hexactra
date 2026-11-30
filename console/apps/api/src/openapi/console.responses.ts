@@ -14,7 +14,7 @@ import { BUDGET_KEYS, RUN_STOP_REASONS } from '../runner/budget';
 const iso = z.string().describe('ISO 8601 timestamp');
 const runStatus = z.enum(['queued', 'running', 'waiting_human', 'paused', 'succeeded', 'failed', 'cancelled']);
 
-const paramType = z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email']);
+const paramType = z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']);
 const paramConstraints = z.object({ min: z.number().optional(), max: z.number().optional(), maxLength: z.number().int().optional(), pattern: z.string().optional() });
 
 /** A task parameter (#552): one `{{Name}}` placeholder of the goal. */

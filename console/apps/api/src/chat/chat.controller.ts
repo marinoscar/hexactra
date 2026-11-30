@@ -75,7 +75,7 @@ export class ChatController {
   @ApiDataResponse(ChatMessageResponseDto)
   @Auth({ permissions: ['chat:write'] })
   async post(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: PostMessageDto) {
-    const message = await this.chats.postUserMessage(user.id, id, body.text);
+    const message = await this.chats.postUserMessage(user.id, id, body.text, body.fileIds);
     await this.turns.request(id, user.id, user.activeOrgId ?? null);
     // The chat's first message named it; a short title replaces that name unless the owner gave one (E55.3).
     if (message.seq === 1) await enqueueChatTitle(this.jobs, { conversationId: id, userId: user.id, orgId: user.activeOrgId ?? null });

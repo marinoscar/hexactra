@@ -126,7 +126,7 @@ export class RunBatchService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Check every row (nothing is written): the checked values by key, per row. 400 `BATCH_TOO_SMALL`, `BATCH_TOO_LARGE`,
-   * `BATCH_SENSITIVE_PARAMETER`, `INVALID_INPUT` / `BATCH_INPUTS_MISSING` / `BATCH_DUPLICATE_ROW` with `details.rows`.
+   * `BATCH_SENSITIVE_PARAMETER`, `BATCH_FILE_PARAMETER`, `INVALID_INPUT` / `BATCH_INPUTS_MISSING` / `BATCH_DUPLICATE_ROW` with `details.rows`.
    */
   async checkRows(userId: string, task: Task, rows: readonly BatchRowInput[], timeZone?: string | null): Promise<Record<string, string>[]> {
     const max = await this.maxRows();
@@ -136,6 +136,11 @@ export class RunBatchService implements OnModuleInit, OnModuleDestroy {
     const sensitive = params.filter((p) => p.sensitive);
     if (sensitive.length) {
       throw new BadRequestException({ code: 'BATCH_SENSITIVE_PARAMETER', message: `This task has a value asked for securely (${sensitive.map((p) => p.label).join(', ')}): it cannot run as a batch in this version.` });
+    }
+    // A file parameter (E57.6) is out of a batch for now: a row's file would be deleted before a long batch reached it.
+    const fileParams = params.filter((p) => p.type === 'file');
+    if (fileParams.length) {
+      throw new BadRequestException({ code: 'BATCH_FILE_PARAMETER', message: `This task takes a file (${fileParams.map((p) => p.label).join(', ')}): it cannot run as a batch in this version. Start its runs one at a time.` });
     }
     const invalid: BatchRowIssue[] = [];
     const missing: BatchRowIssue[] = [];
