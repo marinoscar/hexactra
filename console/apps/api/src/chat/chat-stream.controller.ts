@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Injectable, NotFoundException, Param, ParseUUIDPipe, Query, Sse, UseGuards, type CanActivate, type ExecutionContext, type MessageEvent } from '@nestjs/common';
+import { BadRequestException, Controller, Injectable, NotFoundException, Param, ParseUUIDPipe, Query, Sse, UseGuards, type CanActivate, type ExecutionContext, type MessageEvent, Optional } from '@nestjs/common';
 import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
 import type { Prisma } from '@prisma/client';
@@ -13,6 +13,7 @@ import { readUsedSavedLogins } from '../runner/saved-logins';
 import { withCost } from '../tasks/run-cost';
 import { LIVE_RUN_STATUSES } from '../tasks/runs.schemas';
 import './chat.errors';
+import { ChatFiles, withMessageFiles } from './chat-files';
 import { getChatSchema } from './chat.schemas';
 import type { ChatMessageView } from './chat.service';
 import { withRequestOutcomes } from '../questions/chat-request-record';
@@ -146,7 +147,11 @@ function chatRunView(row: {
 /** Reads what the stream sends. Apart from the controller so it can be read without holding a stream open. */
 @Injectable()
 export class ChatStreamService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /** The files attached to messages (E57.6). Absent: no message carries one. */
+    @Optional() private readonly files?: ChatFiles,
+  ) {}
 
   /** Null when the chat is gone (or was never the user's). */
   async snapshot(userId: string, id: string, afterSeq: number): Promise<ChatSnapshot | null> {
@@ -198,7 +203,8 @@ export class ChatStreamService {
     return {
       guidance: guidance.reverse().map((g) => ({ seq: g.messageSeq, state: g.deliveredAt ? ('delivered' as const) : live.has(g.run.status) ? ('queued' as const) : ('missed' as const) })),
       chat: { title: c.title, status: c.status },
-      messages: rows.map((m) => ({ id: m.id, seq: m.seq, role: m.role, kind: m.kind, text: m.text, runId: m.runId, meta: m.meta, createdAt: m.createdAt })),
+      // With the files the owner attached (E57.6); a message without one has no `files` key.
+      messages: withMessageFiles(rows.map((m) => ({ id: m.id, seq: m.seq, role: m.role, kind: m.kind, text: m.text, runId: m.runId, meta: m.meta, createdAt: m.createdAt })), this.files ? await this.files.forMessages(userId, rows) : new Map()),
       thinking: c.turnLeaseUntil !== null && c.turnLeaseUntil > new Date(),
       run: newest ? chatRunView(newest) : null,
       // A pending question has no response; the field is cleared all the same, so a stream can never carry one.

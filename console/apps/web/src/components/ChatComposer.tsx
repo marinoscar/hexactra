@@ -17,12 +17,18 @@ export interface ChatComposerProps {
   autoFocus?: boolean;
   /** The chat's options (#713), drawn in the toolbar under the field, left of Send: the "+" button and the chips of the policy and the machine. */
   options?: ReactNode;
+  /** The attach button (E57.6, #1140), drawn first in the toolbar. Absent: the composer has none. */
+  attach?: ReactNode;
+  /** The files being attached (their uploads and the stored ones), drawn above the field. */
+  attachments?: ReactNode;
+  /** Sending waits (a file is still uploading): Send is off and says why. */
+  sendBlocked?: string | null;
 }
 
 /** The message field, its options and its send button. Stays usable while the agent works. */
-export function ChatComposer({ value, onChange, onSend, busy = false, placeholder = 'Message', enterSends, autoFocus = false, options }: ChatComposerProps) {
+export function ChatComposer({ value, onChange, onSend, busy = false, placeholder = 'Message', enterSends, autoFocus = false, options, attach, attachments, sendBlocked = null }: ChatComposerProps) {
   const input = useRef<HTMLTextAreaElement | null>(null);
-  const canSend = value.trim().length > 0 && !busy;
+  const canSend = value.trim().length > 0 && !busy && !sendBlocked;
 
   useEffect(() => {
     if (autoFocus) input.current?.focus({ preventScroll: true });
@@ -49,6 +55,7 @@ export function ChatComposer({ value, onChange, onSend, busy = false, placeholde
       // A card with a modest corner, not a pill: a pill's corners cut into the first and last line of a long message.
       sx={{ display: 'flex', flexDirection: 'column', px: 1, pt: 0.5, pb: 0.75, borderRadius: '18px', bgcolor: 'background.paper', boxShadow: 'none', transition: 'border-color 120ms', '&:focus-within': { borderColor: 'primary.main' } }}
     >
+      {attachments && <Box sx={{ px: 0.5, pt: 0.5 }}>{attachments}</Box>}
       <InputBase
         inputRef={input}
         multiline
@@ -63,10 +70,11 @@ export function ChatComposer({ value, onChange, onSend, busy = false, placeholde
         sx={{ px: 1, py: 1, fontSize: { xs: 16, sm: 'inherit' } }}
       />
       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minHeight: 44 }}>
+        {attach}
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flex: 1, minWidth: 0, overflow: 'hidden' }} role="group" aria-label="Chat options">
           {options}
         </Stack>
-        <Tooltip title="Send">
+        <Tooltip title={sendBlocked ?? 'Send'}>
           <Box component="span">
             <IconButton
               type="submit"

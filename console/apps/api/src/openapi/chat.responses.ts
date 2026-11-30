@@ -44,6 +44,19 @@ export const chatMessageResponseSchema = z.object({
   runId: z.uuid().nullable().describe('The run a `run` or `result` message is about'),
   meta: z.unknown().nullable().describe('Kind-specific data; null for plain text'),
   createdAt: iso,
+  files: z
+    .array(
+      z.object({
+        id: z.uuid().describe('The agent file (`GET /files/{id}`)'),
+        handle: z.string().describe('What the agent calls the file'),
+        name: z.string().nullable().describe('The sanitised name: show it as text. Null once the file is gone'),
+        contentType: z.string().nullable(),
+        size: z.number().int().nullable().describe('Bytes'),
+        gone: z.boolean().describe('The file was deleted or expired since it was attached'),
+      }),
+    )
+    .optional()
+    .describe('The files the owner attached to the message (E57.6). Absent on a message without one.'),
 });
 export class ChatMessageResponseDto extends createZodDto(chatMessageResponseSchema) {}
 

@@ -40151,6 +40151,754 @@
         ]
       }
     },
+    "/api/files": {
+      "get": {
+        "description": "Your stored files that have not expired, newest first: what the agent downloaded, what you added, and what came from an account, mail, a tool or the web. Metadata only. A file name is text a web page may have chosen: show it as text. `409 FILES_OFF` while agent files are switched off.\n\n**Requires:** authentication, plus permission `files:read`.",
+        "operationId": "agentFiles_list",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": false,
+            "in": "query",
+            "description": "Only the files this run stored.",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "description": "Only files from this source.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "download",
+                "owner",
+                "account",
+                "mail",
+                "mcp",
+                "web",
+                "generated",
+                "benchmark"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size, 1 to 200. Default 50.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` of the page before, with the same filters.",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FilePageResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "List the files your agent holds",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:read"
+          ]
+        }
+      },
+      "post": {
+        "description": "`multipart/form-data` with one file part. The file is stored as it arrives (`source: owner`), its name sanitised and its type read from its bytes; it lives as long as any agent file. `413 FILE_TOO_LARGE` above the largest file allowed (500 MB by default), refused while it streams; `409 QUOTA_EXCEEDED` with no room left; `400 FILE_UPLOAD_INVALID` without a file part; `400 FILE_UPLOAD_FAILED` when the upload broke off. On any refusal nothing is kept.\n\n**Requires:** authentication, plus permission `files:write`.",
+        "operationId": "agentFiles_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The file. Its name is the part's file name."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AgentFileResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Give your agent a file of your own",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:write"
+          ]
+        }
+      }
+    },
+    "/api/files/usage": {
+      "get": {
+        "description": "Your files and bytes, your quota, the largest file allowed and how many hours a file is kept. Answers also while agent files are switched off (`enabled: false`, zero counts), so a page can say so.\n\n**Requires:** authentication, plus permission `files:read`.",
+        "operationId": "agentFiles_usage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FileUsageResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "How much file storage you use, and the limits",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:read"
+          ]
+        }
+      }
+    },
+    "/api/files/{id}": {
+      "get": {
+        "description": "Metadata only. `404 FILE_NOT_FOUND` for a file that is not yours or was deleted; `410 FILE_EXPIRED` once it is past its expiry.\n\n**Requires:** authentication, plus permission `files:read`.",
+        "operationId": "agentFiles_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AgentFileResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "One file's details",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:read"
+          ]
+        }
+      },
+      "delete": {
+        "description": "The file and its bytes are removed at once, before its expiry. `404 FILE_NOT_FOUND` for a file that is not yours or is already deleted; `410 FILE_EXPIRED` once it is past its expiry (the cleanup removes it).\n\n**Requires:** authentication, plus permission `files:delete`.",
+        "operationId": "agentFiles_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Delete a file now",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:delete"
+          ]
+        }
+      }
+    },
+    "/api/files/{id}/link": {
+      "post": {
+        "description": "A stored file only. The link is valid for 15 minutes (or until the file expires, if sooner), names this one file and needs no token: fetch it, or open it in the browser. The bytes are always sent as an attachment. Not offered to hosted AI apps: file content never leaves through MCP.\n\n**Requires:** authentication, plus permission `files:download`.",
+        "operationId": "agentFiles_link",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FileLinkResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A short-lived link to download a file",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "files:download"
+          ]
+        }
+      }
+    },
+    "/api/files/content/{token}": {
+      "get": {
+        "description": "No session: the signed token from `POST /files/{id}/link` is the authority, for 15 minutes, for that one file. Streams the bytes as `application/octet-stream` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`; HTTP Range is supported (206). An expired, altered or unknown link is `404 FILE_LINK_INVALID`; a deleted file `404 FILE_NOT_FOUND`; an expired file `410 FILE_EXPIRED`.",
+        "operationId": "agentFiles_content",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The signed token of the download link.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file, as an attachment."
+          },
+          "206": {
+            "description": "The requested byte range."
+          },
+          "404": {
+            "description": "`FILE_LINK_INVALID` or `FILE_NOT_FOUND`."
+          },
+          "410": {
+            "description": "`FILE_EXPIRED`."
+          },
+          "416": {
+            "description": "The range cannot be satisfied."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "A file's bytes, by its download link",
+        "tags": [
+          "Agent files"
+        ]
+      }
+    },
+    "/api/admin/files/settings": {
+      "get": {
+        "description": "Whether the agent may hold files, how many hours a file is kept, the largest file and the storage one owner may hold (the system setting `files`), with the files and bytes stored right now over every owner. Counts only: never a file or its name.\n\n**Requires:** authentication, plus permission `system_settings:read`.",
+        "operationId": "agentFilesAdmin_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "The agent files settings and current usage",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "The fields sent change; the others keep their value. A new number of hours applies to files stored afterwards; a lower one also shortens the files already held, on the next hourly cleanup, and a higher one never extends a file.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "agentFilesAdmin_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutFilesAdminSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Change the agent files settings",
+        "tags": [
+          "Agent files"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
     "/api/service-credentials": {
       "get": {
         "description": "One entry per key the console can use (a web search provider's): for you, whether your own key, your organization's and the deployment's are stored and when, and which one your requests use now. **Never a key, nor any part of one.**\n\n**Requires:** authentication, plus permission `connections:read`.",
@@ -43511,754 +44259,6 @@
         "tags": [
           "Runs"
         ]
-      }
-    },
-    "/api/files": {
-      "get": {
-        "description": "Your stored files that have not expired, newest first: what the agent downloaded, what you added, and what came from an account, mail, a tool or the web. Metadata only. A file name is text a web page may have chosen: show it as text. `409 FILES_OFF` while agent files are switched off.\n\n**Requires:** authentication, plus permission `files:read`.",
-        "operationId": "agentFiles_list",
-        "parameters": [
-          {
-            "name": "runId",
-            "required": false,
-            "in": "query",
-            "description": "Only the files this run stored.",
-            "schema": {
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "type": "string"
-            }
-          },
-          {
-            "name": "source",
-            "required": false,
-            "in": "query",
-            "description": "Only files from this source.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "download",
-                "owner",
-                "account",
-                "mail",
-                "mcp",
-                "web",
-                "generated",
-                "benchmark"
-              ]
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Page size, 1 to 200. Default 50.",
-            "schema": {
-              "minimum": 1,
-              "maximum": 200,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "description": "`nextCursor` of the page before, with the same filters.",
-            "schema": {
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/FilePageResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "List the files your agent holds",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:read"
-          ]
-        }
-      },
-      "post": {
-        "description": "`multipart/form-data` with one file part. The file is stored as it arrives (`source: owner`), its name sanitised and its type read from its bytes; it lives as long as any agent file. `413 FILE_TOO_LARGE` above the largest file allowed (500 MB by default), refused while it streams; `409 QUOTA_EXCEEDED` with no room left; `400 FILE_UPLOAD_INVALID` without a file part; `400 FILE_UPLOAD_FAILED` when the upload broke off. On any refusal nothing is kept.\n\n**Requires:** authentication, plus permission `files:write`.",
-        "operationId": "agentFiles_upload",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary",
-                    "description": "The file. Its name is the part's file name."
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/AgentFileResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "Give your agent a file of your own",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:write"
-          ]
-        }
-      }
-    },
-    "/api/files/usage": {
-      "get": {
-        "description": "Your files and bytes, your quota, the largest file allowed and how many hours a file is kept. Answers also while agent files are switched off (`enabled: false`, zero counts), so a page can say so.\n\n**Requires:** authentication, plus permission `files:read`.",
-        "operationId": "agentFiles_usage",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/FileUsageResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "How much file storage you use, and the limits",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:read"
-          ]
-        }
-      }
-    },
-    "/api/files/{id}": {
-      "get": {
-        "description": "Metadata only. `404 FILE_NOT_FOUND` for a file that is not yours or was deleted; `410 FILE_EXPIRED` once it is past its expiry.\n\n**Requires:** authentication, plus permission `files:read`.",
-        "operationId": "agentFiles_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/AgentFileResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "One file's details",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:read"
-          ]
-        }
-      },
-      "delete": {
-        "description": "The file and its bytes are removed at once, before its expiry. `404 FILE_NOT_FOUND` for a file that is not yours or is already deleted; `410 FILE_EXPIRED` once it is past its expiry (the cleanup removes it).\n\n**Requires:** authentication, plus permission `files:delete`.",
-        "operationId": "agentFiles_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Deleted."
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "Delete a file now",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:delete"
-          ]
-        }
-      }
-    },
-    "/api/files/{id}/link": {
-      "post": {
-        "description": "A stored file only. The link is valid for 15 minutes (or until the file expires, if sooner), names this one file and needs no token: fetch it, or open it in the browser. The bytes are always sent as an attachment. Not offered to hosted AI apps: file content never leaves through MCP.\n\n**Requires:** authentication, plus permission `files:download`.",
-        "operationId": "agentFiles_link",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "The file: its id, or its handle (`file_` and ten hex digits).",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/FileLinkResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "A short-lived link to download a file",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "files:download"
-          ]
-        }
-      }
-    },
-    "/api/files/content/{token}": {
-      "get": {
-        "description": "No session: the signed token from `POST /files/{id}/link` is the authority, for 15 minutes, for that one file. Streams the bytes as `application/octet-stream` with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`; HTTP Range is supported (206). An expired, altered or unknown link is `404 FILE_LINK_INVALID`; a deleted file `404 FILE_NOT_FOUND`; an expired file `410 FILE_EXPIRED`.",
-        "operationId": "agentFiles_content",
-        "parameters": [
-          {
-            "name": "token",
-            "required": true,
-            "in": "path",
-            "description": "The signed token of the download link.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The whole file, as an attachment."
-          },
-          "206": {
-            "description": "The requested byte range."
-          },
-          "404": {
-            "description": "`FILE_LINK_INVALID` or `FILE_NOT_FOUND`."
-          },
-          "410": {
-            "description": "`FILE_EXPIRED`."
-          },
-          "416": {
-            "description": "The range cannot be satisfied."
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "A file's bytes, by its download link",
-        "tags": [
-          "Agent files"
-        ]
-      }
-    },
-    "/api/admin/files/settings": {
-      "get": {
-        "description": "Whether the agent may hold files, how many hours a file is kept, the largest file and the storage one owner may hold (the system setting `files`), with the files and bytes stored right now over every owner. Counts only: never a file or its name.\n\n**Requires:** authentication, plus permission `system_settings:read`.",
-        "operationId": "agentFilesAdmin_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "The agent files settings and current usage",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "system_settings:read"
-          ]
-        }
-      },
-      "put": {
-        "description": "The fields sent change; the others keep their value. A new number of hours applies to files stored afterwards; a lower one also shortens the files already held, on the next hourly cleanup, and a higher one never extends a file.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
-        "operationId": "agentFilesAdmin_put",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PutFilesAdminSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/FilesAdminSettingsResponseDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "summary": "Change the agent files settings",
-        "tags": [
-          "Agent files"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "system_settings:write"
-          ]
-        }
       }
     },
     "/api/browser/sessions": {
@@ -56843,6 +56843,46 @@
               "INTERNAL_ERROR",
               "ROLE_NOT_ASSIGNABLE",
               "INVALID_RETURN_URI",
+              "INVALID_GOAL",
+              "INVALID_PARAMETERS",
+              "UNKNOWN_INPUT",
+              "INVALID_INPUT",
+              "SENSITIVE_INPUT",
+              "SCHEDULE_FILE_PARAMETER",
+              "SCHEDULE_INPUTS_MISSING",
+              "INVALID_OUTPUTS",
+              "INVALID_FILTER",
+              "INVALID_CURSOR",
+              "RUN_NOT_FOUND",
+              "RUN_LIVE",
+              "COUNT_CHANGED",
+              "RUN_FINISHED",
+              "RUN_NOT_PAUSED",
+              "RUN_NOT_PAUSABLE",
+              "EXPORT_TOO_LARGE",
+              "EXPORT_RATE_LIMITED",
+              "REPORT_LINK_INVALID",
+              "BATCH_TOO_SMALL",
+              "BATCH_TOO_LARGE",
+              "BATCH_INPUTS_MISSING",
+              "BATCH_FILE_PARAMETER",
+              "BATCH_SENSITIVE_PARAMETER",
+              "BATCH_DUPLICATE_ROW",
+              "BATCH_NO_ROWS",
+              "BATCH_UNKNOWN_ROW",
+              "BATCH_NOT_FOUND",
+              "BATCH_LIVE",
+              "BATCH_NOT_IN_REVIEW",
+              "FILE_NOT_FOUND",
+              "FILE_EXPIRED",
+              "FILE_TOO_LARGE",
+              "QUOTA_EXCEEDED",
+              "FILES_OFF",
+              "STORAGE_UNAVAILABLE",
+              "FILE_LINK_INVALID",
+              "FILE_UPLOAD_INVALID",
+              "FILE_UPLOAD_FAILED",
+              "FILE_NOT_READY",
               "APPROVAL_RULE_NOT_FOUND",
               "RULE_CANNOT_WIDEN",
               "APPROVAL_RULE_INVALID",
@@ -56859,13 +56899,6 @@
               "SAVE_DISABLED",
               "SAVE_UNAVAILABLE",
               "SAVE_REFUSED",
-              "INVALID_OUTPUTS",
-              "INVALID_GOAL",
-              "INVALID_PARAMETERS",
-              "UNKNOWN_INPUT",
-              "INVALID_INPUT",
-              "SENSITIVE_INPUT",
-              "SCHEDULE_INPUTS_MISSING",
               "CONNECTION_SELECTION_INVALID",
               "INVALID_CRON",
               "INVALID_TIMEZONE",
@@ -56892,27 +56925,6 @@
               "APP_POLICY_NOT_ALLOWED",
               "APP_DOMAIN_NOT_ALLOWED",
               "APP_NOT_FOUND",
-              "INVALID_FILTER",
-              "INVALID_CURSOR",
-              "RUN_NOT_FOUND",
-              "RUN_LIVE",
-              "COUNT_CHANGED",
-              "RUN_FINISHED",
-              "RUN_NOT_PAUSED",
-              "RUN_NOT_PAUSABLE",
-              "EXPORT_TOO_LARGE",
-              "EXPORT_RATE_LIMITED",
-              "REPORT_LINK_INVALID",
-              "BATCH_TOO_SMALL",
-              "BATCH_TOO_LARGE",
-              "BATCH_INPUTS_MISSING",
-              "BATCH_SENSITIVE_PARAMETER",
-              "BATCH_DUPLICATE_ROW",
-              "BATCH_NO_ROWS",
-              "BATCH_UNKNOWN_ROW",
-              "BATCH_NOT_FOUND",
-              "BATCH_LIVE",
-              "BATCH_NOT_IN_REVIEW",
               "CONFIRMATION_REQUIRED",
               "CONFIRMATION_PENDING",
               "CONFIRMATION_DENIED",
@@ -56999,15 +57011,6 @@
               "TASK_BUILDER_ARCHIVED",
               "INVALID_TASK_SPEC",
               "TASK_SPEC_INCOMPLETE",
-              "FILE_NOT_FOUND",
-              "FILE_EXPIRED",
-              "FILE_TOO_LARGE",
-              "QUOTA_EXCEEDED",
-              "FILES_OFF",
-              "STORAGE_UNAVAILABLE",
-              "FILE_LINK_INVALID",
-              "FILE_UPLOAD_INVALID",
-              "FILE_UPLOAD_FAILED",
               "INVALID_DELIVERY",
               "DELIVERY_NOT_FOUND",
               "TOO_MANY_DELIVERIES",
@@ -61807,6 +61810,95 @@
               "refreshTtlDays"
             ]
           },
+          "files": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+              },
+              "keepHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 720,
+                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+              },
+              "maxFileMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+              },
+              "ownerQuotaMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576,
+                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              }
+            },
+            "required": [
+              "enabled",
+              "keepHours",
+              "maxFileMb",
+              "ownerQuotaMb",
+              "webFetchSaveMb",
+              "fileReadChars",
+              "fileReadCallChars",
+              "fileReadMaxMb"
+            ]
+          },
+          "recordings": {
+            "type": "object",
+            "properties": {
+              "keepDays": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
+              },
+              "maxMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 480,
+                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
+              }
+            },
+            "required": [
+              "keepDays",
+              "maxMinutes"
+            ]
+          },
           "questions": {
             "type": "object",
             "properties": {
@@ -62429,95 +62521,6 @@
               "maxInputTokens",
               "maxOutputTokens",
               "maxCostUsd"
-            ]
-          },
-          "recordings": {
-            "type": "object",
-            "properties": {
-              "keepDays": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 3650
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
-              },
-              "maxMinutes": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 480,
-                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
-              }
-            },
-            "required": [
-              "keepDays",
-              "maxMinutes"
-            ]
-          },
-          "files": {
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean",
-                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
-              },
-              "keepHours": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 720,
-                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
-              },
-              "maxFileMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
-              },
-              "ownerQuotaMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1048576,
-                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
-              },
-              "webFetchSaveMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
-              },
-              "fileReadChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 5000000,
-                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
-              },
-              "fileReadCallChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 500000,
-                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
-              },
-              "fileReadMaxMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
-              }
-            },
-            "required": [
-              "enabled",
-              "keepHours",
-              "maxFileMb",
-              "ownerQuotaMb",
-              "webFetchSaveMb",
-              "fileReadChars",
-              "fileReadCallChars",
-              "fileReadMaxMb"
             ]
           },
           "skills": {
@@ -63432,6 +63435,8 @@
         },
         "required": [
           "security",
+          "files",
+          "recordings",
           "questions",
           "secrets",
           "mcp",
@@ -63442,8 +63447,6 @@
           "taskImprover",
           "browserAgentTiers",
           "browserAgentCeilings",
-          "recordings",
-          "files",
           "skills",
           "connections",
           "webSearch",
@@ -63466,6 +63469,95 @@
       "UpdateSystemSettingsDto": {
         "type": "object",
         "properties": {
+          "files": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+              },
+              "keepHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 720,
+                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+              },
+              "maxFileMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+              },
+              "ownerQuotaMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576,
+                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              }
+            },
+            "required": [
+              "enabled",
+              "keepHours",
+              "maxFileMb",
+              "ownerQuotaMb",
+              "webFetchSaveMb",
+              "fileReadChars",
+              "fileReadCallChars",
+              "fileReadMaxMb"
+            ]
+          },
+          "recordings": {
+            "type": "object",
+            "properties": {
+              "keepDays": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
+              },
+              "maxMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 480,
+                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
+              }
+            },
+            "required": [
+              "keepDays",
+              "maxMinutes"
+            ]
+          },
           "questions": {
             "type": "object",
             "properties": {
@@ -64088,95 +64180,6 @@
               "maxInputTokens",
               "maxOutputTokens",
               "maxCostUsd"
-            ]
-          },
-          "recordings": {
-            "type": "object",
-            "properties": {
-              "keepDays": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 3650
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
-              },
-              "maxMinutes": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 480,
-                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
-              }
-            },
-            "required": [
-              "keepDays",
-              "maxMinutes"
-            ]
-          },
-          "files": {
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean",
-                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
-              },
-              "keepHours": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 720,
-                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
-              },
-              "maxFileMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
-              },
-              "ownerQuotaMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1048576,
-                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
-              },
-              "webFetchSaveMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
-              },
-              "fileReadChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 5000000,
-                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
-              },
-              "fileReadCallChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 500000,
-                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
-              },
-              "fileReadMaxMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
-              }
-            },
-            "required": [
-              "enabled",
-              "keepHours",
-              "maxFileMb",
-              "ownerQuotaMb",
-              "webFetchSaveMb",
-              "fileReadChars",
-              "fileReadCallChars",
-              "fileReadMaxMb"
             ]
           },
           "skills": {
@@ -65195,6 +65198,81 @@
       "PatchSystemSettingsDto": {
         "type": "object",
         "properties": {
+          "files": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+              },
+              "keepHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 720,
+                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+              },
+              "maxFileMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+              },
+              "ownerQuotaMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576,
+                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              }
+            }
+          },
+          "recordings": {
+            "type": "object",
+            "properties": {
+              "keepDays": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
+              },
+              "maxMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 480,
+                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
+              }
+            }
+          },
           "questions": {
             "type": "object",
             "properties": {
@@ -65745,81 +65823,6 @@
                   }
                 ],
                 "description": "Most a run may cost in US dollars. `null` sets no ceiling."
-              }
-            }
-          },
-          "recordings": {
-            "type": "object",
-            "properties": {
-              "keepDays": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 3650
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30."
-              },
-              "maxMinutes": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 480,
-                "description": "The longest one recording may be. The recorder stops at this length; the run goes on. Default 60."
-              }
-            }
-          },
-          "files": {
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean",
-                "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
-              },
-              "keepHours": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 720,
-                "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
-              },
-              "maxFileMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
-              },
-              "ownerQuotaMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1048576,
-                "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
-              },
-              "webFetchSaveMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
-              },
-              "fileReadChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 5000000,
-                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
-              },
-              "fileReadCallChars": {
-                "type": "integer",
-                "minimum": 1000,
-                "maximum": 500000,
-                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
-              },
-              "fileReadMaxMb": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 500,
-                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
               }
             }
           },
@@ -96493,7 +96496,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -97224,7 +97228,8 @@
                               "date",
                               "choice",
                               "phone",
-                              "email"
+                              "email",
+                              "file"
                             ]
                           },
                           "required": {
@@ -98194,7 +98199,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -98845,6 +98851,7 @@
                 },
                 "type": {
                   "default": "text",
+                  "description": "`file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.",
                   "type": "string",
                   "enum": [
                     "text",
@@ -98853,7 +98860,8 @@
                     "date",
                     "choice",
                     "phone",
-                    "email"
+                    "email",
+                    "file"
                   ]
                 },
                 "required": {
@@ -99402,7 +99410,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -99746,6 +99755,7 @@
                 },
                 "type": {
                   "default": "text",
+                  "description": "`file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.",
                   "type": "string",
                   "enum": [
                     "text",
@@ -99754,7 +99764,8 @@
                     "date",
                     "choice",
                     "phone",
-                    "email"
+                    "email",
+                    "file"
                   ]
                 },
                 "required": {
@@ -100309,7 +100320,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -108322,7 +108334,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -109451,6 +109464,513 @@
           "neverForSite": {
             "type": "boolean",
             "const": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "FilePageResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it."
+                },
+                "contentType": {
+                  "type": "string",
+                  "description": "The type found in the bytes, not the one a page or a name claimed."
+                },
+                "mismatch": {
+                  "type": "boolean",
+                  "description": "The type found in the bytes disagrees with the name's extension."
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Bytes."
+                },
+                "sha256": {
+                  "description": "The SHA-256 of the bytes, hex; null until the file is stored.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "download",
+                    "owner",
+                    "account",
+                    "mail",
+                    "mcp",
+                    "web",
+                    "generated",
+                    "benchmark"
+                  ],
+                  "description": "Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`."
+                },
+                "runId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The run that stored it; null for a file you added, a chat file, or after the run was deleted."
+                },
+                "chatId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "originDomain": {
+                  "description": "The site it came from (the registrable domain only); null for a file you added.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready",
+                    "failed"
+                  ],
+                  "description": "`ready` is stored and usable. A list holds `ready` files only."
+                },
+                "failureCode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "FILE_NOT_FOUND",
+                        "FILE_EXPIRED",
+                        "FILE_TOO_LARGE",
+                        "QUOTA_EXCEEDED",
+                        "FILES_OFF",
+                        "STORAGE_UNAVAILABLE"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why storing it failed; null otherwise."
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "description": "When it is deleted. Fixed when the file is stored; nothing extends it."
+                }
+              },
+              "required": [
+                "id",
+                "handle",
+                "name",
+                "contentType",
+                "mismatch",
+                "size",
+                "sha256",
+                "source",
+                "runId",
+                "chatId",
+                "originDomain",
+                "state",
+                "failureCode",
+                "createdAt",
+                "expiresAt"
+              ]
+            },
+            "description": "Stored files that have not expired, newest first."
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null is the end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "FileUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether agent files are switched on (`files.enabled`). Off: the counts are zero and every other route answers `409 FILES_OFF`."
+          },
+          "files": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Your stored files that have not expired."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Their bytes."
+          },
+          "quotaUsedBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Bytes that count against your quota."
+          },
+          "quotaBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The most you may hold at a time (`files.ownerQuotaMb`)."
+          },
+          "maxFileBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The largest one file may be (`files.maxFileMb`)."
+          },
+          "keepHours": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "A file is deleted this many hours after it is stored (`files.keepHours`)."
+          }
+        },
+        "required": [
+          "enabled",
+          "files",
+          "bytes",
+          "quotaUsedBytes",
+          "quotaBytes",
+          "maxFileBytes",
+          "keepHours"
+        ]
+      },
+      "AgentFileResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "handle": {
+            "type": "string",
+            "description": "What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle."
+          },
+          "name": {
+            "type": "string",
+            "description": "The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it."
+          },
+          "contentType": {
+            "type": "string",
+            "description": "The type found in the bytes, not the one a page or a name claimed."
+          },
+          "mismatch": {
+            "type": "boolean",
+            "description": "The type found in the bytes disagrees with the name's extension."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Bytes."
+          },
+          "sha256": {
+            "description": "The SHA-256 of the bytes, hex; null until the file is stored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "download",
+              "owner",
+              "account",
+              "mail",
+              "mcp",
+              "web",
+              "generated",
+              "benchmark"
+            ],
+            "description": "Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`."
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that stored it; null for a file you added, a chat file, or after the run was deleted."
+          },
+          "chatId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originDomain": {
+            "description": "The site it came from (the registrable domain only); null for a file you added.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "description": "`ready` is stored and usable. A list holds `ready` files only."
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "FILE_NOT_FOUND",
+                  "FILE_EXPIRED",
+                  "FILE_TOO_LARGE",
+                  "QUOTA_EXCEEDED",
+                  "FILES_OFF",
+                  "STORAGE_UNAVAILABLE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why storing it failed; null otherwise."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When it is deleted. Fixed when the file is stored; nothing extends it."
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name",
+          "contentType",
+          "mismatch",
+          "size",
+          "sha256",
+          "source",
+          "runId",
+          "chatId",
+          "originDomain",
+          "state",
+          "failureCode",
+          "createdAt",
+          "expiresAt"
+        ]
+      },
+      "FileLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A same-origin path to the bytes. It needs no token and names this one file; it stops working at `expiresAt`."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "15 minutes from now, or when the file itself expires if that is sooner."
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ]
+      },
+      "FilesAdminSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+          },
+          "keepHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+          },
+          "maxFileMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+          },
+          "ownerQuotaMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          },
+          "webFetchSaveMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+          },
+          "fileReadChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 5000000,
+            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+          },
+          "fileReadCallChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 500000,
+            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+          },
+          "fileReadMaxMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Files stored right now, over every owner: ready and not past their expiry."
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Their bytes."
+              },
+              "owners": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Owners who hold at least one file."
+              }
+            },
+            "required": [
+              "files",
+              "bytes",
+              "owners"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "keepHours",
+          "maxFileMb",
+          "ownerQuotaMb",
+          "webFetchSaveMb",
+          "fileReadChars",
+          "fileReadCallChars",
+          "fileReadMaxMb",
+          "usage"
+        ]
+      },
+      "PutFilesAdminSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
+          },
+          "keepHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
+          },
+          "maxFileMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
+          },
+          "ownerQuotaMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          },
+          "webFetchSaveMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+          },
+          "fileReadChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 5000000,
+            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+          },
+          "fileReadCallChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 500000,
+            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+          },
+          "fileReadMaxMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
           }
         },
         "additionalProperties": false
@@ -113249,513 +113769,6 @@
           "expiresAt"
         ]
       },
-      "FilePageResponseDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "handle": {
-                  "type": "string",
-                  "description": "What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle."
-                },
-                "name": {
-                  "type": "string",
-                  "description": "The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it."
-                },
-                "contentType": {
-                  "type": "string",
-                  "description": "The type found in the bytes, not the one a page or a name claimed."
-                },
-                "mismatch": {
-                  "type": "boolean",
-                  "description": "The type found in the bytes disagrees with the name's extension."
-                },
-                "size": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
-                  "description": "Bytes."
-                },
-                "sha256": {
-                  "description": "The SHA-256 of the bytes, hex; null until the file is stored.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "source": {
-                  "type": "string",
-                  "enum": [
-                    "download",
-                    "owner",
-                    "account",
-                    "mail",
-                    "mcp",
-                    "web",
-                    "generated",
-                    "benchmark"
-                  ],
-                  "description": "Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`."
-                },
-                "runId": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "The run that stored it; null for a file you added, a chat file, or after the run was deleted."
-                },
-                "chatId": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "originDomain": {
-                  "description": "The site it came from (the registrable domain only); null for a file you added.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "state": {
-                  "type": "string",
-                  "enum": [
-                    "pending",
-                    "ready",
-                    "failed"
-                  ],
-                  "description": "`ready` is stored and usable. A list holds `ready` files only."
-                },
-                "failureCode": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "enum": [
-                        "FILE_NOT_FOUND",
-                        "FILE_EXPIRED",
-                        "FILE_TOO_LARGE",
-                        "QUOTA_EXCEEDED",
-                        "FILES_OFF",
-                        "STORAGE_UNAVAILABLE"
-                      ]
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "Why storing it failed; null otherwise."
-                },
-                "createdAt": {
-                  "type": "string"
-                },
-                "expiresAt": {
-                  "type": "string",
-                  "description": "When it is deleted. Fixed when the file is stored; nothing extends it."
-                }
-              },
-              "required": [
-                "id",
-                "handle",
-                "name",
-                "contentType",
-                "mismatch",
-                "size",
-                "sha256",
-                "source",
-                "runId",
-                "chatId",
-                "originDomain",
-                "state",
-                "failureCode",
-                "createdAt",
-                "expiresAt"
-              ]
-            },
-            "description": "Stored files that have not expired, newest first."
-          },
-          "nextCursor": {
-            "description": "Pass it back as `cursor` for the next page; null is the end.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
-      "FileUsageResponseDto": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether agent files are switched on (`files.enabled`). Off: the counts are zero and every other route answers `409 FILES_OFF`."
-          },
-          "files": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Your stored files that have not expired."
-          },
-          "bytes": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Their bytes."
-          },
-          "quotaUsedBytes": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Bytes that count against your quota."
-          },
-          "quotaBytes": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The most you may hold at a time (`files.ownerQuotaMb`)."
-          },
-          "maxFileBytes": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "The largest one file may be (`files.maxFileMb`)."
-          },
-          "keepHours": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "A file is deleted this many hours after it is stored (`files.keepHours`)."
-          }
-        },
-        "required": [
-          "enabled",
-          "files",
-          "bytes",
-          "quotaUsedBytes",
-          "quotaBytes",
-          "maxFileBytes",
-          "keepHours"
-        ]
-      },
-      "AgentFileResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "handle": {
-            "type": "string",
-            "description": "What the agent calls the file: `file_` and ten hex digits. Every route takes the id or the handle."
-          },
-          "name": {
-            "type": "string",
-            "description": "The sanitised name. Text a web page may have chosen: show it as text, never as markup, and never build a path or a link from it."
-          },
-          "contentType": {
-            "type": "string",
-            "description": "The type found in the bytes, not the one a page or a name claimed."
-          },
-          "mismatch": {
-            "type": "boolean",
-            "description": "The type found in the bytes disagrees with the name's extension."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Bytes."
-          },
-          "sha256": {
-            "description": "The SHA-256 of the bytes, hex; null until the file is stored.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "download",
-              "owner",
-              "account",
-              "mail",
-              "mcp",
-              "web",
-              "generated",
-              "benchmark"
-            ],
-            "description": "Where it came from: `download` (the agent downloaded it), `owner` (you added it), `account`, `mail`, `mcp`, `web`, `generated`."
-          },
-          "runId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The run that stored it; null for a file you added, a chat file, or after the run was deleted."
-          },
-          "chatId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "originDomain": {
-            "description": "The site it came from (the registrable domain only); null for a file you added.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "ready",
-              "failed"
-            ],
-            "description": "`ready` is stored and usable. A list holds `ready` files only."
-          },
-          "failureCode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "FILE_NOT_FOUND",
-                  "FILE_EXPIRED",
-                  "FILE_TOO_LARGE",
-                  "QUOTA_EXCEEDED",
-                  "FILES_OFF",
-                  "STORAGE_UNAVAILABLE"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why storing it failed; null otherwise."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string",
-            "description": "When it is deleted. Fixed when the file is stored; nothing extends it."
-          }
-        },
-        "required": [
-          "id",
-          "handle",
-          "name",
-          "contentType",
-          "mismatch",
-          "size",
-          "sha256",
-          "source",
-          "runId",
-          "chatId",
-          "originDomain",
-          "state",
-          "failureCode",
-          "createdAt",
-          "expiresAt"
-        ]
-      },
-      "FileLinkResponseDto": {
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string",
-            "description": "A same-origin path to the bytes. It needs no token and names this one file; it stops working at `expiresAt`."
-          },
-          "expiresAt": {
-            "type": "string",
-            "description": "15 minutes from now, or when the file itself expires if that is sooner."
-          }
-        },
-        "required": [
-          "url",
-          "expiresAt"
-        ]
-      },
-      "FilesAdminSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
-          },
-          "keepHours": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 720,
-            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
-          },
-          "maxFileMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
-          },
-          "ownerQuotaMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1048576,
-            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
-          },
-          "webFetchSaveMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
-          },
-          "fileReadChars": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 5000000,
-            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
-          },
-          "fileReadCallChars": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 500000,
-            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
-          },
-          "fileReadMaxMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
-          },
-          "usage": {
-            "type": "object",
-            "properties": {
-              "files": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "Files stored right now, over every owner: ready and not past their expiry."
-              },
-              "bytes": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "Their bytes."
-              },
-              "owners": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "Owners who hold at least one file."
-              }
-            },
-            "required": [
-              "files",
-              "bytes",
-              "owners"
-            ]
-          }
-        },
-        "required": [
-          "enabled",
-          "keepHours",
-          "maxFileMb",
-          "ownerQuotaMb",
-          "webFetchSaveMb",
-          "fileReadChars",
-          "fileReadCallChars",
-          "fileReadMaxMb",
-          "usage"
-        ]
-      },
-      "PutFilesAdminSettingsDto": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the agent may hold files. Off: no file tool is offered and the file store answers FILES_OFF. Default on."
-          },
-          "keepHours": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 720,
-            "description": "A stored file is deleted this many hours after it was stored. Nothing extends it. 1 to 720. Default 24."
-          },
-          "maxFileMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest one file may be, in MB. A longer file is refused while it is written. 1 to 500. Default 500."
-          },
-          "ownerQuotaMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1048576,
-            "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
-          },
-          "webFetchSaveMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
-          },
-          "fileReadChars": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 5000000,
-            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
-          },
-          "fileReadCallChars": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 500000,
-            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
-          },
-          "fileReadMaxMb": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500,
-            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
-          }
-        },
-        "additionalProperties": false
-      },
       "OpenDto": {
         "type": "object",
         "properties": {
@@ -114354,7 +114367,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "required": {
@@ -117355,6 +117369,16 @@
           "record": {
             "description": "Record a video of this run's browser tab (epic #755), or not, instead of the task's `recordVideo`. The video is not masked and is owner-only.",
             "type": "boolean"
+          },
+          "fileIds": {
+            "description": "Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. A `file` parameter's value goes in `inputs`, not here.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
           }
         }
       },
@@ -117396,6 +117420,16 @@
             "default": false,
             "description": "Record a video of the run's browser tab (epic #755). The video is not masked and is owner-only.",
             "type": "boolean"
+          },
+          "fileIds": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size."
           }
         },
         "required": [
@@ -119215,6 +119249,63 @@
                 "createdAt": {
                   "type": "string",
                   "description": "ISO 8601 timestamp"
+                },
+                "files": {
+                  "description": "The files the owner attached to the message (E57.6). Absent on a message without one.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "The agent file (`GET /files/{id}`)"
+                      },
+                      "handle": {
+                        "type": "string",
+                        "description": "What the agent calls the file"
+                      },
+                      "name": {
+                        "description": "The sanitised name: show it as text. Null once the file is gone",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "contentType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Bytes"
+                      },
+                      "gone": {
+                        "type": "boolean",
+                        "description": "The file was deleted or expired since it was attached"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "name",
+                      "contentType",
+                      "size",
+                      "gone"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -119479,6 +119570,63 @@
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 timestamp"
+          },
+          "files": {
+            "description": "The files the owner attached to the message (E57.6). Absent on a message without one.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "The agent file (`GET /files/{id}`)"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What the agent calls the file"
+                },
+                "name": {
+                  "description": "The sanitised name: show it as text. Null once the file is gone",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "contentType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Bytes"
+                },
+                "gone": {
+                  "type": "boolean",
+                  "description": "The file was deleted or expired since it was attached"
+                }
+              },
+              "required": [
+                "id",
+                "handle",
+                "name",
+                "contentType",
+                "size",
+                "gone"
+              ]
+            }
           }
         },
         "required": [
@@ -119500,6 +119648,16 @@
             "minLength": 1,
             "maxLength": 8000,
             "description": "What the owner wrote. Never a password or a code: the agent asks for those through a request."
+          },
+          "fileIds": {
+            "description": "Files of your agent storage to attach to the message (E57.6), by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing is sent and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The chat reads each as a handle, a name, a type and a size, and a job it starts is given them. A file stays in your storage for every other chat and run.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
           }
         },
         "required": [
@@ -119587,7 +119745,8 @@
                     "date",
                     "choice",
                     "phone",
-                    "email"
+                    "email",
+                    "file"
                   ]
                 },
                 "required": {
@@ -119897,7 +120056,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "default": {
@@ -120241,7 +120401,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "default": {
@@ -120523,6 +120684,63 @@
                 "createdAt": {
                   "type": "string",
                   "description": "ISO 8601 timestamp"
+                },
+                "files": {
+                  "description": "The files the owner attached to the message (E57.6). Absent on a message without one.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "The agent file (`GET /files/{id}`)"
+                      },
+                      "handle": {
+                        "type": "string",
+                        "description": "What the agent calls the file"
+                      },
+                      "name": {
+                        "description": "The sanitised name: show it as text. Null once the file is gone",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "contentType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Bytes"
+                      },
+                      "gone": {
+                        "type": "boolean",
+                        "description": "The file was deleted or expired since it was attached"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "name",
+                      "contentType",
+                      "size",
+                      "gone"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -120645,7 +120863,8 @@
                     "date",
                     "choice",
                     "phone",
-                    "email"
+                    "email",
+                    "file"
                   ]
                 },
                 "default": {
@@ -120980,7 +121199,8 @@
                         "date",
                         "choice",
                         "phone",
-                        "email"
+                        "email",
+                        "file"
                       ]
                     },
                     "default": {
@@ -121331,7 +121551,8 @@
                     "date",
                     "choice",
                     "phone",
-                    "email"
+                    "email",
+                    "file"
                   ]
                 },
                 "required": {

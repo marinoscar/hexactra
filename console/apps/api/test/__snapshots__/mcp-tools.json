@@ -207,7 +207,7 @@
       "openWorldHint": false
     },
     "inputSchema": "59f41b1e4f9a07f3",
-    "outputSchema": "52301ab8b3c24fc3"
+    "outputSchema": "f0563fe98d37c55a"
   },
   {
     "name": "task_create",
@@ -222,7 +222,7 @@
       "openWorldHint": false
     },
     "inputSchema": "323e8c40a2c0aee4",
-    "outputSchema": "e15de9759115c9de"
+    "outputSchema": "889ea6ea6291729e"
   },
   {
     "name": "task_update",
@@ -237,7 +237,7 @@
       "openWorldHint": false
     },
     "inputSchema": "002f97188a7f88b0",
-    "outputSchema": "06b8520574699fd1"
+    "outputSchema": "825e9db9ebe6f8d8"
   },
   {
     "name": "task_run",
@@ -327,7 +327,7 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "113c2b525e14eb2d"
+    "outputSchema": "790aeaabc60aacea"
   },
   {
     "name": "task_resume",
@@ -342,7 +342,7 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "113c2b525e14eb2d"
+    "outputSchema": "790aeaabc60aacea"
   },
   {
     "name": "schedules_list",
@@ -372,7 +372,7 @@
       "openWorldHint": false
     },
     "inputSchema": "b5ceb7c3c697ea95",
-    "outputSchema": "384e4eb78a9a3170"
+    "outputSchema": "7f883ad8c54d01f3"
   },
   {
     "name": "inbox_answer",

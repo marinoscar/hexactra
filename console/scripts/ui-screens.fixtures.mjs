@@ -24,6 +24,8 @@ export const IDS = {
   app: '8888888a-8888-4888-8888-888888888888',
   // Task parameters (#556): a task with three, the run waiting for its values, and a run that used them.
   paramTask: '11111111-1111-4111-8111-111111111119',
+  // A task with a file parameter (E57.6, #1140).
+  fileTask: '11111111-1111-4111-8111-11111111111f',
   // The task builder (E42.4): a conversation in task_builder mode, its spec half filled.
   builder: '77777777-7777-4777-8777-777777777771',
   formQuestion: '55555555-5555-4555-8555-555555555559',
@@ -440,7 +442,13 @@ const chatMessages = [
   chatMessage(4, 'system', 'text', 'Saved as the task "Weekly groceries".', { meta: { taskId: IDS.task } }),
   chatMessage(5, 'user', 'text', 'Book two cinema tickets for the new space film tonight.'),
   chatMessage(6, 'assistant', 'clarify', 'Which showing would you like?', { meta: { options: ['4:30 PM', '7:30 PM', 'The latest one'] } }),
-  chatMessage(7, 'user', 'text', '7:30 PM, somewhere in the middle of the room please. If the middle rows are full, the row right behind them is fine too.'),
+  // With two attached files (E57.6, #1140): one still stored, one deleted since.
+  chatMessage(7, 'user', 'text', '7:30 PM, somewhere in the middle of the room please. If the middle rows are full, the row right behind them is fine too.', {
+    files: [
+      { id: 'ffffffff-0000-4000-8000-000000000071', handle: 'file_ffffffff00', name: 'seat map of the room we liked last time.png', contentType: 'image/png', size: 48_200, gone: false },
+      { id: 'ffffffff-0000-4000-8000-000000000072', handle: 'file_ffffffff01', name: null, contentType: null, size: null, gone: true },
+    ],
+  }),
   // The live run: its Browser card shows the run's picture (the mocked screenshot).
   chatMessage(8, 'assistant', 'run', 'Book 2 tickets for the 7:30 PM showing of the new space film tonight at the usual cinema, middle rows preferred, otherwise the row right behind them.', { runId: IDS.liveRun, meta: { taskId: IDS.task, taskName: 'Book cinema tickets for the usual Friday showing at the cinema near home' } }),
   // The agent offers to remember a person the owner named (#553): the "Remember this?" card.
@@ -823,6 +831,18 @@ const paramRun = run(IDS.paramRun, 'succeeded', {
     { key: 'account_last_4', label: 'Account last 4', value: '0659', source: 'default' },
   ],
 });
+// A task with a file parameter (E57.6, #1140): the run dialog asks for the file.
+const fileTask = task(IDS.fileTask, 'Upload an invoice to the vendor portal', {
+  goal: 'Upload {{Invoice}} to the vendor portal and note the reference {{Reference}}', hostId: null, hostFallback: true, allowedDomains: ['portal.example.test'], policyId: null,
+  parameters: [
+    { key: 'invoice', label: 'Invoice', type: 'file', required: true, help: 'The PDF the vendor sent' },
+    { key: 'reference', label: 'Reference', type: 'text', required: true },
+  ],
+  createdAt: iso(-2 * 86_400_000), updatedAt: iso(-86_400_000),
+  summary: { ...taskSummary, schedules: [] },
+});
+RESPONSES[`GET /tasks/${IDS.fileTask}`] = fileTask;
+RESPONSES[`GET /tasks/${IDS.fileTask}/stats`] = RESPONSES[`GET /tasks/${IDS.task}/stats`];
 RESPONSES[`GET /tasks/${IDS.paramTask}`] = paramTask;
 RESPONSES[`GET /tasks/${IDS.paramTask}/stats`] = RESPONSES[`GET /tasks/${IDS.task}/stats`];
 RESPONSES[`GET /questions/${IDS.formQuestion}`] = formQuestion;
@@ -1393,4 +1413,4 @@ Object.assign(RESPONSES, {
   'POST /web-search/search': { provider: 'brave', hits: [{ title: 'Opening hours of the city library', url: 'https://library.example.test/hours', snippet: '' }, { title: '', url: 'https://a-very-long-host-name-for-narrow-screens.example.test/a/long/path/to/a/page?with=a&query=string', snippet: '' }], answer: null },
 });
 
-export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
+export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };

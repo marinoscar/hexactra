@@ -8,7 +8,7 @@ import { PoliciesService } from '../policies/policies.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { nextFiring, scheduleProblem, validTimezone } from '../schedules/cron';
 import { SCHEDULE_LIMIT, type ReplaceTaskScheduleItem, type TaskScheduleItem } from './task-list.schemas';
-import { assertScheduleInputs, missingForSchedule, scheduleInputs } from './task-params';
+import { assertScheduleInputs, missingForSchedule, requiredFileParameters, scheduleFileMessage, scheduleInputs } from './task-params';
 import { readParameters, type TaskParameter } from './task-params.schemas';
 
 /** The header a client sends with the device's zone, for a user whose profile follows the device. */
@@ -153,6 +153,9 @@ export class TaskSchedulesService {
         }
       }
       if (enabled) {
+        // A required file (E57.6) can never be there when the schedule fires.
+        const files = requiredFileParameters(params);
+        if (files.length) this.refuse(i, 'inputs', 'SCHEDULE_FILE_PARAMETER', scheduleFileMessage(files));
         const missing = missingForSchedule(params, inputs);
         if (missing.length) this.refuse(i, 'inputs', 'SCHEDULE_INPUTS_MISSING', `This schedule has no value for: ${missing.map((p) => p.label).join(', ')}`);
       }

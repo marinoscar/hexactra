@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AgentFilesModule } from '../agent-files/agent-files.module';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { FabricModule } from '../fabric/fabric.module';
 import { MemoriesModule } from '../memories/memories.module';
@@ -30,7 +31,7 @@ import { MEMORY_VALUE_RESOLVER } from '../tasks/task-params';
  * `QuestionChannelRegistry`) hear `QuestionEvents` through the dispatcher.
  */
 @Module({
-  imports: [FabricModule, TasksModule, MemoriesModule, ApprovalsModule],
+  imports: [FabricModule, TasksModule, MemoriesModule, ApprovalsModule, AgentFilesModule],
   controllers: [QuestionsController, AnswerByTokenController],
   providers: [
     QuestionsService,

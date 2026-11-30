@@ -1,11 +1,12 @@
+import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { Box, Button, Chip, Divider, Link, Paper, Stack, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 
 import { Link as RouterLink } from 'react-router-dom';
 
-import type { ChatGuidanceState, ChatMessage, ChatRun, ChatTaskDraft } from '../types/chat';
-import { formatTime, useProfileTimeZone } from '../ui';
+import type { ChatGuidanceState, ChatMessage, ChatMessageFile, ChatRun, ChatTaskDraft } from '../types/chat';
+import { formatBytes, formatTime, useProfileTimeZone } from '../ui';
 import { BrowserCard, ResultCard } from './ChatBrowser';
 import { clarifyOptions, type ThreadRow } from './chatThread';
 import type { RunFrame } from './useRunFrame';
@@ -185,6 +186,7 @@ export function MessageRow({ message, answerable, onAnswer, cards }: MessageRowP
           </Typography>
         </Box>
       )}
+      {message.files && message.files.length > 0 && <MessageFiles files={message.files} />}
       {guided && (
         <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25, mr: 0.5 }} data-guidance={guided}>
           {GUIDANCE_LABEL[guided]}
@@ -207,6 +209,35 @@ export function MessageRow({ message, answerable, onAnswer, cards }: MessageRowP
       )}
       <Stamp iso={message.createdAt} align={mine ? 'right' : 'left'} />
     </Box>
+  );
+}
+
+/**
+ * The files the owner attached to a message (E57.6, #1140): each a chip with its name and size that opens the Files page.
+ * A name is text. A file that was deleted since reads "File deleted": files are kept for a day.
+ */
+function MessageFiles({ files }: { files: readonly ChatMessageFile[] }) {
+  return (
+    <Stack direction="row" component="ul" aria-label="Attached files" sx={{ listStyle: 'none', p: 0, m: 0, mt: 0.5, flexWrap: 'wrap', gap: 0.75, maxWidth: BUBBLE_MAX, justifyContent: 'flex-end' }}>
+      {files.map((f) => (
+        <Box component="li" key={f.id} sx={{ minWidth: 0, maxWidth: '100%' }}>
+          {f.gone ? (
+            <Chip icon={<InsertDriveFileOutlinedIcon />} variant="outlined" size="small" label="File deleted" sx={{ color: 'text.secondary', maxWidth: '100%' }} data-file-gone />
+          ) : (
+            <Chip
+              icon={<InsertDriveFileOutlinedIcon />}
+              variant="outlined"
+              size="small"
+              component={RouterLink}
+              to="/files"
+              clickable
+              label={`${f.name ?? f.handle}${typeof f.size === 'number' ? ` · ${formatBytes(f.size)}` : ''}`}
+              sx={{ maxWidth: '100%', height: 'auto', minHeight: { xs: 44, sm: 28 }, '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: 0.25 } }}
+            />
+          )}
+        </Box>
+      ))}
+    </Stack>
   );
 }
 
