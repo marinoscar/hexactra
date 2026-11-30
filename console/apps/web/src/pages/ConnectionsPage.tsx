@@ -175,6 +175,7 @@ export function ConnectionsPage() {
       health={health[c.id] ?? null}
       canWrite={canWrite}
       canReadRuns={viewer.hasPermission('runs:read')}
+      canAdmin={canAdmin}
       busy={action.busy?.endsWith(c.id) === true}
       onRename={() => setRenaming(c)}
       onCapabilities={() => setChanging(c)}
@@ -281,6 +282,14 @@ export function ConnectionsPage() {
                 void reconnect(c);
               }
             : undefined,
+          onCapabilities:
+            testing && !testing.mcp
+              ? () => {
+                  const c = testing;
+                  setTesting(null);
+                  setChanging(c);
+                }
+              : undefined,
           onReviewTools: testing?.mcp
             ? () => {
                 const c = testing;

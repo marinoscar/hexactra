@@ -277,6 +277,95 @@ A diagnostic never widens a grant: it reports a missing permission and the owner
 - **The daily health job** stores a report (trigger `health_job`) for a connection whose refresh failed, from the failure it already has: it does not ask the provider again.
 - **Routes** (`connection-diagnostics.controller.ts`): `POST /api/connections/{id}/diagnose` (`connections:write`), `GET /api/connections/{id}/diagnostics?limit=` (`connections:read`, default 5, at most 20) and `GET /api/connections/diagnostics/summary` (`connections:read`, the last status and time of each of the caller's connections, one query). Only the owner runs or reads a connection's report; an administrator does not. Not exposed through Hexactra's MCP server. The counter is `app.diagnostics.runs` (`target_kind`, `provider`, `overall`).
 
+### Every connection problem in plain words (E58.17)
+
+When a connection breaks, the owner reads one headline: what happened, in one sentence, and the one thing that fixes it, with its button. The words come from one table in code, `packages/shared/connection-problems.js`, built from the closed codes only (never a provider's text) and shared by:
+
+- **The Test dialog** (`apps/web/src/diagnostics/DiagnosticsPanel.tsx`): the headline and its button first. When every capability check failed for the same reason, one line ("All 7 checks failed for the same reason") replaces the identical rows, which stay collapsed below it.
+- **The connection card** (`ConnectionRow.tsx`): the health chip names the problem ("Sign-in rejected", "API off", "Needs your whole Drive") instead of "Problem", with the headline under the account and the fix button next to the chip (Reconnect is the filled button beside Test). `GET /api/connections/diagnostics/summary` returns `problem: { code, api?, sameCause }` for the last report.
+- **The notification** of a broken connection (`connections.needs_reconnect`, its data now carries the reason code) and **the text a run reads** when an account must be connected again (`reconnectText` in `apps/api/src/runner/host/tools/connections/support.ts`), so the agent tells the owner the same words.
+- **Copy report** keeps every code and adds `Problem:` and `Fix:` lines.
+
+`apps/api/test/connection-problems.spec.ts` fails when a code a Google or Microsoft connection, its app, a diagnostic stage or a capability call can return has no entry. A fix only an administrator can make reads "Ask your administrator to fix it." to anyone else, with no button.
+
+<!-- connection-problems:start (generated from packages/shared/connection-problems.js by `npm run docs:diagnostics`; do not edit) -->
+
+69 codes. Shown with Google as the provider; a fix only an administrator can make reads "Ask your administrator to fix it." to anyone else, with no button.
+
+| Code | Chip | What happened | What to do | Button | Who |
+|---|---|---|---|---|---|
+| `UNAUTHORIZED` | Sign-in rejected | Google stopped accepting Hexactra's sign-in (it was revoked or expired). | Press Reconnect and sign in again. | Reconnect | Owner |
+| `TOKEN_REJECTED` | Sign-in rejected | Google stopped accepting Hexactra's sign-in (it was revoked or expired). | Press Reconnect and sign in again. | Reconnect | Owner |
+| `GRANT_REVOKED` | Sign-in rejected | Google stopped accepting Hexactra's sign-in (it was revoked or expired). | Press Reconnect and sign in again. | Reconnect | Owner |
+| `CONSENT_SCREEN_TESTING_EXPIRY` | Sign-in expired | Google ended Hexactra's sign-in after 7 days because the administrator's Google app is still in Testing. | Press Reconnect to use it now. To stop it happening every week, the administrator publishes the app in Google Cloud (OAuth consent screen, Publish app). | Reconnect | Owner |
+| `CONNECTION_NEEDS_RECONNECT` | Needs reconnect | Google no longer accepts this account's sign-in. | Press Reconnect and sign in again. | Reconnect | Owner |
+| `NO_REFRESH_TOKEN` | Sign-in missing | Hexactra's saved sign-in for this account is missing, so it cannot stay signed in. | Press Reconnect and sign in again. | Reconnect | Owner |
+| `TOKEN_STORE_FAILED` | Sign-in not saved | Hexactra could not save the renewed sign-in for this account. | Press Reconnect and sign in again. | Reconnect | Owner |
+| `AUTH_REFUSED` | Sign-in rejected | The server refused the sign-in Hexactra has for it. | Press Reconnect and give it a new sign-in. | Reconnect | Owner |
+| `NO_SECRET` | Sign-in missing | The token Hexactra saved for this server is gone. | Press Reconnect and give it the token again. | Reconnect | Owner |
+| `NEEDS_A_SIGN_IN` | Not checked | Google's answer does not tell whether the app's client id and secret are accepted. | Connect an account to check them. |  | Administrator |
+| `PERMISSION_MISSING` | Permission missing | Hexactra wasn't given a permission this needs. | Press Reconnect and allow it on the consent screen. | Reconnect | Owner |
+| `FORBIDDEN` | Permission missing | Google refused: this account is not allowed to do this. | Press Reconnect and allow everything on the consent screen. | Reconnect | Owner |
+| `DRIVE_RECONNECT_FOR_FULL` | Needs your whole Drive | Hexactra can see only the Drive files it created or you picked. | Press Reconnect to give it your whole Drive. | Reconnect | Owner |
+| `CAPABILITY_OFF` | Switched off | This is switched off for this account. | Switch it on in "Change what it can do" if you want it used. | Change what it can do | Owner |
+| `ADMIN_CONSENT_REQUIRED` | Needs admin approval | The account's organization requires an administrator to approve Hexactra before anyone can use it. | Send the approval link from the Connect dialog to your organization's administrator, then press Reconnect. | Reconnect | Owner |
+| `API_DISABLED` | API off | The API it needs is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `API_DISABLED_GMAIL` | API off | The Gmail API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `API_DISABLED_CALENDAR` | API off | The Google Calendar API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `API_DISABLED_DRIVE` | API off | The Google Drive API is turned off in the administrator's Google Cloud project. | Turn it on there (documents also need the Docs and Sheets APIs), then press Test. | The provider's console | Administrator |
+| `API_DISABLED_DOCS` | API off | The Google Docs API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `API_DISABLED_SHEETS` | API off | The Google Sheets API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `API_DISABLED_PEOPLE` | API off | The People API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
+| `APP_REFUSED` | App settings wrong | Google refused Hexactra's app settings: the Client ID or secret doesn't match the provider's project. | Fix the Client ID and secret in Administration, Connections, then press Test. | Open admin settings | Administrator |
+| `APP_CREDENTIALS_REFUSED` | App settings wrong | Google refused Hexactra's app settings: the Client ID or secret doesn't match the provider's project. | Fix the Client ID and secret in Administration, Connections, then press Test. | Open admin settings | Administrator |
+| `APP_NOT_CONFIGURED` | App not set up | Hexactra's app at Google is missing its Client ID or secret. | Set them in Administration, Connections. | Open admin settings | Administrator |
+| `NOT_INSTALLED` | Not installed | This kind of connection is not installed on this console. | Install it on the console. |  | Administrator |
+| `PROVIDER_DISABLED` | Switched off here | Your administrator switched this kind of connection off for this console. | Switch it on in Administration, Connections. | Open admin settings | Administrator |
+| `PROVIDER_OFF` | Switched off here | This provider is switched off for this console. | Switch it on in Administration, Connections. | Open admin settings | Administrator |
+| `REDIRECT_NOT_HTTPS` | Redirect not https | Google sends people back to an address that is not https. | Set the console's public address (APP_URL) to its https address and register that redirect at the provider. | Open admin settings | Administrator |
+| `APP_URL_MISMATCH` | Redirect mismatch | The redirect address Hexactra sends differs from the address you reached it on. | Set APP_URL to the public address and register the same redirect at the provider. | Open admin settings | Administrator |
+| `TENANT_NOT_FOUND` | Tenant not found | Microsoft does not know the tenant set for Hexactra's app. | Set the tenant in Administration, Connections (common, organizations, consumers or your directory id). | Open admin settings | Administrator |
+| `PICKER_KEY_MISSING` | Picker key missing | The Google file picker has no API key, so owners cannot pick files in it. | Save a browser API key restricted to the Google Picker API in Administration, Connections. | Open admin settings | Administrator |
+| `QUOTA_EXCEEDED` | Quota used up | The quota at Google is used up. | It resets later; the administrator can raise it in the provider's console. | The provider's console | Administrator |
+| `REFRESH_STALE` | Not renewed | This account's sign-in was not renewed for more than 44 hours, although a daily job should keep it fresh. | Check that the console's jobs are running. |  | Administrator |
+| `CLOCK_SKEW` | Clock off | The console's clock differs from Google's by more than two minutes, so sign-ins may fail. | Set the server to synchronise its clock (NTP). |  | Administrator |
+| `CONNECTION_PAUSED` | Paused | This connection is paused, so nothing uses it. | Switch it on to use it again. | Switch on | Owner |
+| `CONNECTION_NOT_FOUND` | Not found | This connection no longer exists. | Connect the account again on the Connections page. |  | Owner |
+| `NO_MAILBOX` | No mailbox | This account has no mailbox Google can read. | Switch Mail off for it, or connect another account. | Change what it can do | Owner |
+| `MAILBOX_NOT_FOUND` | No mailbox | This Microsoft account has no Exchange Online mailbox. | Switch Mail off for it, or connect an account that has a mailbox. | Change what it can do | Owner |
+| `LICENSE_MISSING` | No licence | The account's organization has not given it a licence for this service. | Ask the organization's administrator to assign one, or switch the capability off. | Change what it can do | Owner |
+| `UNAVAILABLE` | Not reachable | Google did not answer, or answered with an error. | Nothing was changed. Press Test again in a few minutes. | Test again | Owner |
+| `RATE_LIMITED` | Slowed down | Google asked Hexactra to slow down. | Wait a minute, then press Test again. | Test again | Owner |
+| `REFUSED` | Refused | Google refused to renew the sign-in this time. | Press Test again later; if it keeps failing, press Reconnect. | Test again | Owner |
+| `TIMEOUT` | Too slow | Google did not answer in time. | Nothing was changed. Press Test again in a few minutes. | Test again | Owner |
+| `DEADLINE_EXCEEDED` | Too slow | The test took longer than 20 seconds and the rest was not run. | Press Test again in a few minutes. | Test again | Owner |
+| `SLOW` | Slow | Everything works, but Google took more than 5 seconds to answer. | Runs that use it may be slow; nothing to change. |  | Owner |
+| `NETWORK` | Network error | The connection to Google failed. | Nothing was changed. Press Test again in a few minutes. | Test again | Owner |
+| `ABORTED` | Stopped | The check was stopped before it finished. | Press Test again. | Test again | Owner |
+| `NOT_FOUND` | Not found | Google answered that what this check reads does not exist for this account. | Press Test again; if it keeps failing, connect the account again. | Test again | Owner |
+| `FAILED` | Failed | Google answered in a way Hexactra did not expect. | Press Test again; if it keeps failing, tell your administrator. | Test again | Owner |
+| `PROVIDER_ERROR` | Failed | Google could not do it. | Try again later. | Test again | Owner |
+| `UNKNOWN` | Failed | Something failed that Hexactra has no words for. | Press Test again; if it keeps failing, tell your administrator. | Test again | Owner |
+| `TOO_LARGE` | Too large | The answer was larger than Hexactra reads. | Use something smaller. |  | Owner |
+| `INVALID_INPUT` | Not valid | The request was not valid. | Nothing to fix on the connection. |  | Owner |
+| `NOT_SUPPORTED` | Not supported | This account cannot do that. | Nothing to fix on the connection. |  | Owner |
+| `CONFLICT` | Changed | The item changed since it was read. | Read it again and retry. |  | Owner |
+| `NOTIFY_REQUIRED` | Would email people | The change would email the attendees, and notifying them was not allowed. | Allow notifying them, or leave the event as it is. |  | Owner |
+| `MCP_PROTOCOL` | Not an MCP server | The server did not answer as an MCP server. | Check the address. |  | Owner |
+| `INVALID_URL` | Bad address | The address is not a valid URL. | Check the address. |  | Owner |
+| `SCHEME_NOT_ALLOWED` | Not https | The address does not start with https://. | Use the https address. |  | Owner |
+| `USERINFO_NOT_ALLOWED` | Bad address | The address contains a user name or password. | Remove it and put a token in the sign-in instead. |  | Owner |
+| `QUERY_NOT_ALLOWED` | Bad address | The address contains a query or a fragment. | Remove it and put a token in the sign-in instead. |  | Owner |
+| `PORT_NOT_ALLOWED` | Port not allowed | The address uses a port Hexactra does not connect to. | Use the server's standard https address. |  | Owner |
+| `PRIVATE_TARGET` | Private address | The address points at a private or internal network. | Use a public address. |  | Owner |
+| `UNRESOLVABLE` | Not found | The host name could not be found. | Check the address, or press Test again later. | Test again | Owner |
+| `HOST_NOT_ALLOWED` | Host not allowed | Your administrator allows only some hosts, and this one is not among them. | Add it to the allowed hosts in Administration, Connections. | Open admin settings | Administrator |
+| `HOST_BLOCKED` | Host blocked | Your administrator blocked this host. | Remove it from the blocked hosts in Administration, Connections. | Open admin settings | Administrator |
+| `REDIRECT` | Redirected | The server answered with a redirect, which Hexactra never follows. | Use the server's final address. |  | Owner |
+| `RPC` | Server error | The server answered the request with an error. | Press Test again; if it keeps failing, contact whoever runs the server. | Test again | Owner |
+
+<!-- connection-problems:end -->
+
 ## What the agent can do with a connection (E39.7)
 
 The agent can use the owner's connections **during a run and in a chat**: find the email with the form and fill the form in the browser, check the calendar before booking, draft a reply, add a row to a sheet, write a summary into a document, or answer "what's on my plate today" with no browser at all. The code is the runner's `host/tools/connections/` (the tools), `host/gates/connection-gate.ts` (the gate) and `chat/chat-connection-tools.ts` (the chat's read tools). The tools speak only to the provider-neutral capability interfaces ([E39.3](decisions/connections-auth.md)): Google and Microsoft are adapters behind them.

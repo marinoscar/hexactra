@@ -100,7 +100,7 @@ export async function commitCall<S extends keyof Cap, T>(ctx: HostContext, spec:
     if (unknown) {
       // The provider could not be reached or failed in the middle: the owner's approval is spent, the call is not repeated.
       spec.outcome?.('unknown');
-      await recordStep(ctx, spec.tool, started, spec.stepArgs, false, `${errorText(called.error, conn.label)} The outcome is not known.`, { intent });
+      await recordStep(ctx, spec.tool, started, spec.stepArgs, false, `${errorText(called.error, conn.label, conn.provider)} The outcome is not known.`, { intent });
       rememberUnknown(ctx, spec.tool, conn.id, spec.what);
       return `${called.text} It may or may not have happened. Do not repeat it blindly: ${spec.check} first, and if you cannot tell, ask the owner.`;
     }

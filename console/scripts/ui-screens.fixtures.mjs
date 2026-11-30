@@ -1370,11 +1370,8 @@ const workFailure = diagReport({ kind: 'connection', id: WORK_ID }, 'fail', [
   { id: 'sign_in', status: 'pass', code: null, remedy: null, ms: 240 },
   { id: 'token_lifetime', status: 'pass', code: null, remedy: null, ms: 0 },
   { id: 'permissions', status: 'pass', code: null, remedy: null, ms: 0 },
-  { id: 'capability:mail_read', status: 'pass', code: null, remedy: null, ms: 180 },
-  { id: 'capability:mail_send', status: 'pass', code: null, remedy: null, ms: 120 },
-  { id: 'capability:calendar_read', status: 'pass', code: null, remedy: null, ms: 150 },
-  { id: 'capability:docs_read', status: 'fail', code: 'API_DISABLED', remedy: 'API_DISABLED_DRIVE', ms: 210, data: { api: 'drive.googleapis.com' } },
-  { id: 'capability:docs_write', status: 'fail', code: 'API_DISABLED', remedy: 'API_DISABLED_DOCS', ms: 190, data: { api: 'docs.googleapis.com' } },
+  // E58.17: the owner's case: every capability check refused the sign-in (one line in the panel, the headline and Reconnect first).
+  ...['mail_read', 'mail_send', 'calendar_read', 'docs_read', 'docs_write'].map((c) => ({ id: `capability:${c}`, status: 'fail', code: 'UNAUTHORIZED', remedy: 'UNAUTHORIZED', ms: 180, data: { forced_refresh: true } })),
   { id: 'clock', status: 'pass', code: null, remedy: null, ms: 0 },
   { id: 'latency', status: 'pass', code: null, remedy: null, ms: 1100 },
 ]);
@@ -1414,7 +1411,7 @@ const searchAdmin = {
 };
 const credTiers = (user, system) => ({ user: { available: true, set: user, setAt: user ? iso(-6 * 86_400_000) : null }, organization: { available: false, set: false, setAt: null }, system: { available: true, set: system, setAt: system ? iso(-20 * 86_400_000) : null } });
 Object.assign(RESPONSES, {
-  'GET /connections/diagnostics/summary': [{ targetId: WORK_ID, overall: 'fail', at: iso(-60_000), needsReconnect: true }, { targetId: 'c0000000-0000-4000-8000-0000000000a1', overall: 'pass', at: iso(-2 * 3_600_000) }],
+  'GET /connections/diagnostics/summary': [{ targetId: WORK_ID, overall: 'fail', at: iso(-60_000), needsReconnect: true, problem: { code: 'UNAUTHORIZED', sameCause: true } }, { targetId: 'c0000000-0000-4000-8000-0000000000a1', overall: 'pass', at: iso(-2 * 3_600_000) }],
   [`POST /connections/${WORK_ID}/diagnose`]: workFailure,
   [`GET /connections/${WORK_ID}/diagnostics`]: [workFailure, workPass],
   'POST /connections/admin/apps/google/diagnose': appReport,
