@@ -1,5 +1,5 @@
 // Starting, bounding and ending the extraction thread (E57.18, #1152). One file, one thread, one answer:
-//   * memory: a watch asks the thread for its heap and buffer sizes several times a second (V8 answers even while the thread is in a
+//   * memory: a watch (`worker-memory.ts`, shared with `web_fetch`'s PDF thread) asks the thread for its heap and buffer sizes several times a second (V8 answers even while the thread is in a
 //     loop) and ends it when its heap passes `heapMb`, or its heap and buffers together pass `memoryMb`. The runtime's own heap cap
 //     (`resourceLimits`) is set as well but not relied on: Node 24 was measured not to bind a thread to it (a thread given 64 MB
 //     reported a limit of 8 GB and grew past 1 GB), and it never covered a parser's buffers, which live outside the heap;
@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
+import { watchWorkerMemory } from './worker-memory';
 import { ExtractError, type ExtractDebug, type ExtractLimits, type ExtractRequest, type ExtractResult, type WorkerAnswer } from './types';
 
 const COMPILED = join(__dirname, 'worker-main.js');
@@ -25,9 +26,6 @@ const req = createRequire(workerData.base);
 if (workerData.entry.endsWith('.ts')) req('ts-node').register({ transpileOnly: true, dir: require('node:path').dirname(workerData.entry) });
 req(workerData.entry);
 `;
-
-const MB = 1024 * 1024;
-const WATCH_MS = 100;
 
 export interface WorkerOutcome {
   result: ExtractResult;
@@ -65,28 +63,14 @@ export async function runExtraction(bytes: Uint8Array, request: ExtractRequest, 
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      clearInterval(watch);
+      stopWatch();
       signal.removeEventListener('abort', onAbort);
       resolve(e);
     };
     const onAbort = () => done({ code: 'ABORTED' });
     signal.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => done({ code: 'TOO_LARGE_TO_READ' }), limits.timeoutMs);
-    const stats = (worker as unknown as { getHeapStatistics?: () => Promise<{ total_heap_size: number; external_memory: number }> }).getHeapStatistics;
-    let asking = false;
-    const watch = setInterval(() => {
-      if (!stats || asking) return;
-      asking = true;
-      stats
-        .call(worker)
-        .then((h) => {
-          if (h.total_heap_size > limits.heapMb * MB || h.total_heap_size + h.external_memory > limits.memoryMb * MB) done({ code: 'TOO_LARGE_TO_READ' });
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          asking = false;
-        });
-    }, WATCH_MS);
+    const stopWatch = watchWorkerMemory(worker, limits, () => done({ code: 'TOO_LARGE_TO_READ' }));
     worker.once('message', (m: WorkerAnswer) => done({ answer: m }));
     // An answer already posted wins over an error or an exit that is delivered first.
     worker.once('error', (err: { code?: unknown }) => setTimeout(() => done({ code: err?.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'TOO_LARGE_TO_READ' : 'PARSE_FAILED' }), 50));

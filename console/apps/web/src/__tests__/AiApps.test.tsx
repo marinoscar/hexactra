@@ -203,6 +203,19 @@ describe('an AI app\'s page', () => {
     await waitFor(() => expect(host.requests.find((r) => r.method === 'PATCH')).toMatchObject({ body: { allowConnections: false } }));
   });
 
+  it('agent files (E57.24): on when the console says nothing, says the app itself never reads a file, and saves only allowFiles', async () => {
+    restore = mockViewport(1440);
+    const host = renderAt(`/settings/ai-apps/${CLIENT}`, responses());
+    const toggle = await screen.findByRole('switch', { name: 'Let its runs use my agent files' });
+    expect(toggle).toBeChecked();
+    expect(screen.getByTestId('app-files-help')).toHaveTextContent('including files your other runs stored');
+    expect(screen.getByTestId('app-files-help')).toHaveTextContent('The app itself can only list and delete files, never read one.');
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Save limits' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'PATCH')).toMatchObject({ body: { allowFiles: false } }));
+    expect(Object.keys((host.requests.find((r) => r.method === 'PATCH')!.body ?? {}) as object)).toEqual(['allowFiles']);
+  });
+
   it('saved identity details (E37.6): off by default, needs saved logins, saved as allowSavedIdentity', async () => {
     restore = mockViewport(1440);
     const host = renderAt(`/settings/ai-apps/${CLIENT}`, responses());

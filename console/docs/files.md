@@ -236,6 +236,8 @@ Hexactra's MCP server has two file tools, under the opt-in scope **`files:manage
 
 **No tool returns a file's bytes, a hash or a download link, and none adds a file.** The scope maps to `files:read` and `files:delete` only, so a hosted app's token is also refused by `POST /api/files/{id}/link` and `POST /api/files`, whatever else it was granted (`apps/api/test/mcp-files.db.spec.ts`). A personal access token keeps full authority over REST, as everywhere.
 
+A hosted app's **run** is another matter: it is the owner's run, offered the file tools like any other while that app's `allowFiles` limit is on (on by default; switch it off on the app's page to keep its runs away from your stored files). Threat model: [security-files.md](security-files.md), row 13.
+
 ## The Files page
 
 **Files** (`/files`, permission `files:read`; E57.5, #1138) is where the owner sees what the agent holds. It is a destination of the rail; on a phone it is in the user menu. Code: `apps/web/src/pages/FilesPage.tsx` and `apps/web/src/files/`.
