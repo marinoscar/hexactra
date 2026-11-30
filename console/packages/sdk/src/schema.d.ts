@@ -12801,6 +12801,8 @@ export interface components {
                 fileReadCallChars: number;
                 /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
                 fileReadMaxMb: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb: number;
             };
             recordings: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13164,6 +13166,8 @@ export interface components {
                 fileReadCallChars: number;
                 /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
                 fileReadMaxMb: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13534,6 +13538,8 @@ export interface components {
                 fileReadCallChars?: number;
                 /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
                 fileReadMaxMb?: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb?: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -23870,6 +23876,8 @@ export interface components {
             fileReadCallChars: number;
             /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
             fileReadMaxMb: number;
+            /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+            mcpFileArgumentMb: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -23896,6 +23904,8 @@ export interface components {
             fileReadCallChars?: number;
             /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
             fileReadMaxMb?: number;
+            /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+            mcpFileArgumentMb?: number;
         };
         ServiceCredentialResponseDto: {
             service: string;

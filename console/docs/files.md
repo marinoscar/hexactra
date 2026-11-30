@@ -29,6 +29,7 @@ System settings, namespace `files`. An administrator sets them under Administrat
 | `files.fileReadChars` | `200000` | 1,000 to 5,000,000 | The most characters of text one run may read from files with `file_read`, over all its calls ([Reading a file's text](#reading-a-files-text)). |
 | `files.fileReadCallChars` | `50000` | 1,000 to 500,000 | The most characters one `file_read` call returns. The agent goes on with `offset`. |
 | `files.fileReadMaxMb` | `50` | 1 to 500 | The largest file `file_read` parses. A longer text file is read up to here; a longer PDF, Word, Excel or HTML file is not read. |
+| `files.mcpFileArgumentMb` | `5` | 1 to 25 | The largest stored file a tool of an added MCP server may be given as an argument (E57.21, [connections.md](connections.md#mail-and-mcp-files-e5721)). Its content travels base64 inside the call; a larger file is refused before the owner is asked. |
 
 A stored value that is missing or malformed takes its default, field by field.
 

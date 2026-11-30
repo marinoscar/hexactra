@@ -61861,6 +61861,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             },
             "required": [
@@ -61871,7 +61877,8 @@
               "webFetchSaveMb",
               "fileReadChars",
               "fileReadCallChars",
-              "fileReadMaxMb"
+              "fileReadMaxMb",
+              "mcpFileArgumentMb"
             ]
           },
           "recordings": {
@@ -63520,6 +63527,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             },
             "required": [
@@ -63530,7 +63543,8 @@
               "webFetchSaveMb",
               "fileReadChars",
               "fileReadCallChars",
-              "fileReadMaxMb"
+              "fileReadMaxMb",
+              "mcpFileArgumentMb"
             ]
           },
           "recordings": {
@@ -65249,6 +65263,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             }
           },
@@ -109915,6 +109935,12 @@
             "maximum": 500,
             "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
           },
+          "mcpFileArgumentMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
+          },
           "usage": {
             "type": "object",
             "properties": {
@@ -109953,6 +109979,7 @@
           "fileReadChars",
           "fileReadCallChars",
           "fileReadMaxMb",
+          "mcpFileArgumentMb",
           "usage"
         ]
       },
@@ -110004,6 +110031,12 @@
             "minimum": 1,
             "maximum": 500,
             "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+          },
+          "mcpFileArgumentMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
           }
         },
         "additionalProperties": false

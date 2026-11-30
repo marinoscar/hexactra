@@ -13,7 +13,7 @@
 //     the next requests to test backoff, ambiguity and abort.
 // It is a double for the adapter's tests and for later issues' tests of what sits on top of it, not a model of Google.
 import { createHash, randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 
 import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStream } from '../../../oauth-client/outbound-http';
 import { SCOPE } from '../google.scopes';
@@ -47,7 +47,18 @@ interface GmailMessage {
   headers: { name: string; value: string }[];
   text: string | null;
   html: string | null;
-  attachments: { id: string; filename: string; mimeType: string; bytes: Buffer }[];
+  attachments: FakeGmailAttachment[];
+}
+
+/** E57.21: an attachment whose content is produced on demand (a large file, a stream that breaks) and whose declared size can differ. */
+export interface FakeGmailAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  bytes: Buffer;
+  body?: () => Readable;
+  /** The size the message declares; null: none (0). Default: the bytes' length. */
+  size?: number | null;
 }
 
 export interface SentMessage {
@@ -96,6 +107,28 @@ export interface FakeEvent {
 }
 
 const b64u = (s: string | Buffer): string => Buffer.from(s).toString('base64url');
+
+/** `{"size":N,"data":"<base64url of body>"}`, streamed: what `attachments.get` answers, without holding the content. */
+function base64JsonStream(size: number, body: Readable): Readable {
+  let carry = Buffer.alloc(0);
+  const enc = new Transform({
+    transform(chunk: Buffer, _e, cb) {
+      const all = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+      const whole = all.length - (all.length % 3);
+      carry = Buffer.from(all.subarray(whole));
+      cb(null, all.subarray(0, whole).toString('base64url'));
+    },
+    flush(cb) {
+      cb(null, `${carry.toString('base64url')}"}`);
+    },
+  });
+  enc.push(`{"size":${size},"data":"`);
+  body.once('error', (e) => enc.destroy(e));
+  enc.once('close', () => {
+    if (!body.destroyed) body.destroy();
+  });
+  return body.pipe(enc);
+}
 const isoNow = () => new Date().toISOString();
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): OutboundResponse => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 const gerr = (status: number, gstatus: string, reason: string, message = 'fake error') => json(status, { error: { code: status, message, status: gstatus, errors: [{ reason, message }] } });
@@ -153,7 +186,7 @@ export class FakeGoogleAccount {
     return any.some((s) => this.scopes.includes(s));
   }
 
-  addMessage(m: { id?: string; from?: string; to?: string; cc?: string; subject?: string; text?: string; html?: string; labels?: string[]; date?: Date; threadId?: string; messageId?: string; references?: string; authenticationResults?: string | string[]; attachments?: { filename: string; mimeType?: string; bytes: Buffer }[] }): GmailMessage {
+  addMessage(m: { id?: string; from?: string; to?: string; cc?: string; subject?: string; text?: string; html?: string; labels?: string[]; date?: Date; threadId?: string; messageId?: string; references?: string; authenticationResults?: string | string[]; attachments?: { filename: string; mimeType?: string; bytes: Buffer; body?: () => Readable; size?: number | null; id?: string }[] }): GmailMessage {
     const id = m.id ?? `m${this.messages.length + 1}-${randomUUID().slice(0, 6)}`;
     const headers = [
       { name: 'From', value: m.from ?? 'Person B <person-b@example.test>' },
@@ -173,7 +206,7 @@ export class FakeGoogleAccount {
       headers,
       text: m.text ?? (m.html ? null : 'Body'),
       html: m.html ?? null,
-      attachments: (m.attachments ?? []).map((a, i) => ({ id: `att-${id}-${i}`, filename: a.filename, mimeType: a.mimeType ?? 'application/octet-stream', bytes: a.bytes })),
+      attachments: (m.attachments ?? []).map((a, i) => ({ id: a.id ?? `att-${id}-${i}`, filename: a.filename, mimeType: a.mimeType ?? 'application/octet-stream', bytes: a.bytes, ...(a.body ? { body: a.body } : {}), ...(a.size !== undefined ? { size: a.size } : {}) })),
     };
     this.messages.push(msg);
     return msg;
@@ -460,7 +493,7 @@ export class FakeGoogle extends OutboundHttp {
       filename: '',
       headers: m.headers,
       body: { size: 0 },
-      parts: [body, ...m.attachments.map((a) => ({ partId: a.id, mimeType: a.mimeType, filename: a.filename, headers: [], body: { size: a.bytes.length, attachmentId: a.id } }))],
+      parts: [body, ...m.attachments.map((a) => ({ partId: a.id, mimeType: a.mimeType, filename: a.filename, headers: [], body: { size: a.size === undefined ? a.bytes.length : (a.size ?? 0), attachmentId: a.id } }))],
     };
   }
 
@@ -488,7 +521,7 @@ export class FakeGoogle extends OutboundHttp {
     return true;
   }
 
-  private gmail(rec: RecordedRequest, a: FakeGoogleAccount, path: string): OutboundResponse {
+  private gmail(rec: RecordedRequest, a: FakeGoogleAccount, path: string): FakeResponse {
     const read = [SCOPE.gmailRead, SCOPE.gmailModify];
     const qp = (k: string) => rec.query[k]?.[0];
     if (rec.method === 'GET' && path === '/labels') return this.needs(a, ...read) ?? json(200, { labels: a.labels });
@@ -514,7 +547,16 @@ export class FakeGoogle extends OutboundHttp {
       const denied = this.needs(a, ...read);
       if (denied) return denied;
       const att = a.messages.find((x) => x.id === decodeURIComponent(m![1]!))?.attachments.find((x) => x.id === decodeURIComponent(m![2]!));
-      return att ? json(200, { size: att.bytes.length, data: b64u(att.bytes) }) : gerr(404, 'NOT_FOUND', 'notFound');
+      if (!att) return gerr(404, 'NOT_FOUND', 'notFound');
+      // E57.21: a request for the content can be made to fail (`failNextMedia`), as for a Drive file.
+      const stub = this.mediaStubs.find((x) => x.times > 0);
+      if (stub) {
+        stub.times--;
+        return json(stub.stub.status, stub.stub.body ?? {}, stub.stub.headers);
+      }
+      // `send` reads the JSON; `open` streams the same document, the content base64url-encoded as it is produced.
+      const size = att.body ? (att.size ?? 0) : att.bytes.length;
+      return { status: 200, headers: { 'content-type': 'application/json; charset=UTF-8' }, body: att.body ? '' : JSON.stringify({ size, data: b64u(att.bytes) }), media: () => base64JsonStream(size, att.body ? att.body() : Readable.from([att.bytes])) };
     }
     if (rec.method === 'POST' && path === '/messages/send') {
       const denied = this.needs(a, SCOPE.gmailSend, SCOPE.gmailModify);

@@ -1,5 +1,6 @@
 // The Graph routes of the fake (fake-graph.ts): mail, calendar, OneDrive and the Excel workbook API for one signed-in account.
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
 import { FAKE_HOSTS, FakeGraph, driveItemJson, err, respond, wallToUtc, type FakeAccount, type FakeDriveItem, type FakeEvent, type FakeMessage, type FakeSheet, type Recorded } from './fake-graph';
 
@@ -312,8 +313,10 @@ export class GraphRouter {
       if ((x = /^attachments\/([^/]+)(\/\$value)?$/.exec(sub ?? '')) && m === 'GET') {
         const at = msg.attachments.find((aa) => aa.id === x![1]);
         if (!at) return err(404, 'ErrorItemNotFound');
+        if (x[2] && at.body) return new Response(Readable.toWeb(at.body()) as unknown as BodyInit, { status: 200, headers: { 'content-type': at.contentType || 'application/octet-stream' } });
         if (x[2]) return new Response(new Uint8Array(at.bytes), { status: 200 });
-        return respond(200, { '@odata.type': at.kind === 'item' ? '#microsoft.graph.itemAttachment' : '#microsoft.graph.fileAttachment', id: at.id, name: at.name, contentType: at.contentType, size: at.bytes.length });
+        const size = at.declaredSize === undefined ? at.bytes.length : at.declaredSize;
+        return respond(200, { '@odata.type': at.kind === 'item' ? '#microsoft.graph.itemAttachment' : '#microsoft.graph.fileAttachment', id: at.id, name: at.name, contentType: at.contentType, ...(size !== null ? { size } : {}) });
       }
     }
 

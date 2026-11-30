@@ -49,8 +49,8 @@ export interface HostDeps {
   approvals?: ApprovalRulesService;
   /** The owner's secrets providers (E37.3): absent without the secrets module, and then no run signs in from a saved login. */
   secrets?: RunSecretsService;
-  /** The owner's connections (E39.7): the provider-neutral mail, calendar and documents of one connection, and its file port (E57.19). Absent without the connections module: then no run is offered a connection tool. */
-  connections?: Pick<CapabilityHub, 'mail' | 'calendar' | 'documents' | 'files'>;
+  /** The owner's connections (E39.7): the provider-neutral mail, calendar and documents of one connection, its file port (E57.19) and its mail attachments as streams (E57.21). Absent without the connections module: then no run is offered a connection tool. */
+  connections?: Pick<CapabilityHub, 'mail' | 'calendar' | 'documents' | 'files' | 'attachments'>;
   /** The owner's MCP servers (E39.9): the tools a run may be offered and calling one. Absent without the connections module. */
   mcp?: Pick<McpRunService, 'toolsFor' | 'call' | 'check' | 'exactSecrets'>;
   /** The run's trace and PDF report (E35): `file_upload` hands the report to a connection. */

@@ -43,6 +43,11 @@ export interface CapabilityLimits {
   fileGetBytes: number;
   /** One stored file saved to a connection (E57.20, `ConnectionFilePort.putFile`), in bytes. Mail keeps `attachmentBytes`; the store's own cap (`files.maxFileMb`) applies as well. */
   fileUploadBytes: number;
+  /**
+   * One mail attachment streamed into agent storage (E57.21, `CapabilityHub.attachments`), in bytes. Unset: each provider's own most (Gmail
+   * 25 MB, Outlook 150 MB). `fileGetBytes` and the store's cap apply as well. Set lower to be stricter; tests set it to measure large files.
+   */
+  mailAttachmentBytes?: number;
 }
 
 export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.freeze({
@@ -678,6 +683,8 @@ export interface CapabilityContext extends ConnectionContext {
 export interface CapabilityProvider {
   readonly provider: ConnectionProviderId;
   mail?(ctx: CapabilityContext): MailCapability | undefined;
+  /** A mail attachment's bytes, streamed (E57.21): the connection file port with `FileRef` `{ id: attachmentId, parent: messageId }`. `getFile` only. */
+  mailAttachments?(ctx: CapabilityContext): ConnectionFilePort | undefined;
   calendar?(ctx: CapabilityContext): CalendarCapability | undefined;
   documents?(ctx: CapabilityContext): DocumentsCapability | undefined;
   /** The connection file port (E57.19, connections/files/connection-file-port.ts): a file's bytes, streamed. A provider without it offers no file transfer. */

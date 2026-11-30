@@ -26,6 +26,10 @@ export interface FakeAttachment {
   contentType: string;
   bytes: Buffer;
   kind?: 'file' | 'item';
+  /** E57.21: the content `$value` serves, produced on demand (a large file, a stream that breaks). */
+  body?: () => Readable;
+  /** E57.21: the size Graph declares; null: none. Default: the bytes' length. */
+  declaredSize?: number | null;
 }
 
 export interface FakeMessage {
