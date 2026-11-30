@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
 import { watchWorkerMemory } from './worker-memory';
-import { ExtractError, type ExtractDebug, type ExtractLimits, type ExtractRequest, type ExtractResult, type WorkerAnswer } from './types';
+import { ExtractError, failureName, type ExtractDebug, type ExtractLimits, type ExtractRequest, type ExtractResult, type WorkerAnswer } from './types';
 
 const COMPILED = join(__dirname, 'worker-main.js');
 const SOURCE = join(__dirname, 'worker-main.ts');
@@ -32,7 +32,7 @@ export interface WorkerOutcome {
   debug: ExtractDebug;
 }
 
-type End = { answer: WorkerAnswer } | { code: 'TOO_LARGE_TO_READ' | 'PARSE_FAILED' | 'ABORTED' };
+type End = { answer: WorkerAnswer } | { code: 'TOO_LARGE_TO_READ' | 'PARSER_UNAVAILABLE' | 'ABORTED'; failure?: string };
 
 /** Runs one extraction in a thread of its own. `bytes` is handed over (its buffer is detached). Throws `ExtractError`. */
 export async function runExtraction(bytes: Uint8Array, request: ExtractRequest, limits: ExtractLimits, signal: AbortSignal, onDebug?: (debug: ExtractDebug) => void): Promise<ExtractResult> {
@@ -73,13 +73,17 @@ export async function runExtraction(bytes: Uint8Array, request: ExtractRequest, 
     const stopWatch = watchWorkerMemory(worker, limits, () => done({ code: 'TOO_LARGE_TO_READ' }));
     worker.once('message', (m: WorkerAnswer) => done({ answer: m }));
     // An answer already posted wins over an error or an exit that is delivered first.
-    worker.once('error', (err: { code?: unknown }) => setTimeout(() => done({ code: err?.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'TOO_LARGE_TO_READ' : 'PARSE_FAILED' }), 50));
-    worker.once('exit', () => setTimeout(() => done({ code: 'PARSE_FAILED' }), 50));
+    // A thread that fails or ends without an answer is our failure, not the file's (E58.12, #1234): `PARSER_UNAVAILABLE`, with the error's
+    // name for the log. It was once reported as `PARSE_FAILED`, which hid that the image had no PDF parser at all.
+    worker.once('error', (err: { code?: unknown }) =>
+      setTimeout(() => done(err?.code === 'ERR_WORKER_OUT_OF_MEMORY' ? { code: 'TOO_LARGE_TO_READ' } : { code: 'PARSER_UNAVAILABLE', failure: failureName(err) }), 50),
+    );
+    worker.once('exit', (exitCode: number) => setTimeout(() => done({ code: 'PARSER_UNAVAILABLE', failure: `exit_${exitCode}` }), 50));
   });
   // Ended in every case: after an answer it is idle, after a limit it may be in a loop.
   await worker.terminate().catch(() => undefined);
-  if ('code' in end) throw new ExtractError(end.code);
+  if ('code' in end) throw new ExtractError(end.code, end.failure);
   onDebug?.(end.answer.debug);
-  if (!end.answer.ok) throw new ExtractError(end.answer.code);
+  if (!end.answer.ok) throw new ExtractError(end.answer.code, end.answer.debug.failure);
   return end.answer.result;
 }

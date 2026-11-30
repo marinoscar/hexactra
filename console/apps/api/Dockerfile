@@ -24,11 +24,14 @@ COPY packages/hexactra-files-agent/package.json ./packages/hexactra-files-agent/
 RUN npm ci --workspace=api --include-workspace-root
 # The PDF report (#543) runs pdfmake on Node only: drop the browser bundles,
 # the bundled Roboto fonts and the source maps of pdfmake, pdfkit and fontkit,
-# brotli's unused encoder, and unpdf (a test-only PDF reader). About 25 MB.
+# and brotli's unused encoder. About 20 MB. unpdf STAYS: it is the PDF reader of
+# file_read and web_fetch (E57.18, E57.24). Deleting it here made every PDF
+# PARSE_FAILED in production (E58.12, #1234); test/dockerfile-deps.spec.ts
+# refuses a removal of any API dependency, and the stack smoke reads PDFs in the image.
 RUN rm -rf node_modules/pdfmake/build node_modules/pdfmake/src node_modules/pdfmake/fonts \
       node_modules/pdfkit/js/*.map node_modules/pdfkit/js/pdfkit.standalone.js node_modules/pdfkit/js/pdfkit.browser.* node_modules/pdfkit/js/pdfkit.old.js \
       node_modules/fontkit/dist/*.map node_modules/fontkit/dist/browser* node_modules/fontkit/src \
-      node_modules/brotli/build node_modules/brotli/enc node_modules/unpdf
+      node_modules/brotli/build node_modules/brotli/enc
 COPY apps/api/prisma ./apps/api/prisma/
 COPY apps/api/prisma.config.ts ./apps/api/
 RUN cd apps/api && DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate
