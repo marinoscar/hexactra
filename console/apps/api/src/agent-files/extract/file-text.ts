@@ -35,7 +35,8 @@ export interface ExtractFileTextInput {
 let running = 0;
 const waiting: (() => void)[] = [];
 
-async function slot(signal: AbortSignal): Promise<() => void> {
+/** A turn among the parser threads of this process (`file_view`'s render thread takes the same turns). */
+export async function slot(signal: AbortSignal): Promise<() => void> {
   if (signal.aborted) throw new ExtractError('ABORTED');
   if (running >= MAX_CONCURRENT) {
     await new Promise<void>((resolve, reject) => {
@@ -64,7 +65,7 @@ async function slot(signal: AbortSignal): Promise<() => void> {
 }
 
 /** The first `max` bytes of a stream; the stream is destroyed as soon as they are in (or it ends). */
-async function head(stream: Readable, max: number, signal: AbortSignal): Promise<{ bytes: Uint8Array; cut: boolean }> {
+export async function head(stream: Readable, max: number, signal: AbortSignal): Promise<{ bytes: Uint8Array; cut: boolean }> {
   const chunks: Buffer[] = [];
   let total = 0;
   let cut = false;

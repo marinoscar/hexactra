@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The agent sees PDFs and pictures, the way a chat assistant does** (#1247, console 1.205.0; E58.18, epic #1207). A new file tool, `file_view`, shows the model a stored PDF's pages or an image as pictures in its next turn, with each page's text beside it: it reads a bill's layout, tables and totals, a scanned document or a photo, with no OCR step. The agent uses it for bills, statements, invoices, receipts, forms and scans, and when `file_read` fails or finds little text (whose answer now says so). Pages are rendered on the server by PDFium compiled to WebAssembly, in a thread with no network: no native program and no browser. A PDF encrypted with an empty password (most bills from a website) opens as it is. Each page counts toward the run's tokens and cost like a screenshot; a run sees at most 20 pages by default, 10 a call (new admin setting **File pages a job may see**, `files.viewPagesPerRun`, Administration → Agent files). A model without vision gets the text only. The pictures are never stored in a step, the trace, a log or an export. Owner guide: [files.md](docs/files.md#seeing-a-file-read-or-view).
+
 ### Fixed
 
 - **A Google or Microsoft token the provider rejects now refreshes itself, and every account card has a Reconnect button** (#1221, console 1.200.1). A 401 to an access token that was not yet due (access removed, the OAuth client changed) forces one refresh and one retry, in the agent's calls, the diagnostics and Test: a working refresh heals it silently. A refused refresh, or a second 401 with the fresh token, marks the connection **Needs reconnect** (`GRANT_REVOKED` or the new `TOKEN_REJECTED`) and tells the owner once. Every Google and Microsoft card now shows **Reconnect** next to Test; it is filled when the account needs reconnecting, its last test found the sign-in refused (`needsReconnect` in the diagnostics summary), or Google Drive is on the narrow permission. Reports mark a forced refresh with `forced_refresh`.

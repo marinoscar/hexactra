@@ -220,6 +220,7 @@ const choiceFields = {
     .optional()
     .describe('E57.16: exactly these files were put on a page by an upload, by name (any order)'),
   notRecorded: z.array(z.string()).optional().describe("E57.18: texts no step and no saved memory contains (a file's text is read by the model and never kept)"),
+  filePagesShown: z.number().int().min(0).optional().describe('E58.18: exactly this many file pages reached the model as images (file_view), over all its inputs'),
 };
 const choiceSchema = z.strictObject({ ...choiceFields, finishIncludes: z.string().optional() });
 

@@ -16,6 +16,7 @@ import { SNIFF_BYTES, sniffFileType } from '../../src/agent-files/file-type';
 import { filesAvailability } from '../../src/runner/host/files-availability';
 import { downloadsStartedHook } from '../../src/runner/host/files-port';
 import { readerPort } from '../../src/runner/host/files/reader-port';
+import { viewerPort } from '../../src/runner/host/files/viewer-port';
 import { browserUploadPage } from '../../src/runner/host/files/upload-port';
 import { webSites } from '../../src/runner/host/web-port';
 import type { Scenario, SiteElement } from './scenario.schema';
@@ -24,7 +25,7 @@ import type { Scenario, SiteElement } from './scenario.schema';
 const FIXTURES = join(__dirname, '..', 'fixtures', 'file-read');
 
 /** The reading limits a new deployment has (the defaults of the `files` settings; the settings module itself is not loaded here). */
-const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5 } satisfies FilesSettings;
+const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5, viewPagesPerRun: 20 } satisfies FilesSettings;
 
 /** The scenario's site, as an upload needs it (`SiteBrowser.upload`). */
 export interface UploadSite {
@@ -87,18 +88,18 @@ export function scenarioFiles(scenario: Scenario, allowed: (url: string) => bool
     const sniffed = sniffFileType(content.subarray(0, SNIFF_BYTES), s.name);
     store.put({ name: s.name, content, source: s.source, runId: null, ...(content.length ? { contentType: sniffed.contentType, mismatch: sniffed.mismatch } : {}) });
   }
-  // file_read (E57.18): the host's own reader port and the real extractor (its thread, its limits), over the stored bytes.
-  const reader = readerPort(
-    {
-      settings: async () => READ_SETTINGS,
-      open: async (_owner, ref) => {
-        const file = store.files.find((x) => x.id === ref || x.handle === ref);
-        if (!file) throw new FileToolError('FILE_NOT_FOUND');
-        return { meta: { contentType: file.contentType, size: file.size } as AgentFileMeta, stream: Readable.from([file.bytes]) };
-      },
+  // file_read (E57.18) and file_view (E58.18): the host's own ports and the real extractor and renderer (their threads, their limits), over
+  // the stored bytes.
+  const stored = {
+    settings: async () => READ_SETTINGS,
+    open: async (_owner: unknown, ref: string) => {
+      const file = store.files.find((x) => x.id === ref || x.handle === ref);
+      if (!file) throw new FileToolError('FILE_NOT_FOUND');
+      return { meta: { contentType: file.contentType, size: file.size } as AgentFileMeta, stream: Readable.from([file.bytes]) };
     },
-    { userId: 'scenario-owner' },
-  );
+  };
+  const reader = readerPort(stored, { userId: 'scenario-owner' });
+  const viewer = viewerPort(stored, { userId: 'scenario-owner' });
   const downloads = new FakeDownloads(store);
   for (const [url, d] of Object.entries(f.urls)) downloads.urls.set(url, { name: d.name, content: d.content });
   const upload = scenario.needsBrowser === 'never' ? null : new ScenarioUpload(store);
@@ -107,6 +108,7 @@ export function scenarioFiles(scenario: Scenario, allowed: (url: string) => bool
     // A run that never opens a browser is offered no download tool, as the host binds it.
     downloads: scenario.needsBrowser === 'never' ? null : downloads,
     reader,
+    viewer,
     upload,
     sites: webSites(allowed, scenario.task.allowedDomains, []),
     // The fakes answer at once: a wait asks every 5 ms and gives up on "nothing is downloading" after 20 ms.

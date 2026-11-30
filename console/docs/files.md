@@ -22,6 +22,7 @@ The first part of this page is the owner guide, in plain words. From [What a sto
 | Save the page as a PDF, or answer the browser's own Save window | `save_page_pdf`, `save_dialog_accept` | No |
 | See what it holds | `files_list`, `file_info` | No |
 | Read what a file says (text, CSV, JSON, HTML, PDF, Word `.docx`, Excel `.xlsx`) | `file_read` | No |
+| **See** a PDF's pages or a picture as you would (a bill, a statement, a scan, a photo) | `file_view` | No |
 | **Upload a file to a website** | `upload_file` | **Like a click**: refused outside the task's allowed sites, and asked when the button commits something (pays, orders, sends). A plain file field does not ask |
 | Bring a file in from your Google Drive or OneDrive | `file_get` | No: reading is free |
 | **Save a file to your Google Drive or OneDrive** | `file_upload` (`source: file`) | **Yes**, every time, unless you saved an approval for it |
@@ -173,6 +174,7 @@ System settings, namespace `files`. An administrator sets them under Administrat
 | `files.fileReadCallChars` | `50000` | 1,000 to 500,000 | The most characters one `file_read` call returns. The agent goes on with `offset`. |
 | `files.fileReadMaxMb` | `50` | 1 to 500 | The largest file `file_read` parses. A longer text file is read up to here; a longer PDF, Word, Excel or HTML file is not read. |
 | `files.mcpFileArgumentMb` | `5` | 1 to 25 | The largest stored file a tool of an added MCP server may be given as an argument (E57.21, [connections.md](connections.md#mail-and-mcp-files-e5721)). Its content travels base64 inside the call; a larger file is refused before the owner is asked. |
+| `files.viewPagesPerRun` | `20` | 1 to 500 | The most pages of PDFs and images one run may see with `file_view` (E58.18, [Seeing a file](#seeing-a-file-read-or-view)), at most 10 a call. Each page is an image in the model's input and counts toward the run's token and cost budgets. The largest file it renders is `files.fileReadMaxMb`. |
 
 A stored value that is missing or malformed takes its default, field by field.
 
@@ -424,7 +426,7 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 |---|---|
 | Text, CSV, TSV, JSON, XML, Markdown, logs | The text as written. A CSV keeps its rows. UTF-8, UTF-16 and Windows-1252 are detected. |
 | HTML | The visible text. Scripts, styles and hidden elements are dropped. The page is never rendered and nothing in it is fetched. |
-| PDF | The text layer, page by page (`[Page 3]`). `page_from` and `page_to` choose pages; one call reads at most 500. A scanned PDF has no text layer: `NO_TEXT`. Nothing reads text from pictures. |
+| PDF | The text layer, page by page (`[Page 3]`). `page_from` and `page_to` choose pages; one call reads at most 500. A scanned PDF has no text layer: `NO_TEXT` (the agent can see it with [`file_view`](#seeing-a-file-read-or-view)). |
 | Word (`.docx`) | The main document's paragraphs as lines; a table row as a line with tab-separated cells. |
 | Excel (`.xlsx`) | The sheet names, and one sheet's cells as lines with tab-separated cells (`sheet` by name or number, `max_rows`, 1,000 by default). A formula shows the value saved with it; no macro is read or run. |
 | Anything else (a picture, an archive, `.xls`, `.doc`) | `UNSUPPORTED_TYPE`, with the type the store sniffed. |
@@ -441,6 +443,38 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 **Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
 
 How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#12-reading-a-files-text-as-built-1152).
+
+## Seeing a file: read or view
+
+`file_view` (E58.18, #1247) lets the agent **see** a PDF or a picture the way a chat assistant does: each page goes to the model as an image, with the page's text beside it when it has some. The model reads the layout, the tables, the totals, a scan or a photo: there is no OCR step of ours, and nothing reads text out of a picture on the server.
+
+**Read or view: the agent chooses.**
+
+| | `file_read` | `file_view` |
+|---|---|---|
+| What the model gets | The text, a part at a time | Pictures of the pages, in its next turn, and their text now |
+| Good for | Long text, CSV, Word, Excel, a PDF that is mostly prose | Bills, statements, invoices, receipts, forms, scans, photos, anything whose layout or tables matter |
+| Files | Text, CSV, JSON, XML, Markdown, HTML, PDF, `.docx`, `.xlsx` | PDF, PNG, JPEG, WebP, GIF (its first frame) |
+| Cost | Characters of text | An image a page: it counts toward the run's tokens and cost like a screenshot |
+
+The agent is told to view a bill or a scan, and to view a file when reading it fails or gives little text. When `file_read` answers `NO_TEXT` or `PARSE_FAILED`, or is given a picture, its answer says that `file_view` can show the pages.
+
+**What it does.**
+- A PDF's pages are rendered on the server to JPEG pictures, 1,600 pixels on the long edge (a letter page reads like a screen). `page_from` and `page_to` choose the pages: the first 5 by default, at most 10 a call.
+- A picture is passed on as it is when it is small enough; a larger PNG or JPEG is scaled down; a GIF is its first frame.
+- The pages come with the agent's next turn (the turn ends, as after a screenshot). Their text layer, masked like `file_read`'s text and quoted as data, comes in the answer at once.
+- A model that takes no images (its policy's model has no vision) gets the text layer only, and is told so. A scan has none: it is told it cannot read the file and to tell you.
+- A PDF encrypted with an empty password (most bills from a website) opens as it is; one that asks for a password is `PASSWORD_PROTECTED`.
+
+**Limits.**
+- One run sees at most `files.viewPagesPerRun` pages (20 by default, 1 to 500), at most 10 a call. After that: `VIEW_LIMIT_REACHED`.
+- The file must not be larger than `files.fileReadMaxMb`. The renderer runs in a thread of its own with no network: 45 seconds, 1 GB of memory. Past a limit: `TOO_LARGE_TO_VIEW`.
+
+**What is kept.** The pictures are your own file, like the text `file_read` returns: they reach the model's next input and nothing else. A step keeps the handle, the masked name, the pages, the number of images and their size; never a picture or the text. Not the memory, the trace, a log, a span or an export.
+
+**Codes.** `NOT_VIEWABLE` (a type it does not show: use `file_read`), `TOO_LARGE_TO_VIEW`, `VIEW_FAILED`, `PASSWORD_PROTECTED`, `VIEW_LIMIT_REACHED`, and the store's own.
+
+A benchmark trial may view its own trial files only, as it reads them. How it is built and which renderer: [decisions/agent-files.md](decisions/agent-files.md#16-seeing-a-file-file_view-as-built-1247).
 
 ## The page as a PDF, and the browser's Save window
 
