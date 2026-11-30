@@ -205,7 +205,13 @@ for header in "x-content-type-options: nosniff" "x-frame-options: SAMEORIGIN" "s
   grep -qi "^$header" "$tmpdir_headers" || fail "/benchmark/ answers without the header '$header'"
 done
 [ "$(code -X POST -H 'content-type: application/json' -d '{}' "$base/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/api/x")" = 404 ] || fail "a post to an unknown benchmark trial is not a 404"
-pass "the benchmark challenge site is served at /benchmark/ with the security headers; an unknown token is a 404"
+# A challenge's upload route (#1159) has its own nginx location with 12 MB; every other route keeps 64 KB.
+big_body=$(mktemp)
+node -e 'process.stdout.write(JSON.stringify({ a: "x".repeat(200000) }))' > "$big_body"
+[ "$(code -X POST -H 'content-type: application/json' --data-binary @"$big_body" "$base/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/api/x")" = 413 ] || fail "a 200 KB post to a benchmark page is not refused by nginx"
+[ "$(code -X POST -H 'content-type: application/json' --data-binary @"$big_body" "$base/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/upload")" = 404 ] || fail "a 200 KB post to a benchmark upload route does not reach the API"
+rm -f "$big_body"
+pass "the benchmark challenge site is served at /benchmark/ with the security headers; an unknown token is a 404; only upload routes take more than 64 KB"
 # Remote desktops (#339, #343): the old ticket viewer is gone, and nginx
 # admits a desktop WebSocket only with a console viewer session.
 [ "$(code "$base/viewer/local/vnc.html")" = 404 ] || fail "the legacy /viewer/local/ viewer is still served"

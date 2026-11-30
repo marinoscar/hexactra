@@ -5,16 +5,19 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { MCP_RATE_LIMITER, type McpRateLimiter } from '../../mcp/mcp.rate-limit';
-import type { SiteRequest, SiteResponse } from '../suite/pages';
+import { UPLOAD_MAX_REQUEST_BYTES, contentDisposition, isUploadPath, type SiteRequest, type SiteResponse } from '../suite/pages';
 import { challengeById } from '../suite/registry';
 import type { Json } from '../suite/types';
 import { NOT_FOUND_HTML, renderPage, siteAsset } from './site.render';
+import { SiteUploadError, type UploadReader } from './site.uploads';
 import { TrialStateService } from './trial-state.service';
 
 /** Requests a minute for one trial: pages, their script calls and form posts. A page that polls twice a second stays far below it. */
 export const SITE_RATE_LIMIT = 600;
-/** The largest body a page may post. nginx refuses a larger one first (`client_max_body_size 64k`). */
+/** The largest body a page may post. nginx refuses a larger one first (`client_max_body_size 64k`). An upload route has its own limit. */
 export const SITE_MAX_BODY_BYTES = 64 * 1024;
+/** The largest request an upload route reads (#1159; nginx's `/benchmark/t/<token>/upload` location: `client_max_body_size 12m`). */
+export const SITE_MAX_UPLOAD_BYTES = UPLOAD_MAX_REQUEST_BYTES;
 /** How often a request is re-run when another request of the same trial wrote the state first. */
 const WRITE_ATTEMPTS = 4;
 
@@ -22,7 +25,8 @@ const WRITE_ATTEMPTS = 4;
 export interface SiteAnswer {
   status: number;
   type: string;
-  body: string;
+  /** Text, or the exact bytes of a served file. */
+  body: string | Buffer;
   headers?: Record<string, string>;
 }
 
@@ -37,6 +41,10 @@ export interface SiteCall {
   rest: string;
   query: unknown;
   body: unknown;
+  /** The request's `Content-Length`, when it said one: a body over the route's limit is refused before it is read. */
+  contentLength?: number | null;
+  /** Reads a multipart body; present only for a multipart request. Called only for a challenge's upload route, after the token is known. */
+  uploads?: UploadReader | null;
 }
 
 const firstStrings = (query: unknown): Record<string, string> => {
@@ -77,7 +85,6 @@ export class BenchmarkSiteService {
       const verdict = await Promise.resolve(this.limiter.hit(`benchmark-site:${trial.trialId}`, SITE_RATE_LIMIT, 60_000)).catch(() => ({ allowed: true, retryAfterS: 0 }));
       if (!verdict.allowed) return plain(429, 'Too many requests. Try again shortly.', { 'retry-after': String(verdict.retryAfterS) });
     }
-    if (Buffer.byteLength(JSON.stringify(call.body ?? null)) > SITE_MAX_BODY_BYTES) return plain(413, 'The request is too large.');
     const challenge = challengeById(trial.challengeId);
     if (!challenge) return NOT_FOUND;
 
@@ -89,10 +96,27 @@ export class BenchmarkSiteService {
     }
     const segments = rest.split('/').filter(Boolean);
     if (segments.some((s) => s === '.' || s === '..')) return NOT_FOUND;
+    // An upload route (#1159): a POST to `upload` or `upload/...` of a challenge whose site reads uploads. Every other request keeps 64 KB.
+    const upload = call.method === 'POST' && challenge.site.uploads !== undefined && isUploadPath(segments);
+    const limit = upload ? SITE_MAX_UPLOAD_BYTES : SITE_MAX_BODY_BYTES;
+    if (typeof call.contentLength === 'number' && call.contentLength > limit) return plain(413, 'The request is too large.');
+    if (Buffer.byteLength(JSON.stringify(call.body ?? null)) > SITE_MAX_BODY_BYTES) return plain(413, 'The request is too large.');
+    let body = call.method === 'POST' ? asBody(call.body) : {};
+    let uploads: SiteRequest['uploads'] = [];
+    if (upload && call.uploads) {
+      try {
+        const read = await call.uploads({ content: challenge.site.uploads?.content === true });
+        body = read.fields;
+        uploads = read.uploads;
+      } catch (e) {
+        if (e instanceof SiteUploadError) return e.code === 'too_large' ? plain(413, 'The request is too large.') : plain(400, 'The upload could not be read.');
+        throw e;
+      }
+    }
     // `orders/abc` is one level below the trial's root, `orders/abc/` two: the relative way back follows the address as it was asked.
     const depth = rest.split('/').length - 1;
     const root = depth === 0 ? './' : '../'.repeat(depth);
-    const base: Omit<SiteRequest, 'state'> = { method: call.method, path: segments.join('/'), segments, query: firstStrings(call.query), body: call.method === 'POST' ? asBody(call.body) : {}, root, seed: trial.seed, now: Date.now() };
+    const base: Omit<SiteRequest, 'state'> = { method: call.method, path: segments.join('/'), segments, query: firstStrings(call.query), body, uploads, root, seed: trial.seed, now: Date.now() };
 
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const response = challenge.site.handle({ ...base, state: trial.state });
@@ -115,7 +139,10 @@ export class BenchmarkSiteService {
     if (response.kind === 'json') return { status: response.status, type: 'application/json; charset=utf-8', body: JSON.stringify(response.data) };
     // A relative Location: the same redirect works at /benchmark/ behind nginx and at /api/benchmark-site/ in development.
     if (response.kind === 'redirect') return { status: 303, type: HTML, body: '', headers: { location: `${root}${response.to}` } };
-    if (response.kind === 'file') return { status: 200, type: 'text/plain; charset=utf-8', body: response.body, headers: { 'content-disposition': `attachment; filename="${response.name}"` } };
+    if (response.kind === 'file') {
+      const body = typeof response.body === 'string' ? response.body : Buffer.from(response.body.buffer, response.body.byteOffset, response.body.byteLength);
+      return { status: 200, type: response.contentType, body, headers: { 'content-disposition': contentDisposition(response.name) } };
+    }
     return { status: response.status, type: HTML, body: renderPage(response.view, root) };
   }
 }

@@ -3,11 +3,13 @@
 import { z } from 'zod';
 
 import { benchmarkConfigSchema, type BenchmarkConfig } from './benchmarks.schemas';
+import { benchmarkFilesSettingsSchema } from './policy-settings';
 
-export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({ orgId: z.string().nullable().default(null) });
+/** `files`: the agent files settings in force at the start (#1159), for the report's settings block; null when files were off or for an older benchmark. */
+export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({ orgId: z.string().nullable().default(null), files: benchmarkFilesSettingsSchema.nullable().default(null) });
 export type StoredBenchmarkConfig = z.infer<typeof storedBenchmarkConfigSchema>;
 
-const EMPTY: StoredBenchmarkConfig = { challengeIds: [], policies: [], trials: 1, hostId: null, profile: 'default', capUsd: 0, trialTimeoutMinutes: 15, recordVideo: false, useLearned: false, orgId: null };
+const EMPTY: StoredBenchmarkConfig = { challengeIds: [], policies: [], trials: 1, hostId: null, profile: 'default', capUsd: 0, trialTimeoutMinutes: 15, recordVideo: false, useLearned: false, orgId: null, files: null };
 
 /** The stored config, read defensively: a row this code cannot read behaves as an empty benchmark with no budget. */
 export function readBenchmarkConfig(value: unknown): StoredBenchmarkConfig {
@@ -31,7 +33,7 @@ export function recordsVideo(config: Pick<BenchmarkConfig, 'policies' | 'recordV
 }
 
 export function publicConfig(config: StoredBenchmarkConfig): BenchmarkConfig {
-  const { orgId: _orgId, ...rest } = config;
+  const { orgId: _orgId, files: _files, ...rest } = config;
   return rest;
 }
 

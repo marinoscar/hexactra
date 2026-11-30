@@ -2,7 +2,7 @@
 // rows and keeps the cache: the scorecard of a benchmark that has ended is written to `Benchmark.summary` once its last trial is
 // graded, and read from there afterwards. A live benchmark's scorecard is computed on every read. The trial rows carry every metric,
 // so a deleted run changes nothing.
-import { policySettingsOf } from './policy-settings';
+import { policySettingsOf, type PolicySettings } from './policy-settings';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Benchmark, Prisma } from '@prisma/client';
 
@@ -113,7 +113,9 @@ export class ScorecardService {
     for (const r of [...rows].sort((a, b) => a.trialIndex - b.trialIndex)) if (r.runId && !firstRun.has(r.policyRef)) firstRun.set(r.policyRef, r.runId);
     const runs = firstRun.size ? await this.prisma.forUser({ userId: b.userId }).run.findMany({ where: { id: { in: [...firstRun.values()] } }, select: { id: true, policySnapshot: true } }) : [];
     const snapshotOf = new Map(runs.map((r) => [r.id, r.policySnapshot]));
-    return { ...card, policies: card.policies.map((p) => ({ ...p, settings: firstRun.has(p.ref) ? policySettingsOf(snapshotOf.get(firstRun.get(p.ref)!)) : null })) };
+    // #1159: the agent files settings the benchmark started with, the same for every policy (absent for a benchmark stored before it).
+    const withFiles = (settings: PolicySettings | null): PolicySettings | null => (settings && config.files ? { ...settings, files: config.files } : settings);
+    return { ...card, policies: card.policies.map((p) => ({ ...p, settings: firstRun.has(p.ref) ? withFiles(policySettingsOf(snapshotOf.get(firstRun.get(p.ref)!))) : null })) };
   }
 }
 

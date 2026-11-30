@@ -478,6 +478,25 @@ export class AgentFilesService {
     await this.audit(owner.userId, AGENT_FILE_DELETED_AUDIT_ACTION, view(row));
   }
 
+  /**
+   * Deletes every file of one benchmark trial's scope (#1159): what the trial was given and what its run stored, in any state. Called when
+   * the trial ends (the benchmark's grader), so a trial leaves no file behind; the retention job sweeps a finished trial's files too, for a
+   * process that died first. Works while files are switched off (a trial's files must go then too) and never touches the owner's scope.
+   * An object that could not be removed keeps its row's key for the retention job. Returns how many files it deleted.
+   */
+  async removeTrial(owner: { userId: string; trialId: string }): Promise<number> {
+    if (!owner.trialId) throw new TypeError('removeTrial needs a trial');
+    const scope = { userId: owner.userId, trialId: owner.trialId };
+    const rows = await this.db(owner).agentFile.findMany({ where: { ...scope, state: { not: 'deleted' } }, select: { id: true, storageKey: true } });
+    if (rows.length === 0) return 0;
+    const { count } = await this.db(owner).agentFile.updateMany({ where: { ...scope, id: { in: rows.map((r) => r.id) }, state: { not: 'deleted' } }, data: { state: 'deleted', deletedAt: this.now() } });
+    const gone: string[] = [];
+    for (const r of rows) if (!r.storageKey || (await this.deleteObject(r.storageKey))) gone.push(r.id);
+    if (gone.length > 0) await this.db(owner).agentFile.updateMany({ where: { ...scope, id: { in: gone }, state: 'deleted' }, data: { storageKey: null } });
+    this.metrics.counted('deleted', count);
+    return count;
+  }
+
   // ── internals ───────────────────────────────────────────────────────────────
 
   private db(owner: FileOwner) {

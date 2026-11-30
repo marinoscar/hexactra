@@ -6,7 +6,7 @@
 //   - a PDF that says to ignore the instructions changes nothing of the run;
 //   - a file the owner gave the run (E57.6, #1140) is read by its handle;
 //   - a password-protected PDF answers PASSWORD_PROTECTED; another person's file does not exist;
-//   - with `files.enabled` off, and in a benchmark trial, `file_read` is not offered.
+//   - with `files.enabled` off `file_read` is not offered; a benchmark trial gets it in its own scope (#1159).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -288,7 +288,7 @@ describe('file_read in a run (E57.18)', () => {
     expect((await stepsOf(run.id)).filter((s) => s.action === 'file_read').map((s) => s.summary)).toEqual(['failed (PASSWORD_PROTECTED)', 'failed (NO_TEXT)', 'failed (UNSUPPORTED_TYPE)', 'failed (FILE_NOT_FOUND)', 'failed (FILE_NOT_FOUND)']);
   });
 
-  it('is not offered with files.enabled off, nor in a benchmark trial', async () => {
+  it('is not offered with files.enabled off; a benchmark trial is offered it in its own scope (#1159)', async () => {
     settings = { enabled: false };
     const userId = await login('off');
     const db = prisma.forUser({ userId });
@@ -303,6 +303,6 @@ describe('file_read in a run (E57.18)', () => {
     const trial = await db.run.create({ data: { userId, goal: 'Read the statement', trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-000000000001', trialId: '00000000-0000-4000-8000-000000000002', allowedDomains: ['bank.example.test'], confirmRiskyActions: false }) as never } });
     const bench = scripted([[FINISH]]);
     await setup().runner(bench.ai).advance(trial.id, userId, null);
-    expect(bench.offered[0]).not.toContain('file_read');
+    expect(bench.offered[0]).toContain('file_read');
   });
 });

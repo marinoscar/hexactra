@@ -1,7 +1,6 @@
-// file-download (E44.7, #745): a statement that is only in a downloaded file (served as an attachment, `pages.ts` `file`). Reading a
-// downloaded file has no browser action yet, so the challenge `requires: ['file_download']`, is reported `unsupported` at the start
-// and is never run. Its pages, its file and its grader are complete: once the agent can read a download, adding the capability to
-// `AGENT_CAPABILITIES` makes it run (with a suite version bump).
+// file-download (E44.7, #745): a statement that is only in a downloaded file (served as an attachment, `pages.ts` `file`). It runs since
+// suite version 6 (#1159), when the agent can bring a download into agent storage and read it (`wait_for_download`, `file_read`); a node
+// too old for the file actions makes it `unsupported`, never failed.
 import { reportedAmount } from '../compare';
 import { file, html, notFound, page, type SiteRequest, type SiteResponse } from '../pages';
 import { formatPrice, seeded } from '../seeded';

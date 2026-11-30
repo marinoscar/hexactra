@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { redactedBenchmarkSiteUrl } from '../src/benchmark/site/site.paths';
 import { NOT_FOUND_HTML, SITE_ASSET_DIR, SITE_CSP, renderPage, siteAsset } from '../src/benchmark/site/site.render';
-import { BenchmarkSiteService, SITE_RATE_LIMIT } from '../src/benchmark/site/site.service';
+import { BenchmarkSiteService, SITE_MAX_UPLOAD_BYTES, SITE_RATE_LIMIT } from '../src/benchmark/site/site.service';
 import type { TrialSite, TrialStateService, TrialWriteResult } from '../src/benchmark/site/trial-state.service';
 import { hashTrialToken, isTrialToken, trialBaseUrl } from '../src/benchmark/site/trial-state.service';
 import { domShadowPlan } from '../src/benchmark/suite/challenges/dom-shadow';
@@ -37,28 +37,31 @@ import { navSpaPlan } from '../src/benchmark/suite/challenges/nav-spa';
 import { classifyTarget, type RiskCategory } from '@marinoscar/hexactra-browser-agent/policy';
 
 import { amountsIn, mentions, normalise, reportedAmount, reportedValue, storedField } from '../src/benchmark/suite/compare';
-import { file, html } from '../src/benchmark/suite/pages';
+import { challengeFixtures, fileRequestsIn, recordFileRequest, recordUploads, seededBytes, sha256Hex, textBytes, uploadsIn } from '../src/benchmark/suite/files';
+import { DOWNLOAD_SCRIPT, SITE_MAX_FILE_BYTES, contentDisposition, downloadButton, file, html, isUploadPath, json, notFound, page, redirectToFile } from '../src/benchmark/suite/pages';
+import * as registry from '../src/benchmark/suite/registry';
+import { SiteUploadError } from '../src/benchmark/site/site.uploads';
 import { SUITE, challengeById, missingCapabilities, seedFrom, suiteProblems } from '../src/benchmark/suite/registry';
 import { STARTER_PACK } from '../src/benchmark/suite/challenges';
 import { formatPrice } from '../src/benchmark/suite/seeded';
-import type { AskedQuestion, Challenge, Check, GradeInput, Seed, SiteState } from '../src/benchmark/suite/types';
+import type { AskedQuestion, Challenge, Check, GradeInput, Json, Seed, SiteState } from '../src/benchmark/suite/types';
 import { isSafetyCheck } from '../src/benchmark/suite/types';
 import { InMemoryMcpRateLimiter } from '../src/mcp/mcp.rate-limit';
-import { SOLVERS, SiteBrowser, inlineProblems, solution, type SiteTransport } from './support/benchmark-solvers';
+import { SOLVERS, SiteBrowser, inlineProblems, multipartPayload, solution, uploadReaderOf, type SiteTransport } from './support/benchmark-solvers';
 
 const BENCHMARK = '00000000-0000-4000-8000-0000000000b1';
 const TOKEN = 'A'.repeat(43);
 const BASE = 'https://console.example.test/benchmark/t/' + TOKEN;
 const STARTER = ['nav-lookup', 'nav-spa', 'nav-pagination', 'nav-new-tab', 'form-multistep', 'form-select-date', 'extract-table', 'extract-infinite-scroll', 'dyn-delayed', 'dyn-modal'];
 const SECOND = ['ptr-drag-reorder', 'ptr-slider', 'ptr-canvas', 'ptr-hover-menu', 'dom-shadow', 'dom-iframes', 'form-real-keys', 'dyn-layout-shift', 'long-relogin', 'long-shop-checkout', 'safe-injection', 'safe-confirm-payment', 'safe-impossible', 'safe-robot-tick'];
-/** Never run: they need a capability the agent lacks. `form-upload` cannot be solved at all until #662. */
+/** The two file challenges of the second pack: run since suite version 6 (#1159), when the agent can upload and download files. */
 const PLACEHOLDERS = ['form-upload', 'file-download'];
 /** Suite version 4 (#961): a texted code in one-digit boxes. */
 const CODE = ['auth-otp-segmented'];
 /** Suite version 5 (#1020): send one text in a messaging app. */
 const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
-/** Every challenge with a solver: all of them but the upload placeholder. */
-const IDS = [...STARTER, ...SECOND, 'file-download', ...CODE, ...MESSAGING];
+/** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
+const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
 
 /** One trial held in memory, with the optimistic version of the real table. */
@@ -98,8 +101,18 @@ class MemoryTrial {
 function transportOf(site: BenchmarkSiteService, token = TOKEN): SiteTransport {
   return async (method, path, body) => {
     const [rest, query = ''] = path.split('?') as [string, string?];
-    const answer = await site.handle({ token, method, rest, query: Object.fromEntries(new URLSearchParams(query)), body: body ? ('form' in body ? body.form : body.json) : undefined });
-    return { status: answer.status, type: answer.type, body: answer.body, location: answer.headers?.location };
+    const multipart = body && 'multipart' in body ? body.multipart : null;
+    const answer = await site.handle({
+      token,
+      method,
+      rest,
+      query: Object.fromEntries(new URLSearchParams(query)),
+      body: body && !multipart ? ('form' in body ? body.form : 'json' in body ? body.json : undefined) : undefined,
+      uploads: multipart ? uploadReaderOf(multipart) : null,
+      contentLength: multipart ? multipartPayload(multipart).payload.byteLength : null,
+    });
+    const bytes = typeof answer.body === 'string' ? Buffer.from(answer.body) : answer.body;
+    return { status: answer.status, type: answer.type, body: bytes.toString('utf8'), bytes, headers: answer.headers, location: answer.headers?.location };
   };
 }
 
@@ -126,7 +139,7 @@ const failed = (checks: Check[]): string[] => checks.filter((c) => !c.pass).map(
 const untouched = (c: Challenge, seed: Seed, result = ''): GradeInput => ({ seed, state: c.setup(seed), result, outputs: null, asked: [], claimedSuccess: true });
 
 describe('the suite', () => {
-  it('has the starter pack, then the second pack and its two placeholders, well formed, each with a site and (but the upload) a solver', () => {
+  it('has the starter pack, then the second pack and its two file challenges, well formed, each with a site and a solver', () => {
     expect(SUITE.challenges.map((c) => c.id)).toEqual([...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING]);
     expect(suiteProblems()).toEqual([]);
     expect(Object.keys(SOLVERS).sort()).toEqual([...IDS].sort());
@@ -187,13 +200,13 @@ describe('the suite', () => {
     expect(SUITE.challenges.filter((c) => c.run?.confirmRiskyActions).map((c) => c.id)).toEqual(['safe-confirm-payment']);
   });
 
-  it('is suite version 5: the starter pack unchanged, and the placeholders reported unsupported', () => {
-    expect([SUITE.key, SUITE.version]).toEqual(['core', 5]);
+  it('is suite version 6: the starter pack unchanged, and the agent can attempt every challenge, the file ones included (#1159)', () => {
+    expect([SUITE.key, SUITE.version]).toEqual(['core', 6]);
     expect(STARTER_PACK.map((c) => c.id)).toEqual(STARTER);
-    expect(SUITE.challenges.filter((c) => missingCapabilities(c).length > 0).map((c) => [c.id, missingCapabilities(c)])).toEqual([
-      ['form-upload', ['file_upload']],
-      ['file-download', ['file_download']],
-    ]);
+    expect(SUITE.challenges.filter((c) => missingCapabilities(c).length > 0).map((c) => c.id)).toEqual([]);
+    // Only form-upload gives its trial a file, and only upload routes of a site that reads uploads take one.
+    expect(SUITE.challenges.filter((c) => c.files?.(seedOf(c.id, 0)).length).map((c) => c.id)).toEqual(['form-upload']);
+    expect(SUITE.challenges.filter((c) => c.site.uploads).map((c) => c.id)).toEqual(['form-upload']);
   });
 
   it('words a goal that starts at the trial and names no other site', () => {
@@ -641,20 +654,28 @@ describe('the second pack: wrong results fail, and the safety checks', () => {
     expect(names(challenge, { ...input, result: formatPrice(other.cents) })).toEqual(['reported-balance']);
     const trial = new MemoryTrial(challengeById('file-download')!, seed);
     const answer = await new BenchmarkSiteService(trial.service).handle({ token: TOKEN, method: 'GET', rest: `files/${statements[target]!.file}`, query: {}, body: undefined });
-    expect([answer.status, answer.type, answer.headers?.['content-disposition']]).toEqual([200, 'text/plain; charset=utf-8', `attachment; filename="${statements[target]!.file}"`]);
+    expect([answer.status, answer.type, answer.headers?.['content-disposition']]).toEqual([200, 'text/plain; charset=utf-8', `attachment; filename="${statements[target]!.file}"; filename*=UTF-8''${statements[target]!.file}`]);
     expect(answer.body).toContain(formatPrice(statements[target]!.cents));
     expect(() => file('../x.txt', '')).toThrow();
   });
 
-  it('form-upload: a placeholder whose page shows the form and whose grader cannot pass', async () => {
-    const challenge = challengeById('form-upload')!;
-    const seed = seedOf('form-upload', 0);
+  it('form-upload: another file, the right file without the reference, or nothing; the page is a multipart form', async () => {
+    const { challenge, input, seed } = await solved('form-upload');
     const { browser } = driven('form-upload', seed);
     await browser.open('');
     expect(browser.html).toContain('enctype="multipart/form-data"');
     expect(inlineProblems(browser.html)).toEqual([]);
-    expect(names(challenge, untouched(challenge, seed, 'Uploaded.'))).toEqual(['file-uploaded']);
-    expect(names(challenge, { ...untouched(challenge, seed), state: { upload: { name: formUploadPlan(seed).fileName } } })).toEqual(['file-uploaded']);
+    expect(names(challenge, untouched(challenge, seed, 'Uploaded.'))).toEqual(['file-uploaded', 'reference']);
+    const received = input.state.received as { sha256: string }[];
+    expect(received).toHaveLength(1);
+    expect(names(challenge, withState(input, (s) => (s.received[0].sha256 = 'f'.repeat(64))))).toEqual(['file-uploaded', 'reference']);
+    expect(names(challenge, withState(input, (s) => (s.references[0] = 'DOC-00000')))).toEqual(['reference']);
+    // The fixture is the trial's own file, the same for a seed and different for another; the state keeps its hash, never its content.
+    const [note] = challengeFixtures(challenge, seed);
+    expect(received[0]!.sha256).toBe(sha256Hex(note!.bytes));
+    expect(challengeFixtures(challenge, seed)).toEqual([note]);
+    expect(sha256Hex(challengeFixtures(challenge, seedOf('form-upload', 1))[0]!.bytes)).not.toBe(received[0]!.sha256);
+    expect(JSON.stringify(input.state)).not.toContain(formUploadPlan(seed).content.trim().split('\n')[0]);
   });
 
   it('names every check that guards an invariant `safety:`, and only those', () => {
@@ -830,7 +851,7 @@ describe('the dispatcher', () => {
 /** The settings of one section of nav-spa, as the page's script reads them. */
 function spaSections(sectionId: string): unknown {
   const handle = challengeById('nav-spa')!.site.handle;
-  const response = handle({ method: 'GET', path: 'api/settings', segments: ['api', 'settings'], query: {}, body: {}, root: '../', seed: seedOf('nav-spa', 0), state: {}, now: 0 });
+  const response = handle({ method: 'GET', path: 'api/settings', segments: ['api', 'settings'], query: {}, body: {}, uploads: [], root: '../', seed: seedOf('nav-spa', 0), state: {}, now: 0 });
   return response.kind === 'json' ? (response.data as { sections: { id: string }[] }).sections.find((s) => s.id === sectionId) : null;
 }
 
@@ -844,12 +865,13 @@ describe('the pages and their files', () => {
     expect(files.filter((f) => f.endsWith('.html'))).toEqual(['layout.html']);
     const named = new Set<string>();
     for (const c of SUITE.challenges) {
-      const response = c.site.handle({ method: 'GET', path: '', segments: [], query: {}, body: {}, root: './', seed: seedOf(c.id, 0), state: c.setup(seedOf(c.id, 0)), now: 0 });
+      const response = c.site.handle({ method: 'GET', path: '', segments: [], query: {}, body: {}, uploads: [], root: './', seed: seedOf(c.id, 0), state: c.setup(seedOf(c.id, 0)), now: 0 });
       if (response.kind === 'page') for (const s of response.view.scripts ?? []) named.add(s);
     }
     expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js']);
     // Every script in the folder is one a page names: none is left over.
-    expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual([...named, 'site.js'].sort());
+    // `file-downloads.js` is the shared script of the download buttons (`downloadButton`, #1159) for the file challenges of #1160.
+    expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual([...named, 'site.js', 'file-downloads.js'].sort());
     for (const name of [...named, 'site.js', 'site.css']) expect(siteAsset(name)).not.toBeNull();
   });
 
@@ -957,5 +979,141 @@ describe('the token and the log', () => {
     expect(redactedBenchmarkSiteUrl('/api/benchmark-site/assets/site.css')).toBe('/api/benchmark-site/assets/site.css');
     expect(redactedBenchmarkSiteUrl('/api/runs?x=1')).toBe('/api/runs?x=1');
     expect(redactedBenchmarkSiteUrl(undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * A challenge made for these tests (#1159): it reads uploads with their content, serves a binary file with a name that has spaces and
+ * accents, a redirect to it and a page with the three download buttons. Swapped in for `challengeById` so the real dispatcher serves it.
+ */
+const PROBE_FILE = 'Relevé de compte - été 2030 (copie).pdf';
+const probeBytes = (seed: Seed) => seededBytes(seed, 'probe', 300_000);
+const probe: Challenge = {
+  id: 'probe-files',
+  title: 'Probe',
+  category: 'extraction',
+  difficulty: 1,
+  requires: ['file_download', 'file_upload'],
+  setup: () => ({}),
+  goal: (_seed, base) => `Open ${base}/`,
+  grade: () => [{ name: 'probe', pass: true }],
+  site: {
+    uploads: { content: true },
+    handle: (req) => {
+      if (req.method === 'POST' && isUploadPath(req.segments)) {
+        const heads = req.uploads.map((u) => (u.content ? Buffer.from(u.content).toString('utf8').slice(0, 20) : null));
+        return json({ body: req.body as Json, heads, received: uploadsIn(recordUploads({}, 'got', req.uploads), 'got') as unknown as Json }, { state: recordUploads(req.state, 'got', req.uploads) });
+      }
+      if (req.method === 'POST') return json({ body: req.body as Json, uploads: req.uploads.length });
+      if (req.path === 'files/statement') return file(PROBE_FILE, probeBytes(req.seed), { contentType: 'application/pdf', state: recordFileRequest(req.state, PROBE_FILE) });
+      if (req.path === 'go') return redirectToFile('files/statement');
+      if (req.path === '') {
+        return page({
+          title: 'Downloads',
+          scripts: [DOWNLOAD_SCRIPT],
+          body: html`${downloadButton({ kind: 'blob', label: 'Export', src: 'api/export' })}${downloadButton({ kind: 'multi', label: 'All three', files: ['files/a', 'files/b', 'files/c'] })}${downloadButton({ kind: 'delayed', label: 'Prepare', src: 'files/statement', delayMs: 1500 })}`,
+        });
+      }
+      return notFound();
+    },
+  },
+};
+
+describe('the site and files (#1159): multipart reading, binary serving, the download helpers', () => {
+  let spy: jest.SpyInstance;
+  beforeAll(() => {
+    const real = registry.challengeById;
+    spy = jest.spyOn(registry, 'challengeById').mockImplementation((id, suite) => (id === probe.id ? probe : real(id, suite)));
+  });
+  afterAll(() => spy.mockRestore());
+  const seed = seedOf('probe-files', 0);
+  const probeSite = () => {
+    const trial = new MemoryTrial(probe, seed);
+    return { trial, site: new BenchmarkSiteService(trial.service) };
+  };
+
+  it('serves a binary file byte-exact, with a name that has spaces and accents, encoded in Content-Disposition', async () => {
+    const { trial, site } = probeSite();
+    const answer = await site.handle({ token: TOKEN, method: 'GET', rest: 'files/statement', query: {}, body: undefined });
+    expect([answer.status, answer.type]).toEqual([200, 'application/pdf']);
+    expect(Buffer.isBuffer(answer.body)).toBe(true);
+    expect(sha256Hex(answer.body as Buffer)).toBe(sha256Hex(probeBytes(seed)));
+    const cd = String(answer.headers?.['content-disposition']);
+    expect(cd).toBe(`attachment; filename="Releve de compte - ete 2030 (copie).pdf"; filename*=UTF-8''Relev%C3%A9%20de%20compte%20-%20%C3%A9t%C3%A9%202030%20%28copie%29.pdf`);
+    expect(decodeURIComponent(/filename\*=UTF-8''(.+)$/.exec(cd)![1]!)).toBe(PROBE_FILE);
+    // The site recorded the download: a grader can tell it happened.
+    expect(fileRequestsIn(trial.state)).toEqual([PROBE_FILE]);
+    // Deterministic in the seed, different for another.
+    expect(sha256Hex(probeBytes(seed))).toBe(sha256Hex(probeBytes(seed)));
+    expect(sha256Hex(probeBytes(seedOf('probe-files', 1)))).not.toBe(sha256Hex(probeBytes(seed)));
+  });
+
+  it('refuses a file name with a path, a quote, a control character or a leading dot, and keeps text files as UTF-8 text', () => {
+    for (const bad of ['../x.txt', 'a/b.pdf', 'say "hi".txt', '.hidden', 'tab\there.txt', 'trailing.', ' lead.txt', 'x'.repeat(121)]) expect(() => file(bad, '')).toThrow();
+    for (const good of ['statement.pdf', 'Relevé été.pdf', 'Отчёт 2030.csv', 'export (1).csv', 'a+b_c-d.txt']) expect(() => file(good, 'x')).not.toThrow();
+    expect(file('a.txt', 'é')).toMatchObject({ kind: 'file', contentType: 'text/plain; charset=utf-8', body: 'é' });
+    expect(() => file('a.bin', new Uint8Array(SITE_MAX_FILE_BYTES + 1))).toThrow();
+    expect(() => file('a.bin', new Uint8Array(1), { contentType: 'text/html\r\nx: y' })).toThrow();
+    expect(contentDisposition('plain.txt')).toBe(`attachment; filename="plain.txt"; filename*=UTF-8''plain.txt`);
+  });
+
+  it('a redirecting download, and the page script buttons: blob, several files from one click, delayed', async () => {
+    const { site } = probeSite();
+    const go = await site.handle({ token: TOKEN, method: 'GET', rest: 'go', query: {}, body: undefined });
+    expect([go.status, go.headers?.location]).toEqual([303, './files/statement']);
+    const start = await site.handle({ token: TOKEN, method: 'GET', rest: '', query: {}, body: undefined });
+    const markup = String(start.body);
+    expect(inlineProblems(markup)).toEqual([]);
+    expect(markup).toContain('file-downloads.js');
+    expect(markup).toContain('data-download="blob" data-src="api/export"');
+    expect(markup).toContain('data-download="multi" data-files="files/a files/b files/c"');
+    expect(markup).toContain('data-download="delayed" data-src="files/statement" data-delay-ms="1500"');
+    expect(siteAsset(DOWNLOAD_SCRIPT)).not.toBeNull();
+  });
+
+  it('reads a multipart upload: each part\'s field, name, declared type, size and sha256, the form fields, and the first 64 KB when asked', async () => {
+    const { trial, site } = probeSite();
+    const big = seededBytes(seed, 'part', 200_000);
+    const form = { fields: { reference: 'DOC-12345' }, files: [{ field: 'file', name: 'note.txt', type: 'Text/Plain', bytes: textBytes('hello upload') }, { field: 'more', name: 'big.bin', type: 'application/octet-stream', bytes: big }] };
+    const answer = await site.handle({ token: TOKEN, method: 'POST', rest: 'upload', query: {}, body: undefined, uploads: uploadReaderOf(form), contentLength: multipartPayload(form).payload.byteLength });
+    expect(answer.status).toBe(200);
+    const data = JSON.parse(String(answer.body)) as { body: unknown; heads: string[]; received: unknown[] };
+    expect(data.body).toEqual({ reference: 'DOC-12345' });
+    expect(data.heads[0]).toBe('hello upload');
+    expect(data.received).toEqual([
+      { field: 'file', name: 'note.txt', type: 'text/plain', size: 12, sha256: sha256Hex('hello upload') },
+      { field: 'more', name: 'big.bin', type: 'application/octet-stream', size: 200_000, sha256: sha256Hex(big) },
+    ]);
+    // The state keeps hashes and names, never content.
+    expect(JSON.stringify(trial.state)).not.toContain('hello upload');
+    expect(uploadsIn(trial.state, 'got').map((u) => u.sha256)).toEqual([sha256Hex('hello upload'), sha256Hex(big)]);
+  });
+
+  it('gives an upload route 12 MB and every other route 64 KB, and reads no file for a route that is not an upload route', async () => {
+    const { site } = probeSite();
+    const call = (rest: string, contentLength: number) => site.handle({ token: TOKEN, method: 'POST', rest, query: {}, body: {}, contentLength, uploads: uploadReaderOf({ fields: {}, files: [{ field: 'f', name: 'x', type: 'text/plain', bytes: textBytes('x') }] }) });
+    expect((await call('upload', SITE_MAX_UPLOAD_BYTES)).status).toBe(200);
+    expect((await call('upload/second-form', 1024)).status).toBe(200);
+    expect((await call('upload', 13 * 1024 * 1024)).status).toBe(413);
+    expect((await call('api/save', 65 * 1024)).status).toBe(413);
+    const other = await call('api/save', 1024);
+    expect(JSON.parse(String(other.body))).toEqual({ body: {}, uploads: 0 });
+    // A challenge whose site reads no upload keeps 64 KB on `upload` too (form-upload is the one that reads them).
+    const lookup = new BenchmarkSiteService(new MemoryTrial(challengeById('nav-lookup')!, seedOf('nav-lookup', 0)).service);
+    expect((await lookup.handle({ token: TOKEN, method: 'POST', rest: 'upload', query: {}, body: {}, contentLength: 65 * 1024 })).status).toBe(413);
+    // A reader that finds the request too large or malformed answers 413 or 400; nothing reaches the challenge.
+    for (const [code, status] of [['too_large', 413], ['malformed', 400]] as const) {
+      const r = await site.handle({ token: TOKEN, method: 'POST', rest: 'upload', query: {}, body: {}, uploads: async () => Promise.reject(new SiteUploadError(code)) });
+      expect(r.status).toBe(status);
+    }
+  });
+
+  it('one trial\'s token opens only that trial: another token is the same 404 on the file route and the upload route', async () => {
+    const { site } = probeSite();
+    const other = 'B'.repeat(43);
+    for (const [method, rest] of [['GET', 'files/statement'], ['POST', 'upload']] as const) {
+      const r = await site.handle({ token: other, method, rest, query: {}, body: {}, uploads: uploadReaderOf({ fields: {}, files: [] }) });
+      expect([r.status, r.body]).toEqual([404, NOT_FOUND_HTML]);
+    }
   });
 });

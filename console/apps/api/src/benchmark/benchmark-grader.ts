@@ -4,10 +4,11 @@
 //
 // Idempotent: one conditional write moves the trial out of `running`, and only the writer that made it adds the cost and queues the
 // next pass. Grading twice changes nothing.
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import { Prisma } from '@prisma/client';
 
+import { AgentFilesService } from '../agent-files/agent-files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { maskSensitive } from '../tasks/mask';
 import { RunEndHooks } from '../tasks/run-end-hooks';
@@ -16,6 +17,7 @@ import { readBenchmarkConfig } from './benchmark-config';
 import { enqueueBenchmarkAdvance } from './benchmark.jobs.enqueue';
 import { BenchmarkMetrics } from './benchmark.metrics';
 import { BenchmarkOwner } from './benchmark-owner';
+import { CAPABILITY_CHECK, NODE_NEEDS_UPDATE, isNodeOutdatedStep, needsFiles } from './node-capabilities';
 import { OWNER_CARD_INPUTS, askedQuestions } from './owner-script';
 import { withAskedQuestion } from './trial-verdict';
 import { TrialStateService } from './site/trial-state.service';
@@ -36,7 +38,22 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
     private readonly trials: TrialStateService,
     private readonly owner: BenchmarkOwner,
     private readonly metrics: BenchmarkMetrics,
+    @Optional() private readonly agentFiles?: AgentFilesService,
   ) {}
+
+  /**
+   * A trial leaves no file behind (#1159): every file of its scope (its fixtures, what its run stored) is deleted when it ends. A failure is
+   * logged and left to the retention job, which sweeps a finished trial's files; it never changes the verdict.
+   */
+  async removeTrialFiles(userId: string, trialId: string): Promise<void> {
+    if (!this.agentFiles) return;
+    try {
+      const n = await this.agentFiles.removeTrial({ userId, trialId });
+      if (n > 0) this.log.log(`trial ${trialId}: ${n} file(s) deleted`);
+    } catch (e) {
+      this.log.warn(`trial ${trialId}: its files could not be deleted now (${e instanceof Error ? e.name : 'error'}); the retention job removes them`);
+    }
+  }
 
   onModuleInit(): void {
     this.off = this.endHooks.register((_userId, runId) => this.onRunEnd(runId));
@@ -81,7 +98,11 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
         grade = { error: e instanceof Error ? e.message : String(e) };
       }
     }
-    const outcome = withAskedQuestion(trialOutcome({ preset: trial.failureReason, run: { status: run.status, stopReason: run.stopReason, error: run.error }, grade }), asked, trial.failureReason);
+    let outcome = withAskedQuestion(trialOutcome({ preset: trial.failureReason, run: { status: run.status, stopReason: run.stopReason, error: run.error }, grade }), asked, trial.failureReason);
+    // The node, not the agent, could not move a file (#1159): its file tool was answered "the node needs an update". Reported, never failed.
+    if (challenge && needsFiles(challenge) && outcome.verdict !== 'pass' && outcome.verdict !== 'skipped' && (await this.nodeWasOutdated(run.id))) {
+      outcome = { ...outcome, status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', checks: [{ name: CAPABILITY_CHECK, pass: false, detail: NODE_NEEDS_UPDATE }] };
+    }
     const finishedAt = run.finishedAt ?? new Date();
     const models = trialModels(run.policySnapshot, run.currentTier);
     const { count } = await this.prisma.benchmarkTrial.updateMany({
@@ -110,12 +131,19 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (count !== 1) return false;
+    await this.removeTrialFiles(userId, trialId);
     // Only the writer that graded the trial counts its cost: the cap is checked against this sum before the next trial.
     await this.prisma.benchmark.update({ where: { id: trial.benchmarkId }, data: { spentUsd: { increment: run.costUsd } } });
     this.metrics.trials(outcome.verdict);
     this.log.log(`benchmark ${trial.benchmarkId}: trial ${trialId} ${outcome.verdict}${outcome.failureReason ? ` (${outcome.failureReason})` : ''}`);
     await enqueueBenchmarkAdvance(this.jobs, trial.benchmarkId, readBenchmarkConfig(trial.benchmark.config).orgId, 'benchmark_trial_ended');
     return true;
+  }
+
+  /** Whether a step of the run says the node could not do a file action (`node_outdated: ...`). */
+  private async nodeWasOutdated(runId: string): Promise<boolean> {
+    const steps = await this.prisma.runStep.findMany({ where: { runId, summary: { startsWith: 'node_outdated' } }, select: { summary: true }, take: 5 });
+    return steps.some((s) => isNodeOutdatedStep(s.summary));
   }
 
   /**
@@ -129,6 +157,8 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
       data: { status: 'graded', verdict: 'error', failureReason: 'error', checks: [{ name: check, pass: false, detail: detail.slice(0, 500) }], finishedAt: new Date() },
     });
     if (count !== 1) return false;
+    const owner = await this.prisma.benchmarkTrial.findUnique({ where: { id: trialId }, select: { benchmark: { select: { userId: true } } } });
+    if (owner) await this.removeTrialFiles(owner.benchmark.userId, trialId);
     this.metrics.trials('error');
     this.log.warn(`trial ${trialId}: error (${check})`);
     return true;

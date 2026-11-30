@@ -56,6 +56,8 @@ export interface AgentFilesRetentionTotals {
   shortened: number;
   /** Files this pass found past their expiry (or abandoned) and marked deleted. */
   expired: number;
+  /** Of those, files of a benchmark trial that has ended or no longer exists (#1159): a trial leaves none behind. */
+  trialFiles: number;
   /** Files deleted for good in this pass: the row is `deleted` AND its object is gone. */
   deleted: number;
   /** Their bytes. */
@@ -95,6 +97,8 @@ async function deleteObjects(objects: AgentFileObjects | undefined, keys: readon
  *  1. `files.keepHours` lowered: `expiresAt = min(expiresAt, createdAt + keepHours)` for the files still held. Raising it changes no
  *     existing file.
  *  2. Rows past `expiresAt`, and `pending` or `failed` rows older than two hours, become `deleted` (batches of 500, committed).
+ *     So do the files of a benchmark trial that has ended (or whose trial row is gone): the grader removes them when the trial ends
+ *     (`AgentFilesService.removeTrial`); this catches a process that died first (#1159).
  *  3. The objects of `deleted` rows are removed, and only then the row forgets its key. A file counts as deleted when both are true.
  *  4. `deleted` rows whose object has been gone for seven days leave the table.
  */
@@ -128,7 +132,7 @@ export class AgentFilesRetentionHandler implements JobHandler, OnModuleInit {
     const inBudget = () => this.elapsed(started) < AGENT_FILES_RETENTION_BUDGET_MS;
     const settings = await this.settings();
     const at = new Date(now);
-    const totals: AgentFilesRetentionTotals = { keepHours: settings.keepHours, shortened: 0, expired: 0, deleted: 0, bytes: 0, objectsFailed: 0, forgotten: 0 };
+    const totals: AgentFilesRetentionTotals = { keepHours: settings.keepHours, shortened: 0, expired: 0, trialFiles: 0, deleted: 0, bytes: 0, objectsFailed: 0, forgotten: 0 };
 
     // 1. A lower `keepHours` also shortens the files already held. Never the other way: `>` only moves an expiry earlier.
     totals.shortened = await this.prisma.$executeRaw`
@@ -152,6 +156,31 @@ export class AgentFilesRetentionHandler implements JobHandler, OnModuleInit {
       // No object was ever left for these: they are deleted now.
       totals.deleted += keyless.count;
       if (rows.length < AGENT_FILES_RETENTION_BATCH) break;
+    }
+    // 2b. The files of a finished benchmark trial. `trial_id` has no foreign key: a trial that is not pending or running, or is gone, has ended.
+    const trialScoped: Prisma.AgentFileWhereInput = { trialId: { not: null }, state: { in: ['pending', 'ready', 'failed'] } };
+    let afterTrial: string | undefined;
+    while (totals.expired < AGENT_FILES_RETENTION_PASS_CAP && inBudget()) {
+      const held = await this.prisma.agentFile.findMany({
+        where: { ...trialScoped, ...(afterTrial ? { trialId: { gt: afterTrial } } : {}) },
+        distinct: ['trialId'],
+        orderBy: { trialId: 'asc' },
+        take: AGENT_FILES_RETENTION_BATCH,
+        select: { trialId: true },
+      });
+      if (held.length === 0) break;
+      const ids = held.map((r) => r.trialId!);
+      afterTrial = ids[ids.length - 1];
+      const live = await this.prisma.benchmarkTrial.findMany({ where: { id: { in: ids }, status: { in: ['pending', 'running'] } }, select: { id: true } });
+      const ended = ids.filter((id) => !live.some((t) => t.id === id));
+      if (ended.length > 0) {
+        const keyless = await this.prisma.agentFile.updateMany({ where: { ...trialScoped, trialId: { in: ended }, storageKey: null }, data: { state: 'deleted', deletedAt: at } });
+        const keyed = await this.prisma.agentFile.updateMany({ where: { ...trialScoped, trialId: { in: ended } }, data: { state: 'deleted', deletedAt: at } });
+        totals.expired += keyless.count + keyed.count;
+        totals.trialFiles += keyless.count + keyed.count;
+        totals.deleted += keyless.count;
+      }
+      if (held.length < AGENT_FILES_RETENTION_BATCH) break;
     }
     this.metrics.counted('deleted', totals.expired);
 
@@ -185,7 +214,7 @@ export class AgentFilesRetentionHandler implements JobHandler, OnModuleInit {
 
     // Counts only: a key names a user and a file.
     if (totals.objectsFailed) this.log.warn(`job ${jobId}: ${totals.objectsFailed} file object(s) could not be deleted; the next pass tries again`);
-    this.log.log(`job ${jobId}: ${AGENT_FILES_RETENTION_JOB} keepHours=${totals.keepHours} expired=${totals.expired} deleted=${totals.deleted} bytes=${totals.bytes}`);
+    this.log.log(`job ${jobId}: ${AGENT_FILES_RETENTION_JOB} keepHours=${totals.keepHours} expired=${totals.expired} trialFiles=${totals.trialFiles} deleted=${totals.deleted} bytes=${totals.bytes}`);
     try {
       await this.prisma.auditEvent.create({ data: { action: AGENT_FILES_RETENTION_AUDIT_ACTION, targetType: 'job', targetId: jobId, meta: { ...totals } } });
     } catch (e) {
