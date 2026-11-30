@@ -12358,25 +12358,6 @@ export interface components {
                     };
                 };
             };
-            secrets?: {
-                /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                 * @enum {string}
-                 */
-                provider?: "vault" | "builtin";
-                /** @deprecated */
-                agentUse: {
-                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
-                    enabled: boolean;
-                };
-                /**
-                 * @deprecated
-                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
-                 */
-                defaultUseSavedLogins?: boolean;
-                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                neverSaveLoginSites?: string[];
-            };
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest: boolean;
@@ -12431,6 +12412,25 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            secrets?: {
+                /**
+                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @enum {string}
+                 */
+                provider?: "vault" | "builtin";
+                /** @deprecated */
+                agentUse: {
+                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                    enabled: boolean;
+                };
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                 */
+                defaultUseSavedLogins?: boolean;
+                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                neverSaveLoginSites?: string[];
             };
             connections?: {
                 /**
@@ -12521,25 +12521,6 @@ export interface components {
                     };
                 };
             };
-            secrets?: {
-                /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                 * @enum {string}
-                 */
-                provider?: "vault" | "builtin";
-                /** @deprecated */
-                agentUse: {
-                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
-                    enabled: boolean;
-                };
-                /**
-                 * @deprecated
-                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
-                 */
-                defaultUseSavedLogins?: boolean;
-                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                neverSaveLoginSites?: string[];
-            };
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest: boolean;
@@ -12594,6 +12575,25 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            secrets?: {
+                /**
+                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @enum {string}
+                 */
+                provider?: "vault" | "builtin";
+                /** @deprecated */
+                agentUse: {
+                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                    enabled: boolean;
+                };
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                 */
+                defaultUseSavedLogins?: boolean;
+                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                neverSaveLoginSites?: string[];
             };
             connections?: {
                 /**
@@ -12686,15 +12686,6 @@ export interface components {
                     };
                 } | null;
             } | null;
-            secrets?: {
-                /** @enum {string} */
-                provider?: "vault" | "builtin";
-                agentUse?: {
-                    enabled?: boolean;
-                };
-                defaultUseSavedLogins?: boolean;
-                neverSaveLoginSites?: string[];
-            } | null;
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest?: boolean;
@@ -12748,6 +12739,15 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled?: boolean;
+            } | null;
+            secrets?: {
+                /** @enum {string} */
+                provider?: "vault" | "builtin";
+                agentUse?: {
+                    enabled?: boolean;
+                };
+                defaultUseSavedLogins?: boolean;
+                neverSaveLoginSites?: string[];
             } | null;
             connections?: {
                 /**
@@ -12823,24 +12823,6 @@ export interface components {
                 historyKeepDays: number;
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes: number;
-            };
-            secrets: {
-                agentUse: {
-                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
-                    enabled: boolean;
-                };
-                store?: {
-                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
-                    enabled: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
             };
             mcp: {
                 elicitation: boolean;
@@ -12947,6 +12929,24 @@ export interface components {
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets: {
+                agentUse: {
+                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
+                    enabled: boolean;
+                };
+                store?: {
+                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
+                    enabled: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections: {
                 mcp?: {
@@ -13191,24 +13191,6 @@ export interface components {
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes: number;
             };
-            secrets?: {
-                agentUse: {
-                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
-                    enabled: boolean;
-                };
-                store?: {
-                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
-                    enabled: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
-            };
             mcp?: {
                 elicitation: boolean;
                 advertiseStepUpTools: boolean;
@@ -13314,6 +13296,24 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets?: {
+                agentUse: {
+                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
+                    enabled: boolean;
+                };
+                store?: {
+                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
+                    enabled: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections?: {
                 mcp?: {
@@ -13565,22 +13565,6 @@ export interface components {
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes?: number;
             };
-            secrets?: {
-                agentUse?: {
-                    enabled?: boolean;
-                };
-                store?: {
-                    enabled?: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
-            };
             mcp?: {
                 elicitation?: boolean;
                 advertiseStepUpTools?: boolean;
@@ -13685,6 +13669,22 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets?: {
+                agentUse?: {
+                    enabled?: boolean;
+                };
+                store?: {
+                    enabled?: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections?: {
                 mcp?: {
@@ -14237,25 +14237,6 @@ export interface components {
                         };
                     };
                 };
-                secrets?: {
-                    /**
-                     * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                     * @enum {string}
-                     */
-                    provider?: "vault" | "builtin";
-                    /** @deprecated */
-                    agentUse: {
-                        /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
-                        enabled: boolean;
-                    };
-                    /**
-                     * @deprecated
-                     * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
-                     */
-                    defaultUseSavedLogins?: boolean;
-                    /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                    neverSaveLoginSites?: string[];
-                };
                 memories?: {
                     /** @description Let the agent suggest memories for you to approve. On by default. */
                     suggest: boolean;
@@ -14310,6 +14291,25 @@ export interface components {
                 skills?: {
                     /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                     enabled: boolean;
+                };
+                secrets?: {
+                    /**
+                     * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                     * @enum {string}
+                     */
+                    provider?: "vault" | "builtin";
+                    /** @deprecated */
+                    agentUse: {
+                        /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                        enabled: boolean;
+                    };
+                    /**
+                     * @deprecated
+                     * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                     */
+                    defaultUseSavedLogins?: boolean;
+                    /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                    neverSaveLoginSites?: string[];
                 };
                 connections?: {
                     /**
