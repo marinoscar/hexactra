@@ -74,6 +74,15 @@ function pressButton(name) {
   };
 }
 
+/** A route action (#1232): bring the run page's Files block into view, inside the side pane when there is one. */
+async function showFiles(page) {
+  const block = page.locator('#files');
+  await block.waitFor({ timeout: 5_000 });
+  await block.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.getElementById('files')?.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+}
+
 /** A route action (#1138): give the page's file picker these files (a name and a size in bytes), then let the uploads settle. */
 function addFiles(files) {
   return async (page) => {
@@ -107,6 +116,9 @@ export const ROUTES = [
   ['runs', '/runs'],
   ['run-live', '/runs/{liveRun}'],
   ['run-finished', '/runs/{finishedRun}'],
+  // The run page's Files block (#1232), scrolled into view: in the side pane of a live run on a desktop, and in one column.
+  ['run-live-files', '/runs/{liveRun}', { action: showFiles, viewport: true }],
+  ['run-finished-files', '/runs/{finishedRun}', { action: showFiles, viewport: true }],
   // A paused run (E38.2): the banner with Resume and Stop, the live browser view; in the chat, the card and the pane.
   ['run-paused', '/runs/{pausedRun}'],
   ['chat-thread-paused', '/chat/{pausedChat}'],

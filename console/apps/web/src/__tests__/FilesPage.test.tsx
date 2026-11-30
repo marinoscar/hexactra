@@ -526,7 +526,7 @@ describe('Files on the run page', () => {
     const section = await screen.findByTestId('run-files');
     expect(within(section).getByRole('heading', { name: 'Files' })).toBeInTheDocument();
     expect(h.requests.map((r) => r.path)).toEqual(['/files/usage', `/files?runId=${RUN}&limit=200`]);
-    const table = within(section).getByRole('table', { name: 'Files of this run' });
+    const table = within(section).getByRole('list', { name: 'Files of this run' });
     expect(within(table).getByText('march.pdf')).toBeInTheDocument();
     expect(within(table).queryByText('other-run.pdf')).not.toBeInTheDocument();
     for (const name of ['Details of march.pdf', 'Download march.pdf', 'Delete march.pdf']) expect(within(table).getByRole('button', { name })).toBeInTheDocument();
@@ -540,7 +540,7 @@ describe('Files on the run page', () => {
     fireEvent.click(within(table).getByRole('button', { name: 'Delete march.pdf' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(within(section).queryByRole('table')).not.toBeInTheDocument());
+    await waitFor(() => expect(within(section).queryByRole('list', { name: 'Files of this run' })).not.toBeInTheDocument());
     expect(within(section).getByRole('list', { name: 'Files of this run that are deleted' })).toHaveTextContent('march.pdf · 84 KB · deleted');
   });
 
@@ -552,11 +552,11 @@ describe('Files on the run page', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(screen.getByRole('table', { name: 'Files of this run' })).toHaveTextContent('soon.pdf');
+    expect(screen.getByRole('list', { name: 'Files of this run' })).toHaveTextContent('soon.pdf');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Files of this run' })).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Files of this run that are deleted' })).toHaveTextContent('soon.pdf · 84 KB · deleted');
   });
 
