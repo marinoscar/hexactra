@@ -21,6 +21,10 @@ const PREVIEW = 500;
 const CARD_BODY_MAX = 20_000;
 const sizeText = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
+/** What the model reads when a text search found nothing (E58.13, #1235). */
+export const NOT_FOUND_TEXT =
+  'Nothing matched this text. Before you conclude that a file or folder does not exist, search again: with type "folder" for a folder, and with the name without punctuation (for example "ATT Bills" for "ATT-Bills") or a part of it.';
+
 const fileView = (f: FileInfo) => ({ id: f.id, name: clip(f.name, 200), kind: f.kind, modifiedAt: f.modifiedAt, size: f.size, url: f.webUrl });
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -57,7 +61,10 @@ export const docsSearch = tool({
     await recordStep(ctx, 'docs_search', started, stepArgs, true, `found ${files.length} file${files.length === 1 ? '' : 's'}`, { content: text });
     const found = wrapContent('documents', { files: taken.cut ? files.slice(0, Math.max(1, Math.floor(files.length * (taken.chars / text.length)))) : files, nextPageToken: got.value.nextPageToken, ...(taken.cut ? { truncated: true } : {}) });
     // Nothing found on a narrow Google connection (E58.1): the folder or file may exist but be hidden from Hexactra; say so.
-    return files.length === 0 && isNarrowDrive(picked.live) ? `${found}\n${narrowDriveText(picked.live.label)}` : found;
+    if (files.length > 0) return found;
+    // Nothing found (E58.13, #1235): a name with punctuation or a folder may need another search before the agent concludes it is not there.
+    const notes = [...(a.text ? [NOT_FOUND_TEXT] : []), ...(isNarrowDrive(picked.live) ? [narrowDriveText(picked.live.label)] : [])];
+    return notes.length ? `${found}\n${notes.join('\n')}` : found;
   },
 });
 

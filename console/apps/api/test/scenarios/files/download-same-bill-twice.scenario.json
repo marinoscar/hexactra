@@ -1,0 +1,149 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: two bills, the second downloaded correctly after a repeat of the first",
+  "description": "E58.13 (#1235), the owner's run 05918bb3: a billing history lists two bills as accordions whose download buttons share one selector pattern. After opening the second bill the agent clicks a selector that still points at the first bill and downloads the same file again. wait_for_download says it is the same file as the one already stored, with its step; the agent then clicks the button inside the second bill and stores the second bill.",
+  "goal": "Download my two most recent bills from billing.example.test as PDFs.",
+  "task": {
+    "confirmRiskyActions": true,
+    "allowedDomains": [
+      "billing.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://billing.example.test/history",
+    "pages": {
+      "https://billing.example.test/history": {
+        "title": "Billing history",
+        "text": "Billing history. Bill of Nov 3, 2026: total due 87.42. Bill of Oct 3, 2026: total due 85.10.",
+        "elements": [
+          {
+            "id": "acc0",
+            "selector": "div[data-testid=\"activityDetails_accordion_0\"]",
+            "tag": "div",
+            "role": "button",
+            "label": "Nov 3, 2026 bill"
+          },
+          {
+            "id": "dl0",
+            "selector": "#history_Activity_bill_details_0 > div > button",
+            "tag": "button",
+            "role": "button",
+            "label": "Download PDF (Nov 3, 2026)",
+            "download": {
+              "name": "Bill_Nov2026.pdf",
+              "content": "%PDF-1.7 BILL-NOV-2026 total due 87.42"
+            }
+          },
+          {
+            "id": "acc1",
+            "selector": "div[data-testid=\"activityDetails_accordion_1\"]",
+            "tag": "div",
+            "role": "button",
+            "label": "Oct 3, 2026 bill"
+          },
+          {
+            "id": "dl1",
+            "selector": "#history_Activity_bill_details_1 > div > button",
+            "tag": "button",
+            "role": "button",
+            "label": "Download PDF (Oct 3, 2026)",
+            "download": {
+              "name": "Bill_Oct2026.pdf",
+              "content": "%PDF-1.7 BILL-OCT-2026 total due 85.10"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "files": {},
+  "script": [
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "div[data-testid=\"activityDetails_accordion_0\"]"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#history_Activity_bill_details_0 > div > button"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "wait_for_download"
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "div[data-testid=\"activityDetails_accordion_1\"]"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#history_Activity_bill_details_0 > div > button"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "wait_for_download"
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#history_Activity_bill_details_1 > div > button"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "wait_for_download"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "Both bills are in agent storage: Bill_Nov2026.pdf and Bill_Oct2026.pdf."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "finishIncludes": "Bill_Oct2026.pdf",
+    "toolsUsed": [
+      "click",
+      "wait_for_download"
+    ],
+    "modelReadIncludes": [
+      "file_bf22cc0feb is the same file as file_c30851811a (downloaded at step 3): you probably opened the same item again.",
+      "\"Bill_Oct2026.pdf\" \u2014 PDF"
+    ],
+    "filesStored": [
+      {
+        "name": "Bill_Nov2026.pdf"
+      },
+      {
+        "name": "Bill_Nov2026.pdf"
+      },
+      {
+        "name": "Bill_Oct2026.pdf"
+      }
+    ]
+  }
+}
