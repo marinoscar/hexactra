@@ -214,6 +214,8 @@ Design invariants to preserve when writing docs or code:
 - A skill is not exposed through Hexactra's MCP server.
 - With no fitting active skill, a run is byte-identical: `console/apps/api/test/runner-characterisation.db.spec.ts` passes unchanged.
 - `skill_read` goes through `executeTool`, with Stop and Pause checked first.
+- A page saved as a PDF (`save_page_pdf`, E57.14 #1148) is not a trace image: nothing in it is masked, and it is stored in agent storage only. It never enters the trace, the report, an export or a delivery, and it never stands in for `save_screenshot`. The fabric refuses `print_pdf` wherever it refuses a screenshot for a secret's sake.
+- The native Save dialog is answered by the node with a path it built from ids (`save_dialog_accept`, E57.14 #1148; `docs/remote-control-api.md`, "The native Save dialog"). The action and the tool take no path and no file name; a page only suggests a name, which is cut to one safe component. The step acts only on a dialog window of the session's own Chrome, never one found by its title, and with none on screen nothing is typed. A dialog that waits for a download that is not the session's is never answered.
 
 Planned monorepo layout (target, directories do not exist yet): Cargo workspace `crates/hexactra-{control,agent,worker,native-host,cli,mcp,core,telemetry}`, pnpm workspace `packages/{sdk,contracts}`, `apps/{chrome-extension,dashboard}`, `api/openapi.yaml` + `api/schemas/`, `deploy/`, `docs/`, `tests/`. Planned stack: Rust/Tokio/Axum/Clap/Serde/SQLite, React+TypeScript dashboard, OpenAPI-generated SDKs.
 

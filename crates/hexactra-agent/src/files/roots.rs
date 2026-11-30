@@ -245,7 +245,11 @@ impl FileRoots {
         for entry in entries {
             let entry = entry.map_err(|e| ConfineError::Io(e.kind().to_string()))?;
             let name = entry.file_name();
-            if name.to_string_lossy().to_ascii_lowercase().ends_with(SWAP_SUFFIX) {
+            if name
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .ends_with(SWAP_SUFFIX)
+            {
                 return Ok(NativeSave::NotWritten);
             }
             if found.replace(name).is_some() {
@@ -630,7 +634,9 @@ mod tests {
             a.native_save_dir(S1, U1),
             a.session_staging(S1).join(format!("native-{U1}"))
         );
-        assert!(!a.native_save_dir(S1, U1).starts_with(dir.path().join("profiles")));
+        assert!(!a
+            .native_save_dir(S1, U1)
+            .starts_with(dir.path().join("profiles")));
         // Neither profile's root is inside the other's.
         assert!(!a.download_root().starts_with(b.chrome_download_dir()));
         assert!(!b.download_root().starts_with(a.chrome_download_dir()));

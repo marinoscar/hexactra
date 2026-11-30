@@ -272,7 +272,10 @@ pub async fn accept(
         // A download's own dialog: it points at the routed path already.
         return with_carried(match dialogs.accept(pid, dialog).await {
             Ok(()) => {
-                tracing::info!(downloads = awaiting.len(), "accepted a download's Save dialog");
+                tracing::info!(
+                    downloads = awaiting.len(),
+                    "accepted a download's Save dialog"
+                );
                 done(SaveDialogResult {
                     kind: SaveDialogKind::Download,
                     save_id: None,
@@ -296,12 +299,10 @@ pub async fn accept(
         let (files, profile) = (files.clone(), req.profile.to_string());
         match tokio::task::spawn_blocking(move || files.check_disk(&profile, 0)).await {
             Ok(Ok(())) => {}
-            Ok(Err(FilesError::DiskFull(_))) => {
-                return with_carried(typed(
-                    codes::NODE_DISK_FULL,
-                    "the node's disk is too full to take a saved file; the Save dialog was left open",
-                ))
-            }
+            Ok(Err(FilesError::DiskFull(_))) => return with_carried(typed(
+                codes::NODE_DISK_FULL,
+                "the node's disk is too full to take a saved file; the Save dialog was left open",
+            )),
             Ok(Err(_)) | Err(_) => {
                 return with_carried(no_dialog(
                     "the node's files directory cannot be used; nothing was typed",
@@ -423,12 +424,8 @@ async fn pull_inner(
     files: &Arc<NodeFiles>,
     req: &SavePullRequest<'_>,
 ) -> Result<DownloadPullResult, PullFailure> {
-    let not_found = || {
-        PullFailure::new(
-            codes::SAVE_NOT_FOUND,
-            "this session has no such saved file",
-        )
-    };
+    let not_found =
+        || PullFailure::new(codes::SAVE_NOT_FOUND, "this session has no such saved file");
     let Some(seq) = ctx.tracker.save(req.session, req.save_id) else {
         return Err(not_found());
     };

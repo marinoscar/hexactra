@@ -14,9 +14,7 @@ use std::time::Duration;
 use chrono::Utc;
 use hexactra_agent::download_pull::{HostFabric, PullCtx, PullTracker};
 use hexactra_agent::files::{FileRoots, FilesConfig, NodeFiles};
-use hexactra_agent::save_dialog::{
-    self, AcceptRequest, SaveBrowser, SaveDialogs, SavePullRequest,
-};
+use hexactra_agent::save_dialog::{self, AcceptRequest, SaveBrowser, SaveDialogs, SavePullRequest};
 use hexactra_client::{ClientError, ControlClient, HostClient, HostPollStatus};
 use hexactra_control::runtime::{self, ApiState, RuntimeStore};
 use hexactra_core::downloads::{
@@ -424,7 +422,10 @@ async fn a_dialog_of_a_download_that_is_not_the_sessions_is_left_alone() {
     assert!(n.typed().is_empty());
     assert_eq!(*n.desktop.accepted.lock().unwrap(), 0);
     assert_eq!(*n.desktop.dismissed.lock().unwrap(), 0);
-    assert!(*n.desktop.open.lock().unwrap(), "the dialog is still theirs");
+    assert!(
+        *n.desktop.open.lock().unwrap(),
+        "the dialog is still theirs"
+    );
 }
 
 #[tokio::test]
@@ -458,7 +459,10 @@ async fn a_pages_save_dialog_gets_a_path_the_agent_built() {
             )),
             "{typed:?}"
         );
-        assert!(dir.is_dir(), "the directory exists before the path is typed");
+        assert!(
+            dir.is_dir(),
+            "the directory exists before the path is typed"
+        );
         // Outside everything Chrome's picker refuses: not in a profile.
         assert!(!typed.starts_with(n._dir.path().join("profiles")));
     }
@@ -478,15 +482,27 @@ async fn the_saved_file_is_pulled_once_the_page_has_written_it() {
 
     // Nothing written yet; then the empty file the picker creates; then
     // Chrome's swap file while the page writes.
-    assert_eq!(code_of(&n.pull_as(n.session, id).await), codes::SAVE_NOT_WRITTEN);
+    assert_eq!(
+        code_of(&n.pull_as(n.session, id).await),
+        codes::SAVE_NOT_WRITTEN
+    );
     std::fs::write(&file, b"").unwrap();
-    assert_eq!(code_of(&n.pull_as(n.session, id).await), codes::SAVE_NOT_WRITTEN);
+    assert_eq!(
+        code_of(&n.pull_as(n.session, id).await),
+        codes::SAVE_NOT_WRITTEN
+    );
     let swap = dir.join(format!("{name}.crswap"));
     std::fs::write(&swap, b"a,b\n1,").unwrap();
-    assert_eq!(code_of(&n.pull_as(n.session, id).await), codes::SAVE_NOT_WRITTEN);
+    assert_eq!(
+        code_of(&n.pull_as(n.session, id).await),
+        codes::SAVE_NOT_WRITTEN
+    );
 
     // Another session cannot name it, and an unknown id is nobody's.
-    assert_eq!(code_of(&n.pull_as(n.other_session, id).await), codes::SAVE_NOT_FOUND);
+    assert_eq!(
+        code_of(&n.pull_as(n.other_session, id).await),
+        codes::SAVE_NOT_FOUND
+    );
     assert_eq!(
         code_of(&n.pull_as(n.session, Uuid::new_v4()).await),
         codes::SAVE_NOT_FOUND
@@ -506,7 +522,10 @@ async fn the_saved_file_is_pulled_once_the_page_has_written_it() {
     // The file and its directory left the node, and it is pulled once.
     assert!(!dir.exists());
     assert!(n.staged().is_empty());
-    assert_eq!(code_of(&n.pull_as(n.session, id).await), codes::SAVE_NOT_FOUND);
+    assert_eq!(
+        code_of(&n.pull_as(n.session, id).await),
+        codes::SAVE_NOT_FOUND
+    );
     assert_eq!(n.tracker.open_saves(), 0);
 }
 
@@ -538,7 +557,10 @@ async fn a_directory_that_holds_anything_but_one_file_is_refused_unread() {
     let r = accepted(&n.accept(&FakeBrowser::new(nothing_waits())).await);
     let id = r.save_id.unwrap();
     n.files.end_session(n.session);
-    assert_eq!(code_of(&n.pull_as(n.session, id).await), codes::SAVE_NOT_FOUND);
+    assert_eq!(
+        code_of(&n.pull_as(n.session, id).await),
+        codes::SAVE_NOT_FOUND
+    );
     assert!(n.staged().is_empty());
 }
 
@@ -628,7 +650,10 @@ async fn the_control_plane_hands_the_actions_only_to_a_capable_host() {
     assert_eq!(got.kind, SaveDialogKind::File);
     // The operation's result holds an id and a name: never the node's path.
     let text = serde_json::to_string(&got).unwrap();
-    assert!(!text.contains("native-") && !text.contains("staging"), "{text}");
+    assert!(
+        !text.contains("native-") && !text.contains("staging"),
+        "{text}"
+    );
 
     let old = HostClient::new(&n.url, OPERATOR)
         .unwrap()
@@ -694,5 +719,8 @@ async fn an_open_handoff_refuses_the_pdf_and_the_dialog_step() {
         }
         n.client.cancel_handoff(h.handoff.id).await.unwrap();
     }
-    assert_eq!(n.host.poll(n.host_id, &status(), SHORT).await.unwrap(), None);
+    assert_eq!(
+        n.host.poll(n.host_id, &status(), SHORT).await.unwrap(),
+        None
+    );
 }

@@ -441,6 +441,64 @@ A browser that cannot be asked (not connected, no reply before the deadline) fai
 - **Handoffs.** `download_pull` follows the default rule: refused while the session waits for its person.
 - **Tracing and metrics.** The agent's span `download.pull` carries `size_bucket`, `outcome` (`ok`, a code, or `browser`) and `resumed`; see [Tracing and metrics](#tracing-and-metrics-opentelemetry).
 
+### Saving the page as a PDF
+
+`print_pdf` (E57.14, #1148; decision record [agent-files.md](decisions/agent-files.md), section 13) saves what a tab shows as a PDF file. The **extension** answers it.
+
+```json
+{ "type": "print_pdf", "landscape": false, "background": true, "tab_id": 12 }
+```
+
+- `landscape` (absent: upright pages) and `background` (absent: backgrounds are printed) are the only options. Without `tab_id` it is the tab the session acts on.
+- The extension sends one debugger command, `Page.printToPDF`. It is a plain command: no CDP domain is enabled for it and it raises no event.
+- **The PDF is never returned.** The extension hands it to Chrome as a download of the session (`chrome.downloads.download`, attribution rule `agent_started`), so it is written to `Hexactra/<session>/<download id>/<name>` like any download and leaves the node through [`download_pull`](#pulling-a-download-off-the-node). The bytes pass through the extension's memory, never through a control message.
+- Result: `{ "download_id": n }`. The operation's `downloads_started` names the same download. Follow it with `downloads_poll`.
+- **The name** is the page's title made into one short component, with `.pdf` (`page.pdf` for a page without a usable title), and then sanitised by the file-name rules of every download. **`origin_domain`** is the host of the page.
+- **Nothing is masked in the PDF.** It is not a trace image: it holds everything the page shows. The console keeps it in agent storage only ([console/docs/files.md](../console/docs/files.md)).
+- A PDF larger than the session's file cap ends as `too_large`, as any download does. Seen on real Chromium: a PDF of 9 MiB is saved whole.
+- Refused while the session waits for its person (`409 handoff_pending`), and while a secret a provider released is being typed (`409 conflict`): it is a picture of the page.
+- Failure: `DOWNLOAD_FAILED` (Chrome could not print the page; Chrome's own words are not passed on), `DOWNLOAD_SESSION_REQUIRED`, `unsupported` ([Version skew](#version-skew)).
+- `hexactra-mcp` does not expose it.
+
+### The native Save dialog
+
+Two things open the operating system's Save dialog: a person's Chrome that asks where to save each file (every download then waits behind it, `awaiting_save_dialog`), and a page that calls `showSaveFilePicker`. Only the node's desktop can answer either. Two actions do it (E57.14, #1148; decision record, section 8), both run by the **host agent**:
+
+```json
+{ "type": "save_dialog_accept" }
+{ "type": "save_pull", "save_id": "0b0e7a52-6f0c-4d5e-9c53-1f2a3b4c5d6e" }
+```
+
+**`save_dialog_accept` has no field.** It names no path and no file name: the agent builds both. What the agent does:
+
+1. It asks the extension what a Save dialog could be waiting for (`save_dialog_state`, an action only the agent sends): the session's downloads that have every byte and no file yet, and how many downloads in that shape are **not** the session's.
+2. Under the node's desktop mutex it looks for the dialog: a window of type `_NET_WM_WINDOW_TYPE_DIALOG` whose `_NET_WM_PID` is the Chrome process of the session's profile and whose `WM_TRANSIENT_FOR` is a window of that process. Never a title. With none, or more than one, it answers `NO_SAVE_DIALOG` and types nothing.
+3. A download that is not the session's waits behind a dialog (the person's own, or another session's): `NO_SAVE_DIALOG`. The agent cannot tell whose dialog it is, so it answers none.
+4. **A download of the session waits:** the dialog already points at the routed path. The agent presses Enter and types nothing. Result `{ "kind": "download", "download_ids": [7] }`; the download then completes and is pulled as usual. A dialog that does not close is left open (closing it would cancel the download).
+5. **Otherwise it is a page's dialog** (`showSaveFilePicker`). The agent selects the dialog's name field, reads the name it proposes, makes it one safe path component (`file` when there is none), creates `<staging>/<session>/native-<save id>/` and types that directory and the name, then Enter. Result `{ "kind": "file", "save_id": "…", "name": "export.csv" }`. A dialog that does not close is closed with Escape and the directory is removed.
+
+- Keys are sent with `xdotool` and an argument vector, never a shell, and only while the dialog holds the keyboard focus.
+- The proposed name is read from the X PRIMARY selection after Ctrl+A in the name field, and only when the toolkit that drew this dialog owns it. The clipboard is never touched, and a selection anything else owns is never read.
+- **Whatever name a page suggests, the typed path is directly inside the directory the agent made.** Chrome shows a hostile suggestion already defused (`../../x` arrives as `_.._x`); the agent sanitises it again (the last component, no control characters, no leading `.` or `~`, at most 200 bytes).
+- **Allowed sites do not refuse it**, unlike the `desktop_*` actions: the step can act only on a dialog of the session's own Chrome.
+- The directory is in the session's **staging** directory, not under the download root: Chrome's Save picker refuses to write inside the browser's profile, `~/.cache`, `~/.config` and `~/.local/share`, exactly as its Open picker refuses to read there ([nodes.md](nodes.md), "Agent files on a node"). On a node whose staging directory is in one of those places the agent closes the dialog and answers `NO_SAVE_DIALOG`.
+- A pending handoff refuses it (`409 handoff_pending`).
+
+**`save_pull`** moves the file the page wrote off the node, as `download_pull` moves a download: the same `up` transfer in 8 MiB parts, the same result (`transfer_id`, `size`, `sha256`, `name`, `mime_hint: ""`, no `origin_domain`), the same 30 minute `timeout_ms`, the same resume after `TRANSFER_FAILED`. The file is whatever single regular file the directory holds, reached without following a link; its name is read from the node's disk. After a success the directory is gone and a second `save_pull` answers `SAVE_NOT_FOUND`. A file never pulled goes with the session's staging directory when the session ends.
+
+**Failure codes** (`saveErrorCodes` in `packages/contracts/download-codes.json`; `save_pull` also answers `PATH_REFUSED`, `FILE_TOO_LARGE`, `FILE_CHANGED` and `TRANSFER_FAILED` as `download_pull` does):
+
+| Code | Meaning | Send it again? |
+|---|---|---|
+| `NO_SAVE_DIALOG` | No Save dialog of this session's Chrome is on the node's desktop, or it cannot be told to be the session's, or it did not take the answer. Nothing was typed into anything else | When a dialog is open |
+| `SAVE_NOT_WRITTEN` | `save_pull`: the page has not finished writing: no file yet, an empty file, or Chrome's `.crswap` file beside it | **Yes** |
+| `SAVE_NOT_FOUND` | `save_pull`: the session has no such saved file (unknown id, another session's, already pulled, or the session's files are gone) | No |
+| `NODE_DISK_FULL` | `save_dialog_accept`: the node's disk is under its floor; the dialog was left open | No |
+| `unsupported` | The node is older than the action: see [Version skew](#version-skew) | After `hexactra agent update` |
+
+- Neither result holds a node path or a byte.
+- `hexactra-mcp` does not expose them.
+
 ### Uploading files
 
 `upload_file` (E57.15, #1149; decision record [agent-files.md](decisions/agent-files.md), sections 7 and 8) puts one to ten files into a page's file field, the way a person's pick does. The control message carries **handles and metadata only, never bytes and never a path**.
@@ -495,7 +553,7 @@ A failure is `state: failed` with `error: "<CODE>: <sentence>"`. The codes are a
 
 A node may be older than an action. The answer is typed, so a client can tell the owner to update the node (`hexactra agent update`):
 
-- **An older host agent** could not even read a newer action. An agent names the newer actions it runs on every poll (`caps=upload_file,download_pull`); the control plane never hands an action that needs a capability to an agent that did not name it. The operation fails at once: `error: "unsupported: this node's agent is older than the upload_file action; …"`.
+- **An older host agent** could not even read a newer action. An agent names the newer actions it runs on every poll (`caps=upload_file,download_pull,print_pdf,save_dialog`; `save_dialog` covers `save_dialog_accept` and `save_pull`); the control plane never hands an action that needs a capability to an agent that did not name it. The operation fails at once: `error: "unsupported: this node's agent is older than the upload_file action; …"`.
 - **An older extension** answers the agent `unsupported action …`, which the agent reports as `unsupported: this node's browser extension is older than …`.
 
 ## Artifacts

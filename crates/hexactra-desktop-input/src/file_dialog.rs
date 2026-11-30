@@ -920,7 +920,10 @@ mod tests {
         let [select, typed, accept] = save_dialog_keys(path);
         assert_eq!(select, ["key", "--clearmodifiers", "--", "ctrl+a"]);
         assert_eq!(typed.len(), 6);
-        assert_eq!(&typed[..5], ["type", "--clearmodifiers", "--delay", "8", "--"]);
+        assert_eq!(
+            &typed[..5],
+            ["type", "--clearmodifiers", "--delay", "8", "--"]
+        );
         assert_eq!(typed[5], path);
         assert_eq!(accept, ["key", "--clearmodifiers", "--", "Return"]);
         // A download's own dialog is accepted with Enter and nothing else.

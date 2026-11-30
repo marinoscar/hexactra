@@ -3972,7 +3972,10 @@ mod tests {
             }
         );
         assert_eq!(a.kind(), "print_pdf");
-        assert_eq!(serde_json::to_value(&a).unwrap(), json!({"type": "print_pdf"}));
+        assert_eq!(
+            serde_json::to_value(&a).unwrap(),
+            json!({"type": "print_pdf"})
+        );
         assert_eq!(a.required_host_cap(), Some(HOST_CAP_PRINT_PDF));
         assert!(a.validate().is_ok());
         // A picture of the page, like a screenshot; not a desktop action.
@@ -4030,7 +4033,10 @@ mod tests {
             json!({"type": "save_pull", "save_id": "../x"}),
             json!({"type": "save_pull", "path": "/etc/passwd"}),
         ] {
-            assert!(serde_json::from_value::<RemoteAction>(bad.clone()).is_err(), "{bad}");
+            assert!(
+                serde_json::from_value::<RemoteAction>(bad.clone()).is_err(),
+                "{bad}"
+            );
         }
     }
 

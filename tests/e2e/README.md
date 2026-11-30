@@ -147,6 +147,12 @@ LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-do
 HEXACTRA_E2E_ROWS=6,13 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-download.e2e.mjs   # some rows (development only)
 ```
 
+`files-save.e2e.mjs` covers the two ways a file leaves Chrome that are not a download event (E57.14, #1148): the page as a PDF (`print_pdf`: the PDF's text is the page's text, read with `pdftotext`; landscape and backgrounds; a 9 MiB PDF; another session is told nothing), and the operating system's Save dialog (`save_dialog_accept`, `save_pull`). The dialogs are real GTK dialogs of the Chromium under test, and the keys are the node agent's own `xdotool` calls: a page's `showSaveFilePicker` dialog is answered and the file the page wrote is pulled; hostile suggested names (`../../x`, an absolute path) land one level inside the session's own directory and nowhere else; a page still writing answers `SAVE_NOT_WRITTEN` first; with no dialog on screen the answer is `NO_SAVE_DIALOG` and nothing is typed into the page; a session with allowed sites is still served while its `desktop_key` is refused. On an attended node whose Chromium asks where to save each file, a download waits as `awaiting_save_dialog`, is accepted with Enter and stored; a Save dialog of the person's own download is left open. It needs `xdotool` and `pdftotext`/`pdfinfo` (poppler-utils).
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-save.e2e.mjs
+```
+
 The matrix's parts are made to be reused by the other agent-files e2e tests:
 
 - `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`.

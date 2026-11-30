@@ -431,7 +431,8 @@ struct PollQuery {
     #[serde(default)]
     session_events: bool,
     /// Comma-separated newer actions the agent runs (E57.15, #1149):
-    /// `upload_file`, `download_pull` (E57.11). An agent that names none is
+    /// `upload_file`, `download_pull` (E57.11), `print_pdf` and `save_dialog`
+    /// (E57.14). An agent that names none is
     /// handed none of them.
     caps: Option<String>,
 }
@@ -449,7 +450,7 @@ fn split_list(s: &Option<String>) -> Vec<String> {
     get,
     path = "/v1/hosts/{host_id}/next",
     tag = "agent",
-    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends"), ("caps" = Option<String>, Query, description = "Comma-separated newer actions this agent runs (`upload_file`, `download_pull`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once")),
+    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends"), ("caps" = Option<String>, Query, description = "Comma-separated newer actions this agent runs (`upload_file`, `download_pull`, `print_pdf`, `save_dialog`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once")),
     responses((status = 200, description = "An operation, `{ \"command\": … }` or `{ \"session_closed\": … }`", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
 )]
 async fn next_operation(

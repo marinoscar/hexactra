@@ -2,13 +2,13 @@
 
 The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, and to list, describe and delete the files kept there (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
 
-- **Tools** (`/tools`): `files_list`, `file_info`, `wait_for_download`, `download_url`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Tools** (`/tools`): `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `file_delete`, in the order the model is offered them (`filesTools`).
 - **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
 - **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
-- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`) and `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`), with `FileView` and `DownloadView`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
+- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView` and `DownloadView`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
 - **Errors** (`/errors`): `FileToolError` with a closed code list, each code one fixed sentence (`FILE_ERROR_SENTENCES`, `fileErrorText`).
 - **Results** (`/results`): how a file reads to the model, the fixed sentences, and `downloadStartedNote` (what a host says after an action that started a download).
-- **`/testing`**: `FakeFileStore`, `FakeDownloads` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
+- **`/testing`**: `FakeFileStore`, `FakeDownloads`, `FakePageSave` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
 
 It depends on the harness and on `zod`, and on nothing else (a test scans the built output).
 
@@ -36,6 +36,16 @@ file_0a1b2c3d4e "statement-march.pdf" — PDF, 84 KB, deleted in 23 h 10 min, fr
 - Spans carry `hexactra.files.outcome`, `hexactra.files.count` and `hexactra.files.size_bucket` only.
 - `TRANSFER_FAILED` is the only code a tool retries by itself, once (the file is still on the node). After a code that a later try can cure (`TRANSFER_FAILED`, `STORAGE_UNAVAILABLE`, `QUOTA_EXCEEDED`, `UNAVAILABLE`, `ABORTED`, `NODE_OUTDATED`) the download is left on the node; after any other it is released, so it is reported once.
 - No tool is commit-class: none sends anything to a website or an account. `file_delete` asks nobody: it removes the agent's own temporary copy, and the port reaches only the files of the run's owner.
+
+## The page as a PDF and the browser's Save window
+
+`save_page_pdf` and `save_dialog_accept` (E57.14, #1148) cover the two ways a file leaves the browser that are not a download event. Both are offered when the host binds `ext.files.pageSave` (`PageSavePort`) beside `downloads`.
+
+- **`save_page_pdf`** (`landscape`, `background`, both nullable): `printPdf` answers the id of a download of the job; the tool then waits for that one download and stores it, as `download_url` does. The host stores it with the source `generated`. Its description tells the model that nothing in the PDF is hidden and that it is kept only in agent storage.
+- **`save_dialog_accept`** (no parameter): `acceptDialog` answers the Save window of the job's browser. For a download's own window the tool then waits like `wait_for_download`. For a page's window it calls `pullSaved` every `pollMs` until the page has written the file. A file still being written when the wait ends stays in `pending()`: the next call stores it. With no window and nothing pending it answers `NO_SAVE_DIALOG`.
+- The model supplies no path and no name, and neither tool is commit-class or gated.
+- Codes (`errors/save.ts`): `NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`, `SAVE_BUSY`, `PDF_FAILED`.
+- A test builds the run with `new FakePageSave(store, downloads)` passed as `fakeFilesRun({ store, downloads, files: { pageSave } })` (`test/save-support.ts`).
 
 ## Use
 

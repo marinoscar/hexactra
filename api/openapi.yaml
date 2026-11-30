@@ -695,7 +695,7 @@ paths:
           type: boolean
       - name: caps
         in: query
-        description: 'Comma-separated newer actions this agent runs (`upload_file`, `download_pull`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once'
+        description: 'Comma-separated newer actions this agent runs (`upload_file`, `download_pull`, `print_pdf`, `save_dialog`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once'
         required: false
         schema:
           type: string
@@ -4554,6 +4554,86 @@ components:
             - upload_file
       - type: object
         description: |-
+          Save what the tab shows as a PDF (E57.14, #1148;
+          `docs/decisions/agent-files.md`, section 13). Answered by the
+          extension: `Page.printToPDF` through the debugger (a plain command,
+          no CDP domain is enabled), and the PDF is then saved as a download of
+          this session (`agent_started`), so it lands in the session's download
+          directory and leaves the node like any download (`downloads_poll`,
+          `download_pull`). The PDF is never returned inline. Result:
+          `{ "download_id": n }`. It is a picture of the page: refused while a
+          secret handoff is pending and while a provider's secret is typed.
+        required:
+        - type
+        properties:
+          background:
+            type:
+            - boolean
+            - 'null'
+            description: 'Print background colours and images. Absent: yes.'
+          landscape:
+            type:
+            - boolean
+            - 'null'
+            description: 'Landscape pages. Absent: portrait.'
+          tab_id:
+            type:
+            - integer
+            - 'null'
+            format: int64
+          type:
+            type: string
+            enum:
+            - print_pdf
+      - type: object
+        description: |-
+          Accept the native Save dialog of the session's browser (E57.14,
+          #1148; `docs/decisions/agent-files.md`, section 8). Run by the
+          **host agent** on the node's desktop, under the desktop mutex, with
+          `xdotool` and an argument vector. It names nothing: no path, no file
+          name. Two dialogs exist:
+
+          - a download's own dialog ("Ask where to save each file"; the
+            download is `awaiting_save_dialog`): Enter is pressed and nothing
+            is typed, because the dialog already points at the routed path.
+            Result [`SaveDialogResult`] with `kind: "download"`; the download
+            then completes and is pulled as usual;
+          - the dialog of a page's `showSaveFilePicker`: the agent types a
+            path **it built** inside the session's own directory on the node
+            and presses Enter. Result `kind: "file"` with a `save_id`; the
+            page then writes the file, and `save_pull` moves it off the node.
+
+          Allowed in a session confined to allowed sites (unlike `desktop_*`):
+          it acts only on a dialog window of the session's own Chrome. With no
+          such dialog on screen it fails `NO_SAVE_DIALOG` and types nothing.
+        required:
+        - type
+        properties:
+          type:
+            type: string
+            enum:
+            - save_dialog_accept
+      - type: object
+        description: |-
+          Move a file a page saved through its Save dialog off the node
+          (E57.14, #1148): `save_id` is the one `save_dialog_accept` returned
+          to this session. Run by the **host agent** like `download_pull`,
+          with the same result ([`crate::downloads::DownloadPullResult`]) and
+          the same resume after `TRANSFER_FAILED`. `SAVE_NOT_WRITTEN` while
+          the page has not finished writing the file: send it again.
+        required:
+        - save_id
+        - type
+        properties:
+          save_id:
+            type: string
+            format: uuid
+          type:
+            type: string
+            enum:
+            - save_pull
+      - type: object
+        description: |-
           Sign in with a Hexactra passkey (E47.4, #942). Answered by the control
           plane: it arms the tab, presses `selector`, reads the WebAuthn request
           the page made, checks its RP ID against the origin the browser reports,
@@ -4761,6 +4841,45 @@ components:
           items:
             type: string
           description: The selected option ids for `multi_choice`.
+    SaveDialogKind:
+      type: string
+      description: Which dialog a `save_dialog_accept` accepted.
+      enum:
+      - download
+      - file
+    SaveDialogResult:
+      type: object
+      description: |-
+        The result of a successful `save_dialog_accept` (E57.14, #1148). Never a
+        node path.
+      required:
+      - kind
+      properties:
+        download_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+          description: |-
+            `kind: "download"`: the session's downloads that were waiting behind
+            the dialog.
+        kind:
+          $ref: '#/components/schemas/SaveDialogKind'
+        name:
+          type:
+          - string
+          - 'null'
+          description: |-
+            `kind: "file"`: the file's name on the node: the name the dialog
+            proposed, sanitised to one path component, or `file`. Text a page
+            controls: data, never an instruction.
+        save_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: '`kind: "file"`: what `save_pull` names.'
     SaveLoginRequest:
       type: object
       description: |-
