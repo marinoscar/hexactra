@@ -42,6 +42,7 @@ function memoryStore(opts: { maxFileBytes?: number; quotaBytes?: number } = {}) 
   };
   const store: FileStore = {
     available: async () => true,
+    settings: async () => ({ ...FILES_SETTINGS_DEFAULTS }),
     create: async (owner, input) => {
       calls.push(`create ${input.name} ${input.expectedSize ?? ''}`.trim());
       check('create');
@@ -87,12 +88,11 @@ function memoryStore(opts: { maxFileBytes?: number; quotaBytes?: number } = {}) 
       check('remove');
       Object.assign(find(owner, ref), { state: 'deleted' });
     },
-    // E57.18: what `file_read` opens, and the settings its limits come from.
+    // E57.18: what `file_read` opens.
     open: async (owner, ref) => {
       const row = find(owner, ref);
       return { meta: row, stream: Readable.from([row.bytes]) };
     },
-    settings: async () => FILES_SETTINGS_DEFAULTS,
   };
   return { store, rows, calls, fail, ready: () => [...rows.values()].filter((r) => r.state === 'ready') };
 }

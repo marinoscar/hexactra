@@ -11,7 +11,7 @@ import { ConfirmProvider, formatBytes } from '../ui';
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 };
+const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 };
 const USAGE = { files: 12, bytes: 325_058_560, owners: 3 };
 
 function renderPage(stored: Record<string, unknown> = {}, permissions = ['system_settings:read', 'system_settings:write']) {
@@ -46,6 +46,19 @@ describe('Agent files settings', () => {
     expect(screen.getByText('12 files, 310 MB, held for 3 people.')).toBeInTheDocument();
     expect(screen.getByText(/5 GB/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('shows the largest file kept from the web and saves a change to it alone (E57.22)', async () => {
+    const host = renderPage();
+    const field = await screen.findByRole('spinbutton', { name: 'Largest file kept from the web in MB' });
+    expect(field).toHaveValue(100);
+    expect(screen.getByText(/One run may keep 5 times this in total/)).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: '501' } });
+    expect(screen.getByText('From 1 to 500')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(field, { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(host)).toEqual([{ webFetchSaveMb: 250 }]));
   });
 
   it('says so when nothing is stored', async () => {

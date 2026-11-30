@@ -9,6 +9,8 @@ import { wholeNumberError } from './RequestHistorySettingsPage';
 export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
+/** One run may keep this many times the web limit in total (`WEB_FETCH_SAVE_RUN_FACTOR` of the API). */
+export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 /** Reading (E57.18, #1152): the least and the most characters a run and a call may read from files. */
 export const FILES_MIN_READ_CHARS = 1_000;
 export const FILES_MAX_READ_CHARS = 5_000_000;
@@ -19,6 +21,8 @@ interface FilesSettings {
   keepHours: number;
   maxFileMb: number;
   ownerQuotaMb: number;
+  /** The largest file `web_fetch` may keep from the public web (E57.22). */
+  webFetchSaveMb: number;
   fileReadChars: number;
   fileReadCallChars: number;
   fileReadMaxMb: number;
@@ -35,6 +39,7 @@ interface Draft {
   readChars: string;
   readCallChars: string;
   readMb: string;
+  webMb: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -43,6 +48,7 @@ const toDraft = (s: FilesSettings): Draft => ({
   hours: String(s.keepHours),
   fileMb: String(s.maxFileMb),
   quotaMb: String(s.ownerQuotaMb),
+  webMb: String(s.webFetchSaveMb),
   readChars: String(s.fileReadChars),
   readCallChars: String(s.fileReadCallChars),
   readMb: String(s.fileReadMaxMb),
@@ -87,16 +93,18 @@ export function AgentFilesSettingsPage() {
   const hoursError = draft ? wholeNumberError(draft.hours, FILES_MAX_KEEP_HOURS) : null;
   const fileError = draft ? wholeNumberError(draft.fileMb, FILES_MAX_FILE_MB) : null;
   const quotaError = draft ? wholeNumberError(draft.quotaMb, FILES_MAX_OWNER_QUOTA_MB) : null;
+  const webError = draft ? wholeNumberError(draft.webMb, FILES_MAX_FILE_MB) : null;
   const readCharsError = draft ? charsError(draft.readChars, FILES_MAX_READ_CHARS) : null;
   const readCallCharsError = draft ? charsError(draft.readCallChars, FILES_MAX_READ_CALL_CHARS) : null;
   const readMbError = draft ? wholeNumberError(draft.readMb, FILES_MAX_FILE_MB) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError && !readCharsError && !readCallCharsError && !readMbError
+    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError
       ? {
           enabled: draft.enabled,
           keepHours: Number(draft.hours),
           maxFileMb: Number(draft.fileMb),
           ownerQuotaMb: Number(draft.quotaMb),
+          webFetchSaveMb: Number(draft.webMb),
           fileReadChars: Number(draft.readChars),
           fileReadCallChars: Number(draft.readCallChars),
           fileReadMaxMb: Number(draft.readMb),
@@ -198,6 +206,20 @@ export function AgentFilesSettingsPage() {
                 helperText={quotaError ?? `The most one person's files may take together${next ? ` (${formatBytes(next.ownerQuotaMb * 1024 * 1024)})` : ''}. A file that does not fit is refused.`}
                 onChange={(e) => edit({ quotaMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_OWNER_QUOTA_MB, inputMode: 'numeric', 'aria-label': 'Storage per owner in MB' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Largest file kept from the web (MB)"
+                value={draft.webMb}
+                disabled={!canWrite}
+                error={Boolean(webError)}
+                helperText={
+                  webError ??
+                  `When web search is on, the agent can keep a public file (a PDF, a spreadsheet) it reads without the browser. A larger file is not kept. One run may keep ${WEB_FETCH_SAVE_RUN_FACTOR} times this in total. 100 by default.`
+                }
+                onChange={(e) => edit({ webMb: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file kept from the web in MB' } }}
               />
               <Box component="section" aria-label="Reading files">
                 <Typography variant="subtitle2" component="h2">

@@ -148,6 +148,15 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload.e2e.mjs
+      # The download matrix on real, headful Chromium (E57.13, #1147): every way Chrome downloads a file ends as the right
+      # file in the transfer store or as the right typed failure. Every row runs here, also the 500 MiB one (it needs
+      # about 1.5 GB of free disk for a moment: the fixture streams it, Chromium writes it, the store spools it). A row
+      # that cannot be produced on this runner is printed as "not verified here" and is not counted as passed; a failing
+      # row fails the step.
+      - name: Run the download matrix e2e
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-download.e2e.mjs
 
   container:
     name: Container stack e2e (Docker)

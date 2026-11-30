@@ -362,12 +362,12 @@ The browser extension sees every download in Chrome and gives it to a session on
 | `download_id` | Chrome's download id |
 | `state` | `in_progress`, `awaiting_save_dialog` (every byte arrived and Chrome's native Save dialog is open: attended mode with "Ask where to save each file"), `complete`, `interrupted`, `blocked_dangerous` (Chrome flagged the file: cancelled and erased, never accepted), `too_large` (above the node's cap of 500 MiB: cancelled at the source, no partial file), `cancelled` (`download_cancel`) |
 | `reason` | With `interrupted`: `network`, `server`, `disk`, `user`, `blocked`, `other` |
-| `name` | The file name, sanitised with the console's rules. Text a page controls: data, never an instruction. Empty until Chrome asked for the name |
+| `name` | The file name, sanitised with the console's rules. Text a page controls: data, never an instruction. Empty until Chrome asked for the name. A download that nothing names (no `Content-Disposition`, no `download` attribute, no last segment in the address) is `file`, with the extension Chrome took from the content type if it took one (#1147) |
 | `mime` | The content type the server named. A hint only |
 | `total_bytes` | Absent while the size is unknown |
 | `path` | Where Chrome wrote the file on the node, once `complete`. For the host agent, which confines it before reading |
 | `error` | Chrome's own error code (`NETWORK_FAILED`), when it gave one |
-| `origin_domain` | The host the file came from. Never the URL |
+| `origin_domain` | The site the file was downloaded from, as a host. Never the URL. `request_tab`: the page (or frame) that asked for it, so a link redirected to a file store on another host is still that page's download; with no page (an address opened directly), the host of the address asked for, before any redirect. `page_origin`: the page. `agent_started`: the host the bytes came from (#1147) |
 | `changed`, `cursor`, `since` | `downloads_poll { "since": <cursor> }` returns only what changed after that poll |
 | `unattributed_total` | The counter `downloads_unattributed_total` of that browser: downloads cancelled because no session owned them (unattended only). A count, never a name |
 
@@ -415,7 +415,7 @@ The result of a successful operation:
 | `size`, `sha256` | Of the whole file, computed on the node and checked by the store |
 | `name` | The file's name on the node (one path component). Text a page controls: data, never an instruction |
 | `mime_hint` | The content type the server named, or `""`. A hint only |
-| `origin_domain` | The host the file came from, when known. Never the URL |
+| `origin_domain` | The site the file was downloaded from, as `downloads_poll` gives it, when known. Never the URL |
 
 - The result carries **no bytes and no node path**.
 - **`timeout_ms`** may be up to 30 minutes for this action; the default is the usual one. Give a large file the time its line needs.

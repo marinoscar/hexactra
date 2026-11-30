@@ -15,6 +15,13 @@ describe('sniffFileType', () => {
     expect(sniffFileType(PNG, 'report.pdf')).toEqual({ contentType: 'image/png', mismatch: true });
   });
 
+  // The download matrix (#1147): what the node hands over for rows 22 and 23 (tests/e2e/files-download.e2e.mjs).
+  it('reads the type of a download with no name from its bytes, and records a sign-in page served as report.pdf', () => {
+    expect(sniffFileType(PNG, 'file')).toEqual({ contentType: 'image/png', mismatch: false });
+    const html = Buffer.from('<!doctype html>\n<html><head><title>Sign in</title></head><body><p>Your session expired.</p></body></html>\n');
+    expect(sniffFileType(html, 'report.pdf')).toEqual({ contentType: 'text/html', mismatch: true });
+  });
+
   it('agrees with a matching extension', () => {
     expect(sniffFileType(PNG, 'chart.png')).toEqual({ contentType: 'image/png', mismatch: false });
     expect(sniffFileType(PDF, 'statement.pdf')).toEqual({ contentType: 'application/pdf', mismatch: false });

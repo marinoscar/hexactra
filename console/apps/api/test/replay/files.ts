@@ -23,7 +23,7 @@ import type { Scenario, SiteElement } from './scenario.schema';
 const FIXTURES = join(__dirname, '..', 'fixtures', 'file-read');
 
 /** The reading limits a new deployment has (the defaults of the `files` settings; the settings module itself is not loaded here). */
-const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 } satisfies FilesSettings;
+const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 } satisfies FilesSettings;
 
 export interface ScenarioFiles {
   ext: FilesExt;

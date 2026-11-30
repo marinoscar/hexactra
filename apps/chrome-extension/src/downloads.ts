@@ -166,6 +166,8 @@ interface Observation {
   at: number;
   /** The tab's session when the response was seen; null: nobody's. */
   session: string | null;
+  /** The host of the page (or frame) that made the request, when Chrome named one. */
+  initiator: string | null;
   used?: boolean;
 }
 
@@ -359,12 +361,14 @@ function isDangerous(item: Item): boolean {
 // ---------------------------------------------------------------------------
 // Attribution.
 
-function observe(details: { url?: string; tabId?: number; requestId?: string }): void {
+function observe(details: { url?: string; tabId?: number; requestId?: string; initiator?: string }): void {
   if (typeof details.url !== 'string' || typeof details.tabId !== 'number' || details.tabId < 0) return;
   const now = Date.now();
   observations = observations.filter((o) => now - o.at < OBSERVATION_WINDOW_MS);
   if (observations.length >= MAX_OBSERVATIONS) observations.shift();
-  const o: Observation = { url: details.url, tabId: details.tabId, requestId: String(details.requestId ?? ''), at: now, session: null };
+  // Chrome writes an opaque origin as the word "null": `pageOrigin` answers null for it.
+  const page = typeof details.initiator === 'string' ? pageOrigin(details.initiator) : null;
+  const o: Observation = { url: details.url, tabId: details.tabId, requestId: String(details.requestId ?? ''), at: now, session: null, initiator: page ? urlHost(page) : null };
   observations.push(o);
   // The tab's session at the moment the response is seen (#1142): Chrome may
   // close the tab before the download is created.
@@ -401,7 +405,11 @@ async function byRequestTab(item: Item): Promise<Attribution | null> {
   for (const o of seen) {
     if (o.requestId === first.requestId) o.used = true;
   }
-  return { session, rule: 'request_tab', origin: urlHost(item.finalUrl || item.url) };
+  // The origin the owner reads is the site the file was downloaded from, as a person at the page would say it: the
+  // page (or frame) that asked for it. A link that is redirected to a file store on another host (a signed link) is
+  // still that page's download. Without a page (an address opened directly): the host of the address asked for,
+  // before any redirect.
+  return { session, rule: 'request_tab', origin: first.initiator ?? urlHost(item.url || item.finalUrl) };
 }
 
 /** Rule 3: a script-made download, from a page origin that points at exactly one session. */
@@ -591,6 +599,40 @@ async function fileNameRules(): Promise<FileNameRules | null> {
   return rules;
 }
 
+/** Chrome's own word for a download that nothing names, with the extension it may add from the content type. */
+const CHROME_GENERIC_NAME = /^download(\.[A-Za-z0-9]{1,16})?$/;
+
+/**
+ * Whether nothing named this download: no `Content-Disposition`, no
+ * `download` attribute and no last segment in the address. Chrome then
+ * calls it `download`, with an extension when the content type gives one.
+ * Answers that extension ('' for none), or null when the file has a name.
+ *
+ * A session's file with no name is called by the rule file's default name
+ * (`file`), as everywhere else a file has no name.
+ *
+ * Chrome's word is the English one in a node's own Chrome (it runs in
+ * `C.UTF-8`). In a person's Chrome in another language the word is theirs
+ * and is kept.
+ */
+export function unnamedExtension(item: { filename?: string; url?: string; finalUrl?: string }): string | null {
+  const base = String(item.filename ?? '').split(/[\\/]/).pop() ?? '';
+  const generic = CHROME_GENERIC_NAME.exec(base);
+  if (!generic) return null;
+  const url = item.finalUrl || item.url || '';
+  if (!/^(blob|data):/i.test(url)) {
+    let last = '';
+    try {
+      last = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '');
+    } catch {
+      return null;
+    }
+    // The address itself says "download": the name is the site's.
+    if (/^download(\.|$)/i.test(last)) return null;
+  }
+  return generic[1] ?? '';
+}
+
 async function determine(item: Item, suggest: Suggest): Promise<void> {
   await ready();
   if (!items.has(item.id)) await created(item);
@@ -601,7 +643,9 @@ async function determine(item: Item, suggest: Suggest): Promise<void> {
     return;
   }
   const r = await fileNameRules();
-  e.name = r ? sanitiseFileName(item.filename, r) : fallbackFileName(item.filename);
+  const unnamed = unnamedExtension(item);
+  const proposed = unnamed === null ? item.filename : `${r?.defaultName ?? 'file'}${unnamed}`;
+  e.name = r ? sanitiseFileName(proposed, r) : fallbackFileName(proposed);
   e.routedAt = Date.now();
   touch(e);
   // One directory per download: two files with one name never collide,
