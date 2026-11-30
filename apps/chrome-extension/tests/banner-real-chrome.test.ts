@@ -87,7 +87,7 @@ describe.skipIf(!CHROME)('a banner over the target, in real headful Chrome (E58.
     if (!existsSync(CHROME!)) throw new Error(`HEXACTRA_REAL_CHROME=${CHROME} does not exist`);
     if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
     profile = mkdtempSync(join(tmpdir(), 'hexactra-banner-'));
-    // Headful: a real window on the display. Never --headless (AGENTS.md, "Never a headless browser").
+    // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
     chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
     let port = '';
     for (let i = 0; i < 100 && !port; i += 1) {
