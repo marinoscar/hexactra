@@ -3,16 +3,20 @@
 // expected stages appear in order with a spinner on the current one; the report then fills them in, the first failing stage open and
 // scrolled into view, with one sentence at the top. Run again, History (the last five) and Copy report. Everything is plain text.
 import CloseIcon from '@mui/icons-material/Close';
-import { Alert, Box, Button, Checkbox, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
+import { Alert, Box, Button, Checkbox, Collapse, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListItemText, Stack, Typography } from '@mui/material';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { RelativeTime, toast } from '../ui';
 import { diagnose, historyOf, type DiagnosticReport, type DiagnosticTarget } from './api';
 import { hasHost, reportText } from './report';
 import { PendingStageItem, StageItem, type StageActions } from './StageItem';
-import { OVERALL_WORDS, expectedStages, firstProblem, summarySentence } from './words';
+import { OVERALL_WORDS, expectedStages, firstProblem, providerConsoleUrl, reportProblem, summarySentence, type ReportProblem } from './words';
 
 export interface DiagnosticsPanelProps {
   /** What to check; null closes the panel. */
@@ -62,7 +66,9 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
   const show = (r: DiagnosticReport) => {
     setReport(r);
     const p = firstProblem(r);
-    setExpanded(new Set(p ? [p.id] : []));
+    // E58.17: checks that all failed for one reason are one line, its rows collapsed below it; otherwise the first problem is open.
+    const grouped = target ? reportProblem(r, target, Boolean(actions.canAdmin))?.sameCause === true : false;
+    setExpanded(new Set(p && !grouped ? [p.id] : []));
   };
 
   const run = useCallback(
@@ -77,7 +83,8 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
         const r = await diagnose(api, t);
         if (mine !== seq.current) return;
         show(r);
-        setAnnounce(`Finished: ${OVERALL_WORDS[r.overall]}. ${summarySentence(r)}`);
+        const hp = reportProblem(r, t, Boolean(actions.canAdmin));
+        setAnnounce(`Finished: ${OVERALL_WORDS[r.overall]}. ${hp ? hp.text : summarySentence(r)}`);
         onReport?.(r);
         void loadHistory(t);
       } catch (e) {
@@ -89,6 +96,7 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
         if (mine === seq.current) setRunning(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions.canAdmin is fixed for the page
     [api, loadHistory, onReport],
   );
 
@@ -146,6 +154,12 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
     });
 
   const problem = report ? firstProblem(report) : null;
+  const headline = report && target ? reportProblem(report, target, Boolean(actions.canAdmin)) : null;
+  const capabilityStages = report ? report.stages.filter((s) => s.id.startsWith('capability:')) : [];
+  const grouped = headline?.sameCause === true;
+  const stageItem = (s: DiagnosticReport['stages'][number]) => (
+    <StageItem key={s.id} ref={!grouped && problem?.id === s.id ? problemRef : undefined} stage={s} expanded={expanded.has(s.id)} onToggle={() => toggle(s.id)} actions={actions} />
+  );
   const viewingOld = report !== null && history[0] !== undefined && report.id !== history[0].id && !running;
 
   return (
@@ -176,12 +190,34 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
           {error && <Alert severity="error">{error}</Alert>}
           {report && !running && (
             <Alert severity={report.overall === 'fail' ? 'error' : report.overall === 'warn' ? 'warning' : report.overall === 'pass' ? 'success' : 'info'} data-testid="diagnostics-summary">
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {OVERALL_WORDS[report.overall]} · <RelativeTime iso={report.finishedAt} prefix="checked " />
-              </Typography>
-              <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                {summarySentence(report)}
-              </Typography>
+              {headline ? (
+                <Stack spacing={1}>
+                  <Typography variant="body1" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }} data-testid="diagnostics-headline">
+                    {headline.headline}
+                  </Typography>
+                  <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                    {headline.fix}
+                  </Typography>
+                  {headline.note && (
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                      {headline.note}
+                    </Typography>
+                  )}
+                  <FixButton problem={headline} target={target!} actions={actions} onTest={() => target && void run(target)} />
+                  <Typography variant="caption" color="text.secondary">
+                    {OVERALL_WORDS[report.overall]} · <RelativeTime iso={report.finishedAt} prefix="checked " />
+                  </Typography>
+                </Stack>
+              ) : (
+                <>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {OVERALL_WORDS[report.overall]} · <RelativeTime iso={report.finishedAt} prefix="checked " />
+                  </Typography>
+                  <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                    {summarySentence(report)}
+                  </Typography>
+                </>
+              )}
             </Alert>
           )}
           {viewingOld && <Typography variant="body2" color="text.secondary">You are looking at an earlier report.</Typography>}
@@ -194,9 +230,17 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
             <List aria-label="Steps of the test" disablePadding>
               {running
                 ? expected.map((id, i) => <PendingStageItem key={id} id={id} current={i === current} />)
-                : report!.stages.map((s) => (
-                    <StageItem key={s.id} ref={problem?.id === s.id ? problemRef : undefined} stage={s} expanded={expanded.has(s.id)} onToggle={() => toggle(s.id)} actions={actions} />
-                  ))}
+                : report!.stages.map((s) =>
+                    grouped && s.id.startsWith('capability:') ? (
+                      s.id === capabilityStages[0]?.id ? (
+                        <GroupedStages key="capabilities" ref={problemRef} count={capabilityStages.length} chip={headline!.chip} open={expanded.has(GROUP_ID)} onToggle={() => toggle(GROUP_ID)}>
+                          {capabilityStages.map(stageItem)}
+                        </GroupedStages>
+                      ) : null
+                    ) : (
+                      stageItem(s)
+                    ),
+                  )}
             </List>
           )}
 
@@ -233,3 +277,80 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
     </Dialog>
   );
 }
+
+const GROUP_ID = 'group:capabilities';
+const TOUCH = { minHeight: 44 } as const;
+
+/** The one button that fixes the headline's problem (E58.17), where one exists for this viewer. */
+function FixButton({ problem, target, actions, onTest }: { problem: ReportProblem; target: DiagnosticTarget; actions: StageActions; onTest: () => void }) {
+  const provider = 'provider' in target ? target.provider : undefined;
+  switch (problem.action) {
+    case 'reconnect':
+      return actions.onReconnect ? (
+        <Button variant="contained" color="warning" onClick={actions.onReconnect} sx={{ alignSelf: 'flex-start', ...TOUCH }}>
+          Reconnect
+        </Button>
+      ) : null;
+    case 'test':
+      return (
+        <Button variant="outlined" onClick={onTest} sx={{ alignSelf: 'flex-start', ...TOUCH }}>
+          Test again
+        </Button>
+      );
+    case 'provider_console': {
+      const url = provider ? providerConsoleUrl(provider, { data: problem.api ? { api: problem.api } : undefined }) : null;
+      return url ? (
+        <Button variant="contained" href={url} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start', ...TOUCH }}>
+          {provider === 'google' ? 'Open Google Cloud' : 'Open Microsoft Entra'}
+        </Button>
+      ) : null;
+    }
+    case 'admin_settings':
+      return actions.adminHref ? (
+        <Button variant="contained" component={RouterLink} to={actions.adminHref} sx={{ alignSelf: 'flex-start', ...TOUCH }}>
+          Open admin settings
+        </Button>
+      ) : null;
+    case 'change_capabilities':
+      return actions.onCapabilities ? (
+        <Button variant="outlined" onClick={actions.onCapabilities} sx={{ alignSelf: 'flex-start', ...TOUCH }}>
+          Change what it can do
+        </Button>
+      ) : null;
+    default:
+      return null;
+  }
+}
+
+/** Capability checks that all failed for one reason (E58.17): one line, the rows collapsed below it. */
+const GroupedStages = forwardRef<HTMLLIElement, { count: number; chip: string; open: boolean; onToggle: () => void; children: ReactNode }>(function GroupedStages({ count, chip, open, onToggle, children }, ref) {
+  const id = useId();
+  return (
+    <ListItem ref={ref} disablePadding divider sx={{ display: 'block' }} data-testid="stage-group" data-status="fail">
+      <Button
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={id}
+        color="inherit"
+        fullWidth
+        sx={{ justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', py: 1.25, px: 1, minHeight: 44, gap: 1.5 }}
+        endIcon={open ? <ExpandLessIcon aria-hidden /> : <ExpandMoreIcon aria-hidden />}
+      >
+        <ErrorOutlineIcon color="error" aria-hidden />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 500, overflowWrap: 'anywhere' }}>
+            All {count} checks failed for the same reason
+          </Typography>
+          <Typography variant="caption" component="span" color="error.main">
+            {chip} · {open ? 'Hide the checks' : 'Show the checks'}
+          </Typography>
+        </Box>
+      </Button>
+      <Collapse in={open} id={id} unmountOnExit>
+        <List disablePadding aria-label="The checks" sx={{ pl: 2 }}>
+          {children}
+        </List>
+      </Collapse>
+    </ListItem>
+  );
+});

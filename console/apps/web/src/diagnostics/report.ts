@@ -3,7 +3,7 @@
 // address or the host of the owner's own server, unless they tick "include the server's address". There is no secret in a report.
 import { version as CONSOLE_VERSION } from '../../package.json';
 import { providerOf, type DiagnosticReport, type DiagnosticTarget } from './api';
-import { isHostKey } from './words';
+import { isHostKey, reportProblem } from './words';
 
 export { CONSOLE_VERSION };
 
@@ -20,6 +20,9 @@ export function reportText(r: DiagnosticReport, target: DiagnosticTarget, opts: 
     `Console version: ${opts.version ?? CONSOLE_VERSION}`,
   ];
   if (opts.includeHost && 'host' in target && target.host) lines.push(`Server address: ${target.host}`);
+  // E58.17: the plain-language headline too (the codes stay below, for support).
+  const problem = reportProblem(r, target, false);
+  if (problem) lines.push(`Problem: ${problem.code}: ${problem.headline}${problem.sameCause ? ` (all ${problem.capabilityFailures} capability checks, the same reason)` : ''}`, `Fix: ${problem.fix}`);
   lines.push('Stages:');
   for (const s of r.stages) {
     const hosts = opts.includeHost ? Object.entries(s.data ?? {}).filter(([k]) => isHostKey(k)).map(([k, v]) => `${k}=${v}`) : [];

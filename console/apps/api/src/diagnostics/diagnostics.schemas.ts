@@ -29,6 +29,14 @@ export const diagnosticSummarySchema = z.object({
   overall: status,
   at: iso.describe('When its last report finished ("last checked").'),
   needsReconnect: z.boolean().optional().describe('E58.8: the last report failed because the provider refused the sign-in (`UNAUTHORIZED`, `TOKEN_REJECTED`, ...): Reconnect fixes it.'),
+  problem: z
+    .object({
+      code: z.string().describe('A code of the shared problem table (`@app/shared/connection-problems`): the client renders its chip, headline and button.'),
+      api: z.string().optional().describe("The Google API it names (`gmail.googleapis.com`), for `API_DISABLED`."),
+      sameCause: z.boolean().describe('Every capability check failed for this same reason.'),
+    })
+    .optional()
+    .describe('E58.17: the one problem of the last report (a failure, else a warning); absent when nothing failed or warned.'),
 });
 export class DiagnosticSummaryResponseDto extends createZodDto(diagnosticSummarySchema) {}
 

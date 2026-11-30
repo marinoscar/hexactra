@@ -33,6 +33,8 @@ export interface DiagnosticSummary {
   at: string;
   /** E58.8: the last report failed because the provider refused the sign-in: Reconnect fixes it. */
   needsReconnect?: boolean;
+  /** E58.17: the last report's one problem, a code of the shared problem table (`@app/shared/connection-problems`). */
+  problem?: { code: string; api?: string; sameCause: boolean };
 }
 
 /** What the panel checks. `name` is shown in the panel's title only: it never goes into a copied report. */

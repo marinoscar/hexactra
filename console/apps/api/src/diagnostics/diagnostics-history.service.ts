@@ -5,6 +5,8 @@ import { Injectable } from '@nestjs/common';
 import type { ConnectionDiagnostic, Prisma } from '@prisma/client';
 import { z } from 'zod';
 
+import { problemOfStages } from '@app/shared/connection-problems';
+
 import { PrismaService } from '../prisma/prisma.service';
 import { diagnosticStageSchema, type DiagnosticReport, type DiagnosticTargetKind, type DiagnosticTrigger, type StageStatus } from './diagnostic-report';
 
@@ -21,6 +23,12 @@ export interface DiagnosticSummary {
   at: string;
   /** E58.8: the last report failed because the provider refused the sign-in: the owner's Reconnect is the fix. */
   needsReconnect?: boolean;
+  /**
+   * E58.17: the one problem of the last report (a failure, else a warning): the code of the shared problem table
+   * (`@app/shared/connection-problems`), the Google API it names, and whether every capability check failed for that same reason.
+   * The web app renders the chip, the headline and the button from it. Absent when nothing failed or warned.
+   */
+  problem?: { code: string; api?: string; sameCause: boolean };
 }
 
 /** The codes of a failed stage that only a reconnect fixes (E58.8). */
@@ -152,7 +160,16 @@ export class DiagnosticsHistory {
       orderBy: [{ targetId: 'asc' }, { createdAt: 'desc' }],
       select: { targetId: true, overall: true, createdAt: true, stages: true },
     });
-    return rows.map((r) => ({ targetId: r.targetId, overall: r.overall as StageStatus, at: r.createdAt.toISOString(), needsReconnect: r.overall === 'fail' && reportNeedsReconnect(r.stages) }));
+    return rows.map((r) => {
+      const p = problemOfStages(r.stages);
+      return {
+        targetId: r.targetId,
+        overall: r.overall as StageStatus,
+        at: r.createdAt.toISOString(),
+        needsReconnect: r.overall === 'fail' && reportNeedsReconnect(r.stages),
+        ...(p && (r.overall === 'fail' || r.overall === 'warn') ? { problem: { code: p.code, ...(p.api ? { api: p.api } : {}), sameCause: p.sameCause } } : {}),
+      };
+    });
   }
 
   /** Deletes every report of a target (a removed connection). */
