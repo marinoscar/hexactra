@@ -12,6 +12,7 @@ import { groupOf, type Capability } from '../connections.constants';
 import { DIAGNOSTIC_CODE, OAUTH_APP_CODES, OAUTH_CONNECTION_CODES, clientCheckOutcome, diagnoseOAuthConnection, redirectOutcome, runAppStages, type CapabilityCheck } from '../oauth-diagnostics';
 import type { ConnectionDiagnoseInput, ProviderAppDiagnoseInput } from '../provider';
 import { GOOGLE } from './google.constants';
+import { googleDriveScope } from './google.scopes';
 import { GOOGLE_REASONS, readGoogleError } from './google-http';
 
 /** The Google APIs the adapter calls, by service id, with the remedy key that names each as Google Cloud shows it. */
@@ -30,7 +31,7 @@ export const isGoogleApi = (v: unknown): v is GoogleApi => typeof v === 'string'
 export const GOOGLE_DISCOVERY = 'https://accounts.google.com/.well-known/openid-configuration';
 
 /** Every code Google's connection stages can return (each has a remedy entry). */
-export const GOOGLE_DIAGNOSTIC_CODES: readonly string[] = [...new Set([...OAUTH_CONNECTION_CODES, 'API_DISABLED'])];
+export const GOOGLE_DIAGNOSTIC_CODES: readonly string[] = [...new Set([...OAUTH_CONNECTION_CODES, 'API_DISABLED', 'DRIVE_RECONNECT_FOR_FULL'])];
 /** Every code of Google's app stages. */
 export const GOOGLE_APP_DIAGNOSTIC_CODES: readonly string[] = [...new Set([...OAUTH_APP_CODES, 'PICKER_KEY_MISSING'])];
 
@@ -147,7 +148,7 @@ export async function checkGoogleCapability(http: OutboundHttp, capability: Capa
 /** `diagnose` of the Google adapter. */
 export function diagnoseGoogleConnection(http: OutboundHttp, input: ConnectionDiagnoseInput, capabilitiesGranted: (scopes: readonly string[]) => Capability[]): Promise<DiagnosticStage[]> {
   const clock = input.clock ?? Date.now;
-  return diagnoseOAuthConnection(input, { capabilitiesGranted, check: (c, token, signal) => checkGoogleCapability(http, c, token, signal, clock) });
+  return diagnoseOAuthConnection(input, { capabilitiesGranted, check: (c, token, signal) => checkGoogleCapability(http, c, token, signal, clock), driveScope: googleDriveScope, ...(input.driveScopeWanted ? { wantedDriveScope: input.driveScopeWanted } : {}) });
 }
 
 /** `diagnoseApp` of the Google adapter: the redirect address, the discovery document, the client id and secret, the Picker key. */

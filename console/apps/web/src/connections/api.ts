@@ -25,7 +25,11 @@ export interface Connection {
   lastRefreshAt: string | null;
   /** An MCP server (`provider: mcp`): where it points, how it signs in and what its tools stand at. Never a secret. */
   mcp?: McpInfo;
+  /** Google only (E58.4): the Drive permission granted, and whether a reconnect gives Hexactra the whole Drive. Absent from an older console. */
+  drive?: { scope: DriveScope; reconnectForFull: boolean };
 }
+
+export type DriveScope = 'narrow' | 'full';
 
 export type McpAuthKind = 'none' | 'bearer' | 'header' | 'oauth';
 export type McpToolMode = 'off' | 'read' | 'write';
@@ -115,6 +119,8 @@ export interface AdminProvider {
   clientId: string | null;
   hasClientSecret: boolean;
   tenant: string | null;
+  /** Google only (E58.4): the Drive permission the consent asks for. Null elsewhere; absent from an older console. */
+  driveScope?: DriveScope | null;
   installed: boolean;
   redirectUri: string;
   setupSteps: string[];
@@ -137,7 +143,7 @@ export const resumeConnection = (api: PlatformApiClient, id: string) => api.post
 export const removeConnection = (api: PlatformApiClient, id: string) => api.delete<{ revoked: boolean; clearedReferences: number }>(`/connections/${id}`);
 
 export const getAdminApps = (api: PlatformApiClient) => api.get<AdminProvider[]>('/connections/admin/apps');
-export const saveAdminApp = (api: PlatformApiClient, provider: Provider, body: { enabled?: boolean; clientId?: string | null; clientSecret?: string; tenant?: string }) => api.put<AdminProvider[]>(`/connections/admin/apps/${provider}`, body);
+export const saveAdminApp = (api: PlatformApiClient, provider: Provider, body: { enabled?: boolean; clientId?: string | null; clientSecret?: string; tenant?: string; driveScope?: DriveScope }) => api.put<AdminProvider[]>(`/connections/admin/apps/${provider}`, body);
 export const removeAdminApp = (api: PlatformApiClient, provider: Provider) => api.delete<AdminProvider[]>(`/connections/admin/apps/${provider}`);
 
 

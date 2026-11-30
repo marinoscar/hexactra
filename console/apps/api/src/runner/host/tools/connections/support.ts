@@ -15,6 +15,7 @@ import type { ConnectionFilePort } from '../../../../connections/files/connectio
 import type { QuestionAction } from '../../../../questions/questions.contract';
 import type { SnapshotConnection } from '../../../../policies/policy-snapshot';
 import { clip, digest, LEASE_LOST_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
+import { driveScopeOf } from '../../../../connections/drive-scope';
 import { ATTR } from '../../../trace-attributes';
 import type { HostContext } from '../../context';
 
@@ -68,14 +69,16 @@ interface Live {
   capabilities: Capability[];
   defaultFor: string[];
   status: string;
+  /** What the provider granted (E58.4): only `driveScopeOf` reads it, never a model or a step. */
+  grantedScopes: string[];
 }
 
 /** The connections of the run as they are NOW (the owner may have paused one or switched a capability off since the run started). */
 export async function liveConnections(ctx: HostContext): Promise<Map<string, Live>> {
   const ids = ctx.ext.connections.list.map((c) => c.connectionId);
   if (ids.length === 0) return new Map();
-  const rows = await ctx.ext.d.prisma.connection.findMany({ where: { userId: ctx.run.userId, id: { in: ids } }, select: { id: true, label: true, provider: true, accountEmail: true, capabilities: true, defaultFor: true, status: true } });
-  return new Map(rows.map((r) => [r.id, { id: r.id, label: r.label, provider: r.provider, accountEmail: r.accountEmail, capabilities: r.capabilities.filter(isCapability), defaultFor: r.defaultFor, status: r.status }]));
+  const rows = await ctx.ext.d.prisma.connection.findMany({ where: { userId: ctx.run.userId, id: { in: ids } }, select: { id: true, label: true, provider: true, accountEmail: true, capabilities: true, defaultFor: true, status: true, grantedScopes: true } });
+  return new Map(rows.map((r) => [r.id, { id: r.id, label: r.label, provider: r.provider, accountEmail: r.accountEmail, capabilities: r.capabilities.filter(isCapability), defaultFor: r.defaultFor, status: r.status, grantedScopes: r.grantedScopes }]));
 }
 
 export interface Picked {
@@ -167,10 +170,18 @@ export function errorText(e: unknown, label: string): string {
 
 /**
  * Whether a connection sees only part of the drive (E58.1, #1208): Google's narrow `drive.file` permission shows Hexactra only the files it
- * created or the owner picked. Local fallback until the granted Drive scope is recorded (#1211, `driveScopeOf`): every Google connection is
- * narrow, Microsoft's Files permission covers the whole drive.
+ * created or the owner picked. Read from the granted scope (#1211, `driveScopeOf`): a Google connection granted the whole Drive is not
+ * narrow, nor is Microsoft's Files permission.
  */
-export const isNarrowDrive = (c: { provider?: string | null }): boolean => c.provider === 'google';
+export const isNarrowDrive = (c: { provider?: string | null; grantedScopes?: readonly string[] | null }): boolean => c.provider === 'google' && driveScopeOf({ provider: c.provider, grantedScopes: c.grantedScopes ?? [] }) === 'narrow';
+
+/** {@link isNarrowDrive} for a target that does not carry its granted scopes (a gate request's connection): read them now. */
+async function narrowDriveOf(ctx: HostContext, target: { id: string; provider?: string; grantedScopes?: readonly string[] }): Promise<boolean> {
+  if (target.grantedScopes) return isNarrowDrive(target);
+  if (target.provider && target.provider !== 'google') return false;
+  const live = (await liveConnections(ctx)).get(target.id);
+  return live ? isNarrowDrive(live) : false;
+}
 
 /** What the model reads when a narrow Google connection finds nothing, or cannot find a file or folder by its id (E58.1). */
 export function narrowDriveText(label: string): string {
@@ -192,7 +203,7 @@ export type Called<T> = { ok: true; value: T } | { ok: false; error: CapabilityE
  * Calls one capability of one connection. A rate limit is waited out once (the provider's `Retry-After`, at most ten seconds); every other
  * typed failure is returned as an instruction. `signal` defaults to the owner's Stop; a call with a deadline of its own passes both. A failure that is not a `CapabilityError` is a bug: it is rethrown, the tool wrapper records it.
  */
-export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, target: { id: string; label: string; provider?: string }, service: S, fn: (cap: Cap[S]) => Promise<T>, signal: AbortSignal = ctx.ports.control.abortSignal): Promise<Called<T>> {
+export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, target: { id: string; label: string; provider?: string; grantedScopes?: readonly string[] }, service: S, fn: (cap: Cap[S]) => Promise<T>, signal: AbortSignal = ctx.ports.control.abortSignal): Promise<Called<T>> {
   const hub = ctx.ext.d.connections!;
   const cap = (): Cap[S] => hub[service]({ connectionId: target.id, userId: ctx.run.userId, signal }) as Cap[S];
   for (let attempt = 0; ; attempt += 1) {
@@ -205,7 +216,7 @@ export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, t
         if (!signal.aborted) continue;
       }
       // A file or folder a narrow Google connection cannot see reads as not found (E58.1): say why, and what the owner can do.
-      const hidden = e.code === 'NOT_FOUND' && (service === 'documents' || service === 'files') && isNarrowDrive(target);
+      const hidden = e.code === 'NOT_FOUND' && (service === 'documents' || service === 'files') && (await narrowDriveOf(ctx, target));
       return { ok: false, error: e, text: hidden ? `${errorText(e, target.label)} ${narrowDriveText(target.label)}` : errorText(e, target.label) };
     }
   }

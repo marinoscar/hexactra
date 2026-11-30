@@ -21,6 +21,8 @@ export interface InMemoryConnectionInput {
   /** What the provider granted (default: the switches). Give fewer to test PERMISSION_MISSING. */
   granted?: Capability[];
   status?: CapabilityConnection['status'];
+  /** E58.4: the Drive permission (default: none given, narrow at Google). */
+  driveScope?: 'narrow' | 'full';
 }
 
 export class InMemoryConnections {
@@ -40,6 +42,7 @@ export class InMemoryConnections {
       granted: input.granted ? normalizeCapabilities(input.granted) : caps,
       status: input.status ?? 'active',
       statusReason: null,
+      ...(input.driveScope ? { driveScope: input.driveScope } : {}),
     };
     this.rows.set(row.id, row);
     return row;

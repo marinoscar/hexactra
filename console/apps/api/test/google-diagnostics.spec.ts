@@ -53,7 +53,7 @@ describe("a Google connection's stages", () => {
     ]);
     expect(stage(stages, 'token_lifetime').data).toMatchObject({ last_refresh_age_s: 60 });
     expect(stage(stages, 'capability:docs_read').data).toEqual({ drive: true, docs: true, sheets: true });
-    expect(stage(stages, 'permissions').data).toEqual({ checked: 3 });
+    expect(stage(stages, 'permissions').data).toEqual({ checked: 3, drive_scope: 'narrow' });
   });
 
   it("#681: Read documents with Drive, Docs and Sheets switched off names each API, and Mail still passes", async () => {

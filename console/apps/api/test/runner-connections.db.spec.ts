@@ -14,6 +14,7 @@ import { CapabilityError } from '../src/connections/capabilities';
 import { CapabilityProviderRegistry } from '../src/connections/capability-provider.registry';
 import { balancedSpec } from '../src/policies/builtin-policies';
 import { isNarrowDrive } from '../src/runner/host/tools/connections/support';
+import { DRIVE_FULL_SCOPE } from '../src/connections/drive-scope';
 import { installMemoryTracing } from './helpers/otel-memory';
 import { connectionKit, fakeFabric, login, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 import { memoryObjects } from './support/fake-file-downloads';
@@ -559,7 +560,20 @@ describe('a narrow Google Drive says what it cannot see (E58.1, #1208)', () => {
     expect(model.outputs[2]).toMatch(/^That item was not found\. .*reconnect "Work" on the Connections page/);
   });
 
+  it('E58.4 (#1211): a Google connection granted the whole Drive never gets the note: not for an empty search, not for a file id it cannot find', async () => {
+    const r = await setup('full-drive', [['Work', READ, 'read']]);
+    await kit.prisma.connection.update({ where: { id: r.conns[0]!.id }, data: { grantedScopes: { push: DRIVE_FULL_SCOPE } } });
+    const model = scriptedModel([[DOCS_SEARCH('ATT-Bills'), ['docs_read', { connection: null, file_id: 'missing-file-id-123' }], FINISH]]);
+    await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
+    expect(model.outputs[0]).toContain('"files":[]');
+    expect(model.outputs[0]).not.toContain('Connections page');
+    expect(model.outputs[1]).toMatch(/^That item was not found\./);
+    expect(model.outputs[1]).not.toContain('Connections page');
+  });
+
   it('only a Google connection is narrow (Microsoft covers the whole drive)', () => {
+    expect(isNarrowDrive({ provider: 'google', grantedScopes: [DRIVE_FULL_SCOPE] })).toBe(false);
+    expect(isNarrowDrive({ provider: 'google', grantedScopes: ['https://www.googleapis.com/auth/drive.file'] })).toBe(true);
     expect(isNarrowDrive({ provider: 'google' })).toBe(true);
     expect(isNarrowDrive({ provider: 'microsoft' })).toBe(false);
     expect(isNarrowDrive({ provider: 'mcp' })).toBe(false);

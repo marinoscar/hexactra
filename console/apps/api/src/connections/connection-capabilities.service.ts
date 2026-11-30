@@ -7,6 +7,7 @@ import { capabilitiesOf } from './connection-view';
 import { ConnectionProviderRegistry } from './connection-provider.registry';
 import { isProviderId } from './connections.constants';
 import { ConnectionsService } from './connections.service';
+import { driveScopeOf } from './drive-scope';
 
 /**
  * What a service injects to use a connection (E39.3, #601): `capabilities.mail({ connectionId, userId, signal })` and the same
@@ -34,6 +35,7 @@ export class ConnectionCapabilities extends CapabilityHub {
           capabilities: on,
           // With no adapter installed the grants cannot be read; the switches stand in (the same rule as ConnectionsService.update).
           granted: adapter ? adapter.capabilitiesGranted(row.grantedScopes) : on,
+          driveScope: driveScopeOf(row),
           status: row.status,
           statusReason: row.statusReason,
         };

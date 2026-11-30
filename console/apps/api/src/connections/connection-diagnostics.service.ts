@@ -226,7 +226,8 @@ export class ConnectionDiagnosticsService {
               // E50.11: the app as the refresh uses it (null when its client id or secret is missing), the switch and the token's times.
               const provider = adapter.id;
               const app = await this.apps.app(provider, { ignoreSwitch: true }).catch(() => null);
-              const providerEnabled = (await this.apps.system())[provider].enabled;
+              const system = await this.apps.system();
+              const providerEnabled = system[provider].enabled;
               const c = t.connection;
               return adapter.diagnose!({
                 capabilities: capabilitiesOf(c),
@@ -235,6 +236,7 @@ export class ConnectionDiagnosticsService {
                 signal: ctx.signal,
                 app,
                 providerEnabled,
+                ...(provider === 'google' ? { driveScopeWanted: system.google.driveScope } : {}),
                 token: { expiresAt: c.accessExpiresAt, lastRefreshAt: c.lastRefreshAt, createdAt: c.createdAt },
                 clock: this.clock,
               });

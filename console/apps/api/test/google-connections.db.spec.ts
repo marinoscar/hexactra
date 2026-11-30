@@ -12,6 +12,7 @@ import { ConnectionCapabilities } from '../src/connections/connection-capabiliti
 import { ConnectionProviderRegistry } from '../src/connections/connection-provider.registry';
 import { ConnectionTokensService } from '../src/connections/connection-tokens.service';
 import type { Capability } from '../src/connections/connections.constants';
+import { DRIVE_FULL_SCOPE, driveScopeOf } from '../src/connections/drive-scope';
 import { GoogleConnectionAdapter } from '../src/connections/google/google.adapter';
 import { GoogleCapabilityProvider } from '../src/connections/google/google.provider';
 import { GoogleHttp } from '../src/connections/google/google-http';
@@ -256,5 +257,63 @@ describe('using the accounts', () => {
     expect(fake.requestsTo('POST oauth2.googleapis.com/revoke').length).toBeGreaterThan(0);
     expect(a.revoked).toBe(true);
     void randomUUID;
+  });
+});
+
+describe('the Drive permission (E58.4, #1211)', () => {
+  const setDrive = async (driveScope: 'narrow' | 'full') => {
+    const r = await call<{ provider: string; driveScope: string | null }[]>(admin, 'PUT', '/api/connections/admin/apps/google', { driveScope });
+    expect(r.statusCode).toBe(200);
+    expect(r.data.find((p) => p.provider === 'google')!.driveScope).toBe(driveScope);
+    expect(r.data.find((p) => p.provider === 'microsoft')!.driveScope).toBeNull();
+    app.get(ConnectionApps, { strict: false }).invalidate();
+  };
+  afterAll(() => setDrive('full'));
+
+  it('is the whole Drive by default: the consent asks for it, the connection records it and finds an unpicked folder', async () => {
+    expect((await call<{ provider: string; driveScope: string | null }[]>(admin, 'GET', '/api/connections/admin/apps')).data.find((p) => p.provider === 'google')!.driveScope).toBe('full');
+    const s = await login('gdrive-full');
+    const a = fake.addAccount({ email: `drive-full-${stamp}@example.test`, scopes: [] });
+    a.addFile({ name: 'ATT-Bills', mimeType: 'application/vnd.google-apps.folder', visible: false });
+    const { start, id } = await connect(s, a, { capabilities: ['docs_read'] });
+    const scopes = new URL(start.data.authorizeUrl).searchParams.get('scope')!.split(' ');
+    expect(scopes).toContain(DRIVE_FULL_SCOPE);
+    expect(scopes).not.toContain(SCOPE.driveFile);
+    const row = await prisma.connection.findUniqueOrThrow({ where: { id } });
+    expect(driveScopeOf(row)).toBe('full');
+    const view = await call<{ drive: { scope: string; reconnectForFull: boolean } }>(s, 'GET', `/api/connections/${id}`);
+    expect(view.data.drive).toEqual({ scope: 'full', reconnectForFull: false });
+    const found = await capabilities.documents({ userId: s.userId, connectionId: id }).searchFiles({ type: 'folder' });
+    expect(found.items.map((f) => f.name)).toEqual(['ATT-Bills']);
+    const report = await call<{ stages: { id: string; status: string; data?: Record<string, unknown> }[] }>(s, 'POST', `/api/connections/${id}/diagnose`);
+    expect(report.data.stages.find((x) => x.id === 'permissions')).toMatchObject({ status: 'pass', data: { drive_scope: 'full' } });
+  });
+
+  it('narrow is the opt-in; a narrow connection is asked to reconnect once the whole Drive is wanted, and the reconnect gets it', async () => {
+    await setDrive('narrow');
+    const s = await login('gdrive-narrow');
+    const a = fake.addAccount({ email: `drive-narrow-${stamp}@example.test`, scopes: [] });
+    const { start, id } = await connect(s, a, { capabilities: ['docs_read'] });
+    const scopes = new URL(start.data.authorizeUrl).searchParams.get('scope')!.split(' ');
+    expect(scopes).toContain(SCOPE.driveFile);
+    expect(scopes).not.toContain(DRIVE_FULL_SCOPE);
+    expect((await call<{ drive: unknown }>(s, 'GET', `/api/connections/${id}`)).data.drive).toEqual({ scope: 'narrow', reconnectForFull: false });
+
+    await setDrive('full');
+    // It keeps working narrow, and says so: not a `needs_reconnect` failure.
+    const view = await call<{ status: string; drive: unknown }>(s, 'GET', `/api/connections/${id}`);
+    expect(view.data).toMatchObject({ status: 'active', drive: { scope: 'narrow', reconnectForFull: true } });
+    const report = await call<{ stages: { id: string; status: string; code: string | null; data?: Record<string, unknown> }[] }>(s, 'POST', `/api/connections/${id}/diagnose`);
+    expect(report.data.stages.find((x) => x.id === 'permissions')).toMatchObject({ status: 'warn', code: 'DRIVE_RECONNECT_FOR_FULL', data: { drive_scope: 'narrow' } });
+
+    const again = await connect(s, a, { capabilities: ['docs_read'] });
+    expect(again.id).toBe(id);
+    expect(new URL(again.start.data.authorizeUrl).searchParams.get('scope')!.split(' ')).toContain(DRIVE_FULL_SCOPE);
+    expect((await call<{ drive: unknown }>(s, 'GET', `/api/connections/${id}`)).data.drive).toEqual({ scope: 'full', reconnectForFull: false });
+
+    // Switching back to narrow is honoured at the next reconnect.
+    await setDrive('narrow');
+    await connect(s, a, { capabilities: ['docs_read'] });
+    expect(driveScopeOf(await prisma.connection.findUniqueOrThrow({ where: { id } }))).toBe('narrow');
   });
 });

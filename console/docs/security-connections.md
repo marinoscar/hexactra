@@ -274,13 +274,29 @@ Content (a subject, an address, a body, a cell, a file name) ends up where it sh
 - **Closed codes:** a provider's own message (which can name the file) is never copied; a broken stream's socket text neither. **Tested** (the kit).
 - **The name is data.** It is sanitised by the store, shown to the model between two fixed lines that say it is information, and masked in the step. **Tested** (`runner-connections-files.db.spec.ts`, "a name with a sensitive value is masked in the step").
 - **The gate is the hub's:** a paused account, a switch that is off and a missing grant refuse before any request, and the account is explicit. **Tested** (the kit, "goes through the hub"; `runner-connections-files.db.spec.ts`).
-- **The narrow Google permission stays** (`drive.file`): the agent reads only files the app created or the owner picked. **Tested** (`connections-file-google.spec.ts`, "NOT_SHARED_WITH_APP for a file outside drive.file").
+- **The narrow Google permission, where it applies** (`drive.file`, the administrator's opt-in or a connection made before E58.4): the agent reads only files the app created or the owner picked. **Tested** (`connections-file-google.spec.ts`, "NOT_SHARED_WITH_APP for a file outside drive.file"). With the whole Drive (the default since E58.4), see 11c.
 
 **What does not stop it**
 
 - **Reading is free** (threat 2a): any run of the owner can bring any file its accounts can read into agent storage, where it lives for the store's retention (24 hours by default) and can be passed to a tool that takes a file. Sending it anywhere still asks: a mail attachment, a connection upload and an MCP call each go through the connection gate. A website upload is gated like a click (allowed sites, the risk gate), as the epic decided.
 - **A file is not scanned.** It is never opened or executed on the server.
 - **Microsoft's `Files.Read` reaches the whole drive**; there is no narrow permission to fall back on.
+
+### 11c. The whole Drive (E58.4)
+
+Since the owner's decision of 2026-11-30, a Google connection asks for Google's full `drive` scope by default ([connections.md, "The Drive permission"](connections.md#the-drive-permission-e584)); `narrow` (`drive.file`) is the administrator's opt-in. What can go wrong: a prompt-injected agent (a hostile page, mail or file) reads files across the owner's whole Drive, or changes them (a switched-on write runs without asking since E58.6); the restricted scope makes Google's review and the 7-day Testing expiry the administrator's problem.
+
+**What stops it**
+
+- **Writes go through the connection gate as for any account.** Since E58.6 a switched-on Documents write runs without a question (see the residual risk above); the gate still records the intent, never repeats a write of unknown outcome without the owner, and honours Stop and Pause. No tool deletes a Drive file. The Drive permission changes which files a write can reach, not the gate. **Tested** for the gate itself (threat 1 and 11a's tests are unchanged by the scope).
+- **What is read stays in the run.** A file read with the whole Drive follows 11a: bytes never reach a model's context, a step, a span or a log; names are data. Sending anything anywhere asks (threat 1).
+- **The setting is the administrator's, the grant is the owner's.** No agent tool, MCP tool, page or task can change `connections.providers.google.driveScope` (`system_settings:write` only) or widen a connection's grant: only the owner's own consent at Google does. A connection keeps what it was granted until reconnected. **Tested** (`google-connections.db.spec.ts`, "the Drive permission (E58.4, #1211)").
+- **What was granted is shown.** The Connections page and the diagnostics' `permissions` stage say which Drive permission each account holds (`drive_scope`). **Tested** (`drive-scope.spec.ts`, `google-connections.db.spec.ts`).
+
+**What does not stop it**
+
+- **Reading is free** (threat 2a), now over the whole Drive: an injected instruction can make the agent read a file the goal never named and use what it says. Stop, the audit trail and the per-task allowed sites stay the defences; the owner who cannot accept that chooses `narrow` (an administrator setting) or leaves Documents off for that account.
+- **The grant at Google outlives a switch back to `narrow`** until the account is disconnected (which revokes it) or the owner removes access at Google.
 
 ### 11b. Mail and MCP files (E57.21)
 

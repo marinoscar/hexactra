@@ -94,6 +94,8 @@ Further Microsoft facts: the **client secret expires** (at most 24 months; every
 
 Always requested: Google `openid email profile`; Microsoft `openid email profile offline_access User.Read`.
 
+**Amended 2026-11-30 (E58.4, #1211, owner decision):** Google's Drive permission is the full `drive` scope (**R**) by default, in place of `drive.file`, in `docs_read` and `docs_write`: the owner expects Hexactra to see their whole Drive, and picking was unacceptable to them. `drive.file` stays as the administrator's opt-in (`connections.providers.google.driveScope: narrow`) for a deployment that cannot use a restricted scope. A connection keeps what it was granted until reconnected; `driveScopeOf` reads it. Setup, trade-offs and threats: `docs/connections.md` ("The Drive permission") and `docs/security-connections.md` (11c).
+
 **Restricted tier, in one line:** only `mail_read` and `mail_modify` ask for a restricted Google scope. A deployment that never switches those on never meets the restricted tier, and everything else is sensitive at worst.
 
 ## What changes in the epic's capability model

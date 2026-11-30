@@ -8,7 +8,7 @@ import { OAuthClientError, OAuthClientService, OutboundHttp, OutboundHttpError, 
 import type { Capability } from '../connections.constants';
 import { groupOf } from '../connections.constants';
 import type { DiagnosticStage } from '../../diagnostics/diagnostic-report';
-import type { AccountIdentity, AuthorizeInput, ConnectionDiagnoseInput, ConnectionProviderAdapter, ExchangeInput, ProbeInput, ProbeResult, ProviderApp, ProviderAppDiagnoseInput, RefreshInput, RevokeInput, TokenSet } from '../provider';
+import type { AccountIdentity, AuthorizeInput, ConnectionDiagnoseInput, ConnectionProviderAdapter, ExchangeInput, ProbeInput, ProbeResult, ProviderApp, ProviderAppDiagnoseInput, RefreshInput, RevokeInput, ScopeOptions, TokenSet } from '../provider';
 import { GOOGLE_APP_DIAGNOSTIC_CODES, GOOGLE_DIAGNOSTIC_CODES, diagnoseGoogleApp, diagnoseGoogleConnection, disabledApiOf } from './google-diagnostics';
 import { GOOGLE } from './google.constants';
 import { readGoogleError } from './google-http';
@@ -34,8 +34,8 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
     private readonly http: OutboundHttp,
   ) {}
 
-  scopesFor(capabilities: readonly Capability[]): string[] {
-    return scopesForCapabilities(capabilities);
+  scopesFor(capabilities: readonly Capability[], opts: ScopeOptions = {}): string[] {
+    return scopesForCapabilities(capabilities, opts.driveScope ?? 'narrow');
   }
 
   capabilitiesGranted(scopes: readonly string[]): Capability[] {

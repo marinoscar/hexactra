@@ -11,6 +11,12 @@
 //
 // Always asked: openid, email, profile (who the account is).
 //
+// E58.4 (#1211): the Drive permission is the full `drive` by default (owner decision 2026-11-30; system setting
+// `connections.providers.google.driveScope`, `full` unless the administrator opts into `narrow`). With `full`, `drive` replaces
+// `drive.file` in docs_read and docs_write; it includes `drive.file`, so a connection granted `drive` has every Documents
+// capability `drive.file` gives. `capabilityScopes` without a Drive scope argument asks for the narrow one (the decision record's
+// least-privilege set); the connect flow always passes the setting.
+//
 // Where the issue text and the record differ, the record wins: Google documents are read by id (or from files the owner picked or
 // the app created) because `drive.file` is the only Drive permission, and `mail_modify` is its own switch.
 import { CAPABILITIES, type Capability } from '../connections.constants';
@@ -33,6 +39,12 @@ export const SCOPE = {
   sheets: `${AUTH}spreadsheets`,
 } as const;
 
+/** Google's full Drive permission (restricted). Kept out of {@link SCOPE}: only the connect flow asks for it, from the setting. */
+export const DRIVE_FULL_SCOPE = `${AUTH}drive`;
+
+/** Which Drive permission a connection holds or a consent asks for (E58.4). */
+export type DriveScope = 'narrow' | 'full';
+
 const SCOPES_OF: Record<Capability, readonly string[]> = {
   mail_read: [SCOPE.gmailRead],
   mail_send: [SCOPE.gmailSend],
@@ -49,17 +61,21 @@ const SUBSUMES: Record<string, readonly string[]> = {
   [SCOPE.documents]: [SCOPE.documentsRead],
   [SCOPE.sheets]: [SCOPE.sheetsRead],
   [SCOPE.calendar]: [SCOPE.calendarRead, SCOPE.calendarEvents],
+  [DRIVE_FULL_SCOPE]: [SCOPE.driveFile],
 };
 
 /** The scopes to ask for the given capabilities, without redundant read-only ones, without the identity scopes. */
-export function capabilityScopes(capabilities: readonly Capability[]): string[] {
-  const all = new Set(capabilities.flatMap((c) => SCOPES_OF[c]));
+export function capabilityScopes(capabilities: readonly Capability[], driveScope: DriveScope = 'narrow'): string[] {
+  const all = new Set(capabilities.flatMap((c) => SCOPES_OF[c].map((s) => (s === SCOPE.driveFile && driveScope === 'full' ? DRIVE_FULL_SCOPE : s))));
   for (const [big, small] of Object.entries(SUBSUMES)) if (all.has(big)) for (const s of small) all.delete(s);
   return [...all];
 }
 
 /** `scopesFor` of the adapter: the identity scopes plus the capabilities'. */
-export const scopesForCapabilities = (capabilities: readonly Capability[]): string[] => [...GOOGLE_IDENTITY_SCOPES, ...capabilityScopes(capabilities)];
+export const scopesForCapabilities = (capabilities: readonly Capability[], driveScope: DriveScope = 'narrow'): string[] => [...GOOGLE_IDENTITY_SCOPES, ...capabilityScopes(capabilities, driveScope)];
+
+/** The Drive permission a set of GRANTED scopes holds: `full` only with Google's `drive` scope. */
+export const googleDriveScope = (scopes: readonly string[]): DriveScope => (scopes.includes(DRIVE_FULL_SCOPE) ? 'full' : 'narrow');
 
 const covers = (granted: ReadonlySet<string>, scope: string): boolean => granted.has(scope) || (SUBSUMES_BY[scope] ?? []).some((big) => granted.has(big));
 

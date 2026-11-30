@@ -58,6 +58,8 @@ export interface CapabilityConnection {
   capabilities: Capability[];
   /** What the provider granted. */
   granted: Capability[];
+  /** E58.4: the Drive permission (`driveScopeOf`); absent: narrow at Google. */
+  driveScope?: 'narrow' | 'full';
   status: 'active' | 'paused' | 'needs_reconnect' | 'revoked';
   statusReason: string | null;
 }
@@ -196,7 +198,7 @@ export class CapabilityHub {
     // The gate, before any request: the switches first (the owner's decision), then the grants (the provider's).
     for (const capability of needed) if (!conn.capabilities.includes(capability)) throw new CapabilityError('CAPABILITY_OFF', { capability, label: conn.label });
     for (const capability of needed) if (!conn.granted.includes(capability)) throw new CapabilityError('PERMISSION_MISSING', { capability, label: conn.label, reason: 'SCOPE' });
-    const cctx: CapabilityContext = { ...ctx, limits: this.limits, connection: { provider: conn.provider, label: conn.label, accountEmail: conn.accountEmail, capabilities: conn.capabilities, accountId: conn.accountId } };
+    const cctx: CapabilityContext = { ...ctx, limits: this.limits, connection: { provider: conn.provider, label: conn.label, accountEmail: conn.accountEmail, capabilities: conn.capabilities, accountId: conn.accountId, ...(conn.driveScope ? { driveScope: conn.driveScope } : {}) } };
     return { conn, cctx, provider: this.deps.providers.get(conn.provider) };
   }
 

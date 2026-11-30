@@ -4,7 +4,8 @@
 //   * A native Google document has no bytes of its own: it is EXPORTED (`files.export`). A document, a spreadsheet, a presentation
 //     and a drawing become a PDF unless another format is asked: `docx` for a document, `xlsx` or `csv` (the first sheet) for a
 //     spreadsheet, `pptx` for a presentation. Google exports at most 10 MB; a larger one is TOO_LARGE (`EXPORT_LIMIT`).
-//   * The permission stays the narrow `drive.file`: only a file the app created or the owner picked can be read. Any other file
+//   * With the full `drive` permission (E58.4, #1211; `ctx.connection.driveScope === 'full'`) every file the account can open is
+//     read and "not found" is NOT_FOUND. With the narrow `drive.file`: only a file the app created or the owner picked can be read. Any other file
 //     answers "not found" at Google, which cannot be told from a file that does not exist: both are `NOT_SHARED_WITH_APP`, and
 //     the owner picks the file in Connections to share it.
 //   * `putFile` (E57.20, #1154): a stored file into Drive through a RESUMABLE upload session (`uploadType=resumable`), in parts of
@@ -79,7 +80,8 @@ export class GoogleFiles implements ConnectionFilePort {
       return res.data;
     } catch (e) {
       // With `drive.file`, a file the owner did not share with the app is "not found" (or, by id through another API, "not authorized").
-      if (e instanceof CapabilityError && (e.code === 'NOT_FOUND' || (e.code === 'PERMISSION_MISSING' && e.details.reason === 'NOT_PICKED'))) throw notSharedWithApp();
+      // With the full `drive` permission (E58.4) "not found" means just that.
+      if (e instanceof CapabilityError && this.ctx.connection.driveScope !== 'full' && (e.code === 'NOT_FOUND' || (e.code === 'PERMISSION_MISSING' && e.details.reason === 'NOT_PICKED'))) throw notSharedWithApp();
       throw e;
     }
   }
@@ -132,7 +134,7 @@ export class GoogleFiles implements ConnectionFilePort {
     } catch (e) {
       input.stream.destroy();
       // A folder outside `drive.file` is "not found" at Google.
-      if (e instanceof CapabilityError && e.code === 'NOT_FOUND' && input.folderId) throw notSharedWithApp();
+      if (e instanceof CapabilityError && e.code === 'NOT_FOUND' && input.folderId && this.ctx.connection.driveScope !== 'full') throw notSharedWithApp();
       throw e;
     }
     const sessionUrl = started.headers.location ?? '';
