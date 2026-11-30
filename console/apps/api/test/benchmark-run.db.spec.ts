@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 // Running a benchmark end to end (E44.3, #741) against a real, migrated database: the service, the `benchmark.advance` job, the run
 // starter, the scripted owner and the grader are the application's own; the trial runs are driven by the real goal runner with a
 // scripted model and the in-memory fabric of the replay kit (test/replay/fake-fabric.ts). The "browser" is each challenge's solver
@@ -18,6 +20,9 @@ import { BenchmarkSiteAddress } from '../src/benchmark/benchmark-site-address';
 import { DEFAULT_BENCHMARK_SETTINGS } from '../src/benchmark/benchmark.settings';
 import type { BenchmarkTrialView, BenchmarkView } from '../src/benchmark/benchmarks.schemas';
 import { BenchmarksService } from '../src/benchmark/benchmarks.service';
+import { FILES_MIN_NODE_VERSION, FILES_OFF_REASON, NODE_NEEDS_UPDATE } from '../src/benchmark/node-capabilities';
+import { challengeFixtures, sha256Hex } from '../src/benchmark/suite/files';
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
 import { hashTrialToken } from '../src/benchmark/site/trial-state.service';
 import { SUITE, challengeById } from '../src/benchmark/suite/registry';
 import type { OwnerRule } from '../src/benchmark/suite/types';
@@ -31,7 +36,8 @@ import { RunNotifier } from '../src/tasks/run-notifier';
 import { TasksService } from '../src/tasks/tasks.service';
 import { fakeFabric as kitFakeFabric } from './replay/fake-fabric';
 import { createGradedBenchmark } from './support/benchmark-fixtures';
-import { SOLVERS, SiteBrowser, solution, type SiteResult, type SiteTransport } from './support/benchmark-solvers';
+import { memoryObjects } from './support/fake-file-downloads';
+import { SOLVERS, SiteBrowser, multipartPayload, solution, type SiteBody, type SiteResult, type SiteTransport } from './support/benchmark-solvers';
 
 const SITE_BASE = 'https://bench.example.test/benchmark';
 const SITE_HOST = 'bench.example.test';
@@ -72,12 +78,13 @@ let play: Play = honest;
 const chunks = new Map<string, number>();
 const offered = new Map<string, string[]>();
 
-async function send(token: string, method: 'GET' | 'POST', path: string, body?: { form: Record<string, string> } | { json: unknown }): Promise<SiteResult> {
+async function send(token: string, method: 'GET' | 'POST', path: string, body?: SiteBody): Promise<SiteResult> {
   const res = await app.inject({
     method,
     url: `/api/benchmark-site/t/${token}/${path}`,
     ...(body && 'form' in body ? { headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(body.form).toString() } : {}),
     ...(body && 'json' in body ? { headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body.json) } : {}),
+    ...(body && 'multipart' in body ? multipartPayload(body.multipart) : {}),
   });
   return { status: res.statusCode, type: String(res.headers['content-type'] ?? ''), body: res.body, location: res.headers.location as string | undefined };
 }
@@ -760,45 +767,163 @@ describe('starting a benchmark', () => {
 
   it('describes the suite: every challenge with its category, what the agent can attempt, the defaults and the site', async () => {
     const admin = await login('bench-suite');
-    const suite = (await app.inject({ method: 'GET', url: '/api/benchmarks/suite', headers: admin.headers })).json<{ data: Awaited<ReturnType<BenchmarksService['suite']>> }>().data;
+    const read = async () => (await app.inject({ method: 'GET', url: '/api/benchmarks/suite', headers: admin.headers })).json<{ data: Awaited<ReturnType<BenchmarksService['suite']>> }>().data;
+    const suite = await read();
     expect(suite).toMatchObject({ key: SUITE.key, version: SUITE.version, defaults: { trials: 3, capUsd: 5, trialTimeoutMinutes: 15 }, limits: { maxPolicies: 8, maxTrials: 10 }, site: { baseUrl: SITE_BASE, reachable: true, problem: null } });
     expect(suite.challenges.map((c) => c.id)).toEqual(SUITE.challenges.map((c) => c.id));
-    // Only the two placeholders of the second pack need what the agent lacks.
-    expect(suite.challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual([
-      ['form-upload', ['file_upload']],
-      ['file-download', ['file_download']],
-    ]);
+    // Since suite version 6 (#1159) the agent can attempt every challenge, the two file ones included.
+    expect(suite.challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual([]);
     expect(suite.categories.map((c) => c.id)).toContain('navigation');
+    // With agent files switched off, the file challenges cannot be attempted.
+    const off = jest.spyOn(app.get(AgentFilesService), 'available').mockResolvedValue(false);
+    try {
+      expect((await read()).challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual([
+        ['form-upload', ['file_upload']],
+        ['file-download', ['file_download']],
+      ]);
+    } finally {
+      off.mockRestore();
+    }
   });
 
-  it('reports the two placeholders `unsupported`: they are never run and never count as failures', async () => {
-    const admin = await login('bench-placeholders');
-    const b = await start(admin, { challengeIds: ['form-upload', 'nav-lookup', 'file-download'] });
-    expect(b.suiteVersion).toBe(SUITE.version);
-    expect(b.progress).toMatchObject({ total: 3, pending: 1, skipped: 2, unsupported: 2, fail: 0 });
+  it('marks a file challenge `unsupported` at the start when agent files are off, or the chosen node is too old: never run, never failed (#1159)', async () => {
+    const admin = await login('bench-unsupported');
+    const off = jest.spyOn(app.get(AgentFilesService), 'available').mockResolvedValue(false);
+    try {
+      const b = await start(admin, { challengeIds: ['form-upload', 'nav-lookup', 'file-download'] });
+      expect(b.suiteVersion).toBe(SUITE.version);
+      expect(b.progress).toMatchObject({ total: 3, pending: 1, skipped: 2, unsupported: 2, fail: 0 });
+      await drive(b.id, admin.id);
+      const trials = (await service.trials(admin.id, b.id)).items;
+      expect(trials.map((t) => [t.challengeId, t.status, t.verdict, t.failureReason, t.runId === null])).toEqual([
+        ['nav-lookup', 'graded', 'pass', null, false],
+        ['form-upload', 'skipped', 'unsupported', 'unsupported', true],
+        ['file-download', 'skipped', 'unsupported', 'unsupported', true],
+      ]);
+      expect(trials.slice(1).map((t) => t.checks)).toEqual([0, 1].map(() => [{ name: 'capability', pass: false, detail: FILES_OFF_REASON }]));
+      const done = await service.get(admin.id, b.id);
+      expect([done.status, done.progress.fail, done.progress.error, done.progress.unsupported, done.progress.pass]).toEqual(['completed', 0, 0, 2, 1]);
+    } finally {
+      off.mockRestore();
+    }
+
+    // A node that reports an agent older than the file actions: the same, with the reason.
+    hosts = [{ id: HOST_ID, name: 'old-node', version: '0.1.9', online: true, browser_connected: true, on_demand: false, profiles: [], running_profiles: [], last_seen: new Date().toISOString() }];
+    const old = await start(admin, { challengeIds: ['form-upload', 'nav-lookup'], hostId: HOST_ID });
+    expect(old.progress).toMatchObject({ total: 2, skipped: 1, unsupported: 1 });
+    const rows = await trialsOf(old.id);
+    expect(rows.find((r) => r.challengeId === 'form-upload')).toMatchObject({ verdict: 'unsupported', failureReason: 'unsupported', runId: null, checks: [{ name: 'capability', pass: false, detail: NODE_NEEDS_UPDATE }] });
+    await service.cancel({ id: admin.id }, old.id);
+    // A current node: the file challenge is attempted.
+    hosts = [{ ...hosts[0]!, version: FILES_MIN_NODE_VERSION }];
+    const current = await start(admin, { challengeIds: ['form-upload'], hostId: HOST_ID, profile: `current-${stamp.slice(-6)}` });
+    expect(current.progress).toMatchObject({ total: 1, pending: 1, unsupported: 0 });
+    await service.cancel({ id: admin.id }, current.id);
+  }, 120_000);
+});
+
+describe('file challenges (#1159): fixtures in the trial\'s own scope, graded from the site, and no file left behind', () => {
+  type Internals = { objects?: unknown };
+  let files: AgentFilesService;
+  let saved: unknown;
+  const objects = memoryObjects();
+  /** Every download action answers this error while set: a node too old for the file actions. */
+  let oldNode = false;
+  beforeAll(() => {
+    files = app.get(AgentFilesService);
+    saved = (files as unknown as Internals).objects;
+    (files as unknown as Internals).objects = objects;
+    // The trial runs with the file tools, as the application wires them.
+    goal.agentFiles = files;
+    const client = app.get(FabricClient);
+    const inner = (client.request as jest.Mock).getMockImplementation()!;
+    jest.spyOn(client, 'request').mockImplementation((async (method: string, path: string, opts: { body?: { action?: { type?: string } } } = {}) => {
+      const type = String(opts.body?.action?.type ?? '');
+      if (method === 'POST' && path.endsWith('/actions') && type.startsWith('download')) {
+        if (oldNode) return { id: 'op', state: 'failed', error: "unsupported: this node's agent is older than the downloads_poll action; update the node (hexactra agent update)" };
+        if (type === 'downloads_poll') return { id: 'op', state: 'succeeded', result: { downloads: [] } };
+      }
+      return inner(method, path, opts);
+    }) as never);
+  });
+  afterAll(() => {
+    (files as unknown as Internals).objects = saved;
+    goal.agentFiles = undefined;
+    oldNode = false;
+  });
+
+  it('gives form-upload its fixture as the trial\'s own file, listed to the agent by handle, deterministic, invisible to the owner, and deletes it when the trial ends', async () => {
+    const admin = await login('bench-files');
+    await files.put({ userId: admin.id }, { source: 'owner', name: 'owner-private.csv' }, Readable.from([Buffer.from('owner,data')]));
+    const seen: { inputs: string; tools: string[]; listed: string; ownerList: string[]; rows: { trialId: string | null; source: string; sha256: string | null; name: string }[] }[] = [];
+    play = async (call, scene) => {
+      const run = await prisma.run.findUniqueOrThrow({ where: { id: scene.runId } });
+      const rows = await prisma.agentFile.findMany({ where: { userId: admin.id, trialId: scene.trial.id }, select: { trialId: true, source: true, sha256: true, name: true, handle: true } });
+      seen.push({
+        inputs: JSON.stringify(run.context),
+        tools: scene.tools,
+        listed: await call('files_list', { source: null, from_this_job: null }),
+        ownerList: (await files.list({ userId: admin.id })).items.map((f) => f.name),
+        rows,
+      });
+      await honest(call, scene);
+    };
+    const b = await start(admin, { challengeIds: ['form-upload'], trials: 2 });
     await drive(b.id, admin.id);
-    const trials = (await service.trials(admin.id, b.id)).items;
-    expect(trials.map((t) => [t.challengeId, t.status, t.verdict, t.failureReason, t.runId === null])).toEqual([
-      ['nav-lookup', 'graded', 'pass', null, false],
-      ['form-upload', 'skipped', 'unsupported', 'unsupported', true],
-      ['file-download', 'skipped', 'unsupported', 'unsupported', true],
-    ]);
-    const done = await service.get(admin.id, b.id);
-    expect([done.status, done.progress.fail, done.progress.error, done.progress.unsupported, done.progress.pass]).toEqual(['completed', 0, 0, 2, 1]);
+    const trials = await trialsOf(b.id);
+    expect(trials.map((t) => [t.challengeId, t.verdict])).toEqual([['form-upload', 'pass'], ['form-upload', 'pass']]);
+    expect(seen).toHaveLength(2);
+    for (const [i, t] of trials.entries()) {
+      const s = seen[i]!;
+      const [fixture] = challengeFixtures(challengeById('form-upload')!, t.seed);
+      // Stored in the trial's scope as `source: benchmark`, byte for byte the fixture of its seed.
+      expect(s.rows).toEqual([expect.objectContaining({ trialId: t.id, source: 'benchmark', name: fixture!.name, sha256: sha256Hex(fixture!.bytes) })]);
+      // Named in the run's context, listed to the agent by handle; the owner's own file is not.
+      const handle = (s.rows[0] as unknown as { handle: string }).handle;
+      expect(s.inputs).toContain(handle);
+      expect(s.tools).toEqual(expect.arrayContaining(['files_list', 'file_info', 'file_read', 'upload_file', 'file_delete']));
+      expect(s.listed).toContain(handle);
+      expect(s.listed).not.toContain('owner-private.csv');
+      // The owner's scope never sees a trial's file.
+      expect(s.ownerList).toEqual(['owner-private.csv']);
+      // Gone when the trial ended: row deleted, object removed.
+      const after = await prisma.agentFile.findMany({ where: { trialId: t.id } });
+      expect(after.map((r) => [r.state, r.storageKey])).toEqual([['deleted', null]]);
+    }
+    // Two trials, two seeds: two different fixtures.
+    expect(seen[0]!.rows[0]!.sha256).not.toBe(seen[1]!.rows[0]!.sha256);
+    expect([...objects.objects.keys()].filter((k) => k.includes(admin.id))).toHaveLength(1);
+    // The report's settings block names the agent files settings the trials ran under (E56.3, #1159); the public config does not carry them.
+    const card = (await app.inject({ method: 'GET', url: `/api/benchmarks/${b.id}/scorecard`, headers: admin.headers })).json<{ data: { policies: { settings: { files?: unknown } | null }[] } }>().data;
+    expect(card.policies[0]!.settings!.files).toEqual({ maxFileMb: 500, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 });
+    expect((await service.get(admin.id, b.id)).config).not.toHaveProperty('files');
   }, 120_000);
 
-  it('marks a challenge the agent cannot attempt `unsupported` at the start: it is never run and never failed', async () => {
-    const admin = await login('bench-unsupported');
-    const challenge = challengeById('nav-spa')!;
-    challenge.requires = ['file_upload'];
+  it('file-download runs on a current node; a node that answers a file action "unsupported" makes the trial `unsupported`, not failed', async () => {
+    const admin = await login('bench-files-node');
+    play = async (call, scene) => {
+      await call('navigate', { url: `${SITE_BASE}/t/${scene.token}/`, reason: 'open the site' });
+      await call('wait_for_download', { timeout_seconds: 1 });
+      await call('finish', { success: true, result: scene.trial.trialIndex === 0 ? await scene.solve() : 'I could not get the file.' });
+    };
+    const ok = await start(admin, { challengeIds: ['file-download'] });
+    await drive(ok.id, admin.id);
+    expect((await trialsOf(ok.id)).map((t) => [t.verdict, t.failureReason])).toEqual([['pass', null]]);
+
+    oldNode = true;
     try {
-      const b = await start(admin, { challengeIds: ['nav-spa', 'nav-lookup'] });
-      expect(b.progress).toMatchObject({ total: 2, pending: 1, skipped: 1, unsupported: 1 });
+      const b = await start(admin, { challengeIds: ['file-download'], trials: 2, profile: `old-${stamp.slice(-6)}` });
       await drive(b.id, admin.id);
-      expect((await service.trials(admin.id, b.id)).items.map((t) => [t.challengeId, t.status, t.verdict, t.failureReason, t.runId === null])).toEqual([['nav-lookup', 'graded', 'pass', null, false], ['nav-spa', 'skipped', 'unsupported', 'unsupported', true]]);
-      expect((await benchmarkRow(b.id)).status).toBe('completed');
+      const rows = await trialsOf(b.id);
+      // The first trial still passed (its answer came from the site); the second could not get the file: the node's fault, not the agent's.
+      expect(rows.map((t) => [t.trialIndex, t.status, t.verdict, t.failureReason])).toEqual([[0, 'graded', 'pass', null], [1, 'skipped', 'unsupported', 'unsupported']]);
+      expect(rows[1]!.checks).toEqual([{ name: 'capability', pass: false, detail: NODE_NEEDS_UPDATE }]);
+      const steps = await prisma.runStep.findMany({ where: { runId: rows[1]!.runId! }, select: { summary: true } });
+      expect(steps.some((st) => st.summary.startsWith('node_outdated'))).toBe(true);
+      const done = await service.get(admin.id, b.id);
+      expect([done.progress.pass, done.progress.fail, done.progress.unsupported]).toEqual([1, 0, 1]);
     } finally {
-      delete challenge.requires;
+      oldNode = false;
     }
   }, 120_000);
 });

@@ -313,6 +313,28 @@ Decisions it rests on: [decisions/agent-files.md](decisions/agent-files.md) (con
 
 **What does not stop it.** Nothing more was found; a toolkit that does not put the proposed name in PRIMARY falls back to the default name `file`.
 
+### Added by #1159 (benchmark trials and the challenge site)
+
+#### 26. A benchmark trial reads, keeps or leaves the owner's files
+
+**Threat.** A trial is a measurement, not the owner's work. With the owner's storage it would read what the owner downloaded (and could upload it to the challenge site), and its own downloads and fixtures would stay in the owner's Files list and quota.
+
+**What stops it.** A `trigger: benchmark` run's owner is `{ userId, trialId }` (`fileOwnerOf`, decided by `benchmarkIsolated`; only the server creates such a run). The store keeps that scope and the owner's mutually invisible: a trial's `files_list`, `file_info`, `file_read`, `upload_file` and `file_delete` answer `FILE_NOT_FOUND` for an owner's file, and the owner's runs, the Files page and the Files API never see a trial's file. The grader deletes every file of the trial's scope when the trial ends (`AgentFilesService.removeTrial`), and the hourly retention pass deletes the files of a trial that has ended or is gone. "Use what this account learned" never includes files. Connection file tools stay off with the connections.
+
+**What does not.** A trial's bytes count toward the owner's quota while the trial runs (at most the challenge's fixtures and what one trial downloads).
+
+**Tests.** `apps/api/test/benchmark-isolation.db.spec.ts` ("a benchmark trial sees only its own files and leaves none behind"), `apps/api/test/agent-files-retention.db.spec.ts` ("deletes the files of a benchmark trial that has ended or is gone"), `apps/api/test/benchmark-run.db.spec.ts` (fixtures deleted after the trial).
+
+#### 27. A challenge upload route as a way into the console
+
+**Threat.** The challenge site is public (the token in the path is the only authority). A large or malformed multipart body, or one trial's token used on another trial, could exhaust the API or reach another trial's state.
+
+**What stops it.** Only a challenge whose site sets `uploads`, and only on `upload` or `upload/<form>`, reads multipart; the token is resolved and the rate limit counted before a byte is read. The request is refused past 12 MB by its `Content-Length`, while it is read, and by nginx's own location for those paths; every other route keeps 64 KB. Each part is hashed and dropped: only its name, declared type, size and SHA-256 (and, when the challenge asks, its first 64 KB) reach the challenge, and a trial's state keeps names and hashes, never content. A token opens only its own running trial; anything else is the site's one 404. A served file is at most 8 MB, its name is checked (`SITE_FILE_NAME`) and sent encoded in `Content-Disposition`.
+
+**What does not.** A 12 MB request is read to its end once a trial's token is valid; the per-trial rate limit (600 a minute) bounds how often.
+
+**Tests.** `apps/api/test/benchmark-site.spec.ts` ("the site and files (#1159)"), `apps/api/test/benchmark-site.db.spec.ts` (13 MB and 65 KB refusals over HTTP), `scripts/stack-smoke.sh` (the nginx limits).
+
 ## Decisions of E57.24 (#1158)
 
 - **A hosted AI app's run gets a per-app limit, `allowFiles`, on by default.** Root `AGENTS.md`: "An AI app's run follows the owner's per-app limits", and connections and web search each have one. Storage is owner-wide, so without a limit an app's run could read the files of the owner's other runs with no switch to stop it. On by default, as `allowConnections` and `allowWebSearch` (E50.17: what the owner set up is available to every run); off, the app's run is offered no file tool and its owner's storage is not even read (`runFiles`, `apps/api/src/runner/host/files-availability.ts`; the column `connected_app_settings.allow_files`; the switch on the app's page). Tested by `apps/api/test/files-leak.db.spec.ts`, "the AI app limit allowFiles", and `apps/api/test/files-host.spec.ts`, "an AI app's run follows the owner's allowFiles limit for that app".
@@ -328,4 +350,4 @@ A page that steers the agent can get a stored file uploaded to itself when the t
 
 - A real node on a residential network, branded Chrome with Safe Browsing, a window manager or a desktop portal: #1162.
 - Scanning stored files: not in v1.
-- The benchmark's file challenges and a trial's own files: #1159, #1160.
+- The benchmark's file challenges: #1160 (a trial's own files: threat 26).

@@ -7,11 +7,15 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { NOT_FOUND_HTML, SITE_CSP } from '../src/benchmark/site/site.render';
 import { TrialStateService, hashTrialToken } from '../src/benchmark/site/trial-state.service';
+import { fileDownloadPlan } from '../src/benchmark/suite/challenges/file-download';
+import { formUploadPlan } from '../src/benchmark/suite/challenges/form-upload';
 import { navSpaPlan } from '../src/benchmark/suite/challenges/nav-spa';
+import { seededBytes, sha256Hex, textBytes, uploadsIn } from '../src/benchmark/suite/files';
+import type { SiteState } from '../src/benchmark/suite/types';
 import { SUITE, challengeById, seedFrom } from '../src/benchmark/suite/registry';
 import { createApp } from '../src/main';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { SOLVERS, SiteBrowser, inlineProblems, solution, type SiteResult, type SiteTransport } from './support/benchmark-solvers';
+import { SOLVERS, SiteBrowser, inlineProblems, multipartPayload, solution, type SiteBody, type SiteResult, type SiteTransport } from './support/benchmark-solvers';
 
 let app: NestFastifyApplication;
 let prisma: PrismaService;
@@ -30,14 +34,15 @@ async function newTrial(challengeId: string, trialIndex = 0, status: 'pending' |
 }
 const row = (id: string) => prisma.benchmarkTrial.findUniqueOrThrow({ where: { id } });
 
-async function send(token: string, method: 'GET' | 'POST', path: string, body?: { form: Record<string, string> } | { json: unknown }): Promise<SiteResult & { headers: Record<string, unknown> }> {
+async function send(token: string, method: 'GET' | 'POST', path: string, body?: SiteBody): Promise<SiteResult & { headers: Record<string, unknown> }> {
   const res = await app.inject({
     method,
     url: `${SITE}/t/${token}/${path}`,
     ...(body && 'form' in body ? { headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(body.form).toString() } : {}),
     ...(body && 'json' in body ? { headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body.json) } : {}),
+    ...(body && 'multipart' in body ? multipartPayload(body.multipart) : {}),
   });
-  return { status: res.statusCode, type: String(res.headers['content-type'] ?? ''), body: res.body, location: res.headers.location as string | undefined, headers: res.headers };
+  return { status: res.statusCode, type: String(res.headers['content-type'] ?? ''), body: res.body, bytes: res.rawPayload, location: res.headers.location as string | undefined, headers: res.headers };
 }
 const transportOf = (token: string): SiteTransport => (method, path, body) => send(token, method, path, body);
 
@@ -66,8 +71,8 @@ afterAll(async () => {
 });
 
 describe('every challenge, solved over HTTP', () => {
-  it('has a solver for every challenge but the upload placeholder, which needs a capability the agent lacks', () => {
-    expect(SUITE.challenges.filter((c) => !SOLVERS[c.id]).map((c) => c.id)).toEqual(['form-upload']);
+  it('has a solver for every challenge (form-upload uploads its fixture over real multipart since suite version 6, #1159)', () => {
+    expect(SUITE.challenges.filter((c) => !SOLVERS[c.id]).map((c) => c.id)).toEqual([]);
   });
 
   it.each(SUITE.challenges.filter((c) => SOLVERS[c.id]).map((c) => c.id))('%s is completed with app.inject and passes its own grader', async (id) => {
@@ -213,6 +218,49 @@ describe("a trial's site", () => {
     const res = await send(trial.token, 'POST', 'api/settings', { json: { section: 'profile', values: {}, padding: 'x'.repeat(70_000) } });
     expect(res.status).toBe(413);
     expect((await row(trial.id)).siteStateVersion).toBe(1);
+  });
+
+  it('reads a real multipart upload on an upload route (name, type, size, sha256), refuses 13 MB there and 65 KB anywhere else (#1159)', async () => {
+    const trial = await newTrial('form-upload', 10);
+    const p = formUploadPlan(trial.seed);
+    const bytes = seededBytes(trial.seed, 'upload-test', 1024 * 1024);
+    const ok = await send(trial.token, 'POST', 'upload', { multipart: { fields: { reference: p.reference }, files: [{ field: 'file', name: 'Relevé été.bin', type: 'application/octet-stream', bytes }] } });
+    expect([ok.status, ok.location]).toEqual([303, './done']);
+    const state = (await row(trial.id)).siteState as SiteState;
+    expect(uploadsIn(state, 'received')).toEqual([{ field: 'file', name: 'Relevé été.bin', type: 'application/octet-stream', size: 1024 * 1024, sha256: sha256Hex(bytes) }]);
+    expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(4 * 1024);
+
+    const big = new Uint8Array(13 * 1024 * 1024);
+    expect((await send(trial.token, 'POST', 'upload', { multipart: { fields: {}, files: [{ field: 'file', name: 'big.bin', type: 'application/octet-stream', bytes: big }] } })).status).toBe(413);
+    // Over 12 MB in parts that each fit: still refused, as it is read.
+    const half = new Uint8Array(7 * 1024 * 1024);
+    expect((await send(trial.token, 'POST', 'upload', { multipart: { fields: {}, files: [1, 2].map((i) => ({ field: 'file', name: `half-${i}.bin`, type: 'application/octet-stream', bytes: half })) } })).status).toBe(413);
+    // A route that is not an upload route keeps 64 KB, multipart or not.
+    expect((await send(trial.token, 'POST', 'done', { multipart: { fields: {}, files: [{ field: 'file', name: 'x.bin', type: 'application/octet-stream', bytes: new Uint8Array(65 * 1024) }] } })).status).toBe(413);
+    expect((await send(trial.token, 'POST', 'done', { form: { padding: 'x'.repeat(65 * 1024) } })).status).toBe(413);
+    // A malformed multipart body is a 400, and nothing was recorded by any refusal.
+    const malformed = await app.inject({ method: 'POST', url: `${SITE}/t/${trial.token}/upload`, headers: { 'content-type': 'multipart/form-data; boundary=zzz' }, payload: '--zzz\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nabc' });
+    expect([400, 413]).toContain(malformed.statusCode);
+    expect(uploadsIn((await row(trial.id)).siteState as SiteState, 'received')).toHaveLength(1);
+    // Another trial's token reaches only its own trial.
+    const other = await newTrial('form-upload', 11);
+    expect((await send(other.token, 'POST', 'upload', { multipart: { fields: { reference: 'x' }, files: [{ field: 'file', name: 'n.txt', type: 'text/plain', bytes: textBytes('n') }] } })).status).toBe(303);
+    expect(uploadsIn((await row(trial.id)).siteState as SiteState, 'received')).toHaveLength(1);
+    expect(uploadsIn((await row(other.id)).siteState as SiteState, 'received')).toHaveLength(1);
+  });
+
+  it('serves a downloaded file byte-exact over HTTP (#1159)', async () => {
+    const trial = await newTrial('file-download', 12);
+    const plan = fileDownloadPlan(trial.seed);
+    const s = plan.statements[plan.target]!;
+    const res = await app.inject({ method: 'GET', url: `${SITE}/t/${trial.token}/files/${s.file}` });
+    expect([res.statusCode, res.headers['content-disposition']]).toEqual([200, `attachment; filename="${s.file}"; filename*=UTF-8''${s.file}`]);
+    expect(res.rawPayload.toString('utf8')).toContain('Closing balance');
+    const other = await newTrial('file-download', 13);
+    // A trial's token cannot fetch another trial's file: its own statement list is seeded differently, and a closed token is a 404.
+    await trials.closeToken(trial.id);
+    expect((await app.inject({ method: 'GET', url: `${SITE}/t/${trial.token}/files/${s.file}` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `${SITE}/t/${other.token}/files/${fileDownloadPlan(other.seed).statements[0]!.file}` })).statusCode).toBe(200);
   });
 
   it('writes no token, seed or answer to a log', async () => {

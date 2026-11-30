@@ -138,7 +138,7 @@ Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's
 - **`downloads_started` reaches the model through a hook of the browser toolset** (`BrowserHooks.downloadsStarted`), not through a change of every tool: the browser toolset stays ignorant of files, and a host without agent files reads exactly what it read.
 - **Stall detection needed no new rule:** the file reads became observation types, whose returned content already is progress.
 - **The run-end drain is not a tool** and runs outside `executeTool`, on the footing of the run recording: after the loop, once, for a run with the file tools, never after the owner's Stop. Its steps have kind `files`.
-- **A benchmark trial is offered no file tool yet.** A trial's files would count against its owner's quota and nothing removes them; #1159 gives a trial its scope and its cleanup. `fileOwnerOf` already returns the trial's scope.
+- **A benchmark trial is offered the file tools in its own scope** (#1159; until then it was offered none). `fileOwnerOf` returns the trial's scope; the grader deletes the trial's files when it ends (`AgentFilesService.removeTrial`) and the retention pass sweeps the files of an ended trial. A trial's bytes count toward its owner's quota while they exist ([decisions/benchmark.md](benchmark.md#files-in-a-benchmark-1159)).
 - **A hosted AI app's run is offered the file tools** like any run of its owner. #1146 added no per-app limit; #1158 added `allowFiles` (on by default; see "Safety, as built (#1158)").
 - **The chat's own model has no file tool.** A chat's run has them. #1140 gives the chat files.
 - **No refusal of an address that looks like it holds a secret.** A download link very often carries a signed token in its query; `download_url` sends the address as given and the step keeps it without its query, as `navigate` does.
@@ -225,7 +225,7 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 - **What is unknown.** An operation that timed out or was cancelled, a failure the fabric did not name, a request that broke or a 5xx, Stop while the browser works, and a success whose result cannot be read: the files may be on the page. A 4xx from the control plane (an invalid action, a pending handoff, an ended session) sent nothing. [code]
 - **Stop** is checked before the call, before staging and again before the intent: an upload staged while the owner pressed Stop is not sent, and no intent is written for it. [code]
 - **`mail_attachment_to_browser`** stores the attachment (source `mail`) and uses the same port; the `runs/<user>/<run>/upload-<uuid>` staging and the `artifact_key` action shape are gone. #662 is closed by this. [code]
-- **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159: `runFiles` still offers a trial no file tool), and the owner's acceptance on a real node (#1162).
+- **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159, since done), and the owner's acceptance on a real node (#1162).
 
 ### 13. The page as a PDF and the Save window as built (#1148)
 
@@ -240,7 +240,7 @@ Reference: [../files.md](../files.md#the-page-as-a-pdf-and-the-browsers-save-win
 - **A saved page is not masked, and it is in agent storage only.** It is not a trace image: the trace, the export, the report and a delivery read the `runs/` prefix of object storage and never `agent-files/`. The tool's description says so to the model, and [../files.md](../files.md) to the owner. It never stands in for `save_screenshot` or the run report.
 - **Three codes of the console's own** beside the fabric's (`NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`): `PDF_FAILED` (the browser could not print the page; the extension's `DOWNLOAD_FAILED` reads so here), `SAVE_BUSY` (the session waits for its person: the fabric refuses both actions then) and, as everywhere, `NODE_OUTDATED`.
 - **Room is asked for after the node let go of a page's file.** `save_pull` answers the size only when the file has left the node, so a store refusal (`QUOTA_EXCEEDED`, `FILE_TOO_LARGE`) loses the file; the model is told and saves it again. For a PDF, as for any download, room is asked for before the pull.
-- **A benchmark trial and the chat's own model are offered neither**, as for every file tool (section 10).
+- **The chat's own model is offered neither**, as for every file tool (section 10). A benchmark trial is offered both in its own scope (#1159), like every file tool.
 
 ### Safety, as built (#1158)
 

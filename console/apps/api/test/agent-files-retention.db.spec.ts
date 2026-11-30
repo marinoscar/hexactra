@@ -382,6 +382,21 @@ describe('agent files retention (E57.3, #1136)', () => {
     expect(objects.size).toBe(2);
   });
 
+  it('deletes the files of a benchmark trial that has ended or is gone, keeps a running trial\'s and the owner\'s (#1159)', async () => {
+    const owner = await user();
+    const bench = await prisma.benchmark.create({ data: { userId: owner.userId, name: 'Retention', suiteKey: 'core', suiteVersion: 6, status: 'running', config: {}, appVersion: '0.0.0-test' } });
+    const trial = (status: string, i: number) => prisma.benchmarkTrial.create({ data: { benchmarkId: bench.id, challengeId: 'nav-lookup', policyRef: 'builtin:balanced', policyLabel: 'Balanced', trialIndex: i, seed: `${i}`.padStart(32, '0'), status } });
+    const [ended, skipped, running, pending] = [await trial('graded', 0), await trial('skipped', 1), await trial('running', 2), await trial('pending', 3)];
+    const gone = randomUUID();
+    const swept = [await put({ ...owner, trialId: ended.id }, 'ended.pdf'), await put({ ...owner, trialId: skipped.id }, 'skipped.pdf'), await put({ ...owner, trialId: gone }, 'gone.pdf')];
+    const kept = [await put({ ...owner, trialId: running.id }, 'running.pdf'), await put({ ...owner, trialId: pending.id }, 'pending.pdf'), await put(owner, 'owner.pdf')];
+    expect(await pass()).toMatchObject({ expired: 3, trialFiles: 3, deleted: 3 });
+    for (const f of swept) expect(await rowOf(f.id)).toMatchObject({ state: 'deleted', storageKey: null });
+    for (const f of kept) expect((await rowOf(f.id)).state).toBe('ready');
+    expect(await pass()).toMatchObject({ trialFiles: 0 });
+    await prisma.benchmark.delete({ where: { id: bench.id } });
+  });
+
   it('deleting the account deletes every file of it, rows and objects, and nobody else\'s', async () => {
     const leaving = await user();
     const staying = await user();
@@ -482,8 +497,8 @@ describe('agent files retention (E57.3, #1136)', () => {
       [AGENT_FILES_RETENTION_AUDIT_ACTION, jobs[1]],
       [AGENT_FILES_ORPHANS_AUDIT_ACTION, jobs[2]],
     ]);
-    expect(events[0]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 1, deleted: 0, bytes: 0, objectsFailed: 1, forgotten: 0 });
-    expect(events[1]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 0, deleted: 1, bytes: 9, objectsFailed: 0, forgotten: 0 });
+    expect(events[0]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 1, trialFiles: 0, deleted: 0, bytes: 0, objectsFailed: 1, forgotten: 0 });
+    expect(events[1]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 0, trialFiles: 0, deleted: 1, bytes: 9, objectsFailed: 0, forgotten: 0 });
     expect(events[2]!.meta).toEqual({ supported: true, listed: 1, deleted: 1, failed: 0, unrecognised: 0 });
     expect(events.every((e) => e.actorUserId === null)).toBe(true);
 

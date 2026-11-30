@@ -200,8 +200,8 @@ export const suiteChallengeSchema = z.object({
   category: z.enum(CATEGORIES),
   difficulty: z.number().int().min(1).max(3),
   requires: z.array(z.enum(CAPABILITIES)),
-  supported: z.boolean().describe('False: the agent lacks a capability the challenge needs, so its trials are reported `unsupported` and never run.'),
-  missing: z.array(z.enum(CAPABILITIES)).describe('The capabilities the agent lacks.'),
+  supported: z.boolean().describe('False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs.'),
+  missing: z.array(z.enum(CAPABILITIES)).describe('The capabilities the agent lacks here.'),
   confirmRiskyActions: z.boolean().describe('Whether the trial run asks before a risky step.'),
 });
 

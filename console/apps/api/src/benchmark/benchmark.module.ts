@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AgentFilesModule } from '../agent-files/agent-files.module';
 import { FabricModule } from '../fabric/fabric.module';
 import { isSliceEnabled } from '../platform/slices/manifest';
 import { PoliciesModule } from '../policies/policies.module';
@@ -43,7 +44,8 @@ const RUNS = isSliceEnabled('ai');
  * - The report (#744): `BenchmarkReportService` behind `/api/benchmarks/{id}/export` (JSON, CSV, PDF), masked.
  */
 @Module({
-  imports: RUNS ? [FabricModule, TasksModule, QuestionsModule, PoliciesModule] : [],
+  // AgentFilesModule: a trial's fixtures are stored in its own scope and its files deleted when it ends (#1159).
+  imports: RUNS ? [FabricModule, TasksModule, QuestionsModule, PoliciesModule, AgentFilesModule] : [],
   controllers: [BenchmarkSiteController, ...(RUNS ? [BenchmarksController] : [])],
   providers: [
     TrialStateService,
