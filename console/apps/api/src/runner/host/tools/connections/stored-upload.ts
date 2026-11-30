@@ -3,7 +3,7 @@
 // up to 500 MB). The tool's name and its two other sources (a run screenshot, the PDF report) are unchanged (docs.ts); this file holds
 // the gate and the call of the third source, so docs.ts stays a list of tools.
 //
-// The rules (decision record console/docs/decisions/agent-files.md §12, epic #1133 decision 5):
+// The rules (decision record console/docs/decisions/agent-files.md §13, epic #1133 decision 5):
 //   * It ASKS, as every upload through a connected account does: the card is built here, on the server, from the store's own record
 //     of the file (its masked name, size, type and where it came from), the account and the folder. A saved approval of this tool on
 //     this account lets it through, matched by the server as today; nothing here creates or widens one.

@@ -227,7 +227,7 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 - **`mail_attachment_to_browser`** stores the attachment (source `mail`) and uses the same port; the `runs/<user>/<run>/upload-<uuid>` staging and the `artifact_key` action shape are gone. #662 is closed by this. [code]
 - **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159: `runFiles` still offers a trial no file tool), and the owner's acceptance on a real node (#1162).
 
-### 12. A stored file into a connected account as built (#1154)
+### 13. A stored file into a connected account as built (#1154)
 
 Reference: [../connections.md](../connections.md#saving-a-stored-file-to-an-account-e5720). [decided]
 
