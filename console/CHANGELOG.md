@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Brave Search refused every search from the console** (#1224, console 1.199.2). The console sent `Cache-Control: no-store` on every outbound request, and Brave accepts only `no-cache`: it answered 422 to every search, whatever the key. The Brave adapter now sends `no-cache`. If web search with Brave showed "The provider refused the request" in Test, it works after this update with the key you already saved. **Copy report** in the diagnostics panel now also copies the provider's HTTP status and the reason of a refusal (`http=422 reason=bad_request`), so a pasted report says what the panel shows.
+
 ### Changed
 
 - **"Save this sign-in" is on the sign-in card itself, and a ticked sign-in is saved as soon as it works** (#1219, console 1.200.0; E37.16, epic #579). Before, the offer was a second "Save this login?" card that came later (when the agent offered it, or at the end of a succeeded run within ten minutes) and only for a task that used saved logins, so in practice the owner never saw it.
