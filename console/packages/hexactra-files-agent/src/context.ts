@@ -1,7 +1,7 @@
 // The context the file tools are written against (E57.12, #1146): the harness context with `ext.files`. A host that offers the file tools
 // adds `files` to its own `ext`; a host that does not leaves it out (or null), and no file tool is offered.
 import type { HarnessMemory, RunContext } from '@marinoscar/hexactra-agent';
-import type { ConnectionFilesPort, DownloadPort, FileStorePort, UploadPort } from './ports';
+import type { ConnectionFilesPort, DownloadPort, FileStorePort, FileTextPort, UploadPort } from './ports';
 
 /** The run's allowed sites, the same predicate the browser's site gate uses. */
 export interface FileSites {
@@ -33,7 +33,8 @@ export interface FilesExt {
   /** Null or absent: the run has no browser, or the host binds no uploads: `upload_file` is not offered. */
   upload?: UploadPort | null;
 
-  // ext:port E57.18 (#1152) `reader?: FileReadPort | null;`
+  /** The text of a stored file (E57.18). Null or absent: `file_read` is not offered. */
+  reader?: FileTextPort | null;
 
   /** Brings a file from one of the owner's connections into agent storage (E57.19). Null or absent: no connection tool that stores a file is offered. */
   connectionFiles?: ConnectionFilesPort | null;
