@@ -1,5 +1,5 @@
 /** The types a task parameter may have (E36.6, #552). */
-export type TaskParameterType = 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email';
+export type TaskParameterType = 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email' | 'file';
 
 /** The saved identity fields a parameter's default may name (E37.6). */
 export declare const IDENTITY_DEFAULT_FIELDS: readonly string[];
@@ -50,6 +50,8 @@ export declare const PARAMETER_TYPES: readonly TaskParameterType[];
 export declare const MARK_OPEN: string;
 export declare const MARK_CLOSE: string;
 
+/** Whether `value` has the shape of a `file` parameter's value (E57.6): a file handle (`file_` + ten hex digits) or a file id. */
+export declare function isFileValue(value: unknown): boolean;
 export declare function paramKey(name: string): string;
 export declare function parseGoal(goal: string): { segments: GoalSegment[]; params: GoalPlaceholder[]; errors: GoalError[] };
 export declare function parsePlaceholders(goal: string): { params: GoalPlaceholder[]; errors: GoalError[] };

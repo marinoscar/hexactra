@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { deprecatedConnectionFields, type ConnectionSelectionView } from '../connections/agent-connections';
@@ -23,7 +23,7 @@ import { STOP_WAITING, startWaiting } from './reminder-schedule';
 import { averageUsd, NO_SPEND, SPEND_WINDOW_DAYS, withCost, type TaskSpend } from './run-cost';
 import type { RequestWithHeaders } from '@marinoscar/platform-api/core';
 import { TaskSchedulesService } from './task-schedules.service';
-import { prepareParameters } from './task-params';
+import { prepareParameters, requiredFileParameters, scheduleFileMessage } from './task-params';
 import { readParameters } from './task-params.schemas';
 import { prepareOutputs } from './task-outputs';
 
@@ -170,7 +170,13 @@ export class TasksService {
     // A new goal or new definitions: the parameters are reconciled with the goal again (#552).
     if (fields.goal !== undefined || defs !== undefined) {
       const task = await this.getTask(userId, id);
-      data.parameters = prepareParameters(fields.goal ?? task.goal, defs ?? readParameters(task.parameters)) as unknown as Prisma.InputJsonValue;
+      const parameters = prepareParameters(fields.goal ?? task.goal, defs ?? readParameters(task.parameters));
+      // A required file (E57.6) is given when the task runs: a task with an enabled schedule cannot start needing one.
+      const files = requiredFileParameters(parameters);
+      if (files.length && (await this.prisma.taskSchedule.count({ where: { userId, taskId: id, enabled: true } })) > 0) {
+        throw new BadRequestException({ code: 'SCHEDULE_FILE_PARAMETER', message: scheduleFileMessage(files), details: { issues: files.map((p) => ({ key: p.key, path: `parameters.${p.key}`, message: `${p.label} is a file, and this task runs on a schedule` })) } });
+      }
+      data.parameters = parameters as unknown as Prisma.InputJsonValue;
     }
     // New output definitions replace the task's (E39.5): an empty list removes them. Runs already started keep theirs.
     if (outputDefs !== undefined) {

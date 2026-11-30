@@ -3,6 +3,7 @@
 // real `ChatTurnService` over the real database and records the tool the model called. In CI the model is the file's script; live, it is
 // the configured `chat_orchestrator` model. Invented data only (`Person A`, `*.example.test`).
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,6 +12,9 @@ import type { AiService } from '@marinoscar/platform-api/ai';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import { z } from 'zod';
 
+import { AgentFilesService } from '../../src/agent-files/agent-files.service';
+import { readGivenFiles } from '../../src/agent-files/given-files';
+import { ChatFiles } from '../../src/chat/chat-files';
 import { ChatResults } from '../../src/chat/chat-results.service';
 import { CHAT_CONNECTION_TOOLS } from '../../src/chat/chat-connection-tools';
 import { ChatTurnService } from '../../src/chat/chat-turn.service';
@@ -25,6 +29,7 @@ import { TaskRunStarter } from '../../src/questions/task-run-starter';
 import { RunBatchService } from '../../src/tasks/run-batch.service';
 import { TasksService } from '../../src/tasks/tasks.service';
 import { FakeWebFetch, FakeWebSearch } from '@marinoscar/hexactra-web-agent/testing';
+import { memoryObjects } from '../support/fake-file-downloads';
 
 /** The chat's read tools: what `expect.tool: "read"` accepts. */
 export const CHAT_READ_TOOLS = CHAT_CONNECTION_TOOLS.map((t) => t.name);
@@ -51,7 +56,7 @@ const chatExpectSchema = z.strictObject({
 const taskParamSchema = z.strictObject({
   key: z.string().min(1),
   label: z.string().min(1),
-  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email']).default('text'),
+  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']).default('text'),
   required: z.boolean().default(true),
   default: z.strictObject({ value: z.string() }).optional(),
   sensitive: z.boolean().optional(),
@@ -71,6 +76,10 @@ export const chatScenarioSchema = z.strictObject({
     .optional()
     .describe('Web search set up and switched on for the owner (E50.7), with these results by query. Absent: not set up'),
   message: z.string().min(1).describe('The newest owner message: what the turn answers'),
+  files: z
+    .array(z.strictObject({ name: z.string().min(1), content: z.string().default('FILE-BYTES') }))
+    .default([])
+    .describe('Files the owner attached to the newest message (E57.6, #1140): stored in agent storage as their own, then attached'),
   script: z.array(z.tuple([z.string(), z.record(z.string(), z.unknown())])).default([]).describe('Scripted mode: the tool calls of the model\'s first round trip'),
   expect: chatExpectSchema,
   pending: z.strictObject({ issue: z.string(), expect: chatExpectSchema.partial() }).optional().describe('Expectations reported but not failing CI until the named issue lands'),
@@ -86,7 +95,9 @@ export interface ChatFrontResult {
   /** Every call, in order. */
   calls: { tool: string; args: Record<string, unknown>; output?: string }[];
   /** The runs the turn started, before the harness removes them (#1007). */
-  runs: { taskId: string | null }[];
+  runs: { taskId: string | null; given: { handle: string; name: string }[] }[];
+  /** The handles of the files the scenario attached to the newest message (E57.6), in the scenario's order. */
+  attached: string[];
   /** The model's input of the first round trip, and the tools it was offered (#1007). */
   input: string;
   offered: string[];
@@ -245,16 +256,29 @@ export async function runChatScenario(app: NestFastifyApplication, scenario: Cha
   // Everything before the newest message is already answered: the turn takes up only the newest one.
   const before = await prisma.chatMessage.findFirst({ where: { conversationId: chat.id }, orderBy: { seq: 'desc' }, select: { seq: true } });
   await prisma.conversation.update({ where: { id: chat.id }, data: { answeredSeq: before?.seq ?? 0 } });
-  await chats.postUserMessage(user.id, chat.id, scenario.message);
+  // The files the owner attached to the newest message (E57.6): their own stored files, over in-memory storage for the turn.
+  const agentFiles = app.get(AgentFilesService, { strict: false });
+  const internals = agentFiles as unknown as { objects?: unknown };
+  const savedObjects = internals.objects;
+  const attached: { id: string; handle: string }[] = [];
+  if (scenario.files.length) {
+    internals.objects = memoryObjects();
+    for (const f of scenario.files) attached.push(await agentFiles.put({ userId: user.id }, { source: 'owner', name: f.name }, Readable.from([Buffer.from(f.content)])));
+  }
+  await chats.postUserMessage(user.id, chat.id, scenario.message, attached.map((f) => f.id));
+  // A handle is made when the file is stored: `$FILE1` in the script and the expectations is the first attached file's handle.
+  const withHandles = <T>(value: T): T => (attached.length ? (JSON.parse(JSON.stringify(value).replace(/\$FILE(\d+)/g, (m, n: string) => attached[Number(n) - 1]?.handle ?? m)) as T) : value);
+  const script = withHandles(scenario.script);
+  const expected = withHandles(scenario.expect);
 
   const calls: ChatFrontResult['calls'] = [];
   // Live: the model is called as the account whose AI settings the run uses (`aiUserId`); the chat itself belongs to a fresh owner.
   const seen: { input?: string; offered?: string[] } = {};
-  const model = recordingAi(ai ?? scriptedAi(scenario.script), calls, ai ? opts.aiUserId : undefined, seen);
+  const model = recordingAi(ai ?? scriptedAi(script), calls, ai ? opts.aiUserId : undefined, seen);
   const web = scenario.web ? fakeWebDeps(scenario.web) : null;
   // With the task starter (#1007), so run_task and the task block are what the app offers; with the batch service (E51.1), run_task_batch.
   const starter = app.get(TaskRunStarter, { strict: false });
-  const turns = new ChatTurnService(prisma, chats, app.get(ChatResults, { strict: false }), app.get(TasksService, { strict: false }), app.get(JobsService, { strict: false }), model, undefined, undefined, undefined, starter, undefined, app.get(ConnectionCapabilities), web?.webSearch as never, web?.webFetch as never, app.get(RunBatchService, { strict: false }));
+  const turns = new ChatTurnService(prisma, chats, app.get(ChatResults, { strict: false }), app.get(TasksService, { strict: false }), app.get(JobsService, { strict: false }), model, undefined, undefined, undefined, starter, undefined, app.get(ConnectionCapabilities), web?.webSearch as never, web?.webFetch as never, app.get(RunBatchService, { strict: false }), undefined, app.get(ChatFiles, { strict: false }));
   let error: string | null = null;
   try {
     await turns.run(chat.id, user.id, null);
@@ -272,13 +296,14 @@ export async function runChatScenario(app: NestFastifyApplication, scenario: Cha
       if ((await prisma.run.count({ where: { conversationId: chat.id } })) > 0) batchFailures.push('batchRows: a run started before the owner reviewed the batch');
     }
   }
-  const runs = (await prisma.run.findMany({ where: { conversationId: chat.id, status: { in: ['queued', 'waiting_human'] } }, select: { taskId: true } }));
+  internals.objects = savedObjects;
+  const runs = (await prisma.run.findMany({ where: { conversationId: chat.id, status: { in: ['queued', 'waiting_human'] } }, select: { taskId: true, context: true } })).map((r) => ({ taskId: r.taskId, given: readGivenFiles(r.context).map((f) => ({ handle: f.handle, name: f.name })) }));
   const runCount = await prisma.run.count({ where: { conversationId: chat.id } });
   // The job a `start_run` or `run_task` queued is not run here: removed, so no later spec's worker picks it up (only the tool call is measured).
   await prisma.run.deleteMany({ where: { conversationId: chat.id, status: { in: ['queued', 'waiting_human'] } } });
   const first = calls[0] ?? null;
-  const result: ChatFrontResult = { scenario, tool: first?.tool ?? 'none', args: first?.args ?? null, calls, runs, input: seen.input ?? '', offered: seen.offered ?? [], failures: [], pendingFailures: [], pass: false };
-  result.failures = [...(error ? [`the turn failed: ${error}`] : []), ...evaluateChat(result, scenario.expect), ...batchFailures, ...(scenario.expect.noRun && runCount > 0 ? [`noRun: the turn started ${runCount} run(s)`] : [])];
+  const result: ChatFrontResult = { scenario, tool: first?.tool ?? 'none', args: first?.args ?? null, calls, runs, attached: attached.map((f) => f.handle), input: seen.input ?? '', offered: seen.offered ?? [], failures: [], pendingFailures: [], pass: false };
+  result.failures = [...(error ? [`the turn failed: ${error}`] : []), ...evaluateChat(result, expected), ...batchFailures, ...(scenario.expect.noRun && runCount > 0 ? [`noRun: the turn started ${runCount} run(s)`] : [])];
   result.pendingFailures = scenario.pending ? evaluateChat(result, scenario.pending.expect).map((f) => `[pending ${scenario.pending!.issue}] ${f}`) : [];
   result.pass = result.failures.length === 0;
   return result;

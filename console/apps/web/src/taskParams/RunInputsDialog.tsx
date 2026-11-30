@@ -20,9 +20,10 @@ export interface RunInputsDialogProps {
   onClose: () => void;
 }
 
-/** The parameters the dialog asks for: required without a saved value, never a sensitive one (asked when the run starts). */
+/** The parameters the dialog asks for: required without a saved value, never a sensitive one (asked when the run starts), and every file. */
 function askedHere(params: readonly TaskParameter[]): TaskParameter[] {
-  return params.filter((p) => isMissing(p) && !p.sensitive);
+  // A file (E57.6) is always asked here, also an optional one: it is given when the task runs and has no saved value.
+  return params.filter((p) => (isMissing(p) && !p.sensitive) || p.type === 'file');
 }
 
 /** Whether running the task needs the dialog: some value has no saved one and can be typed here. */
