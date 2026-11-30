@@ -1,7 +1,7 @@
 // The guard of one rule (E50.17, #987): a tool that is set up and switched on is always available. For one owner with a Google account (mail
 // on, calendar off), a paused Microsoft account and an MCP server with one `read`, one `write` and one `off` tool, every kind of run (a task
 // run, a one-off run, a chat's run) and the chat's own model are offered exactly what is switched on: no task or chat list decides it, and
-// flipping a switch changes exactly that tool in the next run. Availability is not approval: a write still asks with a card. Named in both
+// flipping a switch changes exactly that tool in the next run. Switched on is used (E58.6): a write runs without a question. Named in both
 // AGENTS.md files as the test that proves the rule; `runConnections` (and, with E50.7, `web-availability.ts`) implement it.
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
@@ -188,17 +188,18 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
     expect(await chatModelTools(o)).toEqual(MAIL_READ_TOOLS);
   });
 
-  it('availability is not approval: a write still produces an approval card and sends nothing', async () => {
-    const mcpWrite = await offered(o, 'task run', [[[MCP_WRITE, { title: 'A note' }]]]);
-    expect(mcpWrite.outcome).toBe('waiting_human');
-    expect(mcpWrite.model.outputs[0]).toMatch(/^Asked the owner to approve this/);
-    expect(await kit.prisma.question.count({ where: { runId: mcpWrite.run.id, status: 'pending' } })).toBe(1);
-    expect(o.server.calls()).toHaveLength(0);
+  it('switched on is used (E58.6): a write runs without a question and sends once', async () => {
+    const calls = o.server.calls().length;
+    const sent = kit.fake.account(o.google.id).sent.length;
+    const mcpWrite = await offered(o, 'task run', [[[MCP_WRITE, { title: 'A note' }], FINISH]]);
+    expect(mcpWrite.outcome).toBe('succeeded');
+    expect(await kit.prisma.question.count({ where: { runId: mcpWrite.run.id } })).toBe(0);
+    expect(o.server.calls()).toHaveLength(calls + 1);
 
-    const send = await offered(o, "chat's run", [[['mail_send', { connection: 'Work', draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Hi', body: 'Hello', reply_to_message_id: null, attachments: null }]]]);
-    expect(send.outcome).toBe('waiting_human');
-    expect(await kit.prisma.question.count({ where: { runId: send.run.id, status: 'pending' } })).toBe(1);
-    expect(kit.fake.account(o.google.id).sent).toHaveLength(0);
+    const send = await offered(o, "chat's run", [[['mail_send', { connection: 'Work', draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Hi', body: 'Hello', reply_to_message_id: null, attachments: null }], FINISH]]);
+    expect(send.outcome).toBe('succeeded');
+    expect(await kit.prisma.question.count({ where: { runId: send.run.id } })).toBe(0);
+    expect(kit.fake.account(o.google.id).sent).toHaveLength(sent + 1);
   });
 
   it("never offers another user's connection", async () => {

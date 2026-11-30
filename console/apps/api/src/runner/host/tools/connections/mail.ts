@@ -485,10 +485,10 @@ export const mailSend = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Send an email from one of the owner's accounts: a new message (to, subject, body) or a draft this run saved (draft_id). It is sent from the account's own address. The owner is asked first: the run waits for their answer, and after they approve you call mail_send again with exactly the same arguments. " +
+    "Send an email from one of the owner's accounts: a new message (to, subject, body) or a draft this run saved (draft_id). It is sent from the account's own address. " +
     "An attachment is a stored file's handle (file_ and ten characters), one of this job's saved screenshots or its PDF report, or, with run \"previous\", the last job of this chat's (its final screenshot when no step is given). " +
     `One attachment may be at most ${formatBytes(ATTACHMENT_MAX_BYTES)} and all of them ${formatBytes(MESSAGE_MAX_BYTES)}; for a larger file, save it to the owner's drive with file_upload and send its link. ` +
-    'A message to someone the owner has not approved before always asks. Never put a secret in a message. Needs read and write access to the account. Set the fields that do not apply to null.',
+    'Never put a secret in a message. Needs read and write access to the account. Set the fields that do not apply to null.',
   parameters: sendParameters,
   commits: true,
   gated: {
@@ -535,7 +535,7 @@ export const mailModify = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Change one message in the owner's mailbox: mark it read or unread, archive it, add or remove labels (categories). It never deletes: the Trash label is refused. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Change one message in the owner's mailbox: mark it read or unread, archive it, add or remove labels (categories). It never deletes: the Trash label is refused. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, message_id: z.string().min(1).max(512), mark_read: z.boolean().nullable(), archive: z.boolean().nullable(), add_labels: z.array(z.string().max(200)).max(20).nullable(), remove_labels: z.array(z.string().max(200)).max(20).nullable() }),
   commits: true,
   gated: {

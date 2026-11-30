@@ -307,7 +307,7 @@ export function AiAppDetailPage() {
               label="Let its runs use my connected accounts and tools"
             />
             <Typography variant="caption" color="text.secondary" component="p" sx={{ ml: { xs: 0, sm: 6 } }} data-testid="app-connections-help">
-              On by default for a new app: its runs can use what you switched on in Connections and tools, like every task and chat. An app you added before keeps the setting it had. Sending or changing something still asks you first, and the app itself never sees or calls your accounts: it only gets the run&apos;s answer.
+              On by default for a new app: its runs can use what you switched on in Connections and tools, like every task and chat. An app you added before keeps the setting it had. The app itself never sees or calls your accounts: it only gets the run&apos;s answer.
             </Typography>
           </Box>
         </Stack>

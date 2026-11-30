@@ -31,7 +31,7 @@ import { FILE_SPAN_ATTRS, cleanName, fileErrorCode, fileErrorText, fileRef, form
 import { ATTR } from '../../../trace-attributes';
 import type { HostContext } from '../../context';
 import type { HostDeps } from '../../deps';
-import { settle } from './commit';
+import { rememberUnknown, settle } from './commit';
 import { canSendStoredFiles, connectionFileBytesLeft, countConnectionFileBytes, readStoredFile } from './file-support';
 import { isOpen, openToolboxTool, toolboxesFamily, type Toolbox } from './toolbox';
 import { CONNECTION_GATE, hashArgs, openCallIntent, recordStep, refusal, takeRead, wrapMcpContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
@@ -242,7 +242,6 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
   const intent = await openCallIntent(ctx, name, def.connectionId, plan.stepArgs, `call "${clip(nameOf(def), 100)}" on "${def.connectionLabel}"; before anything else, ${check}`);
   if (intent === null) return LEASE_LOST_TEXT;
   attrs(ctx, 'write');
-  const unknownApproval = (): void => void ((ctx.memory.connections ??= {}).approved = null);
   try {
     const keepFiles = ctx.ext.files?.connectionFiles != null;
     const out = await ctx.ext.d.mcp!.call(ctx.run.userId, def.connectionId, def.name, plan.safe, { expect: { hash: def.hash, mode: 'write' }, signal: ctx.ports.control.abortSignal, maxChars: WRITE_CHARS, ...(keepFiles ? { keepFiles } : {}), ...(insert.length ? { insert } : {}) });
@@ -254,7 +253,7 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
     }
     if (out.kind === 'failed' && out.unknown) {
       await recordStep(ctx, name, started, plan.stepArgs, false, `${clip(out.text, 200)} The outcome is not known.`, { intent });
-      unknownApproval();
+      rememberUnknown(ctx, name, def.connectionId, `call "${clip(nameOf(def), 100)}" on "${def.connectionLabel}"`);
       return `${out.text} It may or may not have happened. Do not repeat it blindly: ${check}, and if you cannot tell, ask the owner.`;
     }
     // Certainly nothing was done (not allowed, not signed in, the arguments refused): the owner's approval stands for a retry.
@@ -269,7 +268,7 @@ function describe(def: McpRunTool, files = false): string {
   const title = def.title ? `${def.title}. ` : '';
   // E57.21: with agent files, a write tool's file fields say they take a stored file (fixed text; the field names are the server's).
   const fields = files && def.mode === 'write' ? fileFields(def.inputSchema).map((p) => clip(fieldName(p), 60)) : [];
-  const hint = fields.length ? ` [Files: ${fields.join(', ')} take${fields.length === 1 ? 's' : ''} a stored file's handle (file_ and ten characters); its content is sent only after the owner approves.]` : '';
+  const hint = fields.length ? ` [Files: ${fields.join(', ')} take${fields.length === 1 ? 's' : ''} a stored file's handle (file_ and ten characters); its content is read only when the call is made.]` : '';
   return clip(`[${def.connectionLabel}] ${title}${def.description}`.trim(), 700 - hint.length) + hint;
 }
 

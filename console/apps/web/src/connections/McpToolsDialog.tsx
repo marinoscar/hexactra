@@ -93,7 +93,7 @@ export function McpToolsDialog({ open, api, connection, canWrite, onClose, onCha
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" color="text.secondary">
-            Every tool starts off. A server describes its own tools, so what is written here is its claim, not Hexactra&apos;s. Choose <strong>Read</strong> only for a tool that just looks things up; a <strong>Write</strong> tool asks you before it runs.
+            Every tool starts off. A server describes its own tools, so what is written here is its claim, not Hexactra&apos;s. Choose <strong>Read</strong> only for a tool that just looks things up; a <strong>Write</strong> tool runs without asking when the goal needs it.
           </Typography>
           {error && (
             <Alert severity="error" onClose={() => setError(null)} role="alert">

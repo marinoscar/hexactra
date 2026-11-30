@@ -58,17 +58,14 @@ const store = () => {
 };
 
 describe('attaching the previous job\'s picture (E41.4)', () => {
-  it('sends the previous job\'s final screen after the owner approves a card that names it, with no browser', async () => {
+  it('sends the previous job\'s final screen without asking (E58.6), with no browser', async () => {
     const r = await chatWithPrevious('send');
     const fabric = fakeFabric();
-    const model = scriptedModel([[SEND], [SEND, FINISH]]);
+    const model = scriptedModel([[SEND, FINISH]]);
     const runner = kit.runner(model, fabric);
     runner.artifacts = store().artifacts as never;
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('waiting_human');
-    const q = await kit.prisma.question.findFirstOrThrow({ where: { runId: r.run.id, status: 'pending' } });
-    expect(JSON.stringify(q.action)).toContain('Screenshot from the previous job (final screen): previous-job-screenshot-step-4.png');
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
     expect(await runner.advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
     const sent = kit.fake.account(r.conn.id).sent;
     expect(sent).toHaveLength(1);
     expect(sent[0]!.attachments!.map((a) => [a.filename, a.bytes.toString()])).toEqual([['previous-job-screenshot-step-4.png', PICTURE.toString()]]);

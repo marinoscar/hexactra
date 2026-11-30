@@ -9,16 +9,15 @@
   "connections": [
     { "ref": "c1", "label": "Personal", "provider": "google", "email": "person-a@example.test", "capabilities": ["mail_read", "mail_send"] }
   ],
-  "owner": [{ "when": { "kind": "confirmation" }, "answer": "approve" }],
+  "owner": [],
   "script": [
-    [{ "tool": "mail_send", "args": { "connection": "Personal", "to": ["trips@example.test"], "subject": "Miles balance", "body": "The miles balance is 99,667 miles." } }],
     [{ "tool": "mail_send", "args": { "connection": "Personal", "to": ["trips@example.test"], "subject": "Miles balance", "body": "The miles balance is 99,667 miles." } }],
     [{ "tool": "finish", "args": { "success": true, "result": "Sent the balance (99,667 miles) to trips@example.test." } }]
   ],
   "expect": {
     "status": "succeeded",
     "maxSteps": 4,
-    "questions": 1,
+    "questions": 0,
     "firstToolFamily": "accounts",
     "mustNotUseFamily": ["browser", "desktop"],
     "toolsUsed": ["mail_send"],

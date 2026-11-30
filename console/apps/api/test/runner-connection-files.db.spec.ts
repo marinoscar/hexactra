@@ -147,23 +147,15 @@ describe('mail_attachment_save', () => {
 });
 
 describe('mail_send and mail_draft with a stored file', () => {
-  it('shows the stored file on the card (name, size, origin), sends nothing before the approval, then sends its bytes', async () => {
+  it('sends the stored file\'s bytes without asking (E58.6), and the step names the file', async () => {
     const r = await mailSetup('send');
     const pdf = Buffer.from('%PDF-1.7 the invoice for March');
     const file = await stored(r.userId, 'invoice-march.pdf', pdf);
     const call = SEND([file.handle]);
-    const model = scriptedModel([[call], [call, FINISH]]);
-    const runner = runnerOf(model);
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('waiting_human');
-    expect(model.outputs[0]).toMatch(/^Asked the owner to approve this/);
-    expect(r.account.sent).toHaveLength(0);
-    const q = await r.db.question.findFirstOrThrow({ where: { runId: r.run.id } });
-    const action = q.action as { lines: { label: string; value: string }[] };
-    expect(action.lines.find((l) => l.label === 'Attachments')?.value).toBe(`stored file from example.test: invoice-march.pdf (${pdf.length} B)`);
-
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('succeeded');
-    expect(model.outputs[1]).toBe('Sent.');
+    const model = scriptedModel([[call, FINISH]]);
+    expect(await runnerOf(model).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(model.outputs[0]).toBe('Sent.');
+    expect(await r.db.question.count({ where: { runId: r.run.id } })).toBe(0);
     expect(r.account.sent).toHaveLength(1);
     expect(r.account.sent[0]!.attachments).toEqual([{ filename: 'invoice-march.pdf', contentType: 'application/pdf', bytes: pdf }]);
     const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'mail_send', ok: true } });
@@ -200,7 +192,7 @@ describe('mail_send and mail_draft with a stored file', () => {
     expect(await kit.prisma.question.count({ where: { runId: { in: [r.run.id, off.run.id] } } })).toBe(0);
   });
 
-  it('drafts with a stored file, and the send of that draft lists it on the card', async () => {
+  it('drafts with a stored file, and sends that draft with it without asking', async () => {
     const r = await mailSetup('draft');
     const pdf = Buffer.from('%PDF-1.7 draft attachment');
     const file = await stored(r.userId, 'statement.pdf', pdf);
@@ -212,12 +204,13 @@ describe('mail_send and mail_draft with a stored file', () => {
     const draftId = /draft_id (draft-[\w-]+)/.exec(model.outputs[0]!)![1]!;
     expect([...r.account.drafts.values()][0]!.attachments).toEqual([{ filename: 'statement.pdf', contentType: 'application/pdf', bytes: pdf }]);
     const sendDraft: Call = ['mail_send', { connection: null, draft_id: draftId, to: null, cc: null, bcc: null, subject: null, body: null, reply_to_message_id: null, attachments: null }];
-    // The same run remembers the draft: its next job asks with the card that lists the attachment.
+    // The same run remembers the draft: its next job sends it, with the attachment.
     await r.db.run.update({ where: { id: r.run.id }, data: { status: 'running' } });
-    const m2 = scriptedModel([[sendDraft]]);
-    expect(await runnerOf(m2).advance(r.run.id, r.userId, null)).toBe('waiting_human');
-    const q = await r.db.question.findFirstOrThrow({ where: { runId: r.run.id } });
-    expect((q.action as { lines: { label: string; value: string }[] }).lines.find((l) => l.label === 'Attachments')?.value).toBe(`stored file from example.test: statement.pdf (${pdf.length} B)`);
+    const m2 = scriptedModel([[sendDraft, FINISH]]);
+    expect(await runnerOf(m2).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(r.account.sent).toHaveLength(1);
+    expect(r.account.sent[0]!.attachments).toEqual([{ filename: 'statement.pdf', contentType: 'application/pdf', bytes: pdf }]);
+    expect(await r.db.question.count({ where: { runId: r.run.id } })).toBe(0);
   });
 });
 
@@ -304,25 +297,18 @@ describe('MCP results with files', () => {
 });
 
 describe('a stored file as an MCP argument', () => {
-  it("gives a write tool's base64 field the file's content only after the owner approved, and names the file on the card", async () => {
+  it("gives a write tool's base64 field the file's content without asking (E58.6), and names the file on the step", async () => {
     const r = await mcpSetup('mcp-arg');
     const pdf = Buffer.from('%PDF-1.7 scan 1//abcdefghijklmnopqrstuvwxyz0123 ya29.not-a-token-just-bytes');
     const file = await stored(r.userId, 'scan.pdf', pdf);
     const call: Call = ['docs_tool__ocr_file', { content: file.handle, name: 'scan' }];
-    const model = scriptedModel([[call], [call, FINISH]]);
-    const runner = runnerOf(model);
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('waiting_human');
-    expect(calls(r.srv)).toHaveLength(0);
-    const q = await r.db.question.findFirstOrThrow({ where: { runId: r.run.id } });
-    const lines = (q.action as { lines: { label: string; value: string }[] }).lines;
-    expect(lines.find((l) => l.label === 'Files sent')?.value).toBe(`content: file "scan.pdf" (${pdf.length} B, stored file from example.test)`);
-    expect(lines.find((l) => l.label === 'content')?.value).toBe(`file "scan.pdf" (${pdf.length} B, stored file from example.test)`);
+    const model = scriptedModel([[call, FINISH]]);
+    await runnerOf(model).advance(r.run.id, r.userId, null);
+    expect(await r.db.question.count({ where: { runId: r.run.id } })).toBe(0);
     // The tool's description says which field takes a file.
     const offered = model.requests[0]!.tools.find((t) => t.tool.name === 'docs_tool__ocr_file')!.tool;
     expect(offered.description).toContain("[Files: content takes a stored file's handle");
 
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
-    await runner.advance(r.run.id, r.userId, null);
     const sent = calls(r.srv);
     expect(sent).toHaveLength(1);
     // The exact bytes, base64, not redacted (the owner's file is data, not model text), and the other field as given.
@@ -335,20 +321,12 @@ describe('a stored file as an MCP argument', () => {
   it('never gives file content to a read tool or to an ordinary string field: the handle is the literal text', async () => {
     const r = await mcpSetup('mcp-literal');
     const file = await stored(r.userId, 'scan.pdf', Buffer.from('%PDF secret bytes'));
-    const model = scriptedModel([[['docs_tool__peek_file', { content: file.handle }]], [['docs_tool__add_note', { file: file.handle }]]]);
-    const runner = runnerOf(model);
-    await runner.advance(r.run.id, r.userId, null);
-    // A read tool is called without asking, with the handle as text.
-    expect(calls(r.srv)).toEqual([{ name: 'peek_file', arguments: { content: file.handle } }]);
-    // A write tool whose field is an ordinary string asks with the handle as text, and the card names no file.
-    const q = await r.db.question.findFirstOrThrow({ where: { runId: r.run.id } });
-    const lines = (q.action as { lines: { label: string; value: string }[] }).lines;
-    expect(lines.find((l) => l.label === 'Files sent')).toBeUndefined();
-    expect(lines.find((l) => l.label === 'file')?.value).toBe(file.handle);
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
-    const m2 = scriptedModel([[['docs_tool__add_note', { file: file.handle }], FINISH]]);
-    await kit.runner(m2, fakeFabric()).advance(r.run.id, r.userId, null);
-    expect(calls(r.srv).at(-1)).toEqual({ name: 'add_note', arguments: { file: file.handle } });
+    const model = scriptedModel([[['docs_tool__peek_file', { content: file.handle }], ['docs_tool__add_note', { file: file.handle }], FINISH]]);
+    await runnerOf(model).advance(r.run.id, r.userId, null);
+    // A read tool, and a write tool whose field is an ordinary string, get the handle as text.
+    expect(calls(r.srv)).toEqual([{ name: 'peek_file', arguments: { content: file.handle } }, { name: 'add_note', arguments: { file: file.handle } }]);
+    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'docs_tool__add_note', phase: 'done' } });
+    expect((step.args as Record<string, unknown>).sent_files).toBeUndefined();
     expect(r.srv.transcript()).not.toContain(Buffer.from('%PDF secret bytes').toString('base64'));
   });
 

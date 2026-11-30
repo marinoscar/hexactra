@@ -33,7 +33,7 @@ Each step is a checklist. Tick what you saw.
 - [ ] Press **Test** on each account: one cheap read per switched-on capability passes, and the page shows no token and no scope string.
 - [ ] Note which **kinds** of account worked and which did not (a personal Gmail with the restricted permissions, a Workspace account, a personal Microsoft account, a work account that needed administrator approval). This settles the decision record's experiment matrix.
 - [ ] A **second account of the same provider** is a second connection (no duplicate); connecting the first again updates it.
-- [ ] **Always available** (E50.17): the Connections page says "What is switched on here is available to the agent in every task and chat. Sending or changing something still asks you first." A new chat, a task and a one-off run each can use your active accounts (at the capabilities switched on) and the MCP tools you set to read or write; pause one account and the next run does not get it; resume it and it is back.
+- [ ] **Always available** (E50.17): the Connections page says "What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that." (E58.6: a write you switched on runs without a question.) A new chat, a task and a one-off run each can use your active accounts (at the capabilities switched on) and the MCP tools you set to read or write; pause one account and the next run does not get it; resume it and it is back.
 
 ### 2. The example task
 
