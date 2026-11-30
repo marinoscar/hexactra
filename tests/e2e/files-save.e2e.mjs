@@ -128,10 +128,12 @@ try {
     const before = h.answers.length;
     const started = await h.act(s, { type: 'print_pdf', tab_id: tab });
     assert.deepEqual(Object.keys(started), ['download_id']);
-    // The action's answer says a download began; it holds no byte of the PDF.
-    assert.ok(h.announced.get(s)?.some((d) => d.download_id === started.download_id), 'print_pdf did not announce its download');
+    // The action's answer holds an id and no byte of the PDF.
     assert.ok(!h.answers.slice(before).some((a) => a.includes('JVBERi0')));
     const d = await h.nextDownload(s, (v) => v.download_id === started.download_id);
+    // The session is told a download began, on the answer of `print_pdf` itself or of its next action (Chromium 131 creates the
+    // download a moment after the call returns; Chrome 158 before).
+    assert.ok(h.announced.get(s)?.some((x) => x.download_id === started.download_id), 'the PDF\'s download was never announced to its session');
     // A file the agent made for this session: rule 1, named after the page's title, from the page's site.
     assert.equal(d.rule, 'agent_started');
     assert.equal(d.name, 'Invoice 4411_ November.pdf');

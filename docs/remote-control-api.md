@@ -452,7 +452,7 @@ A browser that cannot be asked (not connected, no reply before the deadline) fai
 - `landscape` (absent: upright pages) and `background` (absent: backgrounds are printed) are the only options. Without `tab_id` it is the tab the session acts on.
 - The extension sends one debugger command, `Page.printToPDF`. It is a plain command: no CDP domain is enabled for it and it raises no event.
 - **The PDF is never returned.** The extension hands it to Chrome as a download of the session (`chrome.downloads.download`, attribution rule `agent_started`), so it is written to `Hexactra/<session>/<download id>/<name>` like any download and leaves the node through [`download_pull`](#pulling-a-download-off-the-node). The bytes pass through the extension's memory, never through a control message.
-- Result: `{ "download_id": n }`. The operation's `downloads_started` names the same download. Follow it with `downloads_poll`.
+- Result: `{ "download_id": n }`. The download is announced to the session in `downloads_started`, on this operation or on the session's next one (when Chrome creates the download a moment after the call returns). Follow it with `downloads_poll`.
 - **The name** is the page's title made into one short component, with `.pdf` (`page.pdf` for a page without a usable title), and then sanitised by the file-name rules of every download. **`origin_domain`** is the host of the page.
 - **Nothing is masked in the PDF.** It is not a trace image: it holds everything the page shows. The console keeps it in agent storage only ([console/docs/files.md](../console/docs/files.md)).
 - A PDF larger than the session's file cap ends as `too_large`, as any download does. Seen on real Chromium: a PDF of 9 MiB is saved whole.
