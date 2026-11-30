@@ -693,7 +693,19 @@ export class FakeGoogle extends OutboundHttp {
       if (denied) return denied;
       const q = qp('q') ?? '';
       let hits = a.files.filter((f) => this.canSee(a, f));
-      for (const m of q.matchAll(/fullText contains '((?:[^'\\]|\\.)*)'/g)) hits = hits.filter((f) => f.name.toLowerCase().includes(m[1]!.replace(/\\(.)/g, '$1').toLowerCase()));
+      // As Drive: `name contains` matches any file's or folder's name; `fullText contains` matches a file's name or content, never
+      // a folder (a folder has no content, E58.11). `(name contains 'a' or fullText contains 'a')` is either.
+      const lit = (v: string) => v.replace(/\\(.)/g, '$1').toLowerCase();
+      const byName = (f: DriveFile, v: string) => f.name.toLowerCase().includes(lit(v));
+      const byFullText = (f: DriveFile, v: string) => f.mimeType !== 'application/vnd.google-apps.folder' && byName(f, v);
+      const V = "'((?:[^'\\\\]|\\\\.)*)'";
+      let rest = q;
+      for (const m of q.matchAll(new RegExp(`\\(name contains ${V} or fullText contains ${V}\\)`, 'g'))) {
+        hits = hits.filter((f) => byName(f, m[1]!) || byFullText(f, m[2]!));
+        rest = rest.replace(m[0], '');
+      }
+      for (const m of rest.matchAll(new RegExp(`fullText contains ${V}`, 'g'))) hits = hits.filter((f) => byFullText(f, m[1]!));
+      for (const m of rest.matchAll(new RegExp(`name contains ${V}`, 'g'))) hits = hits.filter((f) => byName(f, m[1]!));
       const mt = /mimeType = '([^']+)'/.exec(q)?.[1];
       if (mt) hits = hits.filter((f) => f.mimeType === mt);
       const parent = /'((?:[^'\\]|\\.)*)' in parents/.exec(q)?.[1];

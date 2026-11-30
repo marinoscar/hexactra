@@ -395,6 +395,13 @@ export class GraphRouter {
     }
 
     // ---- OneDrive ----
+    // A sharing link (E58.16): `u!` and the link in unpadded base64url; the fake resolves a link that ends with an item's id.
+    let share: RegExpExecArray | null;
+    if (rec.method === 'GET' && (share = /^\/shares\/u!([A-Za-z0-9_-]+)\/driveItem$/.exec(p))) {
+      const link = Buffer.from(share[1]!, 'base64url').toString('utf8');
+      const item = [...this.a.drive.values()].find((i) => new URL(link).pathname.endsWith(`/${i.id}`));
+      return item ? respond(200, driveItemJson(item)) : err(404, 'itemNotFound');
+    }
     if (p.startsWith('/me/drive')) return this.drive(rec, raw, url, body);
     return null;
   }

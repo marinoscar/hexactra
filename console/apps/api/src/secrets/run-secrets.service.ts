@@ -8,6 +8,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { SaveLoginService, type SaveLoginOffer, type SaveLoginOrigin, type SaveSignInResult } from './save-login.service';
 import { SecretsPolicyService } from './secrets-policy.service';
+import type { SaveUnavailableCode } from '../runner/sign-in-reason';
 import { SecretsProviderRegistrar, type RegistrationResult } from './secrets-provider.registrar';
 import { VaultConnectionService, type ProviderOutcome } from './vault-connection.service';
 import { hasCardScopes, hasIdentityScopes } from './vault-contract';
@@ -93,6 +94,41 @@ export class RunSecretsService {
    */
   saveLoginSupported(userId: string): Promise<boolean> {
     return this.saveLogins.supported(userId);
+  }
+
+  /** Why a sign-in the owner types cannot be saved now (E58.15): null when it can. Never throws. */
+  saveWhyNot(userId: string): Promise<SaveUnavailableCode | null> {
+    return this.saveLogins.whyNot(userId);
+  }
+
+  /** Why a card for `pageUrl` offers no save while the provider can save (E58.15): not https, or "Never for this site". Never throws. */
+  offerWhyNot(userId: string, pageUrl: string | null | undefined): Promise<SaveUnavailableCode | null> {
+    return this.saveLogins.offerWhyNot(userId, pageUrl);
+  }
+
+  /** Whether the built-in store is offered on this deployment (E58.15). Never throws. */
+  storeEnabled(): Promise<boolean> {
+    return this.saveLogins.storeEnabled();
+  }
+
+  /** How many logins the owner has open to the agent, where the provider can tell (the built-in store); null otherwise (E58.15). Never throws. */
+  openLoginCount(userId: string): Promise<number | null> {
+    return this.saveLogins.openLoginCount(userId);
+  }
+
+  /** Whether a near match can be fixed in one tick on the card (E58.15): the built-in store. Never throws. */
+  canAddOrigin(userId: string): Promise<boolean> {
+    return this.saveLogins.canAddOrigin(userId);
+  }
+
+  /** The owner's active provider (E58.15), or null when it cannot be read. Never throws. */
+  async activeProvider(userId: string): Promise<'vault' | 'builtin' | null> {
+    try {
+      const p = await this.policy.activeProvider(userId);
+      return p === 'builtin' ? 'builtin' : p === 'vault' ? 'vault' : null;
+    } catch {
+      return null;
+    }
   }
 
   /** What a `credentials` card offers to save (E37.16): the site the browser reported and the provider, or null. Never throws. */

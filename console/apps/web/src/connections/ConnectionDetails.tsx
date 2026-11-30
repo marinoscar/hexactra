@@ -31,6 +31,7 @@ const OPERATION_WORDS: Record<string, string> = {
   docs_append: 'Added text to a document',
   sheet_append_rows: 'Added rows to a spreadsheet',
   sheet_create: 'Created a spreadsheet',
+  folder_create: 'Created a folder',
   file_upload: 'Saved a file',
   email: 'Sent a report by email',
   sheet_row: 'Added a row after a run',

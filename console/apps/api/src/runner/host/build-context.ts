@@ -157,7 +157,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
     store,
-    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin && !isolated, currentUrl: () => currentUrlOf(browser), savedLoginsOff: run.task && !run.task.useSavedLogins ? { taskId: run.task.id, goal: run.goal } : null, ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
+    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin && !isolated, savedLoginsState: flags.savedLoginsState ?? null, saveLoginWhy: isolated ? 'isolated' : (flags.saveLoginWhy ?? null), currentUrl: () => currentUrlOf(browser), savedLoginsOff: run.task && !run.task.useSavedLogins ? { taskId: run.task.id, goal: run.goal } : null, ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
     control: controlPort(stop, db, run.id),
     policy,
     events: eventsPort(d.tasks, d.notifier, userId, run),

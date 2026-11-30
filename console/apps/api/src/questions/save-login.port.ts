@@ -52,4 +52,9 @@ export interface SaveLoginPort {
   save(userId: string, proposal: SaveLoginProposal, name: string, ctx: { questionId: string; runId: string | null }): Promise<{ itemId: string | null }>;
   /** Remember "Never for this site" for the owner and the registrable domain. */
   never(userId: string, domain: string): Promise<void>;
+  /**
+   * E58.15: the owner ticked a sign-in card's near match: add the page's exact origin to that saved login. Optional: a port without it
+   * refuses the tick. Throws {@link SaveLoginError}.
+   */
+  useNearMatch?(userId: string, near: { itemId: string; origin: string; name: string }, ctx: { questionId: string; runId: string | null }): Promise<void>;
 }

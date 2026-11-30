@@ -9,6 +9,7 @@ import { QuestionAnswerForm } from './QuestionAnswerForm';
 import { KIND_LABEL, SAVE_TOO_LATE_TEXT, answerText, askerText, remaining, type AnswerBody, type AskedQuestion, type InboxItem, type Question, type QuestionResponse } from './questions';
 import { goalExcerpt } from './runLabel';
 import { RunThumbnail } from './RunThumbnail';
+import { SignInWhy } from './SignInWhy';
 
 /** The first word of the prompt the runner asks with after a saved login was refused on a page that is not its site (`mismatchPrompt`). */
 export const SAVED_LOGIN_WARNING_PREFIX = 'Warning:';
@@ -158,6 +159,8 @@ export function QuestionCard({ question: q, now, canAnswer, onAnswer, onOpenBrow
             </Typography>
           )}
         </Stack>
+        {/* Why the owner is asked (E58.15): the server's line, above the model's words. */}
+        <SignInWhy question={q} />
         {/* A saved login was refused on the wrong site (E37.3, #593): the prompt says "Warning: ..." with both addresses, so it is a warning card. */}
         {q.kind === 'login' && q.prompt.startsWith(SAVED_LOGIN_WARNING_PREFIX) ? (
           <Alert severity="warning" data-testid="saved-login-warning" sx={{ whiteSpace: 'pre-wrap', ...WRAP }}>

@@ -15,6 +15,25 @@ export const isPersonal = (ctx: CapabilityContext): boolean => microsoftAccountK
 /** A path segment: Graph ids and names are percent-encoded (and `'` too, which `encodeURIComponent` leaves alone). */
 export const seg = (v: string): string => encodeURIComponent(v).replace(/'/g, '%27');
 
+/** The OneDrive and SharePoint hosts whose links Graph resolves (`/shares/{id}/driveItem`). */
+const DRIVE_LINK_HOST = /^(?:1drv\.ms|onedrive\.live\.com|[a-z0-9-]+(?:-my)?\.sharepoint\.com)$/i;
+
+/**
+ * E58.16: a OneDrive or SharePoint link the owner pasted, as Graph's sharing id (`u!` and the link in unpadded base64url, as Graph
+ * documents for `/shares`). An id, or a link to any other host, is null: it is used as an id.
+ */
+export function sharingId(input: string): string | null {
+  const v = input.trim();
+  let url: URL;
+  try {
+    url = new URL(v);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || !DRIVE_LINK_HOST.test(url.hostname)) return null;
+  return `u!${Buffer.from(v, 'utf8').toString('base64url')}`;
+}
+
 /** OData string literal contents: a quote is doubled. */
 export const odataString = (v: string): string => v.replace(/'/g, "''");
 

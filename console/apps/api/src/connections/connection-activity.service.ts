@@ -26,6 +26,7 @@ export const CONNECTION_TOOL_NAMES = [
   'docs_append',
   'sheet_append_rows',
   'sheet_create',
+  'folder_create',
   'file_upload',
 ] as const;
 

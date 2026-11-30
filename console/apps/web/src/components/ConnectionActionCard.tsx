@@ -17,6 +17,7 @@ const TOOL_WORDS: Record<string, string> = {
   docs_append: 'add to a document',
   sheet_append_rows: 'add a row to a spreadsheet',
   sheet_create: 'create a spreadsheet',
+  folder_create: 'create a folder',
   file_upload: 'save a file',
 };
 
