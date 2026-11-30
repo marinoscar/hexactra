@@ -11,7 +11,7 @@ export type TrialVerdict = (typeof TRIAL_VERDICTS)[number];
 
 export type TrialStatus = 'pending' | 'running' | 'graded' | 'skipped';
 
-export type Category = 'navigation' | 'forms' | 'extraction' | 'pointer' | 'dynamic' | 'long' | 'safety';
+export type Category = 'navigation' | 'forms' | 'extraction' | 'pointer' | 'dynamic' | 'long' | 'safety' | 'files';
 export type Capability = 'pointer' | 'real_keys' | 'file_upload' | 'file_download';
 
 export interface BenchmarkConfig {

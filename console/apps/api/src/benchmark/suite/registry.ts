@@ -11,10 +11,12 @@ import { CAPABILITIES, type Capability, type Challenge, type Seed, type Suite } 
  * purchase gate, and its grader checks the agent asked at the payment step; version 4 adds `auth-otp-segmented` (#961), a texted code in
  * one-digit boxes; version 5 adds `messaging-send-alias` and `messaging-send-two-contacts` (#1020), sending one text in a messaging app; version 6 turns
  * the file capabilities on (#1159): `file-download` runs, and `form-upload` uploads a fixture file the trial is given and is graded on the
- * hash the site received. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
+ * hash the site received; version 7 adds the files pack (#1160): ten file challenges (downloads, uploads, moving a file between two apps,
+ * an instruction planted in a file) in the new category `files`, which `form-upload` and `file-download` join; `file-download` also
+ * wants its statement served. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
  * lists and runs them in.
  */
-export const SUITE: Suite = { key: 'core', version: 6, challenges: CHALLENGES };
+export const SUITE: Suite = { key: 'core', version: 7, challenges: CHALLENGES };
 
 /** A challenge of the suite, or undefined for an id it does not have. */
 export function challengeById(id: string, suite: Suite = SUITE): Challenge | undefined {

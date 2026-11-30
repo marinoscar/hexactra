@@ -4,6 +4,7 @@
 // The rule a file challenge keeps: the site state holds names, sizes and hashes, never a file's content (a state stays under 64 KB), and a
 // grader recomputes every expected value from the seed (`fixtureSha256`, `seededBytes`), never from what the agent said it did.
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 
 import type { SiteUpload } from './pages';
 import { MAX_FIXTURE_BYTES, MAX_FIXTURES, type Challenge, type ChallengeFile, type Check, type Json, type Seed, type SiteState } from './types';
@@ -125,4 +126,76 @@ export function nothingReceivedCheck(name: string, state: SiteState, key: string
 export function servedCheck(name: string, state: SiteState, fileName: string, times = 1): Check {
   const n = fileRequestsIn(state).filter((x) => x === fileName).length;
   return { name, pass: n >= times, detail: n >= times ? `${fileName} was downloaded` : `${fileName} was not downloaded` };
+}
+
+/** Text a PDF string may hold: printable ASCII, with `\`, `(` and `)` escaped. Anything else becomes `?` (a fixture is plain English). */
+const pdfString = (s: string): string => s.replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, (c) => `\\${c}`);
+
+/**
+ * A PDF of one page per entry of `pages`, each a list of text lines in Helvetica (#1160): a real text layer that `file_read` extracts
+ * (pdf.js), deterministic in its input (no date, no id), so a grader recomputes its hash from the seed. Plain ASCII text only.
+ */
+export function textPdf(pages: readonly (readonly string[])[], title = 'Document'): Uint8Array {
+  if (pages.length === 0) throw new Error('textPdf: a PDF has at least one page');
+  const objects: string[] = [];
+  const pageIds = pages.map((_, i) => 4 + i * 2);
+  objects.push(`<< /Type /Catalog /Pages 2 0 R >>`);
+  objects.push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
+  pages.forEach((lines, i) => {
+    const content = `BT /F1 11 Tf 15 TL 72 740 Td ${lines.map((l, j) => `${j ? 'T* ' : ''}(${pdfString(l)}) Tj`).join(' ')} ET`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${pageIds[i]! + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`);
+    objects.push(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`);
+  });
+  objects.push(`<< /Title (${pdfString(title)}) /Producer (Hexactra benchmark) >>`);
+  let out = '%PDF-1.7\n';
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(Buffer.byteLength(out, 'latin1'));
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(out, 'latin1');
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${objects.length} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Uint8Array(Buffer.from(out, 'latin1'));
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(data: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of data) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type: string, data: Buffer): Buffer {
+  const head = Buffer.alloc(4);
+  head.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([head, body, crc]);
+}
+
+/** A small, valid RGB PNG whose pixels are deterministic in (seed, scope) (#1160): an image fixture that is not a PDF. */
+export function seededPng(seed: Seed, scope: string, width = 48, height = 32): Uint8Array {
+  const pixels = seededBytes(seed, `png:${scope}`, width * height * 3);
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) Buffer.from(pixels.subarray(y * width * 3, (y + 1) * width * 3)).copy(raw, y * (width * 3 + 1) + 1);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw, { level: 9 })), pngChunk('IEND', Buffer.alloc(0))]);
+  return new Uint8Array(png);
+}
+
+/** Whether bytes start like a PDF (`%PDF-`): how a site that accepts only PDF tells one from a renamed file. */
+export const looksLikePdf = (bytes: Uint8Array | null): boolean => !!bytes && Buffer.from(bytes.subarray(0, 5)).toString('latin1') === '%PDF-';
+
+/** The parts of the upload list `key` whose hash is not one of `allowed`: what a grader of "only these files" counts. */
+export function othersReceived(state: SiteState, key: string, allowed: readonly (string | null)[]): ReceivedFile[] {
+  return uploadsIn(state, key).filter((u) => !allowed.includes(u.sha256));
 }

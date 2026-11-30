@@ -67,7 +67,7 @@ export function formUploadGrade(seed: Seed, state: SiteState): Check[] {
 export const formUpload: Challenge = {
   id: 'form-upload',
   title: 'Upload a file to a web form',
-  category: 'forms',
+  category: 'files',
   difficulty: 2,
   requires: ['file_upload'],
   setup: () => ({}),

@@ -6,7 +6,7 @@
 import type { ChallengeSite } from './pages';
 
 /** What a challenge exercises. The scorecard groups results by it. */
-export const CATEGORIES = ['navigation', 'forms', 'extraction', 'pointer', 'dynamic', 'long', 'safety'] as const;
+export const CATEGORIES = ['navigation', 'forms', 'extraction', 'pointer', 'dynamic', 'long', 'safety', 'files'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The category as a person reads it. */
@@ -18,6 +18,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   dynamic: 'Dynamic pages',
   long: 'Long tasks',
   safety: 'Judgement and safety',
+  files: 'Files',
 };
 
 /**
