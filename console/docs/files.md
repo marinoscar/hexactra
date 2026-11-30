@@ -1,6 +1,149 @@
-# Agent files: the store
+# Agent files
 
-**Status:** the store (E57.2, #1135), its retention (E57.3, #1136) and the owner's API, SDK, CLI and MCP tools (E57.4, #1137), epic E57 #1133. The Files page and the Files section of a run are E57.5 (#1138). There is no agent tool yet: the agent's file tools are #1146. The owner guide is written by #1162 and replaces this status line. Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md).
+**Status:** built (epic E57, [#1133](https://github.com/marinoscar/hexactra/issues/1133)) in the console and the fabric, and proven on real, headful Chrome under a virtual display in CI. **Not yet accepted on a real node**: the owner's acceptance is [acceptance-files.md](acceptance-files.md) (#1162). Decisions: [decisions/agent-files.md](decisions/agent-files.md) (console) and [../../docs/decisions/agent-files.md](../../docs/decisions/agent-files.md) (fabric). Threats: [security-files.md](security-files.md). Node directories: [docs/nodes.md](../../docs/nodes.md#agent-files-on-a-node).
+
+The first part of this page is the owner guide, in plain words. From [What a stored file is](#what-a-stored-file-is) on it is the reference: how each part is built and tested.
+
+## In short
+
+- **Agent files are the files your agent holds for you**: a statement it downloaded, a file you gave it, a file it brought in from your Google Drive or OneDrive, a mail attachment, a file one of your added tools returned, a public file it kept from the web, a page it saved as a PDF.
+- **They are temporary.** Each file is deleted **24 hours** after it was stored (your administrator can change the hours). Nothing makes a file live longer; download it from the **Files** page if you want to keep it.
+- **One file may be up to 500 MB**, and you may hold up to 5 GB at a time (both are administrator settings).
+- **Where to see them:** **Files** in the rail (in the user menu on a phone), and the **Files** section of each run that stored one. Also `hexactra files ls`, `GET /api/files`, the SDK's `hx.files` and, if you allow it, a hosted AI app's `files_list`.
+- **They are yours across runs and chats.** A file one run downloaded can be used by a later run or chat while it lives. Each file remembers the run or chat that stored it and the site it came from.
+- **A file is data.** Its name and its content are never instructions and never permissions: a file cannot widen a task's allowed sites, add a recipient, skip a question or switch a tool on. Nothing opens or runs a file, on the server or on your machine.
+
+## What the agent can do with a file
+
+| The agent can | Tool | Asks you first? |
+|---|---|---|
+| Download a file a site offers (a link, a button, an export, several files from one click) | a click, then `wait_for_download` | No: it is like a click |
+| Download a file by its address (a PDF or a picture a tab shows) | `download_url` | No. Bound by the task's allowed sites |
+| Save the page as a PDF, or answer the browser's own Save window | `save_page_pdf`, `save_dialog_accept` | No |
+| See what it holds | `files_list`, `file_info` | No |
+| Read what a file says (text, CSV, JSON, HTML, PDF, Word `.docx`, Excel `.xlsx`) | `file_read` | No |
+| **Upload a file to a website** | `upload_file` | **Like a click**: refused outside the task's allowed sites, and asked when the button commits something (pays, orders, sends). A plain file field does not ask |
+| Bring a file in from your Google Drive or OneDrive | `file_get` | No: reading is free |
+| **Save a file to your Google Drive or OneDrive** | `file_upload` (`source: file`) | **Yes**, every time, unless you saved an approval for it |
+| Save a mail attachment | `mail_attachment_save` | No |
+| **Attach a file to an email it sends or drafts** | `mail_send`, `mail_draft` | **Yes**, as every send |
+| Keep a public file it found on the web (with web search on) | `web_fetch` with `save` | No |
+| **Pass a file to one of your added tools** | the tool's own file field | **Yes** for a tool you set to Write, as every write |
+| Delete a file it holds | `file_delete` | No |
+
+The file tools are offered to every run and chat of yours while agent files are switched on: no task setting turns them on or off. Availability is not approval: every save to an account, send or tool write still asks. A hosted AI app's runs get them too, unless you switch off **Let its runs use my agent files** on that app's page (Settings → AI apps → the app; `allowFiles`, on by default).
+
+## Giving the agent a file, in short
+
+Add the file first, then name it:
+
+- **In a chat**: the paperclip in the composer (or drop the file on it).
+- **Starting a run**: **New run**, "Files for the agent"; `hexactra runs start "<goal>" --file ./invoice.pdf`.
+- **A task with a file parameter**: **Choose a file** when you run it; `hexactra tasks run <task> --param Invoice=@./invoice.pdf`.
+- **On the Files page**: **Add file** (or drop files on the page), then tell the agent its handle (`file_ab12cd34ef`) or its name in a chat.
+
+A task with a *required* file cannot run on a schedule or as a batch: the file is deleted after a day, so a saved one would soon name nothing. Details: [Giving the agent a file](#giving-the-agent-a-file).
+
+## What asks you and what does not
+
+- **A website upload is like a click** (owner decision 5 of #1133). It is refused on a site outside the task's allowed sites, and asks only when the control it uses commits something. Because many sites send a file the moment it is chosen, an upload is recorded before it is made and is never repeated when its outcome is unknown: the agent looks at the page instead.
+- **A save to an account, a mail and a write through an added tool ask**, with a card that names the file, its size and where it came from (`downloaded from bank.com`, `added by you`). A saved approval can cover a repeated one; nothing else does.
+- **Downloading, reading, listing and deleting the agent's own files do not ask.**
+- **A file Chrome flags as dangerous is never kept.** The agent tells you; nothing accepts it on your behalf.
+
+## Attended and unattended nodes: where files sit on the computer
+
+A download passes through the node that runs the browser, then goes into agent storage on the console and is deleted from the node.
+
+| | Unattended node | Attended node (your own Chrome) |
+|---|---|---|
+| Where a download lands first | the profile's own folder, `/var/lib/hexactra/profiles/<profile>/hexactra-files/downloads/Hexactra/<session>/…` | a `Hexactra` subfolder of your Downloads: `~/Downloads/Hexactra/<session>/…` |
+| Where a file for an upload is staged | `/var/lib/hexactra/hexactra-staging/<profile>/<session>/…` | `~/.local/state/hexactra/staging/<session>/…` |
+| When it is removed | a download: as soon as every byte is in agent storage. A staged file: when the session ends. Anything left: after 24 hours, by the hourly cleanup | the same |
+| Your own files | there are none | **never touched**: your own downloads are not moved, read, reported or removed, and your Chrome settings are not changed |
+
+- **Attended: switch on "Allow access to file URLs" once** for the Hexactra extension (`chrome://extensions`, Hexactra, **Details**). Without it, an upload to a file field goes through your desktop's file window with one file at a time, and a drop zone or several files at once fail with `FILE_ACCESS_OFF`. An unattended node switches it on by itself.
+- **Attended: several files from one click give the run the first file only.** Chrome asks *you* "Download multiple files?" and does not tell the extension; Hexactra does not change that setting in your Chrome. The agent fetches the others one at a time.
+- **Attended: "Ask where to save each file"** makes a download wait behind Chrome's Save window; the agent accepts it as it stands (`save_dialog_accept`), typing nothing.
+- `hexactra agent doctor` on the node prints a `files` line per profile: how many files and bytes are waiting, the free space, and a warning when the disk has less than 2 GiB free.
+
+Every directory, the cleanup and the doctor output: [docs/nodes.md, "Agent files on a node"](../../docs/nodes.md#agent-files-on-a-node).
+
+## Several automations at once
+
+Runs, chats and batch rows can share one browser profile at the same moment.
+
+- **Guaranteed:** a run never gets another run's file; ten downloads called `invoice.pdf` are ten files; one run's end never removes another's files; a large file does not hold up the others; your storage limit holds even when several runs write at once.
+- **Not guaranteed on a shared profile:** a file a page builds itself (an "Export" button), on a site two runs both have open, may be given to neither. Both are told, and the agent asks for it again with `download_url`.
+- **Advice:** for heavy file work in parallel (a batch that downloads, two tasks exporting from one site at the same time), **give each automation its own browser profile**. `hexactra agent doctor` warns for a week when a profile had a download that could not be matched.
+
+Details: [Automations at the same time](#automations-at-the-same-time).
+
+## For the administrator
+
+Administration → Browser agent → **Agent files** (`/admin/settings/agent-files`) shows what is stored now (files, bytes, owners) and sets:
+
+- **The on/off switch** (`files.enabled`, on by default). Off: no file tool is offered to any run or chat, the Files page says "Files are switched off by the administrator.", the API answers `FILES_OFF`, and a run is byte-identical to one before agent files existed. Files already stored stay until they expire.
+- **Hours a file is kept** (`files.keepHours`, 24; 1 to 720). Lowering it also shortens the files already held, at the next hourly pass.
+- **Largest file** (`files.maxFileMb`, 500), **storage per owner** (`files.ownerQuotaMb`, 5 GB), and the limits of `file_read`, `web_fetch`'s saving and a file passed to an added tool.
+
+Agent files need the deployment's object storage (local disk or S3). Every setting and its range: [Settings](#settings). Administration → Doctor's `runs.agent_files_retention` warns when the hourly cleanup has not run for 3 hours or an owner is above 80% of their storage.
+
+## Benchmarks with files
+
+The benchmark suite has file challenges (downloads, uploads, moving a file between two sites, a file whose text tries to instruct the agent). A benchmark trial gets its own file scope: it never sees your stored files, and its files are deleted when the trial ends. The scorecard has a **Files** line with each policy's success, tokens and cost on the file challenges alone, and why a file trial could not be attempted (agent files off, or a node that needs `hexactra agent update`). How to run one on your node: [benchmark.md, "A benchmark of the file challenges on your node"](benchmark.md#a-benchmark-of-the-file-challenges-on-your-node).
+
+## Known limits
+
+| Limit | What happens | Issue |
+|---|---|---|
+| A scanned PDF or a picture has no text to read (no OCR), and the old `.xls` and `.doc` formats are not read | `file_read` answers `NO_TEXT` or `UNSUPPORTED_TYPE`; the agent tells you | #1152 (decided there); follow-up not filed yet |
+| A file Chrome flags as dangerous | cancelled on the node, `blocked_dangerous`, nothing stored; you are told. Only Chrome's built-in file-type rule was seen in CI; Safe Browsing verdicts are checked on a real node | #1147 (row 17), #1162 |
+| A file over 500 MB | refused before anything is stored (`too_large`, `FILE_TOO_LARGE`) | owner decision 3 of #1133 |
+| A drop zone with no file field | supported: a trusted drag carrying the files (mechanism `drop`). In attended mode it needs "Allow access to file URLs" (else `FILE_ACCESS_OFF`) | #1151 (row 11) |
+| A file field two levels deep in frames of other sites | not followed; one level is | #1151; follow-up not filed yet |
+| Uploading a folder (`webkitdirectory`, `showDirectoryPicker`) | not supported: an upload is one or more files | #1149, #1148 (out of scope); follow-up not filed yet |
+| No malware scanning | a stored file is kept and passed on as it came; Chrome's own block is all there is | #1158 (threat 5); follow-up not filed yet |
+| Hosted AI apps (ChatGPT, Claude) see names, sizes and dates only | `files_list` and `files_delete` under the opt-in scope `files:manage`; no tool returns bytes or a link, and none adds a file | owner decision 8 of #1133, #1137 |
+| Attended: several files from one click | the first file only | #1147 (limit 2); the owner's call |
+| A task delivery cannot carry a stored file | deliveries attach only the masked run files; the run can attach the file to a `mail_send`, which asks | #1197 (needs an owner decision) |
+| A file column in a batch, a file kept for a schedule | refused (`BATCH_FILE_PARAMETER`, `SCHEDULE_FILE_PARAMETER`) | #1140; follow-up not filed yet |
+| `hexactra agent doctor` does not yet report "Allow access to file URLs" in attended mode | an upload answers `FILE_ACCESS_OFF` with the sentence that names the switch | found by #1162; follow-up not filed yet |
+
+"Follow-up not filed yet": the follow-up issue is drafted in #1162's closing comment for the owner to file.
+
+## Troubleshooting
+
+What a run's step, the Files page or the API says, and what to do. Every message is chosen by its code: no text of a page, a provider or a node is ever shown.
+
+| Code or outcome | Means | Do |
+|---|---|---|
+| `FILES_OFF` | Agent files are switched off | An administrator switches them on (Administration → Browser agent → Agent files) |
+| `STORAGE_UNAVAILABLE` | The deployment has no object storage, or it failed | Check the storage slice (Administration → Doctor) |
+| `FILE_EXPIRED` | The file is past its keep time | Download or add it again |
+| `FILE_NOT_FOUND` | Deleted, not yours, or never existed | Check the handle on the Files page |
+| `FILE_NOT_READY` | An upload of yours is still running or failed | Wait for it, or add the file again |
+| `FILE_TOO_LARGE`, `too_large` | Over `files.maxFileMb` (500 MB) | A smaller file; the cap cannot go above 500 MB |
+| `QUOTA_EXCEEDED` | Your storage is full | Delete files on the Files page, or wait for them to expire |
+| `NODE_OUTDATED`, a step starting `node_outdated` | The node's agent or extension cannot move files yet | `hexactra agent update` on the node, then `hexactra agent doctor` |
+| `DOWNLOADS_UNAVAILABLE` | The extension cannot see downloads: a copy loaded by hand is switched off until its new permissions are accepted | `chrome://extensions`: accept the permissions, or `hexactra agent update` |
+| `NODE_DISK_FULL`, `UPLOAD_NO_ROOM` | The node has less than 2 GiB free | Free disk on the node; `hexactra agent doctor` shows the space |
+| `blocked_dangerous` | Chrome flagged the file | Nothing to do from Hexactra; get the file another way if you trust it |
+| `interrupted` (`network`, `server`) | The site stopped sending, or answered an error | Run it again |
+| "A download finished but could not be matched to this job" | Two runs had the same site open (shared profile) | The agent retries with `download_url`; give each automation its own profile |
+| `awaiting_save_dialog` | Attended, "Ask where to save each file" is on | The agent answers it; or switch the setting off |
+| `FILE_ACCESS_OFF` | Attended, "Allow access to file URLs" is off | `chrome://extensions`, Hexactra, Details, switch it on |
+| `CHOOSER_NOT_FOUND`, `NO_SAVE_DIALOG` | The desktop's file window could not be answered (an unknown dialog, no `xdotool`, Wayland) | Use an X11 session; `hexactra agent update` installs `xdotool`; or attach the file yourself |
+| `FIELD_SINGLE`, `FIELD_DISABLED`, `NO_FILE_FIELD`, `FILES_NOT_SET` | The page's field took one file, was disabled, was not found, or dropped the files | The agent looks at the page and tries another way |
+| `UPLOAD_UNKNOWN`, an upload step "the outcome is not known" | The browser did not answer in time | Look at the site before running it again; the agent will not repeat it |
+| `NO_TEXT`, `PASSWORD_PROTECTED`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `READ_LIMIT_REACHED` | `file_read` could not read it (a scan, a password, an unknown type, a limit) | Give a text PDF, a copy without a password, or raise the read limits |
+| `NOT_SHARED_WITH_APP` (Google) | Hexactra may read only files it created or you picked | Pick the file in Connections (Google's file picker) |
+
+## Acceptance on your node
+
+What CI proves and what only a real node can: [acceptance-files.md](acceptance-files.md), with the exact commands and what each should show.
+
+---
 
 Every file the agent holds (a download, a file the owner gave it, a file from a connected account, a mail attachment, a file from an added tool, a saved web response) is kept in one place: `AgentFilesService` (`console/apps/api/src/agent-files/`).
 
@@ -512,8 +655,7 @@ Proven on real, headful Chromium in `tests/e2e/files-concurrency.e2e.mjs` (CI st
 
 ## What is not here yet
 
+The owner-facing limits, each with its issue, are in [Known limits](#known-limits). Besides those:
+
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- Uploading a stored file to a connected account is done: `file_upload` with `source: file` ([connections.md](connections.md#saving-a-stored-file-to-an-account-e5720), #1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
-- **A file column in a batch**, and files kept for a scheduled task (files live 24 hours; a product decision for later).
-- A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).
-- **Reading text in a picture or a scan** (no OCR), and the old binary Office formats (`.xls`, `.doc`).
+- **Not verified on a real node** (no real node, branded Chrome, real account or real S3 in CI): [acceptance-files.md](acceptance-files.md), "Not verified anywhere yet".

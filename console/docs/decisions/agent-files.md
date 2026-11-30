@@ -64,7 +64,7 @@ From the fabric record; each line changes what a tool says. [spike] [decided]
 Owner decision 5 stands: a website upload is gated like a click (site gate, risk gate, intent recording). [decided]
 
 - The fabric answers with the mechanism it used: `input`, `chooser`, `drop` or `native_chooser`. The tool passes it on to the model in a fixed sentence.
-- **On a real node the extension needs "Allow access to file URLs"** for the first three. An unattended node switches it on by itself. In attended mode the person switches it on once on the extension's details page; until then every upload goes through the native file dialog, and a page that offers only a drop zone answers `FILE_ACCESS_OFF`. [spike] The sentence for `FILE_ACCESS_OFF` tells the owner where the switch is. `hexactra agent doctor` reports the switch (#1162).
+- **On a real node the extension needs "Allow access to file URLs"** for the first three. An unattended node switches it on by itself. In attended mode the person switches it on once on the extension's details page; until then every upload goes through the native file dialog, and a page that offers only a drop zone answers `FILE_ACCESS_OFF`. [spike] The sentence for `FILE_ACCESS_OFF` tells the owner where the switch is. `hexactra agent doctor` was to report the switch: **not built** (found by #1162, which drafted the follow-up); until then the `FILE_ACCESS_OFF` sentence is how the owner learns of it.
 - `showOpenFilePicker` pages work only through the native dialog (`native_chooser`). [spike]
 - A page that reads the file itself or uploads it the moment it is chosen needs nothing special: the field is set as a person's pick sets it, and the page's `change` event is trusted. [spike] That is also why an upload is a commit-class action.
 
