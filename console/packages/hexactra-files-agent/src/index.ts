@@ -9,4 +9,5 @@ export * from './gates';
 export * from './ports';
 export * from './results';
 export * from './tools';
+export * from './upload';
 export * from './wait';

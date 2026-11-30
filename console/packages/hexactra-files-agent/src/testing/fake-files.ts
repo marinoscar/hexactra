@@ -9,7 +9,7 @@ import { fakePolicy, fakeRun, type FakeRun, type FakeRunOptions } from '@marinos
 import { DEFAULT_FILES_LIMITS, type FilesContext, type FilesExt, type FilesHostExt, type FilesLimits, type FileSites } from '../context';
 import { FileToolError, type FileToolErrorCode } from '../errors';
 import { filesGates } from '../gates';
-import type { DownloadInterruptReason, DownloadPort, DownloadState, DownloadView, FileListQuery, FileSource, FileStorePort, FileUsage, FileView } from '../ports';
+import type { DownloadInterruptReason, DownloadPort, DownloadState, DownloadView, FileListQuery, FileSource, FileStorePort, FileUsage, FileView, UploadPort } from '../ports';
 
 /** The clock of the fakes: a fixed instant, so "deleted in 24 h" is the same in every test. */
 export const FAKE_NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
@@ -325,7 +325,8 @@ export interface FakeFilesRunOptions extends FakeRunOptions<FilesHostExt> {
   store?: FakeFileStore;
   /** Null: a run that never opens a browser (the download tools are not offered). */
   downloads?: FakeDownloads | null;
-  // fake:option E57.16 (#1150) `upload?: FakeUpload | null;`
+  /** A fake of the upload port. Absent or null: `upload_file` is not offered. */
+  upload?: UploadPort | null;
 
   // fake:option E57.18 (#1152) `reader?: FakeFileReader | null;`
 
@@ -349,6 +350,7 @@ export function fakeFilesRun(options: FakeFilesRunOptions = {}): FakeFilesRun {
     downloads,
     sites: options.allowedHosts ? fakeFileSites(options.allowedHosts) : null,
     limits: { ...FAKE_FILES_LIMITS, ...options.limits },
+    ...(options.upload ? { upload: options.upload } : {}),
     ...options.files,
   };
   const stop = new PressableControl();

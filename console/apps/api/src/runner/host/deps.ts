@@ -68,7 +68,7 @@ export interface HostDeps {
   /** `web_fetch` on the console server (E50.6): the port of a run. Absent: no run is offered `web_fetch`. */
   webFetch?: Pick<WebFetchService, 'forRun'>;
   /** The agent file store (E57.2, E57.12): what the file tools list, describe and delete, and where a download is stored. Absent: no run is offered a file tool. */
-  agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'list' | 'usage' | 'remove'>;
+  agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'open' | 'list' | 'usage' | 'remove'>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
   log: Logger;

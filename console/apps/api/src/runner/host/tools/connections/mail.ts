@@ -1,13 +1,13 @@
 // The mail tools (E39.7): search and read are free; a draft only puts a message in the owner's Drafts; sending and organising ask.
 // Provider-neutral: they speak to `MailCapability`, which Google and Microsoft implement. A message's text is the owner's DATA: every result says so.
-import { randomUUID } from 'node:crypto';
-
 import { z } from 'zod';
 
 import { outgoingMail, type OutgoingAttachment } from '../../../../connections/capabilities';
 import type { QuestionAction } from '../../../../questions/questions.contract';
 import { clip, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
+import { fileErrorCode, fileErrorText, runUpload, stepFile, uploadGated } from '@marinoscar/hexactra-files-agent';
 import type { HostContext } from '../../context';
+import { isFabricUploads } from '../../files/upload-port';
 import { loadRunArtifact, noteArtifact, type RunArtifactRef } from './artifacts';
 import { commitCall } from './commit';
 import { CONNECTION_GATE, callConnection, hashArgs, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
@@ -113,6 +113,16 @@ export const mailRead = tool({
   },
 });
 
+/** The file field an attachment goes to when the model names none: the page's only file input. */
+const ANY_FILE_INPUT = 'input[type=file]';
+const NO_AGENT_FILES = 'An attachment cannot be put on a page in this job: agent files are not available. Tell the owner and ask them to attach it.';
+
+/** The target and the step's arguments of one `mail_attachment_to_browser` call, as the gates and the step read them. */
+const attachmentTarget = (a: { message_id: string; attachment_id: string; selector: string | null }) => ({
+  target: { selector: a.selector ?? ANY_FILE_INPUT },
+  args: { message_id: a.message_id, attachment_id: a.attachment_id, ...(a.selector ? { selector: a.selector } : {}) },
+});
+
 export const mailAttachmentToBrowser = tool({
   name: 'mail_attachment_to_browser',
   group: 'connection',
@@ -122,37 +132,37 @@ export const mailAttachmentToBrowser = tool({
     'The attachment is cut off at 10 MB.',
   parameters: z.object({ connection, message_id: z.string().min(1).max(512), attachment_id: z.string().min(1).max(512), selector: z.string().max(500).nullable() }),
   available: (ctx) => offers(ctx, 'mail_read') && ctx.ext.connections.needsBrowser !== 'never',
-  execute: async (ctx, a) => {
+  // A website upload (E57.16, #1150): gated like a click on the file field (the site gate, then the risk gate), and commit-class, because
+  // many sites send a file the moment it is chosen. Without the upload port the tool answers by itself and nothing is gated.
+  commits: true,
+  gated: uploadGated<{ message_id: string; attachment_id: string; selector: string | null }>('mail_attachment_to_browser', (_ctx, a) => attachmentTarget(a)) as never,
+  execute: async (ctx, a, decision) => {
     const refused = await ctx.preflight();
     if (refused) return refused;
     const started = Date.now();
     const picked = await pickConnection(ctx, a.connection, 'mail_read', false);
     if (!picked.ok) return picked.text;
     noteCall(ctx, picked.live.provider, 'mail_read', 'read');
-    const stepArgs = { connection: picked.live.label, message_id: a.message_id, attachment_id: a.attachment_id, ...(a.selector ? { selector: a.selector } : {}) };
-    if (!ctx.ext.d.artifacts) return 'Attachments cannot be staged for the browser here: no storage is configured.';
+    const { target, args } = attachmentTarget(a);
+    const stepArgs = { connection: picked.live.label, ...args };
+    // The attachment is stored in agent storage (source `mail`) and uploaded like any stored file: the same port as `upload_file`.
+    const uploads = ctx.ext.files?.upload;
+    if (!isFabricUploads(uploads)) return NO_AGENT_FILES;
     const got = await callConnection(ctx, { id: picked.live.id, label: picked.live.label }, 'mail', (m) => m.getAttachment(a.message_id, a.attachment_id));
     if (!got.ok) {
       await recordStep(ctx, 'mail_attachment_to_browser', started, stepArgs, false, got.text);
       return got.text;
     }
-    const file = got.value;
-    // The bytes wait in the run's own store for the length of one browser action; the browser takes them by handle and they are deleted.
-    const key = `runs/${ctx.run.userId}/${ctx.run.id}/upload-${randomUUID()}`;
-    await ctx.ext.d.artifacts.put(key, file.bytes, file.contentType);
+    let kept;
     try {
-      const op = await ctx.ext.browser.act({ type: 'upload_file', selector: a.selector ?? 'input[type=file]', file: { name: file.filename, content_type: file.contentType, size: file.size, artifact_key: key } }, 45_000, { signal: ctx.ports.control.abortSignal });
-      const ok = op.state === 'succeeded';
-      const summary = ok ? `gave the browser the attachment "${clip(file.filename, 80)}" (${sizeText(file.size)})` : `the browser could not take the attachment: ${clip(op.error ?? op.state, 200)}`;
-      await recordStep(ctx, 'mail_attachment_to_browser', started, { ...stepArgs, name: file.filename, size: file.size }, ok, summary);
-      return ok ? `Done: "${file.filename}" (${sizeText(file.size)}) is in the file field. Check the page.` : `The browser could not take the file (${op.error ?? op.state}). The browser host may not support uploads yet; tell the owner and ask them to attach it.`;
+      kept = await uploads.keep({ source: 'mail', name: got.value.filename, bytes: got.value.bytes });
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      await recordStep(ctx, 'mail_attachment_to_browser', started, stepArgs, false, `the browser could not take the attachment: ${clip(message, 200)}`);
-      return `The browser could not take the file (${clip(message, 200)}). Tell the owner and ask them to attach it.`;
-    } finally {
-      await ctx.ext.d.artifacts.delete(key).catch(() => undefined);
+      const code = fileErrorCode(e);
+      await recordStep(ctx, 'mail_attachment_to_browser', started, stepArgs, false, `the attachment could not be stored (${code})`);
+      return fileErrorText(code);
     }
+    // `files` is what the run page reads for a file this tool stored: its handle, masked name and size. Never a byte.
+    return runUpload(ctx as never, { tool: 'mail_attachment_to_browser', files: [kept.id], target, decision, args: { ...stepArgs, files: [stepFile(ctx as never, kept)] }, started });
   },
 });
 
