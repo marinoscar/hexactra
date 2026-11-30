@@ -137,7 +137,7 @@ export class CapabilityHub {
           return port.putFile(input);
         }),
       // The limits of the hub: a caller can read them without a connection. An adapter may be stricter in what it streams.
-      limits: () => ({ maxGetBytes: this.limits.fileGetBytes, maxPutBytes: 0, resumable: false }),
+      limits: () => ({ maxGetBytes: this.limits.fileGetBytes, maxPutBytes: this.limits.fileUploadBytes, resumable: false }),
     };
   }
 

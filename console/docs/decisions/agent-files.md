@@ -213,7 +213,7 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 - **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
 - **Batch rows with a file column**: out of scope (#1140).
 - **Several files from one click in attended mode**: the first only, until the owner decides to let the extension lift Chrome's prompt (fabric record, section 4).
-- **Provider part sizes** are from documentation; #1154 re-reads both references.
+- **Provider part sizes** are from documentation (section 2); #1154 kept them (Google 8 MiB, a multiple of 256 KiB; Graph 10 MiB, a multiple of 320 KiB) without an account to try them on.
 - **A real node**: nothing here ran on one. #1162 is the acceptance.
 
 ### 11. The upload tool as built (#1150)
@@ -253,12 +253,25 @@ E57.24 finished the threat model ([../security-files.md](../security-files.md): 
 - **A given file's name stays unmasked in `runs.context.files`**: it is the owner's own name, as `agent_files.name` and the Files API; steps keep names masked, and no export, delivery or report reads `context`. A run view returns it (REST and MCP `run_status`). Stated in the threat model.
 - **`files.enabled` off is byte-identical against the stored snapshots:** two cases of `test/runner-characterisation.db.spec.ts` ("offers every tool…", "pins a run with web search on…") run again with the file store bound and switched off and must equal the pinned run; the snapshot file is unchanged.
 
-### 14. Mail and MCP files as built (#1155)
+### 14. A stored file into a connected account as built (#1154)
+
+Reference: [../connections.md](../connections.md#saving-a-stored-file-to-an-account-e5720). [decided]
+
+- **`file_upload` keeps its name and gains a third source**, `source: "file"` with `file` (a handle). The screenshot and report paths, their card and their hash are unchanged. The tool stays in `docs.ts`; the gate and the call of a stored file are in `tools/connections/stored-upload.ts` (shared support, so `docs.ts` stays under its line limit).
+- **One resumable loop for both providers** (`connections/files/resumable-upload.ts`, `resumableUpload` and `readParts`): the adapter speaks its protocol (`send`, `status`, `cancel`), the loop owns flat memory, retry from what the session holds, Stop and what is certain. A failure before the last part is certain (a session makes no file until it has every byte) and the session is cancelled; only a last part with no definite answer carries `outcomeUnknown`, and its session is left alone.
+- **Google always uses the resumable session**, even for a small file; **Microsoft** uses a simple upload only for an empty file (an upload session takes none).
+- **`fileUploadBytes`** (500 MB) is a new `CapabilityLimits` field; `attachmentBytes` (10 MB) stays for mail and for the run-artifact uploads.
+- **The store is reached through `ConnectionFilesPort.open`**, an optional method of the files toolset's existing port (the host binds it to `AgentFilesService.open` for the run's owner). Each try of the call opens the file afresh, so a stream is never sent twice.
+- **`commitCall` takes a long call** (`long: { signal, activityMs }`, `unknown`, `outcome`): the owner's Stop then ends the run with the step recorded, and an unknown outcome is remembered as an unknown step, so no saved approval covers that tool on that account again in the run, as after a crash. The other connection tools do not pass `long` and are unchanged.
+- **The card adds `Type`, `Account` and `Folder` lines** (and `display: save a file to "<account>"`); the step keeps `args.uploaded` (not `files`, which the run page reads as files a tool stored).
+- **No real Google or Microsoft account was used.** The fakes gained the resumable protocols (Google: `uploadType=resumable`, 308 with `Range`, `bytes */total`, 499 on cancel; Graph: 202 with `nextExpectedRanges`, status by GET, DELETE), part-size checks, and a part that fails before or after it is taken; the conformance kit's `putFile` half (300 MB with flat memory and two failed parts, Stop, a broken source, the gate, no token or name in telemetry) passes for both.
+
+### 15. Mail and MCP files as built (#1155)
 
 - **An attachment is read through the connection file port**, not a new interface: `CapabilityHub.attachments(ctx)` (gated by `mail_read`) and `CapabilityProvider.mailAttachments?`, with `FileRef` `{ id: attachmentId, parent: messageId }`; `putFile` is `NOT_SUPPORTED`. Both mail adapters pass the conformance kit (`midBytes` and `bigBytes` are harness options; the kit gained `midBytes`). The Buffer `MailCapability.getAttachment` (10 MB) stays for its callers: changing its result to a stream would have changed the capability schema the deliveries and the hub validate. [decided]
 - **Gmail's attachment is JSON** (`attachments.get`, base64url `data`): the field is decoded as it streams (`jsonBase64Field`). The most is 25 MB at Gmail and 150 MB at Outlook (`$value`), lowered by `CapabilityLimits.mailAttachmentBytes` (optional) and `fileGetBytes`. [code]
 - **Parameters** are `connection`, `message_id`, `attachment_id` (as `mail_read` lists them and `mail_attachment_to_browser` takes them), not the issue's `account`, `message`, `attachment`. [decided]
-- **Outgoing files are a union in `attachments`**: a stored file's handle (a string) or the artifact object, for `mail_send` and (new) `mail_draft`. A separate `files` field would have added a required parameter to every existing call. The bytes are read through `ConnectionFilesPort.read` (new, optional) only after the approval. [decided]
+- **Outgoing files are a union in `attachments`**: a stored file's handle (a string) or the artifact object, for `mail_send` and (new) `mail_draft`. A separate `files` field would have added a required parameter to every existing call. The bytes are read through `ConnectionFilesPort.open` (#1154) only after the approval (`readStoredFile`, `tools/connections/file-support.ts`). [decided]
 - **MCP results** keep files only when the run has agent files (`keepFiles`); off, a result is read exactly as before. 10 files a result, 32 MB on the wire for such a call. Names: the resource address's last part, else `image-1.png`. [code]
 - **MCP arguments:** detection by schema only (`contentEncoding: base64`, `format: byte`), write tools only; the content is inserted after redaction (`CallOptions.insert`). The owner's mark on a field in the Connections page is **not built** (the schema decides); an embedded resource is served through its nested base64 `blob` field. The limit is the system setting `files.mcpFileArgumentMb` (default 5, 1 to 25). [decided]
 - **A delivery does not carry a stored file:** deliveries attach only masked E35 files, and a stored file is unmasked; that is the owner's decision, filed as #1197. [decided]

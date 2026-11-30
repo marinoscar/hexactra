@@ -2,7 +2,7 @@
 // `runConnectionFileConformance(harness)` from its own spec, with its adapter behind the capability hub and its fake provider; the
 // kit owns the files, the assertions and the instruments. docs/connections.md, "Adding file transfer to a connection".
 //
-// What it proves of `getFile` (the half this issue ships; `putFile` is #1154 and adds its cases to this kit):
+// What it proves of `getFile` (E57.19):
 //   * the bytes arrive whole, with the declared size and a content type;
 //   * STREAMING with flat memory: a large file (500 MB unless the harness says otherwise) passes without being held;
 //   * the SIZE CAP: a file that declares more than the cap is refused before its content is asked for, and one that hides its
@@ -14,6 +14,15 @@
 //   * the NAME is a clean file name;
 //   * the hub's gate holds: a paused account and a switched-off capability make no request;
 //   * no token, provider text or file name is in a span, a log line or a metric.
+//
+// And of `putFile` (E57.20, #1154), when the provider takes files (`limits().maxPutBytes > 0`):
+//   * a stored file arrives whole (size and sha256 as the provider received them), under a clean name, into the folder asked;
+//   * a LARGE file (300 MB unless the harness says otherwise) goes up in parts with flat memory, a part that fails before the
+//     provider processed it and one whose answer is lost are each resumed, never sent twice and never leaving a gap;
+//   * the size cap refuses before any request; Stop mid-upload fails ABORTED with nothing created and the session cancelled; a
+//     source that breaks off is INTERRUPTED, nothing created, the session cancelled; neither says its outcome is unknown;
+//   * the hub's gate holds: a paused account and a switched-off `docs_write` make no request;
+//   * no token is in a result or an error, and no token or file name is in a span, a log line or a metric.
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 
@@ -48,16 +57,35 @@ export interface FileConformanceWorld {
   requests(): number;
   /** What the adapter recorded as metrics so far (an adapter without metrics: an empty list). */
   metrics(): unknown[];
+  // ---- putFile (E57.20). A provider that takes no files yet leaves these out; the kit then checks only that it refuses. ----
+  /** What the provider holds of the file `putFile` created (by the id it answered): its name, size, sha256 and folder. Null: no such file. */
+  stored?(id: string): { name: string; size: number; sha256: string; folderId: string | null } | null;
+  /** Files the provider created through uploads so far. */
+  created?(): number;
+  /** Upload sessions still open at the provider. */
+  openUploads?(): number;
+  /** Upload sessions the client cancelled. */
+  cancelledUploads?(): number;
+  /** The next upload part fails: `before` the provider took it (a 503), or `after` (it took the part and the answer is lost). */
+  failPart?(when: 'before' | 'after'): void;
+  /** The byte counts of the upload parts the provider received, in order. */
+  parts?(): number[];
+  /** A folder the port can upload into, by its id. */
+  folder?(): string;
 }
 
 export interface FileConformanceHarness {
   /** The provider's name, for the test titles. */
   name: string;
-  world(opts?: { maxGetBytes?: number; docsRead?: boolean; paused?: boolean }): FileConformanceWorld;
+  world(opts?: { maxGetBytes?: number; maxPutBytes?: number; docsRead?: boolean; docsWrite?: boolean; paused?: boolean }): FileConformanceWorld;
   /** The size of the flat-memory file (default 500 MB). */
   bigBytes?: number;
   /** The size of the files the give-up and Stop cases stream (default 64 MB): a port whose most is smaller (a mail attachment, #1155) sets it. */
   midBytes?: number;
+  /** The size of the flat-memory upload (default 300 MB; `FILE_KIT_PUT_MB` overrides). */
+  bigPutBytes?: number;
+  /** The provider's part size: every part but the last is exactly this. */
+  partBytes?: number;
 }
 
 const MB = 1024 * 1024;
@@ -75,7 +103,7 @@ export interface Source {
 }
 
 /** A deterministic file of `size` bytes that allocates nothing per chunk, counts what it serves and knows when it was closed. */
-export function patternSource(size: number, opts: { failAt?: number; hangAt?: number } = {}): Source {
+export function patternSource(size: number, opts: { failAt?: number; hangAt?: number; onServe?: (served: number) => void } = {}): Source {
   const src: Source = {
     opened: 0,
     closed: 0,
@@ -93,6 +121,7 @@ export function patternSource(size: number, opts: { failAt?: number; hangAt?: nu
           sent += n;
           src.served += n;
           this.push(n === CHUNK ? PATTERN : PATTERN.subarray(0, n));
+          opts.onServe?.(src.served);
         },
         destroy(err, cb) {
           src.closed++;
@@ -315,19 +344,142 @@ export function runConnectionFileConformance(h: FileConformanceHarness): void {
       expect(w.requests()).toBe(before);
     });
 
-    it('states its limits; putFile is refused with a closed code until the provider takes files (#1154)', async () => {
-      const w = h.world({ maxGetBytes: 7 * MB });
-      const src = patternSource(4);
-      w.seed({ name: 'a.bin', declaredSize: 4, open: src.open });
+    it('states its limits', async () => {
+      const w = h.world({ maxGetBytes: 7 * MB, maxPutBytes: 5 * MB });
       const limits = w.port().limits();
       expect(limits.maxGetBytes).toBe(7 * MB);
-      expect(limits.maxPutBytes).toBeGreaterThanOrEqual(0);
       expect(typeof limits.resumable).toBe('boolean');
-      if (limits.maxPutBytes === 0) {
+      if (w.stored) expect(limits.maxPutBytes).toBe(5 * MB);
+      else {
         const body = patternSource(4).open();
         expect(closed(await failure(w.port().putFile({ name: 'x.bin', contentType: 'application/octet-stream', size: 4, stream: body })))).toMatch(/^(NOT_SUPPORTED|CAPABILITY_OFF|PERMISSION_MISSING)$/);
         body.destroy();
       }
+    });
+
+    describe('putFile', () => {
+      const putWorld = (opts?: Parameters<FileConformanceHarness['world']>[0]): Required<FileConformanceWorld> => {
+        const w = h.world(opts);
+        if (!w.stored || !w.created || !w.openUploads || !w.cancelledUploads || !w.failPart || !w.parts || !w.folder) throw new Error(`${h.name}: a provider that takes files gives the kit every putFile hook`);
+        return w as Required<FileConformanceWorld>;
+      };
+      const takesFiles = h.world().stored !== undefined;
+      const maybe = takesFiles ? it : it.skip;
+      const bigPut = Number(process.env.FILE_KIT_PUT_MB ?? 0) * MB || (h.bigPutBytes ?? 300 * MB);
+
+      maybe('puts a stored file whole, under a clean name, and leaves no session open', async () => {
+        const w = putWorld();
+        const size = 3 * MB + 123;
+        const src = patternSource(size);
+        const put = await w.port().putFile({ name: 'invoice-march.pdf', contentType: 'application/pdf', size, stream: src.open() });
+        expect(put.id.length).toBeGreaterThan(0);
+        expect(put.name).toBe('invoice-march.pdf');
+        expect(w.stored(put.id)).toEqual({ name: 'invoice-march.pdf', size, sha256: patternSha256(size), folderId: null });
+        expect(w.openUploads()).toBe(0);
+        await until(() => src.closed === src.opened);
+        expect(src.closed).toBe(1);
+        // Every part but the last is the provider's part size.
+        const parts = w.parts();
+        if (h.partBytes) for (const p of parts.slice(0, -1)) expect(p).toBe(h.partBytes);
+        expect(parts.reduce((n, p) => n + p, 0)).toBe(size);
+      });
+
+      maybe('puts a file into the folder asked, and an empty file too', async () => {
+        const w = putWorld();
+        const folderId = w.folder();
+        const put = await w.port().putFile({ name: 'a.txt', contentType: 'text/plain', size: 10, stream: patternSource(10).open(), folderId });
+        expect(w.stored(put.id)?.folderId).toBe(folderId);
+        const empty = await w.port().putFile({ name: 'empty.txt', contentType: 'text/plain', size: 0, stream: patternSource(0).open() });
+        expect(w.stored(empty.id)).toMatchObject({ size: 0 });
+      });
+
+      maybe(`puts ${Math.round(bigPut / MB)} MB in parts with flat memory, resuming a part that failed and one whose answer was lost`, async () => {
+        const w = putWorld({ maxPutBytes: bigPut });
+        const part = h.partBytes ?? 8 * MB;
+        let failed = 0;
+        let before: NodeJS.MemoryUsage | null = null;
+        let peak = 0;
+        let next = 0;
+        const src = patternSource(bigPut, {
+          onServe: (served) => {
+            // Two failures in the middle of the file: one the provider never saw, one it took and whose answer was lost.
+            if (failed === 0 && served > 3 * part) (w.failPart('before'), (failed = 1));
+            else if (failed === 1 && served > 7 * part) (w.failPart('after'), (failed = 2));
+            if (served < next) return;
+            next = served + 8 * MB;
+            const m = process.memoryUsage();
+            before ??= m;
+            peak = Math.max(peak, m.heapUsed + m.arrayBuffers - (before.heapUsed + before.arrayBuffers));
+          },
+        });
+        const put = await w.port().putFile({ name: 'large.bin', contentType: 'application/octet-stream', size: bigPut, stream: src.open() });
+        expect(failed).toBe(2);
+        expect(w.stored(put.id)).toEqual({ name: 'large.bin', size: bigPut, sha256: patternSha256(bigPut), folderId: null });
+        // Nothing is sent twice but the part the provider refused: the one whose answer was lost was not sent again.
+        const parts = w.parts();
+        expect(parts.reduce((n, p) => n + p, 0)).toBeLessThanOrEqual(bigPut + (h.partBytes ?? 16 * MB));
+        expect(parts.reduce((n, p) => n + p, 0)).toBeGreaterThan(bigPut);
+        expect(w.created()).toBe(1);
+        expect(w.openUploads()).toBe(0);
+        // Held whole, the file would add its own size; one part (and the collector's lag) is what a stream adds.
+        expect(peak).toBeLessThan(Math.min(256 * MB, bigPut / 2));
+      }, 300_000);
+
+      maybe('refuses a file larger than the cap before any request', async () => {
+        const w = putWorld({ maxPutBytes: 1 * MB });
+        const before = w.requests();
+        const body = patternSource(2 * MB).open();
+        expect(closed(await failure(w.port().putFile({ name: 'big.bin', contentType: 'application/octet-stream', size: 2 * MB, stream: body })))).toBe('TOO_LARGE');
+        body.destroy();
+        expect(w.requests()).toBe(before);
+      });
+
+      maybe('Stop mid-upload fails ABORTED with nothing created, the session cancelled and the source closed', async () => {
+        const w = putWorld();
+        const stop = new AbortController();
+        const size = 64 * MB;
+        const part = h.partBytes ?? 8 * MB;
+        // Stop once two parts have been read: the provider holds some of the file.
+        const src = patternSource(size, { onServe: (served) => served > 2 * part && stop.abort() });
+        const putting = failure(w.port(stop.signal).putFile({ name: 'stopped.bin', contentType: 'application/octet-stream', size, stream: src.open() }));
+        const e = await putting;
+        expect(closed(e)).toBe('ABORTED');
+        expect((e as CapabilityError).details.outcomeUnknown).toBeFalsy();
+        expect(w.created()).toBe(0);
+        expect(w.openUploads()).toBe(0);
+        expect(w.cancelledUploads()).toBe(1);
+        await until(() => src.closed === 1);
+        expect(src.closed).toBe(1);
+        expect(src.served).toBeLessThan(size);
+      });
+
+      maybe('a source that breaks off is INTERRUPTED: nothing created, the session cancelled, no unknown outcome', async () => {
+        const w = putWorld();
+        const size = 40 * MB;
+        const src = patternSource(size, { failAt: 20 * MB });
+        const e = await failure(w.port().putFile({ name: 'broken.bin', contentType: 'application/octet-stream', size, stream: src.open() }));
+        expect(closed(e)).toBe('INTERRUPTED');
+        expect(errorSurface(e)).not.toContain('PROVIDER-SOCKET-TEXT');
+        expect((e as CapabilityError).details.outcomeUnknown).toBeFalsy();
+        expect(w.created()).toBe(0);
+        expect(w.openUploads()).toBe(0);
+      });
+
+      maybe('goes through the hub: a paused account and docs_write off make no request; the token is in no result or error', async () => {
+        for (const [opts, code] of [[{ paused: true }, 'CONNECTION_PAUSED'], [{ docsWrite: false }, 'CAPABILITY_OFF']] as const) {
+          const w = putWorld(opts);
+          const before = w.requests();
+          const body = patternSource(4).open();
+          expect(closed(await failure(w.port().putFile({ name: 'a.bin', contentType: 'application/octet-stream', size: 4, stream: body })))).toBe(code);
+          body.destroy();
+          expect(w.requests()).toBe(before);
+        }
+        const w = putWorld();
+        const put = await w.port().putFile({ name: 'fine.txt', contentType: 'text/plain', size: 10, stream: patternSource(10).open() });
+        const surface = JSON.stringify(put);
+        for (const secret of w.secrets()) expect(surface.includes(secret)).toBe(false);
+        expect(surface).not.toMatch(/upload_id|uploadSession|\/up\//);
+      });
     });
 
     describe('telemetry', () => {
@@ -354,6 +506,10 @@ export function runConnectionFileConformance(h: FileConformanceHarness): void {
           await failure(drain(broken.stream));
           const over = await w.port().getFile(w.seed({ name: NAME, declaredSize: null, open: patternSource(2 * MB).open }));
           await failure(drain(over.stream));
+          if (w.stored) {
+            await w.port().putFile({ name: NAME, contentType: 'application/pdf', size: 1000, stream: patternSource(1000).open() });
+            await failure(w.port().putFile({ name: NAME, contentType: 'application/pdf', size: 1000, stream: patternSource(1000, { failAt: 100 }).open() }));
+          }
         } finally {
           out.mockRestore();
           err.mockRestore();

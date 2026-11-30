@@ -79,11 +79,11 @@ export const FILE_TRANSFER_METHODS = {
 } as const satisfies Record<string, { effect: Effect; capability: Capability }>;
 export type FileTransferMethod = keyof typeof FILE_TRANSFER_METHODS;
 
-const PUT_LATER = 'Not yet: saving a stored file to the account comes with #1154.';
+const PUT_RESUMABLE = 'Up to 500 MB, through a resumable upload session (a failed part is sent again).';
 
 export const FILE_TRANSFER_MATRIX: Record<FileTransferMethod, Record<MatrixColumn, MatrixCell>> = {
   getFile: row(limited(`${PICKED} A Google document, spreadsheet or presentation is exported (PDF unless another format is asked), up to the 10 MB Google exports.`), limited('The file as it is stored; no export to another format.')),
-  putFile: row(no(PUT_LATER), no(PUT_LATER)),
+  putFile: row(limited(`${PICKED_FOLDER} ${PUT_RESUMABLE}`), limited(PUT_RESUMABLE)),
 };
 
 /** Whether accounts of this provider offer a file transfer method: some column of the provider is not `unsupported`. An unknown provider (an MCP server) offers none. */

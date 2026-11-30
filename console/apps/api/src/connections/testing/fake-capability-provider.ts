@@ -193,6 +193,8 @@ export class FakeCapabilityProvider implements CapabilityProvider {
   readonly calls: FakeCall[] = [];
   /** Milliseconds each call takes (to test Stop). */
   latencyMs = 0;
+  /** E57.20: called after each chunk `putFile` reads, with the bytes so far. */
+  onPut?: (bytes: number) => void | Promise<void>;
   private readonly accounts = new Map<string, FakeAccount>();
   private readonly failures: { key: string; error: Error; times: number }[] = [];
   /** Services this provider does not offer (the hub answers NOT_SUPPORTED). */
@@ -477,7 +479,7 @@ export class FakeCapabilityProvider implements CapabilityProvider {
    */
   files(ctx: CapabilityContext): ConnectionFilePort | undefined {
     if (this.without.has('files')) return undefined;
-    const limits = () => ({ maxGetBytes: ctx.limits.fileGetBytes, maxPutBytes: 0, resumable: false });
+    const limits = () => ({ maxGetBytes: ctx.limits.fileGetBytes, maxPutBytes: ctx.limits.fileUploadBytes, resumable: true });
     return {
       limits,
       getFile: async (ref, opts = {}) => {
@@ -498,8 +500,29 @@ export class FakeCapabilityProvider implements CapabilityProvider {
           stream: guardFileStream(source, { maxBytes: limits().maxGetBytes, signal: ctx.signal }),
         };
       },
-      putFile: async () => {
-        throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+      // E57.20: the stored file is read part by part (never held beyond the fake's own copy); Stop between chunks fails it ABORTED with
+      // nothing created, as an upload session does. `onPut` runs after each chunk (a test stops the run there).
+      putFile: async (input) => {
+        const a = await this.enter(ctx, 'files', 'putFile', [{ name: input.name, contentType: input.contentType, size: input.size, folderId: input.folderId ?? null }]);
+        const chunks: Buffer[] = [];
+        let got = 0;
+        try {
+          for await (const c of input.stream) {
+            if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
+            const b = Buffer.isBuffer(c) ? c : Buffer.from(c as Uint8Array);
+            got += b.length;
+            chunks.push(b);
+            await this.onPut?.(got);
+            if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
+          }
+        } finally {
+          input.stream.destroy();
+        }
+        if (got !== input.size) throw new CapabilityError('PROVIDER_ERROR', { status: 0, reason: 'INTERRUPTED' });
+        const f = a.addFile({ id: newId('created-file'), name: input.name, kind: input.contentType === 'application/pdf' ? 'pdf' : 'other', mimeType: input.contentType, size: got, parentId: input.folderId ?? null });
+        a.uploads.set(f.id, Buffer.concat(chunks));
+        a.writes.push({ method: 'files.putFile', id: f.id });
+        return { id: f.id, name: f.name, ...(f.webUrl ? { webUrl: f.webUrl } : {}) };
       },
     };
   }

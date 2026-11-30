@@ -41,6 +41,8 @@ export interface CapabilityLimits {
   sheetCells: number;
   /** One file streamed out of a connection into agent storage (E57.19, `ConnectionFilePort.getFile`), in bytes. The store's own cap (`files.maxFileMb`) applies as well. */
   fileGetBytes: number;
+  /** One stored file saved to a connection (E57.20, `ConnectionFilePort.putFile`), in bytes. Mail keeps `attachmentBytes`; the store's own cap (`files.maxFileMb`) applies as well. */
+  fileUploadBytes: number;
   /**
    * One mail attachment streamed into agent storage (E57.21, `CapabilityHub.attachments`), in bytes. Unset: each provider's own most (Gmail
    * 25 MB, Outlook 150 MB). `fileGetBytes` and the store's cap apply as well. Set lower to be stricter; tests set it to measure large files.
@@ -54,6 +56,7 @@ export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.free
   outgoingMailBytes: 18 * 1024 * 1024,
   sheetCells: 5_000,
   fileGetBytes: 500 * 1024 * 1024,
+  fileUploadBytes: 500 * 1024 * 1024,
 });
 
 /** A list page is never larger than this, whatever the caller asks. */

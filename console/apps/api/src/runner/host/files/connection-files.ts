@@ -2,7 +2,7 @@
 // file, and with #1155 a mail attachment and a file an added tool returned) is streamed into agent storage for the run's owner.
 // Never a Buffer: the stream goes through the caller's byte allowance into `AgentFilesService.write`, which hashes, sniffs and stores
 // it as it arrives. Every failure is a closed code; the text of what the connection or the store threw is never read.
-import { Transform, pipeline, type Readable, type TransformCallback } from 'node:stream';
+import { Transform, pipeline, type TransformCallback } from 'node:stream';
 
 import { FileToolError, isFileToolError, type ConnectionFilesPort, type FileToolErrorCode } from '@marinoscar/hexactra-files-agent';
 
@@ -31,40 +31,17 @@ export function sourceErrorCode(e: unknown): FileToolErrorCode {
   return code === 'TOO_LARGE' ? 'SOURCE_TOO_LARGE' : code === 'ABORTED' ? 'ABORTED' : 'SOURCE_INTERRUPTED';
 }
 
-/** Reads `stream` whole, failing with `FILE_TOO_LARGE` the moment it passes `maxBytes` (the store's row can be larger than it said). */
-async function collect(stream: Readable, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  try {
-    for await (const chunk of stream) {
-      if (signal?.aborted) throw new FileToolError('ABORTED');
-      bytes += (chunk as Buffer).length;
-      if (bytes > maxBytes) throw new FileToolError('FILE_TOO_LARGE');
-      chunks.push(chunk as Buffer);
-    }
-  } finally {
-    stream.destroy();
-  }
-  return Buffer.concat(chunks, bytes);
-}
-
-export function connectionFilesPort(files: Pick<FileStore, 'create' | 'write'> & Partial<Pick<FileStore, 'get' | 'open'>>, s: { owner: FileOwner; runId: string; chatId: string | null }): ConnectionFilesPort {
-  const { get, open } = files;
+export function connectionFilesPort(files: Pick<FileStore, 'create' | 'write'> & Partial<Pick<FileStore, 'open'>>, s: { owner: FileOwner; runId: string; chatId: string | null }): ConnectionFilesPort {
   return {
-    // A stored file on its way out to a connection (E57.21): the size is checked against the row first, so a file that is too large
-    // is refused before a byte is read; the bytes are counted again as they arrive. Only a `ready` file of this owner is read.
-    ...(get && open
+    // E57.20 (#1154): a stored file read out to a connection (`file_upload` with a stored file). The owner's scope, as every read.
+    ...(typeof files.open === 'function'
       ? {
-          async read(ref: string, opts: { maxBytes: number; signal?: AbortSignal }) {
+          open: async (file: string) => {
             try {
-              const meta = await get.call(files, s.owner, ref);
-              if (meta.state !== 'ready') throw new FileToolError('FILE_NOT_FOUND');
-              if (meta.size > opts.maxBytes) throw new FileToolError('FILE_TOO_LARGE');
-              if (opts.signal?.aborted) throw new FileToolError('ABORTED');
-              const opened = await open.call(files, s.owner, meta.id);
-              return { file: fileView(opened.meta), bytes: await collect(opened.stream, opts.maxBytes, opts.signal) };
+              const opened = await files.open!(s.owner, file);
+              return { file: fileView(opened.meta), stream: opened.stream };
             } catch (e) {
-              throw isFileToolError(e) ? e : new FileToolError(storeErrorCode(e));
+              throw new FileToolError(storeErrorCode(e));
             }
           },
         }

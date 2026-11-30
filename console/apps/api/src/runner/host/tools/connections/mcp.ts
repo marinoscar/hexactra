@@ -32,7 +32,7 @@ import { ATTR } from '../../../trace-attributes';
 import type { HostContext } from '../../context';
 import type { HostDeps } from '../../deps';
 import { settle } from './commit';
-import { connectionFileBytesLeft, countConnectionFileBytes } from './file-support';
+import { canSendStoredFiles, connectionFileBytesLeft, countConnectionFileBytes, readStoredFile } from './file-support';
 import { isOpen, openToolboxTool, toolboxesFamily, type Toolbox } from './toolbox';
 import { CONNECTION_GATE, hashArgs, openCallIntent, recordStep, refusal, takeRead, wrapMcpContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
@@ -100,7 +100,7 @@ async function planFileArguments(ctx: HostContext, def: McpRunTool, safe: Record
     const ref = typeof v === 'string' ? fileRef(v.trim()) : null;
     if (!ref) continue;
     const files = ctx.ext.files;
-    if (!files?.connectionFiles?.read) return NO_FILES;
+    if (!files || !canSendStoredFiles(ctx)) return NO_FILES;
     let file: FileView;
     try {
       file = await files.store.info(ref);
@@ -227,10 +227,9 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
   // A stored file's content is read only now, once the owner approved (or a saved approval covered) this exact call. Nothing is sent without it.
   const insert: { path: string[]; value: string }[] = [];
   for (const f of plan.fileArgs) {
-    const read = ctx.ext.files?.connectionFiles?.read;
-    if (!read) return NO_FILES;
+    if (!canSendStoredFiles(ctx)) return NO_FILES;
     try {
-      const got = await read(f.file.id, { maxBytes: await fileArgumentLimit(ctx), signal: ctx.ports.control.abortSignal });
+      const got = await readStoredFile(ctx, f.file.id, await fileArgumentLimit(ctx));
       insert.push({ path: f.path, value: got.bytes.toString('base64') });
     } catch (e) {
       const code = fileErrorCode(e);

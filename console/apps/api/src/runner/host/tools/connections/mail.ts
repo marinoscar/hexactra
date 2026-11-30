@@ -11,7 +11,7 @@ import type { HostContext } from '../../context';
 import { isFabricUploads } from '../../files/upload-port';
 import { loadRunArtifact, noteArtifact, type RunArtifactRef } from './artifacts';
 import { commitCall } from './commit';
-import { FILE_GET_MAX_MS, connectionFileBytesLeft, countConnectionFileBytes } from './file-support';
+import { FILE_GET_MAX_MS, canSendStoredFiles, connectionFileBytesLeft, countConnectionFileBytes, readStoredFile } from './file-support';
 import { CONNECTION_GATE, callConnection, hashArgs, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
 const tool = <P extends z.ZodTypeAny>(def: Parameters<typeof defineRunnerTool<HostContext, P>>[0]) => defineRunnerTool(def) as unknown as RunnerTool<HostContext>;
@@ -296,7 +296,7 @@ async function planAttachments(ctx: HostContext, items: readonly z.output<typeof
       const ref = fileRef(item.trim());
       if (!ref) return `"${clip(item, 64)}" is not a file handle. Give a stored file's handle (file_ and ten characters) from files_list. Nothing was sent.`;
       const files = ctx.ext.files;
-      if (!files?.connectionFiles?.read) return NO_STORED_FILES;
+      if (!files || !canSendStoredFiles(ctx)) return NO_STORED_FILES;
       let file: FileView;
       try {
         file = await files.store.info(ref);
@@ -334,10 +334,9 @@ async function attachmentBytes(ctx: HostContext, plan: AttachmentPlan): Promise<
       out.push(item.file);
       continue;
     }
-    const read = ctx.ext.files?.connectionFiles?.read;
-    if (!read) return NO_STORED_FILES;
+    if (!canSendStoredFiles(ctx)) return NO_STORED_FILES;
     try {
-      const got = await read(item.file.id, { maxBytes: ATTACHMENT_MAX_BYTES, signal: ctx.ports.control.abortSignal });
+      const got = await readStoredFile(ctx, item.file.id, ATTACHMENT_MAX_BYTES);
       // The type the store found by looking at the bytes; one a header cannot carry is sent as plain bytes.
       const typed = outgoingAttachment.safeParse({ filename: got.file.name, contentType: got.file.contentType, bytes: got.bytes });
       out.push(typed.success ? typed.data : { filename: got.file.name.slice(0, 255), contentType: 'application/octet-stream', bytes: got.bytes });

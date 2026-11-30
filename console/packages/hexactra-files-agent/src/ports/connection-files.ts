@@ -28,19 +28,18 @@ export interface IncomingConnectionFile {
   maxBytes?: number;
 }
 
-/** A stored file's bytes on their way OUT, to a connection (E57.21): a mail attachment, a file an added tool takes. */
-export interface OutgoingConnectionFile {
+/** A stored file on its way OUT to one of the owner's connections (E57.20, #1154: `file_upload` with a stored file). */
+export interface OutgoingStoredFile {
   file: FileView;
-  /** At most the `maxBytes` asked for. They stay in the host: never in a step, a result, a log, a span or a model's context. */
-  bytes: Buffer;
+  /** The bytes as the store reads them. Read to the end or destroyed. */
+  stream: Readable;
 }
 
 export interface ConnectionFilesPort {
   save(file: IncomingConnectionFile): Promise<FileView>;
   /**
-   * The bytes of a stored file of the owner (handle or id), to send through a connection (E57.21, #1155). A file larger than `maxBytes`
-   * is refused with `FILE_TOO_LARGE` before a byte is read; a file that is not ready is `FILE_NOT_FOUND`. Throws a `FileToolError` only.
-   * Optional: a host without it offers no outgoing file.
+   * Opens a stored file of the run's owner (handle or id) to send it to a connection (E57.20). Throws a `FileToolError` with a store
+   * code (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Absent: this host sends no stored file to a connection.
    */
-  read?(file: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<OutgoingConnectionFile>;
+  open?(file: string): Promise<OutgoingStoredFile>;
 }
