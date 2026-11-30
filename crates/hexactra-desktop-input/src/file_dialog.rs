@@ -17,6 +17,10 @@
 //! 3. keys go through `xdotool` with an argument vector, never a shell;
 //! 4. a dialog left open is closed with Escape.
 //!
+//! Enter is pressed again (at most [`ENTER_TRIES`] times) while the dialog
+//! is still open and still holds the focus: GTK can drop an Enter that
+//! reaches a busy dialog (#1202).
+//!
 //! Window properties are read from the X server directly (no extra tool on
 //! the node). A dialog this module does not know how to answer (a portal or
 //! KDE dialog of another process, a display that is not X11) is "not found".
@@ -42,8 +46,12 @@ pub enum DialogError {
 
 /// How long a dialog gets to appear after the click that opens it.
 pub const DIALOG_APPEAR: Duration = Duration::from_secs(8);
-/// How long a dialog gets to close after Enter.
+/// How long a dialog gets to close after the last Enter.
 pub const DIALOG_CLOSE: Duration = Duration::from_secs(6);
+/// How long one Enter gets to close a dialog before it is pressed again.
+pub const ENTER_AGAIN_AFTER: Duration = Duration::from_millis(2000);
+/// Most times Enter is pressed in one dialog.
+pub const ENTER_TRIES: u32 = 3;
 const POLL: Duration = Duration::from_millis(150);
 const TOOL_TIMEOUT: Duration = Duration::from_secs(10);
 /// Delay between typed characters, in milliseconds.
@@ -179,6 +187,36 @@ pub fn picker_refuses_in(cmdline: &[u8], environ: &[u8], path: &Path) -> bool {
     inside_any(&blocked, path)
 }
 
+/// What the X server says about one window, read for the window check.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WindowFacts {
+    /// The window's id.
+    pub id: u32,
+    /// Its `_NET_WM_PID`.
+    pub pid: Option<u32>,
+    /// Whether `_NET_WM_WINDOW_TYPE` lists `_NET_WM_WINDOW_TYPE_DIALOG`.
+    pub dialog_type: bool,
+    /// Its `WM_TRANSIENT_FOR` (0 or absent: none).
+    pub transient_for: Option<u32>,
+    /// The `_NET_WM_PID` of the window it is transient for.
+    pub owner_pid: Option<u32>,
+    /// Whether it is mapped and viewable.
+    pub viewable: bool,
+}
+
+/// The window check (`docs/decisions/agent-files.md`, section 8, condition
+/// 1): a window is a file dialog of Chrome process `chrome_pid` only when
+/// it is a dialog (`_NET_WM_WINDOW_TYPE_DIALOG`), its `_NET_WM_PID` is that
+/// process, it is transient for another window (`WM_TRANSIENT_FOR`) of the
+/// same process, and it is viewable. Never a title.
+pub fn is_file_dialog_of(w: &WindowFacts, chrome_pid: u32) -> bool {
+    w.pid == Some(chrome_pid)
+        && w.dialog_type
+        && w.transient_for.is_some_and(|o| o != 0 && o != w.id)
+        && w.owner_pid == Some(chrome_pid)
+        && w.viewable
+}
+
 #[cfg(target_os = "linux")]
 mod x {
     use x11rb::connection::Connection;
@@ -301,20 +339,32 @@ mod x {
         }
 
         fn is_dialog_of(&self, w: Window, pid: u32) -> bool {
-            if self.pid(w) != Some(pid) {
-                return false;
-            }
-            if !self
-                .prop32(w, self.net_wm_window_type)
-                .contains(&self.dialog)
-            {
-                return false;
-            }
-            let owner = self.prop32(w, AtomEnum::WM_TRANSIENT_FOR.into());
-            let Some(owner) = owner.first().copied().filter(|o| *o != 0 && *o != w) else {
-                return false;
+            // Read lazily, in the order of the check: most windows are not
+            // the process's, and are left after one property.
+            let mut facts = super::WindowFacts {
+                id: w,
+                pid: self.pid(w),
+                ..Default::default()
             };
-            self.pid(owner) == Some(pid) && self.viewable(w)
+            if facts.pid != Some(pid) {
+                return false;
+            }
+            facts.dialog_type = self
+                .prop32(w, self.net_wm_window_type)
+                .contains(&self.dialog);
+            if !facts.dialog_type {
+                return false;
+            }
+            facts.transient_for = self
+                .prop32(w, AtomEnum::WM_TRANSIENT_FOR.into())
+                .first()
+                .copied();
+            facts.owner_pid = facts
+                .transient_for
+                .filter(|o| *o != 0 && *o != w)
+                .and_then(|o| self.pid(o));
+            facts.viewable = facts.owner_pid == Some(pid) && self.viewable(w);
+            super::is_file_dialog_of(&facts, pid)
         }
 
         /// Whether the keyboard focus is on `dialog` or a window inside it.
@@ -397,6 +447,19 @@ mod x {
             let _ = self.conn.destroy_window(win);
             let _ = self.conn.flush();
             text
+        }
+
+        /// Leave the X PRIMARY selection with no owner, so that the next
+        /// owner is whoever selects text after this: a selection the
+        /// dialog's toolkit made earlier (an earlier dialog's name) is never
+        /// read for a new one.
+        pub fn clear_primary(&self) {
+            let primary: Atom = AtomEnum::PRIMARY.into();
+            let _ = self
+                .conn
+                .set_selection_owner(x11rb::NONE, primary, x11rb::CURRENT_TIME);
+            // A round trip: the server has applied it before this returns.
+            let _ = self.conn.get_input_focus().map(|c| c.reply());
         }
 
         fn convert(&self, win: Window, selection: Atom, max: usize) -> Option<String> {
@@ -592,6 +655,80 @@ async fn wait_closed(chrome_pid: u32, dialog: u32, wait: Duration) -> bool {
     }
 }
 
+/// One dialog, as [`press_enter_until_closed`] sees it.
+#[async_trait::async_trait]
+trait EnterTarget: Send + Sync {
+    /// Whether the keyboard focus is still inside the dialog.
+    async fn focused(&self) -> bool;
+    /// Press Enter (to whatever holds the focus).
+    async fn press_enter(&self) -> Result<(), DialogError>;
+    /// Whether the dialog is gone within `wait`.
+    async fn closed_within(&self, wait: Duration) -> bool;
+}
+
+struct XDialog {
+    chrome_pid: u32,
+    dialog: u32,
+}
+
+#[async_trait::async_trait]
+impl EnterTarget for XDialog {
+    async fn focused(&self) -> bool {
+        focus_in(self.dialog).await
+    }
+    async fn press_enter(&self) -> Result<(), DialogError> {
+        run("xdotool", &accept_dialog_keys(), TOOL_TIMEOUT)
+            .await
+            .map(|_| ())
+            .map_err(DialogError::Unavailable)
+    }
+    async fn closed_within(&self, wait: Duration) -> bool {
+        wait_closed(self.chrome_pid, self.dialog, wait).await
+    }
+}
+
+/// Press Enter in a dialog until it closes: `Ok(true)` once it is gone,
+/// `Ok(false)` when it is still open after [`ENTER_TRIES`] presses (the
+/// last one waited for up to `close_within`).
+///
+/// GTK's file chooser can drop an Enter that reaches it while it is still
+/// busy with the keys before it (its location field completes a typed path
+/// as folders load). Seen under CPU contention (#1202): the dialog stayed
+/// open with the whole path in its field, and a second Enter closed it in
+/// about a second. So an Enter that has not closed the dialog after
+/// [`ENTER_AGAIN_AFTER`] is pressed again, and only while the dialog is
+/// still open and still holds the focus: never into another window. A
+/// second Enter for a dialog that was already answering is harmless: the
+/// dialog answers once and is destroyed.
+async fn press_enter_until_closed(
+    target: &dyn EnterTarget,
+    close_within: Duration,
+) -> Result<bool, DialogError> {
+    for attempt in 1..=ENTER_TRIES {
+        if attempt > 1 && !target.focused().await {
+            // The focus moved (an error dialog of its own, or another
+            // window): no more keys. Closed after all, or not ours to press.
+            return Ok(target.closed_within(Duration::ZERO).await);
+        }
+        target.press_enter().await?;
+        let wait = if attempt == ENTER_TRIES {
+            close_within
+        } else {
+            ENTER_AGAIN_AFTER
+        };
+        if target.closed_within(wait).await {
+            if attempt > 1 {
+                tracing::info!(
+                    attempt,
+                    "a file dialog closed after Enter was pressed again"
+                );
+            }
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Answer the "Open File" dialog of Chrome process `chrome_pid` with `path`:
 /// wait up to `appear` for the dialog, give it the focus, type the path into
 /// its location field and press Enter. A dialog that does not close is
@@ -616,7 +753,8 @@ pub async fn answer_open_dialog(
         dismiss_dialogs(chrome_pid).await;
         return Err(DialogError::NotFound);
     }
-    let [open_location, type_path, accept] = open_dialog_keys(text);
+    // The third key is Enter, pressed by `press_enter_until_closed`.
+    let [open_location, type_path, _] = open_dialog_keys(text);
     run("xdotool", &open_location, TOOL_TIMEOUT)
         .await
         .map_err(DialogError::Unavailable)?;
@@ -634,10 +772,7 @@ pub async fn answer_open_dialog(
         ));
     }
     tokio::time::sleep(Duration::from_millis(200)).await;
-    run("xdotool", &accept, TOOL_TIMEOUT)
-        .await
-        .map_err(DialogError::Unavailable)?;
-    if wait_closed(chrome_pid, dialog, DIALOG_CLOSE).await {
+    if press_enter_until_closed(&XDialog { chrome_pid, dialog }, DIALOG_CLOSE).await? {
         return Ok(());
     }
     dismiss_dialogs(chrome_pid).await;
@@ -699,6 +834,14 @@ async fn selected_in(_dialog: u32) -> Option<String> {
     None
 }
 
+#[cfg(target_os = "linux")]
+async fn clear_primary() {
+    let _ = with_display(|d| d.clear_primary()).await;
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn clear_primary() {}
+
 /// Accept `dialog` (a file dialog of Chrome process `chrome_pid`, from
 /// [`only_dialog`]) as it stands: give it the focus and press Enter.
 /// Nothing is typed. A dialog that does not close is left open and
@@ -708,10 +851,7 @@ pub async fn accept_dialog(chrome_pid: u32, dialog: u32) -> Result<(), DialogErr
     if !focus(dialog).await {
         return Err(DialogError::NotFound);
     }
-    run("xdotool", &accept_dialog_keys(), TOOL_TIMEOUT)
-        .await
-        .map_err(DialogError::Unavailable)?;
-    if wait_closed(chrome_pid, dialog, DIALOG_CLOSE).await {
+    if press_enter_until_closed(&XDialog { chrome_pid, dialog }, DIALOG_CLOSE).await? {
         return Ok(());
     }
     Err(DialogError::NotAccepted)
@@ -723,21 +863,38 @@ pub async fn accept_dialog(chrome_pid: u32, dialog: u32) -> Result<(), DialogErr
 /// The name is text a page controls: the caller sanitises it.
 ///
 /// The name is read from the X PRIMARY selection, and only when a window of
-/// this dialog owns it; the clipboard is never touched.
+/// this dialog owns it; the clipboard is never touched. The selection is
+/// left with no owner just before Ctrl+A, so what is read is what this
+/// Ctrl+A selected (a busy dialog answers it late, #1202), never an earlier
+/// selection of the same toolkit.
 pub async fn select_save_name(dialog: u32) -> Result<Option<String>, DialogError> {
     if !focus(dialog).await {
         return Err(DialogError::NotFound);
     }
     let [select_name, _, _] = save_dialog_keys("");
+    // Whatever is selected now is not this dialog's name.
+    clear_primary().await;
     run("xdotool", &select_name, TOOL_TIMEOUT)
         .await
         .map_err(DialogError::Unavailable)?;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    if !focus_in(dialog).await {
-        return Err(DialogError::NotFound);
+    // A busy dialog takes the selection only once it has handled Ctrl+A
+    // (#1202): look again for a moment before saying it proposes no name.
+    let end = tokio::time::Instant::now() + SELECTION_WAIT;
+    loop {
+        if !focus_in(dialog).await {
+            return Err(DialogError::NotFound);
+        }
+        let name = selected_in(dialog).await.filter(|n| !n.trim().is_empty());
+        if name.is_some() || tokio::time::Instant::now() >= end {
+            return Ok(name);
+        }
+        tokio::time::sleep(POLL).await;
     }
-    Ok(selected_in(dialog).await.filter(|n| !n.trim().is_empty()))
 }
+
+/// How long a Save dialog gets to select its name field after Ctrl+A.
+const SELECTION_WAIT: Duration = Duration::from_millis(1500);
 
 /// Answer the Save dialog `dialog` of Chrome process `chrome_pid` with
 /// `path`, after [`select_save_name`] selected its name field: type the
@@ -761,7 +918,7 @@ pub async fn answer_save_dialog(
         dismiss_dialogs(chrome_pid).await;
         return Err(DialogError::NotFound);
     }
-    let [_, type_path, accept] = save_dialog_keys(text);
+    let [_, type_path, _] = save_dialog_keys(text);
     let typed = run("xdotool", &type_path, Duration::from_secs(60)).await;
     if typed.is_err() || !focus_in(dialog).await {
         dismiss_dialogs(chrome_pid).await;
@@ -770,10 +927,7 @@ pub async fn answer_save_dialog(
         ));
     }
     tokio::time::sleep(Duration::from_millis(200)).await;
-    run("xdotool", &accept, TOOL_TIMEOUT)
-        .await
-        .map_err(DialogError::Unavailable)?;
-    if wait_closed(chrome_pid, dialog, DIALOG_CLOSE).await {
+    if press_enter_until_closed(&XDialog { chrome_pid, dialog }, DIALOG_CLOSE).await? {
         return Ok(());
     }
     dismiss_dialogs(chrome_pid).await;
@@ -934,6 +1088,111 @@ mod tests {
         }
         let [_, typed, _] = save_dialog_keys("--window 0");
         assert_eq!(&typed[4..], ["--", "--window 0"]);
+    }
+
+    #[test]
+    fn the_window_check_needs_type_pid_and_transient_for_and_never_a_title() {
+        let chrome = 4242;
+        let ours = WindowFacts {
+            id: 0x40_0006,
+            pid: Some(chrome),
+            dialog_type: true,
+            transient_for: Some(0x40_0001),
+            owner_pid: Some(chrome),
+            viewable: true,
+        };
+        assert!(is_file_dialog_of(&ours, chrome));
+        // Every condition is needed on its own (#1202 left the check as strict as before).
+        let not = |f: &dyn Fn(&mut WindowFacts)| {
+            let mut w = ours.clone();
+            f(&mut w);
+            !is_file_dialog_of(&w, chrome)
+        };
+        assert!(not(&|w| w.pid = None));
+        // A helper process or another program.
+        assert!(not(&|w| w.pid = Some(chrome + 1)));
+        // A normal window, or a popup of Chrome.
+        assert!(not(&|w| w.dialog_type = false));
+        assert!(not(&|w| w.transient_for = None));
+        assert!(not(&|w| w.transient_for = Some(0)));
+        // Transient for itself.
+        assert!(not(&|w| w.transient_for = Some(w.id)));
+        assert!(not(&|w| w.owner_pid = None));
+        // Transient for another program's window.
+        assert!(not(&|w| w.owner_pid = Some(chrome + 1)));
+        // Not mapped yet, or already gone.
+        assert!(not(&|w| w.viewable = false));
+        // Another process's dialog is never this Chrome's.
+        assert!(!is_file_dialog_of(&ours, chrome + 1));
+        // There is no title in what the check reads.
+        assert_eq!(
+            format!("{ours:?}"),
+            "WindowFacts { id: 4194310, pid: Some(4242), dialog_type: true, transient_for: Some(4194305), owner_pid: Some(4242), viewable: true }"
+        );
+    }
+
+    /// A dialog that drops the first `drops` Enters, and may lose the focus.
+    struct FakeDialog {
+        drops: u32,
+        focus_lost_after: Option<u32>,
+        presses: std::sync::atomic::AtomicU32,
+        waits: std::sync::Mutex<Vec<Duration>>,
+    }
+
+    impl FakeDialog {
+        fn new(drops: u32) -> Self {
+            Self {
+                drops,
+                focus_lost_after: None,
+                presses: Default::default(),
+                waits: Default::default(),
+            }
+        }
+        fn presses(&self) -> u32 {
+            self.presses.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl EnterTarget for FakeDialog {
+        async fn focused(&self) -> bool {
+            self.focus_lost_after.is_none_or(|n| self.presses() < n)
+        }
+        async fn press_enter(&self) -> Result<(), DialogError> {
+            self.presses
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+        async fn closed_within(&self, wait: Duration) -> bool {
+            self.waits.lock().unwrap().push(wait);
+            self.presses() > self.drops
+        }
+    }
+
+    #[tokio::test]
+    async fn enter_is_pressed_again_while_the_dialog_is_open_and_focused() {
+        // The usual case: one Enter.
+        let d = FakeDialog::new(0);
+        assert!(press_enter_until_closed(&d, DIALOG_CLOSE).await.unwrap());
+        assert_eq!(d.presses(), 1);
+        // The dropped Enter of #1202: the second one closes it.
+        let d = FakeDialog::new(1);
+        assert!(press_enter_until_closed(&d, DIALOG_CLOSE).await.unwrap());
+        assert_eq!(d.presses(), 2);
+        assert_eq!(
+            *d.waits.lock().unwrap(),
+            [ENTER_AGAIN_AFTER, ENTER_AGAIN_AFTER]
+        );
+        // A dialog that takes no Enter: at most ENTER_TRIES, the last with the full wait.
+        let d = FakeDialog::new(u32::MAX);
+        assert!(!press_enter_until_closed(&d, DIALOG_CLOSE).await.unwrap());
+        assert_eq!(d.presses(), ENTER_TRIES);
+        assert_eq!(d.waits.lock().unwrap().last(), Some(&DIALOG_CLOSE));
+        // The focus left the dialog (an error dialog, another window): no more keys.
+        let mut d = FakeDialog::new(u32::MAX);
+        d.focus_lost_after = Some(1);
+        assert!(!press_enter_until_closed(&d, DIALOG_CLOSE).await.unwrap());
+        assert_eq!(d.presses(), 1);
     }
 
     #[tokio::test]
