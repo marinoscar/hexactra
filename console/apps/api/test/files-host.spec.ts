@@ -143,6 +143,19 @@ describe('filesAvailability: the rule (E57.12, the files half of E50.17)', () =>
     expect(await runFiles({ agentFiles: { available: async () => false } as never, log }, { trigger: 'manual' })).toBeNull();
   });
 
+  it("an AI app's run follows the owner's allowFiles limit for that app (E57.24): on by default, off when switched off", async () => {
+    expect(filesAvailability({ storeOn: true, isolated: false, appAllows: true })).toBe(true);
+    expect(filesAvailability({ storeOn: true, isolated: false, appAllows: null })).toBe(true);
+    expect(filesAvailability({ storeOn: true, isolated: false, appAllows: false })).toBe(false);
+    expect(filesAvailability({ storeOn: false, isolated: false, appAllows: true })).toBe(false);
+    const available = jest.fn(async () => true);
+    expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'mcp' }, { allowFiles: true })).toEqual({ on: true });
+    expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'mcp' }, null)).toEqual({ on: true });
+    expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'mcp' }, { allowFiles: false })).toBeNull();
+    // Switched off for the app: the owner's storage settings are not even read.
+    expect(available).toHaveBeenCalledTimes(2);
+  });
+
   it('a read that fails is off: files never fail a run', async () => {
     expect(await runFiles({ agentFiles: { available: async () => Promise.reject(new Error('settings down')) } as never, log }, { trigger: 'manual' })).toBeNull();
   });

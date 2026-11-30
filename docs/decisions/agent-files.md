@@ -357,3 +357,12 @@ Shared in `packages/contracts` (#1144). A code is never page or provider text. [
 - **Exact attribution of script-made downloads on a shared origin** with `Page.enable`: for #1157 to decide, before a download lease.
 - **In-page `DataTransfer`**: not built (section 7).
 - **`showDirectoryPicker`, "Save page as"**: out of scope (#1148).
+
+## Safety, as built (#1158)
+
+E57.24 wrote the threat model ([console/docs/security-files.md](../../console/docs/security-files.md), twenty threats, each with what stops it, what does not and the tests) and pinned the fabric's half of the epic's design rules with tests that scan the code and are proved to fire. [decided] [code]
+
+- **No model text becomes a node path:** `crates/hexactra-agent/tests/files_rules.rs` reads `files/roots.rs` and fails when a path builder (a `pub fn` returning a `PathBuf`) takes anything but a `Uuid` or a `u64`; it also stages hostile names and opens hostile reported paths (another session's, outside the root, climbing out, a link) through the public API.
+- **No bytes and no path in a file action:** `crates/hexactra-core/tests/file_actions.rs` walks every file action the console sends (`downloads_poll`, `download_url`, `download_cancel`, `download_release`, `download_pull`, `upload_file`) and the pull result as JSON; no field can carry bytes or a node path, a `path` or `bytes` a caller adds to a file is dropped, and an upload target with one is refused.
+- **The extension opens nothing and reads no file:** `apps/chrome-extension/tests/no-file-bytes.test.ts` fails on `chrome.downloads.open`, `show`, `showDefaultFolder` or `acceptDanger` anywhere, and on a `FileReader`, a `file:` fetch or a blob read in the download and upload code.
+- Found, not changed: the node path of a finished download (`DownloadView.path`) travels from the extension through the agent to the console in a `downloads_poll` result. The console drops it before anything stores or shows it (`downloadView`, `apps/api/test/files-host.spec.ts`). Removing it from the wire would change the extension's contract with the agent, which confines the path itself; left as it is and stated in the threat model (row 8).

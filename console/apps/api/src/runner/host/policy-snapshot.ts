@@ -96,7 +96,7 @@ export async function policySnapshot(
     const web = isolated ? null : await runWeb(d, { userId: run.userId, orgId }, appLimits, snapshot.spec.budget.maxWebCalls ?? null);
     if (web) snapshot = { ...snapshot, web };
     // Agent files (E57.12): storage set up and `files.enabled` on means offered, decided now and fixed for the run. Absent: off, and nothing changes.
-    const files = await runFiles(d, run);
+    const files = await runFiles(d, run, appLimits);
     if (files) snapshot = { ...snapshot, files };
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).
     const { count } = await db.run.updateMany({
