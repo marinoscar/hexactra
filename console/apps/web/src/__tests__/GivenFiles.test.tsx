@@ -26,8 +26,10 @@ import { ConfirmProvider, ToastHost, dismissToast } from '../ui';
 import { mockViewport } from './matchMedia';
 import { POLICY_READS } from './policyFixtures';
 
-vi.setConfig({ testTimeout: 20_000 });
-configure({ asyncUtilTimeout: 5_000 });
+// A dialog, an upload and a form round each wait on the component: on a loaded CI runner one `waitFor` went past 5 s (it failed on
+// main and on every open pull request, #1148). The waits end as soon as their condition holds; the limits only bound a real failure.
+vi.setConfig({ testTimeout: 60_000 });
+configure({ asyncUtilTimeout: 20_000 });
 
 const MB = 1024 * 1024;
 const CHAT_ID = '88888888-8888-4888-8888-888888888888';
