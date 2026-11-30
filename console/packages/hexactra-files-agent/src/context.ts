@@ -1,7 +1,7 @@
 // The context the file tools are written against (E57.12, #1146): the harness context with `ext.files`. A host that offers the file tools
 // adds `files` to its own `ext`; a host that does not leaves it out (or null), and no file tool is offered.
 import type { HarnessMemory, RunContext } from '@marinoscar/hexactra-agent';
-import type { DownloadPort, FileStorePort } from './ports';
+import type { DownloadPort, FileStorePort, PageSavePort } from './ports';
 
 /** The run's allowed sites, the same predicate the browser's site gate uses. */
 export interface FileSites {
@@ -35,6 +35,9 @@ export interface FilesExt {
   // ext:port E57.18 (#1152) `reader?: FileReadPort | null;`
 
   // ext:port E57.19 (#1153) `connectionFiles?: ConnectionFilePort | null;`
+
+  /** The page as a PDF and the browser's Save window (E57.14, #1148). Null or absent: `save_page_pdf` and `save_dialog_accept` are not offered. */
+  pageSave?: PageSavePort | null;
 
   /** The run's allowed sites. Null: no list. */
   sites: FileSites | null;

@@ -10,6 +10,8 @@ export const HOW_TO_FILES = [
   '- A file you download is kept in agent storage for a limited time. You name a file by its handle (file_ and ten characters), never by a path or an address. files_list shows the files and how long each is kept.',
   '- A click that starts a download needs nothing more: the result of the click says a download started. Then call wait_for_download; it waits until the file is complete and stores it.',
   '- To save what the browser would show instead of download (a PDF, an image, a text page), use download_url with its address.',
+  '- To keep the page itself as a file, use save_page_pdf: it stores a PDF of what the browser shows. It is not a screenshot and not the report of the job.',
+  "- When the browser's own Save window is open (a download waits behind it, or you pressed a page's save or export control and the page waits), call save_dialog_accept. It takes no path and no name, and it stores the file.",
   '- When fewer files arrive than you expected, fetch the others one at a time, or with download_url.',
   '- A download is given to this job only when it is certain this job started it. If a file you expected does not appear, start it again or use download_url.',
   // howto: E57.16 (#1150) upload_file

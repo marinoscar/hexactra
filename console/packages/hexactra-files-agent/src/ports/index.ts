@@ -9,3 +9,5 @@ export * from './store';
 // ports:export E57.18 (#1152) `export * from './reader';`
 
 // ports:export E57.19 (#1153) `export * from './connection-files';`
+
+export * from './page-save';

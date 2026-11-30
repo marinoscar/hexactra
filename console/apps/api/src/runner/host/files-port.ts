@@ -11,10 +11,11 @@ import type { FileOwner } from '../../agent-files/agent-files.service';
 import type { HostDeps } from './deps';
 import type { SnapshotFiles } from './files-availability';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
+import { FabricPageSave } from './files/page-save-port';
 import { storePort } from './files/store-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'save_dialog_accept', 'save_page_pdf'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -36,14 +37,18 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
   try {
     // The snapshot decides what is offered: a switch turned off since the run started leaves the tools in place (the cached prompt prefix
     // does not change), and the store refuses each call (`FILES_OFF`), as web search switched off mid-run is refused when it is called.
+    const downloads = s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null;
     return {
       store: storePort(d.agentFiles, s.owner),
-      downloads: s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null,
+      downloads,
       // files:port E57.16 (#1150) `upload: ...,`
 
       // files:port E57.18 (#1152) `reader: ...,`
 
       // files:port E57.19 (#1153) `connectionFiles: ...,`
+
+      // The page as a PDF and the browser's Save window (E57.14, #1148): over the same session, and stored through the download port.
+      pageSave: s.browser && downloads ? new FabricPageSave({ session: s.browser, downloads }) : null,
 
       sites: s.sites,
       limits: { ...DEFAULT_FILES_LIMITS },
