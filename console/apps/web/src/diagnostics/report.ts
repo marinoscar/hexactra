@@ -7,6 +7,9 @@ import { isHostKey } from './words';
 
 export { CONSOLE_VERSION };
 
+/** Stage facts always copied: the provider's HTTP status and the closed reason of a refusal (#1111, #1224). */
+const REPORT_FACTS = ['http', 'reason'] as const;
+
 export function reportText(r: DiagnosticReport, target: DiagnosticTarget, opts: { includeHost?: boolean; version?: string } = {}): string {
   const lines = [
     'Hexactra diagnostic report',
@@ -20,7 +23,9 @@ export function reportText(r: DiagnosticReport, target: DiagnosticTarget, opts: 
   lines.push('Stages:');
   for (const s of r.stages) {
     const hosts = opts.includeHost ? Object.entries(s.data ?? {}).filter(([k]) => isHostKey(k)).map(([k, v]) => `${k}=${v}`) : [];
-    lines.push(`- ${s.id}: ${s.status}${s.code ? ` ${s.code}` : ''}${s.ms !== null ? ` (${s.ms} ms)` : ''}${hosts.length ? ` [${hosts.join(', ')}]` : ''}`);
+    // What the provider answered (#1224): closed values only, never content, so they are always in the report.
+    const answered = REPORT_FACTS.filter((k) => s.data?.[k] !== undefined).map((k) => `${k}=${s.data![k]}`);
+    lines.push(`- ${s.id}: ${s.status}${s.code ? ` ${s.code}` : ''}${s.ms !== null ? ` (${s.ms} ms)` : ''}${answered.length ? ` ${answered.join(' ')}` : ''}${hosts.length ? ` [${hosts.join(', ')}]` : ''}`);
   }
   return lines.join('\n');
 }

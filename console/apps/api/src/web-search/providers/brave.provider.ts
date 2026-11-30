@@ -24,6 +24,11 @@ export const BRAVE_TIMEOUT_MS = 10_000;
 export const BRAVE_MAX_BYTES = 512 * 1024;
 /** About USD 5 per 1,000 calls on the paid plan (decision record §1, 2026-11-26): a default the administrator overrides. */
 export const BRAVE_ESTIMATED_COST_PER_CALL_USD = 0.005;
+/**
+ * The only `Cache-Control` value Brave accepts (#1224): any other, such as the transport's default `no-store`, is refused with 422
+ * `VALIDATION` ("Input should be 'no-cache'"), seen against the live API on 2026-11-30. It also asks Brave not to serve a cached result.
+ */
+export const BRAVE_CACHE_CONTROL = 'no-cache';
 
 const FRESHNESS = { day: 'pd', week: 'pw', month: 'pm', year: 'py' } as const;
 
@@ -98,7 +103,7 @@ export class BraveSearchProvider implements SearchProvider, OnModuleInit {
     if (auth.kind !== 'api_key') throw new WebToolError('NOT_CONFIGURED');
     // The key is read into the header at the last moment; the header object is not kept.
     const res = await auth.key.expose((bytes) =>
-      sendProviderRequest(this.http, { method: 'GET', url: braveUrl(req), headers: { accept: 'application/json', 'x-subscription-token': bytes.toString('utf8') }, timeoutMs: BRAVE_TIMEOUT_MS, maxBytes: BRAVE_MAX_BYTES, signal: req.signal }),
+      sendProviderRequest(this.http, { method: 'GET', url: braveUrl(req), headers: { accept: 'application/json', 'cache-control': BRAVE_CACHE_CONTROL, 'x-subscription-token': bytes.toString('utf8') }, timeoutMs: BRAVE_TIMEOUT_MS, maxBytes: BRAVE_MAX_BYTES, signal: req.signal }),
     );
     if (!isSuccess(res)) throw braveFailure(res);
     return { provider: this.id, hits: braveHits(res.body, clampCount(req.count, BRAVE_MAX_COUNT)), answer: null };

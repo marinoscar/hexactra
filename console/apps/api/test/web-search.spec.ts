@@ -8,9 +8,10 @@ import { SecretBytes } from '../src/secrets/secrets-provider.port';
 import { CredentialStoreServiceCredentials } from '../src/service-credentials/credential-store.binding';
 import type { Who } from '../src/service-credentials/service-credential.port';
 import { ServiceCredentialRegistry } from '../src/service-credentials/service-credential.registry';
-import { BRAVE_ENDPOINT, BraveSearchProvider, braveUrl, plainText, siteOperand } from '../src/web-search/providers/brave.provider';
+import { BRAVE_ENDPOINT, braveFailure, BraveSearchProvider, braveUrl, plainText, siteOperand } from '../src/web-search/providers/brave.provider';
 import { SearchProviderRegistry, type SearchRequest } from '../src/web-search/search-provider';
 import { FakeBrave } from '../src/web-search/testing/fake-brave';
+import type { OutboundHttp, OutboundRequest } from '../src/oauth-client/outbound-http';
 import { FakeSearchProvider } from '../src/web-search/testing/fake-search-provider';
 import { webSearchHttpError } from '../src/web-search/web-search.errors';
 import { outcomeOf } from '../src/web-search/web-search.metrics';
@@ -69,7 +70,7 @@ describe('Brave Search', () => {
   it('sends the documented request, the key in the header only, with the deadline and the response cap', async () => {
     const { http, brave } = setup();
     const r = await brave.search(req({ count: 50, freshness: 'week', site: 'Docs.Example.test' }), auth());
-    expect(http.requests).toEqual([{ method: 'GET', url: BRAVE_ENDPOINT, query: { q: 'example widgets site:docs.example.test', count: '20', freshness: 'pw' }, tokenPresent: true, timeoutMs: 10_000, maxBytes: 512 * 1024 }]);
+    expect(http.requests).toEqual([{ method: 'GET', url: BRAVE_ENDPOINT, query: { q: 'example widgets site:docs.example.test', count: '20', freshness: 'pw' }, tokenPresent: true, cacheControl: 'no-cache', timeoutMs: 10_000, maxBytes: 512 * 1024 }]);
     expect(JSON.stringify(http.requests)).not.toContain(KEY);
     expect(r.provider).toBe('brave');
     expect(r.answer).toBeNull();
@@ -78,6 +79,18 @@ describe('Brave Search', () => {
       { title: 'Example widgets & parts', url: 'https://docs.example.test/widgets', snippet: 'An invented page about widgets.', publishedAt: '2026-10-01T00:00:00' },
       { title: 'Widget catalogue', url: 'http://shop.example.test/catalogue', snippet: '', publishedAt: null },
     ]);
+  });
+
+  it("sends Cache-Control: no-cache, the one value Brave accepts, over the transport's default no-store (#1224)", async () => {
+    const fake = new FakeBrave([KEY]);
+    // What the real transport adds to every request; the adapter's own header must win.
+    const transport = { check: async () => undefined, send: (r: OutboundRequest) => fake.send({ ...r, headers: { 'cache-control': 'no-store', ...r.headers } }) } as unknown as OutboundHttp;
+    const brave = new BraveSearchProvider(new SearchProviderRegistry(new ServiceCredentialRegistry()), transport);
+    await expect(brave.search(req(), auth())).resolves.toMatchObject({ provider: 'brave' });
+    expect(fake.requests.map((r) => r.cacheControl)).toEqual(['no-cache']);
+    // Brave refuses any other value: the fake does too, and the error says it was a refused request.
+    expect(await fake.send({ method: 'GET', url: `${BRAVE_ENDPOINT}?q=x&count=1`, headers: { 'x-subscription-token': KEY, 'cache-control': 'no-store' } })).toMatchObject({ status: 422 });
+    expect(braveFailure({ status: 422, headers: {}, body: JSON.stringify({ error: { code: 'VALIDATION' } }) })).toMatchObject({ code: 'UNAVAILABLE', httpStatus: 422, reason: 'bad_request' });
   });
 
   it('maps freshness, clamps the count and leaves out a site that is not a host name', () => {
