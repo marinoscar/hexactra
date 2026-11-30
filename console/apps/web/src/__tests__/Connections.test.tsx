@@ -273,6 +273,17 @@ describe('the whole Drive (E58.4)', () => {
 });
 
 describe('a refused sign-in (E58.8)', () => {
+  it('every Google and Microsoft account shows Reconnect next to Test, whatever its status; filled when it needs reconnecting or Drive is narrow', async () => {
+    const narrow: Connection = { ...PERSONAL, status: 'active', drive: { scope: 'narrow', reconnectForFull: true } };
+    renderPage({ 'GET /connections': [WORK, OUTLOOK, BROKEN, narrow] });
+    await screen.findByRole('listitem', { name: 'Connection Work' });
+    expect(within(row('Work')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'false');
+    expect(within(row('Outlook')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'false');
+    expect(within(row('Old account')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'true');
+    expect(within(row('Personal')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'true');
+  });
+
+
   it('a connection whose last test failed with a refused sign-in shows Reconnect on the card and starts the same flow', async () => {
     const host = renderPage({
       'GET /connections': [WORK, OUTLOOK],
@@ -283,8 +294,11 @@ describe('a refused sign-in (E58.8)', () => {
       'POST /connections/authorize': { authorizeUrl: 'https://accounts.example.test/consent?r=3', expiresAt: 'x' },
     });
     await screen.findByRole('listitem', { name: 'Connection Work' });
-    expect(within(row('Outlook')).queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
-    fireEvent.click(await within(row('Work')).findByRole('button', { name: 'Reconnect' }));
+    // Every account has Reconnect next to Test; it is filled where it is the fix.
+    await waitFor(() => expect(within(row('Work')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'true'));
+    expect(within(row('Work')).getByText(/refused this account's sign-in/)).toBeInTheDocument();
+    expect(within(row('Outlook')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'false');
+    fireEvent.click(within(row('Work')).getByRole('button', { name: 'Reconnect' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.test/consent?r=3'));
     expect(host.requests.find((r) => r.path === '/connections/authorize')?.body).toEqual({ provider: 'google', capabilities: ['mail_read', 'mail_send', 'calendar_read'], loginHint: 'person.a@example.test', returnTo: '/settings/connections' });
   });
