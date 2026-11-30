@@ -14,6 +14,8 @@ export function setFilesTargetFactory(next: (() => FilesTarget) | null): void {
   targetFactory = next;
 }
 const target = (): FilesTarget => (targetFactory ? targetFactory() : consoleCredentials());
+/** Where a file is uploaded to: what `files put`, and a run that is given a file from disk (#1140), use. */
+export const filesTarget = target;
 
 /** A refusal of the JSON routes, in the same words as the transfers'. */
 async function plain<T>(work: () => Promise<T>): Promise<T> {

@@ -414,7 +414,7 @@ export const TASKS_LIST_GOAL_CHARS = 200;
 const mcpTaskParameterSchema = z.object({
   key: z.string().describe('Pass values by this key (or the label) in task_run inputs'),
   label: z.string(),
-  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email']),
+  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']).describe('file: a file of the owner\'s agent storage, passed as its handle or id from files_list'),
   required: z.boolean(),
   options: z.array(z.string()).optional().describe('choice: the allowed values'),
   help: z.string().optional(),
@@ -427,7 +427,7 @@ function mcpParameters(raw: unknown): z.infer<typeof mcpTaskParameterSchema>[] {
   return (Array.isArray(raw) ? raw : []).map((p: Record<string, unknown>) => ({
     key: String(p.key),
     label: String(p.label ?? p.key),
-    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
+    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
     required: p.required !== false,
     ...(Array.isArray(p.options) ? { options: p.options as string[] } : {}),
     ...(typeof p.help === 'string' ? { help: p.help } : {}),

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Link, Stack, Switch, TextField } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Link, Stack, Switch, TextField, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 
+import { FileDropZone, FilePickerButton } from '../files/FileUploads';
+import { GivenFilesList, MAX_GIVEN_FILES, useGivenFiles } from '../files/givenFiles';
 import { PolicySelect } from '../policies/PolicySelect';
 import { usePolicyCatalog } from '../policies/usePolicyCatalog';
 import { ErrorBanner, useApiAction, useBreakpoint } from '../ui';
@@ -36,6 +38,8 @@ export function NewRunDialog({ open, onClose, onStarted }: NewRunDialogProps) {
   const [machine, setMachine] = useState<MachineChoice>({ hostId: null, hostFallback: true });
   const [policyId, setPolicyId] = useState<string | null>(null);
   const [record, setRecord] = useState(false);
+  // The files the run is given (E57.6, #1140): stored first, then named by id when the run starts.
+  const given = useGivenFiles({ enabled: open });
   const { clearError } = action;
 
   useEffect(() => {
@@ -51,9 +55,11 @@ export function NewRunDialog({ open, onClose, onStarted }: NewRunDialogProps) {
         ...(machine.hostId ? { hostId: machine.hostId, hostFallback: machine.hostFallback } : {}),
         ...(canPickPolicy && policyId ? { policyId } : {}),
         ...(record ? { record: true } : {}),
+        ...(given.fileIds.length ? { fileIds: given.fileIds } : {}),
       }),
     );
     if (!run) return;
+    given.clear();
     setGoal('');
     setRecord(false);
     onStarted(run.id);
@@ -68,7 +74,7 @@ export function NewRunDialog({ open, onClose, onStarted }: NewRunDialogProps) {
           id="new-run-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (trimmed) void start();
+            if (trimmed && !given.busy) void start();
           }}
         >
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -97,6 +103,20 @@ export function NewRunDialog({ open, onClose, onStarted }: NewRunDialogProps) {
             <MachinePicker hosts={hosts} hostId={machine.hostId} hostFallback={machine.hostFallback} onChange={(change) => setMachine((m) => ({ ...m, ...change }))} />
             <ProfileSigninWarning hosts={hosts} hostId={machine.hostId} profile={profile.trim() || 'default'} />
             {canPickPolicy && <PolicySelect catalog={catalog} value={policyId} onChange={setPolicyId} manageLink />}
+            {given.available && (
+              <FileDropZone onFiles={given.add} hint="Drop the file to give it to this run">
+                <Box component="section" aria-labelledby="new-run-files-title">
+                  <Typography id="new-run-files-title" variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>
+                    Files for the agent
+                  </Typography>
+                  <GivenFilesList given={given} title="Files for this run" />
+                  <FilePickerButton onFiles={given.add} variant="outlined" size="small" disabled={action.busy !== null || given.files.length >= MAX_GIVEN_FILES} aria-describedby="new-run-files-help">
+                    Add file
+                  </FilePickerButton>
+                  <FormHelperText id="new-run-files-help">The agent can use these files in this run, for example to upload one to a website. They stay in your files for a day.</FormHelperText>
+                </Box>
+              </FileDropZone>
+            )}
             <Box>
               <FormControlLabel control={<Switch checked={record} onChange={(e) => setRecord(e.target.checked)} slotProps={{ input: { 'aria-describedby': 'new-run-record-help' } }} />} label="Record a video of this run" />
               <FormHelperText id="new-run-record-help" sx={{ mt: 0 }}>
@@ -113,7 +133,7 @@ export function NewRunDialog({ open, onClose, onStarted }: NewRunDialogProps) {
         <Button onClick={onClose} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>
           Cancel
         </Button>
-        <Button type="submit" form="new-run-form" variant="contained" disabled={!trimmed || action.busy !== null} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>
+        <Button type="submit" form="new-run-form" variant="contained" disabled={!trimmed || action.busy !== null || given.busy} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>
           Start
         </Button>
       </DialogActions>

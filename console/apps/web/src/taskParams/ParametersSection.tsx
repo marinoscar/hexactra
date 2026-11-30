@@ -63,6 +63,12 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
     const next: TaskParameter = { ...p, type };
     if (type !== 'choice') delete next.options;
     else if (!next.options) next.options = [];
+    // A file is given each time the task runs: no saved value, no limits, never sensitive.
+    if (type === 'file') {
+      delete next.default;
+      delete next.constraints;
+      delete next.sensitive;
+    }
     // A fixed default of another type would no longer fit.
     if (next.default && 'value' in next.default) next.default = { value: '' };
     // A detail taken from the saved details is typed as text.
@@ -91,6 +97,7 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
   const identity = p.default && 'identity' in p.default ? p.default.identity : null;
   const picked = memory ? memories?.find((m) => m.id === memory.id) : undefined;
   const numeric = p.type === 'number' || p.type === 'money';
+  const isFile = p.type === 'file';
 
   return (
     <Paper variant="outlined" role="group" aria-label={`Parameter ${p.label}`} data-field={`param:${p.key}`} tabIndex={-1} sx={{ p: { xs: 1.5, sm: 2 }, borderColor: error ? 'error.main' : undefined, outline: 'none' }}>
@@ -132,11 +139,18 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
             renderInput={(params) => <TextField {...params} label="Options" helperText="Type an option and press Enter. 2 to 50." />}
           />
         )}
-        <FormControlLabel
-          control={<Switch checked={p.sensitive === true} disabled={disabled} onChange={(e) => setSensitive(e.target.checked)} />}
-          label="Sensitive"
-        />
-        {p.sensitive ? (
+        {isFile && (
+          <FormHelperText sx={{ mt: -1.5 }} data-testid="file-param-note">
+            A file is asked for each time the task runs, and the agent is given it. Files are deleted after a day, so a file has no saved value{p.required !== false ? ', and a task that requires one cannot run on a schedule' : ''}.
+          </FormHelperText>
+        )}
+        {!isFile && (
+          <FormControlLabel
+            control={<Switch checked={p.sensitive === true} disabled={disabled} onChange={(e) => setSensitive(e.target.checked)} />}
+            label="Sensitive"
+          />
+        )}
+        {isFile ? null : p.sensitive ? (
           <FormHelperText sx={{ mt: -1.5 }}>Asked every time, never stored. The agent types it without seeing it.</FormHelperText>
         ) : (
           <FormControl component="fieldset" disabled={disabled}>
@@ -199,7 +213,7 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
           </FormControl>
         )}
         <TextField label="Help text" value={p.help ?? ''} onChange={(e) => set({ help: e.target.value || undefined })} disabled={disabled} fullWidth helperText="One line under the field when it is asked for." slotProps={{ htmlInput: { maxLength: 200 } }} />
-        <Box>
+        <Box sx={isFile ? { display: 'none' } : undefined}>
           <Button size="small" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-controls={`${uid}-more`} sx={TAP}>
             More
           </Button>

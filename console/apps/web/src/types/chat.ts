@@ -51,6 +51,18 @@ export interface ChatMessage {
   runId: string | null;
   meta: unknown;
   createdAt: string;
+  /** The files the owner attached to the message (E57.6, #1140); absent on a message without one. */
+  files?: ChatMessageFile[];
+}
+
+/** A file attached to a chat message. `gone`: deleted or expired since; then only its handle is known. A name is text, never markup. */
+export interface ChatMessageFile {
+  id: string;
+  handle: string;
+  name: string | null;
+  contentType: string | null;
+  size: number | null;
+  gone: boolean;
 }
 
 export interface ChatLiveRun {

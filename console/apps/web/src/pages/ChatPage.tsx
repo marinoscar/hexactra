@@ -16,6 +16,8 @@ import { useOptionalAuth } from '@marinoscar/platform-web/identity/headless';
 import { BrowserPane, confirmedPromptOf } from '../components/ChatBrowser';
 import { runAgainQuestion } from '../components/runRow';
 import { ChatComposer } from '../components/ChatComposer';
+import { FileDropZone } from '../files/FileUploads';
+import { AttachFileButton, GivenFilesList, useGivenFiles } from '../files/givenFiles';
 import { ChatOptions, type ChatRunChoice } from '../components/ChatOptions';
 import { useInboxCount } from '../components/InboxCountProvider';
 import { firstName, greeting } from '../components/home/homeText';
@@ -99,6 +101,8 @@ export function ChatPage() {
   const { chat, messages } = state;
 
   const [draft, setDraft] = useState('');
+  // The files being attached to the next message (E57.6, #1140).
+  const given = useGivenFiles({ enabled: canWrite });
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
@@ -241,8 +245,13 @@ export function ChatPage() {
   const openBrowser = useCallback(() => setBrowserOpen(true), []);
 
   // A different chat: what was typed for the other one does not follow.
+  const clearGiven = given.clear;
+  const clearGivenRef = useRef(clearGiven);
+  clearGivenRef.current = clearGiven;
   useEffect(() => {
     setDraft('');
+    // Nor do the files attached for it (they stay in the owner's storage).
+    clearGivenRef.current();
     setSendError(null);
     setMenu(null);
   }, [chatId, isNew]);
@@ -289,21 +298,25 @@ export function ChatPage() {
 
   const send = async (text: string) => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending || given.busy) return;
     setSending(true);
     setSendError(null);
     try {
+      // The files attached to this message (E57.6): stored already; the message carries their ids.
+      const fileIds = given.fileIds;
       if (chatId === null) {
         // A new chat is created by its first message; its title comes from it.
         const created = await api.post<Chat>('/chats', pending);
-        await api.post(`/chats/${created.id}/messages`, { text: body });
+        await api.post(`/chats/${created.id}/messages`, { text: body, ...(fileIds.length ? { fileIds } : {}) });
+        given.clear();
         setDraft('');
         setPending({});
         void list.reload();
         navigate(chatPaths.chat(created.id));
       } else {
         atEnd.current = true;
-        await state.send(body);
+        await state.send(body, fileIds);
+        given.clear();
         setDraft('');
         void list.reload();
       }
@@ -595,11 +608,14 @@ export function ChatPage() {
               </Alert>
             ) : (
               canWrite && (
-                <>
+                <FileDropZone onFiles={given.add} disabled={!given.available} hint="Drop the file to attach it to your message">
                   <ChatComposer value={draft} onChange={setDraft} onSend={() => void send(draft)} busy={sending} enterSends={!isPhone} autoFocus={!isPhone} placeholder={isNew ? 'Ask Hexactra to do something' : liveRun ? 'Add something for the agent' : 'Message'}
                     options={<ChatOptions {...choice} profile={chat && chatId !== null ? chat.profile : undefined} onChange={(change) => void changeChoice(change)} onOpenSettings={() => void openSettings()} />}
+                    attach={<AttachFileButton given={given} disabled={sending} />}
+                    attachments={given.upload.items.length > 0 || given.notice ? <GivenFilesList given={given} title="Files attached to your message" /> : null}
+                    sendBlocked={given.busy ? 'Wait for the upload to finish' : null}
                   />
-                </>
+                </FileDropZone>
               )
             )}
           </Box>

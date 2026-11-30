@@ -21,6 +21,7 @@ registerErrorCode({ code: 'REPORT_LINK_INVALID', status: 404, description: 'The 
 registerErrorCode({ code: 'BATCH_TOO_SMALL', status: 400, description: 'A batch has at least 2 rows. For one row, start a run of the task.' });
 registerErrorCode({ code: 'BATCH_TOO_LARGE', status: 400, description: 'A batch has more rows than `runs.batchMaxRows` (default 25); `details.max` is the limit.' });
 registerErrorCode({ code: 'BATCH_INPUTS_MISSING', status: 400, description: 'A row has no value for a required parameter (a batch never opens the missing-values form); `details.rows` is `[{ row, missing: [labels] }]`. Nothing was written.' });
+registerErrorCode({ code: 'BATCH_FILE_PARAMETER', status: 400, description: 'The task has a `file` parameter (E57.6): it cannot run as a batch in this version.' });
 registerErrorCode({ code: 'BATCH_SENSITIVE_PARAMETER', status: 400, description: 'The task has a parameter asked for securely: it cannot run as a batch in this version.' });
 registerErrorCode({ code: 'BATCH_DUPLICATE_ROW', status: 400, description: 'Two rows have the same resolved values; `details.rows` names both. Nothing was written.' });
 registerErrorCode({ code: 'BATCH_NO_ROWS', status: 400, description: 'Start keeps at least one row.' });
