@@ -10831,7 +10831,7 @@ export interface paths {
         put?: never;
         /**
          * A form post or script call of a trial's challenge
-         * @description Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB. Refused with the same 404 once the trial is closed.
+         * @description Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB, except a challenge's upload route (`upload`, `upload/{form}`), which reads a `multipart/form-data` body of at most 12 MB: each file part's name, declared type, size and SHA-256 reach the challenge, and the bytes are not kept. Refused with the same 404 once the trial is closed.
          */
         post: operations["benchmarkSite_act"];
         delete?: never;
@@ -27763,9 +27763,9 @@ export interface components {
                 category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
                 difficulty: number;
                 requires: ("pointer" | "real_keys" | "file_upload" | "file_download")[];
-                /** @description False: the agent lacks a capability the challenge needs, so its trials are reported `unsupported` and never run. */
+                /** @description False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs. */
                 supported: boolean;
-                /** @description The capabilities the agent lacks. */
+                /** @description The capabilities the agent lacks here. */
                 missing: ("pointer" | "real_keys" | "file_upload" | "file_download")[];
                 /** @description Whether the trial run asks before a risky step. */
                 confirmRiskyActions: boolean;
@@ -28530,6 +28530,17 @@ export interface components {
                     };
                     /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
                     summary: string[];
+                    /** @description #1159: the agent files settings in force when the benchmark started (the same for every policy); null: agent files were off. */
+                    files?: {
+                        /** @description `files.maxFileMb`: the largest one stored file. */
+                        maxFileMb: number;
+                        /** @description `files.fileReadChars`: the text `file_read` may return in one run. */
+                        fileReadChars: number;
+                        /** @description `files.fileReadCallChars`: the text one `file_read` call may return. */
+                        fileReadCallChars: number;
+                        /** @description `files.fileReadMaxMb`: the largest file `file_read` reads. */
+                        fileReadMaxMb: number;
+                    } | null;
                 } | null;
             }[];
             /** @description The categories the benchmark has, in the suite's order. */
@@ -29263,6 +29274,17 @@ export interface components {
                         };
                         /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
                         summary: string[];
+                        /** @description #1159: the agent files settings in force when the benchmark started (the same for every policy); null: agent files were off. */
+                        files?: {
+                            /** @description `files.maxFileMb`: the largest one stored file. */
+                            maxFileMb: number;
+                            /** @description `files.fileReadChars`: the text `file_read` may return in one run. */
+                            fileReadChars: number;
+                            /** @description `files.fileReadCallChars`: the text one `file_read` call may return. */
+                            fileReadCallChars: number;
+                            /** @description `files.fileReadMaxMb`: the largest file `file_read` reads. */
+                            fileReadMaxMb: number;
+                        } | null;
                     } | null;
                 }[];
                 /** @description The categories the benchmark has, in the suite's order. */
@@ -63128,6 +63150,13 @@ export interface operations {
             };
             /** @description The same page for an unknown, closed or malformed token and for a page the challenge does not have. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 64 KB, or over 12 MB for an upload route. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

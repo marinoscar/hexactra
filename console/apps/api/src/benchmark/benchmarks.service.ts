@@ -2,12 +2,13 @@
 // happens here: starting writes the rows and queues the first pass (`benchmark.advance`).
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { readDeployInfo, resolveApiVersion, resolveDeployInfoPath } from '@marinoscar/platform-api/host';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import type { Benchmark, Prisma } from '@prisma/client';
 
-import { FabricClient } from '../fabric/fabric.client';
+import { AgentFilesService } from '../agent-files/agent-files.service';
+import { FabricClient, type FabricHost } from '../fabric/fabric.client';
 import { PoliciesService } from '../policies/policies.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RunDeleteService } from '../tasks/run-delete.service';
@@ -21,7 +22,9 @@ import { BenchmarkSiteAddress } from './benchmark-site-address';
 import { ScorecardService } from './scorecard.service';
 import { BENCHMARK_LIMITS } from './benchmark.settings';
 import { BENCHMARK_MAX_POLICIES, type BenchmarkProgress, type BenchmarkSuiteView, type BenchmarkTotals, type BenchmarkTrialView, type BenchmarkView, type BenchmarksDeleted, type CreateBenchmarkInput } from './benchmarks.schemas';
-import { SUITE, challengeById, missingCapabilities, seedFrom } from './suite/registry';
+import { unsupportedBecause, type CapabilityFacts } from './node-capabilities';
+import type { BenchmarkFilesSettings } from './policy-settings';
+import { SUITE, challengeById, seedFrom } from './suite/registry';
 import { CATEGORIES, CATEGORY_LABELS } from './suite/types';
 import { TRIAL_RECORDING_SELECT, TRIAL_VIEW_OMIT, iso, oneOf, trialRecording, trialView } from './trial-view';
 
@@ -61,7 +64,20 @@ export class BenchmarksService {
     private readonly metrics: BenchmarkMetrics,
     private readonly scorecard: ScorecardService,
     private readonly runDeletes: RunDeleteService,
+    @Optional() private readonly agentFiles?: AgentFilesService,
   ) {}
+
+  /** The agent files settings in force, for the report's settings block (#1159). */
+  private async filesSettings(): Promise<BenchmarkFilesSettings | null> {
+    const f = await this.agentFiles?.settings().catch(() => null);
+    return f ? { maxFileMb: f.maxFileMb, fileReadChars: f.fileReadChars, fileReadCallChars: f.fileReadCallChars, fileReadMaxMb: f.fileReadMaxMb } : null;
+  }
+
+  /** Whether agent files can hold a trial's files now (#1159): a file challenge needs them. A failed read is off. */
+  private async filesAvailable(): Promise<boolean> {
+    if (!this.agentFiles) return false;
+    return this.agentFiles.available().catch(() => false);
+  }
 
   private db(userId: string) {
     return this.prisma.forUser({ userId });
@@ -73,12 +89,13 @@ export class BenchmarksService {
   async suite(): Promise<BenchmarkSuiteView> {
     const settings = await this.site.settingsNow();
     const site = await this.site.read();
+    const facts: CapabilityFacts = { filesAvailable: await this.filesAvailable() };
     return {
       key: SUITE.key,
       version: SUITE.version,
       categories: CATEGORIES.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
       challenges: SUITE.challenges.map((c) => {
-        const missing = missingCapabilities(c);
+        const missing = unsupportedBecause(c, facts)?.missing ?? [];
         return { id: c.id, title: c.title, category: c.category, difficulty: c.difficulty, requires: [...(c.requires ?? [])], supported: missing.length === 0, missing, confirmRiskyActions: c.run?.confirmRiskyActions === true };
       }),
       defaults: { trials: settings.defaultTrials, capUsd: settings.defaultCapUsd, trialTimeoutMinutes: settings.trialTimeoutMinutes },
@@ -116,12 +133,16 @@ export class BenchmarksService {
     }
 
     const hostId = dto.hostId ?? null;
+    let host: FabricHost | null = null;
     if (hostId) {
       const hosts = await this.fabric.hosts().catch((e: unknown) => {
         throw new BadRequestException({ code: 'BENCHMARK_HOST_UNAVAILABLE', message: `The node could not be checked: ${e instanceof Error ? e.message : String(e)}` });
       });
-      if (!hosts.some((h) => h.id === hostId)) throw new BadRequestException({ code: 'BENCHMARK_HOST_NOT_FOUND', message: `No node ${hostId} is in the fleet` });
+      host = hosts.find((h) => h.id === hostId) ?? null;
+      if (!host) throw new BadRequestException({ code: 'BENCHMARK_HOST_NOT_FOUND', message: `No node ${hostId} is in the fleet` });
     }
+    // What the trials can attempt here (#1159): the agent's capabilities, narrowed by the store's switch and the chosen node.
+    const facts: CapabilityFacts = { filesAvailable: await this.filesAvailable(), host };
 
     // The owner's opt-in per policy (#845), or for every policy (#841), copied onto each trial's run when it is created, as a task's choice is.
     const config: StoredBenchmarkConfig = withRecordings({
@@ -136,6 +157,7 @@ export class BenchmarksService {
       recordVideo: dto.recordVideo ?? false,
       useLearned: dto.useLearned === true,
       orgId,
+      files: facts.filesAvailable ? await this.filesSettings() : null,
     });
     const id = randomUUID();
     const name = dto.name ?? `Benchmark ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
@@ -143,7 +165,7 @@ export class BenchmarksService {
     const rows: Prisma.BenchmarkTrialCreateManyInput[] = [];
     for (let trialIndex = 0; trialIndex < config.trials; trialIndex++) {
       for (const challengeId of challengeIds) {
-        const unsupported = missingCapabilities(challengeById(challengeId)!).length > 0;
+        const unsupported = unsupportedBecause(challengeById(challengeId)!, facts);
         for (const p of policies) {
           rows.push({
             benchmarkId: id,
@@ -153,7 +175,7 @@ export class BenchmarksService {
             trialIndex,
             seed: seedFrom(id, challengeId, p.ref, trialIndex),
             // A challenge the agent cannot attempt is reported, never run and never failed.
-            ...(unsupported ? { status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', finishedAt: now } : {}),
+            ...(unsupported ? { status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', checks: [unsupported.check] as unknown as Prisma.InputJsonValue, finishedAt: now } : {}),
           });
         }
       }

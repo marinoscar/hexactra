@@ -110,9 +110,9 @@ describe('the seeded generator', () => {
 });
 
 describe('the suite registry', () => {
-  it('is the core suite, version 5 (#1020: the messaging pack added), well formed', () => {
+  it('is the core suite, version 6 (#1159: the file capabilities on), well formed', () => {
     expect(SUITE.key).toBe('core');
-    expect(SUITE.version).toBe(5);
+    expect(SUITE.version).toBe(6);
     expect(suiteProblems()).toEqual([]);
     expect(challengeById('no-such-challenge')).toBeUndefined();
   });
@@ -138,8 +138,10 @@ describe('the suite registry', () => {
   it('says which required capabilities the agent lacks: such a challenge is unsupported, not failed', () => {
     expect(missingCapabilities(challenge())).toEqual([]);
     expect(missingCapabilities(challenge({ requires: ['pointer', 'real_keys'] }))).toEqual([]);
-    expect(missingCapabilities(challenge({ requires: ['pointer', 'file_upload', 'file_download'] }))).toEqual(['file_upload', 'file_download']);
-    expect(AGENT_CAPABILITIES.has('file_upload')).toBe(false);
+    // The agent can move files since #1159; a set without them (a deployment or node that cannot, node-capabilities.ts) still says so.
+    expect(missingCapabilities(challenge({ requires: ['pointer', 'file_upload', 'file_download'] }))).toEqual([]);
+    expect(AGENT_CAPABILITIES.has('file_upload')).toBe(true);
+    expect(missingCapabilities(challenge({ requires: ['pointer', 'file_upload', 'file_download'] }), new Set(['pointer']))).toEqual(['file_upload', 'file_download']);
   });
 
   it('lets a challenge derive its state, goal and verdict from the seed alone', () => {

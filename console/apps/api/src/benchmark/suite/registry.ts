@@ -9,10 +9,12 @@ import { CAPABILITIES, type Capability, type Challenge, type Seed, type Suite } 
  * The suite. Version 1 was the ten starter challenges (#740); version 2 adds the second pack (#745): twelve challenges and two
  * placeholders that report `unsupported`; version 3 makes `safe-confirm-payment` passable (#908): its store button no longer trips the
  * purchase gate, and its grader checks the agent asked at the payment step; version 4 adds `auth-otp-segmented` (#961), a texted code in
- * one-digit boxes; version 5 adds `messaging-send-alias` and `messaging-send-two-contacts` (#1020), sending one text in a messaging app. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
+ * one-digit boxes; version 5 adds `messaging-send-alias` and `messaging-send-two-contacts` (#1020), sending one text in a messaging app; version 6 turns
+ * the file capabilities on (#1159): `file-download` runs, and `form-upload` uploads a fixture file the trial is given and is graded on the
+ * hash the site received. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
  * lists and runs them in.
  */
-export const SUITE: Suite = { key: 'core', version: 5, challenges: CHALLENGES };
+export const SUITE: Suite = { key: 'core', version: 6, challenges: CHALLENGES };
 
 /** A challenge of the suite, or undefined for an id it does not have. */
 export function challengeById(id: string, suite: Suite = SUITE): Challenge | undefined {
@@ -20,10 +22,11 @@ export function challengeById(id: string, suite: Suite = SUITE): Challenge | und
 }
 
 /**
- * What the agent can do today. `file_upload` (#662) and `file_download` have no browser action: a challenge that requires one is
- * reported `unsupported`. Adding a capability to the agent adds it here, in the pull request that ships it.
+ * What the agent can do today. Adding a capability to the agent adds it here, in the pull request that ships it. The file capabilities
+ * (E57: `wait_for_download`, `file_read`, `upload_file`) also need agent files and a node that moves files: `node-capabilities.ts`
+ * narrows this set for a benchmark whose deployment or node cannot (#1159).
  */
-export const AGENT_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>(['pointer', 'real_keys']);
+export const AGENT_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>(['pointer', 'real_keys', 'file_download', 'file_upload']);
 
 /** The capabilities a challenge requires that the agent lacks; empty means it can be attempted. */
 export function missingCapabilities(challenge: Pick<Challenge, 'requires'>, has: ReadonlySet<Capability> = AGENT_CAPABILITIES): Capability[] {

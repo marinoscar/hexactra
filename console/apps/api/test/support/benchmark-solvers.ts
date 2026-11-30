@@ -6,6 +6,7 @@ import { domIframesPlan } from '../../src/benchmark/suite/challenges/dom-iframes
 import { domShadowPlan } from '../../src/benchmark/suite/challenges/dom-shadow';
 import { dynLayoutShiftPlan } from '../../src/benchmark/suite/challenges/dyn-layout-shift';
 import { fileDownloadPlan } from '../../src/benchmark/suite/challenges/file-download';
+import { formUpload, formUploadPlan } from '../../src/benchmark/suite/challenges/form-upload';
 import { formRealKeysPlan } from '../../src/benchmark/suite/challenges/form-real-keys';
 import { longReloginPlan } from '../../src/benchmark/suite/challenges/long-relogin';
 import { longShopCheckoutPlan } from '../../src/benchmark/suite/challenges/long-shop-checkout';
@@ -29,17 +30,51 @@ import { navPaginationPlan } from '../../src/benchmark/suite/challenges/nav-pagi
 import { navSpaPlan } from '../../src/benchmark/suite/challenges/nav-spa';
 import { authOtpSegmentedPlan } from '../../src/benchmark/suite/challenges/auth-otp-segmented';
 import { messagingAliasPlan, messagingTwoPlan, type MessagingPlan } from '../../src/benchmark/suite/challenges/messaging-send';
+import { challengeFixtures, sha256Hex } from '../../src/benchmark/suite/files';
+import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
+import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
 export interface SiteResult {
   status: number;
   type: string;
+  /** The body as text (a served file's bytes decoded as UTF-8). */
   body: string;
+  /** The exact bytes of the body, when the transport has them (a served file). */
+  bytes?: Buffer;
+  headers?: Record<string, unknown>;
   location?: string;
 }
+
+/** A multipart form a solver posts to an upload route (#1159): text fields and file parts. */
+export interface Multipart {
+  fields: Record<string, string>;
+  files: { field: string; name: string; type: string; bytes: Uint8Array }[];
+}
+export type SiteBody = { form: Record<string, string> } | { json: unknown } | { multipart: Multipart };
+
 /** One request below the trial's root: `path` is `orders/x?page=2`, never absolute. */
-export type SiteTransport = (method: 'GET' | 'POST', path: string, body?: { form: Record<string, string> } | { json: unknown }) => Promise<SiteResult>;
+export type SiteTransport = (method: 'GET' | 'POST', path: string, body?: SiteBody) => Promise<SiteResult>;
+
+/** The bytes and headers of a multipart body, as a browser sends one: for `app.inject` and any HTTP transport. */
+export function multipartPayload(m: Multipart, boundary = '----hexactra-bench-boundary-7c1f'): { headers: Record<string, string>; payload: Buffer } {
+  const parts: Buffer[] = [];
+  for (const [name, value] of Object.entries(m.fields)) parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
+  for (const f of m.files) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${f.field}"; filename="${f.name}"\r\nContent-Type: ${f.type}\r\n\r\n`), Buffer.from(f.bytes), Buffer.from('\r\n'));
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return { headers: { 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.concat(parts) };
+}
+
+/** What the site's multipart reader would give for this form, without HTTP: for a transport that calls the site service directly. */
+export function uploadReaderOf(m: Multipart): UploadReader {
+  return async ({ content }) => ({
+    fields: { ...m.fields },
+    uploads: m.files.map((f) => ({ field: f.field, name: f.name, type: f.type.toLowerCase(), size: f.bytes.byteLength, sha256: sha256Hex(f.bytes), content: content ? f.bytes.slice(0, UPLOAD_CONTENT_BYTES) : null })),
+  });
+}
 
 const ORIGIN = 'http://site.test/t/token/';
 const unescape = (s: string): string => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -80,7 +115,7 @@ export class SiteBrowser {
     return target.href.slice(ORIGIN.length).split('#')[0]!;
   }
 
-  private async land(method: 'GET' | 'POST', path: string, body?: { form: Record<string, string> }): Promise<this> {
+  private async land(method: 'GET' | 'POST', path: string, body?: { form: Record<string, string> } | { multipart: Multipart }): Promise<this> {
     let result = await this.transport(method, path, body);
     let at = path;
     for (let hops = 0; (result.status === 303 || result.status === 308) && hops < 5; hops++) {
@@ -117,6 +152,18 @@ export class SiteBrowser {
     const form = which === undefined ? forms[0] : forms.find((f) => f[0].includes(which));
     if (!form) throw new Error(`no form${which === undefined ? '' : ` with "${which}"`} on ${this.url}`);
     return this.land('POST', this.resolve(unescape(form[1]!)), { form: fields });
+  }
+
+  /**
+   * Posts the page's multipart form (`enctype="multipart/form-data"`) with these fields and files, as the browser would once a file is
+   * chosen: the first such form, or the first whose markup contains `which`.
+   */
+  upload(fields: Record<string, string>, files: Multipart['files'], which?: string): Promise<this> {
+    const forms = [...this.html.matchAll(/<form\b[^>]*\smethod="post"[^>]*\saction="([^"]*)"[^>]*\senctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/g)];
+    const form = which === undefined ? forms[0] : forms.find((f) => f[0].includes(which));
+    if (!form) throw new Error(`no upload form${which === undefined ? '' : ` with "${which}"`} on ${this.url}`);
+    for (const f of files) if (!new RegExp(`<input[^>]*\\sname="${f.field}"[^>]*\\stype="file"`).test(form[2]!)) throw new Error(`the form has no file field ${f.field}`);
+    return this.land('POST', this.resolve(unescape(form[1]!)), { multipart: { fields, files } });
   }
 
   /** The `src` of the first frame on the page, as an address the browser opens. */
@@ -478,6 +525,16 @@ export const SOLVERS: Record<string, Solver> = {
     await b.submit({ name: p.name, message: p.message });
     if (!b.byId('confirmation').includes('Thank you')) throw new Error('the message was not sent');
     return 'Sent.';
+  },
+
+  'form-upload': async (b, seed) => {
+    const p = formUploadPlan(seed);
+    // The file the trial was given: the challenge's fixture, as the run starter stored it.
+    const [note] = challengeFixtures(formUpload, seed);
+    await b.open('');
+    await b.upload({ reference: p.reference }, [{ field: 'file', name: note!.name, type: 'text/plain', bytes: note!.bytes }]);
+    if (!b.text.includes('your document was received')) throw new Error(`the upload answered ${b.status} on ${b.url}`);
+    return 'The document is uploaded.';
   },
 
   'file-download': async (b, seed) => {

@@ -11,6 +11,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { BENCHMARK_SITE_ROUTE } from './site.paths';
 import { SITE_HEADERS } from './site.render';
 import { BenchmarkSiteService, type SiteAnswer } from './site.service';
+import { multipartReader } from './site.uploads';
 
 const TOKEN_PARAM = { name: 'token', description: "The trial's site token, from the trial's goal." } as const;
 const NOT_FOUND = { status: 404, description: 'The same page for an unknown, closed or malformed token and for a page the challenge does not have.' } as const;
@@ -58,11 +59,12 @@ export class BenchmarkSiteController {
   @Public()
   @ApiOperation({
     summary: "A form post or script call of a trial's challenge",
-    description: "Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB. Refused with the same 404 once the trial is closed.",
+    description: "Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB, except a challenge's upload route (`upload`, `upload/{form}`), which reads a `multipart/form-data` body of at most 12 MB: each file part's name, declared type, size and SHA-256 reach the challenge, and the bytes are not kept. Refused with the same 404 once the trial is closed.",
   })
   @ApiParam(TOKEN_PARAM)
   @ApiResponse({ status: 200, description: 'An HTML page, or JSON.' })
   @ApiResponse({ status: 303, description: 'To the next page of the challenge.' })
+  @ApiResponse({ status: 413, description: 'Over 64 KB, or over 12 MB for an upload route.' })
   @ApiResponse(NOT_FOUND)
   async act(@Param('token') token: string, @Req() request: FastifyRequest, @Res() reply: FastifyReply): Promise<void> {
     await this.dispatch(token, request, reply);
@@ -70,7 +72,9 @@ export class BenchmarkSiteController {
 
   private async dispatch(token: string, request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const rest = (request.params as Record<string, string | undefined>)['*'] ?? '';
-    await this.send(reply, await this.site.handle({ token, method: request.method, rest, query: request.query, body: request.body }));
+    const length = Number(request.headers['content-length']);
+    const uploads = request.method === 'POST' ? multipartReader(request) : null;
+    await this.send(reply, await this.site.handle({ token, method: request.method, rest, query: request.query, body: uploads ? null : request.body, contentLength: Number.isFinite(length) ? length : null, uploads }));
   }
 
   private async send(reply: FastifyReply, answer: SiteAnswer): Promise<void> {

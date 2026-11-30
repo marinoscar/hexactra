@@ -72,7 +72,7 @@ describe("a run's limits (runner/host/run-limits.ts)", () => {
     expect(sources.filter((s) => /\brunLimits\(/.test(s.text)).map((s) => s.rel).sort()).toEqual(['runner/host/browser-session.ts', 'runner/host/build-context.ts', 'runner/host/run-limits.ts']);
     // `runs.context` has two writers, both the server's own: the mail trigger poller (a message reference) and the starter. The REST
     // routes that start a run are checked against a real body in test/benchmark-run.db.spec.ts.
-    const writesContext = sources.filter((s) => /\bcontext:\s*(\{\s*mail\b|benchmarkRunContext\()/.test(s.text)).map((s) => s.rel);
+    const writesContext = sources.filter((s) => /\bcontext:\s*(\{\s*mail\b|benchmarkRunContext\(|withGivenFiles\(benchmarkRunContext\()/.test(s.text)).map((s) => s.rel);
     expect(writesContext.sort()).toEqual(['benchmark/benchmark-run-starter.ts', 'mail-triggers/mail-trigger.poller.ts']);
   });
 

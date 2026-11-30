@@ -4,7 +4,17 @@
 // notes, no memory proposals, and nothing captured for the Knowledge Graph. The benchmark of 2026-11-29 lost a third of its failures to it.
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { Readable } from 'node:stream';
+
+import { AgentFilesRetentionHandler } from '../src/agent-files/agent-files-retention.jobs';
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
+import { BenchmarkGrader } from '../src/benchmark/benchmark-grader';
+import { SUITE } from '../src/benchmark/suite/registry';
 import { createApp } from '../src/main';
+import { fileOwnerOf } from '../src/runner/host/files-availability';
+import { FabricUploads } from '../src/runner/host/files/upload-port';
+import { FILE_ERROR_SENTENCES, isFileToolError } from '@marinoscar/hexactra-files-agent';
+import { memoryObjects } from './support/fake-file-downloads';
 import { GoalRunnerService } from '../src/runner/goal-runner.service';
 import { benchmarkReadsLearned, benchmarkRunContext } from '../src/runner/host/run-limits';
 import { RunStopSignal } from '../src/runner/stop-signal';
@@ -123,5 +133,118 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
     expect(ctx).toEqual({ benchmark: { benchmarkId: 'b', trialId: 't', allowedDomains: [SITE], confirmRiskyActions: false } });
     expect(benchmarkReadsLearned({ trigger: 'benchmark', context: ctx })).toBe(false);
     expect(benchmarkReadsLearned({ trigger: 'manual', context: { benchmark: { useLearned: true } } })).toBe(false);
+  });
+});
+
+describe('a benchmark trial sees only its own files and leaves none behind (#1159)', () => {
+  type Internals = { objects?: unknown };
+  let files: AgentFilesService;
+  let saved: unknown;
+  const objects = memoryObjects();
+  let owner: { token: string; userId: string };
+  let benchmarkId = '';
+  beforeAll(async () => {
+    files = app.get(AgentFilesService);
+    saved = (files as unknown as Internals).objects;
+    (files as unknown as Internals).objects = objects;
+    owner = await session(`bi-files-${stamp}@example.test`, 'admin');
+    benchmarkId = (await kit.prisma.benchmark.create({ data: { userId: owner.userId, name: 'Files isolation', suiteKey: SUITE.key, suiteVersion: SUITE.version, status: 'running', config: {}, appVersion: '0.0.0-test' } })).id;
+  });
+  afterAll(async () => {
+    (files as unknown as Internals).objects = saved;
+    if (benchmarkId) await kit.prisma.benchmark.delete({ where: { id: benchmarkId } }).catch(() => undefined);
+  });
+
+  const store = (o: { userId: string; trialId?: string }, name: string, text: string) => files.put(o, { source: o.trialId ? 'benchmark' : 'owner', name }, Readable.from([Buffer.from(text)]));
+  async function newTrial(index: number) {
+    return kit.prisma.benchmarkTrial.create({ data: { benchmarkId, challengeId: 'nav-lookup', policyRef: 'builtin:balanced', policyLabel: 'Balanced', trialIndex: index, seed: `${index}`.padStart(32, '0'), status: 'running' } });
+  }
+  async function run(data: Record<string, unknown>, calls: [string, Record<string, unknown>][]) {
+    const row = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: `Open https://${SITE}/ and look at the files.`, ...data } as never });
+    const model = scriptedModel([[...calls, FINISH]]);
+    const runner = kit.runner(model, fakeFabric());
+    runner.agentFiles = files;
+    await runner.advance(row.id, owner.userId, null);
+    return { run: await kit.prisma.run.findFirstOrThrow({ where: { id: row.id } }), tools: model.offered[0] ?? [], outputs: model.outputs, input: model.inputs[0] ?? '' };
+  }
+  const trialContext = (trialId: string) => ({ trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId, trialId, allowedDomains: [SITE], confirmRiskyActions: false }) });
+
+  it('a trial cannot list, describe, read, upload or delete an owner\'s file; it sees only its own', async () => {
+    const mine = await store({ userId: owner.userId }, 'owner-statement.csv', 'owner,secret,1204.50');
+    const trial = await newTrial(0);
+    const own = await store({ userId: owner.userId, trialId: trial.id }, 'trial-fixture.txt', 'fixture bytes');
+    const r = await run(trialContext(trial.id), [
+      ['files_list', { source: null, from_this_job: null }],
+      ['file_info', { file: mine.handle }],
+      ['file_read', { file: mine.handle, page_from: null, page_to: null, sheet: null, max_rows: null, offset: null }],
+      ['file_delete', { file: mine.handle }],
+      ['file_info', { file: own.handle }],
+    ]);
+    // The trial is offered the file tools, scoped to the trial (`fileOwnerOf`), and records them on its snapshot.
+    expect(r.tools).toEqual(expect.arrayContaining(['files_list', 'file_info', 'file_read', 'file_delete']));
+    expect((r.run.policySnapshot as { files?: unknown }).files).toEqual({ on: true });
+    expect(fileOwnerOf({ userId: owner.userId, ...trialContext(trial.id) })).toEqual({ userId: owner.userId, trialId: trial.id });
+    const [list, info, read, del, ownInfo] = r.outputs;
+    expect(list).toContain(own.handle);
+    expect(list).not.toContain(mine.handle);
+    expect(list).not.toContain('owner-statement.csv');
+    for (const out of [info, read, del]) expect(out).toContain(FILE_ERROR_SENTENCES.FILE_NOT_FOUND);
+    expect(ownInfo).toContain('trial-fixture.txt');
+    expect(r.input).not.toContain('owner-statement.csv');
+    // The owner's file is untouched.
+    expect((await files.get({ userId: owner.userId }, mine.handle)).state).toBe('ready');
+    // Upload: the trial's upload port reaches only the trial's scope, so an owner's handle is refused before anything is sent.
+    const uploads = new FabricUploads({ session: { hasSession: () => true, id: async () => 'session-1', actFabric: async () => ({}) } as never, fabric: { request: jest.fn() } as never, files, owner: fileOwnerOf({ userId: owner.userId, ...trialContext(trial.id) }), runId: r.run.id, chatId: null, log: { warn: () => undefined } as never });
+    const refused = await uploads.stage({ files: [mine.handle] }).then(() => 'staged', (e: unknown) => (isFileToolError(e) ? e.code : String(e)));
+    expect(refused).toBe('FILE_NOT_FOUND');
+  });
+
+  it('an owner\'s run, and the Files page, never see a trial\'s file', async () => {
+    const trial = await newTrial(1);
+    const theirs = await store({ userId: owner.userId, trialId: trial.id }, 'trial-only.txt', 'trial bytes');
+    const r = await run({ trigger: 'manual' }, [
+      ['files_list', { source: null, from_this_job: null }],
+      ['file_info', { file: theirs.handle }],
+    ]);
+    expect(r.outputs[0]).not.toContain(theirs.handle);
+    expect(r.outputs[1]).toContain(FILE_ERROR_SENTENCES.FILE_NOT_FOUND);
+    const page = await app.inject({ method: 'GET', url: '/api/files', headers: { authorization: `Bearer ${owner.token}` } });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).not.toContain(theirs.handle);
+    expect((await app.inject({ method: 'GET', url: `/api/files/${theirs.id}`, headers: { authorization: `Bearer ${owner.token}` } })).statusCode).toBe(404);
+  });
+
+  it('after the trial ends its files are gone: rows deleted and objects removed; the retention job sweeps a finished trial a process left behind', async () => {
+    const trial = await newTrial(2);
+    const r = await run(trialContext(trial.id), []);
+    await kit.prisma.benchmarkTrial.update({ where: { id: trial.id }, data: { runId: r.run.id } });
+    const a = await store({ userId: owner.userId, trialId: trial.id }, 'a.txt', 'a');
+    const b = await store({ userId: owner.userId, trialId: trial.id }, 'b.txt', 'b');
+    const kept = await store({ userId: owner.userId }, 'kept.txt', 'kept');
+    expect(await app.get(BenchmarkGrader).gradeTrial(trial.id)).toBe(true);
+    const rows = await kit.prisma.agentFile.findMany({ where: { trialId: trial.id }, select: { state: true, storageKey: true } });
+    expect(rows).toEqual([{ state: 'deleted', storageKey: null }, { state: 'deleted', storageKey: null }]);
+    for (const f of [a, b]) expect([...objects.objects.keys()].some((k) => k.endsWith(f.id))).toBe(false);
+    expect((await files.get({ userId: owner.userId }, kept.handle)).state).toBe('ready');
+
+    // A trial that ended while its files could not be removed (the process died): the hourly pass deletes them.
+    const crashed = await newTrial(3);
+    const left = await store({ userId: owner.userId, trialId: crashed.id }, 'left.txt', 'left');
+    const live = await newTrial(4);
+    const running = await store({ userId: owner.userId, trialId: live.id }, 'running.txt', 'running');
+    await kit.prisma.benchmarkTrial.update({ where: { id: crashed.id }, data: { status: 'graded', verdict: 'error' } });
+    const totals = await app.get(AgentFilesRetentionHandler).purge('job-bi');
+    expect(totals.trialFiles).toBeGreaterThanOrEqual(1);
+    expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: left.id } })).state).toBe('deleted');
+    expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: running.id } })).state).toBe('ready');
+    expect((await files.get({ userId: owner.userId }, kept.handle)).state).toBe('ready');
+  });
+
+  it('the opt-in "Use what this account learned" never includes files', async () => {
+    const mine = await store({ userId: owner.userId }, 'learned-owner.csv', 'x');
+    const trial = await newTrial(5);
+    const r = await run({ trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId, trialId: trial.id, allowedDomains: [SITE], confirmRiskyActions: false, useLearned: true }) }, [['files_list', { source: null, from_this_job: null }]]);
+    expect(r.outputs[0]).not.toContain(mine.handle);
+    expect(fileOwnerOf({ userId: owner.userId, trigger: 'benchmark', context: r.run.context })).toEqual({ userId: owner.userId, trialId: trial.id });
   });
 });

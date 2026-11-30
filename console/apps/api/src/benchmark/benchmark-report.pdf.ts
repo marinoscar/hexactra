@@ -485,7 +485,8 @@ function scorecardSection(r: BenchmarkReport): Content[] {
 /** One policy's settings in words (E56.3): version, tiers and what differs from the defaults. */
 export function settingsLine(s: PolicyScore['settings']): string {
   if (!s) return 'not recorded (no trial ran)';
-  return `version ${s.policyVersion}, tiers ${s.startTier} to ${s.maxTier}; ${s.summary.length ? s.summary.join(', ') : 'default round settings'}`;
+  const files = s.files ? `; files up to ${s.files.maxFileMb} MB, file_read ${s.files.fileReadCallChars.toLocaleString('en-US')} characters a call, ${s.files.fileReadChars.toLocaleString('en-US')} a run, files up to ${s.files.fileReadMaxMb} MB` : '';
+  return `version ${s.policyVersion}, tiers ${s.startTier} to ${s.maxTier}; ${s.summary.length ? s.summary.join(', ') : 'default round settings'}${files}`;
 }
 
 function categoriesSection(r: BenchmarkReport): Content[] {

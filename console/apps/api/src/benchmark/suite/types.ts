@@ -25,8 +25,10 @@ export const CATEGORY_LABELS: Record<Category, string> = {
  * agent lacks (`registry.ts`, `AGENT_CAPABILITIES`) is reported `unsupported` and never run: it is not a failure.
  * - `pointer`: click, drag and hover by position with a trusted mouse.
  * - `real_keys`: type with trusted key events (a field that ignores synthetic input).
- * - `file_upload`: give a file to a web form (#662; not available).
- * - `file_download`: download a file from a page and read it (not available).
+ * - `file_upload`: give a stored file to a web form (`upload_file`, E57.16).
+ * - `file_download`: download a file from a page into agent storage and read it (`wait_for_download`, `file_read`, E57.12, E57.18).
+ * The two file capabilities also need the node: a node whose agent or extension is too old for the file actions makes such a challenge
+ * `unsupported` ("the node needs an update"), never a failed trial (`node-capabilities.ts`, #1159).
  */
 export const CAPABILITIES = ['pointer', 'real_keys', 'file_upload', 'file_download'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
@@ -141,6 +143,11 @@ export interface Challenge {
   requires?: readonly Capability[];
   /** The site's state at the start of the trial. */
   setup(seed: Seed): SiteState;
+  /**
+   * The files the trial's agent is given (#1159), stored in the trial's own scope before its run starts; absent: none. Pure in the seed,
+   * like `setup`: a grader recomputes a fixture's hash from it (`fixtureSha256`).
+   */
+  files?(seed: Seed): readonly ChallengeFile[];
   /** What the agent is asked to do, including the start URL under `baseUrl` (the trial's own base, no trailing slash). */
   goal(seed: Seed, baseUrl: string): string;
   /** The scripted owner's rules; seeded values (fixture credentials, a code) come from the seed. Absent: every question is unanswered. */
@@ -156,6 +163,24 @@ export interface Challenge {
    */
   site: ChallengeSite;
 }
+
+/**
+ * A file a challenge gives its trial's agent (#1159): stored as one of the trial's own files (`source: benchmark`, the trial's scope)
+ * before the run starts, and listed to the agent in "Files the owner gave you for this job". Deterministic in the seed: build the bytes
+ * from it (`seededBytes`, `textBytes` in `files.ts`), never from a clock. At most `MAX_FIXTURE_BYTES` each and `MAX_FIXTURES` a trial.
+ */
+export interface ChallengeFile {
+  /** The name the agent sees (the store sanitises it, as any file name). */
+  name: string;
+  /** What the bytes are, for the site and the grader. The store sniffs its own type from the bytes, as for any file. */
+  contentType: string;
+  /** The bytes, or a function that makes them (called once, when the trial starts or a grader asks). */
+  bytes: Uint8Array | (() => Uint8Array);
+}
+
+/** The largest fixture file, and the most fixtures one trial is given (the "given files" limit, #1140). */
+export const MAX_FIXTURE_BYTES = 5 * 1024 * 1024;
+export const MAX_FIXTURES = 10;
 
 /** The built-in suite: comparison between two benchmarks is only meaningful within one `key` and `version`. */
 export interface Suite {

@@ -482,8 +482,8 @@ describe('agent files retention (E57.3, #1136)', () => {
       [AGENT_FILES_RETENTION_AUDIT_ACTION, jobs[1]],
       [AGENT_FILES_ORPHANS_AUDIT_ACTION, jobs[2]],
     ]);
-    expect(events[0]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 1, deleted: 0, bytes: 0, objectsFailed: 1, forgotten: 0 });
-    expect(events[1]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 0, deleted: 1, bytes: 9, objectsFailed: 0, forgotten: 0 });
+    expect(events[0]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 1, trialFiles: 0, deleted: 0, bytes: 0, objectsFailed: 1, forgotten: 0 });
+    expect(events[1]!.meta).toEqual({ keepHours: 24, shortened: 0, expired: 0, trialFiles: 0, deleted: 1, bytes: 9, objectsFailed: 0, forgotten: 0 });
     expect(events[2]!.meta).toEqual({ supported: true, listed: 1, deleted: 1, failed: 0, unrecognised: 0 });
     expect(events.every((e) => e.actorUserId === null)).toBe(true);
 

@@ -377,18 +377,18 @@ describe('who is offered the file tools (E57.12)', () => {
     expect(fabric.actions).toEqual([]);
   });
 
-  it('a benchmark trial is offered no file tool and never reads the owner\'s storage', async () => {
+  it('a benchmark trial is offered the file tools in its own scope and never reads the owner\'s storage (#1159)', async () => {
     const userId = await login('trial');
     const db = prisma.forUser({ userId });
     await files.put({ userId }, { source: 'owner', name: 'private.csv' }, Readable.from([Buffer.from('x')]));
     const context = benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-000000000001', trialId: '00000000-0000-4000-8000-000000000002', allowedDomains: ['bank.example.test'], confirmRiskyActions: false });
     const run = await db.run.create({ data: { userId, goal: 'A challenge', trigger: 'benchmark', context: context as never } });
-    const { fabric, runner } = setup();
+    const { runner } = setup();
     const m = scripted([[['files_list', { source: null, from_this_job: null }], FINISH]]);
     await runner(m.ai).advance(run.id, userId, null);
-    for (const name of FILE_TOOLS) expect(m.offered[0]).not.toContain(name);
-    expect((await prisma.run.findFirstOrThrow({ where: { id: run.id } })).policySnapshot).not.toHaveProperty('files');
-    expect(fabric.actions.some((a) => String(a.type).startsWith('download'))).toBe(false);
+    for (const name of FILE_TOOLS) expect(m.offered[0]).toContain(name);
+    expect((await prisma.run.findFirstOrThrow({ where: { id: run.id } })).policySnapshot).toHaveProperty('files', { on: true });
+    expect(m.outputs[0]).not.toContain('private.csv');
     expect(JSON.stringify(m.inputs)).not.toContain('private.csv');
   });
 });

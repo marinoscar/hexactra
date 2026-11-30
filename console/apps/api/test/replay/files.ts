@@ -78,7 +78,7 @@ export interface ScenarioFiles {
 export function scenarioFiles(scenario: Scenario, allowed: (url: string) => boolean): ScenarioFiles | null {
   const f = scenario.files;
   // The same rule as a run: storage is set up (the scenario declares `files`), and the administrator's switch is `f.on`.
-  if (!f || !filesAvailability({ storeOn: f.on, isolated: false })) return null;
+  if (!f || !filesAvailability({ storeOn: f.on })) return null;
   const store = new FakeFileStore();
   // Files the owner already had: not this run's. The type is sniffed from the bytes, as the real store does it (#1135).
   for (const s of f.stored) {

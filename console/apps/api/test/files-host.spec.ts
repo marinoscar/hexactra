@@ -124,22 +124,21 @@ const viewOf = async (port: FabricDownloads) => (await port.poll({ signal }))[0]
 const codeOf = async (p: Promise<unknown>) => p.then(() => 'no error', (e: unknown) => (isFileToolError(e) ? e.code : `not a FileToolError: ${String(e)}`));
 
 describe('filesAvailability: the rule (E57.12, the files half of E50.17)', () => {
-  it.each<[string, { storeOn: boolean; isolated: boolean }, boolean]>([
-    ['storage is set up and files.enabled is on: on, for every run and chat', { storeOn: true, isolated: false }, true],
-    ['files.enabled is off, or the deployment has no storage: off', { storeOn: false, isolated: false }, false],
-    ['a benchmark trial: off (it runs isolated; #1159 gives it its own scope)', { storeOn: true, isolated: true }, false],
+  it.each<[string, { storeOn: boolean }, boolean]>([
+    ['storage is set up and files.enabled is on: on, for every run and chat, and for a benchmark trial in its own scope (#1159)', { storeOn: true }, true],
+    ['files.enabled is off, or the deployment has no storage: off', { storeOn: false }, false],
   ])('%s', (_name, inputs, want) => {
     expect(filesAvailability(inputs)).toBe(want);
   });
 
-  it('reads the store once for an owner, and never for a benchmark trial or without the module', async () => {
+  it('reads the store once a run, a benchmark trial included (scoped to the trial by fileOwnerOf, #1159), and never without the module', async () => {
     const available = jest.fn(async () => true);
     expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'manual' })).toEqual({ on: true });
     expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'chat' })).toEqual({ on: true });
-    expect(available).toHaveBeenCalledTimes(2);
-    expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'benchmark' })).toBeNull();
+    expect(await runFiles({ agentFiles: { available } as never, log }, { trigger: 'benchmark' })).toEqual({ on: true });
+    expect(available).toHaveBeenCalledTimes(3);
     expect(await runFiles({ log }, { trigger: 'manual' })).toBeNull();
-    expect(available).toHaveBeenCalledTimes(2);
+    expect(available).toHaveBeenCalledTimes(3);
     expect(await runFiles({ agentFiles: { available: async () => false } as never, log }, { trigger: 'manual' })).toBeNull();
   });
 

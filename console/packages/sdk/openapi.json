@@ -54864,7 +54864,7 @@
         ]
       },
       "post": {
-        "description": "Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB. Refused with the same 404 once the trial is closed.",
+        "description": "Changes the trial's own site state, the way the challenge's page does: a form post (answered with a redirect or the page with its errors) or a small JSON call. At most 64 KB, except a challenge's upload route (`upload`, `upload/{form}`), which reads a `multipart/form-data` body of at most 12 MB: each file part's name, declared type, size and SHA-256 reach the challenge, and the bytes are not kept. Refused with the same 404 once the trial is closed.",
         "operationId": "benchmarkSite_act",
         "parameters": [
           {
@@ -54886,6 +54886,9 @@
           },
           "404": {
             "description": "The same page for an unknown, closed or malformed token and for a page the challenge does not have."
+          },
+          "413": {
+            "description": "Over 64 KB, or over 12 MB for an upload route."
           },
           "default": {
             "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
@@ -125739,7 +125742,7 @@
                 },
                 "supported": {
                   "type": "boolean",
-                  "description": "False: the agent lacks a capability the challenge needs, so its trials are reported `unsupported` and never run."
+                  "description": "False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs."
                 },
                 "missing": {
                   "type": "array",
@@ -125752,7 +125755,7 @@
                       "file_download"
                     ]
                   },
-                  "description": "The capabilities the agent lacks."
+                  "description": "The capabilities the agent lacks here."
                 },
                 "confirmRiskyActions": {
                   "type": "boolean",
@@ -128902,6 +128905,49 @@
                             "type": "string"
                           },
                           "description": "The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default."
+                        },
+                        "files": {
+                          "description": "#1159: the agent files settings in force when the benchmark started (the same for every policy); null: agent files were off.",
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "maxFileMb": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "`files.maxFileMb`: the largest one stored file."
+                                },
+                                "fileReadChars": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "`files.fileReadChars`: the text `file_read` may return in one run."
+                                },
+                                "fileReadCallChars": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "`files.fileReadCallChars`: the text one `file_read` call may return."
+                                },
+                                "fileReadMaxMb": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "`files.fileReadMaxMb`: the largest file `file_read` reads."
+                                }
+                              },
+                              "required": [
+                                "maxFileMb",
+                                "fileReadChars",
+                                "fileReadCallChars",
+                                "fileReadMaxMb"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -131881,6 +131927,49 @@
                                 "type": "string"
                               },
                               "description": "The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default."
+                            },
+                            "files": {
+                              "description": "#1159: the agent files settings in force when the benchmark started (the same for every policy); null: agent files were off.",
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "maxFileMb": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "`files.maxFileMb`: the largest one stored file."
+                                    },
+                                    "fileReadChars": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "`files.fileReadChars`: the text `file_read` may return in one run."
+                                    },
+                                    "fileReadCallChars": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "`files.fileReadCallChars`: the text one `file_read` call may return."
+                                    },
+                                    "fileReadMaxMb": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "`files.fileReadMaxMb`: the largest file `file_read` reads."
+                                    }
+                                  },
+                                  "required": [
+                                    "maxFileMb",
+                                    "fileReadChars",
+                                    "fileReadCallChars",
+                                    "fileReadMaxMb"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [

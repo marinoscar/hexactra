@@ -5,6 +5,15 @@ import { z } from 'zod';
 
 import { readSnapshot } from '../policies/policy-snapshot';
 
+/** The agent files settings a benchmark's trials ran under (#1159): what limits a file challenge, recorded when the benchmark starts. */
+export const benchmarkFilesSettingsSchema = z.object({
+  maxFileMb: z.number().int().describe('`files.maxFileMb`: the largest one stored file.'),
+  fileReadChars: z.number().int().describe('`files.fileReadChars`: the text `file_read` may return in one run.'),
+  fileReadCallChars: z.number().int().describe('`files.fileReadCallChars`: the text one `file_read` call may return.'),
+  fileReadMaxMb: z.number().int().describe('`files.fileReadMaxMb`: the largest file `file_read` reads.'),
+});
+export type BenchmarkFilesSettings = z.infer<typeof benchmarkFilesSettingsSchema>;
+
 export const policySettingsSchema = z
   .object({
     policyVersion: z.number().int().describe('The policy version the trial ran.'),
@@ -22,6 +31,7 @@ export const policySettingsSchema = z
       })
       .describe("The policy's context settings."),
     summary: z.array(z.string()).describe('The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default.'),
+    files: benchmarkFilesSettingsSchema.nullable().optional().describe('#1159: the agent files settings in force when the benchmark started (the same for every policy); null: agent files were off.'),
   })
   .describe('E56.3: the settings the policy ran with, from a trial run\'s policy snapshot; null before a trial ran.');
 export type PolicySettings = z.infer<typeof policySettingsSchema>;

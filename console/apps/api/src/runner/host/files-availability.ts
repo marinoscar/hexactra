@@ -9,8 +9,11 @@
 // and the run is byte-identical to a run before agent files (`test/runner-characterisation.db.spec.ts`).
 // The twin of `runWeb` and `runConnections`; guarded by `test/tools-always-available.db.spec.ts`.
 //
-// A benchmark trial is the one exception (E56, #1121): it runs isolated from the owner's account, so it never reads the owner's storage.
-// Until #1159 gives a trial its own scope (`fileOwnerOf` already names it), a trial is offered no file tool.
+// A benchmark trial (E56, #1121) is offered the file tools too (#1159), but in its own scope (`fileOwnerOf`): it sees only the files of
+// that trial (the challenge's fixtures and what it stored itself), never the owner's, and the owner's runs and Files page never see a
+// trial's file. The trial's files are deleted when the trial ends (`AgentFilesService.removeTrial`, called by the benchmark's grader, and
+// swept by the retention job). `benchmarkIsolated` decides the scope: there is no second switch. The opt-in "Use what this account learned"
+// (E56.2) never includes files.
 import type { FileOwner } from '../../agent-files/agent-files.service';
 import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
 import type { HostDeps } from './deps';
@@ -20,13 +23,14 @@ import { benchmarkIsolated, type LimitedRun } from './run-limits';
 export interface FilesAvailabilityInputs {
   /** `files.enabled` is on and the deployment has storage (`AgentFilesService.available()`). */
   storeOn: boolean;
-  /** The run is a benchmark trial (`benchmarkIsolated`). */
-  isolated: boolean;
 }
 
-/** The rule, as a table (`test/files-availability.spec.ts` has a row per line). */
+/**
+ * The rule, as a table (`test/files-host.spec.ts` has a row per line). A benchmark trial is not a line of its own: it gets the tools like
+ * any run, in the trial's own scope (`fileOwnerOf`).
+ */
 export function filesAvailability(i: FilesAvailabilityInputs): boolean {
-  return i.storeOn && !i.isolated;
+  return i.storeOn;
 }
 
 /** What the snapshot keeps (`policy_snapshot.files`); absent on a run without the file tools. */
@@ -42,11 +46,11 @@ export function readSnapshotFiles(snapshot: Pick<RunPolicySnapshot, 'files'> | n
 
 /** Whether the owner's run gets the file tools now. Null: off (and nothing is written to the snapshot). A failed read is off: files never fail a run. */
 export async function runFiles(d: Pick<HostDeps, 'agentFiles' | 'log'>, run: Pick<LimitedRun, 'trigger'>): Promise<SnapshotFiles | null> {
-  const isolated = benchmarkIsolated(run);
-  // An isolated trial never reads a setting of the owner's deployment for this either.
-  if (!d.agentFiles || isolated) return null;
+  // `run` is read for nothing else: a trial is on like any run, and scoped by `fileOwnerOf`. `files.enabled` is the deployment's switch.
+  void run;
+  if (!d.agentFiles) return null;
   try {
-    return filesAvailability({ storeOn: await d.agentFiles.available(), isolated }) ? { on: true } : null;
+    return filesAvailability({ storeOn: await d.agentFiles.available() }) ? { on: true } : null;
   } catch (e) {
     d.log.warn(`run: agent files availability could not be read (${e instanceof Error ? e.name : 'error'}): off for this run`);
     return null;
