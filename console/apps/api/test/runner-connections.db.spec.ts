@@ -49,8 +49,8 @@ afterAll(async () => {
 
 const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
 const READ = ['mail_read', 'calendar_read', 'docs_read'];
-const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'file_upload'];
-const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'file_upload'];
+const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'folder_create', 'file_upload'];
+const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'folder_create', 'file_upload'];
 const SEND = (to: string[], subject = 'Hello', body = 'Plain body.', connection: string | null = 'Work'): Call => ['mail_send', { connection, draft_id: null, to, cc: null, bcc: null, subject, body, reply_to_message_id: null, attachments: null }];
 const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
 
@@ -771,6 +771,30 @@ describe('the tools one by one', () => {
     await kit.runner(model2, fakeFabric()).advance(run2.id, r.userId, null);
     expect(model2.outputs[0]).toMatch(/Run screenshots are not stored|has no stored screenshot/);
     expect(a.uploads.size).toBe(0);
+  });
+
+  it('E58.16: folder_create makes a folder without asking, and a second run finds it instead of making another', async () => {
+    const r = await setup('folder', [['Work', ALL, 'read_write']]);
+    const a = kit.fake.account(r.conns[0]!.id);
+    const make: Call = ['folder_create', { connection: null, name: 'Statements 2026', parent_id: null }];
+    const model = scriptedModel([[make, FINISH]]);
+    expect(await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    const made = JSON.parse(model.outputs[0]!) as { id: string; name: string; url: string | null };
+    expect(made).toMatchObject({ id: expect.stringMatching(/^created-folder/), name: 'Statements 2026' });
+    expect(a.files.filter((f) => f.kind === 'folder' && f.name === 'Statements 2026')).toHaveLength(1);
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
+    // The step is the record (intent first, then done), with the name and no question.
+    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'folder_create', ok: true } });
+    expect(step.args).toMatchObject({ connection: 'Work', name: 'Statements 2026' });
+
+    // A second run: the same name is found, not created again; a file can then go into it.
+    const run2 = await r.db.run.create({ data: { userId: r.userId, taskId: r.task.id, goal: r.task.goal } });
+    const model2 = scriptedModel([[make, ['sheet_create', { connection: null, title: 'Log', headers: null, folder_id: made.id }], FINISH]]);
+    expect(await kit.runner(model2, fakeFabric()).advance(run2.id, r.userId, null)).toBe('succeeded');
+    expect(JSON.parse(model2.outputs[0]!)).toMatchObject({ id: made.id, existed: true });
+    expect(a.files.filter((f) => f.kind === 'folder' && f.name === 'Statements 2026')).toHaveLength(1);
+    expect(a.writes.filter((w) => w.method === 'documents.createFolder')).toHaveLength(1);
+    expect(a.files.find((f) => f.name === 'Log')?.parentId).toBe(made.id);
   });
 
   // E57.16 (#1150): the attachment is stored in agent storage (source `mail`) and uploaded through the same port as `upload_file`.

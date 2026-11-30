@@ -49,7 +49,7 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
       downloads,
       upload: uploadsOf(d, s),
 
-      reader: readerPort(d.agentFiles, s.owner),
+      reader: readerPort(d.agentFiles, s.owner, d.log),
 
       connectionFiles: connectionFilesPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId }),
 

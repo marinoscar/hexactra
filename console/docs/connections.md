@@ -398,6 +398,12 @@ Names are provider-neutral and permanent. A tool is offered only when the run ha
 | `docs_search`, `docs_read`, `sheet_read` | `docs_read` | no | Files by name or type; a document's text; cells of a sheet. Capped, marked truncated. |
 | `file_get` | `docs_read` | no | Brings one file of the account into [agent storage](files.md) and answers its handle; never the bytes. A Google document, spreadsheet or presentation is exported (PDF unless `export_as` says `docx`, `xlsx`, `csv` or `pptx`). Offered only while agent files are switched on ([Files between an account and agent storage](#files-between-an-account-and-agent-storage-e5719)). |
 | `docs_create`, `docs_append`, `sheet_append_rows`, `sheet_create`, `file_upload` | `docs_write` | **yes** | `file_upload` takes a file by handle: a file in agent storage (`source: file`, up to 500 MB, E57.20), a masked screenshot of a step, or the PDF report. |
+| `folder_create` | `docs_write` | **yes** | `{ connection, name, parent_id }` → `{ id, name, url }` (E58.16, #1239). Before creating, it looks for a folder of exactly that name in the parent (`docs_search`, type folder) and answers that one instead (`existed: true`), so a second run never makes a duplicate. Commit-class like the others. |
+
+**A link works as an id (E58.16).** Every `folder_id`, `parent_id` and `file_id` (`docs_search`, `docs_read`, `sheet_read`, `docs_create`, `docs_append`, `sheet_append_rows`, `sheet_create`, `folder_create`, `file_upload`, `file_get`) takes the id from `docs_search` **or the link the owner pasted**:
+
+- **Google**: a Drive, Docs or Sheets link (`…/folders/<id>`, `…/d/<id>/edit`, `…?id=<id>`) is read for its id (`googleFileId`); no extra call.
+- **Microsoft**: a OneDrive or SharePoint link (`1drv.ms`, `onedrive.live.com`, `*.sharepoint.com`) is resolved by Graph (`GET /shares/u!<base64url link>/driveItem`, `sharingId` and `driveItemRef` in `connections/microsoft/`) to the item's id. The item must be in the owner's own OneDrive (every other call addresses `/me/drive/items/{id}`); a link to someone else's drive, or one Graph cannot resolve, is `NOT_FOUND`. A link to any other host is used as an id as it is.
 
 Deleting mail and deleting files are **not offered**. Every gated tool is commit-class: its call is intent-recorded before it goes (a crash between the send and its result leaves the step `unknown`, and the next job never repeats it: the model is told to look in the Sent folder with `mail_search` first).
 
