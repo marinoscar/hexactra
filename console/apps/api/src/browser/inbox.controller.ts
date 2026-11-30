@@ -11,7 +11,7 @@ import { requestOutcomeWords } from '../questions/chat-request-record';
 import { maskSensitive } from '../tasks/mask';
 import { stepQuestionView, type StepQuestionView } from '../tasks/run-trace.view';
 import { QuestionsService, isOwnerCardInput, questionSigninOf, saveLoginCardOf, type QuestionSignin, type SaveLoginCard } from '../questions/questions.service';
-import type { MemoryProposal, QuestionConstraints, QuestionInputType, QuestionOption, QuestionRememberable, QuestionScan } from '../questions/questions.contract';
+import { saveOfferOf, type MemoryProposal, type QuestionConstraints, type QuestionInputType, type QuestionOption, type QuestionRememberable, type QuestionSaveOffer, type QuestionScan } from '../questions/questions.contract';
 import { RequestClientService } from '../connected-apps/request-client';
 
 const respondSchema = z.object({
@@ -102,6 +102,8 @@ export interface InboxItem {
   proposal: MemoryProposal | null;
   /** save_login (E37.4b): the card of "Save this login?"; null for every other input. */
   saveLogin: SaveLoginCard | null;
+  /** credentials (E37.16): "Save this sign-in" offered on the card, set by the server; left out for an MCP client. */
+  saveOffer?: QuestionSaveOffer | null;
   /** scan (#924): the picture's source and the page's address as the browser reported it; null for every other input. */
   scan: QuestionScan | null;
 }
@@ -159,6 +161,8 @@ export class InboxController {
         blocking: q.blocking,
         proposal: q.input === 'memory' ? ((q.proposal as unknown as MemoryProposal | null) ?? null) : null,
         saveLogin: saveLoginCardOf(q),
+        // The console's own card offers "Save this sign-in" (E37.16); an MCP client's shape is unchanged.
+        ...(hideMemory ? {} : { saveOffer: saveOfferOf(q) }),
         scan: q.input === 'scan' ? ((q.scan as unknown as QuestionScan | null) ?? null) : null,
       };
     });

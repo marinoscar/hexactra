@@ -19,8 +19,13 @@ export interface QuestionContext {
   memory: RunMemory;
   /** Opens the run's browser when a question needs one and there is none yet (E39.7). */
   ensureSession?: () => Promise<void>;
-  /** A Vault that can save a typed sign-in is connected (E37.4b): the browser host keeps the typed password for a few minutes. */
+  /**
+   * The owner's provider can save a typed sign-in (E37.4b, E37.16): the browser host keeps the typed password for a few minutes, and the
+   * card offers "Save this sign-in" for the page the browser is on.
+   */
   saveLoginOn: boolean;
+  /** The address of the browser's active tab, as the browser reports it (never the model's words); null when it cannot be read. */
+  currentUrl?: () => Promise<string | null>;
 }
 
 /** Whether answering the question needs the run's browser: a secret typed into a page, a sign-in, a takeover, a scan, a CAPTCHA or a passkey. */
@@ -75,11 +80,15 @@ export function questionPort(c: QuestionContext): QuestionPort {
         // The browser host keeps the typed password for ten minutes after the answer, so the owner can be offered to save it (E37.4b).
         ...(spec.input === 'credentials' && c.saveLoginOn ? { offerSave: true } : {}),
       });
+      let mirrored: BrokerSpec = spec;
       if (spec.input === 'credentials' && c.saveLoginOn) {
         const sv = (c.memory.saveLogin ??= {});
         sv.offerable = [...(sv.offerable ?? []), created.id].slice(-5);
+        // "Save this sign-in for <site>" on the card itself (E37.16): the site is the page the browser reported, never the model's words.
+        const offer = await c.d.secrets?.saveOfferFor?.(c.userId, created.pageUrl ?? (await c.currentUrl?.()) ?? null);
+        if (offer) mirrored = { ...spec, saveOffer: offer };
       }
-      const questionId = await mirror(c.d, c.userId, c.runId, c.sessionId(), created, spec);
+      const questionId = await mirror(c.d, c.userId, c.runId, c.sessionId(), created, mirrored);
       return { handoffId: created.id, expiresAt: created.expiresAt, questionId };
     },
   };

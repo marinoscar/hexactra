@@ -23640,8 +23640,12 @@ export interface components {
                 memoryId?: string;
                 /** @description save_login (E37.4b): declined with "Never for this site" */
                 neverForSite?: boolean;
-                /** @description save_login (E37.4b): the name the login was saved under */
+                /** @description save_login (E37.4b): the name the login was saved under; credentials (E37.16): the same, once the ticked sign-in was saved */
                 savedAs?: string;
+                /** @description credentials on a card that offered "Save this sign-in" (E37.16): whether the owner ticked it */
+                saveRequested?: boolean;
+                /** @description credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site */
+                saveName?: string;
                 channel?: string;
                 /** @description Who answered, e.g. user:<id> */
                 by?: string;
@@ -23695,6 +23699,15 @@ export interface components {
                 username: string;
                 /** @description When the fabric stops holding the password: after it the card says it is too late to save */
                 valueExpiresAt: string;
+            } | null;
+            saveOffer: {
+                /** @description The host of the sign-in page, as the browser reported it when the card opened (never the model's words) */
+                site: string;
+                /**
+                 * @description Where a ticked sign-in is saved: the owner's Vault or the built-in store
+                 * @enum {string}
+                 */
+                provider: "vault" | "builtin";
             } | null;
             scan: {
                 /**
@@ -23782,8 +23795,8 @@ export interface components {
                     [key: string]: string;
                 };
             };
-            saveLogin?: {
-                name: string;
+            saveLogin?: true | {
+                name?: string;
             };
             /** @constant */
             neverForSite?: true;
@@ -23825,8 +23838,8 @@ export interface components {
                     [key: string]: string;
                 };
             };
-            saveLogin?: {
-                name: string;
+            saveLogin?: true | {
+                name?: string;
             };
             /** @constant */
             neverForSite?: true;
@@ -25143,6 +25156,15 @@ export interface components {
                 hostId: string;
                 /** @description Its browser profile */
                 profile: string;
+            } | null;
+            saveOffer?: {
+                /** @description The host of the sign-in page, as the browser reported it when the card opened (never the model's words) */
+                site: string;
+                /**
+                 * @description Where a ticked sign-in is saved: the owner's Vault or the built-in store
+                 * @enum {string}
+                 */
+                provider: "vault" | "builtin";
             } | null;
         };
         InboxHistoryResponseDto: {
