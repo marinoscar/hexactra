@@ -290,7 +290,9 @@ export class GoogleHttp {
       try {
         res = await this.limiter(ctx.connectionId).run(async () => {
           if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
-          return this.http.stream({ method: 'GET', url: this.url(call), headers: { authorization: `Bearer ${accessToken}` }, timeoutMs: call.timeoutMs ?? 30_000, signal: ctx.signal });
+          // `OutboundHttp.open` (E57.22): the checked and pinned address, no redirect followed, the body unread. Any type is accepted: a file.
+          const opened = await this.http.open({ method: 'GET', url: this.url(call), headers: { authorization: `Bearer ${accessToken}`, accept: '*/*' }, timeoutMs: call.timeoutMs ?? 30_000, signal: ctx.signal });
+          return { status: opened.status, headers: opened.headers, stream: opened.body };
         }, ctx.signal);
       } catch (e) {
         accessToken = '';

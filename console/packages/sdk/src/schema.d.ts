@@ -12922,6 +12922,8 @@ export interface components {
                 maxFileMb: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb: number;
+                /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
+                webFetchSaveMb: number;
             };
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -13277,6 +13279,8 @@ export interface components {
                 maxFileMb: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb: number;
+                /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
+                webFetchSaveMb: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -13636,6 +13640,8 @@ export interface components {
                 maxFileMb?: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb?: number;
+                /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
+                webFetchSaveMb?: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -24800,6 +24806,8 @@ export interface components {
             maxFileMb: number;
             /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
             ownerQuotaMb: number;
+            /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
+            webFetchSaveMb: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -24818,6 +24826,8 @@ export interface components {
             maxFileMb?: number;
             /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
             ownerQuotaMb?: number;
+            /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
+            webFetchSaveMb?: number;
         };
         OpenDto: {
             /** @default default */

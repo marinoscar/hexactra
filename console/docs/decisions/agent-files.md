@@ -160,7 +160,7 @@ Reference: [../connections.md](../connections.md#the-connection-file-port) and i
 - **Google native documents default to PDF**, and a binary file is never converted: `export_as` on one is refused unless the file already is that type.
 - **Microsoft exports nothing.** Graph can convert some Office files to PDF, but not on every kind of account; it is left out until an experiment on real accounts.
 - **A download that breaks off is started again, not resumed** (no `Range` request). The tool gives one file ten minutes at most.
-- **`OutboundHttp` has a streaming request** (`stream`), with the guards of `send`; a test double that only implements `send` gets a default that streams its bounded body.
+- **The Google layer reads a file through `OutboundHttp.open`**, the streaming request #1156 added (the guards of `send`, the body unread); `GoogleHttp.stream` puts the token, the 401 refresh, the backoff and the typed errors around it, up to the first byte.
 - **No real Google or Microsoft account was used.** Both adapters run against the repository's fakes; the points to confirm on real accounts are in [../connections.md](../connections.md#what-has-not-been-verified-and-what-the-owner-must-do).
 
 ## Not built / follow-ups

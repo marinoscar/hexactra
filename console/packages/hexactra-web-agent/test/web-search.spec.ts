@@ -201,6 +201,11 @@ describe('web_search: errors', () => {
     LIMIT_REACHED: 'This run has used all its web searches.',
     ABORTED: WEB_SENTENCES.searchStopped,
     NOT_ALLOWED: 'Refused: that site is not allowed for this task (a.example.test).',
+    // The codes of keeping a file (E57.22): a search never gives one.
+    SAVE_TOO_LARGE: 'Web search is not available right now. Use the browser if the goal needs it.',
+    SAVE_NO_ROOM: 'Web search is not available right now. Use the browser if the goal needs it.',
+    SAVE_LIMIT_REACHED: 'Web search is not available right now. Use the browser if the goal needs it.',
+    SAVE_UNAVAILABLE: 'Web search is not available right now. Use the browser if the goal needs it.',
   };
 
   it.each([...WEB_TOOL_ERROR_CODES])('%s becomes one fixed sentence and a failed step', async (code) => {

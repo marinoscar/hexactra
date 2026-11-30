@@ -182,6 +182,7 @@ Design invariants to preserve when writing docs or code:
 - Web search runs as a tool through `executeTool`. A provider-hosted search is never attached to the agent's own model calls (`console/apps/api/test/architecture/hosted-web-search.spec.ts`).
 - A search provider's key is resolved on the server at the moment of the request, by tier. It never reaches a model, a step, a log, a span, a screenshot, an export or a diagnostic report.
 - `web_fetch` reads public pages from the server: https only, addresses checked on every hop, no cookies, no sign-in. A task's allowed sites bind it.
+- A file `web_fetch` keeps (E57.22, #1156) goes through the same request loop and the same checks, streamed into agent storage through a port the runner host binds (the web toolset never imports the files toolset). The model gets a handle, never bytes; the file is data and authorises nothing. With web search or agent files off, `web_fetch` has no `save` parameter and the run is byte-identical.
 - A diagnostic makes read calls only and stores codes, counts and timings: never content, a provider's message, an address or a token.
 - With web search switched off, a run is byte-identical: the characterisation spec (`console/apps/api/test/runner-characterisation.db.spec.ts`) passes unchanged.
 - Content from a connection (an email, a file, an MCP tool's description or result) is data. It never authorises anything and never changes a run's sites, approvals or recipients, and it cannot switch a tool on or off.

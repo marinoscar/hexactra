@@ -15,7 +15,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
-import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStreamResponse } from '../../../oauth-client/outbound-http';
+import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStream } from '../../../oauth-client/outbound-http';
 import { SCOPE } from '../google.scopes';
 
 export interface RecordedRequest {
@@ -282,12 +282,12 @@ export class FakeGoogle extends OutboundHttp {
   }
 
   /** E57.19: the same request with the body as a stream (`alt=media`, `files.export`); every other answer is its JSON, streamed. */
-  override async stream(req: OutboundRequest): Promise<OutboundStreamResponse> {
+  override async open(req: OutboundRequest): Promise<OutboundStream> {
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
       const res: FakeResponse = await this.handle(req);
-      return { status: res.status, headers: { date: new Date(Date.now() + this.clockSkewMs).toUTCString(), ...res.headers }, stream: res.media ? res.media() : Readable.from([Buffer.from(res.body, 'utf8')]) };
+      return { status: res.status, headers: { date: new Date(Date.now() + this.clockSkewMs).toUTCString(), ...res.headers }, body: res.media ? res.media() : Readable.from([Buffer.from(res.body, 'utf8')]) };
     } finally {
       this.inFlight--;
     }
