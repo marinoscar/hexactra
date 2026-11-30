@@ -142,63 +142,130 @@ async function record(runId: string, rounds: ReturnType<typeof scriptedAi>['roun
 
 const finish = (result = 'Done.', success = true): Call => ['finish', { success, result }];
 
+/** The run of the first case: every tool offered, one of each called, a question answered and a second job. `wire` binds what a deployment has. */
+async function everyTool(email: string, wire: (r: GoalRunnerService) => void) {
+  const userId = await login(email);
+  const db = prisma.forUser({ userId });
+  const run = await db.run.create({ data: { userId, goal: 'Check every control of the page' } });
+  const fabric = fakeSecretsFabric('https://shop.example.test/start');
+  fabric.state.screenshots = true;
+  fabric.page.inputs = [
+    { selector: '#q', tag: 'input' },
+    { selector: '#go', tag: 'button' },
+  ];
+  const s = scriptedAi([
+    // Round 1: every action tool once; `look` ends the round and the next one starts with the picture.
+    [
+      ['observe_elements', {}],
+      ['read_text', { selector: null }],
+      ['read_text', { selector: '#q' }],
+      ['navigate', { url: 'https://shop.example.test/item?ref=abc', reason: 'open the shop' }],
+      ['click', { selector: '#go', reason: 'search' }],
+      ['type_text', { selector: '#q', text: 'blue pens', submit: false }],
+      ['press_key', { key: 'Enter' }],
+      ['scroll', { dy: 400 }],
+      ['wait_for', { selector: '#results' }],
+      ['go_back', {}],
+      ['click_mark', { n: 2, double: false, reason: 'the go button' }],
+      ['click_mark', { n: 9, double: false, reason: 'no such mark' }],
+      ['click_at', { x: 10, y: 20, button: 'left', double: false, modifiers: [], reason: 'canvas' }],
+      ['click_at', { x: 11, y: 21, button: 'right', double: true, modifiers: ['ctrl'], reason: 'context menu' }],
+      ['hover_at', { x: 30, y: 40 }],
+      ['drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }],
+      ['scroll_at', { x: 5, y: 6, dy: -200 }],
+      ['type_keys', { text: 'hello' }],
+      ['key', { key: 'a', modifiers: ['ctrl'] }],
+      ['run_javascript', { script: 'document.title', reason: 'read the title' }],
+      ['tabs', {}],
+      ['switch_tab', { tab_id: 1 }],
+      ['new_tab', { url: 'https://shop.example.test/cart' }],
+      ['new_tab', { url: null }],
+      ['desktop_click', { x: 1, y: 1, button: 'left', double: false }],
+      ['desktop_type', { text: 'file.txt' }],
+      ['desktop_key', { key: 'Return' }],
+      ['desktop_scroll', { x: 9, y: 9, dy: 3 }],
+      ['desktop_drag', { from_x: 1, from_y: 1, to_x: 2, to_y: 2 }],
+      ['look', { screen: 'page', reason: 'see the result' }],
+    ],
+    [['look', { screen: 'desktop', reason: 'a native dialog' }]],
+    [['request_human', { kind: 'other', prompt: 'Which size?', input: 'choice', choices: ['S', 'M'], options: null, constraints: null, confirm_label: null, deny_label: null, risk: null, remember_label: null, topic: null }]],
+  ]);
+  const runner = runnerOf(fabric, s.ai);
+  wire(runner);
+  const outcomes = [await runner.advance(run.id, userId, null)];
+  // The owner answers the choice; the run resumes and finishes.
+  const h = [...fabric.handoffs.values()][0]!;
+  fabric.answer(h, { value: 'M' });
+  const s2 = scriptedAi([[finish('Checked every control.')]]);
+  const runner2 = runnerOf(fabric, s2.ai);
+  wire(runner2);
+  outcomes.push(await runner2.advance(run.id, userId, null));
+  return record(run.id, [...s.rounds, ...s2.rounds], fabric, outcomes);
+}
+
+/**
+ * Runs `fn` with the agent file store bound as a deployment has it (objects in memory) and `files.enabled` OFF (E57.24, #1158), then puts
+ * the store back as it was.
+ */
+async function withFilesOff<T>(fn: (files: AgentFilesService) => Promise<T>): Promise<T> {
+  type Internals = { objects?: unknown; systemSettings?: unknown };
+  const files = app.get(AgentFilesService, { strict: false });
+  const internals = files as unknown as Internals;
+  const saved = { objects: internals.objects, systemSettings: internals.systemSettings };
+  internals.objects = memoryObjects();
+  internals.systemSettings = { getNamespace: async (key: string) => (key === 'files' ? { enabled: false } : undefined) };
+  try {
+    return await fn(files);
+  } finally {
+    Object.assign(internals, saved);
+  }
+}
+
+/** The run of the web search case. `wire` binds what a deployment has. */
+async function webRun(email: string, wire: (r: GoalRunnerService) => void) {
+  const userId = await login(email);
+  const db = prisma.forUser({ userId });
+  const task = await db.task.create({ data: { userId, name: 'Look up', goal: 'Find the opening year', allowedDomains: ['history.example.test'], confirmRiskyActions: false } });
+  const run = await db.run.create({ data: { userId, taskId: task.id, goal: 'Find the opening year of the Example Bridge' } });
+  const fabric = fakeSecretsFabric('https://history.example.test/');
+  const search = new FakeWebSearch();
+  search.provider = 'brave';
+  search.results.set('Example Bridge opened', [
+    { title: 'Example Bridge', url: 'https://history.example.test/bridge', snippet: 'Opened in 1932.', publishedAt: null },
+    { title: 'Elsewhere', url: 'https://elsewhere.example.test/bridge', snippet: 'A copy.', publishedAt: null },
+  ]);
+  const fetch = new FakeWebFetch();
+  fetch.pages.set('https://history.example.test/bridge', { title: 'The bridge', text: 'The Example Bridge opened in 1932.' });
+  const s = scriptedAi([
+    [
+      ['web_search', { query: 'Example Bridge opened', count: null, freshness: null, site: null }],
+      ['web_fetch', { url: 'https://elsewhere.example.test/bridge', max_chars: null }],
+      ['web_fetch', { url: 'https://history.example.test/bridge', max_chars: null }],
+    ],
+    [finish('It opened in 1932.')],
+  ]);
+  const runner = runnerOf(fabric, s.ai);
+  runner.webSearch = { system: async () => ({ enabled: true, fetch: { enabled: true } }), userSettings: async () => ({ enabled: true, provider: null }), candidates: async () => [{ provider: { id: 'brave' }, tier: 'user' }], costOf: () => 0.005, forUser: async () => search } as never;
+  runner.webFetch = { forRun: async () => fetch } as never;
+  wire(runner);
+  const outcomes = [await runner.advance(run.id, userId, null)];
+  expect(search.calls).toHaveLength(1);
+  expect(fetch.calls.map((c) => c.url)).toEqual(['https://history.example.test/bridge']);
+  // Every tool sent strict, the web tools included, is a schema OpenAI accepts (#1117: a lookaround in web_search's `site` failed every run).
+  const offered = (s.rounds[0]?.tools ?? []) as { name: string; strict?: boolean; parameters: never }[];
+  expect(offered.some((t) => t.name === 'web_search')).toBe(true);
+  expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
+  return record(run.id, s.rounds, fabric, outcomes);
+}
+
 describe('goal runner characterisation (E38.5)', () => {
   it('offers every tool, one of each is called, and the whole run is pinned', async () => {
-    const userId = await login(`char-all-${stamp}@example.test`);
-    const db = prisma.forUser({ userId });
-    const run = await db.run.create({ data: { userId, goal: 'Check every control of the page' } });
-    const fabric = fakeSecretsFabric('https://shop.example.test/start');
-    fabric.state.screenshots = true;
-    fabric.page.inputs = [
-      { selector: '#q', tag: 'input' },
-      { selector: '#go', tag: 'button' },
-    ];
-    const s = scriptedAi([
-      // Round 1: every action tool once; `look` ends the round and the next one starts with the picture.
-      [
-        ['observe_elements', {}],
-        ['read_text', { selector: null }],
-        ['read_text', { selector: '#q' }],
-        ['navigate', { url: 'https://shop.example.test/item?ref=abc', reason: 'open the shop' }],
-        ['click', { selector: '#go', reason: 'search' }],
-        ['type_text', { selector: '#q', text: 'blue pens', submit: false }],
-        ['press_key', { key: 'Enter' }],
-        ['scroll', { dy: 400 }],
-        ['wait_for', { selector: '#results' }],
-        ['go_back', {}],
-        ['click_mark', { n: 2, double: false, reason: 'the go button' }],
-        ['click_mark', { n: 9, double: false, reason: 'no such mark' }],
-        ['click_at', { x: 10, y: 20, button: 'left', double: false, modifiers: [], reason: 'canvas' }],
-        ['click_at', { x: 11, y: 21, button: 'right', double: true, modifiers: ['ctrl'], reason: 'context menu' }],
-        ['hover_at', { x: 30, y: 40 }],
-        ['drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }],
-        ['scroll_at', { x: 5, y: 6, dy: -200 }],
-        ['type_keys', { text: 'hello' }],
-        ['key', { key: 'a', modifiers: ['ctrl'] }],
-        ['run_javascript', { script: 'document.title', reason: 'read the title' }],
-        ['tabs', {}],
-        ['switch_tab', { tab_id: 1 }],
-        ['new_tab', { url: 'https://shop.example.test/cart' }],
-        ['new_tab', { url: null }],
-        ['desktop_click', { x: 1, y: 1, button: 'left', double: false }],
-        ['desktop_type', { text: 'file.txt' }],
-        ['desktop_key', { key: 'Return' }],
-        ['desktop_scroll', { x: 9, y: 9, dy: 3 }],
-        ['desktop_drag', { from_x: 1, from_y: 1, to_x: 2, to_y: 2 }],
-        ['look', { screen: 'page', reason: 'see the result' }],
-      ],
-      [['look', { screen: 'desktop', reason: 'a native dialog' }]],
-      [['request_human', { kind: 'other', prompt: 'Which size?', input: 'choice', choices: ['S', 'M'], options: null, constraints: null, confirm_label: null, deny_label: null, risk: null, remember_label: null, topic: null }]],
-    ]);
-    const runner = runnerOf(fabric, s.ai);
-    const outcomes = [await runner.advance(run.id, userId, null)];
-    // The owner answers the choice; the run resumes and finishes.
-    const h = [...fabric.handoffs.values()][0]!;
-    fabric.answer(h, { value: 'M' });
-    const s2 = scriptedAi([[finish('Checked every control.')]]);
-    const runner2 = runnerOf(fabric, s2.ai);
-    outcomes.push(await runner2.advance(run.id, userId, null));
-    expect(await record(run.id, [...s.rounds, ...s2.rounds], fabric, outcomes)).toMatchSnapshot();
+    const pinned = await everyTool(`char-all-${stamp}@example.test`, () => undefined);
+    expect(pinned).toMatchSnapshot();
+    // Agent files switched off (E57.24, #1158; epic #1133): a deployment with the file store and `files.enabled` off runs this case byte for
+    // byte as the pinned run above, which is the run every run was before the epic. No new snapshot entry: the stored one is the reference.
+    const off = await withFilesOff((files) => everyTool(`char-all-files-off-${stamp}@example.test`, (r) => (r.agentFiles = files)));
+    expect(off).toEqual(pinned);
   });
 
   it('pins the refusals: a site outside the allowed list, a gated click, a confirmation and a typed secret', async () => {
@@ -298,38 +365,11 @@ describe('goal runner characterisation (E38.5)', () => {
 
   // E50.7 (#977): the one fixture with web search set up and switched on. Its snapshot is new; the four above have no provider and are unchanged.
   it('pins a run with web search on: the web family, the two tools, a search, a refused read and a read', async () => {
-    const userId = await login(`char-web-${stamp}@example.test`);
-    const db = prisma.forUser({ userId });
-    const task = await db.task.create({ data: { userId, name: 'Look up', goal: 'Find the opening year', allowedDomains: ['history.example.test'], confirmRiskyActions: false } });
-    const run = await db.run.create({ data: { userId, taskId: task.id, goal: 'Find the opening year of the Example Bridge' } });
-    const fabric = fakeSecretsFabric('https://history.example.test/');
-    const search = new FakeWebSearch();
-    search.provider = 'brave';
-    search.results.set('Example Bridge opened', [
-      { title: 'Example Bridge', url: 'https://history.example.test/bridge', snippet: 'Opened in 1932.', publishedAt: null },
-      { title: 'Elsewhere', url: 'https://elsewhere.example.test/bridge', snippet: 'A copy.', publishedAt: null },
-    ]);
-    const fetch = new FakeWebFetch();
-    fetch.pages.set('https://history.example.test/bridge', { title: 'The bridge', text: 'The Example Bridge opened in 1932.' });
-    const s = scriptedAi([
-      [
-        ['web_search', { query: 'Example Bridge opened', count: null, freshness: null, site: null }],
-        ['web_fetch', { url: 'https://elsewhere.example.test/bridge', max_chars: null }],
-        ['web_fetch', { url: 'https://history.example.test/bridge', max_chars: null }],
-      ],
-      [finish('It opened in 1932.')],
-    ]);
-    const runner = runnerOf(fabric, s.ai);
-    runner.webSearch = { system: async () => ({ enabled: true, fetch: { enabled: true } }), userSettings: async () => ({ enabled: true, provider: null }), candidates: async () => [{ provider: { id: 'brave' }, tier: 'user' }], costOf: () => 0.005, forUser: async () => search } as never;
-    runner.webFetch = { forRun: async () => fetch } as never;
-    const outcomes = [await runner.advance(run.id, userId, null)];
-    expect(search.calls).toHaveLength(1);
-    expect(fetch.calls.map((c) => c.url)).toEqual(['https://history.example.test/bridge']);
-    // Every tool sent strict, the web tools included, is a schema OpenAI accepts (#1117: a lookaround in web_search's `site` failed every run).
-    const offered = (s.rounds[0]?.tools ?? []) as { name: string; strict?: boolean; parameters: never }[];
-    expect(offered.some((t) => t.name === 'web_search')).toBe(true);
-    expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
-    expect(await record(run.id, s.rounds, fabric, outcomes)).toMatchSnapshot();
+    const pinned = await webRun(`char-web-${stamp}@example.test`, () => undefined);
+    expect(pinned).toMatchSnapshot();
+    // Agent files switched off (E57.24, #1158): `web_fetch` has no `save` parameter and the run is the pinned one, byte for byte.
+    const off = await withFilesOff((files) => webRun(`char-web-files-off-${stamp}@example.test`, (r) => (r.agentFiles = files)));
+    expect(off).toEqual(pinned);
   });
   // E57.12 (#1146): the fixtures with the agent file store wired. The five above build the runner without it, as before, and are unchanged.
   describe('agent files (E57.12)', () => {

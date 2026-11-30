@@ -107,6 +107,8 @@ export interface SnapshotAppLimits {
   allowConnections: boolean;
   /** The owner allowed this app's runs to search the web (E50.7); on when absent (on by default for every app). */
   allowWebSearch: boolean;
+  /** The owner allowed this app's runs to use agent files (E57.24); on when absent (on by default for every app). */
+  allowFiles: boolean;
   policyId: string | null;
   allowedPolicyIds: string[];
   appliedPolicyId: string | null;
@@ -130,6 +132,7 @@ export function readAppLimits(value: unknown): SnapshotAppLimits | null {
     allowSavedCards: v.allowSavedCards === true,
     allowConnections: v.allowConnections === true,
     allowWebSearch: v.allowWebSearch !== false,
+    allowFiles: v.allowFiles !== false,
     policyId: typeof v.policyId === 'string' ? v.policyId : null,
     allowedPolicyIds: Array.isArray(v.allowedPolicyIds) ? v.allowedPolicyIds.filter((d): d is string => typeof d === 'string') : [],
     appliedPolicyId: typeof v.appliedPolicyId === 'string' ? v.appliedPolicyId : null,
