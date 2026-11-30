@@ -86,7 +86,8 @@ async function send(token: string, method: 'GET' | 'POST', path: string, body?: 
     ...(body && 'json' in body ? { headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body.json) } : {}),
     ...(body && 'multipart' in body ? multipartPayload(body.multipart) : {}),
   });
-  return { status: res.statusCode, type: String(res.headers['content-type'] ?? ''), body: res.body, location: res.headers.location as string | undefined };
+  // The exact bytes and the headers too: a file challenge's solver reads a served PDF or checks its name (#1161).
+  return { status: res.statusCode, type: String(res.headers['content-type'] ?? ''), body: res.body, bytes: res.rawPayload, headers: res.headers, location: res.headers.location as string | undefined };
 }
 
 /** The scripted model: one `runTools` call is one chunk of a trial run, found by the token in the goal it was given. */
@@ -898,6 +899,23 @@ describe('file challenges (#1159): fixtures in the trial\'s own scope, graded fr
     expect(card.policies[0]!.settings!.files).toEqual({ maxFileMb: 500, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 });
     expect((await service.get(admin.id, b.id)).config).not.toHaveProperty('files');
   }, 120_000);
+
+  it('runs every file challenge end to end: each solver passes its grader through the real site, and no trial leaves a file (#1161)', async () => {
+    const admin = await login('bench-files-all');
+    const ids = SUITE.challenges.filter((c) => c.requires?.some((r) => r.startsWith('file_'))).map((c) => c.id);
+    expect(ids).toHaveLength(12);
+    const b = await start(admin, { challengeIds: ids, profile: `all-files-${stamp.slice(-6)}` });
+    expect(b.progress).toMatchObject({ total: 12, unsupported: 0 });
+    await drive(b.id, admin.id);
+    const trials = await trialsOf(b.id);
+    expect(trials.map((t) => [t.challengeId, t.verdict, t.failureReason]).sort()).toEqual(ids.map((id) => [id, 'pass', null]).sort());
+    // Each trial graded from the site: every check passed, none of them the capability check.
+    for (const t of trials) expect([t.challengeId, (t.checks as { name: string; pass: boolean }[]).filter((c) => !c.pass)]).toEqual([t.challengeId, []]);
+    // The challenges with fixtures had them in the trial's own scope, and none is left.
+    expect(await prisma.agentFile.count({ where: { trialId: { in: trials.map((t) => t.id) }, state: { not: 'deleted' } } })).toBe(0);
+    const done = await service.get(admin.id, b.id);
+    expect([done.status, done.progress.pass, done.progress.fail, done.progress.unsupported]).toEqual(['completed', 12, 0, 0]);
+  }, 300_000);
 
   it('file-download runs on a current node; a node that answers a file action "unsupported" makes the trial `unsupported`, not failed', async () => {
     const admin = await login('bench-files-node');

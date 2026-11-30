@@ -11,7 +11,7 @@ import { CATEGORIES } from './suite/types';
 
 /** The format of a scorecard. A change to a formula or a field bumps `SCORECARD_VERSION`: a cached summary of another version is recomputed. */
 export const SCORECARD_FORMAT = 'hexactra.benchmark-scorecard' as const;
-export const SCORECARD_VERSION = 3 as const;
+export const SCORECARD_VERSION = 4 as const;
 
 /** A share with its Wilson 95% interval. All three are null when nothing was counted (`n = 0`). */
 export const rateSchema = z.object({
@@ -208,6 +208,27 @@ export const scorecardTotalsSchema = z.object({
 });
 export type ScorecardTotals = z.infer<typeof scorecardTotalsSchema>;
 
+/**
+ * The Files line (#1161): the file challenges of the benchmark (those that need the node to move files, `needsFiles`) as one group per
+ * policy, so the agent's file work reads apart from the rest. Its numbers follow the same rules as every metric: unsupported trials are
+ * out of the rates and named with their reason, never counted as passed or failed.
+ */
+export const filesLinePolicySchema = z.object({
+  ref: z.string(),
+  label: z.string(),
+  counts: scoreCountsSchema,
+  successRate: rateSchema.describe('Passes over judged file trials.'),
+  tokens: z.object({ input: z.number().int(), output: z.number().int(), cached: z.number().int(), total: z.number().int().describe('input + output.') }).describe('Every file trial that ran.'),
+  cost: z.object({ totalUsd: z.number(), known: z.boolean(), perSuccessUsd: z.number().nullable().describe('totalUsd / passes; null without a pass.') }),
+  unsupported: z.array(z.object({ reason: z.string(), count: z.number().int() })).describe('Why file trials could not be attempted (the capability check\'s sentence), most first; empty when every one was attempted.'),
+});
+export type FilesLinePolicy = z.infer<typeof filesLinePolicySchema>;
+export const filesLineSchema = z.object({
+  challenges: z.array(z.string()).describe('The file challenges of this benchmark, in its order.'),
+  policies: z.array(filesLinePolicySchema).describe('In the benchmark\'s policy order.'),
+});
+export type FilesLine = z.infer<typeof filesLineSchema>;
+
 export const scorecardSchema = z.object({
   format: z.literal(SCORECARD_FORMAT),
   version: z.number().int().describe('The scorecard format. A cached summary of another version is recomputed.'),
@@ -227,6 +248,7 @@ export const scorecardSchema = z.object({
   policies: z.array(policyScoreSchema).describe('In the benchmark\'s policy order (columns).'),
   categories: z.array(z.object({ id: z.enum(CATEGORIES), label: z.string() })).describe('The categories the benchmark has, in the suite\'s order.'),
   matrix: z.array(matrixRowSchema).describe('One row per challenge, in the benchmark\'s order.'),
+  files: filesLineSchema.nullable().describe('The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge.'),
 });
 export class ScorecardResponseDto extends createZodDto(scorecardSchema) {}
 export type Scorecard = z.infer<typeof scorecardSchema>;

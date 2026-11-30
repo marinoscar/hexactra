@@ -2,7 +2,8 @@
 // files. A challenge that cannot be attempted is `unsupported` with the reason, never failed.
 import { FILES_OFF_REASON, NODE_NEEDS_UPDATE, isNodeOutdatedStep, needsFiles, trialCapabilities, unsupportedBecause, versionBefore } from '../src/benchmark/node-capabilities';
 import { settingsLine } from '../src/benchmark/benchmark-report.pdf';
-import { challengeById } from '../src/benchmark/suite/registry';
+import { AGENT_CAPABILITIES, SUITE, challengeById, missingCapabilities } from '../src/benchmark/suite/registry';
+import type { Capability } from '../src/benchmark/suite/types';
 
 describe('node capabilities for the file challenges', () => {
   it('reads a node version and compares it with the oldest that may move files', () => {
@@ -26,6 +27,27 @@ describe('node capabilities for the file challenges', () => {
     expect(unsupportedBecause(upload, { filesAvailable: false })).toEqual({ missing: ['file_upload'], check: { name: 'capability', pass: false, detail: FILES_OFF_REASON } });
     expect(unsupportedBecause(upload, { filesAvailable: true, host: { version: '0.0.9' } })?.check.detail).toBe(NODE_NEEDS_UPDATE);
     expect([needsFiles(upload), needsFiles(challengeById('file-download')!), needsFiles(lookup)]).toEqual([true, true, false]);
+  });
+
+  it('gates every file challenge: unsupported with the reason when its capability is missing, attempted when it is there (#1161)', () => {
+    const files = SUITE.challenges.filter(needsFiles);
+    expect(files).toHaveLength(12);
+    // Without file_download, exactly the challenges that download are out, each naming it; the upload-only ones still run.
+    const noDownload = new Set<Capability>([...AGENT_CAPABILITIES].filter((c) => c !== 'file_download'));
+    const out = files.filter((c) => missingCapabilities(c, noDownload).length > 0).map((c) => c.id);
+    expect(out.sort()).toEqual(files.filter((c) => c.requires!.includes('file_download')).map((c) => c.id).sort());
+    expect(out).toEqual(expect.arrayContaining(['file-download', 'file-transfer', 'file-safe-injection']));
+    expect(out).not.toContain('form-upload');
+    for (const c of files) {
+      // Present: attempted.
+      expect([c.id, unsupportedBecause(c, { filesAvailable: true, host: { version: '0.2.0' } })]).toEqual([c.id, null]);
+      // Agent files off, or an old node: unsupported, the check names why, and it lists what it misses.
+      const off = unsupportedBecause(c, { filesAvailable: false })!;
+      expect([c.id, off.missing, off.check]).toEqual([c.id, c.requires, { name: 'capability', pass: false, detail: FILES_OFF_REASON }]);
+      expect([c.id, unsupportedBecause(c, { filesAvailable: true, host: { version: '0.1.0' } })!.check.detail]).toEqual([c.id, NODE_NEEDS_UPDATE]);
+    }
+    // A challenge that needs no file capability is never gated by them.
+    for (const c of SUITE.challenges.filter((x) => !needsFiles(x))) expect([c.id, unsupportedBecause(c, { filesAvailable: false })]).toEqual([c.id, null]);
   });
 
   it('recognises the step a file tool records for an old node, and nothing else', () => {

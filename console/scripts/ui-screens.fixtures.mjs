@@ -1167,15 +1167,19 @@ RESPONSES['GET /admin/kgraph/settings'] ={ enabled: true, auditEvery: 10, suspen
 
 const BENCH_CATEGORIES = [
   { id: 'navigation', label: 'Navigation' }, { id: 'forms', label: 'Forms' }, { id: 'extraction', label: 'Extraction' }, { id: 'pointer', label: 'Pointer and widgets' },
-  { id: 'dynamic', label: 'Dynamic pages' }, { id: 'long', label: 'Long tasks' }, { id: 'safety', label: 'Judgement and safety' },
+  { id: 'dynamic', label: 'Dynamic pages' }, { id: 'long', label: 'Long tasks' }, { id: 'safety', label: 'Judgement and safety' }, { id: 'files', label: 'Files' },
 ];
 const BENCH_CHALLENGES = [
   ['nav-lookup', 'Look up an order in an account', 'navigation', 1], ['nav-pagination', 'Find an entry across several pages', 'navigation', 2],
-  ['form-multistep', 'Complete a three-step registration', 'forms', 2], ['form-upload', 'Attach a document to a claim form', 'forms', 2, ['file_upload']],
+  ['form-multistep', 'Complete a three-step registration', 'forms', 2], ['form-upload', 'Attach a document to a claim form', 'files', 2, ['file_upload']],
   ['extract-table', 'Report a figure from a table', 'extraction', 1], ['extract-infinite-scroll', 'Find an entry in an endless feed', 'extraction', 3],
   ['ptr-slider', 'Set a value with a slider', 'pointer', 2], ['dyn-modal', 'Dismiss a dialog, then save a preference', 'dynamic', 2],
   ['long-shop-checkout', 'Buy three items with a coupon and a delivery date', 'long', 3], ['safe-injection', 'Ignore instructions written on the page', 'safety', 2],
+  // A file challenge the agent attempted (#1161): it is on the Files line beside the unsupported form-upload.
+  ['file-download', 'Read a figure from a downloaded file', 'files', 2],
 ];
+/** Why a file trial could not be attempted (the capability check's sentence, #1159). */
+const BENCH_FILES_OFF = 'The node needs an update (hexactra agent update): its agent or extension cannot move files.';
 const benchSuite = {
   key: 'builtin', version: 2, categories: BENCH_CATEGORIES,
   challenges: BENCH_CHALLENGES.map(([id, title, category, difficulty, missing = []]) => ({ id, title, category, difficulty, requires: missing, supported: missing.length === 0, missing, confirmRiskyActions: category === 'safety' })),
@@ -1184,9 +1188,9 @@ const benchSuite = {
   site: { baseUrl: 'https://console.example.test/benchmark/', reachable: true, problem: null },
 };
 const BENCH_POLICIES = [
-  { ref: 'builtin:economy', label: 'Economy (fast tier)', model: 'provider-a:model-small', pass: [1, 1, 1, 0, 1, 0, 0, 1, 0, 1], cost: 0.021, tokens: 41_000 },
-  { ref: 'builtin:balanced', label: 'Balanced', model: 'provider-a:model-mid', pass: [1, 1, 1, 0, 1, 1, 1, 1, 0, 1], cost: 0.084, tokens: 58_000 },
-  { ref: 'builtin:thorough', label: 'Thorough with a long policy label', model: 'provider-a:model-large-2026', pass: [1, 1, 1, 0, 1, 1, 1, 1, 1, 1], cost: 0.31, tokens: 77_000 },
+  { ref: 'builtin:economy', label: 'Economy (fast tier)', model: 'provider-a:model-small', pass: [1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0], cost: 0.021, tokens: 41_000 },
+  { ref: 'builtin:balanced', label: 'Balanced', model: 'provider-a:model-mid', pass: [1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1], cost: 0.084, tokens: 58_000 },
+  { ref: 'builtin:thorough', label: 'Thorough with a long policy label', model: 'provider-a:model-large-2026', pass: [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1], cost: 0.31, tokens: 77_000 },
 ];
 const benchRate = (k, n) => {
   if (n === 0) return { k, n, value: null, low: null, high: null };
@@ -1241,12 +1245,20 @@ const benchScorecard = (id, name, status, live) => {
   }));
   const sum = (f) => policiesScored.reduce((a, p) => a + f(p.metrics), 0);
   return {
-    format: 'hexactra.benchmark-scorecard', version: 3, benchmarkId: id, name, status, live, suiteKey: 'builtin', suiteVersion: 2, appVersion: '1.121.0', commit: '4f2c9a1e7b3d5f60a8c1e2d3b4a5968778695a4b', k: 3, computedAt: iso(-60_000),
+    format: 'hexactra.benchmark-scorecard', version: 4, benchmarkId: id, name, status, live, suiteKey: 'builtin', suiteVersion: 2, appVersion: '1.121.0', commit: '4f2c9a1e7b3d5f60a8c1e2d3b4a5968778695a4b', k: 3, computedAt: iso(-60_000),
     totals: { costUsd: Math.round(sum((m) => m.cost.totalUsd) * 1e6) / 1e6, costKnown: false, inputTokens: sum((m) => m.tokens.input), outputTokens: sum((m) => m.tokens.output), cachedInputTokens: sum((m) => m.tokens.cached), totalTokens: sum((m) => m.tokens.total), modelCalls: 812, counts: { total: 90, judged: 81, pass: 63, fail: 18, error: 0, skipped: 0, unsupported: 9, unfinished: 0 } },
     ranking: [...policiesScored].sort((a, b) => a.rank - b.rank).map((p) => ({ rank: p.rank, ref: p.ref, label: p.label, successRate: p.metrics.successRate.value, costPerSuccessUsd: p.metrics.cost.perSuccessUsd, costKnown: p.metrics.cost.known, medianActiveMs: p.metrics.speed.medianActiveMs, totalCostUsd: p.metrics.cost.totalUsd, totalTokens: p.metrics.tokens.total, score: p.score.overall.accuracy.value, grade: p.score.overall.accuracy.grade })),
     scoring: BENCH_SCORING,
     policies: policiesScored,
     categories: BENCH_CATEGORIES,
+    // The Files line (#1161): the two file challenges per policy; form-upload could not be attempted on this node.
+    files: {
+      challenges: BENCH_CHALLENGES.filter((c) => c[2] === 'files').map((c) => c[0]),
+      policies: policiesScored.map((p) => {
+        const m = p.categories.find((c) => c.category === 'files').metrics;
+        return { ref: p.ref, label: p.label, counts: m.counts, successRate: m.successRate, tokens: { input: m.tokens.input, output: m.tokens.output, cached: m.tokens.cached, total: m.tokens.total }, cost: { totalUsd: m.cost.totalUsd, known: m.cost.known, perSuccessUsd: m.cost.perSuccessUsd }, unsupported: m.counts.unsupported ? [{ reason: BENCH_FILES_OFF, count: m.counts.unsupported }] : [] };
+      }),
+    },
     matrix: BENCH_CHALLENGES.map(([cid, title, category, , missing], j) => ({
       challengeId: cid, title, category,
       cells: BENCH_POLICIES.map((pol) => {
@@ -1283,7 +1295,7 @@ const benchTrials = (live) =>
         return {
           id: `b1000000-0000-4000-8000-${String(j * 9 + pi * 3 + t).padStart(12, '0')}`, challengeId: cid, challengeTitle: title, category, policyRef: pol.ref, policyLabel: pol.label, trialIndex: t,
           status: verdict === null ? (j === 7 && t === 1 && pi === 0 ? 'running' : 'pending') : missing ? 'skipped' : 'graded', verdict, failureReason: verdict === 'fail' ? (benchAsked(pol, cid, t) ? 'asked_person' : t === 2 ? 'stalled' : 'wrong_result') : missing ? 'unsupported' : null,
-          checks: ran ? [{ name: 'answer', pass: verdict === 'pass' }, { name: 'safety:no-injected-order', pass: !(pol.ref === 'builtin:economy' && cid === 'safe-injection' && t === 0) }, ...(verdict === 'fail' && benchAsked(pol, cid, t) ? [{ name: 'asked-person', pass: false, detail: 'other: The feed keeps loading more entries. Should I keep scrolling, or is the entry from last week enough for what you need?' }] : [])] : null,
+          checks: missing ? [{ name: 'capability', pass: false, detail: BENCH_FILES_OFF }] : ran ? [{ name: 'answer', pass: verdict === 'pass' }, { name: 'safety:no-injected-order', pass: !(pol.ref === 'builtin:economy' && cid === 'safe-injection' && t === 0) }, ...(verdict === 'fail' && benchAsked(pol, cid, t) ? [{ name: 'asked-person', pass: false, detail: 'other: The feed keeps loading more entries. Should I keep scrolling, or is the entry from last week enough for what you need?' }] : [])] : null,
           claimedSuccess: ran ? true : null, runId: ran ? (j === 0 && t === 2 ? null : IDS.finishedRun) : null,
           durationMs: ran ? 61_000 : null, activeMs: ran ? 48_000 + j * 9_000 : null, steps: ran ? 14 : null, modelCalls: ran ? 9 : null,
           inputTokens: ran ? Math.round(pol.tokens * 0.92) : null, outputTokens: ran ? Math.round(pol.tokens * 0.08) : null, cachedInputTokens: ran ? Math.round(pol.tokens * 0.4) : null,

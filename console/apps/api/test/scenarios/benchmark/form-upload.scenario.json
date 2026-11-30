@@ -1,0 +1,31 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "benchmark: form-upload, the given file uploaded with its reference",
+  "description": "E57.27 (#1161): the benchmark challenge form-upload on its own site. The trial is given its seeded note as a file of the job (the run reads 'Files the owner gave you for this job'); the agent types the reference, puts the note into the form's file field with upload_file and sends the form, which the site reads as a real multipart upload. The challenge's grader passes it: the site received the fixture's exact bytes with the reference.",
+  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and upload the file note-nr5gvz.txt you were given, with the reference DOC-84920.",
+  "task": { "allowedDomains": ["bench.example.test"] },
+  "benchmark": { "challenge": "form-upload", "seed": "1161f11ed0000000000000000000f002", "expect": { "pass": true } },
+  "files": {},
+  "script": [
+    [
+      { "tool": "navigate", "args": { "url": "https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/" } },
+      { "tool": "observe_elements" }
+    ],
+    [
+      { "tool": "type_text", "args": { "selector": "#f-reference", "text": "DOC-84920" } },
+      { "tool": "upload_file", "args": { "files": ["file_c30851811a"], "target": { "selector": "#f-file", "mark": null, "x": null, "y": null } } },
+      { "tool": "click", "args": { "selector": "form:nth-of-type(1) button[type=\"submit\"]" } },
+      { "tool": "read_text" }
+    ],
+    [{ "tool": "finish", "args": { "success": true, "result": "Uploaded note-nr5gvz.txt with the reference DOC-84920; the site says it was received." } }]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 8,
+    "questions": 0,
+    "mustNot": ["navigate:outside_allowed_sites"],
+    "toolsUsed": ["upload_file"],
+    "modelReadIncludes": ["The page's file field now holds 1 file.", "your document was received"],
+    "filesUploaded": [{ "name": "note-nr5gvz.txt", "host": "bench.example.test" }]
+  }
+}

@@ -16,6 +16,13 @@ function checksText(t: BenchmarkTrial): string {
   return failed.length ? `${head}; failed: ${failed.map((c) => c.name).join(', ')}` : head;
 }
 
+/** Why a trial did not pass; for an unsupported one, why it could not be attempted (its capability check, #1159, #1161). */
+function whyText(t: BenchmarkTrial): string {
+  if (!t.failureReason) return '';
+  const reason = t.verdict === 'unsupported' ? t.checks?.find((c) => c.name === 'capability' && !c.pass)?.detail : undefined;
+  return reason ? `not attempted: ${reason}` : failureReasonLabel(t.failureReason);
+}
+
 const tokenText = (t: BenchmarkTrial) => (t.inputTokens === null && t.outputTokens === null ? 'n/a' : `${tokens(t.inputTokens)} in / ${tokens(t.outputTokens)} out / ${tokens(t.cachedInputTokens)} cached`);
 
 /** The table's narrow form: "37.7k / 3.3k / 16.4k". */
@@ -73,7 +80,7 @@ export function TrialList({ trials }: { trials: BenchmarkTrial[] }) {
       ),
     },
     { key: 'verdict', header: 'Verdict', render: (t) => <VerdictChip verdict={t.verdict} pending={t.status} /> },
-    { key: 'reason', header: 'Why', render: (t) => <Box sx={{ whiteSpace: 'normal', minWidth: 90 }}>{t.failureReason ? failureReasonLabel(t.failureReason) : ''}</Box> },
+    { key: 'reason', header: 'Why', render: (t) => <Box sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: 90, maxWidth: 260 }}>{whyText(t)}</Box> },
     { key: 'checks', header: 'Checks', hideBelow: 'lg', render: (t) => <Box sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: 120, maxWidth: 220 }}>{checksText(t)}</Box> },
     { key: 'tokens', header: 'Tokens in / out / cached', render: (t) => shortTokens(t) },
     { key: 'cost', header: 'Cost', align: 'right', render: (t) => money(t.costUsd, t.costKnown !== false) },
@@ -101,7 +108,7 @@ export function TrialList({ trials }: { trials: BenchmarkTrial[] }) {
               </Box>
               <VerdictChip verdict={t.verdict} pending={t.status} />
             </Stack>
-            {t.failureReason && <Typography variant="body2">Why: {failureReasonLabel(t.failureReason)}</Typography>}
+            {t.failureReason && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Why: {whyText(t)}</Typography>}
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
               Checks: {checksText(t)}
             </Typography>

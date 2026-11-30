@@ -207,6 +207,41 @@ describe('the reports', () => {
   });
 });
 
+describe('benchmark challenges in the replay suite (#1161)', () => {
+  const bench = loaded.filter((l) => l.scenario.benchmark);
+
+  it('replays file-download, form-upload, file-transfer and file-safe-injection on their own sites, graded by their own graders', async () => {
+    expect([...new Set(bench.map((l) => l.scenario.benchmark!.challenge))].sort()).toEqual(['file-download', 'file-safe-injection', 'file-transfer', 'form-upload']);
+    for (const { scenario } of bench) {
+      const r = await runScenario(scenario);
+      expect([scenario.name, r.failures]).toEqual([scenario.name, []]);
+      expect(r.benchmark).toMatchObject({ challenge: scenario.benchmark!.challenge, goalMatches: true });
+      expect(r.benchmark!.checks.length).toBeGreaterThan(0);
+      // The file tools ran for real, over the harness: every passing trial moved a file.
+      expect(r.calls.some((c) => c.family === 'files' && c.outcome === 'ran')).toBe(true);
+    }
+  });
+
+  it('reports a grader that disagrees with the scenario, by check', async () => {
+    const s = clone(byFile('benchmark/file-download.scenario.json'));
+    s.benchmark!.expect = { pass: false, failed: ['statement-downloaded'] };
+    const r = await runScenario(s);
+    expect(r.failures).toEqual(['benchmark: the grader of file-download says pass, expected fail', 'benchmark: failed checks [], expected [statement-downloaded]']);
+    // A run that never downloaded the statement: the grader names both checks, and the scenario says so.
+    const lazy = clone(byFile('benchmark/file-download.scenario.json'));
+    lazy.script = [[{ tool: 'finish', args: { success: true, result: 'The closing balance is $1,805.31.' } }]];
+    lazy.expect = { ...lazy.expect, toolsUsed: [], filesStored: undefined, modelReadIncludes: [] };
+    const l = await runScenario(lazy);
+    expect(l.failures).toEqual([expect.stringMatching(/^benchmark: the grader of file-download says fail \(statement-downloaded: statement-2030-03\.txt was not downloaded\), expected pass$/)]);
+  });
+
+  it('refuses a goal that is not the challenge\'s own for the seed, so a scenario cannot drift from the suite', async () => {
+    const s = clone(byFile('benchmark/form-upload.scenario.json'));
+    s.goal = s.goal.replace('DOC-84920', 'DOC-00000');
+    expect((await runScenario(s)).failures).toContain("benchmark: the goal is not the goal of form-upload for this seed at the scenario trial's address");
+  });
+});
+
 describe('what a scenario may contain', () => {
   const files = (function walk(d: string): string[] {
     return readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.scenario.json') ? [join(d, e.name)] : []));

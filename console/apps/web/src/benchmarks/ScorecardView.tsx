@@ -6,7 +6,7 @@ import { useTheme } from '@mui/material/styles';
 import { rainbowSurgePalette } from '@mui/x-charts/colorPalettes';
 import { Suspense, lazy, useId, type ReactNode } from 'react';
 
-import type { Counted, PolicyScore, ScoreMetrics, Scorecard } from '../types/benchmarks';
+import type { Counted, FilesLine, FilesLinePolicy, PolicyScore, ScoreMetrics, Scorecard } from '../types/benchmarks';
 import { useBreakpoint } from '../ui';
 import { VERDICT_MARK } from './BenchmarkChips';
 import { costOf, duration, failureReasonLabel, modelName, money, num, ofText, pct, rateText, scoreText, tokens } from './format';
@@ -212,6 +212,80 @@ function Matrix({ scorecard }: { scorecard: Scorecard }) {
   );
 }
 
+/** One policy's Files line, as the table and the phone card read it (#1161). */
+const FILES_ROWS: { key: string; label: string; value: (p: FilesLinePolicy) => ReactNode }[] = [
+  { key: 'success', label: 'Success rate', value: (p) => `${pct(p.successRate.value)} · ${ofText(p.successRate.k, p.successRate.n)}` },
+  { key: 'trials', label: 'Trials', value: (p) => `${p.counts.judged} judged · ${p.counts.unsupported} unsupported${p.counts.error ? ` · ${p.counts.error} error` : ''}` },
+  { key: 'tokens', label: 'Tokens (in / out / cached)', value: (p) => `${tokens(p.tokens.total)} (${tokens(p.tokens.input)} / ${tokens(p.tokens.output)} / ${tokens(p.tokens.cached)})` },
+  { key: 'cost', label: 'Total cost', value: (p) => money(p.cost.totalUsd, p.cost.known) },
+  { key: 'perSuccess', label: 'Cost per success', value: (p) => money(p.cost.perSuccessUsd, p.cost.known) },
+  { key: 'notAttempted', label: 'Not attempted', value: (p) => (p.unsupported.length === 0 ? 'none' : p.unsupported.map((u) => `${u.count} × ${u.reason}`).join('; ')) },
+];
+
+/** The Files line (#1161): the file challenges as one line per policy, as a table, or a card per policy on a phone. */
+function FilesPanel({ files }: { files: FilesLine }) {
+  const { isPhone } = useBreakpoint();
+  return (
+    <Panel title="Files" testId="files-panel">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        The {files.challenges.length} file challenge{files.challenges.length === 1 ? '' : 's'} (downloads, uploads, moving a file between apps), per policy. An unsupported trial could not be attempted (agent files off, or a node too old for the file actions): it is out of the success rate, never passed or failed.
+      </Typography>
+      {isPhone ? (
+        <Stack spacing={1.5} data-testid="files-cards">
+          {files.policies.map((p) => (
+            <Paper key={p.ref} variant="outlined" component="article" aria-label={`Files, ${p.label}`} sx={{ p: 1.5 }}>
+              <Typography variant="subtitle1" component="h3" sx={{ overflowWrap: 'anywhere' }}>
+                {p.label}
+              </Typography>
+              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', columnGap: 1, rowGap: 0.5 }}>
+                {FILES_ROWS.map((row) => (
+                  <Box key={row.key} sx={{ display: 'contents' }}>
+                    <Typography component="dt" variant="caption" color="text.secondary">
+                      {row.label}
+                    </Typography>
+                    <Typography component="dd" variant="body2" data-files={row.key} sx={{ m: 0, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>
+                      {row.value(p)}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Paper>
+          ))}
+        </Stack>
+      ) : (
+        <ScrollTable label="Files, per policy" testId="files-table">
+          <TableHead>
+            <TableRow>
+              <TableCell component="th" scope="col">
+                Policy
+              </TableCell>
+              {FILES_ROWS.map((row) => (
+                <TableCell key={row.key} component="th" scope="col">
+                  {row.label}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {files.policies.map((p) => (
+              <TableRow key={p.ref}>
+                <TableCell component="th" scope="row" sx={{ overflowWrap: 'anywhere', minWidth: 120 }}>
+                  {p.label}
+                </TableCell>
+                {FILES_ROWS.map((row) => (
+                  <TableCell key={row.key} data-files={row.key} sx={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere', minWidth: row.key === 'notAttempted' ? 200 : undefined }}>
+                    {row.value(p)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </ScrollTable>
+      )}
+    </Panel>
+  );
+}
+
 export function ScorecardView({ scorecard }: { scorecard: Scorecard }) {
   const theme = useTheme();
   const { isPhone } = useBreakpoint();
@@ -276,6 +350,8 @@ export function ScorecardView({ scorecard }: { scorecard: Scorecard }) {
           </ScrollTable>
         </Panel>
       )}
+
+      {scorecard.files && <FilesPanel files={scorecard.files} />}
 
       <Panel title="Success against cost per success" testId="cost-panel">
         <Suspense fallback={<Skeleton variant="rounded" height={260} />}>

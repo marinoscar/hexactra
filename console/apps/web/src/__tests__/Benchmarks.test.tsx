@@ -13,7 +13,7 @@ import { BenchmarkComparePage } from '../pages/BenchmarkComparePage';
 import { BenchmarkNewPage } from '../pages/BenchmarkNewPage';
 import { BenchmarkPage } from '../pages/BenchmarkPage';
 import { BenchmarksPage } from '../pages/BenchmarksPage';
-import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, MetricDelta, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
+import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, FilesLine, MetricDelta, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 
@@ -30,17 +30,20 @@ afterEach(() => {
   restore = null;
 });
 
+// Suite version 7 (#1160) on a deployment whose agent files are off (#1159): the file challenges are in `files` and cannot be attempted.
 const suite: BenchmarkSuite = {
   key: 'builtin',
-  version: 2,
+  version: 7,
   categories: [
     { id: 'navigation', label: 'Navigation' },
     { id: 'forms', label: 'Forms' },
+    { id: 'files', label: 'Files' },
   ],
   challenges: [
     { id: 'nav-lookup', title: 'Look up an order', category: 'navigation', difficulty: 1, requires: [], supported: true, missing: [], confirmRiskyActions: false },
     { id: 'form-multistep', title: 'Complete a registration', category: 'forms', difficulty: 2, requires: [], supported: true, missing: [], confirmRiskyActions: false },
-    { id: 'form-upload', title: 'Attach a document', category: 'forms', difficulty: 2, requires: ['file_upload'], supported: false, missing: ['file_upload'], confirmRiskyActions: false },
+    { id: 'form-upload', title: 'Attach a document', category: 'files', difficulty: 2, requires: ['file_upload'], supported: false, missing: ['file_upload'], confirmRiskyActions: false },
+    { id: 'file-transfer', title: 'Move a file from one app to another', category: 'files', difficulty: 2, requires: ['file_download', 'file_upload'], supported: false, missing: ['file_download', 'file_upload'], confirmRiskyActions: false },
   ],
   defaults: { trials: 3, capUsd: 25, trialTimeoutMinutes: 15 },
   limits: { maxPolicies: 8, maxTrials: 10, maxCapUsd: 1000, maxTrialTimeoutMinutes: 120 },
@@ -302,6 +305,7 @@ describe('a new benchmark', () => {
     const upload = await screen.findByRole('checkbox', { name: /Attach a document/ });
     expect(upload).toBeDisabled();
     expect(screen.getAllByText(/Needs file upload, which the agent does not have/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('checkbox', { name: /Move a file from one app to another/ })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: /Look up an order/ })).toBeChecked();
     expect(screen.getByTestId('benchmark-plan')).toHaveTextContent('This starts 0 runs: 2 challenges × 0 policies × 3 trials');
     fireEvent.click(screen.getByRole('button', { name: 'Start benchmark' }));
@@ -530,6 +534,62 @@ describe('a benchmark', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel benchmark' }));
     await waitFor(() => expect(host.requests.some((r) => r.method === 'POST' && r.path === `/benchmarks/${ID}/cancel`)).toBe(true));
+  });
+});
+
+describe('the Files line and unsupported file trials (#1161)', () => {
+  const NODE = 'The node needs an update (hexactra agent update): its agent or extension cannot move files.';
+  const counts = (judged: number, pass: number, unsupported: number) => ({ total: judged + unsupported, judged, pass, fail: judged - pass, error: 0, skipped: 0, unsupported, unfinished: 0 });
+  const FILES: FilesLine = {
+    challenges: ['file-download', 'form-upload'],
+    policies: [
+      { ref: 'builtin:economy', label: 'Economy', counts: counts(4, 3, 0), successRate: rate(3, 4), tokens: { input: 26_000, output: 2_600, cached: 260, total: 28_600 }, cost: { totalUsd: 0.26, known: true, perSuccessUsd: 0.086667 }, unsupported: [] },
+      { ref: 'builtin:thorough', label: 'Thorough', counts: counts(2, 2, 2), successRate: rate(2, 2), tokens: { input: 19_000, output: 1_900, cached: 190, total: 20_900 }, cost: { totalUsd: 0.19, known: false, perSuccessUsd: 0.095 }, unsupported: [{ reason: NODE, count: 2 }] },
+    ],
+  };
+  const unsupported = trial({ id: 't3', challengeId: 'file-download', challengeTitle: 'Read a figure from a downloaded file', category: 'files', policyRef: 'builtin:thorough', policyLabel: 'Thorough', status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', checks: [{ name: 'capability', pass: false, detail: NODE }], runId: null, startedAt: null, inputTokens: null, outputTokens: null, cachedInputTokens: null, costUsd: null, costKnown: null });
+  const responses = (files: FilesLine | null | undefined) => ({
+    [`GET /benchmarks/${ID}`]: benchmark(),
+    [`GET /benchmarks/${ID}/trials`]: { items: [...trials, unsupported] },
+    [`GET /benchmarks/${ID}/scorecard`]: { ...scorecard(), ...(files === undefined ? {} : { files }) },
+    'GET /benchmarks': { items: [benchmark()], total: 1 },
+  });
+
+  it('shows one Files line per policy in a table: success, trials, tokens, cost, and why a trial was not attempted', async () => {
+    restore = mockViewport(1440);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(FILES));
+    const panel = await screen.findByTestId('files-panel');
+    expect(within(panel).getByRole('heading', { name: 'Files' })).toBeInTheDocument();
+    expect(panel).toHaveTextContent('The 2 file challenges');
+    const table = within(panel).getByRole('table', { name: 'Files, per policy' });
+    const eco = within(table).getByRole('row', { name: /Economy/ });
+    expect(eco.querySelector('[data-files="success"]')).toHaveTextContent('75% · 3 of 4');
+    expect(eco.querySelector('[data-files="trials"]')).toHaveTextContent('4 judged · 0 unsupported');
+    expect(eco.querySelector('[data-files="tokens"]')).toHaveTextContent('28.6k (26k / 2,600 / 260)');
+    expect(eco.querySelector('[data-files="cost"]')).toHaveTextContent('$0.26');
+    expect(eco.querySelector('[data-files="notAttempted"]')).toHaveTextContent('none');
+    const tho = within(table).getByRole('row', { name: /Thorough/ });
+    expect(tho.querySelector('[data-files="success"]')).toHaveTextContent('100% · 2 of 2');
+    expect(tho.querySelector('[data-files="trials"]')).toHaveTextContent('2 judged · 2 unsupported');
+    expect(tho.querySelector('[data-files="cost"]')).toHaveTextContent('≥ $0.19');
+    expect(tho.querySelector('[data-files="notAttempted"]')).toHaveTextContent(`2 × ${NODE}`);
+    // The trial that was not attempted says why, in the trials list.
+    expect(screen.getAllByText(`not attempted: ${NODE}`).length).toBeGreaterThan(0);
+  });
+
+  it('is a card per policy on a phone', async () => {
+    restore = mockViewport(360);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(FILES));
+    const cards = await screen.findByTestId('files-cards');
+    const tho = within(cards).getByRole('article', { name: 'Files, Thorough' });
+    expect(tho.querySelector('[data-files="notAttempted"]')).toHaveTextContent(`2 × ${NODE}`);
+    expect(screen.getByText(`Why: not attempted: ${NODE}`)).toBeInTheDocument();
+  });
+
+  it('shows no Files panel for a benchmark without a file challenge, or an older scorecard', async () => {
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(null));
+    await screen.findByTestId('scorecard');
+    expect(screen.queryByTestId('files-panel')).toBeNull();
   });
 });
 

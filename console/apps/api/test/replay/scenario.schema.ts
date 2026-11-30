@@ -253,7 +253,20 @@ export const scenarioSchema = z.strictObject({
   trigger: z.enum(['manual', 'chat', 'schedule']).default('manual').describe('`chat` makes the budgets soft (#537); anything else keeps them hard'),
   task: z.strictObject({ confirmRiskyActions: z.boolean().default(false), allowedDomains: z.array(z.string()).default([]) }).default({ confirmRiskyActions: false, allowedDomains: [] }),
   vision: z.boolean().default(false).describe('Synthetic screenshots with numbered marks; off by default'),
-  site: siteSchema,
+  site: siteSchema.default({ start: 'about:blank', state: {}, pages: {} }).describe('The declared site. A `benchmark` scenario leaves it out: its site is the challenge\'s own'),
+  benchmark: z
+    .strictObject({
+      challenge: z.string().min(1).describe('A challenge of the benchmark suite (`suite/challenges/`)'),
+      seed: z.string().regex(/^[0-9a-f]{32}$/).describe('The trial\'s seed: every name, file and expected answer of the trial derives from it'),
+      expect: z
+        .strictObject({
+          pass: z.boolean().describe('Whether the challenge\'s own grader passes the trial'),
+          failed: z.array(z.string()).default([]).describe('The checks that fail, exactly these (empty for a pass)'),
+        })
+        .describe("What the challenge's grader says of the site's state and the run's answer at the end"),
+    })
+    .optional()
+    .describe('E57.27: run against this challenge of the benchmark suite: its real site (in memory), its fixtures as the given files, graded by its own grader. The goal must be the challenge\'s goal for the seed, at the scenario trial\'s address'),
   owner: z.array(ownerRuleSchema).default([]),
   approvals: z.array(z.strictObject({ host: z.string(), category: z.string(), label: z.string() })).default([]).describe('The owner\'s saved approvals'),
   secrets: z.array(z.string()).default([]).describe('Strings that must never appear in a step, the memory, a model input or a span (marker strings, typed values)'),

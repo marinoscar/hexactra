@@ -112,6 +112,23 @@ export interface ScorecardView {
   policies: { ref: string; label: string; rank: number; metrics: ScoreMetricsView; score?: ScoreView; categories: { category: string; label: string; metrics: ScoreMetricsView }[] }[];
   /** Absent on a console older than the Benchmark Score (#871). */
   scoring?: { defaultPreset: string; presets: { id: string; label: string; weights: Record<string, number> }[] };
+  /** The Files line (#1161): the file challenges per policy; null without a file challenge, absent from an older console. */
+  files?: FilesLineView | null;
+}
+
+/** The Files line of a scorecard (#1161): one line per policy across the file challenges. */
+export interface FilesLineView {
+  challenges: string[];
+  policies: {
+    ref: string;
+    label: string;
+    counts: ScoreMetricsView['counts'];
+    successRate: RateView;
+    tokens: { input: number; output: number; cached: number; total: number };
+    cost: { totalUsd: number; known: boolean; perSuccessUsd: number | null };
+    /** Why file trials could not be attempted, with how many. */
+    unsupported: { reason: string; count: number }[];
+  }[];
 }
 
 /** The Benchmark Score of one policy (#871). */
@@ -232,6 +249,25 @@ function metricLines(m: ScoreMetricsView, indent: string): string[] {
   ];
 }
 
+/**
+ * The Files line (#1161): the file challenges as one line per policy (success, tokens, cost), then why any file trial could not be
+ * attempted. Empty for a benchmark without a file challenge and for an older console.
+ */
+export function filesText(s: Pick<ScorecardView, 'files'>): string[] {
+  const f = s.files;
+  if (!f) return [];
+  const lines = ['', `Files  (${f.challenges.length} file challenge${f.challenges.length === 1 ? '' : 's'}; an unsupported trial is out of the rate, never passed or failed)`];
+  for (const p of f.policies) {
+    const out = p.counts.unsupported ? `, ${p.counts.unsupported} unsupported` : '';
+    lines.push(`  ${p.label.slice(0, 22).padEnd(22)} ${rate(p.successRate, false).padEnd(12)} ${int(p.tokens.total).padStart(12)} tok (${tokenSplit(p.tokens.input, p.tokens.output, p.tokens.cached)})  ${usd(p.cost.totalUsd, p.cost.known)}, ${usd(p.cost.perSuccessUsd, p.cost.known)} per success${out}`);
+    for (const u of p.unsupported) lines.push(`      unsupported x${u.count}: ${u.reason}`);
+  }
+  return lines;
+}
+
+/** Why an unsupported trial was not attempted: its capability check's sentence (#1159), or null. */
+export const unsupportedReason = (t: Pick<BenchmarkTrialView, 'verdict' | 'checks'>): string | null => (t.verdict === 'unsupported' ? (t.checks?.find((c) => c.name === 'capability' && !c.pass)?.detail ?? null) : null);
+
 /** The policies whose trial runs record a video (#841, #845): `null` for none, "all policies", or their labels. */
 export function recordedText(config: Pick<BenchmarkView['config'], 'policies' | 'recordVideo'>): string | null {
   const recorded = config.policies.filter((p) => config.recordVideo || p.recordVideo);
@@ -278,6 +314,7 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
       lines.push(`    ${cat.label.padEnd(22)} ${rate(cm.successRate, false).padEnd(12)} ${int(cm.tokens.total).padStart(12)} tok (${tokenSplit(cm.tokens.input, cm.tokens.output, cm.tokens.cached)})  ${usd(cm.cost.totalUsd, cm.cost.known)}, ${usd(cm.cost.perSuccessUsd, cm.cost.known)} per success`);
     }
   }
+  lines.push(...filesText(s));
   return lines;
 }
 
@@ -325,7 +362,9 @@ export function trialLines(trials: BenchmarkTrialView[], opts: { webUrl?: string
     const line = `  ${t.challengeId.padEnd(26)} ${t.policyLabel.slice(0, 20).padEnd(20)} #${t.trialIndex + 1}  ${`${verdict}${why}`.padEnd(30)} ${duration(t.activeMs).padStart(9)}${tokens}${t.runId ? `  run ${t.runId.slice(0, 8)}` : ''}${rec ? `  ${rec}` : ''}`;
     // The question that ended an asked_person trial (#884).
     const question = t.failureReason === 'asked_person' ? t.checks?.find((c) => c.name === 'asked-person')?.detail : undefined;
-    return [line, ...(question ? [`      asked: ${question}`] : []), ...(t.recording?.status === 'ready' && t.runId ? [`      ${recordingUrl(t.runId, opts.webUrl)}`] : [])];
+    // Why an unsupported trial was not attempted (#1161): agent files off, or a node too old for the file actions.
+    const notAttempted = unsupportedReason(t);
+    return [line, ...(question ? [`      asked: ${question}`] : []), ...(notAttempted ? [`      not attempted: ${notAttempted}`] : []), ...(t.recording?.status === 'ready' && t.runId ? [`      ${recordingUrl(t.runId, opts.webUrl)}`] : [])];
   });
 }
 

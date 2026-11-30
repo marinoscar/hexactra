@@ -4,16 +4,19 @@
 # and systemd, as on a mini PC), joined to a real fabric, then checked from
 # the outside: the host is online with its desktop; the desktop answers a
 # full RFB handshake (ServerInit 1920x1080) through the fabric's tunnel; a
-# takeover pauses actions; the node opens no listening port; it goes offline
-# and comes back with its service.
+# takeover pauses actions; the node opens no listening port; a benchmark file
+# challenge (file-transfer) passes on the node's Chrome (#1161); it goes
+# offline and comes back with its service.
 #
 #   console/scripts/node-e2e.sh        # on an Ubuntu 24.04 machine (CI runner)
 #
 # Needs: a release build of the agent and fabric (target/release), the
 # extension build (apps/chrome-extension/dist), the console CLI build
-# (console/apps/cli/dist), passwordless sudo and systemd. With
-# EXTENSION_CRX_KEY set it also serves the signed extension locally and
-# checks that Google Chrome installed it by policy and the agent drives it.
+# (console/apps/cli/dist), the console's agent packages built and its Prisma
+# client generated (the benchmark trial runs the challenge site's own code),
+# passwordless sudo and systemd. EXTENSION_CRX_KEY serves the signed extension
+# locally, so Google Chrome installs it by policy and the agent drives it; the
+# benchmark trial needs it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
@@ -88,6 +91,16 @@ after=$(listeners)
 new=$(comm -13 <(echo "$before") <(echo "$after") || true)
 [ -z "$new" ] || fail "the node opened listening ports: $new"
 pass "the node opens no listening port"
+
+# A benchmark file challenge on this node (#1161): `file-transfer`, solved by the scripted solver through the fabric, the node's agent,
+# the extension and the node's own headful Chrome (download in Chrome, download_pull, upload_file, the form sent), and graded by the
+# challenge's own grader (console/apps/api/scripts/benchmark-node-trial.ts). The only place the whole path is proven: it fails this job
+# when it fails. The node's Chrome has the extension only by policy, from the signed package, so without EXTENSION_CRX_KEY the trial
+# cannot run: that fails too, rather than report a test that did not run as passed.
+[ -n "${EXTENSION_CRX_KEY:-}" ] || fail "the file-transfer benchmark trial needs EXTENSION_CRX_KEY (the node's Chrome loads the extension by policy)"
+(cd "$root/console" && T="$token" FABRIC="$fabric" BENCHMARK_NODE=ci-node npm run --silent benchmark:node-trial --workspace=api) \
+  || fail "the file-transfer benchmark trial on the node"
+pass "a benchmark file challenge (file-transfer) passed its grader on the node's headful Chrome"
 
 sudo systemctl stop hexactra-node-agent
 T="$token" FABRIC="$fabric" PHASE=offline node "$root/console/scripts/node-e2e.mjs" || fail "offline checks"

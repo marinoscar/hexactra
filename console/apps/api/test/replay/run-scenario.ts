@@ -43,7 +43,8 @@ import { OwnerQuestions, OwnerScript, type AskedQuestion } from './owner';
 import type { Scenario } from './scenario.schema';
 import { evaluate, evaluatePending } from './expectations';
 import { newModelRecord, recording, ScriptedScenarioModel, ScriptExhausted, type ModelRecord } from './scripted-model';
-import { OwnerSecrets, SiteBrowser } from './site';
+import { OwnerSecrets, SiteBrowser, type SiteHooks } from './site';
+import { benchmarkOf, ChallengeBrowser } from './benchmark';
 import { scenarioWeb, webSiteGate } from './web';
 import { scenarioFiles } from './files';
 
@@ -118,6 +119,8 @@ export interface ScenarioResult {
   filesStored: { name: string; sha256: string }[];
   /** What pages received through an upload (E57.16): the name, the sha256 of the bytes that arrived, and the page's host. */
   filesUploaded: { name: string; sha256: string; host: string }[];
+  /** A benchmark scenario (E57.27): the challenge and what its own grader said at the end; null otherwise. */
+  benchmark: { challenge: string; checks: { name: string; pass: boolean; detail?: string }[]; goalMatches: boolean } | null;
 }
 
 const MAX_JOBS_DEFAULT = 20;
@@ -144,7 +147,9 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
   const budget = { ...spec.budget, ...Object.fromEntries(Object.entries(scenario.harness.budget ?? {}).filter(([, v]) => v !== undefined)) } as BudgetSpec & { maxWebCalls?: number | null };
   // Agent files (E57.12), bound as the host binds them.
   const files = scenarioFiles(scenario, sites.allowed);
-  const site = new SiteBrowser(scenario, {
+  // A benchmark challenge (E57.27): its own site and grader instead of a declared site.
+  const bench = benchmarkOf(scenario);
+  const hooks: SiteHooks = {
     allowed: sites.allowed,
     ...(files ? { downloadsFor: files.startedBy } : {}),
     owner,
@@ -172,7 +177,15 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
           },
         }
       : null,
-  });
+  };
+  const site = bench ? new ChallengeBrowser(scenario, hooks, bench.challenge, bench.seed) : new SiteBrowser(scenario, hooks);
+  // The challenge's fixtures are the run's given files, listed as the host lists them (E57.6), and its downloads are the browser's.
+  let givenLine = '';
+  if (site instanceof ChallengeBrowser && files) {
+    site.downloads = files.downloads;
+    site.store = files.store;
+    givenLine = site.giveFixtures(files.store);
+  }
   // Uploads go to the scenario's own pages (E57.16).
   if (files?.upload) files.upload.site = site;
   const questions = new OwnerQuestions(() => ({ activations: site.activations.length, actions: site.actions.length }));
@@ -312,7 +325,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
       visionNotes: VISION_NOTES,
       observe: (c) => observeRound(c as never),
       assembleInput: assembleRoundInput,
-      contextLines: (c) => runContextLines(registry, c as never),
+      contextLines: (c) => runContextLines(registry, c as never, givenLine ? [givenLine] : []),
       firstRoundHint: () => FIRST_ROUND_HINT,
       summarizeGuidance: (note) => note,
       aboutOwner: options.skills?.block ?? '',
@@ -414,6 +427,10 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     webCalls: web ? web.search.calls.length + web.fetch.calls.length : 0,
     filesStored: files ? files.store.files.map((f) => ({ name: f.name, sha256: f.sha256 })) : [],
     filesUploaded: files?.upload ? [...files.upload.uploads] : [],
+    benchmark:
+      bench && site instanceof ChallengeBrowser
+        ? { challenge: bench.challenge.id, checks: site.grade((store.finished?.patch as { result?: string } | null)?.result ?? '', status === 'succeeded'), goalMatches: scenario.goal === bench.goal }
+        : null,
   };
   result.familiesUsed = [...new Set(result.calls.map((c) => c.family))].sort();
   result.failures = evaluate(result);

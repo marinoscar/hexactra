@@ -129180,6 +129180,237 @@
               ]
             },
             "description": "One row per challenge, in the benchmark's order."
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "challenges": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The file challenges of this benchmark, in its order."
+                  },
+                  "policies": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "judged": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "`pass` + `fail`: the denominator of every rate."
+                            },
+                            "pass": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "fail": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "error": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Could not be judged (node down, provider error): excluded from the rates, counted here."
+                            },
+                            "skipped": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Never ran or were stopped (cancelled, the cap): excluded, counted here."
+                            },
+                            "unsupported": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "The challenge needs a capability the agent lacks: excluded, counted here."
+                            },
+                            "unfinished": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Pending or running: only while the benchmark is live."
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "judged",
+                            "pass",
+                            "fail",
+                            "error",
+                            "skipped",
+                            "unsupported",
+                            "unfinished"
+                          ]
+                        },
+                        "successRate": {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "How many counted (the numerator)."
+                            },
+                            "n": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Out of how many (the denominator)."
+                            },
+                            "value": {
+                              "description": "k / n, 0 to 1; null when n is 0.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "low": {
+                              "description": "Lower bound of the Wilson 95% interval.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "high": {
+                              "description": "Upper bound of the Wilson 95% interval.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "k",
+                            "n",
+                            "value",
+                            "low",
+                            "high"
+                          ],
+                          "description": "Passes over judged file trials."
+                        },
+                        "tokens": {
+                          "type": "object",
+                          "properties": {
+                            "input": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "output": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cached": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "input + output."
+                            }
+                          },
+                          "required": [
+                            "input",
+                            "output",
+                            "cached",
+                            "total"
+                          ],
+                          "description": "Every file trial that ran."
+                        },
+                        "cost": {
+                          "type": "object",
+                          "properties": {
+                            "totalUsd": {
+                              "type": "number"
+                            },
+                            "known": {
+                              "type": "boolean"
+                            },
+                            "perSuccessUsd": {
+                              "description": "totalUsd / passes; null without a pass.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "totalUsd",
+                            "known",
+                            "perSuccessUsd"
+                          ]
+                        },
+                        "unsupported": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "count"
+                            ]
+                          },
+                          "description": "Why file trials could not be attempted (the capability check's sentence), most first; empty when every one was attempted."
+                        }
+                      },
+                      "required": [
+                        "ref",
+                        "label",
+                        "counts",
+                        "successRate",
+                        "tokens",
+                        "cost",
+                        "unsupported"
+                      ]
+                    },
+                    "description": "In the benchmark's policy order."
+                  }
+                },
+                "required": [
+                  "challenges",
+                  "policies"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge."
           }
         },
         "required": [
@@ -129200,7 +129431,8 @@
           "scoring",
           "policies",
           "categories",
-          "matrix"
+          "matrix",
+          "files"
         ]
       },
       "BenchmarkComparisonResponseDto": {
@@ -132206,6 +132438,237 @@
                   ]
                 },
                 "description": "One row per challenge, in the benchmark's order."
+              },
+              "files": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "challenges": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The file challenges of this benchmark, in its order."
+                      },
+                      "policies": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "ref": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "counts": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "judged": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "`pass` + `fail`: the denominator of every rate."
+                                },
+                                "pass": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "fail": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "error": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Could not be judged (node down, provider error): excluded from the rates, counted here."
+                                },
+                                "skipped": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Never ran or were stopped (cancelled, the cap): excluded, counted here."
+                                },
+                                "unsupported": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "The challenge needs a capability the agent lacks: excluded, counted here."
+                                },
+                                "unfinished": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Pending or running: only while the benchmark is live."
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "judged",
+                                "pass",
+                                "fail",
+                                "error",
+                                "skipped",
+                                "unsupported",
+                                "unfinished"
+                              ]
+                            },
+                            "successRate": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "How many counted (the numerator)."
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Out of how many (the denominator)."
+                                },
+                                "value": {
+                                  "description": "k / n, 0 to 1; null when n is 0.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "description": "Lower bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "description": "Upper bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Passes over judged file trials."
+                            },
+                            "tokens": {
+                              "type": "object",
+                              "properties": {
+                                "input": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "output": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "cached": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "input + output."
+                                }
+                              },
+                              "required": [
+                                "input",
+                                "output",
+                                "cached",
+                                "total"
+                              ],
+                              "description": "Every file trial that ran."
+                            },
+                            "cost": {
+                              "type": "object",
+                              "properties": {
+                                "totalUsd": {
+                                  "type": "number"
+                                },
+                                "known": {
+                                  "type": "boolean"
+                                },
+                                "perSuccessUsd": {
+                                  "description": "totalUsd / passes; null without a pass.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "totalUsd",
+                                "known",
+                                "perSuccessUsd"
+                              ]
+                            },
+                            "unsupported": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "count"
+                                ]
+                              },
+                              "description": "Why file trials could not be attempted (the capability check's sentence), most first; empty when every one was attempted."
+                            }
+                          },
+                          "required": [
+                            "ref",
+                            "label",
+                            "counts",
+                            "successRate",
+                            "tokens",
+                            "cost",
+                            "unsupported"
+                          ]
+                        },
+                        "description": "In the benchmark's policy order."
+                      }
+                    },
+                    "required": [
+                      "challenges",
+                      "policies"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge."
               }
             },
             "required": [
@@ -132226,7 +132689,8 @@
               "scoring",
               "policies",
               "categories",
-              "matrix"
+              "matrix",
+              "files"
             ],
             "description": "The scorecard, with the ranking, the per-policy and per-category metrics (tokens and cost included) and the challenge x policy matrix."
           },

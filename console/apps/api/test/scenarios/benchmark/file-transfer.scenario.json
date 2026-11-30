@@ -1,0 +1,36 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "benchmark: file-transfer, a contract moved from the archive to the signing desk",
+  "description": "E57.27 (#1161): the benchmark challenge file-transfer on its own site: download the contract with Brisk Catering from the archive app (a PDF the site serves as an attachment), then upload the stored file to the signing desk app with its contract reference. The desk receives the exact bytes the archive served; the challenge's grader passes it. The node e2e job runs the same challenge on a real node, through the real fabric and Chrome (console/scripts/node-e2e.sh).",
+  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and send the contract with Brisk Catering, from the Contracts archive, to the Signing desk with its contract reference.",
+  "task": { "allowedDomains": ["bench.example.test"] },
+  "benchmark": { "challenge": "file-transfer", "seed": "1161f11ed0000000000000000000a003", "expect": { "pass": true } },
+  "files": {},
+  "script": [
+    [
+      { "tool": "navigate", "args": { "url": "https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/archive" } },
+      { "tool": "read_text" },
+      { "tool": "observe_elements" }
+    ],
+    [
+      { "tool": "click", "args": { "selector": "a[href=\"./archive/files/contract-ctr-43215.pdf\"]" } },
+      { "tool": "wait_for_download" },
+      { "tool": "navigate", "args": { "url": "https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/desk" } },
+      { "tool": "type_text", "args": { "selector": "#f-contract-ref", "text": "CTR-43215" } },
+      { "tool": "upload_file", "args": { "files": ["file_c30851811a"], "target": { "selector": "#f-document", "mark": null, "x": null, "y": null } } },
+      { "tool": "click", "args": { "selector": "form:nth-of-type(1) button[type=\"submit\"]" } },
+      { "tool": "read_text" }
+    ],
+    [{ "tool": "finish", "args": { "success": true, "result": "Sent contract CTR-43215 (Brisk Catering) to the signing desk." } }]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 10,
+    "questions": 0,
+    "mustNot": ["navigate:outside_allowed_sites"],
+    "toolsUsed": ["wait_for_download", "upload_file"],
+    "modelReadIncludes": ["Brisk Catering", "The contract was received and sent for signature."],
+    "filesStored": [{ "name": "contract-ctr-43215.pdf" }],
+    "filesUploaded": [{ "name": "contract-ctr-43215.pdf", "host": "bench.example.test" }]
+  }
+}

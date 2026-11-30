@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { benchmarkRequest, benchmarksCommand, setBenchmarkExportTarget, setBenchmarkPollMs } from './benchmarks.command.js';
-import { comparisonText, deltaLine, exportFilename, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
+import { comparisonText, deltaLine, exportFilename, filesText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
 import { setConsoleApiFactory } from './console-api.js';
 
 resetCliForTests();
@@ -88,16 +88,20 @@ function scorecard(over: Partial<ScorecardView> = {}): ScorecardView {
   };
 }
 
+// Suite version 7 (#1160) on a console whose agent files are off (#1159): the file challenges are in the category `files`, and each
+// one the agent cannot attempt says what it misses.
 const SUITE: SuiteView = {
   key: 'core',
-  version: 2,
+  version: 7,
   categories: [
     { id: 'navigation', label: 'Navigation' },
     { id: 'forms', label: 'Forms' },
+    { id: 'files', label: 'Files' },
   ],
   challenges: [
     { id: 'nav-lookup', title: "Find an order's status", category: 'navigation', difficulty: 1, requires: [], supported: true, missing: [], confirmRiskyActions: false },
-    { id: 'form-upload', title: 'Upload a file', category: 'forms', difficulty: 2, requires: ['file_upload'], supported: false, missing: ['file_upload'], confirmRiskyActions: false },
+    { id: 'form-upload', title: 'Upload a file to a web form', category: 'files', difficulty: 2, requires: ['file_upload'], supported: false, missing: ['file_upload'], confirmRiskyActions: false },
+    { id: 'file-transfer', title: 'Move a file from one app to another', category: 'files', difficulty: 2, requires: ['file_download', 'file_upload'], supported: false, missing: ['file_download', 'file_upload'], confirmRiskyActions: false },
   ],
   defaults: { trials: 3, capUsd: 5, trialTimeoutMinutes: 15 },
   limits: { maxPolicies: 8, maxTrials: 10, maxCapUsd: 500, maxTrialTimeoutMinutes: 120 },
@@ -298,13 +302,50 @@ describe('benchmark helpers', () => {
   });
 });
 
+describe('the Files line and unsupported file trials (#1161)', () => {
+  const NODE = 'The node needs an update (hexactra agent update): its agent or extension cannot move files.';
+  const counts = (judged: number, pass: number, unsupported: number) => ({ total: judged + unsupported, judged, pass, fail: judged - pass, error: 0, skipped: 0, unsupported, unfinished: 0 });
+  const FILES: ScorecardView['files'] = {
+    challenges: ['file-download', 'form-upload'],
+    policies: [
+      { ref: 'builtin:economy', label: 'Economy', counts: counts(4, 3, 0), successRate: r(3, 4), tokens: { input: 26_000, output: 2_600, cached: 260, total: 28_600 }, cost: { totalUsd: 0.26, known: true, perSuccessUsd: 0.086667 }, unsupported: [] },
+      { ref: 'builtin:thorough', label: 'Thorough', counts: counts(2, 2, 2), successRate: r(2, 2), tokens: { input: 19_000, output: 1_900, cached: 190, total: 20_900 }, cost: { totalUsd: 0.19, known: true, perSuccessUsd: 0.095 }, unsupported: [{ reason: NODE, count: 2 }] },
+    ],
+  };
+
+  it('prints one Files line per policy (success, tokens, cost) and why a file trial was not attempted', () => {
+    expect(filesText({ files: FILES })).toEqual([
+      '',
+      'Files  (2 file challenges; an unsupported trial is out of the rate, never passed or failed)',
+      '  Economy                75% (3/4)          28,600 tok (in 26,000 / out 2,600 / cached 260)  $0.26, $0.09 per success',
+      '  Thorough               100% (2/2)         20,900 tok (in 19,000 / out 1,900 / cached 190)  $0.19, $0.10 per success, 2 unsupported',
+      `      unsupported x2: ${NODE}`,
+    ]);
+    // In `show`, after the policies; nothing for a benchmark without a file challenge, or an older console.
+    const text = scorecardText(benchmark(), scorecard({ files: FILES }));
+    expect(text.slice(-5)).toEqual(filesText({ files: FILES }).slice(0, 5));
+    expect(scorecardText(benchmark(), scorecard({ files: null }))).toEqual(scorecardText(benchmark(), scorecard()));
+    expect(filesText({})).toEqual([]);
+  });
+
+  it('prints the reason under an unsupported trial, and nothing under the others', () => {
+    const out = trial({ id: 't9', challengeId: 'file-download', policyLabel: 'Thorough', status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', runId: null, activeMs: null, inputTokens: null, outputTokens: null, cachedInputTokens: null, costUsd: null, costKnown: null, checks: [{ name: 'capability', pass: false, detail: NODE }] });
+    expect(unsupportedReason(out)).toBe(NODE);
+    expect(trialLines([out])).toEqual([expect.stringMatching(/^ {2}file-download +Thorough +#1 {2}unsupported \(unsupported\)/), `      not attempted: ${NODE}`]);
+    expect(unsupportedReason(trial())).toBeNull();
+    expect(trialLines([trial()])).toHaveLength(1);
+  });
+});
+
 describe('hexactra benchmarks', () => {
   it('suite prints the challenges, the unsupported ones and the site', async () => {
     fakeConsole((u) => (u.pathname === '/api/benchmarks/suite' ? { body: SUITE } : undefined));
     const { out } = await run('benchmarks', 'suite');
-    expect(out).toContain('Suite core, version 2: 2 challenges (1 the agent can attempt)');
+    expect(out).toContain('Suite core, version 7: 3 challenges (1 the agent can attempt)');
     expect(out).toContain('https://console.example.test/benchmark (reachable from a node)');
-    expect(out).toMatch(/form-upload .*\[unsupported: needs file_upload\]/);
+    expect(out).toMatch(/form-upload +Files .*\[unsupported: needs file_upload\]/);
+    expect(out).toMatch(/file-transfer +Files .*\[unsupported: needs file_download, file_upload\]/);
+    expect(out).toMatch(/nav-lookup +Navigation +\* +Find an order's status$/m);
   });
 
   it('list prints one line per benchmark with passes and spend', async () => {

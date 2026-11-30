@@ -14,7 +14,7 @@ import { createApp } from '../src/main';
 import { fileOwnerOf } from '../src/runner/host/files-availability';
 import { FabricUploads } from '../src/runner/host/files/upload-port';
 import { FILE_ERROR_SENTENCES, isFileToolError } from '@marinoscar/hexactra-files-agent';
-import { memoryObjects } from './support/fake-file-downloads';
+import { memoryObjects, withFileDownloads } from './support/fake-file-downloads';
 import { GoalRunnerService } from '../src/runner/goal-runner.service';
 import { benchmarkReadsLearned, benchmarkRunContext } from '../src/runner/host/run-limits';
 import { RunStopSignal } from '../src/runner/stop-signal';
@@ -156,8 +156,8 @@ describe('a benchmark trial sees only its own files and leaves none behind (#115
   });
 
   const store = (o: { userId: string; trialId?: string }, name: string, text: string) => files.put(o, { source: o.trialId ? 'benchmark' : 'owner', name }, Readable.from([Buffer.from(text)]));
-  async function newTrial(index: number) {
-    return kit.prisma.benchmarkTrial.create({ data: { benchmarkId, challengeId: 'nav-lookup', policyRef: 'builtin:balanced', policyLabel: 'Balanced', trialIndex: index, seed: `${index}`.padStart(32, '0'), status: 'running' } });
+  async function newTrial(index: number, status: 'running' | 'skipped' = 'running') {
+    return kit.prisma.benchmarkTrial.create({ data: { benchmarkId, challengeId: 'nav-lookup', policyRef: 'builtin:balanced', policyLabel: 'Balanced', trialIndex: index, seed: `${index}`.padStart(32, '0'), status } });
   }
   async function run(data: Record<string, unknown>, calls: [string, Record<string, unknown>][]) {
     const row = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: `Open https://${SITE}/ and look at the files.`, ...data } as never });
@@ -238,6 +238,91 @@ describe('a benchmark trial sees only its own files and leaves none behind (#115
     expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: left.id } })).state).toBe('deleted');
     expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: running.id } })).state).toBe('ready');
     expect((await files.get({ userId: owner.userId }, kept.handle)).state).toBe('ready');
+  });
+
+  it('two trials of one benchmark never see each other\'s files, in either direction (#1161)', async () => {
+    const [one, two] = [await newTrial(6), await newTrial(7)];
+    const a = await store({ userId: owner.userId, trialId: one.id }, 'fixture-one.txt', 'trial one bytes');
+    const b = await store({ userId: owner.userId, trialId: two.id }, 'fixture-two.txt', 'trial two bytes');
+    for (const [mine, theirs, trial] of [[a, b, one], [b, a, two]] as const) {
+      const r = await run(trialContext(trial.id), [
+        ['files_list', { source: null, from_this_job: null }],
+        ['file_info', { file: theirs.handle }],
+        ['file_read', { file: theirs.handle, page_from: null, page_to: null, sheet: null, max_rows: null, offset: null }],
+        ['file_delete', { file: theirs.handle }],
+        ['file_info', { file: mine.handle }],
+      ]);
+      const [list, info, read, del, own] = r.outputs;
+      expect(list).toContain(mine.handle);
+      expect(list).not.toContain(theirs.handle);
+      expect(list).not.toContain(theirs.name);
+      for (const out of [info, read, del]) expect(out).toContain(FILE_ERROR_SENTENCES.FILE_NOT_FOUND);
+      expect(own).toContain(mine.name);
+      // The other trial's upload port refuses the handle before anything is sent.
+      const uploads = new FabricUploads({ session: { hasSession: () => true, id: async () => 'session-1', actFabric: async () => ({}) } as never, fabric: { request: jest.fn() } as never, files, owner: fileOwnerOf({ userId: owner.userId, ...trialContext(trial.id) }), runId: r.run.id, chatId: null, log: { warn: () => undefined } as never });
+      expect(await uploads.stage({ files: [theirs.handle] }).then(() => 'staged', (e: unknown) => (isFileToolError(e) ? e.code : String(e)))).toBe('FILE_NOT_FOUND');
+    }
+    // Both files are still there, each in its own trial's scope.
+    expect((await files.get({ userId: owner.userId, trialId: one.id }, a.handle)).state).toBe('ready');
+    expect((await files.get({ userId: owner.userId, trialId: two.id }, b.handle)).state).toBe('ready');
+    // Grading one trial removes only that trial's files.
+    await kit.prisma.benchmarkTrial.update({ where: { id: one.id }, data: { status: 'graded', verdict: 'fail' } });
+    await app.get(BenchmarkGrader).removeTrialFiles(owner.userId, one.id);
+    expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: a.id } })).state).toBe('deleted');
+    expect((await files.get({ userId: owner.userId, trialId: two.id }, b.handle)).state).toBe('ready');
+  });
+
+  /** A trial run over a fabric with downloads, whose owner presses Stop when the fabric is asked `when` (a download action). */
+  async function stoppedTrial(index: number, when: 'downloads_poll' | 'download_pull', download: { state: 'in_progress' | 'complete' }) {
+    // Not `running` while its run runs: the application's own benchmark job (its worker is on in this spec) would otherwise stop the run
+    // itself, at the same moment as the run's own job.
+    const trial = await newTrial(index, 'skipped');
+    const row = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: `Open https://${SITE}/ and download the statement.`, ...trialContext(trial.id) } as never });
+    await kit.prisma.benchmarkTrial.update({ where: { id: trial.id }, data: { runId: row.id } });
+    const fabric = fakeFabric();
+    const downloads = withFileDownloads(fabric, SITE);
+    downloads.onClick.set('#statement', { name: 'statement.pdf', content: Buffer.alloc(4096, 7), state: download.state });
+    const inner = fabric.client.request.bind(fabric.client);
+    let pressed = false;
+    (fabric.client as { request: unknown }).request = async (method: string, path: string, opts: { body?: { action?: { type?: string } } } = {}) => {
+      if (!pressed && opts.body?.action?.type === when) {
+        pressed = true;
+        await kit.prisma.run.update({ where: { id: row.id }, data: { cancelRequested: true } });
+      }
+      return inner(method, path, opts as never);
+    };
+    const model = scriptedModel([[['click', { selector: '#statement', reason: 'download the statement' }], ['wait_for_download', { timeout_seconds: 2 }], ['files_list', { source: null, from_this_job: null }], FINISH]]);
+    const runner = kit.runner(model, fabric);
+    runner.agentFiles = files;
+    await runner.advance(row.id, owner.userId, null);
+    // Whichever job notices the flag, the run ends cancelled.
+    const status = async () => (await kit.prisma.run.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } })).status;
+    for (let i = 0; i < 3 && !['succeeded', 'failed', 'cancelled'].includes(await status()); i++) await kit.runner(scriptedModel([]), fabric).advance(row.id, owner.userId, null);
+    expect([pressed, await status()]).toEqual([true, 'cancelled']);
+    // The trial ends as a benchmark ends one: graded once its run is over, which removes its files.
+    await kit.prisma.benchmarkTrial.update({ where: { id: trial.id }, data: { status: 'running' } });
+    await app.get(BenchmarkGrader).gradeTrial(trial.id);
+    expect((await kit.prisma.benchmarkTrial.findUniqueOrThrow({ where: { id: trial.id } })).status).not.toBe('running');
+    return { trial, downloads, fabric };
+  }
+  /** Nothing of a trial is left: no file row that is not deleted, no stored object, no transfer still open on the fabric. */
+  async function nothingLeft(trialId: string, downloads: ReturnType<typeof withFileDownloads>) {
+    const rows = await kit.prisma.agentFile.findMany({ where: { trialId }, select: { id: true, state: true, storageKey: true } });
+    expect(rows.filter((r) => r.state !== 'deleted' || r.storageKey !== null)).toEqual([]);
+    for (const r of rows) expect([...objects.objects.keys()].some((k) => k.endsWith(r.id))).toBe(false);
+    expect([...downloads.transfers.keys()]).toEqual([]);
+  }
+
+  it('a trial stopped while its download is still running leaves no row, no object and no open transfer (#1161)', async () => {
+    const { trial, downloads, fabric } = await stoppedTrial(8, 'downloads_poll', { state: 'in_progress' });
+    // Nothing was pulled: the download never left the node, which deletes it when the session ends.
+    expect(fabric.actions.some((a) => a.type === 'download_pull')).toBe(false);
+    await nothingLeft(trial.id, downloads);
+  });
+
+  it('a trial stopped at the moment its download is pulled leaves no row, no object and no open transfer (#1161)', async () => {
+    const { trial, downloads } = await stoppedTrial(9, 'download_pull', { state: 'complete' });
+    await nothingLeft(trial.id, downloads);
   });
 
   it('the opt-in "Use what this account learned" never includes files', async () => {

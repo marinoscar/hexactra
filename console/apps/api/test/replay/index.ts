@@ -14,3 +14,4 @@ export * from './run-scenario';
 export * from './scenario.schema';
 export * from './scripted-model';
 export * from './site';
+export * from './benchmark';

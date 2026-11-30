@@ -59,6 +59,12 @@
       "type": "boolean"
     },
     "site": {
+      "default": {
+        "start": "about:blank",
+        "state": {},
+        "pages": {}
+      },
+      "description": "The declared site. A `benchmark` scenario leaves it out: its site is the challenge's own",
       "type": "object",
       "properties": {
         "start": {
@@ -234,6 +240,50 @@
       "required": [
         "start",
         "pages"
+      ],
+      "additionalProperties": false
+    },
+    "benchmark": {
+      "description": "E57.27: run against this challenge of the benchmark suite: its real site (in memory), its fixtures as the given files, graded by its own grader. The goal must be the challenge's goal for the seed, at the scenario trial's address",
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A challenge of the benchmark suite (`suite/challenges/`)"
+        },
+        "seed": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The trial's seed: every name, file and expected answer of the trial derives from it"
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "pass": {
+              "type": "boolean",
+              "description": "Whether the challenge's own grader passes the trial"
+            },
+            "failed": {
+              "default": [],
+              "description": "The checks that fail, exactly these (empty for a pass)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pass"
+          ],
+          "additionalProperties": false,
+          "description": "What the challenge's grader says of the site's state and the run's answer at the end"
+        }
+      },
+      "required": [
+        "challenge",
+        "seed",
+        "expect"
       ],
       "additionalProperties": false
     },
@@ -1452,7 +1502,6 @@
   "required": [
     "name",
     "goal",
-    "site",
     "expect"
   ],
   "additionalProperties": false

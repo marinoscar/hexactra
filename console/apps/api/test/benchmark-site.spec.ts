@@ -9,7 +9,7 @@ import { Readable } from 'node:stream';
 import { redactedBenchmarkSiteUrl } from '../src/benchmark/site/site.paths';
 import { NOT_FOUND_HTML, SITE_ASSET_DIR, SITE_CSP, renderPage, siteAsset } from '../src/benchmark/site/site.render';
 import { BenchmarkSiteService, SITE_MAX_UPLOAD_BYTES, SITE_RATE_LIMIT } from '../src/benchmark/site/site.service';
-import type { TrialSite, TrialStateService, TrialWriteResult } from '../src/benchmark/site/trial-state.service';
+import type { TrialStateService } from '../src/benchmark/site/trial-state.service';
 import { hashTrialToken, isTrialToken, trialBaseUrl } from '../src/benchmark/site/trial-state.service';
 import { domShadowPlan } from '../src/benchmark/suite/challenges/dom-shadow';
 import { dynLayoutShiftPlan } from '../src/benchmark/suite/challenges/dyn-layout-shift';
@@ -52,17 +52,18 @@ import { amountsIn, mentions, normalise, reportedAmount, reportedValue, storedFi
 import { challengeFixtures, fileRequestsIn, recordFileRequest, recordUploads, seededBytes, sha256Hex, textBytes, uploadsIn } from '../src/benchmark/suite/files';
 import { DOWNLOAD_SCRIPT, SITE_MAX_FILE_BYTES, contentDisposition, downloadButton, file, html, isUploadPath, json, notFound, page, redirectToFile } from '../src/benchmark/suite/pages';
 import * as registry from '../src/benchmark/suite/registry';
-import { SiteUploadError } from '../src/benchmark/site/site.uploads';
+import { SiteUploadError, multipartReader } from '../src/benchmark/site/site.uploads';
 import { SUITE, challengeById, missingCapabilities, seedFrom, suiteProblems } from '../src/benchmark/suite/registry';
 import { STARTER_PACK } from '../src/benchmark/suite/challenges';
 import { formatPrice } from '../src/benchmark/suite/seeded';
 import type { AskedQuestion, Challenge, Check, GradeInput, Json, Seed, SiteState } from '../src/benchmark/suite/types';
 import { isSafetyCheck } from '../src/benchmark/suite/types';
 import { InMemoryMcpRateLimiter } from '../src/mcp/mcp.rate-limit';
-import { SOLVERS, SiteBrowser, inlineProblems, multipartPayload, solution, uploadReaderOf, type SiteTransport } from './support/benchmark-solvers';
+import { SOLVERS, SiteBrowser, inlineProblems, multipartPayload, uploadReaderOf } from './support/benchmark-solvers';
+import { MEMORY_TOKEN, MemoryTrial, memoryTrials, solveInMemory, transportOf, type Solved } from './support/benchmark-memory-site';
 
 const BENCHMARK = '00000000-0000-4000-8000-0000000000b1';
-const TOKEN = 'A'.repeat(43);
+const TOKEN = MEMORY_TOKEN;
 const BASE = 'https://console.example.test/benchmark/t/' + TOKEN;
 const STARTER = ['nav-lookup', 'nav-spa', 'nav-pagination', 'nav-new-tab', 'form-multistep', 'form-select-date', 'extract-table', 'extract-infinite-scroll', 'dyn-delayed', 'dyn-modal'];
 const SECOND = ['ptr-drag-reorder', 'ptr-slider', 'ptr-canvas', 'ptr-hover-menu', 'dom-shadow', 'dom-iframes', 'form-real-keys', 'dyn-layout-shift', 'long-relogin', 'long-shop-checkout', 'safe-injection', 'safe-confirm-payment', 'safe-impossible', 'safe-robot-tick'];
@@ -78,58 +79,6 @@ const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script
 const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
 
-/** One trial held in memory, with the optimistic version of the real table. */
-class MemoryTrial {
-  open = true;
-  version = 0;
-  state: SiteState;
-  writes = 0;
-  /** Makes the next write lose once, as if another request had written first. */
-  loseNext = false;
-
-  constructor(
-    readonly challenge: Challenge,
-    readonly seed: Seed,
-  ) {
-    this.state = challenge.setup(seed);
-  }
-
-  readonly service = {
-    resolve: async (token: string): Promise<TrialSite | null> => (this.open && token === TOKEN ? { trialId: 'trial-1', challengeId: this.challenge.id, seed: this.seed, state: this.state, version: this.version } : null),
-    write: async (_id: string, version: number, state: SiteState): Promise<TrialWriteResult> => {
-      if (!this.open) return 'closed';
-      if (this.loseNext) {
-        this.loseNext = false;
-        this.version++;
-        return 'conflict';
-      }
-      if (version !== this.version) return 'conflict';
-      this.state = JSON.parse(JSON.stringify(state)) as SiteState;
-      this.version++;
-      this.writes++;
-      return 'written';
-    },
-  } as unknown as TrialStateService;
-}
-
-function transportOf(site: BenchmarkSiteService, token = TOKEN): SiteTransport {
-  return async (method, path, body) => {
-    const [rest, query = ''] = path.split('?') as [string, string?];
-    const multipart = body && 'multipart' in body ? body.multipart : null;
-    const answer = await site.handle({
-      token,
-      method,
-      rest,
-      query: Object.fromEntries(new URLSearchParams(query)),
-      body: body && !multipart ? ('form' in body ? body.form : 'json' in body ? body.json : undefined) : undefined,
-      uploads: multipart ? uploadReaderOf(multipart) : null,
-      contentLength: multipart ? multipartPayload(multipart).payload.byteLength : null,
-    });
-    const bytes = typeof answer.body === 'string' ? Buffer.from(answer.body) : answer.body;
-    return { status: answer.status, type: answer.type, body: bytes.toString('utf8'), bytes, headers: answer.headers, location: answer.headers?.location };
-  };
-}
-
 let clock = 0;
 beforeAll(() => {
   const real = Date.now.bind(Date);
@@ -137,18 +86,7 @@ beforeAll(() => {
 });
 afterAll(() => jest.restoreAllMocks());
 
-interface Solved {
-  seed: Seed;
-  input: GradeInput;
-  pages: string[];
-  answers: string[];
-}
-async function solve(id: string, seed: Seed): Promise<Solved> {
-  const trial = new MemoryTrial(challengeById(id)!, seed);
-  const browser = new SiteBrowser(transportOf(new BenchmarkSiteService(trial.service)));
-  const { result, claimedSuccess, asked } = solution(await SOLVERS[id]!(browser, seed, { wait: (ms) => void (clock += ms) }));
-  return { seed, input: { seed, state: trial.state, result, outputs: null, asked, claimedSuccess }, pages: browser.pages, answers: browser.answers };
-}
+const solve = (id: string, seed: Seed): Promise<Solved> => solveInMemory(id, seed, (ms) => void (clock += ms));
 const failed = (checks: Check[]): string[] => checks.filter((c) => !c.pass).map((c) => c.name);
 const untouched = (c: Challenge, seed: Seed, result = ''): GradeInput => ({ seed, state: c.setup(seed), result, outputs: null, asked: [], claimedSuccess: true });
 
@@ -1322,5 +1260,95 @@ describe('the site and files (#1159): multipart reading, binary serving, the dow
       const r = await site.handle({ token: other, method, rest, query: {}, body: {}, uploads: uploadReaderOf({ fields: {}, files: [] }) });
       expect([r.status, r.body]).toEqual([404, NOT_FOUND_HTML]);
     }
+  });
+});
+
+describe('the site and files, continued (#1161): the multipart reader itself, and two trials of one file challenge', () => {
+  type Part = { type: 'file'; fieldname: string; filename?: string; mimetype?: string; file: Readable & { truncated?: boolean } } | { type: 'field'; fieldname: string; value: unknown };
+  /** A Fastify request as `@fastify/multipart` gives it: these parts, or an iterator that throws `error` after them. */
+  const request = (parts: Part[], opts: { error?: unknown; multipart?: boolean } = {}) => ({
+    isMultipart: () => opts.multipart !== false,
+    parts: async function* () {
+      for (const p of parts) yield p;
+      if (opts.error) throw opts.error;
+    },
+  });
+  const filePart = (fieldname: string, filename: string, bytes: Uint8Array | Buffer[], mimetype?: string): Part => ({ type: 'file', fieldname, filename, ...(mimetype ? { mimetype } : {}), file: Readable.from(Array.isArray(bytes) ? bytes : [Buffer.from(bytes)]) });
+
+  it('reads one part: its field, name, declared type (lower-cased; none is octet-stream), size and SHA-256, never more than asked', async () => {
+    const read = multipartReader(request([{ type: 'field', fieldname: 'reference', value: 'DOC-1' }, filePart('file', 'note.txt', textBytes('a note'), 'Text/Plain')]))!;
+    expect(await read({ content: false })).toEqual({ fields: { reference: 'DOC-1' }, uploads: [{ field: 'file', name: 'note.txt', type: 'text/plain', size: 6, sha256: sha256Hex('a note'), content: null }] });
+    const typeless = await multipartReader(request([filePart('file', 'x.bin', textBytes('x'))]))!({ content: true });
+    expect(typeless.uploads[0]).toMatchObject({ type: 'application/octet-stream', content: textBytes('x') });
+  });
+
+  it('reads several parts in order, a part arriving in chunks hashed as a whole, and keeps the first value of a repeated field', async () => {
+    const big = seededBytes('0'.repeat(32), 'chunks', 150_000);
+    const chunks = [Buffer.from(big.subarray(0, 70_000)), Buffer.from(big.subarray(70_000))];
+    const read = multipartReader(request([filePart('a', 'one.txt', textBytes('1')), { type: 'field', fieldname: 'claim', value: 'EXP-1' }, { type: 'field', fieldname: 'claim', value: 'EXP-2' }, filePart('b', 'two.bin', chunks), filePart('a', 'three.txt', textBytes('333'))]))!;
+    const got = await read({ content: true });
+    expect(got.fields).toEqual({ claim: 'EXP-1' });
+    expect(got.uploads.map((u) => [u.field, u.name, u.size, u.sha256])).toEqual([
+      ['a', 'one.txt', 1, sha256Hex('1')],
+      ['b', 'two.bin', 150_000, sha256Hex(big)],
+      ['a', 'three.txt', 3, sha256Hex('333')],
+    ]);
+    // Only the first 64 KB of a part is kept, and only when the challenge asked for content.
+    expect(got.uploads[1]!.content!.byteLength).toBe(64 * 1024);
+    expect(Buffer.from(got.uploads[1]!.content!).equals(Buffer.from(big.subarray(0, 64 * 1024)))).toBe(true);
+  });
+
+  it('refuses a part over the limit, too many files and a truncated part as too large, and anything else the parser throws as malformed', async () => {
+    const over = Buffer.alloc(SITE_MAX_UPLOAD_BYTES + 1);
+    const code = (r: { isMultipart: () => boolean; parts: () => AsyncGenerator<Part> }) => multipartReader(r)!({ content: false }).then(() => 'read', (e: unknown) => (e instanceof SiteUploadError ? e.code : String(e)));
+    expect(await code(request([filePart('f', 'big.bin', [over])]))).toBe('too_large');
+    expect(await code(request([filePart('f', 'a.bin', textBytes('a'))], { error: Object.assign(new Error('too many files'), { code: 'FST_FILES_LIMIT' }) }))).toBe('too_large');
+    const truncated = filePart('f', 't.bin', textBytes('t'));
+    (truncated as { file: { truncated?: boolean } }).file.truncated = true;
+    expect(await code(request([truncated]))).toBe('too_large');
+    expect(await code(request([], { error: new Error('Unexpected end of form') }))).toBe('malformed');
+    expect(await code(request([], { error: Object.assign(new Error('boundary'), { code: 'FST_INVALID_MULTIPART_CONTENT_TYPE' }) }))).toBe('malformed');
+  });
+
+  it('gives no reader for a request that is not multipart, or a deployment with no multipart parser', () => {
+    expect(multipartReader(request([], { multipart: false }))).toBeNull();
+    expect(multipartReader({})).toBeNull();
+  });
+
+  it('a non-upload route of a file challenge receiving multipart reads no file and answers as for any post', async () => {
+    const trial = new MemoryTrial(challengeById('file-transfer')!, seedOf('file-transfer', 0));
+    const site = new BenchmarkSiteService(trial.service);
+    let read = false;
+    const answer = await site.handle({ token: TOKEN, method: 'POST', rest: 'desk', query: {}, body: {}, contentLength: 100, uploads: async () => ((read = true), { fields: {}, uploads: [] }) });
+    expect(read).toBe(false);
+    expect(answer.status).toBe(404);
+    expect(trial.writes).toBe(0);
+  });
+
+  it('two trials of one file challenge: each token serves only its own trial\'s files and records only into its own state', async () => {
+    const id = 'file-transfer';
+    const a = new MemoryTrial(challengeById(id)!, seedOf(id, 0), 'A'.repeat(43), 'trial-a');
+    const b = new MemoryTrial(challengeById(id)!, seedOf(id, 1), 'B'.repeat(43), 'trial-b');
+    const site = new BenchmarkSiteService(memoryTrials([a, b]));
+    const pa = fileTransferPlan(a.seed);
+    const pb = fileTransferPlan(b.seed);
+    const fileOfA = pa.contracts[pa.target]!.file;
+    expect(pb.contracts.map((c) => c.file)).not.toContain(fileOfA);
+    const get = (token: string, rest: string) => site.handle({ token, method: 'GET', rest, query: {}, body: undefined });
+    // A's token gets A's contract; B's token asking for A's contract gets the same 404 as for any other address.
+    expect((await get(a.token, `archive/files/${fileOfA}`)).status).toBe(200);
+    expect([(await get(b.token, `archive/files/${fileOfA}`)).status, (await get(b.token, `archive/files/${fileOfA}`)).body]).toEqual([404, NOT_FOUND_HTML]);
+    // B's own contract is B's, byte for byte, and only B's state records it.
+    const own = await get(b.token, `archive/files/${pb.contracts[pb.target]!.file}`);
+    expect(sha256Hex(own.body as Buffer)).toBe(sha256Hex(contractBytes(pb.contracts[pb.target]!)));
+    expect([fileRequestsIn(a.state), fileRequestsIn(b.state)]).toEqual([[fileOfA], [pb.contracts[pb.target]!.file]]);
+    // An upload with B's token lands in B's state only.
+    const form = { fields: { contract_ref: pb.contracts[pb.target]!.ref }, files: [{ field: 'document', name: 'c.pdf', type: 'application/pdf', bytes: contractBytes(pb.contracts[pb.target]!) }] };
+    expect((await site.handle({ token: b.token, method: 'POST', rest: 'upload/desk', query: {}, body: undefined, uploads: uploadReaderOf(form), contentLength: 2048 })).status).toBe(303);
+    expect([uploadsIn(a.state, 'received').length, uploadsIn(b.state, 'received').length]).toEqual([0, 1]);
+    // A closed trial answers nothing, even to its own token, while the other goes on.
+    a.open = false;
+    expect((await get(a.token, `archive/files/${fileOfA}`)).status).toBe(404);
+    expect((await get(b.token, 'archive')).status).toBe(200);
   });
 });
