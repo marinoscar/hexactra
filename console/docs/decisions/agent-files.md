@@ -78,7 +78,7 @@ Closed lists. A sentence shown to the model or the owner comes from the code, ne
 | A download's outcome (#1144) | `in_progress`, `awaiting_save_dialog`, `complete`, `interrupted` (reason `network`, `server`, `disk`, `user`, `blocked`, `other`), `blocked_dangerous`, `too_large`, `cancelled` |
 | `download_pull` (#1145) | `DOWNLOAD_NOT_FOUND`, `DOWNLOAD_NOT_COMPLETE`, `PATH_REFUSED`, `FILE_TOO_LARGE`, `FILE_CHANGED`, `TRANSFER_FAILED`, `NODE_DISK_FULL` |
 | `upload_file` (#1149) | `NO_FILE_FIELD`, `FIELD_SINGLE`, `FIELD_DISABLED`, `FILES_NOT_SET`, `FILE_ACCESS_OFF`, `CHOOSER_NOT_FOUND`, `TRANSFER_FAILED`, `FILE_CORRUPT`, `NODE_DISK_FULL` |
-| `save_dialog_accept` (#1148) | `NO_SAVE_DIALOG` |
+| `save_dialog_accept`, `save_pull` (#1148) | `NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND` (and the console's own `SAVE_BUSY`, `PDF_FAILED`; section 13) |
 | An old node | `unsupported`, which the console maps to `node_outdated` and "run `hexactra agent update`" (pattern `console/packages/hexactra-browser-agent/src/recording.ts:38-44` [code]) |
 
 - Changed against the issue bodies: `needs_permission` removed; `awaiting_save_dialog`, `FILES_NOT_SET`, `FILE_ACCESS_OFF` and the mechanism `native_chooser` added.
@@ -227,7 +227,22 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 - **`mail_attachment_to_browser`** stores the attachment (source `mail`) and uses the same port; the `runs/<user>/<run>/upload-<uuid>` staging and the `artifact_key` action shape are gone. #662 is closed by this. [code]
 - **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159: `runFiles` still offers a trial no file tool), and the owner's acceptance on a real node (#1162).
 
-### 13. A stored file into a connected account as built (#1154)
+### 13. The page as a PDF and the Save window as built (#1148)
+
+Reference: [../files.md](../files.md#the-page-as-a-pdf-and-the-browsers-save-window), [../runner.md](../runner.md#the-page-as-a-pdf-and-the-browsers-save-window-e5714), the fabric record, sections 8, 10 and 13. #1148 fixed these details, which the issue body left open or said differently. [decided]
+
+- **Two tools, one port.** `save_page_pdf` and `save_dialog_accept` are tools of the files package over one new port, `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), bound by the host as `ext.files.pageSave`. Both need the download port too: a PDF is a download of the run's session, and a download's own Save window ends as one.
+- **`save_dialog_accept` stores the file itself.** The issue has the agent accept the window and "the file is then pulled like a download". A page's file is not a Chrome download, so `wait_for_download` would never see it: the tool that answered the window waits for the page to write the file and stores it. For a download's own window it waits for that download as `wait_for_download` does.
+- **A page that is still writing is not a failure and not lost.** When the tool's wait is over (`waitDefaultSeconds`, never longer than the job) it answers `SAVE_NOT_WRITTEN`, and the next `save_dialog_accept` stores the file: with no window on screen and a file still pending, the call fetches it instead of answering `NO_SAVE_DIALOG`. The list of pending files lives in the job's port; a file still pending when the job hands the run on, or when the run ends, is removed from the node with the session.
+- **The tool has no parameter.** The model supplies no path and no name, and the fabric action has no field for either.
+- **Neither tool is commit-class, and neither is gated.** A PDF is a read of the page; answering a Save window writes a file on the node, into the job's own directory, and sends nothing to a site or an account. A task's allowed sites do not withhold either: the node answers only a Save window of the run's own browser.
+- **A PDF is stored with the source `generated`; a file a page saved, with `download`.** The host marks the download `print_pdf` started (`FabricDownloads.markGenerated`), so the one pull stores it under the right source. A page's file has no origin domain: the node does not know which page wrote it.
+- **A saved page is not masked, and it is in agent storage only.** It is not a trace image: the trace, the export, the report and a delivery read the `runs/` prefix of object storage and never `agent-files/`. The tool's description says so to the model, and [../files.md](../files.md) to the owner. It never stands in for `save_screenshot` or the run report.
+- **Three codes of the console's own** beside the fabric's (`NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`): `PDF_FAILED` (the browser could not print the page; the extension's `DOWNLOAD_FAILED` reads so here), `SAVE_BUSY` (the session waits for its person: the fabric refuses both actions then) and, as everywhere, `NODE_OUTDATED`.
+- **Room is asked for after the node let go of a page's file.** `save_pull` answers the size only when the file has left the node, so a store refusal (`QUOTA_EXCEEDED`, `FILE_TOO_LARGE`) loses the file; the model is told and saves it again. For a PDF, as for any download, room is asked for before the pull.
+- **A benchmark trial and the chat's own model are offered neither**, as for every file tool (section 10).
+
+### 14. A stored file into a connected account as built (#1154)
 
 Reference: [../connections.md](../connections.md#saving-a-stored-file-to-an-account-e5720). [decided]
 

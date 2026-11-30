@@ -1212,12 +1212,8 @@ impl RuntimeStore {
         // Not while a value a provider released is being typed (#590): a
         // picture then could show it. The host runs a session's actions in
         // order, so a picture queued earlier still runs before the typing.
-        if inner.secret_in_flight.contains_key(&session_id)
-            && matches!(
-                action,
-                RemoteAction::Screenshot { .. } | RemoteAction::DesktopScreenshot
-            )
-        {
+        // The page as a PDF (#1148) is such a picture too.
+        if inner.secret_in_flight.contains_key(&session_id) && action.pictures_page() {
             return Err(StoreError::Conflict(
                 "a secret is being typed into this session: no screenshot until it is done".into(),
             ));
