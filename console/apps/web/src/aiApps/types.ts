@@ -32,6 +32,8 @@ export interface AppLimits {
   allowConnections?: boolean;
   /** Let this app's runs search the web (E50.7); on by default; absent from an older console: on. */
   allowWebSearch?: boolean;
+  /** Let this app's runs use agent files (E57.24); on by default; absent from an older console: on. */
+  allowFiles?: boolean;
   paused: boolean;
 }
 
@@ -115,6 +117,7 @@ export interface LimitsDraft {
   allowSavedCards: boolean;
   allowConnections: boolean;
   allowWebSearch: boolean;
+  allowFiles: boolean;
 }
 
 /** The highest values the API accepts (it may refuse more, above the deployment's ceilings). */
@@ -135,6 +138,7 @@ export function toDraft(l: AppLimits): LimitsDraft {
     allowSavedCards: l.allowSavedCards ?? false,
     allowConnections: l.allowConnections ?? false,
     allowWebSearch: l.allowWebSearch ?? true,
+    allowFiles: l.allowFiles ?? true,
   };
 }
 
@@ -176,10 +180,11 @@ export function draftPatch(d: LimitsDraft, saved: AppLimits): Partial<AppLimits>
     allowSavedCards: d.allowSavedCards,
     allowConnections: d.allowConnections,
     allowWebSearch: d.allowWebSearch,
+    allowFiles: d.allowFiles,
   };
   const patch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next)) {
-    const before = k === 'confirmSensitiveActions' ? (saved.confirmSensitiveActions ?? true) : k === 'allowSavedLogins' ? (saved.allowSavedLogins ?? false) : k === 'allowSavedIdentity' ? (saved.allowSavedIdentity ?? false) : k === 'allowSavedCards' ? (saved.allowSavedCards ?? false) : k === 'allowConnections' ? (saved.allowConnections ?? false) : k === 'allowWebSearch' ? (saved.allowWebSearch ?? true) : saved[k as keyof AppLimits];
+    const before = k === 'confirmSensitiveActions' ? (saved.confirmSensitiveActions ?? true) : k === 'allowSavedLogins' ? (saved.allowSavedLogins ?? false) : k === 'allowSavedIdentity' ? (saved.allowSavedIdentity ?? false) : k === 'allowSavedCards' ? (saved.allowSavedCards ?? false) : k === 'allowConnections' ? (saved.allowConnections ?? false) : k === 'allowWebSearch' ? (saved.allowWebSearch ?? true) : k === 'allowFiles' ? (saved.allowFiles ?? true) : saved[k as keyof AppLimits];
     if (JSON.stringify(v) !== JSON.stringify(before)) patch[k] = v;
   }
   return patch as Partial<AppLimits>;

@@ -24179,6 +24179,8 @@ export interface components {
                 allowConnections: boolean;
                 /** @description Let this app's runs search the web and read public pages without the browser (web_search, web_fetch: E50.7) when the owner set up web search and switched it on. On by default. Turn it off to keep this app's runs to the browser. The app itself never calls the search provider. */
                 allowWebSearch: boolean;
+                /** @description Let this app's runs use agent files (E57.24): download into agent storage, list, read, upload and delete the owner's stored files, which are owner-wide (a file from another run is there too). On by default, as for every run of the owner. Turn it off to keep this app's runs away from the owner's stored files. The app itself can only list and delete files (scope files:manage), never read one. */
+                allowFiles: boolean;
                 /** @description Refuse new runs and sessions from this app without disconnecting it. */
                 paused: boolean;
             };
@@ -24282,6 +24284,8 @@ export interface components {
                 allowConnections: boolean;
                 /** @description Let this app's runs search the web and read public pages without the browser (web_search, web_fetch: E50.7) when the owner set up web search and switched it on. On by default. Turn it off to keep this app's runs to the browser. The app itself never calls the search provider. */
                 allowWebSearch: boolean;
+                /** @description Let this app's runs use agent files (E57.24): download into agent storage, list, read, upload and delete the owner's stored files, which are owner-wide (a file from another run is there too). On by default, as for every run of the owner. Turn it off to keep this app's runs away from the owner's stored files. The app itself can only list and delete files (scope files:manage), never read one. */
+                allowFiles: boolean;
                 /** @description Refuse new runs and sessions from this app without disconnecting it. */
                 paused: boolean;
             };
@@ -24322,6 +24326,8 @@ export interface components {
             allowConnections: boolean;
             /** @description Let this app's runs search the web and read public pages without the browser (web_search, web_fetch: E50.7) when the owner set up web search and switched it on. On by default. Turn it off to keep this app's runs to the browser. The app itself never calls the search provider. */
             allowWebSearch: boolean;
+            /** @description Let this app's runs use agent files (E57.24): download into agent storage, list, read, upload and delete the owner's stored files, which are owner-wide (a file from another run is there too). On by default, as for every run of the owner. Turn it off to keep this app's runs away from the owner's stored files. The app itself can only list and delete files (scope files:manage), never read one. */
+            allowFiles: boolean;
             /** @description Refuse new runs and sessions from this app without disconnecting it. */
             paused: boolean;
         };
@@ -24339,6 +24345,7 @@ export interface components {
             allowSavedCards?: boolean;
             allowConnections?: boolean;
             allowWebSearch?: boolean;
+            allowFiles?: boolean;
             paused?: boolean;
         };
         RunStatsResponseDto: {

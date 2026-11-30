@@ -24,6 +24,8 @@ export const APP_LIMIT_DEFAULTS = {
   allowConnections: true,
   // On by default (E50.7): web search the owner set up and switched on is available to an app's runs too, unless turned off here.
   allowWebSearch: true,
+  // On by default (E57.24, #1158): the file tools are available to an app's runs too, as to every run of the owner, unless turned off here.
+  allowFiles: true,
   paused: false,
 } as const;
 
@@ -59,6 +61,9 @@ export const appLimitsSchema = z.object({
   allowWebSearch: z
     .boolean()
     .describe("Let this app's runs search the web and read public pages without the browser (web_search, web_fetch: E50.7) when the owner set up web search and switched it on. On by default. Turn it off to keep this app's runs to the browser. The app itself never calls the search provider."),
+  allowFiles: z
+    .boolean()
+    .describe("Let this app's runs use agent files (E57.24): download into agent storage, list, read, upload and delete the owner's stored files, which are owner-wide (a file from another run is there too). On by default, as for every run of the owner. Turn it off to keep this app's runs away from the owner's stored files. The app itself can only list and delete files (scope files:manage), never read one."),
   paused: z.boolean().describe('Refuse new runs and sessions from this app without disconnecting it.'),
 });
 export type AppLimits = z.infer<typeof appLimitsSchema>;
@@ -81,6 +86,7 @@ export const patchAppSettingsSchema = z
     allowSavedCards: z.boolean(),
     allowConnections: z.boolean(),
     allowWebSearch: z.boolean(),
+    allowFiles: z.boolean(),
     paused: z.boolean(),
   })
   .partial()
