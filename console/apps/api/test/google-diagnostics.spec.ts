@@ -159,11 +159,45 @@ describe("a Google connection's stages", () => {
       ['network', 'UNAVAILABLE'],
     ];
     for (const [stub, code] of cases) {
-      fake.failNext('labels$', stub as never);
+      // A 401 is read again once with a refreshed token (E58.8): it fails twice here.
+      fake.failNext('labels$', stub as never, code === 'UNAUTHORIZED' ? 2 : 1);
       const stages = await adapter.diagnose(input({ token: account.accessToken, capabilities: ['mail_read', 'calendar_read'] }));
       expect([code, stage(stages, 'capability:mail_read').status, stage(stages, 'capability:mail_read').code]).toEqual([code, 'fail', code]);
       expect(stage(stages, 'capability:calendar_read').status).toBe('pass');
     }
+  });
+
+  it('E58.8: a 401 refreshes the token once and reads again; a valid refresh heals it silently', async () => {
+    const { fake, adapter, account } = setup();
+    const stale = account.accessToken;
+    account.accessToken = 'fake-access-new';
+    const asked: unknown[] = [];
+    const rejected = jest.fn(() => Promise.resolve(true));
+    const stages = await adapter.diagnose({ ...input({ token: stale, capabilities: ['mail_read', 'calendar_read'] }), accessToken: (o) => (asked.push(o), Promise.resolve(o?.rejected ? account.accessToken : stale)), tokenRejected: rejected });
+    expect(stage(stages, 'capability:mail_read')).toMatchObject({ status: 'pass', data: { forced_refresh: true } });
+    expect(stage(stages, 'capability:calendar_read')).toMatchObject({ status: 'pass', data: { forced_refresh: true } });
+    expect(asked.filter((o) => (o as { rejected?: boolean } | undefined)?.rejected)).toHaveLength(1);
+    expect(rejected).not.toHaveBeenCalled();
+    expect(JSON.stringify(stages)).not.toContain('fake-access');
+    expect(fake.requests.length).toBeGreaterThan(0);
+  });
+
+  it('E58.8: a second 401 marks the connection (once); a refused refresh fails with its reconnect reason', async () => {
+    const { adapter, account } = setup();
+    const stale = account.accessToken;
+    account.accessToken = 'fake-access-new';
+    const rejected = jest.fn(() => Promise.resolve(true));
+    const still = await adapter.diagnose({ ...input({ token: stale, capabilities: ['mail_read', 'calendar_read'] }), accessToken: () => Promise.resolve(stale), tokenRejected: rejected });
+    expect(stage(still, 'capability:mail_read')).toMatchObject({ status: 'fail', code: 'UNAUTHORIZED', remedy: 'UNAUTHORIZED', data: { forced_refresh: true } });
+    expect(stage(still, 'capability:calendar_read')).toMatchObject({ status: 'fail', code: 'UNAUTHORIZED' });
+    expect(rejected).toHaveBeenCalledTimes(1);
+
+    const revoked = await adapter.diagnose({
+      ...input({ token: stale, capabilities: ['mail_read'] }),
+      accessToken: (o) => (o?.rejected ? Promise.reject(new ConnectionError('CONNECTION_NEEDS_RECONNECT', 'x', { reason: 'GRANT_REVOKED' })) : Promise.resolve(stale)),
+    });
+    expect(stage(revoked, 'capability:mail_read')).toMatchObject({ status: 'fail', code: 'GRANT_REVOKED', data: { forced_refresh: true } });
+    expect(REMEDY_CODES.has('TOKEN_REJECTED')).toBe(true);
   });
 
   it('makes read calls only', async () => {

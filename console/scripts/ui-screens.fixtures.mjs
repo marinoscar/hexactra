@@ -1402,7 +1402,7 @@ const searchAdmin = {
 };
 const credTiers = (user, system) => ({ user: { available: true, set: user, setAt: user ? iso(-6 * 86_400_000) : null }, organization: { available: false, set: false, setAt: null }, system: { available: true, set: system, setAt: system ? iso(-20 * 86_400_000) : null } });
 Object.assign(RESPONSES, {
-  'GET /connections/diagnostics/summary': [{ targetId: WORK_ID, overall: 'fail', at: iso(-60_000) }, { targetId: 'c0000000-0000-4000-8000-0000000000a1', overall: 'pass', at: iso(-2 * 3_600_000) }],
+  'GET /connections/diagnostics/summary': [{ targetId: WORK_ID, overall: 'fail', at: iso(-60_000), needsReconnect: true }, { targetId: 'c0000000-0000-4000-8000-0000000000a1', overall: 'pass', at: iso(-2 * 3_600_000) }],
   [`POST /connections/${WORK_ID}/diagnose`]: workFailure,
   [`GET /connections/${WORK_ID}/diagnostics`]: [workFailure, workPass],
   'POST /connections/admin/apps/google/diagnose': appReport,

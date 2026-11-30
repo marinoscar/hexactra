@@ -17,6 +17,10 @@ interface World {
   http: GoogleHttp;
   sleeps: number[];
   refreshes: string[];
+  /** The options of each forced refresh (E58.8: `rejected` after a 401). */
+  forced: unknown[];
+  /** The connections a second 401 marked (E58.8). */
+  rejected: string[];
   connections: InMemoryConnections;
   /** A connection to a new Google account. */
   connect(opts?: { email?: string; capabilities?: Capability[]; granted?: Capability[]; scopes?: string[]; label?: string }): { id: string; userId: string; account: FakeGoogleAccount; ctx: (signal?: AbortSignal) => { connectionId: string; userId: string; signal?: AbortSignal } };
@@ -26,11 +30,14 @@ function world(limits?: Partial<CapabilityLimits>, httpOpts: { maxTries?: number
   const fake = new FakeGoogle();
   const sleeps: number[] = [];
   const refreshes: string[] = [];
+  const forced: unknown[] = [];
+  const rejected: string[] = [];
   const connections = new InMemoryConnections();
   const accountOf = new Map<string, FakeGoogleAccount>();
   const tokens: TokenSource = {
     // What the real token service does: this connection's token only; a forced refresh asks Google for a new one.
     getAccessToken: async (connectionId, _userId, opts) => {
+      if (opts?.forceRefresh) forced.push(opts);
       const a = accountOf.get(connectionId)!;
       if (opts?.forceRefresh) {
         refreshes.push(connectionId);
@@ -38,6 +45,7 @@ function world(limits?: Partial<CapabilityLimits>, httpOpts: { maxTries?: number
       }
       return a.accessToken;
     },
+    tokenRejected: async (connectionId) => void rejected.push(connectionId),
   };
   const http = new GoogleHttp(fake, undefined, { sleep: httpOpts.realSleep ? undefined : async (ms) => void sleeps.push(ms), random: () => 0.5, maxTries: httpOpts.maxTries, concurrency: httpOpts.concurrency });
   const registry = new CapabilityProviderRegistry();
@@ -49,6 +57,8 @@ function world(limits?: Partial<CapabilityLimits>, httpOpts: { maxTries?: number
     http,
     sleeps,
     refreshes,
+    forced,
+    rejected,
     connections,
     connect: (opts = {}) => {
       const account = fake.addAccount({ email: opts.email, scopes: opts.scopes });
@@ -472,9 +482,12 @@ describe('typed errors, backoff and abort', () => {
     expect(w.refreshes).toEqual([c.id]);
     expect(w.fake.requestsTo('labels$')).toHaveLength(2);
     expect(w.fake.requestsTo('labels$')[1]!.bearer).toBe(c.account.accessToken);
+    expect(w.forced).toEqual([{ forceRefresh: true, rejected: true }]); // E58.8: the token service knows it follows a 401
+    expect(w.rejected).toEqual([]); // healed silently
     w.fake.failNext('labels$', { status: 401 }, 2);
     const e = await fail(w.hub.mail(c.ctx()).listLabels());
     expect(e).toMatchObject({ code: 'CONNECTION_NEEDS_RECONNECT', details: { reason: 'UNAUTHORIZED' } });
+    expect(w.rejected).toEqual([c.id]); // E58.8: a 401 after a fresh token marks the connection
   });
 
   it('retries 429 and 5xx with exponential backoff and jitter, honouring Retry-After, at most 3 tries', async () => {

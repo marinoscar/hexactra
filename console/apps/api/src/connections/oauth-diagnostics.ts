@@ -11,7 +11,7 @@ import { runStages, type StageOutcome, type StageStep } from '../diagnostics/sta
 import type { DiagnosticStage, StageData } from '../diagnostics/diagnostic-report';
 import type { Capability } from './connections.constants';
 import { ConnectionError } from './connections.errors';
-import type { ConnectionDiagnoseInput, ProviderApp } from './provider';
+import type { ConnectionDiagnoseInput, ConnectionProviderAdapter, ProbeResult, ProviderApp } from './provider';
 
 /** One stage's deadline inside a provider's report. */
 export const PROVIDER_STAGE_DEADLINE_MS = 8_000;
@@ -26,7 +26,7 @@ export const CLOCK_SKEW_WARN_MS = 2 * 60_000;
 export const DIAGNOSTIC_CODE = 'hexactra-diagnostic-invalid-code';
 
 /** What `sign_in` can say: the reconnect reasons, the app refused, and the provider out of reach. */
-export const SIGN_IN_CODES = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'CONNECTION_NEEDS_RECONNECT', 'CONNECTION_PAUSED', 'APP_CREDENTIALS_REFUSED', 'ADMIN_CONSENT_REQUIRED', 'APP_NOT_CONFIGURED', 'NOT_INSTALLED', 'UNAVAILABLE', 'TIMEOUT'] as const;
+export const SIGN_IN_CODES = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'TOKEN_REJECTED', 'CONNECTION_NEEDS_RECONNECT', 'CONNECTION_PAUSED', 'APP_CREDENTIALS_REFUSED', 'ADMIN_CONSENT_REQUIRED', 'APP_NOT_CONFIGURED', 'NOT_INSTALLED', 'UNAVAILABLE', 'TIMEOUT'] as const;
 /** What a capability read can say, for either provider. */
 export const CAPABILITY_CODES = ['UNAUTHORIZED', 'FORBIDDEN', 'PERMISSION_MISSING', 'RATE_LIMITED', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'NOT_FOUND', 'FAILED'] as const;
 /** Every code of a connection's shared stages (each has a remedy entry: test/diagnostics.spec.ts). */
@@ -59,7 +59,7 @@ export function signInOutcome(e: unknown): StageOutcome {
   const reason = typeof e.details?.reason === 'string' ? e.details.reason : '';
   switch (e.code) {
     case 'CONNECTION_NEEDS_RECONNECT': {
-      const known = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED'];
+      const known = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'TOKEN_REJECTED'];
       return { status: 'fail', code: known.includes(reason.toUpperCase()) ? reason.toUpperCase() : 'CONNECTION_NEEDS_RECONNECT' };
     }
     case 'CONNECTION_PAUSED':
@@ -83,6 +83,23 @@ export function signInOutcome(e: unknown): StageOutcome {
     default:
       return { status: 'fail', code: 'UNAVAILABLE' };
   }
+}
+
+/**
+ * E58.8: one probe; a 401 refreshes the token now and probes once more. A second 401 marks the connection `needs_reconnect`. A refused
+ * refresh throws the token service's `ConnectionError` (it marked the connection already).
+ */
+export async function probeWithRefresh(
+  adapter: Pick<ConnectionProviderAdapter, 'probe'>,
+  capability: Capability,
+  accessToken: (o?: { rejected?: boolean }) => Promise<string>,
+  tokenRejected: () => Promise<unknown>,
+): Promise<ProbeResult> {
+  const first = await adapter.probe({ capability, accessToken: await accessToken() });
+  if (first.ok || first.code !== 'UNAUTHORIZED') return first;
+  const again = await adapter.probe({ capability, accessToken: await accessToken({ rejected: true }) });
+  if (!again.ok && again.code === 'UNAUTHORIZED') await tokenRejected().catch(() => undefined);
+  return again;
 }
 
 function appConfigOutcome(input: ConnectionDiagnoseInput): StageOutcome {
@@ -143,6 +160,12 @@ export function diagnoseOAuthConnection(input: ConnectionDiagnoseInput, provider
   const now = input.clock ?? Date.now;
   const dates: { header: string; at: number }[] = [];
   let token = '';
+  // E58.8: a 401 to a capability read refreshes the token now, once for the whole report (every stage that got a 401 shares it), and
+  // reads again. A second 401 marks the connection `needs_reconnect`; a refused refresh already did. The stage says `forced_refresh`.
+  let renewal: Promise<{ token: string } | { failure: StageOutcome }> | null = null;
+  const renew = () => (renewal ??= input.accessToken({ rejected: true }).then((t) => ({ token: t }), (e: unknown) => ({ failure: signInOutcome(e) })));
+  let rejection: Promise<unknown> | null = null;
+  const reject = () => (rejection ??= Promise.resolve(input.tokenRejected?.()).catch(() => undefined));
   const steps: StageStep[] = [
     { id: 'app_config', run: () => appConfigOutcome(input) },
     {
@@ -166,9 +189,15 @@ export function diagnoseOAuthConnection(input: ConnectionDiagnoseInput, provider
         independent: true,
         dependsOn: ['sign_in'],
         run: async (signal) => {
-          const r = await provider.check(capability, token, signal);
+          let r = await provider.check(capability, token, signal);
           if (r.date) dates.push(r.date);
-          return r.outcome;
+          if (r.outcome.code !== 'UNAUTHORIZED') return r.outcome;
+          const renewed = await renew();
+          if ('failure' in renewed) return { ...renewed.failure, data: { forced_refresh: true } };
+          r = await provider.check(capability, renewed.token, signal);
+          if (r.date) dates.push(r.date);
+          if (r.outcome.code === 'UNAUTHORIZED') await reject();
+          return { ...r.outcome, data: { ...(r.outcome.data ?? {}), forced_refresh: true } };
         },
       }),
     ),

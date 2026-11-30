@@ -20337,6 +20337,8 @@ export interface components {
             overall: "pass" | "warn" | "fail" | "skipped";
             /** @description When its last report finished ("last checked"). */
             at: string;
+            /** @description E58.8: the last report failed because the provider refused the sign-in (`UNAUTHORIZED`, `TOKEN_REJECTED`, ...): Reconnect fixes it. */
+            needsReconnect?: boolean;
         };
         MailTriggerResponseDto: {
             /** Format: uuid */

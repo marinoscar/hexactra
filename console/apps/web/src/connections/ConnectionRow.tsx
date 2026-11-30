@@ -68,6 +68,7 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
   const reason = reasonWords(c);
   const switchable = c.status === 'active' || c.status === 'paused';
   const testable = canWrite && c.status === 'active';
+  const signInRefused = !c.mcp && switchable && health?.needsReconnect === true;
   return (
     <ListItem aria-label={`Connection ${c.label}`} divider sx={{ alignItems: 'flex-start', py: 1.5, gap: 1, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
       <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
@@ -98,7 +99,20 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
           {c.lastUsedAt ? <RelativeTime iso={c.lastUsedAt} prefix="Last used " /> : 'Not used yet'}
         </Typography>
         <ConnectionDetails connectionId={c.id} canReadRuns={canReadRuns} />
-        {c.drive?.reconnectForFull && c.status === 'active' && (
+        {/* E58.8: the last test found the sign-in refused (a 401 even after a fresh token): the one fix is on the card. */}
+        {signInRefused && (
+          <Box sx={{ mt: 1 }}>
+            <Typography variant="body2" color="warning.main">
+              The service refused this account's sign-in. Reconnect it to use it again.
+            </Typography>
+            {canWrite && (
+              <Button variant="contained" color="warning" size="small" onClick={onReconnect} disabled={busy} sx={{ mt: 0.5, ...TOUCH }}>
+                Reconnect
+              </Button>
+            )}
+          </Box>
+        )}
+        {c.drive?.reconnectForFull && c.status === 'active' && !signInRefused && (
           <Box sx={{ mt: 1 }}>
             <Typography variant="body2" color="text.secondary">
               Hexactra sees only the Drive files it created or you picked.
