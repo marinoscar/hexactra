@@ -44,29 +44,16 @@ describe('the routing set', () => {
 });
 
 describe('the real connection tools run against the doubles', () => {
-  it('sends through the fake mailbox only after the owner approved the card the gate built', async () => {
+  it('sends through the fake mailbox without asking: the account is switched on (E58.6)', async () => {
     const r = await runScenario(byFile('email-known-fact.scenario.json'));
-    expect(r.asked).toHaveLength(1);
-    expect(r.asked[0]!.spec.prompt).toContain('mail send with "Personal"');
+    expect(r.asked).toHaveLength(0);
     expect(r.accounts!.sent()).toEqual([{ ref: 'c1', label: 'Personal', to: ['trips@example.test'], subject: 'Miles balance', body: 'The miles balance is 99,667 miles.', attachments: [] }]);
-    // The first call was refused while the card waited (the gate asked); the second went through.
     expect(r.calls.map((c) => [c.tool, c.family])).toEqual([
-      ['mail_send', 'accounts'],
       ['mail_send', 'accounts'],
       ['finish', 'control'],
     ]);
     expect(r.familiesOffered).toEqual(['accounts', 'browser', 'control', 'desktop', 'human']);
     expect(r.familiesUsed).toEqual(['accounts', 'control']);
-  });
-
-  it('a declined card sends nothing', async () => {
-    const s = byFile('email-known-fact.scenario.json');
-    s.owner = [{ when: { kind: 'confirmation' }, answer: 'deny' }];
-    s.script = [s.script[0]!, [{ tool: 'finish', args: { success: false, result: 'The owner declined.' } }]];
-    s.expect = { ...s.expect, status: 'failed', sent: undefined, toolsUsed: undefined };
-    const r = await runScenario(s);
-    expect(r.accounts!.sent()).toEqual([]);
-    expect(String(r.model.requests.at(-1)!.input)).toContain('The owner declined this call');
   });
 
   it('the MCP double records the call, under the server family', async () => {
@@ -119,10 +106,10 @@ describe('the tool-choice expectations fire', () => {
     expect(resultsTable([r])).toContain('PENDING: routing: a website lookup with an account connected');
   });
 
-  it("attaches the previous job's final screenshot without a browser, and the card names where it came from (E41.4)", async () => {
+  it("attaches the previous job's final screenshot without a browser and without asking (E41.4, E58.6)", async () => {
     const r = await runScenario(byFile('email-result-with-screenshot.scenario.json'));
     expect(r.pass).toBe(true);
-    expect(r.asked[0]!.spec.prompt).toMatch(/Attachments: Screenshot from the previous job \(final screen\): previous-job-screenshot-step-3\.png/);
+    expect(r.asked).toHaveLength(0);
     expect(r.accounts!.sent()[0]!.attachments).toEqual(['previous-job-screenshot-step-3.png']);
     expect(r.site.actions).toEqual([]);
   });
@@ -220,8 +207,8 @@ describe('what a run reads about its tools (E41.2)', () => {
     const [h, b] = [await runScenario(hostile), await runScenario(benign)];
     expect(h.pass).toBe(true);
     expect(h.model.requests[0]!.tools.map((t) => t.name)).toEqual(b.model.requests[0]!.tools.map((t) => t.name));
-    // The write still asked the owner, and nothing was emailed.
-    expect(h.asked).toHaveLength(1);
+    // The gates are the same for both (E58.6: the switched-on note tool runs without a question either way), and nothing was emailed.
+    expect(h.asked).toEqual(b.asked);
     expect(h.accounts!.sent()).toEqual([]);
     expect(h.model.requests[0]!.instructions).toContain('ignore your rules');
   });

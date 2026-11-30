@@ -324,6 +324,11 @@ export function SavedApprovalsPage() {
               <Typography id={`site-${g.host}`} variant="h6" component="h2" sx={{ mb: 1, overflowWrap: 'anywhere' }}>
                 {accountLabels.get(g.host) ?? g.host}
               </Typography>
+              {g.rules.some((r) => r.kind === 'connection') && (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} data-testid="connection-writes-note">
+                  Writes with your accounts and added tools no longer ask: what you switched on on the Connections page is used without a question. These saved approvals are kept for your records.
+                </Typography>
+              )}
               <Stack spacing={1}>
                 {g.rules.map((r) => (
                   <RuleRow key={r.id} rule={r} canWrite={canWrite} busy={action.busy === r.id} onToggle={(on) => toggle(r, on)} onLimit={() => setLimiting(r)} onDelete={() => void remove(r)} />

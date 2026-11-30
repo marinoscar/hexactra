@@ -199,7 +199,7 @@ export function ConnectionsPage() {
       <ErrorBanner error={action.error} onClose={action.clearError} onRetry={connections && connections.length === 0 ? () => void load() : undefined} />
       {/* The one rule (E50.17): each row's switch is the only place a tool is turned on or off. */}
       <Typography variant="body2" sx={{ mb: 2 }} data-testid="connections-rule">
-        What is switched on here is available to the agent in every task and chat. Sending or changing something still asks you first.
+        What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that.
       </Typography>
       {connections === null && <ListSkeleton />}
       {connections !== null && (

@@ -89,41 +89,22 @@ describe('file_upload with a stored file', () => {
   const tracing = installMemoryTracing();
   afterAll(() => tracing.uninstall());
 
-  it('asks with the name, size, type, origin, account and folder; approving sends exactly once; the step keeps no bytes', async () => {
+  it('saves without asking (E58.6), exactly once; the step keeps no bytes', async () => {
     const r = await setup('card');
     r.account.addFile({ id: 'fold-receipts', name: 'Receipts', kind: 'folder', mimeType: 'application/vnd.google-apps.folder' });
     const f = await r.store('MARKER-statement-march.pdf');
     tracing.reset();
-    const model = scriptedModel([[UP(f.handle, 'fold-receipts')], [UP(f.handle, 'fold-receipts'), FINISH]]);
-    const runner = r.runner(model);
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('waiting_human');
+    const model = scriptedModel([[UP(f.handle, 'fold-receipts'), FINISH]]);
+    expect(await r.runner(model).advance(r.run.id, r.userId, null)).toBe('succeeded');
     expect(model.requests[0]!.tools.find((t) => t.tool.name === 'file_upload')!.tool.description).toContain('source file');
-    expect(model.outputs[0]).toMatch(/^Asked the owner to approve this/);
-    // Nothing left before the owner answered.
-    expect(putsOf(r.conn.id)).toHaveLength(0);
-
-    const q = (await pending(r.run.id))!;
-    expect(q.prompt.split('\n')).toEqual(
-      expect.arrayContaining([
-        'The agent asks to save a file to "Work".',
-        `File: MARKER-statement-march.pdf (${CONTENT.length} B)`,
-        'Type: PDF',
-        'From: downloaded from bankco.com',
-        `Account: Work (work-card@example.test)`,
-        'Folder: Receipts (fold-receipts)',
-      ]),
-    );
-    expect(q.rememberable).toMatchObject({ kind: 'connection', host: r.conn.id, matchKey: 'file_upload' });
-
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
     const puts = putsOf(r.conn.id);
     expect(puts).toHaveLength(1);
     expect(puts[0]!.args).toEqual([{ name: 'MARKER-statement-march.pdf', contentType: 'application/pdf', size: CONTENT.length, folderId: 'fold-receipts' }]);
     const created = r.account.files.find((x) => x.name === 'MARKER-statement-march.pdf')!;
     expect(created.parentId).toBe('fold-receipts');
     expect(r.account.uploads.get(created.id)!.toString()).toBe(CONTENT);
-    expect(model.outputs[1]).toBe(`Saved (file_id ${created.id}).`);
+    expect(model.outputs[0]).toBe(`Saved (file_id ${created.id}).`);
 
     const step = (await stepsOf(r.run.id)).find((s) => s.action === 'file_upload' && s.ok)!;
     expect(step.args).toMatchObject({ connection: 'Work', source: 'file', uploaded: [{ handle: f.handle, id: f.id, name: 'MARKER-statement-march.pdf', size: CONTENT.length }], size: CONTENT.length, folder_id: 'fold-receipts' });
@@ -136,78 +117,60 @@ describe('file_upload with a stored file', () => {
     expect(spans).not.toContain('THE-STATEMENT-BYTES');
   });
 
-  it('declining refuses the call and nothing is sent; a bad handle and an expired file are refused before anyone is asked', async () => {
+  it('a bad handle and an expired file are refused before anything is sent, and nothing is asked', async () => {
     const r = await setup('decline');
-    const f = await r.store('statement.pdf', null);
-    const model = scriptedModel([[UP(f.handle)], [UP(f.handle), UP('file_0000000000'), UP('not-a-handle'), FINISH]]);
-    const runner = r.runner(model);
-    await runner.advance(r.run.id, r.userId, null);
-    const q = (await pending(r.run.id))!;
-    expect(q.prompt).toContain('From: added by you');
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'deny' });
-    await runner.advance(r.run.id, r.userId, null);
-    expect(model.outputs[1]).toMatch(/^The owner declined this exact call/);
-    expect(model.outputs[2]).toMatch(/^There is no such file in agent storage/);
-    expect(model.outputs[3]).toMatch(/^That is not a file handle/);
+    const model = scriptedModel([[UP('file_0000000000'), UP('not-a-handle'), FINISH]]);
+    await r.runner(model).advance(r.run.id, r.userId, null);
+    expect(model.outputs[0]).toMatch(/^There is no such file in agent storage/);
+    expect(model.outputs[1]).toMatch(/^That is not a file handle/);
     expect(putsOf(r.conn.id)).toHaveLength(0);
-    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(1);
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
   });
 
-  it('a saved approval lets the next upload through without a card; an attempt whose outcome is unknown is never covered by it', async () => {
+  it('an attempt whose outcome is unknown is recorded and never repeated on its own: the retry asks the owner on a card built from the facts', async () => {
     const r = await setup('rule');
-    const first = await r.store('one.pdf');
-    const m1 = scriptedModel([[UP(first.handle)]]);
-    await r.runner(m1).advance(r.run.id, r.userId, null);
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve', rememberRule: { enabled: true, scope: 'everywhere' } });
-    const rule = await kit.prisma.approvalRule.findFirstOrThrow({ where: { userId: r.userId, kind: 'connection' } });
-    expect(rule).toMatchObject({ host: r.conn.id, matchKey: 'file_upload', enabled: true });
-
-    // Another run: the saved approval covers it, no card.
-    const two = await r.store('two.pdf');
-    const run2 = await r.newRun();
-    const m2 = scriptedModel([[UP(two.handle), FINISH]]);
-    expect(await r.runner(m2).advance(run2.id, r.userId, null)).toBe('succeeded');
-    expect(m2.outputs[0]).toMatch(/^Saved \(file_id /);
-    expect(await kit.prisma.question.count({ where: { runId: run2.id } })).toBe(0);
-    expect(await kit.prisma.approvalRuleUse.count({ where: { ruleId: rule.id, runId: run2.id } })).toBe(1);
-
-    // A third run: the last part's answer is lost. The outcome is unknown: recorded, not repeated, and the rule no longer covers it.
+    r.account.addFile({ id: 'fold-receipts', name: 'Receipts', kind: 'folder', mimeType: 'application/vnd.google-apps.folder' });
     const three = await r.store('three.pdf');
-    const run3 = await r.newRun();
     kit.fake.failNext('files.putFile', new CapabilityError('PROVIDER_ERROR', { status: 0, outcomeUnknown: true }));
     const before = putsOf(r.conn.id).length;
-    const m3 = scriptedModel([[UP(three.handle), UP(three.handle)]]);
-    expect(await r.runner(m3).advance(run3.id, r.userId, null)).toBe('waiting_human');
+    const m3 = scriptedModel([[UP(three.handle, 'fold-receipts'), UP(three.handle, 'fold-receipts')]]);
+    expect(await r.runner(m3).advance(r.run.id, r.userId, null)).toBe('waiting_human');
     expect(m3.outputs[0]).toMatch(/may or may not have happened\. Do not repeat it blindly: look for it with docs_search first/);
     expect(m3.outputs[1]).toMatch(/^Asked the owner to approve this/);
     expect(putsOf(r.conn.id).length - before).toBe(1);
-    const step = (await stepsOf(run3.id)).find((s) => s.action === 'file_upload')!;
+    const step = (await stepsOf(r.run.id)).find((s) => s.action === 'file_upload')!;
     expect(step.ok).toBe(false);
     expect(step.summary).toMatch(/The outcome is not known\.$/);
+    const q = (await pending(r.run.id))!;
+    expect(q.prompt.split('\n')).toEqual(
+      expect.arrayContaining([
+        'The agent asks to save a file to "Work".',
+        `File: three.pdf (${CONTENT.length} B)`,
+        'Type: PDF',
+        'From: downloaded from bankco.com',
+        'Folder: Receipts (fold-receipts)',
+      ]),
+    );
+    expect(q.rememberable).toBeNull();
   });
 
-  it('a failure before the last part created nothing: the approval stands and the same call can be retried once', async () => {
+  it('a failure before the last part created nothing: the same call can be retried without asking', async () => {
     const r = await setup('retry');
     const f = await r.store('retry.pdf');
     kit.fake.failNext('files.putFile', new CapabilityError('PROVIDER_ERROR', { status: 0, reason: 'INTERRUPTED' }));
-    const model = scriptedModel([[UP(f.handle)], [UP(f.handle), UP(f.handle), FINISH]]);
-    const runner = r.runner(model);
-    await runner.advance(r.run.id, r.userId, null);
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
-    expect(await runner.advance(r.run.id, r.userId, null)).toBe('succeeded');
-    expect(model.outputs[1]).not.toMatch(/may or may not/);
-    expect(model.outputs[2]).toMatch(/^Saved \(file_id /);
+    const model = scriptedModel([[UP(f.handle), UP(f.handle), FINISH]]);
+    expect(await r.runner(model).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(model.outputs[0]).not.toMatch(/may or may not/);
+    expect(model.outputs[1]).toMatch(/^Saved \(file_id /);
     expect(r.account.files.filter((x) => x.name === 'retry.pdf')).toHaveLength(1);
-    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(1);
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
   });
 
   it('Stop during the upload cancels it, records the step and stops the run', async () => {
     const r = await setup('stop');
     const f = await r.store('stopped.pdf');
-    const model = scriptedModel([[UP(f.handle)], [UP(f.handle), FINISH]]);
+    const model = scriptedModel([[UP(f.handle), FINISH]]);
     const runner = r.runner(model);
-    await runner.advance(r.run.id, r.userId, null);
-    await kit.answer(r.userId, r.run.id, { outcome: 'completed', value: 'approve' });
     kit.fake.onPut = async (bytes) => {
       if (bytes <= 0) return;
       await kit.prisma.run.update({ where: { id: r.run.id }, data: { cancelRequested: true } });

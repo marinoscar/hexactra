@@ -142,7 +142,7 @@ export const docsCreate = tool({
   name: 'docs_create',
   group: 'connection',
   family: 'accounts',
-  description: "Create a new document in the owner's files, with a title and its text. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+  description: "Create a new document in the owner's files, with a title and its text. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, title: z.string().min(1).max(255), text: z.string().min(1).max(200_000), folder_id: z.string().max(512).nullable() }),
   commits: true,
   gated: {
@@ -175,7 +175,7 @@ export const docsAppend = tool({
   name: 'docs_append',
   group: 'connection',
   family: 'accounts',
-  description: "Add text to the end of one of the owner's documents. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account.",
+  description: "Add text to the end of one of the owner's documents. Needs read and write access to the account.",
   parameters: z.object({ connection, file_id: fileId, text: z.string().min(1).max(200_000) }),
   commits: true,
   gated: {
@@ -211,7 +211,7 @@ export const sheetAppendRows = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Add rows to the end of one of the owner's spreadsheets: rows is a list of rows, each a list of cell values (text, numbers, true/false or null). Text is written as it is: a value starting with = is text, never a formula. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Add rows to the end of one of the owner's spreadsheets: rows is a list of rows, each a list of cell values (text, numbers, true/false or null). Text is written as it is: a value starting with = is text, never a formula. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, file_id: fileId, sheet: z.string().max(100).nullable().describe('The tab; null: the first'), rows: z.array(z.array(cell).min(1).max(200)).min(1).max(500) }),
   commits: true,
   gated: {
@@ -259,7 +259,7 @@ export const sheetCreate = tool({
   name: 'sheet_create',
   group: 'connection',
   family: 'accounts',
-  description: "Create a new spreadsheet in the owner's files, with a title and optional header cells in its first row. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+  description: "Create a new spreadsheet in the owner's files, with a title and optional header cells in its first row. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, title: z.string().min(1).max(255), headers: z.array(z.string().max(500)).max(100).nullable(), folder_id: z.string().max(512).nullable() }),
   commits: true,
   gated: {
@@ -293,7 +293,7 @@ export const fileUpload = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Save a file into the owner's files (Google Drive, OneDrive): a file in agent storage by its handle (source file, with file set to the handle: a download, a file the owner added, a file from an account), a masked screenshot taken at one of the run's steps (source screenshot, with its step number), or this run's PDF report (source report). It goes by handle: you never hold the bytes. With run \"previous\" it is the last job of this chat's (its final screenshot when no step is given). The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Save a file into the owner's files (Google Drive, OneDrive): a file in agent storage by its handle (source file, with file set to the handle: a download, a file the owner added, a file from an account), a masked screenshot taken at one of the run's steps (source screenshot, with its step number), or this run's PDF report (source report). It goes by handle: you never hold the bytes. With run \"previous\" it is the last job of this chat's (its final screenshot when no step is given). Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, source: z.enum(['screenshot', 'report', 'file']), file: z.string().max(64).nullable().describe('For source file: the file handle from agent storage (file_ and ten characters); null for a screenshot or the report'), step: z.number().int().min(1).nullable().describe('The step number, for a screenshot; null for the report (or, with run "previous", the previous job\'s final screen)'), run: z.enum(['this', 'previous']).nullable().describe('null or "this": this job; "previous": the last job of this chat'), name: z.string().max(255).nullable().describe('The file name; null: a name from the run'), folder_id: z.string().max(512).nullable() }),
   commits: true,
   gated: {

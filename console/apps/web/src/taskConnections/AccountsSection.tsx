@@ -35,7 +35,7 @@ export function SwitchedOnTools({ connections, failed = false }: SwitchedOnTools
         </Typography>
       )}
       <Typography variant="body2" color="text.secondary">
-        It asks you before it sends or changes anything, unless you told it not to ask again.
+        What you switched on, it uses without asking when the goal needs it.
       </Typography>
     </Stack>
   );
