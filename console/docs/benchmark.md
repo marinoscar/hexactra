@@ -615,7 +615,7 @@ npm run benchmark:node-trial --workspace=api -- --self-check                    
 
 ### A benchmark of the file challenges on your node
 
-CI proves one file challenge on a real node (`file-transfer`, above); a benchmark of all of them with real models is run by the owner, on their own node, and its report is attached to the issue that asks for it (#1161, epic #1133). With agent files on (Administration → Files) and the node updated (`hexactra agent update`; `hexactra agent doctor` shows its version):
+CI proves one file challenge on a real node (`file-transfer`, above); a benchmark of all of them with real models is run by the owner, on their own node, and its report is attached to the issue that asks for it (#1161, epic #1133). With agent files on (Administration → Browser agent → Agent files) and the node updated (`hexactra agent update`; `hexactra agent doctor` shows its version):
 
 ```bash
 hexactra benchmarks suite                      # the twelve file challenges say "the agent can attempt" (none "unsupported: needs file_…")
