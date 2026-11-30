@@ -26,6 +26,7 @@ export const CONNECTION_TOOLS = [
   'docs_append',
   'sheet_append_rows',
   'sheet_create',
+  'folder_create',
   'file_upload',
 ] as const;
 
@@ -91,6 +92,8 @@ export function connectionStepLine(s: StepLike): string {
       return `Added ${typeof a.rows === 'number' ? plural(a.rows, 'row', 'rows') : 'rows'} to a spreadsheet in ${label}`;
     case 'sheet_create':
       return `Created a spreadsheet${quote(a.title)} in ${label}`;
+    case 'folder_create':
+      return `Created or found the folder${quote(a.name)} in ${label}`;
     case 'file_upload':
       return `Saved a file${quote(a.name)} in ${label}`;
     default:

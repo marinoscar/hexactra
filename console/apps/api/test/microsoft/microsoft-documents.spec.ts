@@ -93,6 +93,32 @@ describe('files', () => {
   });
 });
 
+describe('E58.16: OneDrive and SharePoint links', () => {
+  const linkTo = (id: string) => `https://contoso-my.sharepoint.com/personal/a/Documents/${id}`;
+  it('resolves a link through /shares/u!…/driveItem wherever an id or a folder id is taken', async () => {
+    const { a, docs, graph } = setup();
+    const folder = a.addFile({ name: 'Statements', folder: true });
+    const doc = await docs().createDocument({ title: 'Notes', text: 'Hello link', folderId: linkTo(folder.id) });
+    const sub = await docs().createFolder({ name: '2026', parentId: linkTo(folder.id) });
+    const up = await docs().uploadFile({ name: 'a.txt', contentType: 'text/plain', bytes: Buffer.from('x'), folderId: linkTo(folder.id) });
+    for (const f of [doc, sub, up]) expect(f.parentId).toBe(folder.id);
+    expect((await docs().searchFiles({ folderId: linkTo(folder.id) })).items.map((f) => f.id).sort()).toEqual([doc.id, sub.id, up.id].sort());
+    expect((await docs().getFile(linkTo(doc.id))).id).toBe(doc.id);
+    expect((await docs().readDocument(linkTo(doc.id))).text).toContain('Hello link');
+    const share = `u!${Buffer.from(linkTo(folder.id)).toString('base64url')}`;
+    expect(graph((r) => r.path === `/shares/${share}/driveItem`).length).toBeGreaterThan(0);
+  });
+
+  it('a link to nothing is NOT_FOUND; an id and a link to another host are used as ids, with no /shares call', async () => {
+    const { a, docs, graph } = setup();
+    expect(await code(docs().getFile(linkTo('ITEM-none')))).toBe('NOT_FOUND');
+    const f = a.addFile({ name: 'x.txt' });
+    expect((await docs().getFile(f.id)).id).toBe(f.id);
+    expect(await code(docs().getFile(`https://example.test/${f.id}`))).toBe('NOT_FOUND');
+    expect(graph((r) => r.path.startsWith('/shares/')).length).toBe(1);
+  });
+});
+
 describe('uploads', () => {
   it('uploads a small file in one request, keeping both when the name is taken', async () => {
     const { a, docs, graph } = setup();

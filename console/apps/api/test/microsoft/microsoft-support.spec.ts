@@ -3,7 +3,7 @@
 import { deflateRawSync } from 'node:zlib';
 
 import { appendToDocx, buildDocx, buildXlsx, columnName, columnNumber, docxToText, escapeXml, unescapeXml } from '../../src/connections/microsoft/ooxml';
-import { a1, driveName, instantOf, isoZ, odataString, parseA1, seg, sheetRef, wallTime } from '../../src/connections/microsoft/microsoft.support';
+import { a1, driveName, instantOf, isoZ, odataString, parseA1, seg, sharingId, sheetRef, wallTime } from '../../src/connections/microsoft/microsoft.support';
 import { crc32, readZip, writeZip, ZipError } from '../../src/connections/microsoft/zip';
 import { decodePageToken, encodePageToken, retryAfterMs } from '../../src/connections/microsoft/graph-client';
 
@@ -164,5 +164,20 @@ describe('page tokens', () => {
   it('refuses a token for another operation, a doubled slash, a line break or a backslash', () => {
     for (const bad of ['/me/drive/root/children?x=1', '//evil.example.test/me/messages?', '/me/messages?x=1\r\nHost: evil', '/me/messages?x=\\evil']) expect(() => decodePageToken(Buffer.from(bad).toString('base64url'), '/me/messages?')).toThrow();
     expect(() => decodePageToken('%%%', '/me/messages?')).toThrow();
+  });
+});
+
+describe('sharingId (E58.16)', () => {
+  it('encodes a OneDrive or SharePoint link as u! and unpadded base64url, and leaves ids and other links alone', () => {
+    const link = 'https://1drv.ms/f/s!AbCdEf?e=x';
+    expect(sharingId(link)).toBe(`u!${Buffer.from(link).toString('base64url')}`);
+    expect(sharingId(link)).not.toMatch(/[=+/]/);
+    expect(sharingId('https://onedrive.live.com/?id=ABC')).toMatch(/^u!/);
+    expect(sharingId('https://contoso.sharepoint.com/:f:/s/team/Eabc')).toMatch(/^u!/);
+    expect(sharingId('https://contoso-my.sharepoint.com/:x:/g/personal/x')).toMatch(/^u!/);
+    expect(sharingId('01ABCDEF2345')).toBeNull();
+    expect(sharingId('http://1drv.ms/f/s!x')).toBeNull();
+    expect(sharingId('https://evil.example/sharepoint.com/x')).toBeNull();
+    expect(sharingId('https://drive.google.com/drive/folders/abc')).toBeNull();
   });
 });
