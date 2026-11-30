@@ -10,7 +10,7 @@ import type { HostContext } from '../../context';
 import { loadRunArtifact, noteArtifact } from './artifacts';
 import { commitCall } from './commit';
 import { storedUpload, storedUploadGate } from './stored-upload';
-import { CONNECTION_GATE, callConnection, hashArgs, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
+import { CONNECTION_GATE, callConnection, hashArgs, isNarrowDrive, narrowDriveText, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
 const tool = <P extends z.ZodTypeAny>(def: Parameters<typeof defineRunnerTool<HostContext, P>>[0]) => defineRunnerTool(def) as unknown as RunnerTool<HostContext>;
 
@@ -41,7 +41,7 @@ export const docsSearch = tool({
     noteCall(ctx, picked.live.provider, 'docs_read', 'read');
     const query = { ...(a.text ? { text: a.text } : {}), ...(a.type ? { type: a.type } : {}), ...(a.folder_id ? { folderId: a.folder_id } : {}), ...(a.limit ? { pageSize: a.limit } : {}) };
     const stepArgs = { connection: picked.live.label, ...query };
-    const got = await callConnection(ctx, { id: picked.live.id, label: picked.live.label }, 'documents', (d) => d.searchFiles(query));
+    const got = await callConnection(ctx, picked.live, 'documents', (d) => d.searchFiles(query));
     if (!got.ok) {
       await recordStep(ctx, 'docs_search', started, stepArgs, false, got.text);
       return got.text;
@@ -54,7 +54,9 @@ export const docsSearch = tool({
       return taken.refused;
     }
     await recordStep(ctx, 'docs_search', started, stepArgs, true, `found ${files.length} file${files.length === 1 ? '' : 's'}`, { content: text });
-    return wrapContent('documents', { files: taken.cut ? files.slice(0, Math.max(1, Math.floor(files.length * (taken.chars / text.length)))) : files, nextPageToken: got.value.nextPageToken, ...(taken.cut ? { truncated: true } : {}) });
+    const found = wrapContent('documents', { files: taken.cut ? files.slice(0, Math.max(1, Math.floor(files.length * (taken.chars / text.length)))) : files, nextPageToken: got.value.nextPageToken, ...(taken.cut ? { truncated: true } : {}) });
+    // Nothing found on a narrow Google connection (E58.1): the folder or file may exist but be hidden from Hexactra; say so.
+    return files.length === 0 && isNarrowDrive(picked.live) ? `${found}\n${narrowDriveText(picked.live.label)}` : found;
   },
 });
 
@@ -73,7 +75,7 @@ export const docsRead = tool({
     if (!picked.ok) return picked.text;
     noteCall(ctx, picked.live.provider, 'docs_read', 'read');
     const stepArgs = { connection: picked.live.label, file_id: a.file_id };
-    const got = await callConnection(ctx, { id: picked.live.id, label: picked.live.label }, 'documents', (d) => d.readDocument(a.file_id));
+    const got = await callConnection(ctx, picked.live, 'documents', (d) => d.readDocument(a.file_id));
     if (!got.ok) {
       await recordStep(ctx, 'docs_read', started, stepArgs, false, got.text);
       return got.text;
@@ -105,7 +107,7 @@ export const sheetRead = tool({
     noteCall(ctx, picked.live.provider, 'docs_read', 'read');
     const range = { ...(a.sheet ? { sheet: a.sheet } : {}), ...(a.range ? { range: a.range } : {}) };
     const stepArgs = { connection: picked.live.label, file_id: a.file_id, ...range };
-    const got = await callConnection(ctx, { id: picked.live.id, label: picked.live.label }, 'documents', (d) => d.readSheet(a.file_id, range));
+    const got = await callConnection(ctx, picked.live, 'documents', (d) => d.readSheet(a.file_id, range));
     if (!got.ok) {
       await recordStep(ctx, 'sheet_read', started, stepArgs, false, got.text);
       return got.text;
@@ -127,7 +129,7 @@ export const sheetRead = tool({
 // Changing (asks)
 
 /** The name of a file the call is about, read at the gate so the card shows it; a file that cannot be reached refuses the call. */
-async function fileName(ctx: HostContext, live: { id: string; label: string }, id: string): Promise<{ name: string } | { text: string }> {
+async function fileName(ctx: HostContext, live: { id: string; label: string; provider?: string }, id: string): Promise<{ name: string } | { text: string }> {
   const got = await callConnection(ctx, live, 'documents', (d) => d.getFile(id));
   return got.ok ? { name: clip(got.value.name, 200) } : { text: got.text };
 }

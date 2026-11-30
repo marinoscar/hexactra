@@ -165,6 +165,18 @@ export function errorText(e: unknown, label: string): string {
   }
 }
 
+/**
+ * Whether a connection sees only part of the drive (E58.1, #1208): Google's narrow `drive.file` permission shows Hexactra only the files it
+ * created or the owner picked. Local fallback until the granted Drive scope is recorded (#1211, `driveScopeOf`): every Google connection is
+ * narrow, Microsoft's Files permission covers the whole drive.
+ */
+export const isNarrowDrive = (c: { provider?: string | null }): boolean => c.provider === 'google';
+
+/** What the model reads when a narrow Google connection finds nothing, or cannot find a file or folder by its id (E58.1). */
+export function narrowDriveText(label: string): string {
+  return `Note: "${label}" lets Hexactra see only the Google Drive files it created or the owner picked, so folders and files the owner made in Drive are not visible here, even if they exist. Do not keep searching under other names. Tell the owner: to give Hexactra the whole Drive, reconnect "${label}" on the Connections page; then run this again.`;
+}
+
 const wait = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const t = setTimeout(resolve, ms);
@@ -180,7 +192,7 @@ export type Called<T> = { ok: true; value: T } | { ok: false; error: CapabilityE
  * Calls one capability of one connection. A rate limit is waited out once (the provider's `Retry-After`, at most ten seconds); every other
  * typed failure is returned as an instruction. `signal` defaults to the owner's Stop; a call with a deadline of its own passes both. A failure that is not a `CapabilityError` is a bug: it is rethrown, the tool wrapper records it.
  */
-export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, target: { id: string; label: string }, service: S, fn: (cap: Cap[S]) => Promise<T>, signal: AbortSignal = ctx.ports.control.abortSignal): Promise<Called<T>> {
+export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, target: { id: string; label: string; provider?: string }, service: S, fn: (cap: Cap[S]) => Promise<T>, signal: AbortSignal = ctx.ports.control.abortSignal): Promise<Called<T>> {
   const hub = ctx.ext.d.connections!;
   const cap = (): Cap[S] => hub[service]({ connectionId: target.id, userId: ctx.run.userId, signal }) as Cap[S];
   for (let attempt = 0; ; attempt += 1) {
@@ -192,7 +204,9 @@ export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, t
         await wait(e.retryAfterMs ?? 1_000, signal);
         if (!signal.aborted) continue;
       }
-      return { ok: false, error: e, text: errorText(e, target.label) };
+      // A file or folder a narrow Google connection cannot see reads as not found (E58.1): say why, and what the owner can do.
+      const hidden = e.code === 'NOT_FOUND' && (service === 'documents' || service === 'files') && isNarrowDrive(target);
+      return { ok: false, error: e, text: hidden ? `${errorText(e, target.label)} ${narrowDriveText(target.label)}` : errorText(e, target.label) };
     }
   }
 }

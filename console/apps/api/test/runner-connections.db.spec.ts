@@ -13,6 +13,7 @@ import { RunStopSignal } from '../src/runner/stop-signal';
 import { CapabilityError } from '../src/connections/capabilities';
 import { CapabilityProviderRegistry } from '../src/connections/capability-provider.registry';
 import { balancedSpec } from '../src/policies/builtin-policies';
+import { isNarrowDrive } from '../src/runner/host/tools/connections/support';
 import { installMemoryTracing } from './helpers/otel-memory';
 import { connectionKit, fakeFabric, login, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 import { memoryObjects } from './support/fake-file-downloads';
@@ -538,6 +539,30 @@ describe('runs without a browser', () => {
     const fabric = fakeFabric();
     await kit.runner(scriptedModel([[FINISH]]), fabric).advance(plain.run.id, plain.userId, null);
     expect(fabric.sessions()).toBe(1);
+  });
+});
+
+describe('a narrow Google Drive says what it cannot see (E58.1, #1208)', () => {
+  const DOCS_SEARCH = (text: string | null): Call => ['docs_search', { connection: null, text, type: null, folder_id: null, limit: null }];
+
+  it('an empty docs_search, or a file id it cannot reach, explains visibility and tells the owner to reconnect for the whole Drive', async () => {
+    const r = await setup('narrow-drive', [['Work', READ, 'read']]);
+    kit.fake.account(r.conns[0]!.id).addFile({ name: 'Made by Hexactra', kind: 'spreadsheet' });
+    const model = scriptedModel([[DOCS_SEARCH('ATT-Bills'), DOCS_SEARCH('Made by Hexactra'), ['docs_read', { connection: null, file_id: 'missing-file-id-123' }], FINISH]]);
+    await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
+    expect(model.outputs[0]).toContain('"files":[]');
+    expect(model.outputs[0]).toContain('"Work" lets Hexactra see only the Google Drive files it created or the owner picked');
+    expect(model.outputs[0]).toContain('reconnect "Work" on the Connections page');
+    // Something found: no note.
+    expect(model.outputs[1]).toContain('Made by Hexactra');
+    expect(model.outputs[1]).not.toContain('Connections page');
+    expect(model.outputs[2]).toMatch(/^That item was not found\. .*reconnect "Work" on the Connections page/);
+  });
+
+  it('only a Google connection is narrow (Microsoft covers the whole drive)', () => {
+    expect(isNarrowDrive({ provider: 'google' })).toBe(true);
+    expect(isNarrowDrive({ provider: 'microsoft' })).toBe(false);
+    expect(isNarrowDrive({ provider: 'mcp' })).toBe(false);
   });
 });
 
