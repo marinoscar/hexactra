@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The agent sees PDFs and pictures, the way a chat assistant does** (#1247, console 1.208.0; E58.18, epic #1207). A new file tool, `file_view`, shows the model a stored PDF's pages or an image as pictures in its next turn, with each page's text beside it: it reads a bill's layout, tables and totals, a scanned document or a photo, with no OCR step. The agent uses it for bills, statements, invoices, receipts, forms and scans, and when `file_read` fails or finds little text (whose answer now says so). Pages are rendered on the server by PDFium compiled to WebAssembly, in a thread with no network: no native program and no browser. A PDF encrypted with an empty password (most bills from a website) opens as it is. Each page counts toward the run's tokens and cost like a screenshot; a run sees at most 20 pages by default, 10 a call (new admin setting **File pages a job may see**, `files.viewPagesPerRun`, Administration → Agent files). A model without vision gets the text only. The pictures are never stored in a step, the trace, a log or an export. Owner guide: [files.md](docs/files.md#seeing-a-file-read-or-view).
+
 ### Fixed
 
 - **A run's Files block reads well on every screen** (#1232, console 1.207.1; follow-up of E57.5, epic #1133). On a live run's page on a desktop, the Files block is in the narrow side pane, where it showed the Files page's whole table: the name broke into fragments, the time left was cut off and a scroll bar appeared. Each file is now one row with a type icon, the name, one line of facts (type, size, where it came from), the time left (in the warning colour under an hour) and Details, Download and Delete. The row follows the block's own width: in a narrow pane or on a phone the actions sit under the facts. The Files page is unchanged.

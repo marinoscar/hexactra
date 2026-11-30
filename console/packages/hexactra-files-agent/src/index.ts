@@ -11,4 +11,5 @@ export * from './ports';
 export * from './results';
 export * from './tools';
 export * from './upload';
+export * from './view';
 export * from './wait';

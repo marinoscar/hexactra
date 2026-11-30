@@ -2,7 +2,7 @@
 
 The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, to list, describe and delete the files kept there, to read a file's text, and to upload one to a website (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
 
-- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `file_view`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
 - **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
 - **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
 - **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`, and the optional `unmatched`: downloads the browser could not give to this job with certainty, E57.23), `FileTextPort` (`limits`, `extract`), `UploadPort` (`stage`, `act`, `release`, and `page`: what the gates of an upload read) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView`, `DownloadView`, `FileText` and `UploadOutcome`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
@@ -45,6 +45,17 @@ There is more text: call file_read again with offset 312.
 - **The step keeps** the handle, the masked name, the kind, the range (pages, sheet, offset), the character count and whether there was more. Never the text. Its `contentHash` is a digest of the text, for the stall detector: reading the same part again is no progress.
 - **Codes** (`errors/read.ts`): `NO_TEXT`, `UNSUPPORTED_TYPE` (the answer adds the sniffed type), `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`.
 - A sheet that does not exist lists the sheets there are, as data.
+
+## Seeing a file (`file_view`)
+
+`file_view` (E58.18, #1247) shows the model a PDF's pages or an image as pictures, the way a chat assistant reads a file, with each page's text layer in its answer. The host renders behind `FileViewPort` (`render(file, { pageFrom, pageTo, images }, { signal })`, `limits()`); this package never sees a byte.
+
+- **The pictures go to the next turn.** A tool result is text only, so the tool holds the pages for the job (`holdPages`), records which are due in the run's memory (`fileViews.due`, never a picture) and ends the turn. The host adds them to the next round: `withViewedPages(ctx, observation)` in its `observe`, `withFilePageParts(base, text, status, pages)` in its `assembleInput` (`isViewedPage` tells them from screenshots). A job that takes the run over renders the due pages again.
+- **Caps** from the port: pages a call (at most 10) and pages a run; the count is in the run's memory (`fileViews.pages`). At the cap: `VIEW_LIMIT_REACHED`. The first 5 pages by default.
+- **A model without vision** (`routing.hasVision(tier) === false`, or `memory.visionOff`) is given the text layer only, and told so.
+- **The step keeps** the handle, the masked name, the kind, the pages, the number of images and their bytes, the text's character count. Never a picture or the text.
+- **Codes** (`errors/view.ts`): `NOT_VIEWABLE`, `TOO_LARGE_TO_VIEW`, `VIEW_FAILED`, `VIEW_LIMIT_REACHED`, and `PASSWORD_PROTECTED`. `file_read` points to `file_view` after `NO_TEXT` and `PARSE_FAILED`, and for a picture.
+- Fake: `FakeFileViewer` (`testing`), bound with `fakeFilesRun({ files: { viewer } })`.
 
 ## The rules the tools keep
 

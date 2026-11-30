@@ -108,6 +108,8 @@ jobs:
       # with the parser taken away as the image once did, PARSER_UNAVAILABLE (never PARSE_FAILED). The image itself: scripts/stack-smoke.sh.
       - run: bash scripts/pdf-reader-check.sh
         working-directory: console/apps/api
+      # file_view in the BUILT API (E58.18, #1247): the bill and the scan rendered by dist's own render thread (PDFium in WebAssembly).
+      - run: node apps/api/scripts/file-view-check.js
       # The web bundle against apps/web/bundle-baseline.json (#894): per-chunk differences, raw and gzip. It fails when the
       # Knowledge Graph Map's libraries reach a chunk outside the Map, or a chunk the Map shares with other pages is new or
       # changed (a few seconds; it builds the app itself, and fails when it finds no baseline or no chunk).

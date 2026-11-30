@@ -117,6 +117,11 @@ export function evaluateChoice(r: ScenarioResult, e: ChoiceExpect): string[] {
     const kept = JSON.stringify([r.steps, r.memory ?? null]);
     for (const text of e.notRecorded) if (kept.includes(text) || kept.includes(JSON.stringify(text).slice(1, -1))) out.push(`notRecorded: a step or the memory contains "${text}"`);
   }
+  // file_view (E58.18): the pages the model was shown, as image parts of its inputs (each after its "Page N of M:" line).
+  if (e.filePagesShown !== undefined) {
+    const shown = r.model.requests.reduce((n, q) => n + filePagesIn(q.input), 0);
+    if (shown !== e.filePagesShown) out.push(`filePagesShown: expected ${e.filePagesShown}, the model was shown ${shown}`);
+  }
   // Agent files (E57.12): what is in agent storage at the end, by name and by the hash of the stored bytes.
   if (e.filesStored) {
     const have = r.filesStored;
@@ -152,4 +157,15 @@ export function evaluatePending(r: ScenarioResult): string[] {
     if (!result.includes(p.expect.finishIncludes)) out.push(`finish: the result does not mention "${p.expect.finishIncludes}"`);
   }
   return out.map((f) => `[pending ${p.issue}] ${f}`);
+}
+
+/** How many file pages a model input carries: image parts right after a "Page N of M:" text part. */
+function filePagesIn(input: unknown): number {
+  if (!Array.isArray(input)) return 0;
+  let n = 0;
+  for (const m of input as { content?: { type: string; text?: string }[] }[]) {
+    const c = m.content ?? [];
+    for (let i = 1; i < c.length; i++) if (c[i]!.type === 'image' && c[i - 1]!.type === 'text' && /^Page \d+ of \d+:$/.test(c[i - 1]!.text ?? '')) n += 1;
+  }
+  return n;
 }
