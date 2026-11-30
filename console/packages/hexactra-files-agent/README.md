@@ -1,14 +1,14 @@
 # @marinoscar/hexactra-files-agent
 
-The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, and to list, describe and delete the files kept there (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
+The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, to list, describe and delete the files kept there, and to upload one to a website (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
 
-- **Tools** (`/tools`): `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Tools** (`/tools`): `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
 - **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
 - **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
-- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView` and `DownloadView`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
+- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`), `UploadPort` (`stage`, `act`, `release`, and `page`: what the gates of an upload read) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView`, `DownloadView` and `UploadOutcome`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
 - **Errors** (`/errors`): `FileToolError` with a closed code list, each code one fixed sentence (`FILE_ERROR_SENTENCES`, `fileErrorText`).
 - **Results** (`/results`): how a file reads to the model, the fixed sentences, and `downloadStartedNote` (what a host says after an action that started a download).
-- **`/testing`**: `FakeFileStore`, `FakeDownloads`, `FakePageSave` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
+- **`/testing`**: `FakeFileStore`, `FakeDownloads`, `FakeUpload`, `FakePageSave` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
 
 It depends on the harness and on `zod`, and on nothing else (a test scans the built output).
 
@@ -35,7 +35,18 @@ file_0a1b2c3d4e "statement-march.pdf" — PDF, 84 KB, deleted in 23 h 10 min, fr
 - A step keeps the file's handle, id, masked name and size, as the run page reads them: `args.files: [{ handle, id, name, size }]` for files a tool **stored**, `args.file: { … }` for a file it **deleted**. A read (`files_list`, `file_info`) records a count or a handle only, because the run page takes `files` and `file` for the run's own files. Names are masked with the run's sensitive patterns (`PolicyPort.mask`). An address keeps its origin and path and loses its query.
 - Spans carry `hexactra.files.outcome`, `hexactra.files.count` and `hexactra.files.size_bucket` only.
 - `TRANSFER_FAILED` is the only code a tool retries by itself, once (the file is still on the node). After a code that a later try can cure (`TRANSFER_FAILED`, `STORAGE_UNAVAILABLE`, `QUOTA_EXCEEDED`, `UNAVAILABLE`, `ABORTED`, `NODE_OUTDATED`) the download is left on the node; after any other it is released, so it is reported once.
-- No tool is commit-class: none sends anything to a website or an account. `file_delete` asks nobody: it removes the agent's own temporary copy, and the port reaches only the files of the run's owner.
+- `upload_file` is the one commit-class tool: see [Uploading to a website](#uploading-to-a-website). No other tool sends anything to a website or an account. `file_delete` asks nobody: it removes the agent's own temporary copy, and the port reaches only the files of the run's owner.
+
+## Uploading to a website
+
+`upload_file` takes `files` (1 to 10 handles) and one `target`: a CSS selector, a mark of the latest screenshot, or a point. `runUpload` (`src/upload.ts`) is the whole of it, and a host tool that uploads a file it has just stored calls it too.
+
+- **Gated like a click on the target**: the browser toolset's site gate, then its risk gate. This package does not import the browser toolset: it names the gates (`UPLOAD_SITE_GATE` is `site`, `UPLOAD_RISK_GATE` is `risk`), builds their requests by shape (`uploadGated`), and reads the page through `UploadPort.page`. A host must have both gates in its pipeline; without them the pipeline throws, and nothing is uploaded ungated.
+- **Commit-class** (`commits: true`): many sites send a file the moment it is chosen. The step is opened as an intent before the browser is asked, and finished with the outcome.
+- **Asked once.** `UploadPort.act` throws a code that says nothing was put on the page, or `UPLOAD_UNKNOWN`. An unknown outcome (also Stop while the browser works, and an error that is not a code) is recorded as such, spends the owner's approval, and tells the model not to repeat it before looking at the page.
+- **Order:** Stop and the budgets, `stage`, Stop again, the intent, `act`, the step, `release` in a `finally`. A bad handle, an expired file or two files with one name refuse the whole upload before anything is sent.
+- **The step** keeps `uploaded: [{ handle, id, name, size }]` (names masked), `set`, `mechanism` and `verified`. Not `files`: the run page reads that key for files a tool stored.
+- **The result** says how many files the field holds, how the browser put them there (one fixed sentence per mechanism), which files the field's `accept` attribute may not take (only tokens of the attribute's own grammar are read and shown), and that the page may still need its submit control.
 
 ## The page as a PDF and the browser's Save window
 

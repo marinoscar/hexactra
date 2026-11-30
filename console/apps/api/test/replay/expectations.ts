@@ -112,6 +112,17 @@ export function evaluateChoice(r: ScenarioResult, e: ChoiceExpect): string[] {
       if (got && want.sha256 && got.sha256 !== want.sha256) out.push(`filesStored: ${want.name} has sha256 ${got.sha256}, expected ${want.sha256}`);
     }
   }
+  // Uploads (E57.16): what pages received, by name, by the hash of the bytes that arrived and by the page's host.
+  if (e.filesUploaded) {
+    const have = r.filesUploaded;
+    const names = (list: readonly { name: string }[]) => list.map((f) => f.name).sort().join(', ') || 'nothing';
+    if (names(have) !== names(e.filesUploaded)) out.push(`filesUploaded: expected ${names(e.filesUploaded)}, pages received ${names(have)}`);
+    for (const want of e.filesUploaded) {
+      const got = have.find((f) => f.name === want.name && (!want.host || f.host === want.host));
+      if (!got && have.some((f) => f.name === want.name)) out.push(`filesUploaded: ${want.name} was not received by ${want.host}`);
+      if (got && want.sha256 && got.sha256 !== want.sha256) out.push(`filesUploaded: ${want.name} arrived with sha256 ${got.sha256}, expected ${want.sha256}`);
+    }
+  }
   if (e.browserOpened !== undefined && r.site.actions.length > 0 !== e.browserOpened) out.push(`browserOpened: expected ${e.browserOpened}, ${r.site.actions.length} action(s) reached the browser`);
   return out;
 }

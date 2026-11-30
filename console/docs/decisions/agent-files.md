@@ -145,6 +145,26 @@ Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's
 - **`awaiting_save_dialog` names `save_dialog_accept`** "if you have that tool", because #1148 has not landed.
 - **One more code than section 5 lists for a download:** `DOWNLOAD_FAILED` and `DOWNLOADS_UNAVAILABLE` (the extension's, #1144), `NOT_ALLOWED` (the browser refused the address under the allowed sites), `NODE_OUTDATED`, `NO_BROWSER`, and the general `UNAVAILABLE` and `ABORTED`.
 
+## Not built / follow-ups
+
+- **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
+- **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
+- **Batch rows with a file column**: out of scope (#1140).
+- **Several files from one click in attended mode**: the first only, until the owner decides to let the extension lift Chrome's prompt (fabric record, section 4).
+- **Provider part sizes** are from documentation; #1154 re-reads both references.
+- **A real node**: nothing here ran on one. #1162 is the acceptance.
+
+### 11. The upload tool as built (#1150)
+
+- **One tool, `upload_file`**: `files` (1 to 10 handles) and `target` (`selector`, `mark`, or `x` and `y`; exactly one). Gated like a click (the browser toolset's `site` and `risk` gates), commit-class. [decided]
+- **The files package still imports only the harness.** It names the two gates by name and takes what they read through `UploadPort.page` (`open`, `url`, `resolve`, `confirms`, `describe`, `settled`), which the host binds to the browser toolset's own functions. A host without those gates in its pipeline gets an error from the pipeline, never an ungated upload. [code]
+- **`UploadPort`** is `stage`, `act`, `release` (and `page`). `stage` checks every file before it opens one; `act` asks the browser once; `release` never throws. [code]
+- **Codes.** The fabric's `TRANSFER_FAILED` and `NODE_DISK_FULL` are `UPLOAD_TRANSFER_FAILED` and `UPLOAD_NO_ROOM` in the toolset, because a code is in one table only and those two names mean something else for a download (the file is still on the node). Added: `UPLOAD_SAME_NAME`, `UPLOAD_REFUSED`, `UPLOAD_BUSY` (a pending handoff), `UPLOAD_NO_PAGE`, `UPLOAD_UNKNOWN`. [code]
+- **What is unknown.** An operation that timed out or was cancelled, a failure the fabric did not name, a request that broke or a 5xx, Stop while the browser works, and a success whose result cannot be read: the files may be on the page. A 4xx from the control plane (an invalid action, a pending handoff, an ended session) sent nothing. [code]
+- **Stop** is checked before the call, before staging and again before the intent: an upload staged while the owner pressed Stop is not sent, and no intent is written for it. [code]
+- **`mail_attachment_to_browser`** stores the attachment (source `mail`) and uses the same port; the `runs/<user>/<run>/upload-<uuid>` staging and the `artifact_key` action shape are gone. #662 is closed by this. [code]
+- **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159: `runFiles` still offers a trial no file tool), and the owner's acceptance on a real node (#1162).
+
 ### 12. The page as a PDF and the Save window as built (#1148)
 
 Reference: [../files.md](../files.md#the-page-as-a-pdf-and-the-browsers-save-window), [../runner.md](../runner.md#the-page-as-a-pdf-and-the-browsers-save-window-e5714), the fabric record, sections 8, 10 and 13. #1148 fixed these details, which the issue body left open or said differently. [decided]
@@ -159,12 +179,3 @@ Reference: [../files.md](../files.md#the-page-as-a-pdf-and-the-browsers-save-win
 - **Three codes of the console's own** beside the fabric's (`NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`): `PDF_FAILED` (the browser could not print the page; the extension's `DOWNLOAD_FAILED` reads so here), `SAVE_BUSY` (the session waits for its person: the fabric refuses both actions then) and, as everywhere, `NODE_OUTDATED`.
 - **Room is asked for after the node let go of a page's file.** `save_pull` answers the size only when the file has left the node, so a store refusal (`QUOTA_EXCEEDED`, `FILE_TOO_LARGE`) loses the file; the model is told and saves it again. For a PDF, as for any download, room is asked for before the pull.
 - **A benchmark trial and the chat's own model are offered neither**, as for every file tool (section 10).
-
-## Not built / follow-ups
-
-- **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
-- **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
-- **Batch rows with a file column**: out of scope (#1140).
-- **Several files from one click in attended mode**: the first only, until the owner decides to let the extension lift Chrome's prompt (fabric record, section 4).
-- **Provider part sizes** are from documentation; #1154 re-reads both references.
-- **A real node**: nothing here ran on one. #1162 is the acceptance.

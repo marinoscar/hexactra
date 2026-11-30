@@ -4,7 +4,7 @@
 // field in `FilesExt` (`context.ts`, the slot of the same issue). No existing port changes for it.
 export * from './downloads';
 export * from './store';
-// ports:export E57.16 (#1150) `export * from './upload';`
+export * from './upload';
 
 // ports:export E57.18 (#1152) `export * from './reader';`
 

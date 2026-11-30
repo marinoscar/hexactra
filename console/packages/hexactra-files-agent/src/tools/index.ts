@@ -16,7 +16,7 @@ import { filesList } from './files-list';
 import { waitForDownload } from './wait-for-download';
 // tools:import E57.18 (#1152) `import { fileRead } from './file-read';`
 
-// tools:import E57.16 (#1150) `import { uploadFile } from './upload-file';`
+import { uploadFile } from './upload-file';
 
 import { saveDialogAccept } from './save-dialog-accept';
 import { savePagePdf } from './save-page-pdf';
@@ -24,7 +24,7 @@ import { savePagePdf } from './save-page-pdf';
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 // tools:export E57.18 (#1152) `export { fileRead };`
 
-// tools:export E57.16 (#1150) `export { uploadFile };`
+export { uploadFile };
 
 export { saveDialogAccept, savePagePdf };
 
@@ -38,7 +38,7 @@ const tools: RunnerTool<never>[] = [
   savePagePdf as never,
 
   downloadUrl as never,
-  // tools:entry E57.16 (#1150) `uploadFile as never,`
+  uploadFile as never,
 
   fileDelete as never,
 ];
