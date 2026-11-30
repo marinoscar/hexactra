@@ -8,7 +8,7 @@ const wait = (contentHash: string) => ({ type: 'wait_for_download', args: { time
 
 describe('stall detection and downloads', () => {
   it('the file reads are observations', () => {
-    for (const t of ['wait_for_download', 'files_list', 'file_info']) expect(OBSERVATION_TYPES.has(t)).toBe(true);
+    for (const t of ['wait_for_download', 'files_list', 'file_info', 'file_read']) expect(OBSERVATION_TYPES.has(t)).toBe(true);
     for (const t of ['download_url', 'file_delete', 'click']) expect(OBSERVATION_TYPES.has(t)).toBe(false);
   });
 

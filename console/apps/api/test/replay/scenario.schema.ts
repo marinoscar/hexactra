@@ -177,7 +177,18 @@ const filesSchema = z.strictObject({
   on: z.boolean().default(true).describe("The administrator's files.enabled switch (the deployment has storage): off, no file tool is offered"),
   urls: z.record(z.string(), z.strictObject({ name: z.string().min(1), content: z.string() })).default({}).describe('What download_url downloads, by address; any other address cannot be downloaded'),
   stored: z
-    .array(z.strictObject({ name: z.string().min(1), content: z.string().default(''), source: z.enum(['download', 'owner', 'account', 'mail', 'mcp', 'web', 'generated']).default('owner') }))
+    .array(
+      z.strictObject({
+        name: z.string().min(1),
+        content: z.string().default(''),
+        fixture: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9-]*\.[a-z0-9]+$/)
+          .optional()
+          .describe('E57.18: the stored bytes are this file of test/fixtures/file-read/ (a real PDF, Word or Excel file), instead of `content`. file_read extracts it with the real extractor'),
+        source: z.enum(['download', 'owner', 'account', 'mail', 'mcp', 'web', 'generated']).default('owner'),
+      }),
+    )
     .default([])
     .describe("Files already in the owner's agent storage when the run starts"),
 });
@@ -208,6 +219,7 @@ const choiceFields = {
     )
     .optional()
     .describe('E57.16: exactly these files were put on a page by an upload, by name (any order)'),
+  notRecorded: z.array(z.string()).optional().describe("E57.18: texts no step and no saved memory contains (a file's text is read by the model and never kept)"),
 };
 const choiceSchema = z.strictObject({ ...choiceFields, finishIncludes: z.string().optional() });
 
