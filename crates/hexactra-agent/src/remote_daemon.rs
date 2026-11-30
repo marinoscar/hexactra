@@ -172,6 +172,8 @@ async fn report_command(client: &HostClient, host_id: Uuid, id: Uuid, result: &O
 pub const HOST_CAPS: &[&str] = &[
     hexactra_core::remote::HOST_CAP_UPLOAD_FILE,
     hexactra_core::remote::HOST_CAP_DOWNLOAD_PULL,
+    hexactra_core::remote::HOST_CAP_PRINT_PDF,
+    hexactra_core::remote::HOST_CAP_SAVE_DIALOG,
 ];
 
 /// Run until the process is stopped.
@@ -519,12 +521,75 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                     .instrument(span),
                 );
             }
+            Ok(Some(HostWork::Operation(op)))
+                if matches!(
+                    op.action,
+                    hexactra_core::remote::RemoteAction::SavePull { .. }
+                ) && op.profile == DEFAULT_PROFILE =>
+            {
+                // A saved file is streamed like a download (E57.14), as a
+                // task of its own.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, files) = (client.clone(), files.clone());
+                let ctx =
+                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
+                tokio::spawn(
+                    async move {
+                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
+                        let save_id = match op.action {
+                            hexactra_core::remote::RemoteAction::SavePull { save_id } => save_id,
+                            _ => Uuid::nil(),
+                        };
+                        let req = crate::save_dialog::SavePullRequest {
+                            profile: DEFAULT_PROFILE,
+                            session: op.session_id,
+                            save_id,
+                            deadline: op.deadline,
+                        };
+                        let result = crate::save_dialog::pull(&ctx, &files, &req).await;
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
+            }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
                 let span = op_span(&op);
                 async {
                     tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
-                    let result = if crate::upload::parts(&op.action).is_some() {
+                    let result = if op.action.is_save_dialog() {
+                        // The agent answers the native Save dialog itself
+                        // (E57.14); allowed sites do not refuse it.
+                        if op.profile != DEFAULT_PROFILE {
+                            failure(format!(
+                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
+                                op.profile
+                            ))
+                        } else {
+                            crate::save_dialog::accept(
+                                &crate::download_pull::PullCtx::new(
+                                    client.clone(),
+                                    host_id,
+                                    pulls.clone(),
+                                ),
+                                &crate::save_dialog::XdotoolSaveDialogs,
+                                &crate::save_dialog::BridgeSaveBrowser {
+                                    bridge: &bridge,
+                                    allowed_domains: &op.allowed_domains,
+                                },
+                                &desktop_input,
+                                &files,
+                                &crate::save_dialog::AcceptRequest {
+                                    profile: DEFAULT_PROFILE,
+                                    session: op.session_id,
+                                    deadline: op.deadline,
+                                },
+                            )
+                            .await
+                        }
+                    } else if crate::upload::parts(&op.action).is_some() {
                         // The agent fetches the files and sets them itself (E57.15).
                         if op.profile != DEFAULT_PROFILE {
                             failure(format!(
@@ -716,6 +781,34 @@ async fn run_launch_mode(
                             &op.action,
                             op.deadline,
                             &op.allowed_domains,
+                        )
+                        .await
+                    } else if let hexactra_core::remote::RemoteAction::SaveDialogAccept {} = op.action {
+                        // The agent answers the native Save dialog itself (E57.14).
+                        pool.save_dialog_accept(
+                            &crate::download_pull::PullCtx::new(
+                                client.clone(),
+                                host_id,
+                                pool.pulls().clone(),
+                            ),
+                            op.session_id,
+                            &op.profile,
+                            op.deadline,
+                            &op.allowed_domains,
+                        )
+                        .await
+                    } else if let hexactra_core::remote::RemoteAction::SavePull { save_id } = op.action {
+                        // And streams the file the page then wrote (E57.14).
+                        pool.save_pull(
+                            &crate::download_pull::PullCtx::new(
+                                client.clone(),
+                                host_id,
+                                pool.pulls().clone(),
+                            ),
+                            op.session_id,
+                            &op.profile,
+                            save_id,
+                            op.deadline,
                         )
                         .await
                     } else if let Some(download_id) = op.action.download_pull_id() {

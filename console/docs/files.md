@@ -266,7 +266,7 @@ A deleted file's row leaves the table after seven days ([Retention](#retention))
 
 ## The agent's file tools
 
-The agent reaches this store through these tools (E57.12, #1146; `file_read` is E57.18, #1152): `files_list`, `file_info`, `file_read`, `wait_for_download`, `download_url` and `file_delete`. They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes (`file_read` gives it the file's text, extracted on the server: [Reading a file's text](#reading-a-files-text)). A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
+The agent reaches this store through these tools (E57.12, #1146; `file_read` is E57.18, #1152): `files_list`, `file_info`, `file_read`, `wait_for_download`, `download_url` and `file_delete`, and `save_page_pdf` and `save_dialog_accept` ([below](#the-page-as-a-pdf-and-the-browsers-save-window), E57.14, #1148). They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes (`file_read` gives it the file's text, extracted on the server: [Reading a file's text](#reading-a-files-text)). A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
 
 ## Reading a file's text
 
@@ -295,6 +295,52 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 **Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
 
 How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#12-reading-a-files-text-as-built-1152).
+
+## The page as a PDF, and the browser's Save window
+
+Two ways a file leaves the browser are not a download a site sends (E57.14, #1148). The agent has a tool for each.
+
+**`save_page_pdf` keeps the page itself as a file.** The browser prints what it shows to a PDF, as "Print to PDF" does, and the PDF is stored in agent storage with `source: generated`, the run that made it and the site of the page. Its name is the page's title.
+
+- **Nothing in the PDF is hidden.** A screenshot in a run's trace is masked before it is stored. A saved page is not a trace image: it is a file you asked for, and it holds everything the page shows, including account numbers and personal details.
+- **It is kept in agent storage only**, like every agent file: it is deleted after 24 hours unless your administrator changed the hours, you can download or delete it on the Files page, and it is never part of the run's trace, its report, an export or a delivery.
+- **It is not a screenshot and not the report of the job.** `save_screenshot` and the run report stay what they are.
+- Options: wide pages (`landscape`) and whether background colours and pictures are printed (`background`, on unless switched off).
+
+**`save_dialog_accept` answers the browser's own Save window.** Two things open the operating system's "Save as" dialog:
+
+- **A site that saves through it** (an editor's "Save a copy", some export buttons). The agent presses the site's control, the window opens, and the tool answers it: the file is saved into the job's own folder on the machine that runs the browser, and then stored in agent storage with `source: download`.
+- **A browser that asks where to save each file** (a setting of your own Chrome on an attended node). A download then waits behind the window; the tool accepts it as it stands and stores the download.
+
+What the tool can and cannot do:
+
+- **It takes no path and no file name, from anyone.** The machine builds the folder from ids. A site only suggests the file's name, and whatever it suggests (`../../x`, `/etc/passwd`) the file is written one level inside the job's own folder.
+- **It answers only a Save window of the job's own browser.** With none open it types nothing and says so. A Save window that waits for a download of your own, or of another job, is left alone.
+- **A task limited to allowed sites has it too.** The agent's own desktop tools stay off for such a task; this one step cannot reach anything but that Save window.
+- **A site that is still writing the file** when the tool's wait is over is not lost: the agent calls the tool again and the file is stored.
+- It needs a machine with `xdotool` and an X11 desktop ([nodes](../../docs/nodes.md), "Agent files on a node"). A Save window the machine does not recognise is not answered; the agent then asks you.
+
+Proven on real, headful Chromium with a real Save dialog and real `xdotool`: `tests/e2e/files-save.e2e.mjs`, run by CI in the job "Remote control e2e (real Chromium)".
+
+| # | Case | What happens |
+|---|---|---|
+| 1 | `save_page_pdf` on a page | a PDF whose text is the page's text is stored; rule `agent_started`, named after the title |
+| 2 | `landscape`, `background` | wide pages; a PDF without the page's backgrounds |
+| 3 | A PDF of several megabytes | stored whole (9 MiB measured) |
+| 4 | Two jobs | each is told only of its own PDF |
+| 5 | `save_dialog_accept` with no Save window | `NO_SAVE_DIALOG`; nothing is typed into the page |
+| 6 | A page calls `showSaveFilePicker` | the window is answered, the file the page wrote is stored and removed from the machine |
+| 7 | The page suggests `../../x`, `/etc/…`, `..\..\boot.ini`, a hidden name, a name that is not ASCII | one file, one level inside the job's folder; nothing anywhere else. The stored file keeps a name that is not ASCII |
+| 8 | The page is still writing | `SAVE_NOT_WRITTEN`, then the whole file; never half a file |
+| 9 | A job with allowed sites | the Save window is answered; a desktop key from the model is refused |
+| 11 | A download behind "Ask where to save each file" | `awaiting_save_dialog`; accepted with Enter, nothing typed; stored |
+| 12 | The person's own Save window | `NO_SAVE_DIALOG`; left open and untouched |
+
+**Known limits:**
+
+1. **A Save window the person opened themselves from a page of their own**, at the very moment a job calls the tool and with no download of theirs waiting, cannot be told from the job's. It needs an attended node, a person saving through a site's own Save window, and a job doing the same at that moment.
+2. **Not verified in CI:** a desktop with a window manager (XFCE on an unattended node), a KDE or portal Save dialog, branded Google Chrome. Follow-up: #1162.
+3. **A site's file that does not fit in agent storage is lost on the machine**: its size is known only once it has left it. The agent is told and saves it again. A PDF and a download are refused before they leave.
 
 ## Giving the agent a file
 

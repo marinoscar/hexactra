@@ -13,6 +13,8 @@ import { READ_SENTENCES } from './read';
 
 import { CONNECTION_FILE_SENTENCES } from './connection';
 
+import { SAVE_SENTENCES } from './save';
+
 /** Every table, by domain. Order: the order a new table was added in; it changes nothing the model reads. */
 export const FILE_ERROR_TABLES = {
   store: STORE_SENTENCES,
@@ -23,6 +25,8 @@ export const FILE_ERROR_TABLES = {
   read: READ_SENTENCES,
 
   connection: CONNECTION_FILE_SENTENCES,
+
+  save: SAVE_SENTENCES,
 } as const;
 
 type Tables = typeof FILE_ERROR_TABLES;

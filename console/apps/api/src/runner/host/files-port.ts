@@ -12,12 +12,13 @@ import type { HostDeps } from './deps';
 import type { SnapshotFiles } from './files-availability';
 import { connectionFilesPort } from './files/connection-files';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
+import { FabricPageSave } from './files/page-save-port';
 import { readerPort } from './files/reader-port';
 import { storePort } from './files/store-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read', 'save_dialog_accept', 'save_page_pdf'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -42,14 +43,18 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
   try {
     // The snapshot decides what is offered: a switch turned off since the run started leaves the tools in place (the cached prompt prefix
     // does not change), and the store refuses each call (`FILES_OFF`), as web search switched off mid-run is refused when it is called.
+    const downloads = s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null;
     return {
       store: storePort(d.agentFiles, s.owner),
-      downloads: s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null,
+      downloads,
       upload: uploadsOf(d, s),
 
       reader: readerPort(d.agentFiles, s.owner),
 
       connectionFiles: connectionFilesPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId }),
+
+      // The page as a PDF and the browser's Save window (E57.14, #1148): over the same session, and stored through the download port.
+      pageSave: s.browser && downloads ? new FabricPageSave({ session: s.browser, downloads }) : null,
 
       sites: s.sites,
       limits: { ...DEFAULT_FILES_LIMITS },
