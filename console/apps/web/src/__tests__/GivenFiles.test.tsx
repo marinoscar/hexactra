@@ -420,7 +420,8 @@ describe('a file field in the missing-values form', () => {
     await chosenFile(form);
     fireEvent.click(within(form).getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ outcome: 'completed', fields: { invoice: FILE_ID } }));
-  });
+    // Two form rounds and an upload: over vitest's 5 s default on a loaded CI runner (it failed there at 5.1 s, #1151).
+  }, 15_000);
 });
 
 // ---- The task form's File type ----------------------------------------------------------------------------------------------------------

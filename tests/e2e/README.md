@@ -153,6 +153,14 @@ HEXACTRA_E2E_ROWS=6,13 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a 
 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-save.e2e.mjs
 ```
 
+`files-upload-matrix.e2e.mjs` is the upload matrix (E57.17, #1151): every way a website takes a file (a form's file field, a hidden input behind a label or a button, `multiple`, two files on a single field, `accept`, frames of the same and of another site, open and closed shadow roots, an input made on click, a site that sends on choose, drop zones with and without an input, `showOpenFilePicker`, a page that reads the file itself, a sliced upload, 500 MB, names that are not ASCII, two sessions at once on one profile, a disabled field, download on one site and upload to another, and the extension without access to file URLs) reaches the fixture site's server with the same name, size and sha256, or ends as the right typed failure. Its console rows (9b, 20, 21, T) run the console's `upload_file` tool against the same stack (`console/apps/api/test/real-chrome/`); they need the console installed with its packages built and `HEXACTRA_E2E_CONSOLE=1`, which CI sets. The result per row and the known limits are in [console/docs/files.md](../../console/docs/files.md#the-upload-matrix).
+
+```bash
+(cd console && npm ci && npm run build:packages)   # Node 24, for the console rows
+HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-upload-matrix.e2e.mjs
+node --test tests/e2e/lib/files-harness.test.mjs   # the harness's own checks, no browser
+```
+
 The matrix's parts are made to be reused by the other agent-files e2e tests:
 
 - `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`.
