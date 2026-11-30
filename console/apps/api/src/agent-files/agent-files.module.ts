@@ -9,6 +9,7 @@ import { AgentFileMetrics } from './agent-files.metrics';
 import { agentFileObjectsProvider } from './agent-files.objects';
 import { AgentFilesService } from './agent-files.service';
 import { GivenFilesService } from './given-files';
+import { PdfReaderDoctorCheck } from './pdf-reader.doctor-check';
 
 const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
 
@@ -29,6 +30,7 @@ const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
     AgentFilesOrphanHandler,
     AgentFilesRetentionTask,
     AgentFilesRetentionDoctorCheck,
+    PdfReaderDoctorCheck,
     AgentFilesUserRemoval,
     ...objects.providers,
   ],
