@@ -373,7 +373,9 @@ export class FakeGraph {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
     const headers: Record<string, string> = {};
     new Headers(init?.headers).forEach((v, k) => (headers[k] = v));
-    const raw = init?.body === undefined || init.body === null ? null : typeof init.body === 'string' ? init.body : Buffer.from(init.body as Uint8Array);
+    // A view, not a copy (E57.20: a 300 MB upload's parts cost no memory here); whatever the fake keeps it copies.
+    const body = init?.body as Uint8Array | ArrayBuffer | string | null | undefined;
+    const raw = body === undefined || body === null ? null : typeof body === 'string' ? body : body instanceof ArrayBuffer ? Buffer.from(body) : Buffer.from(body.buffer, body.byteOffset, body.byteLength);
     const text = typeof raw === 'string' ? raw : null;
     const query: Record<string, string> = {};
     url.searchParams.forEach((v, k) => (query[k] = v));
@@ -506,7 +508,7 @@ export class FakeGraph {
     s.held ??= total <= 64 * 1024 * 1024;
     s.hash ??= createHash('sha256');
     s.hash.update(raw);
-    if (s.held) s.received.push(raw);
+    if (s.held) s.received.push(Buffer.from(raw));
     s.next = to + 1;
     if (s.next < total) return respond(202, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${s.next}-`] });
     const bytes = s.held ? Buffer.concat(s.received) : Buffer.alloc(0);

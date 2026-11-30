@@ -59,7 +59,8 @@ const sleepFor = (ms: number, signal?: AbortSignal): Promise<void> =>
 
 /**
  * The source as parts of exactly `partBytes` (the last one shorter; one empty part for an empty file), checked against `size`: a source
- * that gives more is INVALID_INPUT, one that ends early or breaks is INTERRUPTED. Only the part being filled is held.
+ * that gives more is INVALID_INPUT, one that ends early or breaks is INTERRUPTED. One part's memory is held, reused for every part:
+ * a part is valid until the next one is asked for.
  */
 export async function* readParts(stream: Readable, size: number, partBytes: number): AsyncGenerator<Buffer> {
   if (size === 0) {
@@ -68,7 +69,9 @@ export async function* readParts(stream: Readable, size: number, partBytes: numb
     return;
   }
   let left = size;
-  let part = Buffer.allocUnsafe(Math.min(partBytes, left));
+  // One buffer for every part: a part is sent and answered before the next one is read, so it is reused (no garbage per part).
+  const buffer = Buffer.allocUnsafe(Math.min(partBytes, left));
+  let part = buffer.subarray(0, Math.min(partBytes, left));
   let filled = 0;
   try {
     for await (const raw of stream) {
@@ -82,7 +85,7 @@ export async function* readParts(stream: Readable, size: number, partBytes: numb
         if (filled === part.length) {
           left -= part.length;
           yield part;
-          part = Buffer.allocUnsafe(Math.min(partBytes, left));
+          part = buffer.subarray(0, Math.min(partBytes, left));
           filled = 0;
         }
       }
