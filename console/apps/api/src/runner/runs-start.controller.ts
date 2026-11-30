@@ -7,6 +7,7 @@ import { ApiBody } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
+import { GivenFilesService, MAX_GIVEN_FILES, withGivenFiles } from '../agent-files/given-files';
 import { ConnectedAppsService } from '../connected-apps/connected-apps.service';
 import { RequestClientService, clientColumns } from '../connected-apps/request-client';
 import { profileNameSchema } from '../fleet/fleet.schemas';
@@ -23,6 +24,17 @@ import { RunStartResponseDto } from '../openapi/console.responses';
 import { TaskRunStarter } from '../questions/task-run-starter';
 import { taskInputsField } from '../tasks/task-params.schemas';
 
+/**
+ * Files to give the run (E57.6, #1140): the caller's own files in agent storage, by id or handle. Data for the agent, which reads each
+ * as a handle, a name, a type and a size; a file changes no allowed site, policy or confirmation, and stays visible to every other run.
+ */
+const fileIdsField = z
+  .array(z.string().trim().min(1).max(64))
+  .max(MAX_GIVEN_FILES)
+  .describe(
+    `Files of your agent storage to give the run, by id or handle (\`POST /files\` first), at most ${MAX_GIVEN_FILES}. Each must be yours, stored (\`ready\`) and not expired: otherwise nothing starts and the answer is \`404 FILE_NOT_FOUND\`, \`410 FILE_EXPIRED\`, \`409 FILE_NOT_READY\` or \`409 FILES_OFF\`. The agent sees each as a handle, a name, a type and a size.`,
+  );
+
 const startRunSchema = z.object({
   goal: z.string().trim().min(1).max(4000),
   profile: profileNameSchema.default('default'),
@@ -31,6 +43,7 @@ const startRunSchema = z.object({
   hostFallback: z.boolean().default(true),
   policyId: policyRefSchema.optional().describe("Run under this agent policy instead of the task's or the user's default."),
   record: z.boolean().default(false).describe('Record a video of the run\'s browser tab (epic #755). The video is not masked and is owner-only.'),
+  fileIds: fileIdsField.optional(),
 });
 class StartRunDto extends createZodDto(startRunSchema) {}
 
@@ -43,6 +56,7 @@ const runTaskSchema = z.object({
         'A required value still missing after the defaults: the run is created `waiting_human` with one `form` question for every missing value, and starts once it is answered.',
     ),
   record: z.boolean().optional().describe("Record a video of this run's browser tab (epic #755), or not, instead of the task's `recordVideo`. The video is not masked and is owner-only."),
+  fileIds: fileIdsField.optional().describe(`${fileIdsField.description} A \`file\` parameter's value goes in \`inputs\`, not here.`),
 });
 class RunTaskDto extends createZodDto(runTaskSchema) {}
 
@@ -64,6 +78,7 @@ export class RunsStartController {
     private readonly apps: ConnectedAppsService,
     private readonly starter: TaskRunStarter,
     private readonly signin: ProfileSigninWarnings,
+    private readonly given: GivenFilesService,
   ) {}
 
   /** Run a saved task now. */
@@ -79,6 +94,8 @@ export class RunsStartController {
     await this.policies.assertAssignable(user.id, parsed.data.policyId);
     // The inputs are checked before anything else is decided: a bad value writes nothing (#552).
     await this.starter.checkInputs(user.id, task, parsed.data.inputs);
+    // So are the files it is given (E57.6): another user's, an expired or an unfinished file refuses the start.
+    const files = await this.given.resolve(user.id, parsed.data.fileIds);
     // Who is starting it (#464), and the limits of the AI app behind the request: a refusal writes nothing.
     const client = await this.clients.resolve(req);
     const decision = await this.apps.checkStart(user.id, client, { kind: 'run', policyId: parsed.data.policyId, taskPolicyRef: task.policyRef, allowedDomains: task.allowedDomains });
@@ -86,6 +103,7 @@ export class RunsStartController {
     // The task's parameters are filled in by the server; missing values make the run wait on one form (#552).
     const { run } = await this.starter.start(user, task, {
       inputs: parsed.data.inputs,
+      ...(files.length ? { files } : {}),
       reason: 'run_started',
       ...(parsed.data.record !== undefined ? { record: parsed.data.record } : {}),
       data: {
@@ -111,6 +129,8 @@ export class RunsStartController {
     const client = await this.clients.resolve(req);
     const decision = await this.apps.checkStart(user.id, client, { kind: 'run', policyId: body.policyId });
     const policyId = body.policyId ?? decision.policyOverride;
+    // The files the run is given (E57.6), each checked before anything is written.
+    const context = withGivenFiles(undefined, await this.given.resolve(user.id, body.fileIds));
     const run = await this.prisma.forUser({ userId: user.id }).run.create({
       data: {
         userId: user.id,
@@ -120,6 +140,7 @@ export class RunsStartController {
         hostFallback: body.hostFallback,
         recordVideo: body.record,
         trigger: 'api',
+        ...(context !== undefined ? { context } : {}),
         ...clientColumns(client),
         ...(decision.appLimits ? { appLimits: decision.appLimits as never } : {}),
         ...(policyId ? { policyRef: policyId, policySource: 'run' as const } : {}),

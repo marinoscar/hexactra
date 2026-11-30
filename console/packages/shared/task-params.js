@@ -26,7 +26,16 @@ const IDENTITY_DEFAULT_FIELDS = ['full_name', 'date_of_birth', 'id_type', 'id_nu
 
 const MAX_PARAMETERS = 20;
 const MAX_NAME_LENGTH = 40;
-const PARAMETER_TYPES = Object.freeze(['text', 'number', 'money', 'date', 'choice', 'phone', 'email']);
+const PARAMETER_TYPES = Object.freeze(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']);
+
+/**
+ * A `file` parameter's value (E57.6, #1140): a file of the owner's agent storage, by its handle (`file_` and ten hex digits) or its id.
+ * Whether the file exists, is the caller's and is still there is the server's check when a run starts, never this one.
+ */
+const FILE_VALUE_RE = /^(?:file_[0-9a-f]{10}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+function isFileValue(v) {
+  return typeof v === 'string' && FILE_VALUE_RE.test(v.trim());
+}
 /** The longest value a parameter takes (a goal is at most 4000 characters). */
 const MAX_VALUE_LENGTH = 500;
 /** The data markers around an inserted value in the goal the model reads. */
@@ -278,6 +287,8 @@ function normalizeValue(def, raw, opts) {
     case 'email':
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return { error: 'Enter an email address' };
       return withPattern(v);
+    case 'file':
+      return isFileValue(v) ? { value: v.toLowerCase() } : { error: 'Choose a file' };
     case 'text':
     default:
       return withPattern(v);
@@ -305,6 +316,13 @@ function definitionProblems(def) {
   }
   if (typeof c.min === 'number' && typeof c.max === 'number' && c.min > c.max) add('The minimum is above the maximum');
   if (def.sensitive && def.default) add('A sensitive parameter cannot have a default: it is asked for every time');
+  // A file (E57.6): given when the task runs. Files are deleted after a day, so a saved one would soon name nothing.
+  if (def.type === 'file') {
+    if (def.default) add('A file parameter cannot have a saved value: files are deleted after a day, so the file is given each time the task runs');
+    if (def.sensitive) add('A file parameter cannot be sensitive');
+    if (Object.keys(c).length) add('A file parameter has no limits');
+    return out;
+  }
   if (def.default && def.default.identity !== undefined) {
     const f = def.default.identity && def.default.identity.field;
     if (!IDENTITY_DEFAULT_FIELDS.includes(f)) add(`The default: choose one of the saved detail fields (${IDENTITY_DEFAULT_FIELDS.join(', ')})`);
@@ -356,6 +374,7 @@ exports.MAX_NAME_LENGTH = MAX_NAME_LENGTH;
 exports.MAX_VALUE_LENGTH = MAX_VALUE_LENGTH;
 exports.MAX_PATTERN_LENGTH = MAX_PATTERN_LENGTH;
 exports.PARAMETER_TYPES = PARAMETER_TYPES;
+exports.isFileValue = isFileValue;
 exports.MARK_OPEN = MARK_OPEN;
 exports.MARK_CLOSE = MARK_CLOSE;
 exports.paramKey = paramKey;

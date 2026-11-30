@@ -8,6 +8,7 @@ import { AgentFilesOrphanHandler, AgentFilesRetentionDoctorCheck, AgentFilesRete
 import { AgentFileMetrics } from './agent-files.metrics';
 import { agentFileObjectsProvider } from './agent-files.objects';
 import { AgentFilesService } from './agent-files.service';
+import { GivenFilesService } from './given-files';
 
 const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
 
@@ -21,6 +22,7 @@ const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
   controllers: [AgentFilesController, AgentFilesAdminController],
   providers: [
     AgentFilesService,
+    GivenFilesService,
     AgentFileMetrics,
     AgentFilesAdminService,
     AgentFilesRetentionHandler,
@@ -30,6 +32,6 @@ const objects = agentFileObjectsProvider(isSliceEnabled('storage'));
     AgentFilesUserRemoval,
     ...objects.providers,
   ],
-  exports: [AgentFilesService, AgentFileMetrics],
+  exports: [AgentFilesService, AgentFileMetrics, GivenFilesService],
 })
 export class AgentFilesModule {}

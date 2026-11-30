@@ -17,7 +17,10 @@ export const taskParameterSchema = z
   .object({
     key: z.string().trim().min(1).max(60).describe('The placeholder\'s key: its name lower-cased, spaces, `_` and `-` as one `_` (`Phone Number` → `phone_number`).'),
     label: z.string().trim().min(1).max(80).optional().describe('What a form shows; defaults to the placeholder\'s name.'),
-    type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email'] satisfies typeof PARAMETER_TYPES).default('text'),
+    type: z
+      .enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'] satisfies typeof PARAMETER_TYPES)
+      .default('text')
+      .describe('`file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.'),
     required: z.boolean().default(true),
     options: z.array(z.string().trim().min(1).max(100)).max(50).optional().describe('choice: 2 to 50 options.'),
     help: z.string().trim().max(200).optional().describe('One line under the field.'),

@@ -68,6 +68,7 @@ import { skillsBinding } from './skills';
 import { filesFamily, filesGates, filesTools } from '@marinoscar/hexactra-files-agent';
 import { fileOwnerOf, readSnapshotFiles } from './files-availability';
 import { bindFiles, downloadsStartedHook } from './files-port';
+import { givenFilesLines } from './files/given';
 
 export interface BuiltRun {
   /** The harness's loop for this run: `loop.run(profile)` drives it. */
@@ -285,6 +286,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
 
   // A run an email started (E39.8): a reference to the message, never its content.
   const mailLines = await mailContextLines(d, userId, run.context, registry.get('mail_read') !== undefined);
+  // The files the owner gave the run (E57.6): one line of data, only with the file tools; none given, no line.
+  const givenFiles = givenFilesLines(files !== null, run.context);
   // The chat's hint of what the job needs (E41.3): shown with the run's connections only, and never authority.
   const hint = expectsLine(memory.expects, s.connections.list.length > 0);
   const profile: LoopProfile<HostContext> = {
@@ -296,7 +299,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     observe: (c) => observeRound(c as never),
     assembleInput: assembleRoundInput,
     // The allowed sites (with a browser only), the toolbox line (E41.2), then the email that started the run.
-    contextLines: (c) => runContextLines(registry, c, [...mailLines, ...(hint ? [hint] : [])]),
+    contextLines: (c) => runContextLines(registry, c, [...givenFiles, ...mailLines, ...(hint ? [hint] : [])]),
     firstRoundHint: () => FIRST_ROUND_HINT,
     // The pictures the agent can attach (E41.4): in the volatile tail, never in the cached prefix.
     statusLines: async (c) => {

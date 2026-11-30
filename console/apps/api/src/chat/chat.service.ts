@@ -8,6 +8,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RunDeleteService } from '../tasks/run-delete.service';
 import { LIVE_RUN_STATUSES } from '../tasks/runs.schemas';
 import { withRequestOutcomes } from '../questions/chat-request-record';
+import { ChatFiles, withMessageFiles, type ChatMessageFileView } from './chat-files';
+import type { GivenFile } from '../agent-files/given-files';
 import './chat.errors';
 import { CHAT_MESSAGES_MAX, CHAT_TITLE_MAX, type CreateChatDto, type ListChatsDto, type UpdateChatDto } from './chat.schemas';
 
@@ -45,6 +47,8 @@ export interface ChatMessageView {
   runId: string | null;
   meta: Prisma.JsonValue | null;
   createdAt: Date;
+  /** The files the owner attached to the message (E57.6). Absent on a message without one. */
+  files?: ChatMessageFileView[];
 }
 
 /** The live run of a chat, when it has one: what the list's dot and the thread's header show. */
@@ -124,6 +128,8 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly runsDelete: RunDeleteService,
     @Optional() private readonly policies?: PoliciesService,
+    /** The files attached to messages (E57.6). Absent: no message carries one. */
+    @Optional() private readonly files?: ChatFiles,
   ) {}
 
   private db(userId: string) {
@@ -213,7 +219,9 @@ export class ChatService {
       this.prisma.chatMessage.findMany({ where: { conversationId: c.id, seq: { gt: afterSeq } }, orderBy: { seq: 'asc' }, take: CHAT_MESSAGES_MAX + 1 }).then((r) => withRequestOutcomes(this.prisma, r)),
       this.liveRuns(userId, [c.id]),
     ]);
-    return { ...(await this.withConnections(c)), messages: rows.slice(0, CHAT_MESSAGES_MAX).map(messageView), hasMore: rows.length > CHAT_MESSAGES_MAX, liveRun: live.get(c.id) ?? null, thinking: c.turnLeaseUntil !== null && c.turnLeaseUntil > new Date() };
+    const page = rows.slice(0, CHAT_MESSAGES_MAX);
+    const attached = this.files ? await this.files.forMessages(userId, page) : new Map<string, ChatMessageFileView[]>();
+    return { ...(await this.withConnections(c)), messages: withMessageFiles(page.map(messageView), attached), hasMore: rows.length > CHAT_MESSAGES_MAX, liveRun: live.get(c.id) ?? null, thinking: c.turnLeaseUntil !== null && c.turnLeaseUntil > new Date() };
   }
 
   async update(userId: string, id: string, patch: UpdateChatDto): Promise<ChatView> {
@@ -244,11 +252,22 @@ export class ChatService {
     if (count === 0) throw notFound();
   }
 
-  /** The owner's message. Names an untitled chat after its first message. Refused on an archived chat. */
-  async postUserMessage(userId: string, id: string, text: string): Promise<ChatMessageView> {
+  /**
+   * The owner's message. Names an untitled chat after its first message. Refused on an archived chat.
+   * `fileIds` (E57.6): files of the owner's agent storage attached to the message, each checked first (the caller's own, stored, not
+   * expired): a refusal writes nothing. The message and its links are written together.
+   */
+  async postUserMessage(userId: string, id: string, text: string, fileIds?: readonly string[] | null): Promise<ChatMessageView> {
     const c = await this.owned(userId, id);
     if (c.status === 'archived') throw new ConflictException({ code: 'CHAT_ARCHIVED', message: 'This chat is archived. Unarchive it to continue' });
-    return this.append(c.id, { role: 'user', kind: 'text', text }, { title: c.title === '' ? titleFromMessage(text) : undefined });
+    const files = fileIds?.length ? await this.attachable(userId, fileIds) : [];
+    const message = await this.append(c.id, { role: 'user', kind: 'text', text }, { title: c.title === '' ? titleFromMessage(text) : undefined, files });
+    return files.length ? { ...message, files: files.map((f) => ({ id: f.id, handle: f.handle, name: f.name, contentType: f.contentType, size: f.size, gone: false })).sort((a, b) => a.handle.localeCompare(b.handle)) } : message;
+  }
+
+  private async attachable(userId: string, fileIds: readonly string[]): Promise<GivenFile[]> {
+    if (!this.files) throw new ConflictException({ code: 'FILES_OFF', message: 'Agent files are switched off.' });
+    return this.files.check(userId, fileIds);
   }
 
   /** A task was saved from the chat: say so in the thread, once per task, with the task's id for the link. */
@@ -271,9 +290,9 @@ export class ChatService {
    * kind for its run yet (a run's result is written once, whoever notices the
    * run ended). Checked under the same row lock; answers null when it exists.
    */
-  async append(conversationId: string, message: NewChatMessage, opts?: { title?: string }): Promise<ChatMessageView>;
+  async append(conversationId: string, message: NewChatMessage, opts?: { title?: string; files?: readonly GivenFile[] }): Promise<ChatMessageView>;
   async append(conversationId: string, message: NewChatMessage, opts: { title?: string; onceForRun: true }): Promise<ChatMessageView | null>;
-  async append(conversationId: string, message: NewChatMessage, opts: { title?: string; onceForRun?: boolean } = {}): Promise<ChatMessageView | null> {
+  async append(conversationId: string, message: NewChatMessage, opts: { title?: string; onceForRun?: boolean; files?: readonly GivenFile[] } = {}): Promise<ChatMessageView | null> {
     const row = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
       if (opts.onceForRun && message.runId) {
@@ -288,7 +307,7 @@ export class ChatService {
         data: { nextSeq: { increment: 1 }, lastMessageAt: now, ...(opts.title ? { title: opts.title } : {}) },
         select: { nextSeq: true },
       });
-      return tx.chatMessage.create({
+      const created = await tx.chatMessage.create({
         data: {
           conversationId,
           seq: c.nextSeq - 1,
@@ -300,6 +319,9 @@ export class ChatService {
           createdAt: now,
         },
       });
+      // The owner's attached files (E57.6), already checked: the links only. `chat_messages` holds nothing of them.
+      if (opts.files?.length) await tx.chatMessageFile.createMany({ data: opts.files.map((f) => ({ messageId: created.id, fileId: f.id })) });
+      return created;
     });
     return row ? messageView(row) : null;
   }

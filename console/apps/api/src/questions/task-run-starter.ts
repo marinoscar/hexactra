@@ -2,6 +2,8 @@ import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nest
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import { Prisma, type Question, type Task } from '@prisma/client';
 
+import { fileHttpError } from '../agent-files/agent-files.http';
+import { GivenFilesService, withGivenFiles, type GivenFile } from '../agent-files/given-files';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueGoalRun, type GoalRunReason } from '../runner/goal-run.enqueue';
 import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
@@ -40,6 +42,13 @@ export interface StartTaskRunOptions {
   data: Omit<Prisma.RunUncheckedCreateInput, 'userId' | 'taskId' | 'goal' | 'profile' | 'hostId' | 'hostFallback' | 'inputs' | 'status' | 'recordVideo'>;
   /** The owner's own choice for this run (`POST /tasks/:id/runs` `record`): record a video or not, instead of the task's `recordVideo` (#755). */
   record?: boolean;
+  /**
+   * Files of the owner's agent storage to give the run (E57.6): ids or handles, each the owner's own, `ready` and not expired, or the
+   * start is refused and nothing is written. A `file` parameter's value needs no entry here: it is given by being the value.
+   */
+  fileIds?: readonly string[] | null;
+  /** Files already checked by the caller (a chat's attached files), given like `fileIds`. */
+  files?: readonly GivenFile[];
   /** Why the run job is queued. */
   reason: GoalRunReason;
   /** The owner's time zone (today and tomorrow); defaults to their profile zone. */
@@ -74,7 +83,35 @@ export class TaskRunStarter {
     private readonly taskSchedules: TaskSchedulesService,
     @Optional() private readonly notifier?: RunNotifier,
     @Optional() @Inject(MEMORY_VALUE_RESOLVER) private readonly memories?: MemoryValueResolver,
+    /** Agent files (E57.6): checks a `file` parameter's value and `fileIds`. Absent: a file cannot be given (409 `FILES_OFF`). */
+    @Optional() private readonly given?: GivenFilesService,
   ) {}
+
+  /**
+   * The values of the `file` parameters (E57.6) checked against the owner's agent storage: each names a file of the caller's that is
+   * `ready` and not expired (404 `FILE_NOT_FOUND`, 410 `FILE_EXPIRED`, 409 `FILE_NOT_READY`, 409 `FILES_OFF`). The value becomes the
+   * file's handle, which is what the goal shows. A value is data: it names a file and changes nothing else about the run.
+   */
+  private async fileValues(userId: string, params: readonly TaskParameter[], values: Record<string, string>): Promise<{ values: Record<string, string>; files: GivenFile[] }> {
+    const fileParams = params.filter((p) => p.type === 'file' && values[p.key] !== undefined);
+    if (fileParams.length === 0) return { values, files: [] };
+    if (!this.given) throw fileHttpError('FILES_OFF');
+    const out = { ...values };
+    const files: GivenFile[] = [];
+    for (const p of fileParams) {
+      const file = await this.given.one(userId, values[p.key]!);
+      out[p.key] = file.handle;
+      files.push(file);
+    }
+    return { values: out, files };
+  }
+
+  /** `fileIds` checked like a `file` parameter's value. */
+  private async givenFiles(userId: string, refs: readonly string[] | null | undefined): Promise<GivenFile[]> {
+    if (!refs?.length) return [];
+    if (!this.given) throw fileHttpError('FILES_OFF');
+    return this.given.resolve(userId, refs);
+  }
 
   private async zone(userId: string, given?: string | null): Promise<string> {
     if (given) return given;
@@ -85,7 +122,7 @@ export class TaskRunStarter {
   async checkInputs(userId: string, task: Pick<Task, 'parameters'>, inputs: Record<string, string | number> | null | undefined, timeZone?: string | null): Promise<Record<string, string>> {
     const params = readParameters(task.parameters);
     const keyed = keyInputs(params, inputs);
-    return checkValues(params, keyed, { timeZone: await this.zone(userId, timeZone) });
+    return (await this.fileValues(userId, params, checkValues(params, keyed, { timeZone: await this.zone(userId, timeZone) }))).values;
   }
 
   /**
@@ -95,7 +132,7 @@ export class TaskRunStarter {
   async resolveRow(userId: string, task: Pick<Task, 'parameters'>, inputs: Record<string, string | number> | null | undefined, timeZone?: string | null): Promise<{ given: Record<string, string>; missing: string[]; fingerprint: string }> {
     const params = readParameters(task.parameters);
     const tz = await this.zone(userId, timeZone);
-    const given = checkValues(params, keyInputs(params, inputs), { timeZone: tz });
+    const given = (await this.fileValues(userId, params, checkValues(params, keyInputs(params, inputs), { timeZone: tz }))).values;
     const resolved = await resolveInputs(userId, params, given, { resolver: this.memories ?? null, timeZone: tz });
     const fingerprint = JSON.stringify(Object.keys(resolved.values).sort().map((k) => [k, resolved.values[k]!.value.trim().toLowerCase()]));
     return { given, missing: resolved.missing.map((p) => p.label), fingerprint };
@@ -106,7 +143,9 @@ export class TaskRunStarter {
     const userId = actor.id;
     const params = readParameters(task.parameters);
     const timeZone = await this.zone(userId, opts.timeZone);
-    const given = checkValues(params, keyInputs(params, opts.inputs), { timeZone });
+    const { values: given, files: paramFiles } = await this.fileValues(userId, params, checkValues(params, keyInputs(params, opts.inputs), { timeZone }));
+    // The files given with the start (E57.6), each checked: a refusal writes nothing.
+    const files = [...paramFiles, ...(opts.files ?? []), ...(await this.givenFiles(userId, opts.fileIds))];
     const resolved = await resolveInputs(userId, params, given, { presets: opts.presets, presetSource: opts.presetSource ?? 'schedule', resolver: this.memories ?? null, timeZone });
     const inputs: RunInputs | null = params.length ? { values: resolved.values, sensitive: resolved.sensitive, identity: resolved.identity } : null;
     // The task's outputs as they are now (E39.5, #600): a run keeps its own copy, so a later edit never relabels it, and no caller can redefine them.
@@ -122,6 +161,8 @@ export class TaskRunStarter {
       recordVideo: opts.record ?? task.recordVideo,
       ...(inputs ? { inputs: inputs as unknown as Prisma.InputJsonValue } : {}),
       ...(outputsSpec ? { outputsSpec: outputsSpec as unknown as Prisma.InputJsonValue } : {}),
+      // What the run was given (E57.6), next to whatever its context already holds. No file: the context is written as before.
+      ...(files.length ? { context: withGivenFiles(opts.data.context, files) } : {}),
     };
     const db = this.prisma.forUser({ userId });
     if (resolved.missing.length === 0) {
@@ -179,7 +220,7 @@ export class TaskRunStarter {
     }
     if (issues.length) throw new BadRequestException({ code: 'INVALID_INPUT', message: issues.map((i) => `${i.key}: ${i.message}`).join('; '), details: { issues } });
     const timeZone = await this.zone(userId);
-    return checkValues(fields, present, { timeZone });
+    return (await this.fileValues(userId, fields, checkValues(fields, present, { timeZone }))).values;
   }
 
   /** The values as a stored answer shows them: masked (#538). */
@@ -191,7 +232,7 @@ export class TaskRunStarter {
   async complete(actor: StartActor, q: Pick<Question, 'id' | 'runId' | 'fields'>, values: Record<string, string>): Promise<void> {
     if (!q.runId) return;
     const db = this.prisma.forUser({ userId: actor.id });
-    const run = await db.run.findFirst({ where: { id: q.runId }, select: { id: true, status: true, handoffId: true, goal: true, inputs: true, task: { select: { goal: true, parameters: true } } } });
+    const run = await db.run.findFirst({ where: { id: q.runId }, select: { id: true, status: true, handoffId: true, goal: true, inputs: true, context: true, task: { select: { goal: true, parameters: true } } } });
     if (!run || run.status !== 'waiting_human' || run.handoffId) return;
     const prior = readRunInputs(run.inputs) ?? { values: {}, sensitive: [], identity: [] };
     const fields = (q.fields as unknown as FormField[] | null) ?? [];
@@ -201,7 +242,16 @@ export class TaskRunStarter {
     // The task's definitions when it still exists; else the form's fields (the task was deleted while it waited).
     const params = run.task ? readParameters(run.task.parameters) : (fields as TaskParameter[]);
     const goal = renderRunGoal(run.task?.goal ?? run.goal, params, all);
-    await db.run.updateMany({ where: { id: run.id, status: 'waiting_human' }, data: { goal, inputs: { values: all, sensitive: prior.sensitive, identity: prior.identity ?? [] } as unknown as Prisma.InputJsonValue } });
+    // A file the form gave (E57.6, already checked by `checkForm`): the run is given it. One that vanished since is left out; the goal
+    // still names its handle, so the file tool says it is gone and the agent asks.
+    const fileFields = (fields as TaskParameter[]).filter((f) => f.type === 'file' && values[f.key] !== undefined);
+    const formFiles: GivenFile[] = [];
+    for (const f of fileFields) {
+      const file = await this.given?.one(actor.id, values[f.key]!).catch(() => null);
+      if (file) formFiles.push(file);
+    }
+    const context = formFiles.length ? withGivenFiles(run.context, formFiles) : undefined;
+    await db.run.updateMany({ where: { id: run.id, status: 'waiting_human' }, data: { goal, inputs: { values: all, sensitive: prior.sensitive, identity: prior.identity ?? [] } as unknown as Prisma.InputJsonValue, ...(context !== undefined ? { context } : {}) } });
     await this.traceStep(run.id, q.id, { action: 'answered', ok: true, summary: answerSummary({ kind: 'other', input: 'form', completed: true, outcome: 'completed' }) });
     try {
       await this.tasks.transition(actor.id, run.id, 'queued');
