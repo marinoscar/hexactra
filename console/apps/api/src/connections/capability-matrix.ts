@@ -67,6 +67,31 @@ export const CAPABILITY_MATRIX: Record<MatrixMethod, Record<MatrixColumn, Matrix
   'documents.createFolder': row(limited(PICKED_FOLDER), ok),
 };
 
+/**
+ * The connection file port (E57.19, #1153; connections/files/connection-file-port.ts): which kinds of account move a file's bytes
+ * to and from agent storage. THIS is where a provider declares the port: a provider whose cell is `unsupported` is not offered
+ * the file tools (`fileTransferSupported`), whatever its adapter can do. The rows are printed in the same table of
+ * docs/connections.md; they are not part of `matrixRows()` (the shape of `GET /api/connections/providers` does not change).
+ */
+export const FILE_TRANSFER_METHODS = {
+  getFile: { effect: 'read', capability: 'docs_read' },
+  putFile: { effect: 'write', capability: 'docs_write' },
+} as const satisfies Record<string, { effect: Effect; capability: Capability }>;
+export type FileTransferMethod = keyof typeof FILE_TRANSFER_METHODS;
+
+const PUT_LATER = 'Not yet: saving a stored file to the account comes with #1154.';
+
+export const FILE_TRANSFER_MATRIX: Record<FileTransferMethod, Record<MatrixColumn, MatrixCell>> = {
+  getFile: row(limited(`${PICKED} A Google document, spreadsheet or presentation is exported (PDF unless another format is asked), up to the 10 MB Google exports.`), limited('The file as it is stored; no export to another format.')),
+  putFile: row(no(PUT_LATER), no(PUT_LATER)),
+};
+
+/** Whether accounts of this provider offer a file transfer method: some column of the provider is not `unsupported`. An unknown provider (an MCP server) offers none. */
+export function fileTransferSupported(provider: string, method: FileTransferMethod): boolean {
+  const columns = (COLUMNS_OF_PROVIDER as Record<string, readonly MatrixColumn[] | undefined>)[provider];
+  return columns !== undefined && columns.some((c) => FILE_TRANSFER_MATRIX[method][c].support !== 'unsupported');
+}
+
 export interface MatrixRow {
   method: MatrixMethod;
   service: CapabilityService;
@@ -102,6 +127,9 @@ const SYMBOL: Record<Support, string> = { supported: 'Yes', limited: 'Limited', 
 export function matrixMarkdown(): string {
   const head = `| Method | Needs | ${MATRIX_COLUMNS.map((c) => MATRIX_COLUMN_LABEL[c]).join(' | ')} |`;
   const sep = `|---|---|${MATRIX_COLUMNS.map(() => '---').join('|')}|`;
-  const body = matrixRows().map((r) => `| \`${r.method}\` | \`${r.capability}\` | ${MATRIX_COLUMNS.map((c) => { const cell = r.support[c]!; return cell.note ? `${SYMBOL[cell.support]}: ${cell.note}` : SYMBOL[cell.support]; }).join(' | ')} |`);
-  return [head, sep, ...body].join('\n');
+  const text = (cell: MatrixCell): string => (cell.note ? `${SYMBOL[cell.support]}: ${cell.note}` : SYMBOL[cell.support]);
+  const body = matrixRows().map((r) => `| \`${r.method}\` | \`${r.capability}\` | ${MATRIX_COLUMNS.map((c) => text(r.support[c]!)).join(' | ')} |`);
+  // The connection file port's rows (E57.19), after the three interfaces.
+  const files = (Object.keys(FILE_TRANSFER_METHODS) as FileTransferMethod[]).map((m) => `| \`files.${m}\` | \`${FILE_TRANSFER_METHODS[m].capability}\` | ${MATRIX_COLUMNS.map((c) => text(FILE_TRANSFER_MATRIX[m][c])).join(' | ')} |`);
+  return [head, sep, ...body, ...files].join('\n');
 }
