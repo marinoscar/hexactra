@@ -324,7 +324,7 @@ describe('Drive, Docs and Sheets', () => {
     const found = await docs.searchFiles({ text: "owner's", type: 'document', folderId: folder.id });
     expect(found.items.map((f) => f.id)).toEqual([doc.id]);
     const q = w.fake.requestsTo('GET www.googleapis.com/drive/v3/files$').at(-1)!.query.q![0]!;
-    expect(q).toBe(`trashed = false and fullText contains 'owner\\'s' and mimeType = 'application/vnd.google-apps.document' and '${folder.id}' in parents`);
+    expect(q).toBe(`trashed = false and (name contains 'owner\\'s' or fullText contains 'owner\\'s') and mimeType = 'application/vnd.google-apps.document' and '${folder.id}' in parents`);
     expect((await docs.searchFiles({ text: "x' or name contains '" })).items).toEqual([]); // cannot add a clause
     expect((await docs.searchFiles({})).items.map((f) => f.name).sort()).toEqual(['Hexactra', "Owner's notes"]);
     expect((await docs.getFile(doc.id)).id).toBe(doc.id);
@@ -333,6 +333,22 @@ describe('Drive, Docs and Sheets', () => {
     expect(e).toMatchObject({ code: 'NOT_FOUND', details: { reason: 'NOT_PICKED_OR_MISSING' } });
     c.account.pick(hidden.id);
     expect((await docs.registerPickedFile(hidden.id)).name).toBe('Hidden');
+  });
+
+  it('finds a folder by its name, punctuation and all, where a full-text search alone finds nothing (E58.11)', async () => {
+    const w = world();
+    const c = w.connect();
+    const docs = w.hub.documents(c.ctx());
+    const bills = c.account.addFile({ name: 'ATT-Bills', mimeType: 'application/vnd.google-apps.folder' });
+    const pdf = c.account.addFile({ name: 'ATT-Bills March.pdf', mimeType: 'application/pdf' });
+    c.account.addDoc('Unrelated', 'x');
+    const lastQ = () => w.fake.requestsTo('GET www.googleapis.com/drive/v3/files$').at(-1)!.query.q![0]!;
+    expect((await docs.searchFiles({ text: 'ATT-Bills' })).items.map((f) => f.id).sort()).toEqual([bills, pdf].sort());
+    expect(lastQ()).toBe(`trashed = false and (name contains 'ATT-Bills' or fullText contains 'ATT-Bills')`);
+    const folders = await docs.searchFiles({ text: 'ATT-Bills', type: 'folder' });
+    expect(folders.items.map((f) => [f.id, f.kind])).toEqual([[bills, 'folder']]);
+    expect(lastQ()).toBe(`trashed = false and name contains 'ATT-Bills' and mimeType = 'application/vnd.google-apps.folder'`);
+    expect((await docs.searchFiles({ text: "ATT-Bills' or name contains 'x" })).items).toEqual([]); // still cannot add a clause
   });
 
   it('accepts a pasted link where an id is expected', async () => {
