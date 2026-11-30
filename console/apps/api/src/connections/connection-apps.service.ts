@@ -44,6 +44,8 @@ export interface AdminProviderView {
   clientId: string | null;
   hasClientSecret: boolean;
   tenant: string | null;
+  /** Google only (E58.4): the Drive permission the consent asks for, `full` (default) or `narrow`. Null elsewhere. */
+  driveScope: 'narrow' | 'full' | null;
   /** Whether the code for this provider is installed (the adapters ship with E39.3 and E39.4). */
   installed: boolean;
   redirectUri: string;
@@ -186,6 +188,7 @@ export class ConnectionApps {
         clientId: s.clientId,
         hasClientSecret: await this.hasSecret(provider),
         tenant: this.tenantOf(s),
+        driveScope: 'driveScope' in s ? s.driveScope : null,
         installed: this.registry.has(provider),
         redirectUri: this.redirectUri(provider),
         setupSteps: PROVIDER_INFO[provider].setupSteps,
@@ -195,15 +198,16 @@ export class ConnectionApps {
     return out;
   }
 
-  async saveApp(adminId: string, provider: ConnectionProviderId, input: { enabled?: boolean; clientId?: string | null; clientSecret?: string; tenant?: string }): Promise<AdminProviderView[]> {
+  async saveApp(adminId: string, provider: ConnectionProviderId, input: { enabled?: boolean; clientId?: string | null; clientSecret?: string; tenant?: string; driveScope?: 'narrow' | 'full' }): Promise<AdminProviderView[]> {
     const patch: Record<string, unknown> = {};
     if (input.enabled !== undefined) patch.enabled = input.enabled;
     if (input.clientId !== undefined) patch.clientId = input.clientId;
     if (input.tenant !== undefined && provider === 'microsoft') patch.tenant = input.tenant;
+    if (input.driveScope !== undefined && provider === 'google') patch.driveScope = input.driveScope;
     if (Object.keys(patch).length > 0) await this.settings?.patchSettings({ connections: { providers: { [provider]: patch } } } as never, adminId);
     if (input.clientSecret) await this.credentials.setSecret(connectionAppPurpose(provider), CONNECTION_APP_SECRET_NAME, input.clientSecret);
     this.invalidate();
-    await this.events.audit(adminId, CONNECTION_AUDIT.appSaved, adminId, { provider, enabled: input.enabled ?? null, secretSet: Boolean(input.clientSecret) }, 'connection_app');
+    await this.events.audit(adminId, CONNECTION_AUDIT.appSaved, adminId, { provider, enabled: input.enabled ?? null, secretSet: Boolean(input.clientSecret), ...(input.driveScope && provider === 'google' ? { driveScope: input.driveScope } : {}) }, 'connection_app');
     return this.adminView();
   }
 

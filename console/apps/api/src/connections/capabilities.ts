@@ -673,7 +673,7 @@ export function limitResult(service: CapabilityService, method: string, result: 
 export interface CapabilityContext extends ConnectionContext {
   limits: CapabilityLimits;
   /** The connection as it is now: its provider, the address (the `From` of mail) and the switches that are on. */
-  connection: { provider: ConnectionProviderId; label: string; accountEmail: string; capabilities: Capability[]; /** The provider's stable account id (Microsoft: `<tenant id>:<object id>`, which tells a personal account from a work one). */ accountId?: string };
+  connection: { provider: ConnectionProviderId; label: string; accountEmail: string; capabilities: Capability[]; /** The provider's stable account id (Microsoft: `<tenant id>:<object id>`, which tells a personal account from a work one). */ accountId?: string; /** E58.4: the Drive permission (`driveScopeOf`); absent: narrow at Google. */ driveScope?: 'narrow' | 'full' };
 }
 
 /**

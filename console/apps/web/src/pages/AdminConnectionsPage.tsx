@@ -1,10 +1,10 @@
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
-import { Alert, Box, Button, FormControlLabel, FormHelperText, IconButton, InputAdornment, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, InputAdornment, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 
-import { getAdminApps, getAdminMcp, removeAdminApp, saveAdminApp, saveAdminMcp, type AdminProvider, type McpAdmin } from '../connections/api';
+import { getAdminApps, getAdminMcp, removeAdminApp, saveAdminApp, saveAdminMcp, type AdminProvider, type DriveScope, type McpAdmin } from '../connections/api';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import type { DiagnosticTarget } from '../diagnostics/api';
 import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
@@ -31,6 +31,7 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
   const [clientId, setClientId] = useState(provider.clientId ?? '');
   const [clientSecret, setClientSecret] = useState('');
   const [tenant, setTenant] = useState(provider.tenant ?? 'common');
+  const [driveScope, setDriveScope] = useState<DriveScope>(provider.driveScope ?? 'full');
   const [testing, setTesting] = useState<DiagnosticTarget | null>(null);
   // Re-sync after a save or a reload, never on mount: a mount-time copy could undo a click made right after the card appeared (#1044).
   useOnNewValue(provider, (p) => {
@@ -38,6 +39,7 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
     setClientId(p.clientId ?? '');
     setClientSecret('');
     setTenant(p.tenant ?? 'common');
+    setDriveScope(p.driveScope ?? 'full');
   });
 
   const complete = clientId.trim().length > 0 && (provider.hasClientSecret || clientSecret.length > 0);
@@ -45,7 +47,7 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const all = await action.run('save', () =>
-      saveAdminApp(api, provider.provider, { enabled: enabled && complete, clientId: clientId.trim() || null, ...(clientSecret ? { clientSecret } : {}), ...(provider.provider === 'microsoft' ? { tenant: tenant.trim() || 'common' } : {}) }),
+      saveAdminApp(api, provider.provider, { enabled: enabled && complete, clientId: clientId.trim() || null, ...(clientSecret ? { clientSecret } : {}), ...(provider.provider === 'microsoft' ? { tenant: tenant.trim() || 'common' } : {}), ...(provider.provider === 'google' && provider.driveScope !== undefined ? { driveScope } : {}) }),
     );
     if (all) {
       onChange(all);
@@ -139,6 +141,22 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
           />
           {provider.provider === 'microsoft' && (
             <TextField label="Tenant" value={tenant} onChange={(e) => setTenant(e.target.value)} disabled={!canWrite} fullWidth helperText="common (work, school and personal accounts), organizations, consumers, or a tenant id." />
+          )}
+          {provider.provider === 'google' && provider.driveScope !== undefined && (
+            <FormControl disabled={!canWrite}>
+              <FormLabel id={`${id}-drive`}>Drive permission</FormLabel>
+              <RadioGroup aria-labelledby={`${id}-drive`} value={driveScope} onChange={(e) => setDriveScope(e.target.value as DriveScope)}>
+                <FormControlLabel value="full" control={<Radio />} label="The whole Drive (recommended)" />
+                <FormControlLabel value="narrow" control={<Radio />} label="Only files Hexactra created or the owner picked" />
+              </RadioGroup>
+              <FormHelperText component="div">
+                With the whole Drive, the agent finds any folder, file or sheet a goal names, with no picking. Google calls this a restricted
+                permission: add the Drive scope (…/auth/drive) on your consent screen&apos;s Data access page and put the app In production
+                (an unverified app works for its own users after Google&apos;s &quot;unverified app&quot; warning; in Testing, sign-ins expire every 7 days;
+                publishing to everyone needs Google&apos;s review). A prompt-injected agent could read and change the whole Drive (Stop and the activity log
+                still apply). Accounts connected with the other permission keep working and are asked to reconnect.
+              </FormHelperText>
+            </FormControl>
           )}
           <div>
             <FormControlLabel control={<Switch checked={enabled} onChange={(e) => setEnabled(e.target.checked)} disabled={!canWrite || !complete} />} label={`Let users connect ${provider.displayName}`} />

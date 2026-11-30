@@ -98,6 +98,18 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
           {c.lastUsedAt ? <RelativeTime iso={c.lastUsedAt} prefix="Last used " /> : 'Not used yet'}
         </Typography>
         <ConnectionDetails connectionId={c.id} canReadRuns={canReadRuns} />
+        {c.drive?.reconnectForFull && c.status === 'active' && (
+          <Box sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Hexactra sees only the Drive files it created or you picked.
+            </Typography>
+            {canWrite && (
+              <Button variant="outlined" size="small" onClick={onReconnect} disabled={busy} sx={{ mt: 0.5, ...TOUCH }}>
+                Reconnect to give Hexactra your whole Drive
+              </Button>
+            )}
+          </Box>
+        )}
         {c.status === 'needs_reconnect' && canWrite && (
           <Button variant="contained" color="warning" size="small" onClick={onReconnect} disabled={busy} sx={{ mt: 1, ...TOUCH }}>
             {c.mcp ? 'Update sign-in' : 'Reconnect'}

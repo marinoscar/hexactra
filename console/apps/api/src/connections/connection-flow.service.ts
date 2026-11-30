@@ -24,6 +24,7 @@ import { defaultLabel, uniqueLabel } from './connection-labels';
 import { ConnectionProviderRegistry } from './connection-provider.registry';
 import { ConnectionTokenStore } from './connection-token.store';
 import { capabilitiesOf } from './connection-view';
+import { DRIVE_FULL_SCOPE } from './drive-scope';
 import type { ConnectionProviderAdapter, ProviderApp, TokenSet } from './provider';
 
 /** What the callback tells the browser (query values on the return page): a closed set. */
@@ -66,6 +67,7 @@ export function safeReturnTo(raw: string | null | undefined): string {
 export const bindingCookieName = (state: string): string => `hx_conn_${sha256Hex(state).slice(0, 16)}`;
 
 const union = <T>(a: readonly T[], b: readonly T[]): T[] => [...new Set([...a, ...b])];
+const sameSet = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
 /** How long a callback that claimed its flow is remembered, so a duplicate delivery answers the same outcome (#672). */
 const SEEN_WINDOW_MS = 2 * 60_000;
@@ -108,6 +110,18 @@ export class ConnectionFlowService {
     private readonly events: ConnectionEvents,
   ) {}
 
+  /**
+   * E58.4: an administrator who switched Google back to `narrow` is honoured at the next reconnect: the full `drive` scope is no
+   * longer recorded (Google's incremental consent may still return it), as long as dropping it loses no capability (a reconnect
+   * that asked for mail only keeps `drive` until one asks for `drive.file` again).
+   */
+  private async honourDriveScope(provider: ConnectionProviderId, adapter: ConnectionProviderAdapter, scopes: string[]): Promise<string[]> {
+    if (provider !== 'google' || !scopes.includes(DRIVE_FULL_SCOPE)) return scopes;
+    if ((await this.apps.system()).google.driveScope !== 'narrow') return scopes;
+    const narrowed = scopes.filter((s) => s !== DRIVE_FULL_SCOPE);
+    return sameSet(adapter.capabilitiesGranted(narrowed), adapter.capabilitiesGranted(scopes)) ? narrowed : scopes;
+  }
+
   // ---- starting ----
 
   async start(userId: string, input: StartInput): Promise<StartResult> {
@@ -119,7 +133,9 @@ export class ConnectionFlowService {
 
     const capabilities = normalizeCapabilities(input.capabilities);
     const asked = input.connectionId ? addedCapabilities(input.alreadyGranted ?? [], capabilities) : capabilities;
-    const scopes = adapter.scopesFor(asked.length > 0 ? asked : capabilities);
+    // E58.4: Google's Drive permission is the administrator's choice (`full` by default); the adapter swaps `drive.file` for `drive`.
+    const driveScope = input.provider === 'google' ? (await this.apps.system()).google.driveScope : undefined;
+    const scopes = adapter.scopesFor(asked.length > 0 ? asked : capabilities, driveScope ? { driveScope } : {});
     await this.assertLabelUsable(userId, input);
 
     const state = randomToken(32);
@@ -286,7 +302,7 @@ export class ConnectionFlowService {
     }
 
     // What the provider says it granted, nothing assumed: an empty answer grants nothing (an adapter fills in the requested scopes when its provider omits `scope`, RFC 6749 §5.1).
-    const grantedScopes = union(existing?.grantedScopes ?? [], tokens.scopes);
+    const grantedScopes = await this.honourDriveScope(provider, adapter, union(existing?.grantedScopes ?? [], tokens.scopes));
     const granted = adapter.capabilitiesGranted(grantedScopes);
     const desired = existing ? normalizeCapabilities([...requested, ...capabilitiesOf(existing)]) : requested;
     const capabilities = keepSupported(desired, granted);

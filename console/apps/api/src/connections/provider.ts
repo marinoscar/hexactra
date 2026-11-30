@@ -88,6 +88,8 @@ export interface ConnectionDiagnoseInput {
   app?: ProviderApp | null;
   /** The administrator's switch for the provider. */
   providerEnabled?: boolean;
+  /** Google only (E58.4): the Drive permission the administrator asks for now (`full` by default). */
+  driveScopeWanted?: 'narrow' | 'full';
   /** The token's times as stored when the report started (before `sign_in` refreshed it). Never the token. */
   token?: { expiresAt: Date | null; lastRefreshAt: Date | null; createdAt: Date };
   /** The server's clock (tests replace it). */
@@ -105,10 +107,15 @@ export interface ProviderAppDiagnoseInput {
   signal: AbortSignal;
 }
 
+/** E58.4 (#1211): how a consent asks. `driveScope` (Google only): `full` asks for the whole Drive instead of `drive.file`. */
+export interface ScopeOptions {
+  driveScope?: 'narrow' | 'full';
+}
+
 export interface ConnectionProviderAdapter {
   readonly id: ConnectionProviderId;
   /** The least permissions the capabilities need (scopes at Google, permissions at Microsoft), from the decision record (E39.1). */
-  scopesFor(capabilities: readonly Capability[]): string[];
+  scopesFor(capabilities: readonly Capability[], opts?: ScopeOptions): string[];
   /** The URL the owner's browser is sent to: PKCE (S256), `state`, a login hint and incremental consent. */
   authorizeUrl(input: AuthorizeInput): string;
   /** Exchanges the code and reads the account's stable id and email. Throws `OAuthClientError`. */

@@ -62606,6 +62606,13 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "driveScope": {
+                        "type": "string",
+                        "enum": [
+                          "narrow",
+                          "full"
+                        ]
                       }
                     }
                   },
@@ -64272,6 +64279,13 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "driveScope": {
+                        "type": "string",
+                        "enum": [
+                          "narrow",
+                          "full"
+                        ]
                       }
                     }
                   },
@@ -65921,6 +65935,13 @@
                           {
                             "type": "null"
                           }
+                        ]
+                      },
+                      "driveScope": {
+                        "type": "string",
+                        "enum": [
+                          "narrow",
+                          "full"
                         ]
                       }
                     }
@@ -94278,6 +94299,28 @@
               "toolsFetchedAt",
               "purpose"
             ]
+          },
+          "drive": {
+            "description": "Google only (E58.4): the Drive permission this connection was granted.",
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "full"
+                ],
+                "description": "`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`)."
+              },
+              "reconnectForFull": {
+                "type": "boolean",
+                "description": "The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then."
+              }
+            },
+            "required": [
+              "scope",
+              "reconnectForFull"
+            ]
           }
         },
         "required": [
@@ -94721,6 +94764,28 @@
               "purpose"
             ]
           },
+          "drive": {
+            "description": "Google only (E58.4): the Drive permission this connection was granted.",
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "full"
+                ],
+                "description": "`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`)."
+              },
+              "reconnectForFull": {
+                "type": "boolean",
+                "description": "The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then."
+              }
+            },
+            "required": [
+              "scope",
+              "reconnectForFull"
+            ]
+          },
           "usedBy": {
             "type": "array",
             "items": {
@@ -94953,6 +95018,28 @@
                   "toolsFetchedAt",
                   "purpose"
                 ]
+              },
+              "drive": {
+                "description": "Google only (E58.4): the Drive permission this connection was granted.",
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "narrow",
+                      "full"
+                    ],
+                    "description": "`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`)."
+                  },
+                  "reconnectForFull": {
+                    "type": "boolean",
+                    "description": "The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then."
+                  }
+                },
+                "required": [
+                  "scope",
+                  "reconnectForFull"
+                ]
               }
             },
             "required": [
@@ -95146,6 +95233,21 @@
               "null"
             ]
           },
+          "driveScope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Google only (E58.4): the Drive permission the consent asks for. Null elsewhere."
+          },
           "installed": {
             "type": "boolean",
             "description": "The code for this provider is installed on this deployment."
@@ -95194,6 +95296,7 @@
           "clientId",
           "hasClientSecret",
           "tenant",
+          "driveScope",
           "installed",
           "redirectUri",
           "setupSteps",
@@ -95232,6 +95335,14 @@
             "minLength": 1,
             "maxLength": 100,
             "pattern": "^[A-Za-z0-9.-]+$"
+          },
+          "driveScope": {
+            "description": "Google only (E58.4): the Drive permission the consent asks for. `full` (default): Google's `drive` scope, the whole Drive (a restricted scope: add it on the consent screen's Data access page and put the app In production). `narrow`: `drive.file`, only files the app created or the owner picked. A connection keeps what it was granted until it is reconnected.",
+            "type": "string",
+            "enum": [
+              "narrow",
+              "full"
+            ]
           }
         },
         "additionalProperties": false
@@ -124597,6 +124708,28 @@
                       "toolsFetchedAt",
                       "purpose"
                     ]
+                  },
+                  "drive": {
+                    "description": "Google only (E58.4): the Drive permission this connection was granted.",
+                    "type": "object",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "narrow",
+                          "full"
+                        ],
+                        "description": "`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`)."
+                      },
+                      "reconnectForFull": {
+                        "type": "boolean",
+                        "description": "The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then."
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "reconnectForFull"
+                    ]
                   }
                 },
                 "required": [
@@ -125491,6 +125624,28 @@
                   "tools",
                   "toolsFetchedAt",
                   "purpose"
+                ]
+              },
+              "drive": {
+                "description": "Google only (E58.4): the Drive permission this connection was granted.",
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "narrow",
+                      "full"
+                    ],
+                    "description": "`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`)."
+                  },
+                  "reconnectForFull": {
+                    "type": "boolean",
+                    "description": "The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then."
+                  }
+                },
+                "required": [
+                  "scope",
+                  "reconnectForFull"
                 ]
               }
             },

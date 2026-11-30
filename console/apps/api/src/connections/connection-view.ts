@@ -2,6 +2,7 @@
 // scope string, a token or a provider message. `statusReason` is a stable code.
 import type { Connection } from '@prisma/client';
 
+import { driveScopeOf, driveScopeUpgradable, type DriveScope } from './drive-scope';
 import { CAPABILITIES, CAPABILITY_GROUPS, isCapability, type Capability, type CapabilityGroup } from './connections.constants';
 
 /** What an MCP connection adds to its view (E39.9): where it points, how it signs in, and what its tools stand at. Never a secret. */
@@ -35,12 +36,14 @@ export interface ConnectionView {
   lastRefreshAt: string | null;
   /** Provider `mcp` only. */
   mcp?: McpConnectionInfo;
+  /** Provider `google` only (E58.4): the Drive permission it was granted, and whether a reconnect would give the whole Drive. */
+  drive?: { scope: DriveScope; reconnectForFull: boolean };
 }
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
 /** The view of a row. `granted` comes from the provider's adapter (the caller computes it from `grantedScopes`). */
-export function toView(row: Connection, granted: readonly Capability[]): ConnectionView {
+export function toView(row: Connection, granted: readonly Capability[], wantedDriveScope: DriveScope = 'full'): ConnectionView {
   return {
     id: row.id,
     provider: row.provider,
@@ -55,6 +58,7 @@ export function toView(row: Connection, granted: readonly Capability[]): Connect
     connectedAt: row.connectedAt.toISOString(),
     lastUsedAt: iso(row.lastUsedAt),
     lastRefreshAt: iso(row.lastRefreshAt),
+    ...(row.provider === 'google' ? { drive: { scope: driveScopeOf(row), reconnectForFull: driveScopeUpgradable(row, wantedDriveScope) } } : {}),
   };
 }
 
