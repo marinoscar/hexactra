@@ -197,15 +197,31 @@ const seenOf = (ctx: FilesContext): SeenFile[] => {
   return Array.isArray(m.filesSeen) ? m.filesSeen : [];
 };
 
-const hashKey = (f: FileView): string | null => (typeof f.sha256 === 'string' && f.sha256.length >= 32 ? f.sha256.slice(0, 32).toLowerCase() : null);
+const hashKey = (sha: string | null | undefined): string | null => (typeof sha === 'string' && /^[0-9a-f]{32,}$/i.test(sha) ? sha.slice(0, 32).toLowerCase() : null);
+
+/** The digest key of each newly stored file (the store's `contentDigest`); a failure is no key, never an error. */
+export async function digestsOf(ctx: FilesContext, stored: readonly FileView[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const store = ctx.ext.files?.store;
+  if (!store?.contentDigest) return out;
+  for (const f of stored) {
+    try {
+      const h = hashKey(await store.contentDigest(f.handle));
+      if (h) out.set(f.handle, h);
+    } catch {
+      // Not known: no comparison.
+    }
+  }
+  return out;
+}
 
 /** The earlier file of this run each newly stored one duplicates (same bytes): handle → the earlier handle and the step that stored it. */
-export function duplicatesOf(ctx: FilesContext, stored: readonly FileView[]): Map<string, { handle: string; step: number | null }> {
+export function duplicatesOf(ctx: FilesContext, stored: readonly FileView[], digests: ReadonlyMap<string, string>): Map<string, { handle: string; step: number | null }> {
   const out = new Map<string, { handle: string; step: number | null }>();
   const seen = seenOf(ctx);
   const thisWait = new Map<string, string>();
   for (const f of stored) {
-    const h = hashKey(f);
+    const h = digests.get(f.handle);
     if (!h) continue;
     const before = seen.find((s) => s.h === h && s.handle !== f.handle);
     if (before) out.set(f.handle, { handle: before.handle, step: before.step });
@@ -216,9 +232,9 @@ export function duplicatesOf(ctx: FilesContext, stored: readonly FileView[]): Ma
 }
 
 /** Remembers the files a step stored (the run's memory, saved with it): the next wait can say when a download repeats one. */
-export function rememberStored(ctx: FilesContext, stored: readonly FileView[], step: number): void {
+export function rememberStored(ctx: FilesContext, stored: readonly FileView[], digests: ReadonlyMap<string, string>, step: number): void {
   const add = stored.flatMap((f) => {
-    const h = hashKey(f);
+    const h = digests.get(f.handle);
     return h ? [{ h, handle: f.handle, step }] : [];
   });
   if (add.length === 0) return;
@@ -294,10 +310,11 @@ export async function runWait(ctx: FilesContext, tool: string, port: DownloadPor
     spanOutcome(ctx, 'stopped');
     return STOPPED_TEXT;
   }
-  const duplicates = duplicatesOf(ctx, r.stored);
+  const digests = await digestsOf(ctx, r.stored);
+  const duplicates = duplicatesOf(ctx, r.stored, digests);
   const report = reportWait(ctx, r, duplicates);
   if (duplicates.size) report.args.duplicates = [...duplicates.keys()];
   await ctx.record('action', tool, { ...argsBase, ...report.args }, report.ok, r.stopped ? `${report.summary}; stopped by the owner` : report.summary, started, undefined, { contentHash: report.contentHash });
-  rememberStored(ctx, r.stored, ctx.state.seq);
+  rememberStored(ctx, r.stored, digests, ctx.state.seq);
   return r.stopped ? `${report.text}\n${STOPPED_TEXT}` : report.text;
 }

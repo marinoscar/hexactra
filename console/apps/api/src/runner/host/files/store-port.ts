@@ -22,7 +22,6 @@ export function fileView(meta: AgentFileMeta): FileView {
     originDomain: meta.originDomain,
     createdAt: meta.createdAt,
     expiresAt: meta.expiresAt,
-    sha256: meta.sha256,
   };
 }
 
@@ -55,6 +54,15 @@ export function storePort(files: FileStore, owner: FileOwner): FileStorePort {
         await files.remove(owner, meta.id);
         return fileView(meta);
       }),
+    // E58.13 (#1235): compared only, never returned in a view.
+    contentDigest: async (file) => {
+      try {
+        const meta = await files.get(owner, file);
+        return meta.state === 'ready' ? meta.sha256 : null;
+      } catch {
+        return null;
+      }
+    },
     usage: () =>
       coded(async () => {
         const u = await files.usage(owner);

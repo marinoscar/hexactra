@@ -108,8 +108,7 @@ describe('wait_for_download: the same file twice (E58.13, #1235)', () => {
     const run = fakeFilesRun();
     run.downloads.start({ name: 'a.pdf', content: 'same' });
     await wait(run);
-    const real = run.fileStore.put.bind(run.fileStore);
-    run.fileStore.put = (input) => Object.assign(real(input), { sha256: undefined as unknown as string });
+    run.fileStore.digests = false;
     run.downloads.start({ name: 'a.pdf', content: 'same' });
     expect(await wait(run)).not.toContain('same file');
   });
