@@ -369,3 +369,4 @@ Every way Chrome hands the agent a file is proven case by case on real, headful 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
 - **Reading a file's text** (#1152), and uploading one to a connected account (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
 - **A file column in a batch**, and files kept for a scheduled task (files live 24 hours; a product decision for later).
+- A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).

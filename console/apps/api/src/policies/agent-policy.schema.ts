@@ -96,6 +96,7 @@ const contextSchema = z
     observationChars: z.number().int().min(500).max(20_000).describe('Most characters of one page observation sent to the model.'),
     connectionReadMessages: z.number().int().min(1).max(500).optional().describe("Most mail messages a run may read through the owner's connections (E39.7). Default 25."),
     connectionReadChars: z.number().int().min(1_000).max(2_000_000).optional().describe("Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000."),
+    connectionFileBytes: z.number().int().min(1_048_576).max(53_687_091_200).optional().describe("Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB)."),
   })
   .describe('Context efficiency: how much the model sees each round.');
 

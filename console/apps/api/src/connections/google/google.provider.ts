@@ -1,6 +1,8 @@
 import type { CalendarCapability, CapabilityContext, CapabilityProvider, DocumentsCapability, MailCapability } from '../capabilities';
 import { GoogleCalendar } from './google-calendar';
+import type { ConnectionFilePort } from '../files/connection-file-port';
 import { GoogleDocuments } from './google-docs';
+import { GoogleFiles } from './google-files';
 import { GoogleHttp, type TokenSource } from './google-http';
 import { GoogleMail } from './gmail';
 
@@ -23,5 +25,9 @@ export class GoogleCapabilityProvider implements CapabilityProvider {
 
   documents(ctx: CapabilityContext): DocumentsCapability {
     return new GoogleDocuments(ctx, this.http, this.tokens);
+  }
+
+  files(ctx: CapabilityContext): ConnectionFilePort {
+    return new GoogleFiles(ctx, this.http, this.tokens);
   }
 }
