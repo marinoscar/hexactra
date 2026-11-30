@@ -413,6 +413,10 @@ function memoryStore(settings: Partial<FilesSettings> = {}) {
       return row;
     },
     get: async (owner, ref) => find(owner, ref),
+    // The web port never opens a stored file: `open` is the upload port's (#1150).
+    open: async () => {
+      throw new AgentFileError('FILE_NOT_FOUND');
+    },
     list: async (owner, filter = {}) => ({ items: ready(owner).filter((r) => (!filter.source || r.source === filter.source) && (!filter.runId || r.runId === filter.runId)), nextCursor: null }),
     usage: async () => ({ files: 0, bytes: 0, quotaUsedBytes: 0, quotaBytes: 0, maxFileBytes: 0 }),
     remove: async (owner, ref) => {

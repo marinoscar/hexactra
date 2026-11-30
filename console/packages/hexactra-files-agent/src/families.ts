@@ -12,7 +12,7 @@ export const HOW_TO_FILES = [
   '- To save what the browser would show instead of download (a PDF, an image, a text page), use download_url with its address.',
   '- When fewer files arrive than you expected, fetch the others one at a time, or with download_url.',
   '- A download is given to this job only when it is certain this job started it. If a file you expected does not appear, start it again or use download_url.',
-  // howto: E57.16 (#1150) upload_file
+  "- To move a file from one site to another: download it, then use upload_file on the other site's file field. Do not click through a file chooser by hand unless upload_file says it cannot find a field. After an upload, look at the page: it may still need its upload or submit control pressed.",
 
   // howto: E57.18 (#1152) file_read
 

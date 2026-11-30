@@ -2,7 +2,7 @@
 import { FabricError, type FabricClient } from '../../fabric/fabric.client';
 import { BrowserAborted, BrowserError, type ActionOp, type BrowserPort } from '@marinoscar/hexactra-browser-agent/browser-port';
 import { captureScreen, captureTrace, type Screen, type ScreenView, type TraceShot } from '@marinoscar/hexactra-browser-agent/vision';
-import { ACTION_TIMEOUT_MS, type FabricSession } from '../fabric-session';
+import { ACTION_TIMEOUT_MS, type FabricOperation, type FabricSession } from '../fabric-session';
 
 /** Stop ended the wait: `BrowserAborted`; any other fabric failure keeps its message; anything else is not the fabric's and passes through. */
 function asBrowserError(e: unknown): unknown {
@@ -38,6 +38,19 @@ export class FabricBrowser implements BrowserPort {
     } catch (e) {
       throw asBrowserError(e);
     }
+  }
+
+  /** The session's id, opening the run's browser when it has none yet: an upload's transfers belong to the session (E57.16, #1150). */
+  async id(): Promise<string> {
+    return this.ready();
+  }
+
+  /**
+   * As `act`, but a failure is the fabric's own error (its kind, status and code), for a caller that maps it to a closed code and must
+   * tell a refusal that sent nothing from an answer that never came (an upload, #1150).
+   */
+  async actFabric(action: Record<string, unknown>, timeoutMs: number, opts: { signal?: AbortSignal; waitForTakeover?: boolean } = {}): Promise<FabricOperation> {
+    return this.session.act(await this.ready(), action, timeoutMs, opts);
   }
 
   async typeSecret(opts: { handoffId: string; selector: string; clear?: boolean; submit?: boolean }): Promise<ActionOp> {

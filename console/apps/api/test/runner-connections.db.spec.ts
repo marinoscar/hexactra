@@ -1,15 +1,24 @@
 // Agent tools for connections (E39.7, #604) against a real database, a scripted model, an in-memory fabric and the capability double: which
 // tools a run is offered, reading (free, capped, marked as data), the first-use card for anything that changes something, "Don't ask again"
 // with its recipient rule, the account being explicit, injection, a crash around a send, what the step rows hold, and runs without a browser.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createApp } from '../src/main';
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
 import { RunStopSignal } from '../src/runner/stop-signal';
 import { CapabilityError } from '../src/connections/capabilities';
 import { CapabilityProviderRegistry } from '../src/connections/capability-provider.registry';
 import { balancedSpec } from '../src/policies/builtin-policies';
 import { installMemoryTracing } from './helpers/otel-memory';
 import { connectionKit, fakeFabric, login, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
+import { memoryObjects } from './support/fake-file-downloads';
+import { withFileUploads } from './support/fake-file-uploads';
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 let app: NestFastifyApplication;
 let kit: Kit;
@@ -907,25 +916,84 @@ describe('the tools one by one', () => {
     expect(a.uploads.size).toBe(0);
   });
 
-  it('hands an attachment to the browser by a short-lived handle, and removes it after', async () => {
-    const r = await setup('attach', [['Work', READ, 'read']], { needsBrowser: 'always' });
-    const a = kit.fake.account(r.conns[0]!.id);
-    const m = a.addMessage({ subject: 'Form', attachments: [{ id: 'att1', filename: 'form.pdf', contentType: 'application/pdf', bytes: Buffer.from('%PDF-secret-attachment-bytes') }] });
-    const fabric = fakeFabric();
-    const stored = new Map<string, Buffer>();
-    const runner = kit.runner(scriptedModel([[['mail_attachment_to_browser', { connection: null, message_id: m.id, attachment_id: 'att1', selector: '#file' }], FINISH]]), fabric);
-    runner.artifacts = { put: async (k: string, b: Buffer) => void stored.set(k, b), get: async (k: string) => (stored.has(k) ? { bytes: stored.get(k)!, contentType: 'application/pdf' } : null), delete: async (k: string) => void stored.delete(k) };
-    // Drive the same run with the model defined above.
-    await runner.advance(r.run.id, r.userId, null);
-    const upload = fabric.actions.find((x) => x.type === 'upload_file') as { selector: string; file: Record<string, unknown> } | undefined;
-    expect(upload).toBeDefined();
-    expect(upload!.selector).toBe('#file');
-    // A handle (a store key) and facts about the file: never its bytes.
-    expect(upload!.file).toMatchObject({ name: 'form.pdf', content_type: 'application/pdf' });
-    expect(JSON.stringify(upload)).not.toContain('secret-attachment-bytes');
-    expect(typeof upload!.file.artifact_key).toBe('string');
-    expect(stored.size).toBe(0);
-    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'mail_attachment_to_browser' } });
-    expect(JSON.stringify(step)).not.toContain('secret-attachment-bytes');
+  // E57.16 (#1150): the attachment is stored in agent storage (source `mail`) and uploaded through the same port as `upload_file`.
+  describe('mail_attachment_to_browser', () => {
+    const BYTES = '%PDF-secret-attachment-bytes';
+    const storage = memoryObjects();
+    let agentFiles: AgentFilesService;
+    let savedInternals: { objects?: unknown; systemSettings?: unknown };
+    beforeAll(() => {
+      agentFiles = app.get(AgentFilesService, { strict: false });
+      const internals = agentFiles as unknown as typeof savedInternals;
+      savedInternals = { objects: internals.objects, systemSettings: internals.systemSettings };
+      internals.objects = storage;
+      internals.systemSettings = { getNamespace: async () => ({}) };
+    });
+    afterAll(() => {
+      Object.assign(agentFiles as unknown as object, savedInternals);
+    });
+
+    async function attach(name: string) {
+      const r = await setup(name, [['Work', READ, 'read']], { needsBrowser: 'always' });
+      const a = kit.fake.account(r.conns[0]!.id);
+      const m = a.addMessage({ subject: 'Form', attachments: [{ id: 'att1', filename: 'form.pdf', contentType: 'application/pdf', bytes: Buffer.from(BYTES) }] });
+      const fabric = fakeFabric();
+      const uploads = withFileUploads(fabric);
+      const call: Call = ['mail_attachment_to_browser', { connection: null, message_id: m.id, attachment_id: 'att1', selector: '#file' }];
+      return { r, fabric, uploads, call };
+    }
+
+    it('puts an attachment on the page by handle: the page receives the same bytes, the transfer is deleted, and no step holds them', async () => {
+      const { r, fabric, uploads, call } = await attach('attach');
+      uploads.fields.set('#file', {});
+      const model = scriptedModel([[call, FINISH]]);
+      const runner = kit.runner(model, fabric);
+      runner.agentFiles = agentFiles;
+      await runner.advance(r.run.id, r.userId, null);
+
+      // The attachment is a file in agent storage now: the owner sees it on the Files page, and a later tool can use its handle.
+      const stored = await kit.prisma.agentFile.findFirstOrThrow({ where: { userId: r.userId, source: 'mail' } });
+      expect(stored).toMatchObject({ name: 'form.pdf', state: 'ready', runId: r.run.id, sha256: sha256(BYTES) });
+
+      // The action names a transfer: a handle and facts about the file, never its bytes, a store key or the old shape.
+      const upload = fabric.actions.find((x) => x.type === 'upload_file') as Record<string, unknown>;
+      expect(upload).toEqual({ type: 'upload_file', target: { selector: '#file' }, files: [{ transfer_id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'form.pdf', size: BYTES.length, sha256: sha256(BYTES) }] });
+      expect(JSON.stringify(upload)).not.toContain('secret-attachment-bytes');
+      expect(uploads.received).toEqual([{ target: '#file', files: [{ name: 'form.pdf', size: BYTES.length, sha256: sha256(BYTES) }] }]);
+      // Nothing staged outlives the call.
+      expect(uploads.transfers.size).toBe(0);
+      expect(uploads.calls.at(-1)).toMatch(/^DELETE \/v1\/transfers\/<id>/);
+
+      expect(model.outputs[0]).toContain("The page's file field now holds 1 file.");
+      expect(model.outputs[0]).toContain(`- ${stored.handle} "form.pdf" — PDF, 28 B`);
+      const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'mail_attachment_to_browser' } });
+      expect(step).toMatchObject({ ok: true, phase: 'done', summary: 'put 1 file on the page (28 B, input): "form.pdf"' });
+      // `files` is what the run page reads for a file the tool stored.
+      expect(step.args).toMatchObject({ connection: 'Work', attachment_id: 'att1', selector: '#file', files: [{ handle: stored.handle, id: stored.id, name: 'form.pdf', size: 28 }], set: 1, mechanism: 'input' });
+      expect(JSON.stringify(step)).not.toContain('secret-attachment-bytes');
+      expect(JSON.stringify(step)).not.toContain(sha256(BYTES));
+    });
+
+    it('a page that takes no file is the fixed sentence of the code, and the transfer is still deleted', async () => {
+      const { r, fabric, uploads, call } = await attach('attach-fail');
+      const model = scriptedModel([[call, FINISH]]);
+      const runner = kit.runner(model, fabric);
+      runner.agentFiles = agentFiles;
+      await runner.advance(r.run.id, r.userId, null);
+      expect(model.outputs[0]).toBe('That target does not take a file: it is not a file field, and clicking it opened no file chooser. Look at the page and give the file field itself, or the button or drop zone that opens it.');
+      expect(uploads.transfers.size).toBe(0);
+      expect(await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'mail_attachment_to_browser' } })).toMatchObject({ ok: false, summary: 'failed (NO_FILE_FIELD)' });
+    });
+
+    it('without agent files it says so and sends nothing; the old staging in the run store is gone from the code', async () => {
+      const { r, fabric, uploads, call } = await attach('attach-off');
+      const model = scriptedModel([[call, FINISH]]);
+      await kit.runner(model, fabric).advance(r.run.id, r.userId, null);
+      expect(model.outputs[0]).toBe('An attachment cannot be put on a page in this job: agent files are not available. Tell the owner and ask them to attach it.');
+      expect(fabric.actions.some((x) => x.type === 'upload_file')).toBe(false);
+      expect(uploads.calls).toEqual([]);
+      const source = readFileSync(join(__dirname, '../src/runner/host/tools/connections/mail.ts'), 'utf8');
+      for (const gone of ['artifact_key', 'upload-${', 'artifacts.put']) expect(source).not.toContain(gone);
+    });
   });
 });

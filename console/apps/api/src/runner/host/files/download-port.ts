@@ -21,6 +21,7 @@ import { FabricError, type FabricClient } from '../../../fabric/fabric.client';
 import type { FabricOperation } from '../../fabric-session';
 import { downloadErrorCode, downloadViews, pulledTransfer, pullTimeoutMs, type PulledTransfer } from './fabric-downloads';
 import { fileView, storeErrorCode, type FileStore } from './store-port';
+import { SessionTransfers } from './transfers';
 
 /** How long one extension call (poll, start, cancel, release) may take. */
 export const DOWNLOAD_CALL_TIMEOUT_MS = 20_000;
@@ -48,10 +49,12 @@ export interface FabricDownloadsOptions {
 const aborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
 
 export class FabricDownloads implements DownloadPort {
-  /** Whether the session's transfers are reached with the owner's id (a session opened for an owner) or without (#1141). Learned at the first call. */
-  private withOwner: boolean | null = null;
+  /** The session's transfers, reached with the owner's id (a session opened for an owner) or without (#1141): `files/transfers.ts`. */
+  private readonly transfers: SessionTransfers;
 
-  constructor(private readonly o: FabricDownloadsOptions) {}
+  constructor(private readonly o: FabricDownloadsOptions) {
+    this.transfers = new SessionTransfers(o.fabric, o.owner.userId);
+  }
 
   /** One extension or agent action; every failure is a code. `fallback` is the code of a failure the fabric did not name. */
   private async call(action: Record<string, unknown>, timeoutMs: number, opts: { signal?: AbortSignal; waitForTakeover?: boolean; fallback?: FileToolErrorCode }): Promise<Record<string, unknown>> {
@@ -153,23 +156,9 @@ export class FabricDownloads implements DownloadPort {
     await this.o.files.remove(this.o.owner, id).catch(() => undefined);
   }
 
-  /**
-   * One transfer route, with the owner the session was opened for. A session opened without an owner (a run without saved logins) is
-   * reached without `owner_id`; the fabric answers 404 for the wrong one, so the other form is tried once and remembered.
-   */
-  private async transfer(method: 'GET' | 'DELETE', path: string, opts: { timeoutMs: number; signal?: AbortSignal }): Promise<Response> {
-    const attempt = (withOwner: boolean) => this.o.fabric.raw(method, path, { ...(withOwner ? { query: { owner_id: this.o.owner.userId } } : {}), timeoutMs: opts.timeoutMs, retries: 0, ...(opts.signal ? { signal: opts.signal } : {}) });
-    const first = this.withOwner ?? true;
-    try {
-      const res = await attempt(first);
-      this.withOwner = first;
-      return res;
-    } catch (e) {
-      if (this.withOwner !== null || !(e instanceof FabricError) || e.status !== 404) throw e;
-      const res = await attempt(!first);
-      this.withOwner = !first;
-      return res;
-    }
+  /** One transfer route, with the owner the session was opened for (`SessionTransfers`). */
+  private transfer(method: 'GET' | 'DELETE', path: string, opts: { timeoutMs: number; signal?: AbortSignal }): Promise<Response> {
+    return this.transfers.call(method, path, opts);
   }
 
   private async content(transferId: string, timeoutMs: number, signal?: AbortSignal): Promise<Readable> {

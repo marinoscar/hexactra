@@ -72,6 +72,11 @@ function memoryStore(opts: { maxFileBytes?: number; quotaBytes?: number } = {}) 
       check('get');
       return find(owner, ref);
     },
+    open: async (owner, ref) => {
+      const row = find(owner, ref);
+      if (row.state !== 'ready') throw new AgentFileError('FILE_NOT_FOUND');
+      return { meta: row, stream: Readable.from([row.bytes]) };
+    },
     list: async (owner, filter = {}) => {
       check('list');
       const items = scoped(owner).filter((r) => r.state === 'ready' && (!filter.source || r.source === filter.source) && (!filter.runId || r.runId === filter.runId));
@@ -178,7 +183,7 @@ describe('bindFiles', () => {
   it('the hook is the toolset\'s fixed sentence, and the file tools\' span attributes are allowed', () => {
     expect(downloadsStartedHook([{ name: 'statement.pdf' }])).toBe('A download started: "statement.pdf". Use wait_for_download to get it.');
     for (const name of ['hexactra.files.outcome', 'hexactra.files.count', 'hexactra.files.size_bucket']) expect(TOOL_ATTRIBUTES).toContain(name);
-    expect(FILE_ACTIONS).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_get']);
+    expect(FILE_ACTIONS).toEqual(expect.arrayContaining(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_get']));
   });
 });
 
