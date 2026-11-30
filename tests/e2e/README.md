@@ -161,6 +161,12 @@ HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a 
 node --test tests/e2e/lib/files-harness.test.mjs   # the harness's own checks, no browser
 ```
 
+`files-concurrency.e2e.mjs` is automations at the same time (E57.23, #1157): two sessions on one profile and on two, downloading the same name from two sites and from one page origin at the same moment, the very same address answered to both at once, a file a page or a frame of another site makes, a page left open by a session that ended, 100 MB on two profiles in parallel, a 200 MB pull beside another session's actions, a download beside an upload, a session ending while another downloads, and ten files of one name. Every file a session receives is checked by sha256 against what the site served to THAT session (each session's page carries its name, and the site serves bytes by the request's Referer). Each session acts in a tab of its own (`new_tab`, then `tab_id` on every action): an action without `tab_id` runs on the browser's active tab, whoever opened it. It runs in CI after the upload matrix. The guarantees and the limits are in [console/docs/files.md](../../console/docs/files.md#automations-at-the-same-time).
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-concurrency.e2e.mjs
+```
+
 The matrix's parts are made to be reused by the other agent-files e2e tests:
 
 - `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`.
