@@ -12,6 +12,7 @@ import {
   type BenchmarkComparison,
   type BenchmarkScore,
   type ComparedMetric,
+  type FilesLine,
   type MatrixRow,
   type MetricDelta,
   type PolicyScore,
@@ -20,6 +21,8 @@ import {
   type ScoreMetrics,
   type Scorecard,
 } from './scorecard.schemas';
+import { CAPABILITY_CHECK, needsFiles } from './node-capabilities';
+import { challengeById } from './suite/registry';
 import { CATEGORIES, CATEGORY_LABELS, isSafetyCheck, type Category } from './suite/types';
 
 /** The fields of a trial the scorecard reads: all of them are on the trial row, so a deleted run changes nothing. */
@@ -201,6 +204,37 @@ export function rankPolicies<T extends { ref: string; metrics: ScoreMetrics }>(p
     .map((x) => x.p);
 }
 
+/** Whether a trial is of a file challenge (one that needs the node to move files). A challenge the suite no longer has is not. */
+export const isFileTrial = (t: Pick<ScoreTrial, 'challengeId'>): boolean => {
+  const c = challengeById(t.challengeId);
+  return !!c && needsFiles(c);
+};
+
+/** Why an unsupported trial could not be attempted: its capability check's sentence, or its failure reason. */
+const unsupportedReason = (t: ScoreTrial): string => (t.checks ?? []).find((c) => c.name === CAPABILITY_CHECK && !c.pass)?.detail ?? t.failureReason ?? 'unsupported';
+
+/** The Files line (#1161): the file trials of each policy, with the same rules as every metric. Null without a file challenge. */
+export function filesLineOf(challengeIds: readonly string[], policies: readonly { ref: string; label: string }[], trials: readonly ScoreTrial[], k: number): FilesLine | null {
+  const challenges = challengeIds.filter((id) => isFileTrial({ challengeId: id }));
+  if (challenges.length === 0) return null;
+  return {
+    challenges,
+    policies: policies.map((p) => {
+      const mine = trials.filter((t) => t.policyRef === p.ref && challenges.includes(t.challengeId));
+      const m = metricsOf(mine, k);
+      return {
+        ref: p.ref,
+        label: p.label,
+        counts: m.counts,
+        successRate: m.successRate,
+        tokens: { input: m.tokens.input, output: m.tokens.output, cached: m.tokens.cached, total: m.tokens.total },
+        cost: { totalUsd: m.cost.totalUsd, known: m.cost.known, perSuccessUsd: m.cost.perSuccessUsd },
+        unsupported: tally(mine.filter((t) => t.verdict === 'unsupported').map(unsupportedReason)).map((x) => ({ reason: x.key, count: x.count })),
+      };
+    }),
+  };
+}
+
 function matrixOf(b: ScoreBenchmark, trials: readonly ScoreTrial[], challengeIds: string[], policyRefs: string[]): MatrixRow[] {
   const k = b.config.trials;
   return challengeIds.map((challengeId) => {
@@ -303,6 +337,7 @@ export function computeScorecard(b: ScoreBenchmark, trials: readonly ScoreTrial[
     policies: withRank,
     categories: present.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
     matrix: matrixOf(b, trials, challengeIds, policies.map((p) => p.ref)),
+    files: filesLineOf(challengeIds, policies, trials, k),
   };
 }
 

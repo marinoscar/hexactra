@@ -1,4 +1,4 @@
-// The PDF report of a benchmark (E44.6, #744): the leaderboard first (the Benchmark Score under the chosen preset, #872), the summary and ranking, the scorecard, the categories, the challenge x policy matrix, the
+// The PDF report of a benchmark (E44.6, #744): the leaderboard first (the Benchmark Score under the chosen preset, #872), the summary and ranking, the scorecard, the categories, the Files line (#1161), the challenge x policy matrix, the
 // failure reasons, the trial recordings (#863), the comparison with a baseline when asked, the rankings per dimension and under every preset (#872), and how it was measured. Tokens and cost sit next to every result.
 //
 // One source: the `BenchmarkReport` of `BenchmarkReportService.build`, already masked. Nothing here reads the database or masks again.
@@ -35,6 +35,7 @@ export const BENCHMARK_REPORT_SECTIONS = {
   scorecard: 'Scorecard',
   cost: 'Tokens and cost',
   categories: 'By category',
+  files: 'Files',
   matrix: 'Challenge x policy',
   failures: 'Failure reasons',
   recordings: 'Trial recordings',
@@ -505,6 +506,26 @@ function categoriesSection(r: BenchmarkReport): Content[] {
   ];
 }
 
+/** The Files line (#1161): the file challenges per policy, with the reasons any could not be attempted. None without a file challenge. */
+function filesSection(r: BenchmarkReport): Content[] {
+  const f = r.scorecard.files;
+  if (!f) return [];
+  const rows = f.policies.map((p) => [
+    { text: p.label, style: 'tdStrong' } as Content,
+    rate(p.successRate),
+    `${p.counts.judged} judged, ${p.counts.unsupported} unsupported${p.counts.error ? `, ${p.counts.error} error` : ''}`,
+    `${count(p.tokens.total)} (in ${count(p.tokens.input)}, out ${count(p.tokens.output)}, cached ${count(p.tokens.cached)})`,
+    money(p.cost.totalUsd, p.cost.known),
+    money(p.cost.perSuccessUsd, p.cost.known),
+    p.unsupported.length ? p.unsupported.map((u) => `${u.count} x ${u.reason}`).join('\n') : DASH,
+  ]);
+  return [
+    heading(BENCHMARK_REPORT_SECTIONS.files, 'files'),
+    { text: `The ${f.challenges.length} file challenge${f.challenges.length === 1 ? '' : 's'} (downloads, uploads, moving a file between apps) as one line per policy. An unsupported trial could not be attempted (agent files off, or a node too old for the file actions): it is out of the success rate and never counted as passed or failed.`, style: 'small' },
+    grid(['Policy', 'Success rate', 'Trials', 'Tokens', 'Total cost', 'Cost per success', 'Not attempted'], rows, ['*', 82, 90, 120, 54, 54, 150]),
+  ];
+}
+
 function matrixSection(r: BenchmarkReport): Content[] {
   const ps = r.scorecard.policies;
   const rows = r.scorecard.matrix.map((row) => [
@@ -701,6 +722,7 @@ export function buildBenchmarkReportDefinition(report: BenchmarkReport, options:
     ...summary(report, preset),
     ...scorecardSection(report),
     ...categoriesSection(report),
+    ...filesSection(report),
     ...matrixSection(report),
     ...failuresSection(report),
     ...recordingsSection(report, options.consoleUrl),

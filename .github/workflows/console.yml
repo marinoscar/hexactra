@@ -290,13 +290,17 @@ jobs:
         run: cargo build --release --locked -p hexactra-agent -p hexactra-native-host -p hexactra-control
       - name: Build the extension
         run: pnpm install --frozen-lockfile && pnpm --filter "@hexactra/chrome-extension..." build
-      - name: Build the console CLI
+      # The CLI installs the node; the agent packages and the Prisma client are for the benchmark file trial (#1161), which runs the
+      # challenge site's own code (apps/api/scripts/benchmark-node-trial.ts) against the node's Chrome.
+      - name: Build the console CLI and the agent packages
         working-directory: console
-        run: npm ci && npm run build --workspace=cli
+        run: npm ci && npm run build --workspace=cli && npm run build:packages && npm run prisma:generate --workspace=api
       - run: sudo apt-get update -qq
       # Installs the node exactly as a person would, then checks it from the
       # fabric's side (console/scripts/node-e2e.sh). With the signing key it
-      # also checks Google Chrome's policy install of the extension.
+      # also checks Google Chrome's policy install of the extension, and runs
+      # one benchmark file challenge (file-transfer) on the node's Chrome
+      # (#1161); without the key that trial cannot run and the step fails.
       - name: Unattended node end to end
         env:
           EXTENSION_CRX_KEY: ${{ secrets.EXTENSION_CRX_KEY }}

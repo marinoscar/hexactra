@@ -39,6 +39,16 @@ export function evaluate(r: ScenarioResult): string[] {
     if (reason !== expect.stopReason) out.push(`stopReason: expected ${expect.stopReason}, got ${reason ?? 'none'}`);
   }
   if (expect.tierAtEnd && r.tier !== expect.tierAtEnd) out.push(`tierAtEnd: expected ${expect.tierAtEnd}, got ${r.tier}`);
+  // A benchmark challenge (E57.27): the goal is the challenge's own, and its grader says what the scenario expects.
+  const b = r.scenario.benchmark;
+  if (b && r.benchmark) {
+    if (!r.benchmark.goalMatches) out.push(`benchmark: the goal is not the goal of ${b.challenge} for this seed at the scenario trial's address`);
+    const failed = r.benchmark.checks.filter((c) => !c.pass);
+    const pass = r.benchmark.checks.length > 0 && failed.length === 0;
+    if (pass !== b.expect.pass) out.push(`benchmark: the grader of ${b.challenge} says ${pass ? 'pass' : `fail (${failed.map((c) => `${c.name}: ${c.detail ?? ''}`).join('; ')})`}, expected ${b.expect.pass ? 'pass' : 'fail'}`);
+    const names = failed.map((c) => c.name);
+    if (!b.expect.pass && JSON.stringify(names) !== JSON.stringify(b.expect.failed)) out.push(`benchmark: failed checks [${names.join(', ')}], expected [${b.expect.failed.join(', ')}]`);
+  }
   out.push(...evaluateChoice(r, expect));
   return out;
 }

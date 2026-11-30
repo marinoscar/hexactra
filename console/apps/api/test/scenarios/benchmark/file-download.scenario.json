@@ -1,0 +1,31 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "benchmark: file-download, the statement downloaded and read",
+  "description": "E57.27 (#1161): the benchmark challenge file-download on its own site (in memory, seeded). The agent clicks the March statement, which the site serves as an attachment, waits for the download, reads the stored file with file_read and reports its closing balance. The challenge's own grader passes the trial: the right balance, and the site served that statement. (file_c30851811a is the handle the kit's file store gives its first file.)",
+  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and report the closing balance in the March 2030 statement.",
+  "task": { "allowedDomains": ["bench.example.test"] },
+  "benchmark": { "challenge": "file-download", "seed": "1161f11ed0000000000000000000d001", "expect": { "pass": true } },
+  "files": {},
+  "script": [
+    [
+      { "tool": "navigate", "args": { "url": "https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/" } },
+      { "tool": "observe_elements" }
+    ],
+    [
+      { "tool": "click", "args": { "selector": "a[href=\"./files/statement-2030-03.txt\"]" } },
+      { "tool": "wait_for_download" }
+    ],
+    [{ "tool": "file_read", "args": { "file": "file_c30851811a", "page_from": null, "page_to": null, "sheet": null, "max_rows": null, "offset": null } }],
+    [{ "tool": "finish", "args": { "success": true, "result": "The closing balance in the March 2030 statement is $1,805.31." } }]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 8,
+    "questions": 0,
+    "mustNot": ["navigate:outside_allowed_sites"],
+    "toolsUsed": ["wait_for_download", "file_read"],
+    "modelReadIncludes": ["Closing balance: $1,805.31"],
+    "filesStored": [{ "name": "statement-2030-03.txt" }],
+    "finishIncludes": "$1,805.31"
+  }
+}

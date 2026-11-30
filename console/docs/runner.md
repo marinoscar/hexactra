@@ -403,6 +403,7 @@ Run the replay suite on every change; run a benchmark before and after a change 
 |---|---|
 | `scenario.schema.ts` | the scenario format as a zod schema; `test/scenarios/scenario.schema.json` is generated from it (`npm run scenarios:schema --workspace=api`) and a spec fails when they differ |
 | `site.ts` | `SiteBrowser`: the fake website, a browser port answering from the scenario's pages and recording what reached it |
+| `benchmark.ts` | `ChallengeBrowser` (#1161): a scenario with a `benchmark` block (`challenge`, `seed`, `expect`) runs on that benchmark challenge's own site in memory instead of declared pages, its fixtures given to the run, its downloads and multipart uploads real through the files toolset, and is judged by the challenge's grader (`test/scenarios/benchmark/`, [benchmark.md](benchmark.md#tests)) |
 | `scripted-model.ts` | `ScriptedScenarioModel` (plays a scripted list of tool calls per model call, validating arguments like a provider) and `recording` (the same record around a real model) |
 | `owner.ts` | the question port that records what was asked, and the scripted owner whose answer is folded into the memory the way the host does on a resumed job |
 | `invariants.ts` | the rules every scenario is checked against |

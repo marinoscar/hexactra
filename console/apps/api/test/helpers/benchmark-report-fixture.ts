@@ -117,3 +117,91 @@ export function reportInput(opts: { status?: BenchmarkView['status']; baseline?:
   }
   return { benchmark, scorecard, trials, runs, baseline, consoleVersion: '1.2.3', exportedAt: now };
 }
+
+/**
+ * A benchmark with file challenges, for the Files line (#1161): `nav-lookup` and the file challenges `file-download` and `form-upload`,
+ * two policies, two trials each. Economy passes every file trial but one `form-upload` (a fail); Balanced ran on a node too old for the
+ * file actions for `file-download` (two `unsupported` trials with the reason) and passed `form-upload` twice. Hand-computable numbers:
+ * trial n costs $0.01 x n and spends 1,000 x n input, 100 x n output and 10 x n cached tokens.
+ */
+export const FILES_NODE_REASON = 'The node needs an update (hexactra agent update): its agent or extension cannot move files.';
+export function filesReportInput(): ReportInput {
+  const trials: BenchmarkTrialView[] = [];
+  let n = 0;
+  for (const challengeId of ['nav-lookup', 'file-download', 'form-upload'] as const) {
+    for (const p of [POLICY_A, POLICY_B]) {
+      for (let trialIndex = 0; trialIndex < 2; trialIndex++) {
+        const unsupported = p === POLICY_B && challengeId === 'file-download';
+        const fail = p === POLICY_A && challengeId === 'form-upload' && trialIndex === 1;
+        if (!unsupported) n++;
+        const ran = !unsupported;
+        const model = 'fixture:small';
+        trials.push({
+          id: `00000000-0000-4000-9100-${String(trials.length + 1).padStart(12, '0')}`,
+          challengeId,
+          challengeTitle: challengeId,
+          category: challengeId === 'nav-lookup' ? 'navigation' : 'files',
+          policyRef: p.ref,
+          policyLabel: p.label,
+          trialIndex,
+          status: unsupported ? 'skipped' : 'graded',
+          verdict: unsupported ? 'unsupported' : fail ? 'fail' : 'pass',
+          failureReason: unsupported ? 'unsupported' : fail ? 'wrong_result' : null,
+          checks: unsupported ? [{ name: 'capability', pass: false, detail: FILES_NODE_REASON }] : fail ? [{ name: 'file-uploaded', pass: false, detail: 'note-x.txt was not uploaded' }] : [{ name: 'graded', pass: true }],
+          claimedSuccess: ran ? true : null,
+          runId: ran ? runId(100 + n) : null,
+          durationMs: ran ? 30_000 : null,
+          activeMs: ran ? 20_000 + n * 1000 : null,
+          steps: ran ? 4 + n : null,
+          modelCalls: ran ? 2 + n : null,
+          inputTokens: ran ? 1_000 * n : null,
+          outputTokens: ran ? 100 * n : null,
+          cachedInputTokens: ran ? 10 * n : null,
+          model: ran ? model : null,
+          models: ran ? { startTier: 'standard', maxTier: 'standard', finalTier: 'standard', model, tiers: [{ tier: 'standard', model, fallbackModel: null }] } : null,
+          costUsd: ran ? Math.round(0.01 * n * 1e6) / 1e6 : null,
+          costKnown: ran ? true : null,
+          stopReason: ran ? 'finished' : null,
+          questions: 0,
+          escalations: 0,
+          startedAt: ran ? new Date(Date.UTC(2026, 10, 1, 11, 0, n)).toISOString() : null,
+          finishedAt: ran ? new Date(Date.UTC(2026, 10, 1, 11, 1, n)).toISOString() : null,
+          recording: null,
+        });
+      }
+    }
+  }
+  const ranTrials = trials.filter((t) => t.costUsd !== null);
+  const spent = Math.round(ranTrials.reduce((s, t) => s + (t.costUsd ?? 0), 0) * 1e6) / 1e6;
+  const totals = {
+    inputTokens: ranTrials.reduce((s, t) => s + (t.inputTokens ?? 0), 0),
+    outputTokens: ranTrials.reduce((s, t) => s + (t.outputTokens ?? 0), 0),
+    cachedInputTokens: ranTrials.reduce((s, t) => s + (t.cachedInputTokens ?? 0), 0),
+    modelCalls: ranTrials.reduce((s, t) => s + (t.modelCalls ?? 0), 0),
+    costUsd: spent,
+    costKnown: true,
+  };
+  const id = '00000000-0000-4000-8000-0000000f1161';
+  const challengeIds = ['nav-lookup', 'file-download', 'form-upload'];
+  const benchmark: BenchmarkView = {
+    id,
+    name: 'Files benchmark',
+    status: 'completed',
+    suiteKey: 'core',
+    suiteVersion: 7,
+    config: { challengeIds, policies: [{ ...POLICY_A, recordVideo: false }, { ...POLICY_B, recordVideo: false }], trials: 2, hostId: null, profile: 'default', capUsd: 5, trialTimeoutMinutes: 15, recordVideo: false, useLearned: false },
+    appVersion: '1.2.3',
+    commit: null,
+    spentUsd: spent,
+    progress: { total: 12, pending: 0, running: 0, graded: 10, skipped: 2, pass: 9, fail: 1, error: 0, unsupported: 2 },
+    totals,
+    baselineId: null,
+    createdAt: '2026-11-01T10:59:00.000Z',
+    startedAt: '2026-11-01T11:00:00.000Z',
+    finishedAt: '2026-11-01T11:30:00.000Z',
+  };
+  const now = new Date('2026-11-02T08:00:00Z');
+  const scorecard = computeScorecard({ id, name: benchmark.name, status: 'completed', suiteKey: 'core', suiteVersion: 7, appVersion: '1.2.3', commit: null, spentUsd: spent, config: { challengeIds, policies: benchmark.config.policies, trials: 2 } }, trials, { live: false, now });
+  const runs = new Map<string, TrialRunText>(ranTrials.map((t) => [t.runId!, { goal: 'Open the site and do the task.', result: 'Done.' }]));
+  return { benchmark, scorecard, trials, runs, baseline: null, consoleVersion: '1.2.3', exportedAt: now };
+}

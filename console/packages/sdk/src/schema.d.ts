@@ -28589,6 +28589,63 @@ export interface components {
                     askedPerson: number;
                 }[];
             }[];
+            /** @description The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge. */
+            files: {
+                /** @description The file challenges of this benchmark, in its order. */
+                challenges: string[];
+                /** @description In the benchmark's policy order. */
+                policies: {
+                    ref: string;
+                    label: string;
+                    counts: {
+                        total: number;
+                        /** @description `pass` + `fail`: the denominator of every rate. */
+                        judged: number;
+                        pass: number;
+                        fail: number;
+                        /** @description Could not be judged (node down, provider error): excluded from the rates, counted here. */
+                        error: number;
+                        /** @description Never ran or were stopped (cancelled, the cap): excluded, counted here. */
+                        skipped: number;
+                        /** @description The challenge needs a capability the agent lacks: excluded, counted here. */
+                        unsupported: number;
+                        /** @description Pending or running: only while the benchmark is live. */
+                        unfinished: number;
+                    };
+                    /** @description Passes over judged file trials. */
+                    successRate: {
+                        /** @description How many counted (the numerator). */
+                        k: number;
+                        /** @description Out of how many (the denominator). */
+                        n: number;
+                        /** @description k / n, 0 to 1; null when n is 0. */
+                        value: number | null;
+                        /** @description Lower bound of the Wilson 95% interval. */
+                        low: number | null;
+                        /** @description Upper bound of the Wilson 95% interval. */
+                        high: number | null;
+                    };
+                    /** @description Every file trial that ran. */
+                    tokens: {
+                        input: number;
+                        output: number;
+                        cached: number;
+                        /** @description input + output. */
+                        total: number;
+                    };
+                    cost: {
+                        totalUsd: number;
+                        known: boolean;
+                        /** @description totalUsd / passes; null without a pass. */
+                        perSuccessUsd: number | null;
+                    };
+                    /** @description Why file trials could not be attempted (the capability check's sentence), most first; empty when every one was attempted. */
+                    unsupported: {
+                        reason: string;
+                        count: number;
+                    }[];
+                }[];
+            } | null;
         };
         BenchmarkComparisonResponseDto: {
             current: {
@@ -29333,6 +29390,63 @@ export interface components {
                         askedPerson: number;
                     }[];
                 }[];
+                /** @description The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge. */
+                files: {
+                    /** @description The file challenges of this benchmark, in its order. */
+                    challenges: string[];
+                    /** @description In the benchmark's policy order. */
+                    policies: {
+                        ref: string;
+                        label: string;
+                        counts: {
+                            total: number;
+                            /** @description `pass` + `fail`: the denominator of every rate. */
+                            judged: number;
+                            pass: number;
+                            fail: number;
+                            /** @description Could not be judged (node down, provider error): excluded from the rates, counted here. */
+                            error: number;
+                            /** @description Never ran or were stopped (cancelled, the cap): excluded, counted here. */
+                            skipped: number;
+                            /** @description The challenge needs a capability the agent lacks: excluded, counted here. */
+                            unsupported: number;
+                            /** @description Pending or running: only while the benchmark is live. */
+                            unfinished: number;
+                        };
+                        /** @description Passes over judged file trials. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Every file trial that ran. */
+                        tokens: {
+                            input: number;
+                            output: number;
+                            cached: number;
+                            /** @description input + output. */
+                            total: number;
+                        };
+                        cost: {
+                            totalUsd: number;
+                            known: boolean;
+                            /** @description totalUsd / passes; null without a pass. */
+                            perSuccessUsd: number | null;
+                        };
+                        /** @description Why file trials could not be attempted (the capability check's sentence), most first; empty when every one was attempted. */
+                        unsupported: {
+                            reason: string;
+                            count: number;
+                        }[];
+                    }[];
+                } | null;
             };
             /** @description Every trial in run order: verdict, checks, metrics (tokens, cost, models) and run id. */
             trials: {

@@ -28,7 +28,8 @@ const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuota
 
 /** The scenario's site, as an upload needs it (`SiteBrowser.upload`). */
 export interface UploadSite {
-  upload(target: UploadPoint, names: readonly string[]): { accept: string | null; url: string } | 'NO_FILE_FIELD' | 'FIELD_SINGLE';
+  /** `files`: the staged files by handle, for a site that sends their bytes (a benchmark challenge's form, #1161). */
+  upload(target: UploadPoint, names: readonly string[], files?: readonly { handle: string }[]): { accept: string | null; url: string } | 'NO_FILE_FIELD' | 'FIELD_SINGLE';
 }
 
 /**
@@ -43,7 +44,7 @@ export class ScenarioUpload extends FakeUpload {
   override page: UploadPagePort = browserUploadPage;
 
   override async act(req: { staged: StagedUpload; target: UploadPoint; signal: AbortSignal; timeoutMs: number }): Promise<UploadOutcome> {
-    const field = this.site?.upload(req.target, req.staged.files.map((f) => f.name)) ?? 'NO_FILE_FIELD';
+    const field = this.site?.upload(req.target, req.staged.files.map((f) => f.name), req.staged.files) ?? 'NO_FILE_FIELD';
     if (typeof field === 'string') throw new FileToolError(field);
     this.fieldAccepts = field.accept;
     const out = await super.act(req);

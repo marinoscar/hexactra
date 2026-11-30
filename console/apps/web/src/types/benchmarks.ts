@@ -325,6 +325,24 @@ export interface Scorecard {
   policies: PolicyScore[];
   categories: { id: Category; label: string }[];
   matrix: MatrixRow[];
+  /** The Files line (#1161): the file challenges per policy. Null without a file challenge; absent on an older scorecard. */
+  files?: FilesLine | null;
+}
+
+/** One policy across the file challenges (#1161): success, tokens and cost, and why any file trial could not be attempted. */
+export interface FilesLinePolicy {
+  ref: string;
+  label: string;
+  counts: ScoreCounts;
+  successRate: Rate;
+  tokens: { input: number; output: number; cached: number; total: number };
+  cost: { totalUsd: number; known: boolean; perSuccessUsd: number | null };
+  unsupported: { reason: string; count: number }[];
+}
+
+export interface FilesLine {
+  challenges: string[];
+  policies: FilesLinePolicy[];
 }
 
 // ---- Compare (#742) ----
