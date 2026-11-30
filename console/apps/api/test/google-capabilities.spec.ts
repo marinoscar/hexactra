@@ -358,6 +358,21 @@ describe('Drive, Docs and Sheets', () => {
     expect((await w.hub.documents(c.ctx()).readDocument(`https://docs.google.com/document/d/${id}/edit?usp=sharing`)).text).toBe('hello linked doc\n');
   });
 
+  it('E58.16: a folder link works as a folder id for search, create, upload and a new folder; a file link for get', async () => {
+    const w = world();
+    const c = w.connect();
+    const docs = w.hub.documents(c.ctx());
+    const folder = await docs.createFolder({ name: 'Statements' });
+    const link = `https://drive.google.com/drive/folders/${folder.id}?usp=sharing`;
+    const doc = await docs.createDocument({ title: 'Notes', text: 'x', folderId: link });
+    const sheet = await docs.createSpreadsheet({ title: 'Log', folderId: link });
+    const up = await docs.uploadFile({ name: 'a.pdf', contentType: 'application/pdf', bytes: Buffer.from('%PDF'), folderId: link });
+    const sub = await docs.createFolder({ name: '2026', parentId: link });
+    for (const f of [doc, sheet, up, sub]) expect(f.parentId).toBe(folder.id);
+    expect((await docs.searchFiles({ folderId: link })).items.map((f) => f.id).sort()).toEqual([doc.id, sheet.id, up.id, sub.id].sort());
+    expect((await docs.getFile(`https://docs.google.com/document/d/${doc.id}/edit`)).id).toBe(doc.id);
+  });
+
   it('reads a document as flattened text and marks truncation', async () => {
     const w = world({ bodyChars: 20 });
     const c = w.connect();
