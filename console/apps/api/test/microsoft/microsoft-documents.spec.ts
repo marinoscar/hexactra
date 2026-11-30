@@ -69,6 +69,15 @@ describe('files', () => {
     expect(graph((r) => r.path === `/me/drive/items/${folder.id}/search(q='budget')`).length).toBe(2);
   });
 
+  it('finds a folder by its name, punctuation and all (E58.11)', async () => {
+    const { a, docs } = setup();
+    const bills = a.addFile({ name: 'ATT-Bills', folder: true });
+    a.addFile({ name: 'ATT-Bills March.pdf', mimeType: 'application/pdf', parentId: bills.id });
+    a.addFile({ name: 'other.docx' });
+    expect((await docs().searchFiles({ text: 'ATT-Bills' })).items.map((f) => f.name).sort()).toEqual(['ATT-Bills', 'ATT-Bills March.pdf']);
+    expect((await docs().searchFiles({ text: 'ATT-Bills', type: 'folder' })).items.map((f) => [f.id, f.kind])).toEqual([[bills.id, 'folder']]);
+  });
+
   it('keeps a page token on the drive listing it came from', async () => {
     const { docs } = setup();
     for (const bad of ['/me/messages?x=1', '/me/drive/items/x/content?y=1', '//evil.example.test/me/drive/root/children?x=1']) expect(await code(docs().searchFiles({ pageToken: Buffer.from(bad).toString('base64url') }))).toBe('INVALID_INPUT');
