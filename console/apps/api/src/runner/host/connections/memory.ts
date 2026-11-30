@@ -20,7 +20,7 @@ export interface ConnectionsMemory {
   /** Calls the owner declined (the hashes): the gate refuses them without asking again. */
   declined?: { connectionId: string; tool: string; argsHash: string }[];
   /** Drafts this run saved (the newest three): what `mail_send(draft_id)` shows the owner. The run's own text, never the mailbox's. */
-  drafts?: Record<string, { connectionId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string }>;
+  drafts?: Record<string, { connectionId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; /** What it carries (E57.21): each attachment's name, size and origin, as the send card shows them. */ attachments?: { name: string; size: number; origin: string }[] }>;
   /** What the run has read through connections: the caps of the agent policy's context section are checked against it. */
   reads?: { messages: string[]; chars: number };
   /** The bytes this run has brought from connections into agent storage (E57.19): checked against `connectionFileBytes`. */

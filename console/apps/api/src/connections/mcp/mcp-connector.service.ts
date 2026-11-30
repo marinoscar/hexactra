@@ -39,6 +39,8 @@ export const disabledError = (): ConnectionError => new ConnectionError('CONNECT
 export interface OpenOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** The most response bytes of one exchange (default `MCP_MAX_RESPONSE_BYTES`); E57.21 raises it for a call that keeps files. */
+  maxBytes?: number;
 }
 
 @Injectable()
@@ -114,6 +116,7 @@ export class McpConnector {
       },
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
     };
     return McpClient.connect(options);
   }

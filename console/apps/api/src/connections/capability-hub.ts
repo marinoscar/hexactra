@@ -141,10 +141,42 @@ export class CapabilityHub {
     };
   }
 
-  private async transfer<T>(ctx: ConnectionContext, capability: Capability, method: 'getFile' | 'putFile', run: (port: ConnectionFilePort) => Promise<T>): Promise<T> {
+  /**
+   * A mail attachment's bytes as a stream (E57.21): the connection file port of the account's mail, with `FileRef`
+   * `{ id: attachmentId, parent: messageId }`. The same steps as `files`; reading needs `mail_read`. There is no put (an attachment is
+   * sent with a message), so `putFile` is NOT_SUPPORTED.
+   */
+  attachments(ctx: ConnectionContext): ConnectionFilePort {
+    return {
+      getFile: (ref: FileRef, opts?: GetFileOptions): Promise<ConnectionFileContent> =>
+        this.transfer(
+          ctx,
+          'mail_read',
+          'getFile',
+          (port) => {
+            if (!ref || typeof ref.id !== 'string' || ref.id.length < 1 || ref.id.length > 2048 || (ref.parent !== undefined && (typeof ref.parent !== 'string' || ref.parent.length < 1 || ref.parent.length > 2048))) throw new CapabilityError('INVALID_INPUT', { issues: ['ref'] });
+            if (opts?.exportAs !== undefined && !(FILE_EXPORT_FORMATS as readonly string[]).includes(opts.exportAs)) throw new CapabilityError('INVALID_INPUT', { issues: ['exportAs'] });
+            return port.getFile({ id: ref.id, ...(ref.parent !== undefined ? { parent: ref.parent } : {}) }, opts?.exportAs !== undefined ? { exportAs: opts.exportAs } : {});
+          },
+          (provider, cctx) => provider?.mailAttachments?.(cctx),
+        ),
+      putFile: async (): Promise<PutFileResult> => {
+        throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+      },
+      limits: () => ({ maxGetBytes: this.limits.fileGetBytes, maxPutBytes: 0, resumable: false }),
+    };
+  }
+
+  private async transfer<T>(
+    ctx: ConnectionContext,
+    capability: Capability,
+    method: 'getFile' | 'putFile',
+    run: (port: ConnectionFilePort) => Promise<T>,
+    pick: (provider: CapabilityProvider | undefined, cctx: CapabilityContext) => ConnectionFilePort | undefined = (provider, cctx) => provider?.files?.(cctx),
+  ): Promise<T> {
     try {
       const { conn, cctx, provider } = await this.gate(ctx, [capability]);
-      const port = provider?.files?.(cctx);
+      const port = pick(provider, cctx);
       if (!port || typeof port[method] !== 'function') throw new CapabilityError('NOT_SUPPORTED', { reason: provider ? 'OPERATION' : 'PROVIDER' });
       const result = await run(port);
       await this.deps.markUsed?.(ctx.userId, conn.id).catch(() => undefined);

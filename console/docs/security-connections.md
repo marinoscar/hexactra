@@ -274,6 +274,26 @@ Content (a subject, an address, a body, a cell, a file name) ends up where it sh
 - **A file is not scanned.** It is never opened or executed on the server.
 - **Microsoft's `Files.Read` reaches the whole drive**; there is no narrow permission to fall back on.
 
+### 11b. Mail and MCP files (E57.21)
+
+A mail attachment can be saved into agent storage (`mail_attachment_save`), a stored file can be attached to an outgoing message (`mail_send`, `mail_draft`), a file an added MCP tool returns is stored, and a stored file can be given to an added tool's argument. What can go wrong: a hostile page or email makes the agent mail one of the owner's stored files to someone, or hand it to a third-party tool; a hostile server makes the console fetch an address, or floods storage with files; a file's bytes or name reach a model, a step or a log; a file's content corrupted or rewritten on the way out.
+
+**What stops it**
+
+- **Every send of a file asks.** Attaching a stored file to `mail_send` is a send: the card names each attachment (name, size, origin), the approval's hash covers the stored file's id and size, and the bytes are read only after the approval. Mail to someone new always asks. A file given to an added tool goes only to a tool the owner set to `write`, through the connection gate, with the file named on the card. **Tested** (`runner-connection-files.db.spec.ts`, "shows the stored file on the card ... sends nothing before the approval", "gives a write tool's base64 field the file's content only after the owner approved").
+- **Content goes only where the schema says it may.** A field takes a file only when the tool's stored schema says the string is bytes (`contentEncoding: base64`, `format: byte`), never by its name; a `read` tool and an ordinary string field get the handle as text. **Tested** ("never gives file content to a read tool or to an ordinary string field").
+- **Limits before anything is asked:** 10 MB a file and 18 MB a message on mail, `files.mcpFileArgumentMb` (5 MB) for a tool's argument; over them the call is refused with a fixed sentence and no card. **Tested** ("refuses a file over the per-file or per-message limit before asking", "refuses a file over files.mcpFileArgumentMb before asking").
+- **An MCP server never makes the console fetch an address.** A resource link in a result is listed as text, never requested; no link to Hexactra storage is ever handed to a server. **Tested** ("lists a resource link without fetching it": no outbound request but to the MCP server).
+- **A returned file is data and bounded:** at most 10 files a result, the call's response at most 32 MB, each file `files.maxFileMb`, the owner's quota and the run's `connectionFileBytes`; the model reads a handle and a cleaned name between the result's untrusted-content lines, never the bytes. **Tested** ("stores two images of a result as two files", "keeps more than ten files out").
+- **Attachments stream with flat memory** at the provider's own most (Gmail 25 MB, Outlook 150 MB), with the closed codes, token and name rules of the connection file port. **Tested** (the conformance kit on both mail adapters, `connections-mail-attachment-google.spec.ts`, `microsoft/connections-mail-attachment-microsoft.spec.ts`).
+- **Names and tokens stay out of logs and spans:** the span carries an outcome word, a count and a size bucket. **Tested** (`runner-connection-files.db.spec.ts`, "keeps file names and tokens out of spans and logs"; the kit's telemetry case).
+- **The owner's file is not rewritten.** Its content is put into the arguments after redaction (redaction is for model text; base64 can look like a token) and is sent byte for byte. **Tested** (the base64 of a file holding token-shaped text arrives unchanged).
+
+**What does not stop it**
+
+- **An approved send sends the file.** The card is the protection: an owner who approves a message to a stranger with their statement attached has sent it. A saved approval for a recipient covers later sends with attachments to that recipient.
+- **A file from a server or a mail is not scanned**; it is never opened or executed on the server.
+
 ### 12. The sign-in flow itself (Connect)
 
 An attacker gets the owner's browser to complete a Connect with the attacker's account, or replays a callback.

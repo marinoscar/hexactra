@@ -22,7 +22,7 @@ import { buildGmailQuery } from './gmail-query';
 import { GOOGLE } from './google.constants';
 import { GoogleHttp, type TokenSource } from './google-http';
 import { composeMessage, toRaw } from './mime';
-import { decodeBody, decodeEntities, headerValue, htmlToText, parseAddressList } from './mime-parse';
+import { decodeBody, decodeEntities, decodeMimeWords, headerValue, htmlToText, parseAddressList } from './mime-parse';
 
 interface GPart {
   partId?: string;
@@ -174,6 +174,20 @@ export class GoogleMail implements MailCapability {
     const bytes = Buffer.from(att.data?.data ?? '', 'base64url');
     if (bytes.length > cap) throw new CapabilityError('TOO_LARGE', { reason: 'ATTACHMENT_BYTES' });
     return { filename: part.filename, contentType: part.contentType, size: bytes.length, bytes };
+  }
+
+  /**
+   * One attachment's details, from its message (E57.21): the name as Gmail holds it (decoded, not yet a file name: the caller makes it
+   * one), the type and the size Gmail declares (0: none declared). NOT_FOUND when the message has no such attachment.
+   */
+  async attachmentInfo(messageId: string, attachmentId: string): Promise<{ filename: string; contentType: string; size: number }> {
+    const res = await this.api<GMessage>('messages.get', `messages/${encodeURIComponent(messageId)}`, { format: 'full', fields: SUMMARY_FIELDS(false) });
+    let found: { filename: string; contentType: string; size: number } | null = null;
+    walk(res.data?.payload, (x) => {
+      if (!found && isAttachment(x) && x.body!.attachmentId === attachmentId) found = { filename: decodeMimeWords(x.filename ?? ''), contentType: x.mimeType ?? 'application/octet-stream', size: x.body?.size ?? 0 };
+    });
+    if (!found) throw new CapabilityError('NOT_FOUND');
+    return found;
   }
 
   /** The message as Gmail's `raw`, with the reply headers of the message it answers. */

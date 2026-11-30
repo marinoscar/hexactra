@@ -12,28 +12,17 @@ import { FILE_EXPORT_FORMATS, connectionFileCode } from '../../../../connections
 import { defineRunnerTool, STOPPED_TEXT, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { FILE_SPAN_ATTRS, FILES_CLOSE, FILES_OPEN, fileErrorCode, fileErrorText, fileLine, formatBytes, isFileToolErrorCode, sizeBucket, stepFile, type FileToolErrorCode } from '@marinoscar/hexactra-files-agent';
 import type { HostContext } from '../../context';
-import { DEFAULT_CONNECTION_FILE_BYTES } from '../../connections/memory';
+import { FILE_GET_MAX_MS, connectionFileBytesLeft, countConnectionFileBytes } from './file-support';
 import { callConnection, noteCall, offers, pickConnection, recordStep } from './support';
 
 const tool = <P extends z.ZodTypeAny>(def: Parameters<typeof defineRunnerTool<HostContext, P>>[0]) => defineRunnerTool(def) as unknown as RunnerTool<HostContext>;
 
 const connection = z.string().max(100).nullable().describe('The account: its label or reference from connections_list. null: the only account that can do this; with more than one you must ask the owner which.');
 
-/** The longest one file is given, and the least (a small file always fits whatever is left of the job). */
-export const FILE_GET_MAX_MS = 10 * 60_000;
+/** The least one file is given (a small file always fits whatever is left of the job); the most is `FILE_GET_MAX_MS`. */
 const FILE_GET_MIN_MS = 30_000;
 
-/** What the run may still bring from its connections into agent storage, in bytes. */
-export function connectionFileBytesLeft(ctx: HostContext): number {
-  const cap = ctx.ext.connections.limits.connectionFileBytes ?? DEFAULT_CONNECTION_FILE_BYTES;
-  return Math.max(0, cap - (ctx.memory.connections?.fileBytes ?? 0));
-}
-
-/** Counts a stored file against the run's allowance. */
-export function countConnectionFileBytes(ctx: HostContext, bytes: number): void {
-  const memory = (ctx.memory.connections ??= {});
-  memory.fileBytes = (memory.fileBytes ?? 0) + Math.max(0, bytes);
-}
+export { FILE_GET_MAX_MS, connectionFileBytesLeft, countConnectionFileBytes };
 
 const span = (ctx: HostContext, outcome: string, size?: number): void =>
   ctx.ports.telemetry.toolAttributes({ [FILE_SPAN_ATTRS.outcome]: outcome, ...(size !== undefined ? { [FILE_SPAN_ATTRS.count]: 1, [FILE_SPAN_ATTRS.sizeBucket]: sizeBucket(size) } : {}) });

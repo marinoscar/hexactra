@@ -131,7 +131,7 @@ export async function pickConnection(ctx: HostContext, ref: string | null | unde
 // ---------------------------------------------------------------------------------------------------------------------------
 // Calling the capability
 
-export type Cap = { mail: MailCapability; calendar: CalendarCapability; documents: DocumentsCapability; files: ConnectionFilePort };
+export type Cap = { mail: MailCapability; calendar: CalendarCapability; documents: DocumentsCapability; files: ConnectionFilePort; attachments: ConnectionFilePort };
 
 /** Plain instructions for a typed failure (`CapabilityError`): what happened to the owner's account, never a provider's own text. */
 export function errorText(e: unknown, label: string): string {

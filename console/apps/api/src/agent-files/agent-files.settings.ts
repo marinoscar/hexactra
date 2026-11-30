@@ -13,6 +13,8 @@ export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
 /** The bounds of the reading settings (E57.18, #1152). */
 export const FILES_MAX_READ_CHARS = 5_000_000;
 export const FILES_MAX_READ_CALL_CHARS = 500_000;
+/** The largest file an added tool may ever be given, in MB (E57.21): it travels base64 inside one JSON request. */
+export const FILES_MAX_MCP_ARGUMENT_MB = 25;
 const MB = 1024 * 1024;
 
 export const filesSettingsSchema = z.object({
@@ -56,11 +58,19 @@ export const filesSettingsSchema = z.object({
     .min(1)
     .max(FILES_MAX_FILE_MB)
     .describe('The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50.'),
+  mcpFileArgumentMb: z
+    .number()
+    .int()
+    .min(1)
+    .max(FILES_MAX_MCP_ARGUMENT_MB)
+    .describe(
+      "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5.",
+    ),
 });
 export type FilesSettings = z.infer<typeof filesSettingsSchema>;
 export const filesSettingsPatchSchema = filesSettingsSchema.partial();
 
-export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 };
+export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5 };
 /** One run may keep this many times `webFetchSaveMb` from the web, over all its `web_fetch` saves (E57.22). */
 export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 
@@ -102,6 +112,7 @@ export function readFilesSettings(raw: unknown): FilesSettings {
     fileReadChars: pick('fileReadChars'),
     fileReadCallChars: pick('fileReadCallChars'),
     fileReadMaxMb: pick('fileReadMaxMb'),
+    mcpFileArgumentMb: pick('mcpFileArgumentMb'),
   };
 }
 

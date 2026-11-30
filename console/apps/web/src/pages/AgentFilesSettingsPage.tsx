@@ -8,6 +8,8 @@ import { wholeNumberError } from './RequestHistorySettingsPage';
 /** The limits of the `files` system settings (apps/api/src/agent-files/agent-files.settings.ts). */
 export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
+/** The largest file an added tool may be given, in MB (E57.21; the API's `FILES_MAX_MCP_ARGUMENT_MB`). */
+export const FILES_MAX_MCP_ARGUMENT_MB = 25;
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
 /** One run may keep this many times the web limit in total (`WEB_FETCH_SAVE_RUN_FACTOR` of the API). */
 export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
@@ -26,6 +28,8 @@ interface FilesSettings {
   fileReadChars: number;
   fileReadCallChars: number;
   fileReadMaxMb: number;
+  /** The largest stored file a tool of an added MCP server is given as an argument (E57.21). */
+  mcpFileArgumentMb: number;
 }
 /** `GET /api/admin/files/settings`: the settings and what is stored right now, over every owner. */
 interface FilesAdminSettings extends FilesSettings {
@@ -40,6 +44,7 @@ interface Draft {
   readCallChars: string;
   readMb: string;
   webMb: string;
+  mcpMb: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -52,6 +57,7 @@ const toDraft = (s: FilesSettings): Draft => ({
   readChars: String(s.fileReadChars),
   readCallChars: String(s.fileReadCallChars),
   readMb: String(s.fileReadMaxMb),
+  mcpMb: String(s.mcpFileArgumentMb),
 });
 
 /** A whole number of characters between the least a read may be and `max`. */
@@ -97,8 +103,9 @@ export function AgentFilesSettingsPage() {
   const readCharsError = draft ? charsError(draft.readChars, FILES_MAX_READ_CHARS) : null;
   const readCallCharsError = draft ? charsError(draft.readCallChars, FILES_MAX_READ_CALL_CHARS) : null;
   const readMbError = draft ? wholeNumberError(draft.readMb, FILES_MAX_FILE_MB) : null;
+  const mcpError = draft ? wholeNumberError(draft.mcpMb, FILES_MAX_MCP_ARGUMENT_MB) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError
+    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError && !mcpError
       ? {
           enabled: draft.enabled,
           keepHours: Number(draft.hours),
@@ -108,6 +115,7 @@ export function AgentFilesSettingsPage() {
           fileReadChars: Number(draft.readChars),
           fileReadCallChars: Number(draft.readCallChars),
           fileReadMaxMb: Number(draft.readMb),
+          mcpFileArgumentMb: Number(draft.mcpMb),
         }
       : null;
   const changed = next && stored ? (Object.keys(next) as (keyof FilesSettings)[]).filter((k) => next[k] !== stored[k]) : [];
@@ -261,6 +269,17 @@ export function AgentFilesSettingsPage() {
                 helperText={readMbError ?? 'A longer text file is read up to here; a longer PDF, Word or Excel file is not read. 50 by default.'}
                 onChange={(e) => edit({ readMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file read in MB' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Largest file given to an added tool (MB)"
+                value={draft.mcpMb}
+                disabled={!canWrite}
+                error={Boolean(mcpError)}
+                helperText={mcpError ?? `A tool of an added MCP server that takes a file's content can be given a stored file, after the owner approves the call. A larger file is refused. 1 to ${FILES_MAX_MCP_ARGUMENT_MB}, 5 by default.`}
+                onChange={(e) => edit({ mcpMb: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_MCP_ARGUMENT_MB, inputMode: 'numeric', 'aria-label': 'Largest file given to an added tool in MB' } }}
               />
               {saved && <Alert severity="success">Saved. Files stored from now on use the new settings.</Alert>}
               {canWrite && (
