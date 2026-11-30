@@ -22,7 +22,7 @@ Every question has an **owner** (the user it is asked of), an **asker** (`user:<
 | `scan` | Nothing: they scan or read what is on the node's screen with their phone, then press Done (browser-bound only, #924) | `scanSource` (`page` by default, or `desktop`); kind `passkey`, `login`, `verification` or `code`; waits 3 minutes by default, 10 at most | `outcome` |
 | `text` | A line or paragraph of text | `maxLength` (≤ 4096), `pattern` (whole-answer regex), `multiline` | `value` |
 | `secret` | A code or password (browser-bound only) | | `valueWithheld: true`, never the value |
-| `credentials` | A sign-in: a username (`value`) and a password (`secret`), in one answer (browser-bound only, #527) | | `value`: the username; `valueWithheld: true`, never the password |
+| `credentials` | A sign-in: a username (`value`) and a password (`secret`), in one answer (browser-bound only, #527); with "Save this sign-in" ticked when the card offers it (`saveLogin: true`, E37.16) | | `value`: the username; `valueWithheld: true`, never the password; `saveRequested` (and `savedAs` once saved) on a card that offered saving |
 | `choice` | One option | 1-10 `options`, each a label or `{ id, label, description? }` | `value`: the option id |
 | `multi_choice` | Several options | `options`, `minSelections`, `maxSelections` | `values`: option ids |
 | `number` | A number | `min`, `max`, `step`, `unit` | `value`: a canonical decimal string (`"7.5"`) |
@@ -67,6 +67,17 @@ The answer is one of:
 | **Never for this site** | `{ "outcome": "cancelled", "neverForSite": true }` | `status: cancelled`, `response.neverForSite`; the registrable domain is added to the user setting `secrets.neverSaveLoginSites` |
 
 A save that did not happen leaves the question **pending** (so the owner can pick another name or reconnect and press Save again) and answers `409 SAVE_NAME_TAKEN`, `409 SAVE_RECONNECT`, `409 SAVE_DISABLED`, `503 SAVE_UNAVAILABLE` or `422 SAVE_REFUSED`, with the card's words in `message`; a password the fabric no longer holds is `409 SAVE_TOO_LATE` and the question becomes `expired`. **Channels:** saved or declined, "never" included, **only** on `web`, `android_app` and `inbox`: a hosted AI app (`mcp-oauth`, `mcp-elicitation`, `mcp-app`), an MCP client with a token (`mcp`), a webhook, a notification action, the CLI, the TUI and the REST API under any other name get `403 CHANNEL_NOT_ALLOWED` (`SAVE_LOGIN_ANSWER_CHANNELS`, `channel-rules.ts`), for a decline too. No webhook token and no notification button is made for it, and through the MCP endpoint it is not listed and reads as `404`.
+
+### "Save this sign-in" on a sign-in card (E37.16)
+
+A `credentials` question may carry `saveOffer: { site, provider }` ([secrets.md](secrets.md#save-this-sign-in-on-the-sign-in-card-e3716)): the runner sets it, never a request body (`questionSpecSchema` has no such field), when the owner's provider can save a login, from the page the browser reported when the card opened; `provider` is `builtin` or `vault`. It is stored in the question's `proposal` column (a sign-in has no other proposal) and is in the question, the Inbox item (not an MCP client's) and `GET /api/questions/{id}`. The card shows **Save this sign-in for *site***, unticked.
+
+| Answer | Request body | Result |
+|---|---|---|
+| Sign in and save | `{ "outcome": "completed", "value": "<username>", "secret": "<password>", "saveLogin": true }` (or `"saveLogin": { "name": "Example Bank" }`; the site by default) | `response.saveRequested: true`; the runner saves the sign-in as soon as it works, with no second card; `response.savedAs` once saved |
+| Sign in without saving | the same without `saveLogin` | `response.saveRequested: false`; nothing is saved and no "Save this login?" card is offered later for it |
+
+`saveLogin` on a `credentials` answer is accepted **only** on `web`, `android_app` and `inbox` (`maySaveSignInOn`, the channels of "Save this login?"): a hosted AI app, an MCP client, a webhook, a notification action, the CLI, the TUI and the REST API under another name get `403 CHANNEL_NOT_ALLOWED` and the question stays pending; they can answer the sign-in without it. On a card that offered no choice it is `400 INVALID_ANSWER`, and with a decline too. A sign-in answered where the box is not shown (the CLI, the REST API) keeps the separate "Save this login?" card.
 
 ### The confirmation gate (#550)
 
@@ -115,7 +126,7 @@ The rule table is code: `CHANNEL_RULES` in `apps/api/src/questions/channels/chan
 - Chat apps (Slack, Teams, Telegram) are post-v1 (#293); they will be added as channels, under the same rules.
 - **AI apps (#463).** An app signed in with OAuth relays what the user typed in the chat (`inbox_answer`, channel `mcp-oauth.<client>`), and on MCP `2026-07-28` the console may ask a run's question in the app's own form (elicitation, channel `mcp-elicitation.<client>`). Neither is a Hexactra sign-in, so both carry public answers only. Details: [mcp.md](mcp.md#following-a-run-from-a-chat).
 - **The MCP Apps question card (#467).** In an AI app that renders MCP Apps, the question card (and the run card's "Needs you" banner) shows the typed form and records the click with `question_card_answer` under channel `mcp-app.<client>`. The person answered first-hand, but the card is drawn by the AI app and its calls carry the app's credential, so it is not a sign-in either: public answers and acknowledgements only. The tool also refuses a takeover (it is done in the browser). Details: [mcp-apps.md](mcp-apps.md#what-can-and-cannot-be-answered-in-a-chat).
-- **A memory proposal and "Save this login?"** are answered only on `web`, `android_app` and `inbox` (`MEMORY_ANSWER_CHANNELS`, `SAVE_LOGIN_ANSWER_CHANNELS`): saving writes to the owner's own data or vault, so no hosted app, webhook, notification action, MCP client, CLI or other REST caller may do it, and declining is refused there too.
+- **A memory proposal and "Save this login?"** are answered only on `web`, `android_app` and `inbox` (`MEMORY_ANSWER_CHANNELS`, `SAVE_LOGIN_ANSWER_CHANNELS`): saving writes to the owner's own data or vault, so no hosted app, webhook, notification action, MCP client, CLI or other REST caller may do it, and declining is refused there too. The same channels alone may tick **Save this sign-in** on a sign-in card (E37.16, `maySaveSignInOn`).
 - **"Don't ask again" (#555)** is ticked only in the signed-in web and Android app (`REMEMBER_RULE_CHANNELS`, `mayRememberOn` in `channel-rules.ts`). Every other channel, the CLI and a personal access token included, approves once.
 - **One copy of the answer rules.** The constraint checks, the selection limits and which inputs need a sign-in are `@app/shared/question-rules` (`packages/shared/question-rules.js`), read by the web form, the MCP Apps widgets and `channel-rules.ts`.
 
