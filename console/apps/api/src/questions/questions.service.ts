@@ -13,7 +13,7 @@ import { createMemorySchema, supersedeMemorySchema } from '../memories/memories.
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueGoalRun } from '../runner/goal-run.enqueue';
 import { FabricSession, handoffOutcome, type CreatedHandoff, type FabricHandoff } from '../runner/fabric-session';
-import { CHANNEL_RULES, channelId, mayAnswerOn, mayRememberOn } from './channels/channel-rules';
+import { CHANNEL_RULES, channelId, mayAnswerOn, mayRememberOn, maySaveSignInOn } from './channels/channel-rules';
 import { QuestionEvents, type QuestionEventType } from './question-events';
 import { SAVE_ERROR_STATUS, SAVE_TOO_LATE_TEXT, SaveLoginError, type SaveLoginPort } from './save-login.port';
 import { TaskRunStarter } from './task-run-starter';
@@ -32,7 +32,9 @@ import {
   MEMORY_PROPOSAL_TTL_MS,
   memoryProposalSchema,
   saveLoginProposalSchema,
+  saveOfferOf,
   type MemoryProposal,
+  type QuestionSaveOffer,
   type SaveLoginProposal,
   type NormalizedAnswer,
   type QuestionAnswerInput,
@@ -107,6 +109,11 @@ export interface QuestionView {
   conversationId: string | null;
   /** save_login (E37.4b): what the card shows (the site, the suggested name, the username, when the fabric stops holding the password); null for every other input. */
   saveLogin: SaveLoginCard | null;
+  /**
+   * credentials (E37.16): "Save this sign-in for <site>" offered on the card itself, with where it goes; set by the server only, null when the
+   * owner's provider cannot save a login (or for any other input).
+   */
+  saveOffer?: QuestionSaveOffer | null;
   /** scan (#924): the picture's source and the page's address as the browser reported it when asked; null for every other input. */
   scan: QuestionScan | null;
 }
@@ -178,6 +185,7 @@ export function toQuestionView(q: Question): QuestionView {
     proposal: q.input === 'memory' ? ((q.proposal as unknown as MemoryProposal | null) ?? null) : null,
     conversationId: q.conversationId,
     saveLogin: saveLoginCardOf(q),
+    saveOffer: saveOfferOf(q),
     scan: q.input === 'scan' ? ((q.scan as unknown as QuestionScan | null) ?? null) : null,
   };
 }
@@ -358,6 +366,8 @@ export class QuestionsService {
       rememberable: spec.rememberable ? (spec.rememberable as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       action: spec.action ? (spec.action as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       scan: spec.input === 'scan' && spec.scan ? (spec.scan as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      // "Save this sign-in" on a sign-in card (E37.16): the server's offer, in the column a proposal uses (a sign-in has none).
+      ...(spec.input === 'credentials' && spec.saveOffer ? { proposal: { saveOffer: spec.saveOffer } as unknown as Prisma.InputJsonValue } : {}),
       source: spec.source === 'stall' ? 'stall' : null,
     };
   }
@@ -628,10 +638,15 @@ export class QuestionsService {
         message: `${q.input === 'credentials' ? 'A sign-in' : q.input === 'secret' ? 'A code or password' : 'A high-risk confirmation'} cannot be answered from ${where}: answer it in the Hexactra inbox, signed in`,
       });
     }
+    // "Save this sign-in" (E37.16) is the owner's tick on the card, in the signed-in web or Android app only (the channels of "Save this login?").
+    if (q.input === 'credentials' && input.saveLogin !== undefined && !maySaveSignInOn(channel)) {
+      const where = CHANNEL_RULES[channelId(channel)]?.label ?? channel;
+      throw new ForbiddenException({ code: 'CHANNEL_NOT_ALLOWED', message: `Saving a sign-in is ticked only in Hexactra, signed in (the web app or the Android app), not from ${where}. Answer without it from here.` });
+    }
     let answer;
     try {
       answer = validateAnswer(
-        { input: q.input as QuestionInputType, options: (q.options as unknown as QuestionOption[] | null) ?? null, constraints: (q.constraints as unknown as QuestionConstraints | null) ?? null, rememberLabel: q.rememberLabel },
+        { input: q.input as QuestionInputType, options: (q.options as unknown as QuestionOption[] | null) ?? null, constraints: (q.constraints as unknown as QuestionConstraints | null) ?? null, rememberLabel: q.rememberLabel, saveOffer: saveOfferOf(q) },
         input,
       );
     } catch (e) {

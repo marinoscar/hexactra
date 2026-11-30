@@ -179,6 +179,34 @@ export interface QuestionSpec {
   source?: 'stall';
   /** scan (#924): the picture's source, from the request; `scan.domain` and `scan.origin` are filled by the server when the question opens. */
   scan?: QuestionScan | null;
+  /**
+   * credentials (E37.16): "Save this sign-in for <site>" is offered on the card itself. Set by the runner only, when the owner's provider can
+   * save a login, from the page the browser reported (never the model's words): not in `questionSpecSchema`, so one sent by a model or an
+   * API caller is dropped.
+   */
+  saveOffer?: QuestionSaveOffer | null;
+}
+
+/** Where the providers keep a saved login: the owner's Vault, or the built-in store (#712). */
+export const SAVE_LOGIN_PROVIDERS = ['vault', 'builtin'] as const;
+
+/**
+ * What the `credentials` card offers to save (E37.16): the site of the sign-in page as the browser reported it, and the provider the login
+ * goes to. Server-set, stored on the question; never a username or a password.
+ */
+export const questionSaveOfferSchema = z
+  .object({
+    site: z.string().trim().min(1).max(255),
+    provider: z.enum(SAVE_LOGIN_PROVIDERS),
+  })
+  .strict();
+export type QuestionSaveOffer = z.infer<typeof questionSaveOfferSchema>;
+
+/** The save offer a stored `credentials` question carries (its `proposal` column), or null. */
+export function saveOfferOf(q: { input: string; proposal?: unknown }): QuestionSaveOffer | null {
+  if (q.input !== 'credentials' || !q.proposal) return null;
+  const p = questionSaveOfferSchema.safeParse((q.proposal as { saveOffer?: unknown }).saveOffer);
+  return p.success ? p.data : null;
 }
 
 /**
@@ -414,6 +442,12 @@ export type SaveLoginProposal = z.infer<typeof saveLoginProposalSchema>;
 export const saveLoginAnswerSchema = z.object({ name: saveLoginName }).strict();
 export type SaveLoginAnswer = z.infer<typeof saveLoginAnswerSchema>;
 
+/**
+ * "Save this sign-in" ticked on a `credentials` card (E37.16): `true`, or `{ name }` to choose the name (the site by default). Only on a
+ * card the server offered it on, only with the sign-in itself, and only from the signed-in web and Android app.
+ */
+export const saveSignInAnswerSchema = z.union([z.literal(true), z.object({ name: saveLoginName.optional() }).strict()]);
+
 /** An answer as a person (or a channel on their behalf) sends it. */
 export const questionAnswerSchema = z
   .object({
@@ -432,8 +466,11 @@ export const questionAnswerSchema = z
     fields: z.record(z.string().min(1).max(80), z.union([z.string().max(TEXT_MAX_LENGTH), z.number().finite()])).optional(),
     /** memory (#553): the memory as the owner saves it, edited on the card; omitted, the proposal is saved as proposed. */
     memory: memoryProposalAnswerSchema.optional(),
-    /** save_login (E37.4b): Save, with the name as the owner edited it. */
-    saveLogin: saveLoginAnswerSchema.optional(),
+    /**
+     * save_login (E37.4b): Save, with the name as the owner edited it. credentials (E37.16): "Save this sign-in" ticked on the card
+     * (`true`, or `{ name }`); signed-in web and Android app only, and only on a card that offered it.
+     */
+    saveLogin: z.union([saveLoginAnswerSchema, saveSignInAnswerSchema]).optional(),
     /** save_login: "Never for this site", sent with a declined answer: the registrable domain is not offered again. */
     neverForSite: z.literal(true).optional(),
   })
@@ -456,6 +493,11 @@ export interface NormalizedAnswer {
   saveLogin?: SaveLoginAnswer;
   /** save_login: declined with "Never for this site". */
   neverForSite?: boolean;
+  /**
+   * credentials on a card that offered "Save this sign-in" (E37.16): whether the owner ticked it, and the name they chose (null: the
+   * site). Absent when the card offered nothing.
+   */
+  saveSignIn?: { requested: boolean; name: string | null };
 }
 
 /** The stored and returned response. Never carries a secret value. */
@@ -474,8 +516,12 @@ export interface QuestionResponse {
   memoryId?: string;
   /** save_login (E37.4b): declined with "Never for this site". */
   neverForSite?: boolean;
-  /** save_login: the name the login was saved under (not the password, which the console never holds). */
+  /** save_login: the name the login was saved under (not the password, which the console never holds). credentials (E37.16): the same, once the ticked sign-in was saved. */
   savedAs?: string;
+  /** credentials on a card that offered "Save this sign-in" (E37.16): whether the owner ticked it. */
+  saveRequested?: boolean;
+  /** credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site's. */
+  saveName?: string;
   channel?: string;
   by?: string;
   answeredAt: string;
@@ -504,8 +550,15 @@ function onStep(value: number, base: number, step: number): boolean {
  * `AnswerInvalidError` with a message the person can act on. A declined
  * question (`cancelled`) carries no value.
  */
-export function validateAnswer(q: Pick<QuestionSpec, 'input' | 'options' | 'constraints'> & { rememberLabel?: string | null }, a: QuestionAnswerInput): NormalizedAnswer {
-  if (a.saveLogin !== undefined && q.input !== 'save_login') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card');
+export function validateAnswer(
+  q: Pick<QuestionSpec, 'input' | 'options' | 'constraints'> & { rememberLabel?: string | null; saveOffer?: QuestionSaveOffer | null },
+  a: QuestionAnswerInput,
+): NormalizedAnswer {
+  if (a.saveLogin !== undefined && q.input !== 'save_login') {
+    if (q.input !== 'credentials') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card or a sign-in that offers it');
+    if (!q.saveOffer) throw new AnswerInvalidError('This sign-in offered no "Save this sign-in" option');
+    if (a.outcome === 'cancelled') throw new AnswerInvalidError('"Save this sign-in" goes with the sign-in, not with a decline');
+  }
   if (a.neverForSite !== undefined) {
     if (q.input !== 'save_login') throw new AnswerInvalidError('neverForSite is only for a "Save this login?" card');
     if (a.outcome !== 'cancelled') throw new AnswerInvalidError('"Never for this site" is a declined answer');
@@ -533,8 +586,9 @@ export function validateAnswer(q: Pick<QuestionSpec, 'input' | 'options' | 'cons
       return { outcome: 'completed', ...(a.memory ? { memory: a.memory } : {}) };
     case 'save_login': {
       if (a.value !== undefined) fail('A "Save this login?" answer uses saveLogin, not value');
-      if (!a.saveLogin) fail('Give the name to save the login under');
-      return { outcome: 'completed', saveLogin: a.saveLogin };
+      const saving = a.saveLogin;
+      if (saving === undefined || saving === true || typeof saving.name !== 'string') return fail('Give the name to save the login under');
+      return { outcome: 'completed', saveLogin: { name: saving.name } };
     }
     case 'none':
     case 'takeover':
@@ -551,7 +605,10 @@ export function validateAnswer(q: Pick<QuestionSpec, 'input' | 'options' | 'cons
       if (user.length === 0) fail('The username is empty');
       if (/[\r\n]/.test(user)) fail('The username must be one line');
       if (!a.secret) fail('The password is empty');
-      return { outcome: 'completed', value: user, secret: a.secret, ...remember };
+      // "Save this sign-in" (E37.16): recorded only on a card that offered it, ticked or not.
+      const saving = a.saveLogin;
+      const saveSignIn = q.saveOffer ? { saveSignIn: { requested: saving !== undefined, name: saving !== undefined && saving !== true && typeof saving.name === 'string' ? saving.name : null } } : {};
+      return { outcome: 'completed', value: user, secret: a.secret, ...remember, ...saveSignIn };
     }
     case 'text': {
       const v = str();
@@ -613,6 +670,7 @@ export function toResponse(input: QuestionInputType, a: NormalizedAnswer, meta: 
     ...(a.fields !== undefined ? { fields: a.fields } : {}),
     ...(a.neverForSite ? { neverForSite: true } : {}),
     ...(a.saveLogin ? { savedAs: a.saveLogin.name } : {}),
+    ...(a.saveSignIn ? { saveRequested: a.saveSignIn.requested, ...(a.saveSignIn.requested && a.saveSignIn.name ? { saveName: a.saveSignIn.name } : {}) } : {}),
     ...(meta.channel ? { channel: meta.channel } : {}),
     ...(meta.by ? { by: meta.by } : {}),
     answeredAt: meta.answeredAt.toISOString(),
