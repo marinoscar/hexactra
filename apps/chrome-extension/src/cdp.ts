@@ -15,6 +15,11 @@
 // (upload.ts, mechanism `chooser`), and disables it in a `finally`. Chrome
 // ignores `Page.setInterceptFileChooserDialog` without it, and the
 // alternative is the node's native file dialog. `Runtime` is never enabled.
+// The same action does the same in the tab's out-of-process frames (a frame
+// of another site runs in its own renderer and asks for its own chooser):
+// `Target.setAutoAttach` makes them child sessions of the tab's session for
+// the length of the action (#1151), and `Page` is enabled there too, then
+// disabled and the frames detached in the same `finally`.
 
 const PROTOCOL_VERSION = '1.3';
 
@@ -101,6 +106,94 @@ export async function send<T = Record<string, unknown>>(tabId: number, method: s
   }
 }
 
+/** A tab's debugger target, or one of its child targets (an out-of-process frame) through the tab's own session. */
+type Target = chrome.debugger.Debuggee & { sessionId?: string };
+
+/**
+ * Send one CDP command to a child target of a tab (`sessionId` from `frameSessions`), or to the tab itself when `sessionId` is
+ * undefined. A child session is never re-attached: a frame that went away answers an error.
+ */
+export async function sendTo<T = Record<string, unknown>>(tabId: number, sessionId: string | undefined, method: string, params?: Record<string, unknown>, timeoutMs = CDP_COMMAND_TIMEOUT_MS): Promise<T> {
+  if (sessionId === undefined) return send<T>(tabId, method, params, timeoutMs);
+  await attach(tabId);
+  try {
+    return await answered<T>(tabId, method, chrome.debugger.sendCommand({ tabId, sessionId } as Target, method, params), timeoutMs);
+  } catch (e) {
+    if (e instanceof CdpError) throw e;
+    throw new CdpError(`${method}: ${message(e)}`);
+  }
+}
+
+/** How long `frameSessions` waits for the frames Chrome reports after auto-attach is switched on. */
+export const FRAME_ATTACH_WAIT_MS = 150;
+
+/**
+ * The out-of-process frames of a tab (a frame of another site: Chrome runs it in its own renderer, and a command to the tab does
+ * not reach it), as child sessions of the tab's debugger session (E57.17, #1151). `releaseFrameSessions` detaches them. Frames of
+ * frames are not followed. No domain is enabled by this.
+ */
+export async function frameSessions(tabId: number): Promise<string[]> {
+  const found = new Set<string>();
+  const listener = (source: Target, m: string, params?: object) => {
+    const p = (params ?? {}) as { sessionId?: string; targetInfo?: { type?: string } };
+    if (source.tabId === tabId && source.sessionId === undefined && m === 'Target.attachedToTarget' && p.sessionId && p.targetInfo?.type === 'iframe') found.add(p.sessionId);
+  };
+  try {
+    chrome.debugger.onEvent.addListener(listener);
+  } catch {
+    return [];
+  }
+  try {
+    await send(tabId, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    // Chrome reports the frames that already exist right after the command; give them a moment to arrive.
+    await new Promise((r) => setTimeout(r, FRAME_ATTACH_WAIT_MS));
+  } finally {
+    try {
+      chrome.debugger.onEvent.removeListener(listener);
+    } catch {
+      // nothing to remove
+    }
+  }
+  return [...found];
+}
+
+/** Undo `frameSessions`: no more auto-attach, and each child session detached. Never throws. */
+export async function releaseFrameSessions(tabId: number, sessions: readonly string[]): Promise<void> {
+  await send(tabId, 'Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false, flatten: true }).catch(() => undefined);
+  for (const sessionId of sessions) await send(tabId, 'Target.detachFromTarget', { sessionId }).catch(() => undefined);
+}
+
+/**
+ * The next `method` event of a tab or of one of its child sessions, with the session it came from (undefined: the tab itself), or
+ * null after `timeoutMs`.
+ */
+export function waitForSessionEvent<T = Record<string, unknown>>(tabId: number, method: string, timeoutMs: number): { promise: Promise<{ params: T; sessionId: string | undefined } | null>; cancel: () => void } {
+  let done: (v: { params: T; sessionId: string | undefined } | null) => void = () => undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listener = (source: Target, m: string, params?: object) => {
+    if (source.tabId === tabId && m === method) finish({ params: (params ?? {}) as T, sessionId: source.sessionId });
+  };
+  const finish = (v: { params: T; sessionId: string | undefined } | null) => {
+    clearTimeout(timer);
+    try {
+      chrome.debugger.onEvent.removeListener(listener);
+    } catch {
+      // No event API (tests): nothing to remove.
+    }
+    done(v);
+  };
+  const promise = new Promise<{ params: T; sessionId: string | undefined } | null>((resolve) => {
+    done = resolve;
+  });
+  try {
+    chrome.debugger.onEvent.addListener(listener);
+  } catch {
+    // No event API: the wait ends at the timeout.
+  }
+  timer = setTimeout(() => finish(null), timeoutMs);
+  return { promise, cancel: () => finish(null) };
+}
+
 /**
  * The next `method` event of a tab, or null after `timeoutMs`. Call it before the command that causes the event; `cancel` stops
  * listening. Most events need their domain enabled (see the stealth note above): only upload.ts waits for one.
@@ -108,8 +201,8 @@ export async function send<T = Record<string, unknown>>(tabId: number, method: s
 export function waitForEvent<T = Record<string, unknown>>(tabId: number, method: string, timeoutMs: number): { promise: Promise<T | null>; cancel: () => void } {
   let done: (v: T | null) => void = () => undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const listener = (source: chrome.debugger.Debuggee, m: string, params?: object) => {
-    if (source.tabId === tabId && m === method) finish((params ?? {}) as T);
+  const listener = (source: Target, m: string, params?: object) => {
+    if (source.tabId === tabId && source.sessionId === undefined && m === method) finish((params ?? {}) as T);
   };
   const finish = (v: T | null) => {
     clearTimeout(timer);
