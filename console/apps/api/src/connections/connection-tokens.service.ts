@@ -238,7 +238,7 @@ export class ConnectionTokensService {
     await this.events.audit(userId, CONNECTION_AUDIT.needsReconnect, row.id, { provider: row.provider, capabilities: row.capabilities, reason: code.slice(0, 60) });
     this.events.count(row.provider, 'needs_reconnect');
     const claimed = await this.prisma.connection.updateMany({ where: { id: row.id, reconnectNotifiedAt: null }, data: { reconnectNotifiedAt: new Date(this.clock()) } });
-    if (claimed.count === 1) await this.events.needsReconnect(userId, { connectionId: row.id, provider: row.provider, label: row.label });
+    if (claimed.count === 1) await this.events.needsReconnect(userId, { connectionId: row.id, provider: row.provider, label: row.label, reason: code.slice(0, 60) });
     return true;
   }
 }

@@ -1,5 +1,6 @@
 import type { BrowserNotificationTemplate, NotificationRegistration, PushPayloadHook } from '@marinoscar/platform-api/notifications';
 
+import { connectionProblem } from '@app/shared/connection-problems';
 import { isSliceEnabled } from '../slices/manifest';
 
 /** Web Push to the Android app exists only with its slice. */
@@ -137,9 +138,10 @@ const signInNotSaved: BrowserNotificationTemplate = (d) => ({
   body: trim(`Could not save the sign-in for ${str(d, 'site') || 'the site'}; it will be offered at the next sign-in.`, 180),
   link: '/settings/secrets',
 });
+/** E58.17: the same headline as the card and the Test dialog (the shared table), from the closed reason code only. */
 const connectionNeedsReconnect: BrowserNotificationTemplate = (d) => ({
-  title: 'Reconnect an account',
-  body: trim(`${str(d, 'label') || 'A connected account'} no longer works, so agents cannot use it. Connect it again in Settings → Connections.`, 180),
+  title: `Reconnect ${trim(str(d, 'label') || 'an account', 60)}`,
+  body: trim(connectionProblem(str(d, 'reason') || 'CONNECTION_NEEDS_RECONNECT', { provider: str(d, 'provider') }).text, 180),
   link: '/settings/connections',
 });
 const connectionMcpToolsChanged: BrowserNotificationTemplate = (d) => {

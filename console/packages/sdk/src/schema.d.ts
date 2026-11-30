@@ -20357,6 +20357,15 @@ export interface components {
             at: string;
             /** @description E58.8: the last report failed because the provider refused the sign-in (`UNAUTHORIZED`, `TOKEN_REJECTED`, ...): Reconnect fixes it. */
             needsReconnect?: boolean;
+            /** @description E58.17: the one problem of the last report (a failure, else a warning); absent when nothing failed or warned. */
+            problem?: {
+                /** @description A code of the shared problem table (`@app/shared/connection-problems`): the client renders its chip, headline and button. */
+                code: string;
+                /** @description The Google API it names (`gmail.googleapis.com`), for `API_DISABLED`. */
+                api?: string;
+                /** @description Every capability check failed for this same reason. */
+                sameCause: boolean;
+            };
         };
         MailTriggerResponseDto: {
             /** Format: uuid */

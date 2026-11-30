@@ -16,6 +16,7 @@ import type { QuestionAction } from '../../../../questions/questions.contract';
 import type { SnapshotConnection } from '../../../../policies/policy-snapshot';
 import { clip, digest, LEASE_LOST_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
 import { driveScopeOf } from '../../../../connections/drive-scope';
+import { connectionProblem } from '@app/shared/connection-problems';
 import { ATTR } from '../../../trace-attributes';
 import type { HostContext } from '../../context';
 
@@ -69,6 +70,8 @@ interface Live {
   capabilities: Capability[];
   defaultFor: string[];
   status: string;
+  /** Why it is in its status (a closed code, E58.17): the headline the model passes on reads it. */
+  statusReason: string | null;
   /** What the provider granted (E58.4): only `driveScopeOf` reads it, never a model or a step. */
   grantedScopes: string[];
 }
@@ -77,8 +80,8 @@ interface Live {
 export async function liveConnections(ctx: HostContext): Promise<Map<string, Live>> {
   const ids = ctx.ext.connections.list.map((c) => c.connectionId);
   if (ids.length === 0) return new Map();
-  const rows = await ctx.ext.d.prisma.connection.findMany({ where: { userId: ctx.run.userId, id: { in: ids } }, select: { id: true, label: true, provider: true, accountEmail: true, capabilities: true, defaultFor: true, status: true, grantedScopes: true } });
-  return new Map(rows.map((r) => [r.id, { id: r.id, label: r.label, provider: r.provider, accountEmail: r.accountEmail, capabilities: r.capabilities.filter(isCapability), defaultFor: r.defaultFor, status: r.status, grantedScopes: r.grantedScopes }]));
+  const rows = await ctx.ext.d.prisma.connection.findMany({ where: { userId: ctx.run.userId, id: { in: ids } }, select: { id: true, label: true, provider: true, accountEmail: true, capabilities: true, defaultFor: true, status: true, statusReason: true, grantedScopes: true } });
+  return new Map(rows.map((r) => [r.id, { id: r.id, label: r.label, provider: r.provider, accountEmail: r.accountEmail, capabilities: r.capabilities.filter(isCapability), defaultFor: r.defaultFor, status: r.status, statusReason: r.statusReason, grantedScopes: r.grantedScopes }]));
 }
 
 export interface Picked {
@@ -110,7 +113,7 @@ export async function pickConnection(ctx: HostContext, ref: string | null | unde
     if (write && conn.access !== 'read_write') return { ok: false, text: NOT_ALLOWED };
     if (!row.capabilities.includes(capability)) return { ok: false, text: NOT_ALLOWED };
     if (row.status === 'paused') return { ok: false, text: `The account "${row.label}" is paused by the owner. Tell the owner and continue without it, or finish.` };
-    if (row.status !== 'active') return { ok: false, text: `The account "${row.label}" must be connected again by the owner. Tell the owner and continue without it, or finish.` };
+    if (row.status !== 'active') return { ok: false, text: reconnectText(row.label, row.statusReason, row.provider) };
     return { ok: true, conn, live: row };
   };
   const named = (ref ?? '').trim();
@@ -136,12 +139,21 @@ export async function pickConnection(ctx: HostContext, ref: string | null | unde
 
 export type Cap = { mail: MailCapability; calendar: CalendarCapability; documents: DocumentsCapability; files: ConnectionFilePort; attachments: ConnectionFilePort };
 
+/**
+ * What the model reads when an account must be connected again (E58.17): the same plain-language headline the owner's card, Test
+ * dialog and notification show (the shared table, `@app/shared/connection-problems`), built from the closed reason code only.
+ */
+export function reconnectText(label: string, reason: string | null | undefined, provider: string | null | undefined): string {
+  const p = connectionProblem(reason && reason !== 'NEEDS_RECONNECT' ? reason : 'CONNECTION_NEEDS_RECONNECT', { provider });
+  return `The account "${label}" must be connected again by the owner. Tell the owner: "${p.text}" Then continue without it, or finish.`;
+}
+
 /** Plain instructions for a typed failure (`CapabilityError`): what happened to the owner's account, never a provider's own text. */
-export function errorText(e: unknown, label: string): string {
+export function errorText(e: unknown, label: string, provider?: string | null): string {
   if (!isCapabilityError(e)) return 'The call could not be made.';
   switch (e.code) {
     case 'CONNECTION_NEEDS_RECONNECT':
-      return `The account "${label}" must be connected again by the owner. Tell the owner and continue without it, or finish.`;
+      return reconnectText(label, typeof e.details.reason === 'string' ? e.details.reason : null, provider);
     case 'CONNECTION_PAUSED':
       return `The account "${label}" is paused by the owner. Tell the owner and continue without it, or finish.`;
     case 'CONNECTION_NOT_FOUND':
@@ -217,7 +229,7 @@ export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, t
       }
       // A file or folder a narrow Google connection cannot see reads as not found (E58.1): say why, and what the owner can do.
       const hidden = e.code === 'NOT_FOUND' && (service === 'documents' || service === 'files') && (await narrowDriveOf(ctx, target));
-      return { ok: false, error: e, text: hidden ? `${errorText(e, target.label)} ${narrowDriveText(target.label)}` : errorText(e, target.label) };
+      return { ok: false, error: e, text: hidden ? `${errorText(e, target.label, target.provider)} ${narrowDriveText(target.label)}` : errorText(e, target.label, target.provider) };
     }
   }
 }

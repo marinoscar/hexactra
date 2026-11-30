@@ -2,7 +2,7 @@
   "name": "@app/shared",
   "version": "1.203.1",
   "private": true,
-  "description": "The app's identity and slice manifest: the files every runtime reads its name, repository, CLI name, colours and enabled platform slices from, and the answer rules of a typed question (question-rules) the web form, the MCP Apps widgets and the API share, and the sensitive-text patterns (sensitive-patterns) the run trace, its exports and the extension mask with, and the task parameter rules (task-params): the `{{Name}}` placeholders of a task's goal, their definitions and value checks, and the task output rules (task-fields): the typed, named values a task's run must return, and the run trace to replay scenario skeleton converter (scenario-from-trace), and the diagnostics remedy table (diagnostics.json): the words for every code a diagnostic or a connection test returns, and the file name rules (file-name): how the name of a file the agent holds is sanitised, shared with the extension.",
+  "description": "The app's identity and slice manifest: the files every runtime reads its name, repository, CLI name, colours and enabled platform slices from, and the answer rules of a typed question (question-rules) the web form, the MCP Apps widgets and the API share, and the sensitive-text patterns (sensitive-patterns) the run trace, its exports and the extension mask with, and the task parameter rules (task-params): the `{{Name}}` placeholders of a task's goal, their definitions and value checks, and the task output rules (task-fields): the typed, named values a task's run must return, and the run trace to replay scenario skeleton converter (scenario-from-trace), and the diagnostics remedy table (diagnostics.json): the words for every code a diagnostic or a connection test returns, and the file name rules (file-name): how the name of a file the agent holds is sanitised, shared with the extension, and the connection problems table (connection-problems): the plain-language headline, fix and button of every code a connection returns.",
   "type": "commonjs",
   "main": "./index.js",
   "types": "./index.d.ts",
@@ -39,6 +39,10 @@
     "./file-name": {
       "types": "./file-name.d.ts",
       "default": "./file-name.js"
+    },
+    "./connection-problems": {
+      "types": "./connection-problems.d.ts",
+      "default": "./connection-problems.js"
     }
   },
   "files": [
@@ -60,6 +64,8 @@
     "scenario-from-trace.js",
     "scenario-from-trace.d.ts",
     "file-name.js",
-    "file-name.d.ts"
+    "file-name.d.ts",
+    "connection-problems.js",
+    "connection-problems.d.ts"
   ]
 }

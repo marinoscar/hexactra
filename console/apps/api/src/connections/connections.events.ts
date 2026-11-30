@@ -85,7 +85,7 @@ export class ConnectionEvents {
   }
 
   /** Tells the owner an account must be connected again. The caller decides "once" (`reconnectNotifiedAt`). */
-  async needsReconnect(userId: string, data: { connectionId: string; provider: string; label: string }): Promise<void> {
+  async needsReconnect(userId: string, data: { connectionId: string; provider: string; label: string; reason?: string }): Promise<void> {
     if (!this.notifications) return;
     try {
       await this.notifications.notify(CONNECTION_NEEDS_RECONNECT_EVENT, userId, data);
