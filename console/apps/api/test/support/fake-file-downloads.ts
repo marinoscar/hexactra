@@ -35,6 +35,8 @@ export interface FileDownloads {
   failAll: string | null;
   /** Bytes of the content a transfer serves instead of the file's (a corrupted transfer). */
   corrupt: boolean;
+  /** `unmatched` of every poll (E57.23): downloads the browser gave to nobody that may have been this session's. */
+  unmatched: number;
   start(input: { name: string; content: string | Buffer; state?: FakeDownload['state']; reason?: string; bytesReceived?: number; originDomain?: string | null }): FakeDownload;
 }
 
@@ -53,6 +55,7 @@ export function withFileDownloads(fabric: { client: FabricClient; request: Reque
     failPull: [],
     failAll: null,
     corrupt: false,
+    unmatched: 0,
     start(input) {
       const content = Buffer.isBuffer(input.content) ? input.content : Buffer.from(input.content);
       const state = input.state ?? 'complete';
@@ -98,7 +101,7 @@ export function withFileDownloads(fabric: { client: FabricClient; request: Reque
     const find = () => d.downloads.find((x) => x.id === action.download_id);
     switch (type) {
       case 'downloads_poll':
-        return ok({ downloads: d.downloads.map(view), cursor: 1, unattributed_total: 0 });
+        return ok({ downloads: d.downloads.map(view), cursor: 1, unattributed_total: d.unmatched, unmatched: d.unmatched });
       case 'download_url': {
         const answer = d.urls.get(String(action.url));
         if (!answer) return failed('DOWNLOAD_FAILED: the browser could not start the download');

@@ -828,15 +828,26 @@ async fn run_launch_mode(
                         )
                         .await
                     } else {
-                        pool.execute_for(
-                            Some(op.session_id),
-                            &op.profile,
-                            op.id,
-                            &op.action,
-                            op.deadline,
-                            &op.allowed_domains,
-                        )
-                        .await
+                        let result = pool
+                            .execute_for(
+                                Some(op.session_id),
+                                &op.profile,
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await;
+                        // Downloads the browser gave to no session (#1157),
+                        // as any `downloads_poll` answer reports them: the
+                        // metric, and the profile's count for the Doctor.
+                        if result.ok
+                            && matches!(op.action, hexactra_core::remote::RemoteAction::DownloadsPoll { .. })
+                        {
+                            let grew = pool.pulls().see_poll(&op.profile, result.result.as_ref());
+                            pool.files().count_unattributed(&op.profile, grew, chrono::Utc::now());
+                        }
+                        result
                     };
                     if let Some(e) = &result.error {
                         if e.starts_with("browser unavailable") {

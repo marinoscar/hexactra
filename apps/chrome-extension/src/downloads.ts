@@ -17,16 +17,22 @@
 //                       seen (`webRequest.onHeadersReceived`) on tabs that
 //                       all belong to one session, and on no other tab;
 //   3. `page_origin`    a `blob:` URL's origin, or a `data:` URL's referrer,
-//                       is the page of tabs owned by exactly one session
-//                       (and, in the person's own Chrome, of no tab that
-//                       nobody owns);
+//                       is shown only in tabs owned by exactly one session:
+//                       as a tab's page, in any frame of it, or in either in
+//                       the last 15 s; and in no tab that nobody owns (#1157:
+//                       a frame of another site, and a page a session that
+//                       ended left open, were given to the wrong session on
+//                       real Chrome when only top-level pages were compared);
 //   -  otherwise        unattributed.
 //
 // An unattributed download is never reported to a session, never routed and
 // never ingested. In unattended mode (nobody but the agent uses that Chrome)
 // it is cancelled and erased and `downloads_unattributed_total` goes up; in
 // attended mode, and until the agent has said which mode this is, it is left
-// entirely alone: it is the person's.
+// entirely alone: it is the person's. Either way the sessions it may have
+// been started by are told how many such downloads there were (`unmatched`
+// in `downloads_poll`, a count, never a name), so the agent asks again with
+// `download_url` instead of waiting (#1157).
 //
 // No rule uses "the action that was running". Timing only picks between
 // responses that already point at the same session.
@@ -44,7 +50,7 @@
 // safe side.
 
 import { fallbackFileName, loadFileNameRules, sanitiseFileName, type FileNameRules } from './file-name.js';
-import { pageOrigin, readSessionId, sessionOf, sessionsWithTabOnOrigin } from './session-tabs.js';
+import { pageOrigin, readSessionId, sessionOf } from './session-tabs.js';
 import { urlAllowed, urlHost } from './site-policy.js';
 
 /** Storage key in `chrome.storage.session`. */
@@ -144,6 +150,8 @@ export interface DownloadsPollResult {
   downloads: DownloadView[];
   cursor: number;
   unattributed_total: number;
+  /** Downloads that were not given to anyone and may have been this session's (it had a tab the evidence pointed at). Cumulative. */
+  unmatched: number;
 }
 
 export interface DownloadStarted {
@@ -156,6 +164,8 @@ interface Stored {
   items: Record<string, DownloadEntry>;
   seq: number;
   unattributedTotal: number;
+  /** Per session: `unmatched`. */
+  unmatched?: Record<string, number>;
   mode?: BrowserMode;
   maxFileBytes?: number;
 }
@@ -182,6 +192,10 @@ let unattributedTotal = 0;
 let mode: BrowserMode | undefined;
 let maxFileBytes: number | undefined;
 let observations: Observation[] = [];
+/** Per tab, the page origins its frames committed lately (ms): a page that just left an origin may still make a file from it. */
+let recent = new Map<number, Map<string, number>>();
+/** Per session, downloads given to nobody that may have been its own. */
+let unmatched = new Map<string, number>();
 /** `download_url` calls in flight, and the ids they returned, until `onCreated` has seen them. */
 let starting = new Set<Promise<unknown>>();
 let started = new Map<number, { session: string; allowed: string[]; name?: string; origin?: string | null }>();
@@ -235,7 +249,7 @@ function persist(): Promise<void> {
     .catch(() => undefined)
     .then(async () => {
       prune();
-      const data: Stored = { items: {}, seq, unattributedTotal, mode, maxFileBytes };
+      const data: Stored = { items: {}, seq, unattributedTotal, unmatched: Object.fromEntries(unmatched), mode, maxFileBytes };
       for (const [id, e] of items) data.items[String(id)] = e;
       try {
         await store.set({ [DOWNLOADS_KEY]: data });
@@ -274,6 +288,10 @@ async function load(): Promise<void> {
   }
   if (typeof data.seq === 'number' && data.seq > seq) seq = data.seq;
   if (typeof data.unattributedTotal === 'number' && data.unattributedTotal > unattributedTotal) unattributedTotal = data.unattributedTotal;
+  for (const [key, n] of Object.entries(data.unmatched ?? {})) {
+    const session = readSessionId(key);
+    if (session !== undefined && typeof n === 'number' && Number.isInteger(n) && n > (unmatched.get(session) ?? 0)) unmatched.set(session, n);
+  }
   if (mode === undefined && (data.mode === 'unattended' || data.mode === 'attended')) mode = data.mode;
   if (maxFileBytes === undefined && typeof data.maxFileBytes === 'number' && data.maxFileBytes > 0) maxFileBytes = data.maxFileBytes;
   hideUi();
@@ -388,12 +406,24 @@ interface Attribution {
   given?: string;
 }
 
+/**
+ * No rule gave the download to one session. `candidates`: the sessions the
+ * evidence pointed at (it was one of them, or a tab nobody owns); null when
+ * there was no evidence at all.
+ */
+interface Unmatched {
+  session: null;
+  candidates: string[] | null;
+}
+
+const unmatchedBy = (owners: Iterable<string | null>): Unmatched => ({ session: null, candidates: [...new Set([...owners].filter((o): o is string => o !== null))].sort() });
+
 /** Rule 2: the response was seen on tabs of exactly one session, and on no other tab. */
-async function byRequestTab(item: Item): Promise<Attribution | null> {
+async function byRequestTab(item: Item): Promise<Attribution | Unmatched> {
   const now = Date.now();
   const urls = new Set([item.url, item.finalUrl].filter((u): u is string => typeof u === 'string' && u !== ''));
   const seen = observations.filter((o) => !o.used && now - o.at < OBSERVATION_WINDOW_MS && urls.has(o.url));
-  if (seen.length === 0) return null;
+  if (seen.length === 0) return { session: null, candidates: null };
   for (const o of seen) {
     // The tab was opened by a session's page a moment ago and its owner was still being recorded.
     if (o.session === null) o.session = (await sessionOf(o.tabId)) ?? null;
@@ -402,7 +432,7 @@ async function byRequestTab(item: Item): Promise<Attribution | null> {
   // Responses for this address on tabs of two sessions, or on a tab nobody
   // owns as well: it cannot be told whose download this is.
   const [session] = owners;
-  if (owners.size !== 1 || session === null) return null;
+  if (owners.size !== 1 || session === null) return unmatchedBy(owners);
   // Timing only picks among one session's own responses: the oldest request
   // is this download's, with every hop of its redirect chain.
   const first = seen[0];
@@ -416,33 +446,72 @@ async function byRequestTab(item: Item): Promise<Attribution | null> {
   return { session, rule: 'request_tab', origin: first.initiator ?? urlHost(item.url || item.finalUrl) };
 }
 
-/** Rule 3: a script-made download, from a page origin that points at exactly one session. */
-async function byPageOrigin(item: Item): Promise<Attribution | null> {
+/** A frame of a tab committed a page (`webNavigation.onCommitted`): remember its origin for a while. */
+function committed(details: { tabId?: number; url?: string }): void {
+  if (typeof details.tabId !== 'number' || details.tabId < 0) return;
+  const origin = pageOrigin(details.url);
+  if (origin === null) return;
+  const now = Date.now();
+  for (const [tab, origins] of recent) {
+    for (const [o, at] of origins) if (now - at >= OBSERVATION_WINDOW_MS) origins.delete(o);
+    if (origins.size === 0) recent.delete(tab);
+  }
+  const origins = recent.get(details.tabId) ?? new Map<string, number>();
+  origins.set(origin, now);
+  recent.set(details.tabId, origins);
+}
+
+const shownLately = (tabId: number, origin: string): boolean => {
+  const at = recent.get(tabId)?.get(origin);
+  return at !== undefined && Date.now() - at < OBSERVATION_WINDOW_MS;
+};
+
+/**
+ * Whether a tab shows `origin`: as its page, in one of its frames, or did so in the last 15 s. A tab whose frames cannot
+ * be read may show it (the safe side).
+ */
+async function tabShows(tab: chrome.tabs.Tab, origin: string): Promise<boolean> {
+  if (pageOrigin(tab.url) === origin || pageOrigin(tab.pendingUrl) === origin) return true;
+  if (tab.id === undefined) return false;
+  if (shownLately(tab.id, origin)) return true;
+  try {
+    const frames = await chrome.webNavigation.getAllFrames({ tabId: tab.id });
+    // null: a tab with no document (discarded), which makes no file.
+    return (frames ?? []).some((f) => pageOrigin(f.url) === origin);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Rule 3: a script-made download, from a page origin that only tabs of one session show. The page that made it is one of
+ * the tabs (or frames) on that origin: when they do not all belong to one session, it cannot be told whose it is. A tab
+ * nobody owns counts as somebody else: in the person's own Chrome it may be theirs, in the agent's own it is a page a
+ * session that ended left open, whose scripts still run.
+ */
+async function byPageOrigin(item: Item): Promise<Attribution | Unmatched> {
   const url = item.finalUrl || item.url || '';
   let origin: string | null = null;
   if (/^blob:/i.test(url)) origin = pageOrigin(url);
   else if (/^data:/i.test(url)) origin = pageOrigin(item.referrer);
-  if (origin === null) return null;
-  const owners = await sessionsWithTabOnOrigin(origin);
-  if (owners.length !== 1) return null;
-  if (mode !== 'unattended') {
-    // In the person's own Chrome a tab nobody owns may be theirs: when one
-    // is on the same page origin, the download may be the person's.
-    let tabs: chrome.tabs.Tab[] = [];
-    try {
-      tabs = await chrome.tabs.query({});
-    } catch {
-      return null;
-    }
-    for (const t of tabs) {
-      if (pageOrigin(t.url) !== origin && pageOrigin(t.pendingUrl) !== origin) continue;
-      if (t.id === undefined || (await sessionOf(t.id)) === undefined) return null;
-    }
+  if (origin === null) return { session: null, candidates: null };
+  let tabs: chrome.tabs.Tab[] = [];
+  try {
+    tabs = await chrome.tabs.query({});
+  } catch {
+    return { session: null, candidates: null };
   }
-  return { session: owners[0], rule: 'page_origin', origin: urlHost(origin) };
+  const owners = new Set<string | null>();
+  for (const t of tabs) {
+    if (!(await tabShows(t, origin))) continue;
+    owners.add(t.id === undefined ? null : ((await sessionOf(t.id)) ?? null));
+  }
+  const [session] = owners;
+  if (owners.size !== 1 || session === null || session === undefined) return owners.size ? unmatchedBy(owners) : { session: null, candidates: null };
+  return { session, rule: 'page_origin', origin: urlHost(origin) };
 }
 
-async function attribute(item: Item): Promise<Attribution | null> {
+async function attribute(item: Item): Promise<Attribution | Unmatched> {
   // Rule 1. `onCreated` arrives before our own `chrome.downloads.download`
   // call has returned the id, and before Chrome has set `byExtensionId` on
   // the item (seen on real Chrome): so the calls in flight are awaited, and
@@ -454,12 +523,33 @@ async function attribute(item: Item): Promise<Attribution | null> {
     // A file the extension made itself (#1148) has no address to name it or to say where it came from.
     return { session: mine.session, rule: 'agent_started', allowed: mine.allowed, origin: mine.origin !== undefined ? mine.origin : urlHost(item.finalUrl || item.url), given: mine.name };
   }
-  // A download an extension started (another one, or ours for no session) is nobody's.
+  // A download an extension started (another one, or ours for no session) is nobody's, and no session's to hear of.
   const by = (item as { byExtensionId?: string }).byExtensionId ?? ((await readItem(item.id)) as { byExtensionId?: string } | undefined)?.byExtensionId;
-  if (by) return null;
+  if (by) return { session: null, candidates: [] };
   const url = item.finalUrl || item.url || '';
   if (/^(blob|data):/i.test(url)) return byPageOrigin(item);
   return byRequestTab(item);
+}
+
+/**
+ * The sessions to tell that a download was given to nobody: the ones the evidence pointed at; with no evidence, in the
+ * agent's own Chrome (nobody else uses it) every session with a tab, in the person's own Chrome none (it is likely theirs).
+ */
+async function toTell(u: Unmatched): Promise<string[]> {
+  if (u.candidates !== null) return u.candidates;
+  if (mode !== 'unattended') return [];
+  let tabs: chrome.tabs.Tab[] = [];
+  try {
+    tabs = await chrome.tabs.query({});
+  } catch {
+    return [];
+  }
+  const out = new Set<string>();
+  for (const t of tabs) {
+    const s = t.id === undefined ? undefined : await sessionOf(t.id);
+    if (s !== undefined) out.add(s);
+  }
+  return [...out].sort();
 }
 
 // ---------------------------------------------------------------------------
@@ -572,8 +662,9 @@ async function created(item: Item): Promise<void> {
   await ready();
   if (items.has(item.id)) return;
   const a = await attribute(item);
-  if (!a) {
+  if (a.session === null) {
     items.set(item.id, blank(null, null));
+    for (const session of await toTell(a)) unmatched.set(session, (unmatched.get(session) ?? 0) + 1);
     if (mode === 'unattended') {
       // Nobody but the agent uses this Chrome: a download no session owns is stopped and forgotten.
       unattributedTotal += 1;
@@ -809,7 +900,7 @@ export async function pollDownloads(session: string | undefined, since?: number)
     .filter(([, e]) => e.sessionId === s && e.changed > after)
     .sort(([a], [b]) => a - b)
     .map(([id, e]) => view(id, e));
-  return { downloads, cursor: seq, unattributed_total: unattributedTotal };
+  return { downloads, cursor: seq, unattributed_total: unattributedTotal, unmatched: unmatched.get(s) ?? 0 };
 }
 
 /**
@@ -959,6 +1050,7 @@ export async function downloadsSessionClosed(session: string): Promise<void> {
     for (const [id, s] of [...started]) {
       if (s.session === session) started.delete(id);
     }
+    if (unmatched.delete(session)) any = true;
     if (any) await persist();
     watch();
   });
@@ -982,6 +1074,8 @@ export function startDownloads(): void {
       urls: ['<all_urls>'],
       types: ['main_frame', 'sub_frame', 'other'] as chrome.webRequest.ResourceType[],
     });
+    // Rule 3 needs the origins a tab's frames showed a moment ago (a page that made a file and left at once).
+    chrome.webNavigation?.onCommitted?.addListener((details) => committed(details));
     d.onCreated.addListener((item) => void enqueue(() => created(item)));
     d.onDeterminingFilename.addListener((item, suggest) => {
       // A listener here must always answer, exactly once.
@@ -1016,6 +1110,8 @@ export function resetDownloadsForTests(): void {
   mode = undefined;
   maxFileBytes = undefined;
   observations = [];
+  recent = new Map();
+  unmatched = new Map();
   starting = new Set();
   started = new Map();
   loading = null;

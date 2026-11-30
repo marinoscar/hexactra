@@ -1581,7 +1581,7 @@ paths:
     post:
       tags:
       - transfers
-      description: 'Create a transfer for a session: `down` (the client then sends the parts and the session''s host reads the content) or `up` (the session''s host sends the parts and the client reads the content). `owner_id` must equal the session''s owner. Refused with `transfer_too_large` (413) when `size` is over the limit for one transfer and `transfer_budget_exceeded` (507) when the live transfers together would be over the store''s budget; nothing is stored in either case.'
+      description: 'Create a transfer for a session: `down` (the client then sends the parts and the session''s host reads the content) or `up` (the session''s host sends the parts and the client reads the content). `owner_id` must equal the session''s owner. Refused with `transfer_too_large` (413) when `size` is over the limit for one transfer and `transfer_budget_exceeded` (507) when the live transfers together would be over the store''s budget, or this session''s would be over one session''s share of it (half the store by default, #1157); nothing is stored in either case.'
       operationId: create
       parameters:
       - name: id
@@ -4425,7 +4425,7 @@ components:
           The session's downloads, with their state (E57.10, #1144). Answered
           by the browser extension from its registry; never another session's
           download. Result: [`crate::downloads::DownloadsPollResult`]
-          (`{ downloads: [...], cursor, unattributed_total }`).
+          (`{ downloads: [...], cursor, unattributed_total, unmatched }`).
         required:
         - type
         properties:

@@ -14,7 +14,7 @@ import { fileOwnerOf, filesAvailability, readSnapshotFiles, runFiles } from '../
 import { bindFiles, downloadsStartedHook, FILE_ACTIONS } from '../src/runner/host/files-port';
 import { FabricDownloads, PULL_MAX_MS, type DownloadSession } from '../src/runner/host/files/download-port';
 import { drainDownloads, drainSteps } from '../src/runner/host/files/drain';
-import { downloadErrorCode, downloadView, downloadViews, pulledTransfer, pullTimeoutMs } from '../src/runner/host/files/fabric-downloads';
+import { downloadErrorCode, downloadView, downloadViews, pulledTransfer, pullTimeoutMs, unmatchedOf } from '../src/runner/host/files/fabric-downloads';
 import { storeErrorCode, storePort, type FileStore } from '../src/runner/host/files/store-port';
 import { TOOL_ATTRIBUTES } from '../src/runner/trace-attributes';
 import { withFileDownloads } from './support/fake-file-downloads';
@@ -498,5 +498,22 @@ describe('the run-end drain', () => {
       { action: 'downloads_cancelled', ok: false, summary: 'cancelled 1 download still running when the run ended: "slow.iso" (25 B of 100 B (25%))', args: { not_stored: [{ name: 'slow.iso', outcome: 'cancelled_at_run_end' }] } },
     ]);
     expect(drainSteps({ stored: [], notStored: [], cancelled: [] })).toEqual([]);
+  });
+});
+
+describe('the download port: downloads the browser could not match to this session (E57.23, #1157)', () => {
+  it('reads `unmatched` from each poll as a count, never a name, and 0 from an extension that does not send it', async () => {
+    const f = fabricOf();
+    const port = portOf(f, memoryStore());
+    expect(port.unmatched()).toBe(0);
+    expect(await port.poll({ signal })).toEqual([]);
+    expect(port.unmatched()).toBe(0);
+    f.d.unmatched = 2;
+    await port.poll({ signal });
+    expect(port.unmatched()).toBe(2);
+    expect(unmatchedOf({ downloads: [], cursor: 1, unattributed_total: 0 })).toBe(0);
+    expect(unmatchedOf({ unmatched: -1 })).toBe(0);
+    expect(unmatchedOf({ unmatched: 'three' })).toBe(0);
+    expect(unmatchedOf({ unmatched: 3.7 })).toBe(3);
   });
 });
