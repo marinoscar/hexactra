@@ -421,6 +421,12 @@ const saveLoginCard = z
     valueExpiresAt: z.string().describe('When the fabric stops holding the password: after it the card says it is too late to save'),
   })
   .describe('save_login (E37.4b): what the card shows');
+const saveOffer = z
+  .object({
+    site: z.string().describe('The host of the sign-in page, as the browser reported it when the card opened (never the model\'s words)'),
+    provider: z.enum(['vault', 'builtin']).describe('Where a ticked sign-in is saved: the owner\'s Vault or the built-in store'),
+  })
+  .describe('credentials (E37.16): "Save this sign-in for <site>" is offered on the card itself. Set by the server only, when the owner\'s provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works.');
 const memoryProposal = z
   .object({
     kind: z.enum(['person', 'account', 'preference', 'fact']),
@@ -475,7 +481,9 @@ export const questionAnswerResponseSchema = z.object({
   fields: z.record(z.string(), z.string()).optional().describe('form: the values given, masked'),
   memoryId: z.uuid().optional().describe('memory (#553): the memory the approved proposal saved'),
   neverForSite: z.boolean().optional().describe('save_login (E37.4b): declined with "Never for this site"'),
-  savedAs: z.string().optional().describe('save_login (E37.4b): the name the login was saved under'),
+  savedAs: z.string().optional().describe('save_login (E37.4b): the name the login was saved under; credentials (E37.16): the same, once the ticked sign-in was saved'),
+  saveRequested: z.boolean().optional().describe('credentials on a card that offered "Save this sign-in" (E37.16): whether the owner ticked it'),
+  saveName: z.string().optional().describe('credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site'),
   channel: z.string().optional(),
   by: z.string().optional().describe('Who answered, e.g. user:<id>'),
   answeredAt: iso,
@@ -524,6 +532,7 @@ export const questionResponseSchema = z.object({
   blocking: z.boolean().describe('False for a question no run waits on: a memory proposal (#553)'),
   proposal: memoryProposal.nullable(),
   saveLogin: saveLoginCard.nullable(),
+  saveOffer: saveOffer.nullable(),
   scan: questionScan.nullable(),
   conversationId: z.uuid().nullable().describe('The chat a memory proposal came from (#553)'),
 });
@@ -563,7 +572,7 @@ export const inboxItemResponseSchema = z.object({
   scan: questionScan.nullable(),
 });
 /** `GET /inbox` for the console and the REST API: the item, plus where a Google sign-in takeover is fixed (E48.5; MCP's `inbox_list` keeps `inboxItemResponseSchema`). */
-export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema });
+export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema, saveOffer: saveOffer.nullable().optional() });
 export class InboxItemResponseDto extends createZodDto(inboxItemRestResponseSchema) {}
 
 /** A request that is over (E40.3): what was asked, how it ended, never a secret. */

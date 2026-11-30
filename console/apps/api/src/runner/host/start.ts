@@ -21,6 +21,7 @@ import { answerLine } from '@marinoscar/hexactra-browser-agent/request-human-spe
 import { foldConnectionAnswer, handoffOfQuestion } from './connections/answer';
 import { pausedFor } from './paused-for';
 import { openFabricSession } from './browser-session';
+import { benchmarkIsolated } from './run-limits';
 import { readNeedsBrowser, type NeedsBrowser } from './connections/run-connections';
 import { policySnapshot } from './policy-snapshot';
 import type { RunMemory } from './run-memory';
@@ -305,9 +306,11 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       if (!savedCardsOn && (memory.chunks ?? 0) === 0) memory.log.push('(Saved cards are not available for this run: the owner pays or enters a card themselves, so ask them.)');
     }
 
-    // Offering to save a sign-in the owner types by hand (E37.4b): on only with saved logins on and a Vault that can save one (the
-    // write scope, contract 1.3). The `credentials` cards then ask the fabric to keep the typed password, and `propose_saving_login` exists.
-    const saveLoginOn = savedLoginsOn && d.secrets ? await d.secrets.saveLoginSupported(userId) : false;
+    // Saving a sign-in the owner types by hand (E37.4b, E37.16): on whenever the owner's provider can save one (both switches on and the
+    // built-in store chosen, or a Vault with the write scope and contract 1.3), whatever the task or chat says about USING saved logins:
+    // saving what the owner typed is the owner's act, ticked on the card. The `credentials` cards then offer "Save this sign-in" and ask the
+    // fabric to keep the typed password. An isolated benchmark trial never saves anything.
+    const saveLoginOn = d.secrets && !benchmarkIsolated(run) ? await d.secrets.saveLoginSupported(userId) : false;
     // Hexactra passkeys (E47.5): where saved sign-ins are on and the owner's provider keeps passkeys.
     const passkeysOn = savedLoginsOn && d.secrets ? ((await d.secrets.passkeysSupported?.(userId)) ?? false) : false;
 
@@ -326,7 +329,9 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
     const needsBrowser = readNeedsBrowser(run.task?.needsBrowser);
     const lazy = needsBrowser === 'never' || (needsBrowser === 'auto' && connections.length > 0);
     if (!sessionId && !lazy) {
-      const opened = await openFabricSession(d, session, run, { ...(savedLoginsOn ? { ownerId: userId } : {}), resumed: Boolean(run.pausedAt) || (memory.chunks ?? 0) > 0 });
+      // The session is the owner's when the run may use saved logins, or may save the sign-in the owner types (the fabric gives the typed
+      // password to the owner of the sign-in's session only).
+      const opened = await openFabricSession(d, session, run, { ...(savedLoginsOn || saveLoginOn ? { ownerId: userId } : {}), resumed: Boolean(run.pausedAt) || (memory.chunks ?? 0) > 0 });
       if (opened.kind === 'fail') {
         await finishRun(d, userId, run.id, null, session, 'failed', { error: opened.error, stopReason: 'error' });
         return 'failed';

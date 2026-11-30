@@ -57,6 +57,13 @@ export const SECRET_AUTO_HIDE_MS = 30_000;
 export const OPTIONS_SCROLL_ABOVE = 8;
 
 const SECRET_HELP = "Sent straight to the agent's browser. Never stored or shown again.";
+/** A sign-in card that offers "Save this sign-in" (E37.16): the password is stored only when the owner ticks it. */
+export const SIGN_IN_SAVE_HELP = "Sent straight to the agent's browser; never shown again. Stored only if you tick Save.";
+
+/** Where a ticked sign-in goes, in the card's words (E37.16). */
+export function saveOfferHelp(provider: 'vault' | 'builtin'): string {
+  return `Saved to ${provider === 'builtin' ? 'your built-in store' : 'your Vault'} once the sign-in works; the agent never sees the password.`;
+}
 
 /** One action button: full width and 44 px tall on a phone, its own width from `sm` up. */
 const ACTION_SX = { width: { xs: '100%', sm: 'auto' }, minHeight: { xs: 44, sm: 'auto' } } as const;
@@ -140,6 +147,9 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
   const [opened, setOpened] = useState(false);
   // The site's "remember me" option (#527): ticked by default, the person unticks it.
   const [remember, setRemember] = useState(true);
+  // "Save this sign-in" (E37.16): unticked by default; saving is the owner's tick. Only on a sign-in card the server offered it on.
+  const saveOffer = q.input === 'credentials' ? (q.saveOffer ?? null) : null;
+  const [saveSignIn, setSaveSignIn] = useState(false);
   // "Don't ask again" (#555): off by default; only on an approval the server marked rememberable.
   const [rule, setRule] = useState<RememberRuleState>(NO_REMEMBER);
   const rememberable = allowRemember && q.kind === 'confirmation' && (q.input === 'confirm' || q.input === 'none') ? (q.rememberable ?? null) : null;
@@ -210,7 +220,7 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
         const v = secret;
         setSecret('');
         setShown(false);
-        send({ outcome: 'completed', value: value.trim(), secret: v, ...rememberAnswer });
+        send({ outcome: 'completed', value: value.trim(), secret: v, ...rememberAnswer, ...(saveOffer && saveSignIn ? { saveLogin: true as const } : {}) });
         return;
       }
       default:
@@ -294,7 +304,7 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
       value={secret}
       onChange={(e) => setSecret(e.target.value)}
       disabled={disabled}
-      helperText={SECRET_HELP}
+      helperText={saveOffer ? SIGN_IN_SAVE_HELP : SECRET_HELP}
       slotProps={{
         // Always above the field: an autofilled or pasted value can never sit under the label.
         inputLabel: { shrink: true },
@@ -468,6 +478,18 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
           {secretField('Password', 'sign-in')}
           {/* In a box: the stack's spacing would otherwise cancel the checkbox's alignment with the fields. */}
           {rememberField && <Box>{rememberField}</Box>}
+          {saveOffer && (
+            <Box data-testid="save-sign-in">
+              <FormControlLabel
+                sx={{ m: 0, alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.5 } }}
+                control={<Checkbox checked={saveSignIn} onChange={(e) => setSaveSignIn(e.target.checked)} disabled={disabled} slotProps={{ input: { 'aria-describedby': 'save-sign-in-help' } }} />}
+                label={<Typography variant="body2" sx={{ pt: 0.75, overflowWrap: 'anywhere' }}>Save this sign-in for {saveOffer.site}</Typography>}
+              />
+              <FormHelperText id="save-sign-in-help" sx={{ mx: 0, pl: '42px', overflowWrap: 'anywhere' }}>
+                {saveOfferHelp(saveOffer.provider)}
+              </FormHelperText>
+            </Box>
+          )}
         </Stack>
       );
       break;

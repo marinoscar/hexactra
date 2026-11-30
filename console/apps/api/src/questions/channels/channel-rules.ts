@@ -96,6 +96,11 @@ export const MEMORY_ANSWER_CHANNELS: readonly string[] = ['web', 'android_app', 
  */
 export const SAVE_LOGIN_ANSWER_CHANNELS: readonly string[] = ['web', 'android_app', 'inbox'];
 
+/** Whether `channel` may tick "Save this sign-in" on a `credentials` card (E37.16): the channels of "Save this login?". */
+export function maySaveSignInOn(channel: string): boolean {
+  return SAVE_LOGIN_ANSWER_CHANNELS.includes(channelId(channel));
+}
+
 /**
  * The only channels a scan (#924) is answered on, Done or declined: the signed-in web app (its chat card, the Inbox, the question page) and
  * the Android app, the places that show its live picture. Everywhere else gets the prompt and a link, never the picture.

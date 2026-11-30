@@ -226,6 +226,17 @@ const saveLogin = {
 };
 
 /**
+ * A sign-in card that offers "Save this sign-in" (E37.16): the username, the password, the site's "remember me" and the box, with a long site
+ * name that must wrap on a phone.
+ */
+const saveSignInQuestion = {
+  ...question, questionId: '5555555d-5555-4555-8555-555555555555', id: '5555555d-5555-4555-8555-555555555555', runId: runs[1].id, goal: runs[1].goal,
+  askedBy: `run:${runs[1].id}`, browserBound: true, prompt: 'Sign in to your phone company account to download the bills.', pageTitle: 'Sign in', kind: 'login', input: 'credentials',
+  constraints: null, rememberLabel: 'Keep me signed in', options: null, expiresAt: iso(10 * 60_000),
+  saveOffer: { site: 'signin.accounts.phone-company-example.com', provider: 'builtin' },
+};
+
+/**
  * A scan (#924): the owner scans a sign-in QR code the site shows. Browser-bound; its live picture is GET /questions/{id}/scan-image, mocked with the
  * run's placeholder frame (the audit checks the layout, not the code).
  */
@@ -764,6 +775,7 @@ export const RESPONSES = {
   [`GET /questions/${memoryProposal.id}`]: memoryProposal,
   [`GET /questions/${saveLogin.id}`]: saveLogin,
   [`GET /questions/${scanQuestion.id}`]: scanQuestion,
+  [`GET /questions/${saveSignInQuestion.id}`]: saveSignInQuestion,
   'GET /agent-policies': policies,
   [`GET /agent-policies/${IDS.policy}`]: policies[2],
   'GET /agent-policies/default': { policyId: 'builtin:balanced' },
@@ -1425,4 +1437,4 @@ Object.assign(RESPONSES, {
   'POST /web-search/search': { provider: 'brave', hits: [{ title: 'Opening hours of the city library', url: 'https://library.example.test/hours', snippet: '' }, { title: '', url: 'https://a-very-long-host-name-for-narrow-screens.example.test/a/long/path/to/a/page?with=a&query=string', snippet: '' }], answer: null },
 });
 
-export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
+export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
