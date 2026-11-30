@@ -108855,7 +108855,15 @@
                     "type": "boolean"
                   },
                   "savedAs": {
-                    "description": "save_login (E37.4b): the name the login was saved under",
+                    "description": "save_login (E37.4b): the name the login was saved under; credentials (E37.16): the same, once the ticked sign-in was saved",
+                    "type": "string"
+                  },
+                  "saveRequested": {
+                    "description": "credentials on a card that offered \"Save this sign-in\" (E37.16): whether the owner ticked it",
+                    "type": "boolean"
+                  },
+                  "saveName": {
+                    "description": "credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site",
                     "type": "string"
                   },
                   "channel": {
@@ -109078,6 +109086,35 @@
               }
             ]
           },
+          "saveOffer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "site": {
+                    "type": "string",
+                    "description": "The host of the sign-in page, as the browser reported it when the card opened (never the model's words)"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "vault",
+                      "builtin"
+                    ],
+                    "description": "Where a ticked sign-in is saved: the owner's Vault or the built-in store"
+                  }
+                },
+                "required": [
+                  "site",
+                  "provider"
+                ],
+                "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scan": {
             "anyOf": [
               {
@@ -109162,6 +109199,7 @@
           "blocking",
           "proposal",
           "saveLogin",
+          "saveOffer",
           "scan",
           "conversationId"
         ]
@@ -109502,18 +109540,23 @@
             "additionalProperties": false
           },
           "saveLogin": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "name"
-            ],
-            "additionalProperties": false
+            ]
           },
           "neverForSite": {
             "type": "boolean",
@@ -109678,18 +109721,23 @@
             "additionalProperties": false
           },
           "saveLogin": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "name"
-            ],
-            "additionalProperties": false
+            ]
           },
           "neverForSite": {
             "type": "boolean",
@@ -114860,6 +114908,35 @@
                   "hostId",
                   "profile"
                 ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saveOffer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "site": {
+                    "type": "string",
+                    "description": "The host of the sign-in page, as the browser reported it when the card opened (never the model's words)"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "vault",
+                      "builtin"
+                    ],
+                    "description": "Where a ticked sign-in is saved: the owner's Vault or the built-in store"
+                  }
+                },
+                "required": [
+                  "site",
+                  "provider"
+                ],
+                "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
               },
               {
                 "type": "null"

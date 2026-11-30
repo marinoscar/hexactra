@@ -443,8 +443,9 @@ export const saveLoginAnswerSchema = z.object({ name: saveLoginName }).strict();
 export type SaveLoginAnswer = z.infer<typeof saveLoginAnswerSchema>;
 
 /**
- * "Save this sign-in" ticked on a `credentials` card (E37.16): `true`, or `{ name }` to choose the name (the site by default). Only on a
- * card the server offered it on, only with the sign-in itself, and only from the signed-in web and Android app.
+ * `saveLogin` of an answer: on a "Save this login?" card `{ name }` (the name is required there); ticked on a `credentials` card (E37.16)
+ * `true`, or `{ name }` to choose the name (the site by default), only on a card the server offered it on, only with the sign-in itself,
+ * and only from the signed-in web and Android app.
  */
 export const saveSignInAnswerSchema = z.union([z.literal(true), z.object({ name: saveLoginName.optional() }).strict()]);
 
@@ -470,7 +471,7 @@ export const questionAnswerSchema = z
      * save_login (E37.4b): Save, with the name as the owner edited it. credentials (E37.16): "Save this sign-in" ticked on the card
      * (`true`, or `{ name }`); signed-in web and Android app only, and only on a card that offered it.
      */
-    saveLogin: z.union([saveLoginAnswerSchema, saveSignInAnswerSchema]).optional(),
+    saveLogin: saveSignInAnswerSchema.optional(),
     /** save_login: "Never for this site", sent with a declined answer: the registrable domain is not offered again. */
     neverForSite: z.literal(true).optional(),
   })
