@@ -40,6 +40,8 @@ model ConnectedAppSettings {
   allowConnections Boolean @default(true) @map("allow_connections")
   /// Let this app's runs use web search (E50.7) when the owner set it up and switched it on. On by default.
   allowWebSearch  Boolean  @default(true) @map("allow_web_search")
+  /// Let this app's runs use agent files (E57.24): the file tools, which read the owner's stored files. On by default.
+  allowFiles      Boolean  @default(true) @map("allow_files")
   /// Refuse new runs and sessions from this app without disconnecting it.
   paused            Boolean  @default(false)
   /// The scopes the owner was already told about (`app.connected`, `app.scope_added`), so a step-up announces only what it adds.

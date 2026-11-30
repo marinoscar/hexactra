@@ -768,7 +768,7 @@ The control plane authorizes **who may perform which action on which session/pro
 - Validate and minimize extension permissions; scope allowed native origins/extension IDs.
 - Isolate browser profiles and containers by owner/trust boundary.
 - Per-session exclusive input leases and explicit human takeover.
-- Treat DOM text, website screenshots, downloaded files, and content-script events as untrusted.
+- Treat DOM text, website screenshots, downloaded files, and content-script events as untrusted. A stored file is data, never executed or opened on the node or the server (Section 26.12).
 - Defend against prompt injection, phishing attempts, malicious pages, cross-origin confusion, request replay, and confused-deputy failures.
 - Apply rate limits to OTP prompts, credential requests, approval attempts, and login retries.
 - Secure default retention for audit, artifacts, and session data; delete/expire by policy.
@@ -861,7 +861,7 @@ Use SQLite for standalone control-plane metadata and durable event state. Concep
 - artifact metadata and access policies
 - connector/provider registrations (schema reserved for future use)
 
-**Do not** put raw passwords/OTP values in SQLite interaction rows. Large snapshots and screenshots belong in a separately controlled artifact store with retention and owner-scoped access.
+**Do not** put raw passwords/OTP values in SQLite interaction rows. Large snapshots and screenshots belong in a separately controlled artifact store with retention and owner-scoped access. Files the agent downloads or is given are a separate, owner-scoped store with a fixed expiry, and their bytes cross the fabric only through its short-lived transfer store (Section 26.12).
 
 ### 15.2 Profile model
 
@@ -1708,6 +1708,17 @@ Detail: `console/docs/recordings.md`.
 
 Neither part widens what an agent may do: the proposal path cannot add a site, a parameter, a recipient or a credential, and site facts it suggests become facts only by the owner's act.
 
+### 26.12 Agent files (epic E57, #1133)
+
+**Status: built in the console and the fabric, tested on real headful Chrome under a virtual display; not yet accepted on a real node (#1162).** Downloads were a required interaction (Section 2) and downloaded files untrusted (Section 13.3); E57 makes both concrete:
+
+- **One store.** Every file the agent holds is a row in `agent_files` with its bytes in the console's storage, owner-wide, deleted 24 hours after it was stored by default (an administrator setting), at most 500 MB. The model sees a handle, a name, a type and a size, never the bytes; a file is data and its name is text a page controls. Run screenshots and reports stay in the run artifact store (Section 15).
+- **Moving bytes.** A download is captured on the node, given to a session only when attribution is certain (otherwise to nobody), and moved by the host agent through the control plane's disk-spooled transfer store to the console; an upload goes the other way and is set on the page by handle. Bytes never travel inside a control message or through the extension, and no model text becomes a node path.
+- **What the agent does with them.** Read a file's text (bounded extraction of text, CSV, JSON, HTML, PDF, Word and Excel), upload it to a website (gated like a click), bring one in from a connected account, save one to an account or pass one to an added tool (a write: it always asks; E57.20 and E57.21), list and delete. The owner sees them on a Files page, downloads or deletes them, and gives the agent files of their own. Hexactra's MCP server only lists and deletes files.
+- **What it does not do.** A stored file is never executed or opened on the node or the server, and it is not scanned for malware in v1: Chrome's own block is surfaced as `blocked_dangerous`.
+
+Threat model: `console/docs/security-files.md`. Decision records: `docs/decisions/agent-files.md` (fabric), `console/docs/decisions/agent-files.md` (console).
+
 ## 27. Human emulator: full powers (epic #366)
 
 **Decision (owner, November 2026).** Hexactra is a personal human emulator: the owner's own hands and eyes on the owner's own computer. The agent must work at the same level as a person sitting at the machine, so it gets **full powers**.
@@ -1728,6 +1739,7 @@ It chooses among the browser, web search, the owner's connected accounts and the
 | Use the OS desktop | `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`, `desktop_drag`: native file pickers, OS dialogs, permission prompts, other windows | Host agent, `xdotool` (argv only, never a shell) |
 | Open anything | Any URL a person could type (`file:`, `chrome:`, `data:`...), except `javascript:` (use `evaluate`) | Contract `check_navigable_url` |
 | Use the owner's accounts | `mail_*`, `calendar_*`, `docs_*`, `sheet_*`, `file_upload` tools over a connected Google or Microsoft account: read freely, change only after the owner approves (Section 26.9). Offered to every run and chat at the capabilities the owner switched on (E50.17) | Console runner `host/tools/connections/`, `host/gates/connection-gate.ts` |
+| Move files | `wait_for_download`, `download_url`, `file_read`, `upload_file`, `files_list`, `file_info`, `file_delete`: a download lands in agent storage, its text can be read, and a stored file can be uploaded to a site (gated like a click) or saved to an account (asks). Offered to every run while agent files are switched on (E57) | Console package `@marinoscar/hexactra-files-agent`, `apps/api/src/agent-files/`; fabric transfer store |
 | Search the web and read public pages | `web_search` through a search provider the administrator chose (Brave Search by default; Tavily, Exa, a self-hosted SearXNG, OpenAI web search), and `web_fetch`, which reads one public page as text from the console server (https only, every address checked on every hop, no cookies, no sign-in). Offered to every run and chat while web search is set up and switched on; a task's allowed sites bind it (epic E50) | Console `apps/api/src/web-search/`, package `@marinoscar/hexactra-web-agent` |
 | Room to work | An agent policy sets the run's budgets: the default Balanced allows 60 actions, 120 model calls, $2 and 20 active minutes; Thorough 200 actions and 60 minutes; **Unlimited** sets none (Section 26.6) | Console agent policies |
 

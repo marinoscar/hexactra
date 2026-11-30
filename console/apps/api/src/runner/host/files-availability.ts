@@ -2,7 +2,9 @@
 // always available: agent files are set up when the deployment has storage (the storage slice), and switched on while the administrator's
 // `files.enabled` is on (it is by default). Then every run and chat of the owner is offered the file tools. Nothing else turns them on or
 // off: not a task, a chat, a task parameter, a model, a page or a file. Availability is not approval: a send or a change through a
-// connection still asks, and a website upload is gated like a click (#1150).
+// connection still asks, and a website upload is gated like a click (#1150). The run of a hosted AI app gets them only while the owner's
+// `allowFiles` limit for that app is on (on by default, E57.24 #1158): the store is owner-wide, so that switch is how an owner keeps an app's
+// runs away from the files of their other runs.
 //
 // Decided once, at the run's first advance, and written onto the policy snapshot (`files`), so a switch flipped mid-run never changes what
 // that run is offered (the cached prompt prefix holds); the store then refuses each call with `FILES_OFF`. Absent from the snapshot: off,
@@ -15,7 +17,7 @@
 // swept by the retention job). `benchmarkIsolated` decides the scope: there is no second switch. The opt-in "Use what this account learned"
 // (E56.2) never includes files.
 import type { FileOwner } from '../../agent-files/agent-files.service';
-import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
+import type { RunPolicySnapshot, SnapshotAppLimits } from '../../policies/policy-snapshot';
 import type { HostDeps } from './deps';
 import { benchmarkIsolated, type LimitedRun } from './run-limits';
 
@@ -23,6 +25,8 @@ import { benchmarkIsolated, type LimitedRun } from './run-limits';
 export interface FilesAvailabilityInputs {
   /** `files.enabled` is on and the deployment has storage (`AgentFilesService.available()`). */
   storeOn: boolean;
+  /** The AI app that started the run: its owner's `allowFiles` limit. Null or absent: no app started it. */
+  appAllows?: boolean | null;
 }
 
 /**
@@ -30,7 +34,7 @@ export interface FilesAvailabilityInputs {
  * any run, in the trial's own scope (`fileOwnerOf`).
  */
 export function filesAvailability(i: FilesAvailabilityInputs): boolean {
-  return i.storeOn;
+  return i.storeOn && i.appAllows !== false;
 }
 
 /** What the snapshot keeps (`policy_snapshot.files`); absent on a run without the file tools. */
@@ -45,12 +49,14 @@ export function readSnapshotFiles(snapshot: Pick<RunPolicySnapshot, 'files'> | n
 }
 
 /** Whether the owner's run gets the file tools now. Null: off (and nothing is written to the snapshot). A failed read is off: files never fail a run. */
-export async function runFiles(d: Pick<HostDeps, 'agentFiles' | 'log'>, run: Pick<LimitedRun, 'trigger'>): Promise<SnapshotFiles | null> {
+export async function runFiles(d: Pick<HostDeps, 'agentFiles' | 'log'>, run: Pick<LimitedRun, 'trigger'>, appLimits: Pick<SnapshotAppLimits, 'allowFiles'> | null = null): Promise<SnapshotFiles | null> {
   // `run` is read for nothing else: a trial is on like any run, and scoped by `fileOwnerOf`. `files.enabled` is the deployment's switch.
   void run;
   if (!d.agentFiles) return null;
   try {
-    return filesAvailability({ storeOn: await d.agentFiles.available() }) ? { on: true } : null;
+    // An app whose owner switched its files off: nothing is read, nothing is offered.
+    if (appLimits && appLimits.allowFiles === false) return null;
+    return filesAvailability({ storeOn: await d.agentFiles.available(), appAllows: appLimits ? appLimits.allowFiles : null }) ? { on: true } : null;
   } catch (e) {
     d.log.warn(`run: agent files availability could not be read (${e instanceof Error ? e.name : 'error'}): off for this run`);
     return null;

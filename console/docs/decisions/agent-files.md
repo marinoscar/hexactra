@@ -139,7 +139,7 @@ Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's
 - **Stall detection needed no new rule:** the file reads became observation types, whose returned content already is progress.
 - **The run-end drain is not a tool** and runs outside `executeTool`, on the footing of the run recording: after the loop, once, for a run with the file tools, never after the owner's Stop. Its steps have kind `files`.
 - **A benchmark trial is offered the file tools in its own scope** (#1159; until then it was offered none). `fileOwnerOf` returns the trial's scope; the grader deletes the trial's files when it ends (`AgentFilesService.removeTrial`) and the retention pass sweeps the files of an ended trial. A trial's bytes count toward its owner's quota while they exist ([decisions/benchmark.md](benchmark.md#files-in-a-benchmark-1159)).
-- **A hosted AI app's run is offered the file tools** like any run of its owner: there is no per-app `allowFiles` limit. #1158 decides whether one is wanted.
+- **A hosted AI app's run is offered the file tools** like any run of its owner. #1146 added no per-app limit; #1158 added `allowFiles` (on by default; see "Safety, as built (#1158)").
 - **The chat's own model has no file tool.** A chat's run has them. #1140 gives the chat files.
 - **No refusal of an address that looks like it holds a secret.** A download link very often carries a signed token in its query; `download_url` sends the address as given and the step keeps it without its query, as `navigate` does.
 - **`awaiting_save_dialog` names `save_dialog_accept`** "if you have that tool", because #1148 has not landed.
@@ -183,7 +183,7 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 **The bounds.** Each extraction runs in a worker thread of its own (`worker-host.ts`):
 - **Input:** `files.fileReadMaxMb` (50 by default). A longer text file is read up to there and the result says so; a longer PDF, Word, Excel or HTML file is `TOO_LARGE_TO_READ` before a byte leaves storage.
 - **Time:** 20 seconds, then `terminate`, which a busy loop cannot refuse.
-- **Memory:** a watch asks the thread for its heap and buffer sizes ten times a second and ends it past 384 MB of heap, or 768 MB of heap and buffers. **The runtime's own heap cap (`resourceLimits`) is set but not relied on:** on Node 24.22 a thread given 64 MB reported a limit of 8 GB and grew past 1 GB, and it never covered a parser's buffers, which live outside the heap. (`web_fetch`'s PDF thread relies on that cap alone; that is a follow-up, not changed here.)
+- **Memory:** a watch asks the thread for its heap and buffer sizes ten times a second and ends it past 384 MB of heap, or 768 MB of heap and buffers. **The runtime's own heap cap (`resourceLimits`) is set but not relied on:** on Node 24.22 a thread given 64 MB reported a limit of 8 GB and grew past 1 GB, and it never covered a parser's buffers, which live outside the heap. (`web_fetch`'s PDF thread relied on that cap alone until #1158 gave it the same watch.)
 - **Archives:** at most 10,000 entries and 1 GiB of declared content, refused from the directory alone; an entry of 10 MB or more that declares a ratio over 500 is refused; an entry that produces more than it declared is refused at that byte; all entries together may produce 512 MB. Entries are inflated as a stream and a reader stops when it has what it needs, so a sheet of a million rows costs what its first rows cost.
 - **Outside:** the thread has an empty environment, and before a parser is loaded every way out of it (sockets, name lookups, `fetch`, child processes, other threads) is replaced by a refusal that is counted. A test asks for each directly, and the hostile-file tests assert the count is zero.
 - **Concurrency:** two extractions at a time in one API process; another waits its turn and hears Stop while it waits.
@@ -206,10 +206,10 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 
 ## Not built / follow-ups
 
-- **`web_fetch`'s PDF thread relies on `resourceLimits` alone** for memory, which Node 24 was measured not to enforce (section 12). It should use the same watch.
+- ~~`web_fetch`'s PDF thread relies on `resourceLimits` alone~~: done in #1158, it is held by the same memory watch.
 - **No OCR and no looking at a picture** with `file_read`: a scanned PDF answers `NO_TEXT` (#1152).
 
-- **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
+- **No scanning of files** in v1; Chrome's own block is surfaced, nothing more ([security-files.md](../security-files.md), row 5).
 - **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
 - **Batch rows with a file column**: out of scope (#1140).
 - **Several files from one click in attended mode**: the first only, until the owner decides to let the extension lift Chrome's prompt (fabric record, section 4).
@@ -241,3 +241,15 @@ Reference: [../files.md](../files.md#the-page-as-a-pdf-and-the-browsers-save-win
 - **Three codes of the console's own** beside the fabric's (`NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`): `PDF_FAILED` (the browser could not print the page; the extension's `DOWNLOAD_FAILED` reads so here), `SAVE_BUSY` (the session waits for its person: the fabric refuses both actions then) and, as everywhere, `NODE_OUTDATED`.
 - **Room is asked for after the node let go of a page's file.** `save_pull` answers the size only when the file has left the node, so a store refusal (`QUOTA_EXCEEDED`, `FILE_TOO_LARGE`) loses the file; the model is told and saves it again. For a PDF, as for any download, room is asked for before the pull.
 - **The chat's own model is offered neither**, as for every file tool (section 10). A benchmark trial is offered both in its own scope (#1159), like every file tool.
+
+### Safety, as built (#1158)
+
+E57.24 finished the threat model ([../security-files.md](../security-files.md): the fifteen threats of the issue and the five of the spike, each with what stops it, what does not and the tests) and pinned the epic's design rules. [decided] [code]
+
+- **Architecture tests**, each a function over the code that is proved to fire: `apps/api/test/architecture/agent-files.spec.ts` (a file action reaches the fabric only through `runner/host/files/`; the file tools are registered once through `registerRunTools` and no code calls a file tool's `execute`; the chat's own model has no file tool and keeps no `web_fetch` file; a storage key is named only by the store, its retention jobs and the run delete; no export, delivery, run-files or report code reads agent files; Hexactra's MCP server has two file tools, no scope with `files:download` or `files:write`, no output field for bytes, a hash, a link or a key, and no call of the link, content or upload route; the file code's span keys and metric labels are a closed list never set from a name, a handle, an address, a hash or a byte; every worker thread in the API is held by the memory watch; the web, browser and harness packages never import the files toolset). The fabric's are in the fabric record, "Safety, as built (#1158)".
+- **The marker scan** (`apps/api/test/files-leak.db.spec.ts`): a real run downloads, lists, describes and reads files whose bytes, text and names hold markers, with Nest's logger (static and per instance) and the process's stdout and stderr captured and an in-memory span exporter; no log line or span holds any marker, and no step, run row, audit row or export holds the bytes or the text.
+- **A per-app limit `allowFiles`** (column `connected_app_settings.allow_files`, migration `20261230100000_app_allow_files`, on by default for every app, new and saved). Root `AGENTS.md` says an AI app's run follows the owner's per-app limits, and storage is owner-wide: without one, an app's run reads the files of the owner's other runs with no switch. On by default as `allowConnections` and `allowWebSearch` (E50.17). Off: `runFiles` returns null before reading the owner's settings, the run is offered no file tool and nothing is written to its snapshot. `SnapshotAppLimits.allowFiles` reads an older run's limits as on. `PATCH /api/connected-apps/{clientId}/settings` takes it; the app's page in the console has the switch.
+- **`web_fetch`'s PDF thread** is held by the memory watch of `file_read`, lifted to `apps/api/src/agent-files/extract/worker-memory.ts` (`watchWorkerMemory(worker, { heapMb, memoryMb }, onOver)`): 256 MB of heap, 512 MB with buffers, past either `TOO_LARGE`.
+- **A given file's name stays unmasked in `runs.context.files`**: it is the owner's own name, as `agent_files.name` and the Files API; steps keep names masked, and no export, delivery or report reads `context`. A run view returns it (REST and MCP `run_status`). Stated in the threat model.
+- **`files.enabled` off is byte-identical against the stored snapshots:** two cases of `test/runner-characterisation.db.spec.ts` ("offers every tool…", "pins a run with web search on…") run again with the file store bound and switched off and must equal the pinned run; the snapshot file is unchanged.
+
