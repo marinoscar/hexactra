@@ -22,6 +22,7 @@ import { FabricSession } from '../runner/fabric-session';
 import { SecretsPolicyService } from './secrets-policy.service';
 import { SecretsProviderRegistrar } from './secrets-provider.registrar';
 import { SecretsProviderError } from './secrets-provider.port';
+import type { SaveUnavailableCode } from '../runner/sign-in-reason';
 import { MAX_NEVER_SAVE_SITES, neverSaveLoginSitesOf } from './secrets.settings';
 import { SECRETS_AUDIT, SecretsEvents, hostOf } from './secrets.events';
 import { VaultApiClient } from './vault-api.client';
@@ -52,6 +53,14 @@ export type SaveSignInResult =
 export const SAVE_SIGN_IN_FAILED_TEXT = (site: string) => `Could not save the sign-in for ${site}; it will be offered at the next sign-in.`;
 
 /** Where a sign-in comes from: the run, and the chat it belongs to when it is a chat's. */
+/** What the built-in store offers for the near match (E58.15): never a value crosses this port. */
+export interface BuiltinLoginOrigins {
+  /** The owner's logins open to the agent. */
+  openLoginCount(ownerId: string): Promise<number>;
+  /** Adds `origin` to the login `itemId` when it is open to the agent and saved for `domain`; false when it is not. */
+  addOrigin(ownerId: string, itemId: string, origin: string, domain: string | null): Promise<boolean>;
+}
+
 export interface SaveLoginOrigin {
   runId: string;
   conversationId: string | null;
@@ -107,21 +116,107 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
    * that rejects the purpose). Never throws: any doubt is "no", and the run asks the owner as it always did.
    */
   async supported(userId: string): Promise<boolean> {
+    return (await this.whyNot(userId)) === null;
+  }
+
+  /**
+   * Why a sign-in cannot be offered to the owner's provider now (E58.15): null when it can (`supported`), else a closed code the card
+   * explains in one line with its fix. Never throws: any doubt is a code.
+   */
+  async whyNot(userId: string): Promise<SaveUnavailableCode | null> {
     try {
-      if (!(await this.policy.agentUse(userId)).effective) return false;
+      if (!(await this.policy.agentUse(userId)).effective) return 'kill_switch_off';
       const provider = await this.policy.activeProvider(userId);
       // The built-in store (#712): it can always save once the owner chose it and the administrator switched it on (that is
       // what `activeProvider` answering `builtin` means). Each save still asks the owner on a card.
-      if (provider === 'builtin') return true;
-      if (provider !== 'vault') return false;
-      if (!(await this.connection.grantedScopes(userId)).includes(VAULT_SCOPES.write)) return false;
+      if (provider === 'builtin') return null;
+      if (provider !== 'vault') return 'not_connected';
+      const scopes = await this.connection.grantedScopes(userId);
+      if (scopes.length === 0) return 'not_connected';
+      if (!scopes.includes(VAULT_SCOPES.write)) return 'vault_no_write_scope';
       const access = await this.tokens.getAccess(userId);
       const who = await this.api.whoami(access.baseUrl, access.accessToken, (await this.policy.system()).vault.allowedHosts);
-      return who.status === 'ok' && (who.whoami.contract?.features ?? []).includes(VAULT_SAVE_LOGIN_FEATURE);
+      if (who.status === 'unauthorized') return 'vault_needs_reconnect';
+      if (who.status !== 'ok') return 'provider_unavailable';
+      return (who.whoami.contract?.features ?? []).includes(VAULT_SAVE_LOGIN_FEATURE) ? null : 'vault_no_save_feature';
     } catch (e) {
-      if (!(e instanceof VaultAccessError)) this.log.warn(`could not check whether the Vault can save logins (${e instanceof Error ? e.name : 'error'})`);
+      if (e instanceof VaultAccessError) return e.kind === 'not_connected' ? 'not_connected' : e.kind === 'needs_reconnect' ? 'vault_needs_reconnect' : 'provider_unavailable';
+      this.log.warn(`could not check whether the Vault can save logins (${e instanceof Error ? e.name : 'error'})`);
+      return 'provider_unavailable';
+    }
+  }
+
+  /** Why the card for `pageUrl` offers no save although the provider can save (E58.15): not an https page, or "Never for this site". */
+  async offerWhyNot(userId: string, pageUrl: string | null | undefined): Promise<SaveUnavailableCode | null> {
+    const origin = signInOrigin(pageUrl);
+    if (!origin) return 'not_https';
+    try {
+      const domain = registrableDomain(origin) ?? hostOf(origin) ?? origin;
+      return (await this.neverSites(userId)).includes(domain) ? 'never_for_site' : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether the built-in store is offered on this deployment (a fallback the card names when the Vault cannot save). Never throws. */
+  async storeEnabled(): Promise<boolean> {
+    try {
+      return await this.policy.storeEnabled();
+    } catch {
       return false;
     }
+  }
+
+  // ---- E58.15: the near match on a sign-in card ----
+
+  private builtinLogins: BuiltinLoginOrigins | null = null;
+
+  /** Called once by the built-in store's provider. Nothing is attached while the slice is off. */
+  attachBuiltinLogins(port: BuiltinLoginOrigins): void {
+    this.builtinLogins = port;
+  }
+
+  /** How many logins the owner has open to the agent, where the provider can tell (the built-in store); null otherwise. Never throws. */
+  async openLoginCount(userId: string): Promise<number | null> {
+    try {
+      if (!this.builtinLogins || (await this.policy.activeProvider(userId)) !== 'builtin') return null;
+      return await this.builtinLogins.openLoginCount(userId);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether the owner's provider can add an address to a saved login in one tick on the card: the built-in store. Never throws. */
+  async canAddOrigin(userId: string): Promise<boolean> {
+    try {
+      return Boolean(this.builtinLogins) && (await this.policy.activeProvider(userId)) === 'builtin';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The owner ticked "Use '<name>' (<saved host>) here and remember <site> for it" on a sign-in card (E58.15): adds the page's exact
+   * origin to that login, so the next lookup finds it as an exact match. Only the owner's own answer, signed in, calls this (the
+   * question broker checks the channel); never the model, a page or a rule. The login must still be open to the agent and saved for
+   * the same registrable domain (checked again here, against the store). Audited `secrets.login.origin_added`. Throws
+   * {@link SaveLoginError}.
+   */
+  async useNearMatch(userId: string, near: { itemId: string; origin: string; name: string }, ctx: { questionId: string; runId: string | null }): Promise<void> {
+    const origin = signInOrigin(near.origin);
+    if (!origin) throw new SaveLoginError('SAVE_REFUSED', 'Only an https address can be added to a saved login.');
+    if (!(await this.canAddOrigin(userId)) || !this.builtinLogins) throw new SaveLoginError('SAVE_UNAVAILABLE', 'Your provider cannot add an address to a saved login from here: add it in your provider.');
+    const domain = registrableDomain(origin);
+    try {
+      const done = await this.builtinLogins.addOrigin(userId, near.itemId, origin, domain);
+      if (!done) throw new SaveLoginError('SAVE_REFUSED', 'That login is no longer open to the agent for this site.');
+    } catch (e) {
+      if (e instanceof SaveLoginError) throw e;
+      if (e instanceof SecretsProviderError && e.code === 'disabled') throw new SaveLoginError('SAVE_DISABLED', 'Saved logins are switched off.');
+      this.log.warn(`could not add an address to a saved login (${e instanceof Error ? e.name : 'error'})`);
+      throw new SaveLoginError('SAVE_UNAVAILABLE', 'The address could not be added right now. Sign in here instead.');
+    }
+    await this.events.audit(userId, SECRETS_AUDIT.loginOriginAdded, ctx.questionId, { provider: 'builtin', site: hostOf(origin), domain, runId: ctx.runId }, null, 'question');
   }
 
   /**

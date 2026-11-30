@@ -18,6 +18,7 @@ import { SecretsPolicyService } from '../src/secrets/secrets-policy.service';
 import { SecretsProviderRegistrar } from '../src/secrets/secrets-provider.registrar';
 import { SecretsProviderError } from '../src/secrets/secrets-provider.port';
 import { BuiltinSecretsProvider } from '../src/secrets/builtin/store.provider';
+import { SaveLoginService } from '../src/secrets/save-login.service';
 import { SecretsStoreKeys } from '../src/secrets/builtin/store.data-keys';
 import { SecretsStoreMaintenance } from '../src/secrets/builtin/store.maintenance';
 import { StoreKeyCheck } from '../src/secrets/builtin/store.doctor';
@@ -311,6 +312,53 @@ describe('the agent path: the provider and Vault’s rules', () => {
     expect(meta).toContain('hexactra-agent');
     expect(meta).not.toContain(PASSWORD);
     expect(meta).not.toContain(USERNAME);
+  });
+
+  // E58.15: the near match on a sign-in card. Only the owner's tick (through SaveLoginService.useNearMatch) adds the page's exact address.
+  it('the near match: a login of another address of the site is a site match until the owner adds this exact address to it', async () => {
+    const near = await login('store-near');
+    await setOwner(near, { enabled: true, provider: 'builtin' });
+    const www = await saveLogin(near, { name: `AT&T ${stamp}`, url: 'https://www.near.example.test/login' });
+    await open(near, www);
+    const closed = await saveLogin(near, { name: `Closed near ${stamp}`, url: 'https://www.near.example.test/other' });
+    const elsewhere = await saveLogin(near, { name: `Elsewhere ${stamp}`, url: 'https://elsewhere.example.org' });
+    await open(near, elsewhere);
+    const PAGE = 'https://signin.near.example.test';
+    const saveLogins = app.get(SaveLoginService, { strict: false });
+    expect(await saveLogins.openLoginCount(near.userId)).toBe(2);
+    expect(await saveLogins.canAddOrigin(near.userId)).toBe(true);
+    // Before: listed for this site only, never fillable here.
+    const before = await provider.lookup(near.userId, PAGE, 'login');
+    expect(before.map((i) => [i.id, i.matchKind])).toEqual([[www, 'site']]);
+    await expect(provider.release({ ownerId: near.userId, itemId: www, field: 'password', origin: PAGE, purpose: 'login' })).rejects.toMatchObject({ code: 'origin_mismatch' });
+    // A login of another site, or one not open to the agent, is never widened.
+    await expect(saveLogins.useNearMatch(near.userId, { itemId: elsewhere, origin: PAGE, name: 'Elsewhere' }, { questionId: randomUUID(), runId: null })).rejects.toMatchObject({ code: 'SAVE_REFUSED' });
+    await expect(saveLogins.useNearMatch(near.userId, { itemId: closed, origin: PAGE, name: 'Closed' }, { questionId: randomUUID(), runId: null })).rejects.toMatchObject({ code: 'SAVE_REFUSED' });
+    // Only https.
+    await expect(saveLogins.useNearMatch(near.userId, { itemId: www, origin: 'http://signin.near.example.test', name: 'AT&T' }, { questionId: randomUUID(), runId: null })).rejects.toMatchObject({ code: 'SAVE_REFUSED' });
+    // The owner's tick: the exact address is added, and the login is now an exact match, fillable here and still on its own address.
+    const questionId = randomUUID();
+    await saveLogins.useNearMatch(near.userId, { itemId: www, origin: PAGE, name: 'AT&T' }, { questionId, runId: null });
+    const after = await provider.lookup(near.userId, PAGE, 'login');
+    expect(after.map((i) => [i.id, i.matchKind])).toEqual([[www, 'exact']]);
+    expect(after[0]!.origins).toEqual(expect.arrayContaining([PAGE, 'https://www.near.example.test']));
+    const pw = await provider.release({ ownerId: near.userId, itemId: www, field: 'password', origin: PAGE, purpose: 'login' });
+    expect(text(pw)).toBe(PASSWORD);
+    pw.wipe();
+    expect((await provider.lookup(near.userId, 'https://www.near.example.test', 'login')).map((i) => [i.id, i.matchKind])).toEqual([[www, 'exact']]);
+    // Twice is harmless; the other logins are unchanged.
+    await saveLogins.useNearMatch(near.userId, { itemId: www, origin: PAGE, name: 'AT&T' }, { questionId, runId: null });
+    expect((await prisma.secret.findFirst({ where: { id: elsewhere } }))!.origins).toEqual(['https://elsewhere.example.org']);
+    // Audited with names and hosts only.
+    const audit = await prisma.auditEvent.findMany({ where: { action: 'secrets.login.origin_added', actorUserId: near.userId } });
+    expect(audit).toHaveLength(2);
+    expect(audit[0]!.meta).toMatchObject({ provider: 'builtin', site: 'signin.near.example.test' });
+    expect(JSON.stringify(audit.map((a) => a.meta))).not.toContain(PASSWORD);
+    // On the Vault, the tick is not offered here (the owner adds the address in Vault).
+    await setOwner(near, { provider: 'vault' });
+    expect(await saveLogins.canAddOrigin(near.userId)).toBe(false);
+    expect(await saveLogins.openLoginCount(near.userId)).toBeNull();
+    await expect(saveLogins.useNearMatch(near.userId, { itemId: www, origin: PAGE, name: 'AT&T' }, { questionId, runId: null })).rejects.toMatchObject({ code: 'SAVE_UNAVAILABLE' });
   });
 
   it('rate-limits per minute like Vault (429 as rate_limited with a wait)', async () => {

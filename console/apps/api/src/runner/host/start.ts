@@ -1,5 +1,6 @@
 // Starting or resuming a job of a run (E38.3, E38.2): load it, recover from an interrupted job, take the policy snapshot, fold the person's
 // answer into the memory, open or reuse the browser, and decide which saved-secret tools this run may offer. Everything before the loop.
+import type { SaveUnavailableCode } from '../sign-in-reason';
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
@@ -47,7 +48,7 @@ export interface RunStart {
   /** The connections the run may use and whether its browser opens at the first browser tool (E39.7). */
   connections: { list: SnapshotConnection[]; needsBrowser: NeedsBrowser; lazyBrowser: boolean };
   /** Which saved-secret tool families this run may be offered. */
-  flags: { savedLogins: boolean; savedIdentity: boolean; savedCards: boolean; saveLogin: boolean; passkeys: boolean };
+  flags: { savedLogins: boolean; savedIdentity: boolean; savedCards: boolean; saveLogin: boolean; passkeys: boolean; savedLoginsState?: string | null; saveLoginWhy?: SaveUnavailableCode | null };
 }
 
 /** The run row with what the runner reads. */
@@ -148,9 +149,18 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       const resp = (q?.response as unknown as QuestionResponse | null) ?? null;
       const outcome = resp?.outcome ?? handoffOutcome(h);
       // The owner said no (E49.4, #961): a confirmation denied, or a question declined or left unanswered. Giving up is then right.
-      if (ownerSaidNo({ completed: h.status === 'completed' && outcome === 'completed', input: (q?.input as string | undefined) ?? h.input, value: resp?.value ?? h.response?.value })) memory.ownerDeclined = true;
+      // E58.15: the owner allowed a saved login of another address of this site here (its card's near match): nothing was typed, and the
+      // login now holds this page's exact address. Not a decline.
+      const nearUsed = q?.input === 'credentials' && resp?.outcome === 'completed' ? (resp.nearMatchUsed ?? null) : null;
+      if (!nearUsed && ownerSaidNo({ completed: h.status === 'completed' && outcome === 'completed', input: (q?.input as string | undefined) ?? h.input, value: resp?.value ?? h.response?.value })) memory.ownerDeclined = true;
       tr.answered({ kind: h.kind, input: (q?.input as string | undefined) ?? h.input, channel: resp?.channel ?? h.response?.channel ?? null, outcome: outcome ?? h.status, waitedMs: run.waitingSince ? d.clock() - run.waitingSince.getTime() : null });
-      if (h.status === 'completed' && outcome === 'completed') {
+      if (nearUsed) {
+        if (memory.savedLogins) {
+          memory.savedLogins.lookup = null;
+          memory.savedLogins.lookupFailed = null;
+        }
+        memory.log.push(`The owner allowed their saved login '${nearUsed.name.replace(/\s+/g, ' ').slice(0, 80)}' on ${nearUsed.site} (they added this address to it). Call saved_logins again on this page and sign in with the login marked exact.`);
+      } else if (h.status === 'completed' && outcome === 'completed') {
         const line = answerLine({
           input: (q?.input as QuestionInputType | undefined) ?? h.input,
           kind: h.kind,
@@ -239,8 +249,9 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       await recordAnswer(d, run.id, q?.id ?? null, {
         kind: h.kind,
         input: (q?.input as string | undefined) ?? h.input,
-        completed: h.status === 'completed' && outcome === 'completed',
+        completed: Boolean(nearUsed) || (h.status === 'completed' && outcome === 'completed'),
         outcome,
+        ...(nearUsed ? { nearMatch: nearUsed.name } : {}),
         value: resp?.value ?? h.response?.value ?? null,
         values: resp?.values ?? h.response?.values ?? null,
         options: (q?.options as unknown as QuestionOption[] | null) ?? null,
@@ -285,8 +296,11 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
     const isolated = benchmarkIsolated(run);
     const optedIn = !isolated && (appAtStart ? appAtStart.allowSavedLogins : true);
     let savedLoginsOn = false;
+    // E58.15: the registration's outcome, for the sign-in card's "Why you're asked" line.
+    let savedLoginsState: string | null = null;
     if (optedIn && d.secrets) {
       const prepared = await d.secrets.prepare(userId);
+      savedLoginsState = prepared;
       savedLoginsOn = prepared === 'registered';
       if (!savedLoginsOn && !memory.savedLogins?.stopped && (memory.chunks ?? 0) === 0) memory.log.push(`(Saved logins are not available for this run (${prepared.replace(/_/g, ' ')}): sign in by asking the owner.)`);
     }
@@ -314,6 +328,8 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
     // saving what the owner typed is the owner's act, ticked on the card. The `credentials` cards then offer "Save this sign-in" and ask the
     // fabric to keep the typed password. An isolated benchmark trial never saves anything.
     const saveLoginOn = d.secrets && !benchmarkIsolated(run) ? await d.secrets.saveLoginSupported(userId) : false;
+    // E58.15: why not, in one line on the sign-in card (a seam without `saveWhyNot`, an older fake, says nothing more precise).
+    const saveLoginWhy = saveLoginOn ? null : benchmarkIsolated(run) || !d.secrets ? 'isolated' : ((await d.secrets.saveWhyNot?.(userId)) ?? 'provider_unavailable');
     // Hexactra passkeys (E47.5): where saved sign-ins are on and the owner's provider keeps passkeys.
     const passkeysOn = savedLoginsOn && d.secrets ? ((await d.secrets.passkeysSupported?.(userId)) ?? false) : false;
 
@@ -343,5 +359,5 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       sessionId = opened.sessionId;
       await db.run.updateMany({ where: { id: run.id }, data: { sessionId } });
     }
-  return { run, db, userId, orgId, lease, tr, stop, session, sessionId: sessionId ?? '', memory, snapshot, tier, stall, active: current, jobStartedAt, connections: { list: connections, needsBrowser, lazyBrowser: lazy }, flags: { savedLogins: savedLoginsOn, savedIdentity: savedIdentityOn, savedCards: savedCardsOn, saveLogin: saveLoginOn, passkeys: passkeysOn } };
+  return { run, db, userId, orgId, lease, tr, stop, session, sessionId: sessionId ?? '', memory, snapshot, tier, stall, active: current, jobStartedAt, connections: { list: connections, needsBrowser, lazyBrowser: lazy }, flags: { savedLogins: savedLoginsOn, savedIdentity: savedIdentityOn, savedCards: savedCardsOn, saveLogin: saveLoginOn, passkeys: passkeysOn, savedLoginsState, saveLoginWhy } };
 }
