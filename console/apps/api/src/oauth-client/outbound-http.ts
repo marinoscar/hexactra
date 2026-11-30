@@ -35,6 +35,8 @@ export interface OutboundRequest {
   url: string;
   headers?: Record<string, string>;
   body?: string;
+  /** A binary body (E57.20: one part of a file upload), sent as it is. Takes the place of `body`; never logged. */
+  bytes?: Buffer;
   /** The deadline for the whole exchange (default 10 s). */
   timeoutMs?: number;
   /** The most response bytes read (default 64 KiB); more is `too_large`. */
@@ -164,7 +166,8 @@ export class PinnedOutboundHttp extends OutboundHttp {
       else callback(null, target.address, target.family);
     };
     const headers: Record<string, string> = { accept: 'application/json', 'cache-control': 'no-store', ...req.headers };
-    if (req.body !== undefined) headers['content-length'] = String(Buffer.byteLength(req.body));
+    const payload = req.bytes ?? req.body;
+    if (payload !== undefined) headers['content-length'] = String(Buffer.byteLength(payload));
     return new Promise<OutboundStream>((resolve, reject) => {
       let settled = false;
       const finish = (action: () => void) => {
@@ -212,7 +215,7 @@ export class PinnedOutboundHttp extends OutboundHttp {
         // The message may name the host and port; never the path or query.
         finish(() => reject(new OutboundHttpError('network', `Network error${error.code ? ` (${error.code})` : ''}.`)));
       });
-      if (req.body !== undefined) clientRequest.write(req.body);
+      if (payload !== undefined) clientRequest.write(payload);
       clientRequest.end();
     });
   }
@@ -226,7 +229,8 @@ export class PinnedOutboundHttp extends OutboundHttp {
       else callback(null, target.address, target.family);
     };
     const headers: Record<string, string> = { accept: 'application/json', 'cache-control': 'no-store', ...req.headers };
-    if (req.body !== undefined) headers['content-length'] = String(Buffer.byteLength(req.body));
+    const payload = req.bytes ?? req.body;
+    if (payload !== undefined) headers['content-length'] = String(Buffer.byteLength(payload));
     return new Promise<OutboundResponse>((resolve, reject) => {
       let settled = false;
       const finish = (action: () => void) => {
@@ -288,7 +292,7 @@ export class PinnedOutboundHttp extends OutboundHttp {
         // The message may name the host and port; never the path or query.
         finish(() => reject(new OutboundHttpError('network', `Network error${error.code ? ` (${error.code})` : ''}.`)));
       });
-      if (req.body !== undefined) clientRequest.write(req.body);
+      if (payload !== undefined) clientRequest.write(payload);
       clientRequest.end();
     });
   }

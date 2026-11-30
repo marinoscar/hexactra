@@ -28,6 +28,18 @@ export interface IncomingConnectionFile {
   maxBytes?: number;
 }
 
+/** A stored file on its way OUT to one of the owner's connections (E57.20, #1154: `file_upload` with a stored file). */
+export interface OutgoingStoredFile {
+  file: FileView;
+  /** The bytes as the store reads them. Read to the end or destroyed. */
+  stream: Readable;
+}
+
 export interface ConnectionFilesPort {
   save(file: IncomingConnectionFile): Promise<FileView>;
+  /**
+   * Opens a stored file of the run's owner (handle or id) to send it to a connection (E57.20). Throws a `FileToolError` with a store
+   * code (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Absent: this host sends no stored file to a connection.
+   */
+  open?(file: string): Promise<OutgoingStoredFile>;
 }

@@ -11,7 +11,7 @@
 // Failures are scripted per request (`throttle`, `fail`, `failAfter`, `drop`), so retry, backoff and ambiguity are tested without a clock.
 import { Readable } from 'node:stream';
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, type Hash } from 'node:crypto';
 
 import { codeChallengeS256 } from '../../../oauth-client/pkce';
 import { CONSUMER_TENANT_ID } from '../microsoft.constants';
@@ -159,7 +159,11 @@ export class FakeAccount {
   readonly kind: 'work' | 'personal';
   readonly email: string;
   readonly name: string;
-  readonly uploadSessions = new Map<string, { target: { parentId: string | null; name: string; replaceId?: string; attachment?: { messageId: string; name: string; contentType: string } }; size: number; received: Buffer[] }>();
+  readonly uploadSessions = new Map<string, { target: { parentId: string | null; name: string; replaceId?: string; attachment?: { messageId: string; name: string; contentType: string } }; size: number; received: Buffer[]; next?: number; hash?: Hash; held?: boolean }>();
+  /** E57.20: what every completed upload session received, by the item it made: the byte count and the sha256 (a large file is not kept). */
+  readonly uploadDigests = new Map<string, { size: number; sha256: string }>();
+  /** E57.20: upload sessions the client cancelled (`DELETE` on the upload address). */
+  uploadsCancelled = 0;
   private seq = 0;
   scopes: string[] = [];
 
@@ -478,14 +482,35 @@ export class FakeGraph {
   private uploadHost(url: URL, rec: Recorded, raw: string | Buffer | null): Response {
     const id = url.pathname.split('/').pop() ?? '';
     const found = this.accounts.map((a) => ({ a, s: a.uploadSessions.get(id) })).find((x) => x.s);
-    if (!found?.s || rec.method !== 'PUT' || !Buffer.isBuffer(raw)) return err(404, 'itemNotFound');
+    if (!found?.s) return err(404, 'itemNotFound');
+    const { a, s } = found;
+    const next = s.next ?? 0;
+    // E57.20: the session's status (what it holds) and its cancellation, as Graph documents them.
+    if (rec.method === 'GET') return respond(200, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${next}-`] });
+    if (rec.method === 'DELETE') {
+      a.uploadSessions.delete(id);
+      a.uploadsCancelled++;
+      return new Response(null, { status: 204 });
+    }
+    if (rec.method !== 'PUT' || !Buffer.isBuffer(raw)) return err(404, 'itemNotFound');
     const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(rec.headers['content-range'] ?? '');
     if (!range) return err(400, 'invalidRange');
-    const { a, s } = found;
-    s.received.push(raw);
-    const got = s.received.reduce((n, b) => n + b.length, 0);
-    if (got < Number(range[3])) return respond(202, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${got}-`] });
-    const bytes = Buffer.concat(s.received);
+    const from = Number(range[1]);
+    const to = Number(range[2]);
+    const total = Number(range[3]);
+    if (to - from + 1 !== raw.length || to >= total) return err(400, 'invalidRange');
+    // A range the session already holds, or one that skips bytes, is refused: the client asks the status and resumes.
+    if (from !== next) return err(416, 'invalidRange');
+    // Every part but the last is a multiple of 320 KiB.
+    if (to < total - 1 && raw.length % (320 * 1024) !== 0) return err(400, 'invalidRange');
+    s.held ??= total <= 64 * 1024 * 1024;
+    s.hash ??= createHash('sha256');
+    s.hash.update(raw);
+    if (s.held) s.received.push(raw);
+    s.next = to + 1;
+    if (s.next < total) return respond(202, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${s.next}-`] });
+    const bytes = s.held ? Buffer.concat(s.received) : Buffer.alloc(0);
+    const digest = { size: total, sha256: s.hash.digest('hex') };
     a.uploadSessions.delete(id);
     if (s.target.attachment) {
       const msg = a.messages.find((mm) => mm.id === s.target.attachment!.messageId);
@@ -494,8 +519,10 @@ export class FakeGraph {
     }
     const item = s.target.replaceId ? a.drive.get(s.target.replaceId)! : a.addFile({ name: s.target.name, parentId: s.target.parentId });
     item.bytes = bytes;
+    if (!s.held) item.declaredSize = total;
     item.version++;
     item.modified = new Date().toISOString();
+    a.uploadDigests.set(item.id, digest);
     return respond(201, driveItemJson(item));
   }
 

@@ -29,6 +29,8 @@ export interface RecordedRequest {
   form: Record<string, string> | null;
   text: string | null;
   headers: Record<string, string>;
+  /** E57.20: the byte count of a binary body (an upload part). The bytes themselves are not kept. */
+  size?: number;
 }
 
 export interface FakeStub {
@@ -71,6 +73,16 @@ interface DriveFile {
   body?: () => Readable;
   /** E57.19: Google refuses to export this native document (larger than its export limit). */
   exportTooLarge?: boolean;
+}
+
+/** E57.20: one resumable upload session at the fake Drive. */
+interface ResumableSession {
+  name: string;
+  mimeType: string;
+  parents: string[];
+  next: number;
+  hash: ReturnType<typeof createHash>;
+  held: Buffer[] | null;
 }
 
 /** A fake answer whose body is a file: `stream()` serves `media`, `send()` an empty body. */
@@ -119,6 +131,12 @@ export class FakeGoogleAccount {
   /** Spreadsheet id to tab to rows, as stored. */
   readonly sheets = new Map<string, Map<string, unknown[][]>>();
   readonly uploads = new Map<string, Buffer>();
+  /** E57.20: what every completed resumable upload received, by the file it made: the byte count and the sha256 (a large file is not kept). */
+  readonly uploadDigests = new Map<string, { size: number; sha256: string }>();
+  /** E57.20: open resumable upload sessions, by upload id. */
+  readonly uploadSessions = new Map<string, ResumableSession>();
+  /** E57.20: sessions the client cancelled (`DELETE` on the session address). */
+  uploadsCancelled = 0;
 
   constructor(
     readonly email: string,
@@ -224,6 +242,7 @@ export class FakeGoogle extends OutboundHttp {
   discoveryStatus = 200;
   private readonly stubs: { match: RegExp; stub: FakeStub | 'network' | 'timeout'; times: number }[] = [];
   private readonly mediaStubs: { stub: FakeStub; times: number }[] = [];
+  private readonly lost: { match: RegExp; times: number }[] = [];
   private readonly codes = new Map<string, Code>();
   private readonly pending = new Map<string, Pending>();
   private seq = 0;
@@ -306,7 +325,7 @@ export class FakeGoogle extends OutboundHttp {
       if (ct.startsWith('application/json')) parsed = JSON.parse(req.body);
       else if (ct.startsWith('application/x-www-form-urlencoded')) form = Object.fromEntries(new URLSearchParams(req.body));
     }
-    const rec: RecordedRequest = { method: req.method, host: url.host, path: url.pathname, query: q, bearer, json: parsed, form, text: req.body ?? null, headers };
+    const rec: RecordedRequest = { method: req.method, host: url.host, path: url.pathname, query: q, bearer, json: parsed, form, text: req.body ?? null, headers, ...(req.bytes ? { size: req.bytes.length } : {}) };
     this.requests.push(rec);
     if (req.signal?.aborted) throw new OutboundHttpError('aborted', 'The request was cancelled.');
     if (this.latencyMs > 0) {
@@ -323,7 +342,19 @@ export class FakeGoogle extends OutboundHttp {
       if (stub.stub === 'timeout') throw new OutboundHttpError('timeout', 'The server did not answer in time.');
       return json(stub.stub.status, stub.stub.body ?? {}, stub.stub.headers);
     }
-    return this.route(rec);
+    const answer = this.route(rec, req.bytes ?? null);
+    const lost = this.lost.find((l) => l.times > 0 && l.match.test(label));
+    if (lost) {
+      // Processed, then the answer never arrives: the ambiguous failure.
+      lost.times--;
+      throw new OutboundHttpError('network', 'Network error.');
+    }
+    return answer;
+  }
+
+  /** E57.20: the next `times` requests that match ARE processed, then their answer is lost (a dropped connection). */
+  loseAnswer(match: RegExp | string, times = 1): void {
+    this.lost.push({ match: typeof match === 'string' ? new RegExp(match) : match, times });
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------
@@ -344,7 +375,7 @@ export class FakeGoogle extends OutboundHttp {
     return null;
   }
 
-  private route(rec: RecordedRequest): FakeResponse {
+  private route(rec: RecordedRequest, raw: Buffer | null = null): FakeResponse {
     const { host, path } = rec;
     if (host === 'oauth2.googleapis.com') return this.oauthEndpoint(rec);
     if (host === 'accounts.google.com' && path === '/.well-known/openid-configuration') {
@@ -371,7 +402,7 @@ export class FakeGoogle extends OutboundHttp {
     if (host === 'openidconnect.googleapis.com') return json(200, { sub: account.sub, email: account.email, name: account.name, email_verified: true });
     if (host === 'gmail.googleapis.com') return this.gmail(rec, account, path.replace('/gmail/v1/users/me', ''));
     if (host === 'www.googleapis.com' && path.startsWith('/calendar/v3')) return this.calendar(rec, account, path.replace('/calendar/v3', ''));
-    if (host === 'www.googleapis.com' && path.startsWith('/upload/drive/v3')) return this.upload(rec, account);
+    if (host === 'www.googleapis.com' && path.startsWith('/upload/drive/v3')) return rec.query.uploadType?.[0] === 'resumable' ? this.resumable(rec, account, raw) : this.upload(rec, account);
     if (host === 'www.googleapis.com' && path.startsWith('/drive/v3')) return this.drive(rec, account, path.replace('/drive/v3', ''));
     if (host === 'docs.googleapis.com') return this.docsApi(rec, account, path.replace('/v1/documents', ''));
     if (host === 'sheets.googleapis.com') return this.sheetsApi(rec, account, path.replace('/v4/spreadsheets', ''));
@@ -665,6 +696,67 @@ export class FakeGoogle extends OutboundHttp {
       return json(200, this.fileOut(f));
     }
     return gerr(404, 'NOT_FOUND', 'notFound');
+  }
+
+  /**
+   * E57.20: Drive's resumable upload, as documented. A POST opens a session (its address in `Location`); a PUT with
+   * `Content-Range: bytes a-b/total` adds a part (every part but the last a multiple of 256 KiB) and answers 308 with the `Range`
+   * held, or the file once complete; `bytes *\/total` with no body asks the status; DELETE cancels (499). A part that does not start
+   * where the session is gets 308 with what it holds, so the client resumes.
+   */
+  private resumable(rec: RecordedRequest, a: FakeGoogleAccount, raw: Buffer | null): OutboundResponse {
+    const denied = this.needs(a, SCOPE.driveFile);
+    if (denied) return denied;
+    const uploadId = rec.query.upload_id?.[0];
+    if (rec.method === 'POST' && !uploadId) {
+      const meta = (rec.json ?? {}) as { name?: string; mimeType?: string; parents?: string[] };
+      for (const p of meta.parents ?? []) if (!a.files.some((f) => f.id === p && f.visible)) return gerr(404, 'NOT_FOUND', 'notFound');
+      const id = `up-${randomUUID()}`;
+      a.uploadSessions.set(id, { name: meta.name ?? 'untitled', mimeType: meta.mimeType ?? rec.headers['x-upload-content-type'] ?? 'application/octet-stream', parents: meta.parents ?? [], next: 0, hash: createHash('sha256'), held: [] });
+      return json(200, {}, { location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${id}` });
+    }
+    const session = uploadId ? a.uploadSessions.get(uploadId) : undefined;
+    if (!session || !uploadId) return gerr(404, 'NOT_FOUND', 'notFound');
+    if (rec.method === 'DELETE') {
+      a.uploadSessions.delete(uploadId);
+      a.uploadsCancelled++;
+      return json(499, {});
+    }
+    if (rec.method !== 'PUT') return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
+    const held = (): Record<string, string> => (session.next > 0 ? { range: `bytes=0-${session.next - 1}` } : {});
+    const cr = rec.headers['content-range'] ?? '';
+    const ask = /^bytes \*\/(\d+)$/.exec(cr);
+    const part = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(cr);
+    const bytes = raw ?? Buffer.alloc(0);
+    if (ask && bytes.length === 0) {
+      const total = Number(ask[1]);
+      if (total === 0 || session.next === total) return this.finishUpload(a, uploadId, session, total);
+      return json(308, {}, held());
+    }
+    if (!part) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
+    const from = Number(part[1]);
+    const to = Number(part[2]);
+    const total = Number(part[3]);
+    if (to - from + 1 !== bytes.length || to >= total) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
+    if (from !== session.next) return json(308, {}, held());
+    if (to < total - 1 && bytes.length % (256 * 1024) !== 0) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
+    session.hash.update(bytes);
+    if (session.held) {
+      session.held.push(Buffer.from(bytes));
+      if (to + 1 > 64 * 1024 * 1024) session.held = null;
+    }
+    session.next = to + 1;
+    if (session.next < total) return json(308, {}, held());
+    return this.finishUpload(a, uploadId, session, total);
+  }
+
+  private finishUpload(a: FakeGoogleAccount, uploadId: string, s: ResumableSession, total: number): OutboundResponse {
+    a.uploadSessions.delete(uploadId);
+    const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: s.name, mimeType: s.mimeType, parents: s.parents, modifiedTime: isoNow(), size: total, visible: true };
+    a.files.push(f);
+    if (s.held) a.uploads.set(f.id, Buffer.concat(s.held));
+    a.uploadDigests.set(f.id, { size: total, sha256: s.hash.digest('hex') });
+    return json(200, this.fileOut(f));
   }
 
   private upload(rec: RecordedRequest, a: FakeGoogleAccount): OutboundResponse {

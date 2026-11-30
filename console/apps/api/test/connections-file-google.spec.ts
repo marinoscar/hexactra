@@ -10,12 +10,13 @@ import { CapabilityProviderRegistry } from '../src/connections/capability-provid
 import { CAPABILITIES, type Capability } from '../src/connections/connections.constants';
 import { connectionFileCode } from '../src/connections/files/connection-file-port';
 import { GoogleCapabilityProvider } from '../src/connections/google/google.provider';
+import { GOOGLE_UPLOAD_PART_BYTES } from '../src/connections/google/google-files';
 import { GoogleHttp, type TokenSource } from '../src/connections/google/google-http';
 import { FakeGoogle, type FakeGoogleAccount } from '../src/connections/google/testing';
 import { InMemoryConnections } from '../src/connections/testing';
 import { drain, patternSha256, patternSource, runConnectionFileConformance, type FileConformanceWorld } from './support/connection-file-conformance';
 
-function build(opts: { maxGetBytes?: number; docsRead?: boolean; paused?: boolean; maxTries?: number } = {}) {
+function build(opts: { maxGetBytes?: number; maxPutBytes?: number; docsRead?: boolean; docsWrite?: boolean; paused?: boolean; maxTries?: number } = {}) {
   const fake = new FakeGoogle();
   const account: FakeGoogleAccount = fake.addAccount();
   const connections = new InMemoryConnections();
@@ -35,8 +36,8 @@ function build(opts: { maxGetBytes?: number; docsRead?: boolean; paused?: boolea
   const http = new GoogleHttp(fake, metrics, { sleep: async (ms) => void sleeps.push(ms), random: () => 0.5, maxTries: opts.maxTries });
   const registry = new CapabilityProviderRegistry();
   registry.register(new GoogleCapabilityProvider(http, tokens));
-  const hub = new CapabilityHub({ lookup: connections.lookup, providers: registry, limits: opts.maxGetBytes ? { fileGetBytes: opts.maxGetBytes } : undefined });
-  const capabilities: Capability[] = opts.docsRead === false ? ['mail_read'] : [...CAPABILITIES];
+  const hub = new CapabilityHub({ lookup: connections.lookup, providers: registry, limits: { ...(opts.maxGetBytes ? { fileGetBytes: opts.maxGetBytes } : {}), ...(opts.maxPutBytes ? { fileUploadBytes: opts.maxPutBytes } : {}) } });
+  const capabilities: Capability[] = opts.docsRead === false ? ['mail_read'] : opts.docsWrite === false ? CAPABILITIES.filter((c) => c !== 'docs_write') : [...CAPABILITIES];
   const row = connections.add({ capabilities, status: opts.paused ? 'paused' : 'active' });
   const ctx = (signal?: AbortSignal) => ({ connectionId: row.id, userId: row.userId, signal });
   return { fake, account, hub, ctx, sleeps, refreshes, metricCalls, port: (signal?: AbortSignal) => hub.files(ctx(signal)) };
@@ -54,9 +55,33 @@ runConnectionFileConformance({
       failContent: (text) => w.fake.failNextMedia({ status: 403, body: { error: { code: 403, message: text, status: 'PERMISSION_DENIED', errors: [{ reason: 'forbidden', message: text }] } } }),
       requests: () => w.fake.requests.length,
       metrics: () => w.metricCalls,
+      ...googlePutHooks(w),
     };
   },
+  partBytes: GOOGLE_UPLOAD_PART_BYTES,
 });
+
+/** The kit's putFile hooks over the fake Drive's resumable sessions (E57.20). */
+function googlePutHooks(w: ReturnType<typeof build>): Partial<FileConformanceWorld> {
+  const UPLOAD = /^PUT www\.googleapis\.com\/upload\/drive\/v3\/files$/;
+  return {
+    stored: (id) => {
+      const f = w.account.files.find((x) => x.id === id);
+      const d = w.account.uploadDigests.get(id);
+      return f && d ? { name: f.name, size: d.size, sha256: d.sha256, folderId: f.parents[0] ?? null } : null;
+    },
+    created: () => w.account.uploadDigests.size,
+    openUploads: () => w.account.uploadSessions.size,
+    cancelledUploads: () => w.account.uploadsCancelled,
+    failPart: (when) => (when === 'before' ? w.fake.failNext(UPLOAD, { status: 503, body: { error: { code: 503, message: 'backend error', errors: [{ reason: 'backendError' }] } } }) : w.fake.loseAnswer(UPLOAD)),
+    parts: () => w.fake.requests.filter((r) => r.method === 'PUT' && r.path === '/upload/drive/v3/files' && r.size !== undefined && !/^bytes \*/.test(r.headers['content-range'] ?? '')).map((r) => r.size!),
+    folder: () => {
+      const id = `folder-${w.account.files.length}-0123456789`;
+      w.account.files.push({ id, name: 'Receipts', mimeType: 'application/vnd.google-apps.folder', parents: [], modifiedTime: new Date().toISOString(), visible: true });
+      return id;
+    },
+  };
+}
 
 const failure = async (p: Promise<unknown>): Promise<CapabilityError> => {
   try {
@@ -200,6 +225,31 @@ describe('Google Drive files', () => {
     const src = patternSource(size);
     const id = w.account.addFile({ name: 'five.bin', body: src.open, size });
     expect((await drain((await w.port().getFile({ id })).stream)).sha256).toBe(patternSha256(size));
+  });
+});
+
+describe('Google Drive: a stored file into Drive (E57.20)', () => {
+  it('opens a resumable session, sends 8 MiB parts with the token, and never returns or records the session address', async () => {
+    const w = build();
+    const size = 2 * GOOGLE_UPLOAD_PART_BYTES + 5;
+    const put = await w.port().putFile({ name: 'scan.pdf', contentType: 'application/pdf', size, stream: patternSource(size).open() });
+    const open = w.fake.requests.find((r) => r.method === 'POST' && r.path === '/upload/drive/v3/files')!;
+    expect({ type: open.query.uploadType, json: open.json, length: open.headers['x-upload-content-length'] }).toEqual({ type: ['resumable'], json: { name: 'scan.pdf', mimeType: 'application/pdf' }, length: String(size) });
+    const parts = w.fake.requests.filter((r) => r.method === 'PUT' && r.size !== undefined);
+    expect(parts.map((r) => [r.headers['content-range'], r.bearer === w.account.accessToken])).toEqual([
+      [`bytes 0-${GOOGLE_UPLOAD_PART_BYTES - 1}/${size}`, true],
+      [`bytes ${GOOGLE_UPLOAD_PART_BYTES}-${2 * GOOGLE_UPLOAD_PART_BYTES - 1}/${size}`, true],
+      [`bytes ${2 * GOOGLE_UPLOAD_PART_BYTES}-${size - 1}/${size}`, true],
+    ]);
+    expect(put).toEqual({ id: expect.any(String), name: 'scan.pdf', webUrl: `https://drive.example.test/${put.id}` });
+    expect(JSON.stringify(put)).not.toContain('upload_id');
+  });
+
+  it('a folder the owner did not share with the app is NOT_SHARED_WITH_APP, and no session is left', async () => {
+    const w = build();
+    const e = await failure(w.port().putFile({ name: 'a.pdf', contentType: 'application/pdf', size: 4, stream: patternSource(4).open(), folderId: 'folder-not-picked-0000' }));
+    expect(connectionFileCode(e)).toBe('NOT_SHARED_WITH_APP');
+    expect(w.account.uploadSessions.size).toBe(0);
   });
 });
 
