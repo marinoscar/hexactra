@@ -34,17 +34,22 @@ export interface ExtractResult {
   truncated: boolean;
 }
 
-/** The closed codes an extraction ends on. `ABORTED` is the owner's Stop. */
-export const EXTRACT_CODES = ['NO_TEXT', 'UNSUPPORTED_TYPE', 'TOO_LARGE_TO_READ', 'PASSWORD_PROTECTED', 'PARSE_FAILED', 'ABORTED'] as const;
+/** The closed codes an extraction ends on. `ABORTED` is the owner's Stop. `PARSER_UNAVAILABLE` is ours, never the file's (E58.12, #1234): the
+ *  thread could not load its parser, or it ended before it answered. It is logged (the error's name only) and counted, never shown as
+ *  `PARSE_FAILED`. */
+export const EXTRACT_CODES = ['NO_TEXT', 'UNSUPPORTED_TYPE', 'TOO_LARGE_TO_READ', 'PASSWORD_PROTECTED', 'PARSE_FAILED', 'PARSER_UNAVAILABLE', 'ABORTED'] as const;
 export type ExtractCode = (typeof EXTRACT_CODES)[number];
 
 /** What an extractor throws. The message is the code: no text of a file or of a parser travels with it. */
 export class ExtractError extends Error {
   readonly code: ExtractCode;
-  constructor(code: ExtractCode) {
+  /** With `PARSER_UNAVAILABLE`: the internal error's name (`failureName`), for the log. Never a message. */
+  readonly failure?: string;
+  constructor(code: ExtractCode, failure?: string) {
     super(code);
     this.name = 'ExtractError';
     this.code = code;
+    if (failure) this.failure = failure;
   }
 }
 
@@ -57,6 +62,15 @@ export interface ExtractDebug {
   blockedCalls: number;
   /** The archive entries that were inflated, in order. */
   entriesRead: string[];
+  /** With `PARSER_UNAVAILABLE`: the name of what went wrong (an error's `code` or `name`, such as `MODULE_NOT_FOUND`), never its message. */
+  failure?: string;
+}
+
+/** The name of an internal error, safe to log: its `code` or its `name`, letters, digits and `_` only. Never its message. */
+export function failureName(e: unknown): string {
+  const o = (typeof e === 'object' && e !== null ? e : {}) as { code?: unknown; name?: unknown };
+  const pick = typeof o.code === 'string' && o.code ? o.code : typeof o.name === 'string' && o.name ? o.name : 'unknown';
+  return pick.replace(/[^A-Za-z0-9_]/g, '').slice(0, 64) || 'unknown';
 }
 
 export type WorkerAnswer = { ok: true; result: ExtractResult; debug: ExtractDebug } | { ok: false; code: ExtractCode; debug: ExtractDebug };

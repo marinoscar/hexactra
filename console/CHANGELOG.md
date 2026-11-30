@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A run's Files block reads well on every screen** (#1232, console 1.204.1; follow-up of E57.5, epic #1133). On a live run's page on a desktop, the Files block is in the narrow side pane, where it showed the Files page's whole table: the name broke into fragments, the time left was cut off and a scroll bar appeared. Each file is now one row with a type icon, the name, one line of facts (type, size, where it came from), the time left (in the warning colour under an hour) and Details, Download and Delete. The row follows the block's own width: in a narrow pane or on a phone the actions sit under the facts. The Files page is unchanged.
+- **A run's Files block reads well on every screen** (#1232, console 1.205.1; follow-up of E57.5, epic #1133). On a live run's page on a desktop, the Files block is in the narrow side pane, where it showed the Files page's whole table: the name broke into fragments, the time left was cut off and a scroll bar appeared. Each file is now one row with a type icon, the name, one line of facts (type, size, where it came from), the time left (in the warning colour under an hour) and Details, Download and Delete. The row follows the block's own width: in a narrow pane or on a phone the actions sit under the facts. The Files page is unchanged.
 
 ### Fixed
 

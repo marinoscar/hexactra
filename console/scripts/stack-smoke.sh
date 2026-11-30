@@ -65,6 +65,14 @@ for i in $(seq 1 30); do curl -fsS "$base/api/health" >/dev/null 2>&1 && break; 
 curl -fsS "$base/api/health" >/dev/null || fail "/api/health"
 pass "console API answers through nginx"
 
+# The PDF reader inside the built image (E58.12, #1234): the image once deleted its parser, so every PDF was PARSE_FAILED in production
+# while every test passed. The self-test and the corpus, read by the compiled API's real extraction thread in the api container.
+dc exec -T api node dist/agent-files/extract/self-test.cli.js >/dev/null || fail "the PDF reader self-test in the API image"
+for pdf in "$console"/apps/api/test/fixtures/file-read/pdf-corpus/*.pdf; do
+  dc exec -T api node dist/agent-files/extract/self-test.cli.js - <"$pdf" >/dev/null || fail "the API image cannot read $(basename "$pdf")"
+done
+pass "the API image reads the PDF self-test and the PDF corpus"
+
 [ -z "$(docker port "$(dc ps -q fabric-control)" 2>/dev/null)" ] || fail "the fabric control plane is published"
 [ -z "$(docker port "$(dc ps -q fabric-host)" 2>/dev/null)" ] || fail "the browser host is published"
 dc exec -T api node -e "fetch('http://fabric-control:8787/v1/health').then(r=>{if(!r.ok)process.exit(1)})" || fail "API cannot reach the fabric"
