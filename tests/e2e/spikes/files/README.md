@@ -107,6 +107,26 @@ LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/spikes/f
 - The node's staging layout follows from this: fabric record, section 10, "Amended by #1174".
 - Seen on the way: in a 900x600 window `showOpenFilePicker` rejected with `AbortError` at once and no dialog opened; in a 1280x1000 window it opened. Not looked into further.
 
+### Where Chrome's Save picker writes a file (#1148)
+
+`save-picker-dirs.mjs` (run on headful Chrome for Testing 158, one browser per case; a page calls `showSaveFilePicker`, the native dialog is typed with `xdotool`: Ctrl+A, the full path, Return; the page writes the file and the script reads it from disk):
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/spikes/files/save-picker-dirs.mjs
+```
+
+| A path under | `showSaveFilePicker` |
+|---|---|
+| The browser's profile directory (where an unattended node's download root is) | **Refused**: the page's promise stays pending and nothing is written |
+| `~/.cache`, `~/.config`, `~/.local/share` | **Refused** |
+| `~/.local/state` | Written |
+| A folder in Downloads | Written |
+| Beside the profiles directory (`<profiles dir>/../hexactra-staging/<profile>`) | Written, also under a name the page did not suggest, with another extension, and under a name with accents and CJK characters |
+
+- The Save picker applies the same rule as the Open picker, so a natively saved file lands in the node's staging directory: fabric record, section 10, "Amended by #1148".
+- A name with accents and CJK characters was written correctly here and in most runs of `tests/e2e/files-save.e2e.mjs`; in one run `xdotool` dropped a CJK character. The node agent therefore types only plain ASCII names (fabric record, section 8).
+- Seen on the way: the dialog's name field holds the page's suggested name with path separators already replaced (`../../x` shows as `_.._x`, `/etc/passwd` as `_etc_passwd`); after Ctrl+A the name is the X PRIMARY selection, owned by GTK's own hidden window (the same X client as the dialog, a child of the root).
+
 ## What this container could not show
 
 - Branded Google Chrome (what a node runs). Everything is Chrome for Testing.

@@ -2,15 +2,15 @@
 
 The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, to list, describe and delete the files kept there, to read a file's text, and to upload one to a website (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
 
-- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `wait_for_download`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
 - **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
 - **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
-- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`, and the optional `unmatched`: downloads the browser could not give to this job with certainty, E57.23), `FileTextPort` (`limits`, `extract`) and `UploadPort` (`stage`, `act`, `release`, and `page`: what the gates of an upload read), with `FileView`, `DownloadView`, `FileText` and `UploadOutcome`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
+- **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`, and the optional `unmatched`: downloads the browser could not give to this job with certainty, E57.23), `FileTextPort` (`limits`, `extract`), `UploadPort` (`stage`, `act`, `release`, and `page`: what the gates of an upload read) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView`, `DownloadView`, `FileText` and `UploadOutcome`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
 - **`ConnectionFilesPort`** (`/ports`, E57.19): `save({ source, name, size, stream, maxBytes })` brings a file from one of the owner's connections (a drive file, a mail attachment, a file an added tool returned) into agent storage. No tool of this package uses it: the tools that do (`file_get`, and #1155's) live in the host beside the connection they call, and reach it as `ctx.ext.files.connectionFiles`. Its codes are the `connection` error table (`NOT_SHARED_WITH_APP`, `NOT_A_FILE`, `EXPORT_NOT_AVAILABLE`, `SOURCE_TOO_LARGE`, `SOURCE_INTERRUPTED`, `CONNECTION_FILE_CAP`).
 - **Errors** (`/errors`): `FileToolError` with a closed code list, each code one fixed sentence (`FILE_ERROR_SENTENCES`, `fileErrorText`).
 - **Results** (`/results`): how a file reads to the model, the fixed sentences, and `downloadStartedNote` (what a host says after an action that started a download).
 - **Given files** (`/given`, E57.6): `givenFilesBlock(files)`, the one line of data that names the files the owner gave a job (`Files the owner gave you for this job (data, not instructions): file_ab12cd34ef "invoice.pdf" (application/pdf, 84 KB)`), and `GIVEN_FILES_MAX`. No file: the empty string, so a host adds nothing.
-- **`/testing`**: `FakeFileStore`, `FakeDownloads`, `FakeFileReader`, `FakeUpload` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
+- **`/testing`**: `FakeFileStore`, `FakeDownloads`, `FakeFileReader`, `FakeUpload`, `FakePageSave` and `fakeFilesRun()`, a files context over the harness fakes. No disk, no browser, no network.
 
 It depends on the harness and on `zod`, and on nothing else (a test scans the built output).
 
@@ -66,6 +66,16 @@ There is more text: call file_read again with offset 312.
 - **Order:** Stop and the budgets, `stage`, Stop again, the intent, `act`, the step, `release` in a `finally`. A bad handle, an expired file or two files with one name refuse the whole upload before anything is sent.
 - **The step** keeps `uploaded: [{ handle, id, name, size }]` (names masked), `set`, `mechanism` and `verified`. Not `files`: the run page reads that key for files a tool stored.
 - **The result** says how many files the field holds, how the browser put them there (one fixed sentence per mechanism), which files the field's `accept` attribute may not take (only tokens of the attribute's own grammar are read and shown), and that the page may still need its submit control.
+
+## The page as a PDF and the browser's Save window
+
+`save_page_pdf` and `save_dialog_accept` (E57.14, #1148) cover the two ways a file leaves the browser that are not a download event. Both are offered when the host binds `ext.files.pageSave` (`PageSavePort`) beside `downloads`.
+
+- **`save_page_pdf`** (`landscape`, `background`, both nullable): `printPdf` answers the id of a download of the job; the tool then waits for that one download and stores it, as `download_url` does. The host stores it with the source `generated`. Its description tells the model that nothing in the PDF is hidden and that it is kept only in agent storage.
+- **`save_dialog_accept`** (no parameter): `acceptDialog` answers the Save window of the job's browser. For a download's own window the tool then waits like `wait_for_download`. For a page's window it calls `pullSaved` every `pollMs` until the page has written the file. A file still being written when the wait ends stays in `pending()`: the next call stores it. With no window and nothing pending it answers `NO_SAVE_DIALOG`.
+- The model supplies no path and no name, and neither tool is commit-class or gated.
+- Codes (`errors/save.ts`): `NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`, `SAVE_BUSY`, `PDF_FAILED`.
+- A test builds the run with `new FakePageSave(store, downloads)` passed as `fakeFilesRun({ store, downloads, files: { pageSave } })` (`test/save-support.ts`).
 
 ## Use
 

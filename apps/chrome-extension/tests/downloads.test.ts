@@ -18,6 +18,7 @@ import {
   pollDownloads,
   refreshActive,
   resetDownloadsForTests,
+  saveDialogState,
   setDownloadPolicy,
   settled,
   startDownloads,
@@ -26,6 +27,8 @@ import {
   type DownloadView,
   type DownloadsPollResult,
 } from '../src/downloads';
+import { PDF_DEFAULT_STEM, PDF_STEM_MAX, pdfName, printPdf } from '../src/print-pdf';
+import { resetCdp } from '../src/cdp';
 import { FILE_NAME_STEPS, fallbackFileName, parseFileNameRules, resetFileNameRulesCache, sanitiseFileName } from '../src/file-name';
 import { own, release, resetSessionTabsForTests, sessionClosed, startSessionTabs } from '../src/session-tabs';
 import { resetSitePolicyForTests } from '../src/site-policy';
@@ -258,7 +261,10 @@ function makeChrome(session: Record<string, unknown> = {}) {
         if (items.delete(q.id)) onErased.fire(q.id);
         return [q.id];
       }),
-      search: vi.fn(async (q: { id: number }) => (items.has(q.id) ? [{ ...items.get(q.id)! }] : [])),
+      search: vi.fn(async (q: { id?: number; state?: string }) => {
+        if (q.id !== undefined) return items.has(q.id) ? [{ ...items.get(q.id)! }] : [];
+        return [...items.values()].filter((it) => !q.state || it.state === q.state).map((it) => ({ ...it }));
+      }),
       setUiOptions: vi.fn(async () => undefined),
       acceptDanger: vi.fn(async () => undefined),
     },
@@ -1638,5 +1644,129 @@ describe('the download matrix (#1147)', () => {
     expect(unnamedExtension({ filename: 'downloads', url: 'https://shop.test/x/' })).toBeNull();
     expect(unnamedExtension({ filename: 'download', url: 'not a url' })).toBeNull();
     expect(unnamedExtension({})).toBeNull();
+  });
+});
+
+// E57.14 (#1148): the page as a PDF, and what a native Save dialog waits for.
+
+describe('print_pdf: the page as a PDF', () => {
+  const PDF = 'JVBERi0xLjQKJSBIZXhhY3RyYQo=';
+  let commands: { tabId: number; method: string; params: unknown }[];
+  let events: string[];
+
+  beforeEach(() => {
+    commands = [];
+    events = [];
+    resetCdp();
+    (c.api as unknown as { debugger: unknown }).debugger = {
+      attach: vi.fn(async () => undefined),
+      detach: vi.fn(async () => undefined),
+      sendCommand: vi.fn(async (target: { tabId: number }, method: string, params: unknown) => {
+        commands.push({ tabId: target.tabId, method, params });
+        if (method === 'Page.printToPDF') return { data: PDF };
+        return {};
+      }),
+      onDetach: { addListener: vi.fn() },
+      onEvent: { addListener: (l: unknown) => void events.push(String(typeof l)) },
+    };
+  });
+
+  it("prints the session's tab and saves the PDF as that session's own download", async () => {
+    c.tabs.get(1)!.title = 'Order 4411: your invoice';
+    const r = await send({ type: 'print_pdf' }, { session: A });
+    expect(r, r.error).toMatchObject({ ok: true, result: { download_id: 1 } });
+    // One debugger command, and no domain enabled for it.
+    expect(commands.map((x) => x.method)).toEqual(['Page.printToPDF']);
+    expect(commands[0]).toMatchObject({ tabId: 1, params: { landscape: false, printBackground: true } });
+    // The PDF goes to Chrome as a download; it is not in the action's result.
+    expect(c.api.downloads.download).toHaveBeenCalledWith({ url: `data:application/pdf;base64,${PDF}`, saveAs: false, conflictAction: 'uniquify' });
+    expect(JSON.stringify(r.result)).not.toContain(PDF);
+    // Routed like any download of the session, named after the page, from the page's site.
+    expect(c.suggested.get(1)).toEqual({ filename: routed(A, 1, 'Order 4411_ your invoice.pdf'), conflictAction: 'uniquify' });
+    expect(await downloadEntry(1)).toMatchObject({ sessionId: A, rule: 'agent_started', name: 'Order 4411_ your invoice.pdf', originDomain: 'shop.test' });
+    expect(r.downloads_started).toMatchObject([{ download_id: 1, name: 'Order 4411_ your invoice.pdf' }]);
+    c.finish(1);
+    await settle();
+    expect((await poll(A)).downloads).toMatchObject([{ download_id: 1, state: 'complete', rule: 'agent_started', origin_domain: 'shop.test' }]);
+    // Nobody else's.
+    await own(B, 2);
+    expect((await poll(B)).downloads).toEqual([]);
+  });
+
+  it('passes landscape and background, and prints the tab that is named', async () => {
+    const r = await send({ type: 'print_pdf', landscape: true, background: false, tab_id: 2 }, { session: A });
+    expect(r.ok, r.error).toBe(true);
+    expect(commands[0]).toMatchObject({ tabId: 2, method: 'Page.printToPDF', params: { landscape: true, printBackground: false } });
+    expect(await downloadEntry(1)).toMatchObject({ name: 'Bank.pdf', originDomain: 'bank.test' });
+  });
+
+  it('names the file from the title: one short component, whatever the page calls itself', () => {
+    expect(pdfName('Statement March')).toBe('Statement March.pdf');
+    expect(pdfName('  report.PDF ')).toBe('report.pdf');
+    expect(pdfName('../../etc/passwd')).toBe('etc passwd.pdf');
+    expect(pdfName('a\\b\nc\u0000d')).toBe('a b c d.pdf');
+    expect(pdfName('~/.ssh')).toBe('ssh.pdf');
+    expect(pdfName('')).toBe(`${PDF_DEFAULT_STEM}.pdf`);
+    expect(pdfName(undefined)).toBe(`${PDF_DEFAULT_STEM}.pdf`);
+    expect(pdfName('...')).toBe(`${PDF_DEFAULT_STEM}.pdf`);
+    expect([...pdfName('é'.repeat(500))]).toHaveLength(PDF_STEM_MAX + 4);
+    // And the rule file of every download is applied on top of it.
+    for (const title of ['../../x', 'CON', 'a/b', 'x'.repeat(400), '\u202Egpj.exe']) {
+      const name = sanitiseFileName(pdfName(title), RULES);
+      expect(name, title).toMatch(/\.pdf$/);
+      expect(name, title).not.toMatch(/[\\/]/);
+    }
+  });
+
+  it('needs a session, and says DOWNLOAD_FAILED without Chrome\'s words when the page cannot be printed', async () => {
+    expect(await send({ type: 'print_pdf' })).toMatchObject({ ok: false, error: expect.stringMatching(/^DOWNLOAD_SESSION_REQUIRED: /) });
+    expect(commands).toEqual([]);
+    (c.api as unknown as { debugger: { sendCommand: unknown } }).debugger.sendCommand = vi.fn(async () => {
+      throw new Error('{"code":-32000,"message":"Printing failed for chrome://settings/secret"}');
+    });
+    const r = await send({ type: 'print_pdf' }, { session: A });
+    expect(r).toMatchObject({ ok: false, error: 'DOWNLOAD_FAILED: Chrome could not print this page to a PDF' });
+    expect(c.api.downloads.download).not.toHaveBeenCalled();
+    // Nothing printed is nothing saved.
+    const empty = printPdf(A, { id: 1, url: 'https://shop.test/', title: 't' }, { landscape: false, background: true }, 1_000, {
+      send: (async () => ({ data: '' })) as never,
+      start: vi.fn() as never,
+    });
+    await expect(empty).rejects.toThrow(/^DOWNLOAD_FAILED: /);
+  });
+
+  it('is a download like the others: the size cap stops a PDF that is too large', async () => {
+    const r = await send({ type: 'print_pdf' }, { session: A, mode: 'unattended', cap: 10 });
+    expect(r.ok, r.error).toBe(true);
+    await settle();
+    expect((await poll(A)).downloads).toMatchObject([{ state: 'too_large' }]);
+  });
+});
+
+describe('save_dialog_state: what a native Save dialog waits for', () => {
+  it("names the session's downloads behind the dialog, and counts the ones that are not its own", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await own(A, 1);
+    await own(B, 2);
+    // Nothing waits: a dialog on screen would be a page's own (showSaveFilePicker).
+    expect(await saveDialogState(A)).toEqual({ awaiting: [], other: 0 });
+    const mine = c.begin({ url: 'https://shop.test/files/report.csv', tab: 1, saveDialog: true });
+    await settle();
+    expect(await saveDialogState(A)).toEqual({ awaiting: [mine], other: 0 });
+    // For another session it is somebody else's dialog.
+    expect(await saveDialogState(B)).toEqual({ awaiting: [], other: 1 });
+    // A download of the person's own (attended), also asked where to save.
+    await setDownloadPolicy({ mode: 'attended' });
+    c.begin({ url: 'https://mail.test/attachment.zip', tab: 3, saveDialog: true });
+    await settle();
+    expect(await saveDialogState(A)).toEqual({ awaiting: [mine], other: 1 });
+    // A download that has its file name waits behind no dialog.
+    const plain = c.begin({ url: 'https://shop.test/files/b.csv', tab: 1 });
+    await settle();
+    expect((await saveDialogState(A)).awaiting).not.toContain(plain);
+    // Through the bridge it is the frame's session, and it needs one.
+    const r = await send({ type: 'save_dialog_state' }, { session: A });
+    expect(r).toMatchObject({ ok: true, result: { awaiting: [mine], other: 1 } });
+    expect(await send({ type: 'save_dialog_state' })).toMatchObject({ ok: false, error: expect.stringMatching(/^DOWNLOAD_SESSION_REQUIRED: /) });
   });
 });

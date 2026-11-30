@@ -18,14 +18,15 @@ import { fileRead } from './file-read';
 
 import { uploadFile } from './upload-file';
 
-// tools:import E57.14 (#1148) `import { saveDialogAccept } from './save-dialog-accept';`
+import { saveDialogAccept } from './save-dialog-accept';
+import { savePagePdf } from './save-page-pdf';
 
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 export { fileRead };
 
 export { uploadFile };
 
-// tools:export E57.14 (#1148) `export { saveDialogAccept };`
+export { saveDialogAccept, savePagePdf };
 
 const tools: RunnerTool<never>[] = [
   filesList as never,
@@ -33,7 +34,8 @@ const tools: RunnerTool<never>[] = [
   fileRead as never,
 
   waitForDownload as never,
-  // tools:entry E57.14 (#1148) `saveDialogAccept as never,`
+  saveDialogAccept as never,
+  savePagePdf as never,
 
   downloadUrl as never,
   uploadFile as never,
@@ -41,5 +43,5 @@ const tools: RunnerTool<never>[] = [
   fileDelete as never,
 ];
 
-/** `files_list`, `file_info`, `wait_for_download`, `download_url`, `file_delete` (and, as they land, the slots between them). */
+/** `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `file_delete` (and, as they land, the slots between them). */
 export const filesTools: readonly RunnerTool<FilesContext>[] = tools as unknown as RunnerTool<FilesContext>[];

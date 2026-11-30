@@ -211,6 +211,68 @@ pub mod pull_codes {
     ];
 }
 
+/// The failure codes of `save_dialog_accept` and `save_pull` (E57.14,
+/// #1148), which the host agent runs: a failed operation reports
+/// `error: "<code>: <sentence>"`. A closed list; the sentence is fixed text
+/// of the agent's. `save_pull` also fails with [`pull_codes::PATH_REFUSED`],
+/// [`pull_codes::FILE_TOO_LARGE`], [`pull_codes::FILE_CHANGED`] and
+/// [`pull_codes::TRANSFER_FAILED`], as `download_pull` does.
+pub mod save_codes {
+    /// No Save dialog of this session's Chrome is on the node's desktop, or
+    /// the one there cannot be told to be this session's, or it did not
+    /// take the answer. Nothing was typed into anything else.
+    pub const NO_SAVE_DIALOG: &str = "NO_SAVE_DIALOG";
+    /// `save_pull`: this session has no such saved file (unknown id,
+    /// another session's, already pulled, or the session's files are gone).
+    pub const SAVE_NOT_FOUND: &str = "SAVE_NOT_FOUND";
+    /// `save_pull`: the page has not written the file yet (it is missing,
+    /// empty, or still being written). Send the action again.
+    pub const SAVE_NOT_WRITTEN: &str = "SAVE_NOT_WRITTEN";
+    /// The node's disk is too full to take a saved file.
+    pub const NODE_DISK_FULL: &str = "NODE_DISK_FULL";
+
+    /// Every code above.
+    pub const ALL: [&str; 4] = [
+        NO_SAVE_DIALOG,
+        SAVE_NOT_FOUND,
+        SAVE_NOT_WRITTEN,
+        NODE_DISK_FULL,
+    ];
+}
+
+/// Which dialog a `save_dialog_accept` accepted.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveDialogKind {
+    /// A download's own dialog: Enter, nothing typed. The download goes on
+    /// (`downloads_poll`, `download_pull`).
+    Download,
+    /// A page's `showSaveFilePicker`: the agent typed a path it built. The
+    /// file is fetched with `save_pull`.
+    File,
+}
+
+/// The result of a successful `save_dialog_accept` (E57.14, #1148). Never a
+/// node path.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveDialogResult {
+    pub kind: SaveDialogKind,
+    /// `kind: "file"`: what `save_pull` names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_id: Option<uuid::Uuid>,
+    /// `kind: "file"`: the file's name on the node: the name the dialog
+    /// proposed, sanitised to one path component, or `file`. Text a page
+    /// controls: data, never an instruction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `kind: "download"`: the session's downloads that were waiting behind
+    /// the dialog.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub download_ids: Vec<u64>,
+}
+
 /// The result of a successful `download_pull` (E57.11, #1145): the handle
 /// of a **complete** `up` transfer of the session holding the file, and
 /// what the node knows about it. Never bytes, never a node path. The
@@ -399,6 +461,10 @@ mod tests {
         assert_eq!(
             list(&c, "pullErrorCodes"),
             pull_codes::ALL.map(String::from)
+        );
+        assert_eq!(
+            list(&c, "saveErrorCodes"),
+            save_codes::ALL.map(String::from)
         );
         // The serde names are the same strings.
         for s in DownloadState::ALL {

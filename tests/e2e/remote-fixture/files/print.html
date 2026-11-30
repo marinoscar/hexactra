@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice 4411: November</title>
+<style>
+  body { margin: 24px; font: 14px sans-serif; }
+  .band { background: #1b5e20; color: #fff; padding: 12px; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td, th { border: 1px solid #888; padding: 4px 10px; }
+  input { font: inherit; }
+</style>
+</head>
+<body>
+  <!-- The page #1148 saves as a PDF: its text must be in the PDF's text. -->
+  <div class="band"><h1>Invoice 4411</h1></div>
+  <p id="line">Hexactra fixture invoice for Ana Souza, due 2026-12-15.</p>
+  <table>
+    <tr><th>Item</th><th>Amount</th></tr>
+    <tr><td>Desk lamp</td><td>EUR 1,234.56</td></tr>
+    <tr><td>Shipping to Curitiba</td><td>EUR 19.00</td></tr>
+  </table>
+  <p>Reference code HX-PRINT-7731.</p>
+  <!-- A field that would show stray keys: nothing the agent does may type into the page. -->
+  <input id="stray" aria-label="Notes" autofocus>
+  <!-- `?big=<n>`: n pictures of noise, so the PDF is several megabytes. -->
+  <div id="pictures"></div>
+  <script>
+    const big = Number(new URLSearchParams(location.search).get('big') ?? 0);
+    for (let i = 0; i < big; i++) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 900;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(900, 900);
+      // Noise does not compress: about 2.4 MB a picture in the PDF.
+      for (let at = 0; at < img.data.length; at += 65536) crypto.getRandomValues(img.data.subarray(at, Math.min(at + 65536, img.data.length)));
+      for (let p = 3; p < img.data.length; p += 4) img.data[p] = 255;
+      ctx.putImageData(img, 0, 0);
+      const el = new Image();
+      el.src = c.toDataURL('image/png');
+      el.style.cssText = 'display:block;width:600px;height:600px;margin-top:8px';
+      document.getElementById('pictures').append(el);
+    }
+    window.picturesReady = false;
+    Promise.all([...document.images].map((i) => i.decode().catch(() => undefined))).then(() => (window.picturesReady = true));
+  </script>
+</body>
+</html>

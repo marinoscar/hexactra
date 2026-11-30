@@ -15,6 +15,7 @@ pub mod launcher;
 pub mod platform;
 pub mod pool;
 pub mod remote_daemon;
+pub mod save_dialog;
 pub mod signin;
 pub mod upload;
 

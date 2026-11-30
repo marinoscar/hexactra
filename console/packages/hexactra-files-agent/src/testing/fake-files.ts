@@ -133,6 +133,8 @@ export interface FakeDownload {
   completeAtPoll?: number;
   /** Bytes added at every poll while it is in progress. */
   bytesPerPoll?: number;
+  /** What the stored file's source is. Absent: `download`. A file the job made itself (the page as a PDF, #1148) is `generated`. */
+  source?: FileSource;
 }
 
 /** What `download_url` answers for an address. */
@@ -161,7 +163,7 @@ export class FakeDownloads implements DownloadPort {
   constructor(readonly store: FakeFileStore) {}
 
   /** A download as a click starts one. `content` is what the file will hold. */
-  start(input: { name: string; content?: string | Buffer; state?: DownloadState; reason?: DownloadInterruptReason; originDomain?: string | null; completeAtPoll?: number; bytesPerPoll?: number; totalBytes?: number | null; bytesReceived?: number }): FakeDownload {
+  start(input: { name: string; content?: string | Buffer; state?: DownloadState; reason?: DownloadInterruptReason; originDomain?: string | null; completeAtPoll?: number; bytesPerPoll?: number; totalBytes?: number | null; bytesReceived?: number; source?: FileSource }): FakeDownload {
     const content = Buffer.isBuffer(input.content) ? input.content : Buffer.from(input.content ?? '');
     const state = input.state ?? (input.completeAtPoll || input.bytesPerPoll ? 'in_progress' : 'complete');
     const d: FakeDownload = {
@@ -175,6 +177,7 @@ export class FakeDownloads implements DownloadPort {
       originDomain: input.originDomain ?? null,
       ...(input.completeAtPoll !== undefined ? { completeAtPoll: input.completeAtPoll } : {}),
       ...(input.bytesPerPoll !== undefined ? { bytesPerPoll: input.bytesPerPoll } : {}),
+      ...(input.source !== undefined ? { source: input.source } : {}),
     };
     this.downloads.push(d);
     return d;
@@ -255,7 +258,7 @@ export class FakeDownloads implements DownloadPort {
     const d = this.downloads.find((x) => x.id === req.download.downloadId);
     if (!d) throw new FileToolError('DOWNLOAD_NOT_FOUND');
     if (d.state !== 'complete') throw new FileToolError('DOWNLOAD_NOT_COMPLETE');
-    const file = this.store.put({ name: d.name, content: d.content, originDomain: d.originDomain });
+    const file = this.store.put({ name: d.name, content: d.content, originDomain: d.originDomain, ...(d.source ? { source: d.source } : {}) });
     this.downloads = this.downloads.filter((x) => x !== d);
     return file;
   }

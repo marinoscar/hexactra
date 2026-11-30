@@ -21,7 +21,7 @@ export const FILE_SENTENCES = {
     'No download of this job is running or waiting. A download is given to this job only when it is certain this job started it. If you expected a file, start the download again, or fetch it with download_url.',
   waitAgain: 'Use wait_for_download again to get the downloads still running.',
   saveDialog:
-    "A download is waiting behind the browser's Save window, because this browser asks where to save each file. Accept it with save_dialog_accept if you have that tool, then use wait_for_download again; otherwise ask the owner to press Save.",
+    "A download is waiting behind the browser's Save window, because this browser asks where to save each file. Accept it with save_dialog_accept if you have that tool (it also stores the file); otherwise ask the owner to press Save.",
   notAUrl: 'Refused: that is not a web address.',
   notHttp: 'Refused: only http and https addresses can be downloaded.',
   badHandle: 'That is not a file handle. A handle looks like file_ and ten characters; files_list shows them.',
