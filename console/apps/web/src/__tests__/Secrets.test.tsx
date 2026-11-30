@@ -246,39 +246,20 @@ describe('the built-in store beside Vault (E37.5)', () => {
 });
 
 describe('the switches', () => {
-  it('"Let the agent use saved logins" patches the user setting and announces it', async () => {
-    const host = renderPage({ 'GET /secrets/status': status(CONNECTED), 'PATCH /user-settings': (r: TestApiRequest) => r.body });
-    const sw = await screen.findByRole('switch', { name: 'Let the agent use saved logins' });
-    expect(sw).not.toBeChecked();
-    expect(sw).toHaveAccessibleDescription(/never sees the password or code/);
-    fireEvent.click(sw);
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Let the agent use saved logins' })).toBeChecked());
-    expect(host.requests.find((r) => r.method === 'PATCH')).toMatchObject({ path: '/user-settings', body: { secrets: { agentUse: { enabled: true } } } });
-    expect(screen.getAllByRole('status').map((n) => n.textContent).join(' ')).toContain('The agent may use your saved logins.');
+  it('has no switch for using saved logins or for new tasks (E58.10): it says they are always used, and writes no user setting', async () => {
+    const host = renderPage({ 'GET /secrets/status': status(CONNECTED) });
+    const line = await screen.findByTestId('saved-logins-always-on');
+    expect(line).toHaveTextContent(/signs in with your saved logins, and fills your saved details, whenever a page asks/);
+    expect(line).toHaveTextContent(/never sees the password/);
+    expect(screen.queryByRole('switch', { name: 'Let the agent use saved logins' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Use saved logins in new tasks and chats' })).toBeNull();
+    expect(host.requests.some((r) => r.method === 'PATCH' && r.path === '/user-settings')).toBe(false);
   });
 
-  it('"Use saved logins in new tasks and chats" shows the owner’s default and patches it', async () => {
-    const host = renderPage({ 'GET /secrets/status': status(CONNECTED), 'GET /user-settings': { secrets: { defaultUseSavedLogins: false } }, 'PATCH /user-settings': (r: TestApiRequest) => r.body });
-    const sw = await screen.findByRole('switch', { name: 'Use saved logins in new tasks and chats' });
-    expect(sw).not.toBeChecked();
-    expect(sw).toHaveAccessibleDescription(/This sets where a new one starts/);
-    fireEvent.click(sw);
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use saved logins in new tasks and chats' })).toBeChecked());
-    expect(host.requests.find((r) => r.method === 'PATCH')).toMatchObject({ path: '/user-settings', body: { secrets: { defaultUseSavedLogins: true } } });
-    expect(screen.getAllByRole('status').map((n) => n.textContent).join(' ')).toContain('New tasks and chats will start with saved logins on.');
-  });
-
-  it('starts on when the owner already chose it', async () => {
-    renderPage({ 'GET /secrets/status': status(CONNECTED), 'GET /user-settings': { secrets: { defaultUseSavedLogins: true } } });
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use saved logins in new tasks and chats' })).toBeChecked());
-  });
-
-  it('when the administrator has the deployment switch off: a notice, and the switch is disabled with the reason', async () => {
+  it('when the administrator has the deployment switch off: a notice, and the line says so', async () => {
     renderPage({ 'GET /secrets/status': status(CONNECTED, { deployment: false, user: true }) });
     expect(await screen.findByTestId('deployment-off')).toHaveTextContent(/An administrator has turned off saved secrets/);
-    const sw = screen.getByRole('switch', { name: 'Let the agent use saved logins' });
-    expect(sw).toBeDisabled();
-    expect(sw).toHaveAccessibleDescription('Turned off by an administrator for this deployment.');
+    expect(screen.getByTestId('saved-logins-always-on')).toHaveTextContent('Turned off by an administrator for this deployment.');
   });
 
   it('"Let the agent save and change logins" starts a NEW consent with allowWrite', async () => {
@@ -309,18 +290,6 @@ describe('the switches', () => {
     const sw = await screen.findByRole('switch', { name: 'Let the agent save and change logins' });
     expect(sw).toBeDisabled();
     expect(sw).toHaveAccessibleDescription('Connect your provider first.');
-  });
-
-  it('a failed change says so and leaves the switch where it was', async () => {
-    renderPage({
-      'GET /secrets/status': status(CONNECTED),
-      'PATCH /user-settings': () => {
-        throw createTestApiError(500, 'Could not save');
-      },
-    });
-    fireEvent.click(await screen.findByRole('switch', { name: 'Let the agent use saved logins' }));
-    expect(await screen.findByText('Could not save')).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Let the agent use saved logins' })).not.toBeChecked();
   });
 });
 
@@ -394,7 +363,7 @@ describe('saving a login the owner typed (E37.4b)', () => {
 
   it('has no such section while the owner has not said never anywhere, and a viewer cannot offer again', async () => {
     renderPage({ 'GET /secrets/status': status(CONNECTED), 'GET /user-settings': { secrets: {} } });
-    await screen.findByRole('switch', { name: 'Let the agent use saved logins' });
+    await screen.findByTestId('saved-logins-always-on');
     expect(screen.queryByTestId('never-save-sites')).toBeNull();
     cleanup();
     renderPage({ 'GET /secrets/status': status(CONNECTED), 'GET /user-settings': { secrets: { neverSaveLoginSites: ['example.com'] } } }, ['secrets:read', 'runs:read']);

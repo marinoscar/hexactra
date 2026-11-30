@@ -77,7 +77,7 @@ const fill = (field: string, selector: string, part: 'day' | 'month' | 'year' | 
 const notifier = { finished: jest.fn(), needsYou: jest.fn(), started: jest.fn(), savedLoginUsed: jest.fn(), savedApprovalsUsed: jest.fn() };
 
 /** The run's secrets seam: registered, with or without identity support. */
-function seamOf(opts: { state?: 'registered' | 'not_enabled'; identity?: boolean } = {}) {
+function seamOf(opts: { state?: 'registered' | 'not_enabled' | 'not_connected'; identity?: boolean } = {}) {
   const prepare = jest.fn(async () => opts.state ?? 'registered');
   const outcome = jest.fn(async () => undefined);
   const identitySupported = jest.fn(async () => opts.identity ?? true);
@@ -118,7 +118,7 @@ const expectNone = (text: string, values: readonly string[] = VALUES) => {
 };
 
 describe('saved identity: the switches', () => {
-  it('offers the two tools only with the task switch, saved logins, a provider with identity support and (for an AI app) the app limit', async () => {
+  it('offers the two tools with no task switch (E58.10): saved logins on and a provider with identity support (and, for an AI app, the app limit)', async () => {
     const offered = async (task: Record<string, unknown>, seam = seamOf(), appLimits?: Record<string, unknown>) => {
       const o = await owner(`sw-${Math.random().toString(36).slice(2, 8)}`, task);
       const a = scriptedAi([[finish()]]);
@@ -133,17 +133,16 @@ describe('saved identity: the switches', () => {
     expect(on.names).toContain('saved_logins');
     expect(on.seam.identitySupported).toHaveBeenCalled();
 
-    // The task's own switch off: the logins work, identity does not, and the seam is not even asked.
-    const off = await offered({ useSavedIdentity: false });
-    expect(off.names).toContain('saved_logins');
-    expect(off.names).not.toContain('saved_identity');
-    expect(off.names).not.toContain('fill_from_identity');
-    expect(off.seam.identitySupported).not.toHaveBeenCalled();
+    // An old task row stored with both deprecated switches off: ignored, the tools are offered.
+    const old = await offered({ useSavedIdentity: false, useSavedLogins: false });
+    expect(has(old.names)).toBe(true);
+    expect(old.names).toContain('saved_logins');
 
-    // Saved logins off: nothing.
-    const noLogins = await offered({ useSavedLogins: false });
+    // Saved logins not available (no provider): nothing, and identity is not asked for.
+    const noLogins = await offered({}, seamOf({ state: 'not_connected' }));
     expect(noLogins.names).not.toContain('saved_logins');
     expect(noLogins.names).not.toContain('saved_identity');
+    expect(noLogins.seam.identitySupported).not.toHaveBeenCalled();
 
     // The provider has no identity scope: no tools, and the run says why.
     const noScope = await offered({}, seamOf({ identity: false }));
@@ -151,7 +150,7 @@ describe('saved identity: the switches', () => {
     expect(noScope.names).not.toContain('saved_identity');
     expect(noScope.inputs).toContain('Saved identity details are not available for this run');
 
-    // The secrets slice is off: nothing.
+    // The deployment's kill switch is off: nothing.
     const notEnabled = await offered({}, seamOf({ state: 'not_enabled' }));
     expect(notEnabled.names).not.toContain('saved_identity');
   });
@@ -187,13 +186,13 @@ describe('saved identity: the switches', () => {
     }
   });
 
-  it("a chat run follows the chat's identity switch", async () => {
+  it("a chat run gets the identity tools whatever the chat's stored (deprecated) switches say (E58.10)", async () => {
     const { userId } = await login(`identity-chat-${stamp}@example.test`);
     const db = prisma.forUser({ userId });
     for (const [logins, identity, offered] of [
-      [true, false, false],
+      [true, false, true],
       [true, true, true],
-      [false, true, false],
+      [false, false, true],
     ] as const) {
       const chat = await db.conversation.create({ data: { userId, title: 'Form', useSavedLogins: logins, useSavedIdentity: identity } });
       const run = await db.run.create({ data: { userId, conversationId: chat.id, trigger: 'chat', goal: 'Fill' } });
@@ -555,14 +554,15 @@ describe('saved identity: a task parameter taken from a saved field', () => {
       payload: { name: 'Apply off', goal: 'Apply with ID number {{ID number}}', parameters: [{ key: 'id_number', label: 'ID number', default: { identity: { field: 'id_number' } } }] },
     });
     const task = created.json<{ data: { id: string; useSavedIdentity: boolean } }>().data;
-    expect(task.useSavedIdentity).toBe(false);
+    // Always true since E58.10; here the provider holds no identity details, so none are available.
+    expect(task.useSavedIdentity).toBe(true);
     const noJobs = { enqueue: async () => undefined } as never;
     const starter = new TaskRunStarter(prisma, noJobs, new QuestionEvents(), app.get(TasksService), app.get(TaskSchedulesService));
     const row = await prisma.forUser({ userId }).task.findFirstOrThrow({ where: { id: task.id } });
     const { run } = await starter.start({ id: userId }, row, { inputs: {}, reason: 'run_started', data: { trigger: 'manual' } });
     const fabric = fakeSecretsFabric(ALLOWED_PAGE);
     const a = scriptedAi([[finish()]]);
-    expect(await runnerOf(fabric, a.ai, seamOf().seam).advance(run.id, userId, null)).toBe('waiting_human');
+    expect(await runnerOf(fabric, a.ai, seamOf({ identity: false }).seam).advance(run.id, userId, null)).toBe('waiting_human');
     const asked = await prisma.forUser({ userId }).question.findFirstOrThrow({ where: { runId: run.id } });
     expect(asked).toMatchObject({ input: 'secret' });
     expect(asked.prompt).toContain('ID number');

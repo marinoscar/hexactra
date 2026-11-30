@@ -10,15 +10,12 @@ import {
   disconnect,
   getActivity,
   getCards,
-  getDefaultUseSavedLogins,
   getIdentity,
   getNeverSaveSites,
   getReach,
   getStatus,
   getStoreStatus,
   saveClient,
-  setAgentUse,
-  setDefaultUseSavedLogins,
   setNeverSaveSites,
   setProvider,
   type ActivityItem,
@@ -447,7 +444,7 @@ function CardsSection({ connected, hasScope, manageUrl, remembered }: { connecte
   const [listing, setListing] = useState<CardListing | null>(null);
   const [busy, setBusy] = useState(false);
   const reasons: Record<string, string> = {
-    switched_off: 'Turn on “Let the agent use saved logins” first.',
+    switched_off: 'An administrator has turned off saved logins for this deployment.',
     not_connected: 'Connect your provider first.',
     needs_reconnect: 'Connect your provider again first.',
     needs_scope: 'Turn on “Let the agent pay with a saved card” above, then check again.',
@@ -555,7 +552,7 @@ function CardsSection({ connected, hasScope, manageUrl, remembered }: { connecte
  */
 function IdentitySection({ identity, manageUrl }: { identity: IdentityListing; manageUrl: string | null }) {
   const reasons: Record<string, string> = {
-    switched_off: 'Turn on “Let the agent use saved logins” to let the agent use identity details.',
+    switched_off: 'An administrator has turned off saved logins for this deployment.',
     not_connected: 'Connect your provider to see the identity details you saved.',
     needs_reconnect: 'Connect your provider again to see the identity details you saved.',
     needs_scope: 'Turn on “Let the agent fill identity details” above to let the agent see which details you saved.',
@@ -615,7 +612,6 @@ export function SecretsSettingsPage() {
   const [identity, setIdentity] = useState<IdentityListing | null>(null);
   // The card approvals Hexactra remembers (E37.7): the saved approvals that are bound to a card.
   const [cardRules, setCardRules] = useState<ApprovalRule[]>([]);
-  const [defaultOn, setDefaultOn] = useState(false);
   // The sites the owner chose "Never for this site" for on a "Save this login?" card (E37.4b).
   const [neverSites, setNeverSites] = useState<string[]>([]);
   // The built-in store (E37.5): null when this deployment does not offer it.
@@ -633,7 +629,6 @@ export function SecretsSettingsPage() {
       getReach(api).then(setReach, () => setReach({ listing: 'per_origin', items: [] }));
       getIdentity(api).then(setIdentity, () => setIdentity({ available: false, reason: 'unavailable', items: [], manageUrl: null }));
       api.get<ApprovalRulesList>('/approval-rules').then((l) => setCardRules(l.rules.filter((r) => Boolean(r.cardRef))), () => setCardRules([]));
-      getDefaultUseSavedLogins(api).then(setDefaultOn, () => setDefaultOn(false));
       getNeverSaveSites(api).then(setNeverSites, () => setNeverSites([]));
       getStoreStatus(api).then(setStore);
     } catch (e) {
@@ -684,13 +679,6 @@ export function SecretsSettingsPage() {
     setMessage(r.revoked ? { severity: 'success', text: 'Vault is disconnected.' } : { severity: 'warning', text: 'Vault is disconnected here, but Vault could not be asked to forget Hexactra. Remove Hexactra in Vault under Connected apps.' });
   };
 
-  const toggleUse = async (on: boolean) => {
-    const saved = await action.run('use', () => setAgentUse(api, on));
-    if (saved === undefined) return;
-    setStatus((s) => (s ? { ...s, agentUse: { ...s.agentUse, user: saved, effective: s.agentUse.deployment && saved } } : s));
-    setMessage({ severity: 'info', text: saved ? 'The agent may use your saved logins.' : 'The agent will not use your saved logins.' });
-  };
-
   const chooseProvider = async (provider: 'vault' | 'builtin') => {
     const done = await action.run('provider', async () => {
       await setProvider(api, provider);
@@ -698,13 +686,6 @@ export function SecretsSettingsPage() {
       return true;
     });
     if (done) setMessage({ severity: 'info', text: provider === 'builtin' ? 'The agent now uses the logins saved in Hexactra.' : 'The agent now uses your Vault.' });
-  };
-
-  const toggleDefault = async (on: boolean) => {
-    const saved = await action.run('default', () => setDefaultUseSavedLogins(api, on));
-    if (saved === undefined) return;
-    setDefaultOn(saved);
-    setMessage({ severity: 'info', text: saved ? 'New tasks and chats will start with saved logins on.' : 'New tasks and chats will start with saved logins off.' });
   };
 
   const offerAgain = async (site: string) => {
@@ -784,22 +765,10 @@ export function SecretsSettingsPage() {
               What the agent may do
             </Typography>
             <Stack spacing={1.5}>
-              <SwitchRow
-                label="Let the agent use saved logins"
-                help={deploymentOff ? 'Turned off by an administrator for this deployment.' : 'When it reaches a sign-in page for a site you have a saved login for, it signs in and does not ask. It never sees the password or code. Off by default.'}
-                checked={status.agentUse.user}
-                disabled={!canWrite || deploymentOff}
-                busy={action.busy === 'use'}
-                onChange={(on) => void toggleUse(on)}
-              />
-              <SwitchRow
-                label="Use saved logins in new tasks and chats"
-                help="Each task and chat has its own switch, “Use my saved logins”. This sets where a new one starts and changes nothing that already exists. Off by default."
-                checked={defaultOn}
-                disabled={!canWrite}
-                busy={action.busy === 'default'}
-                onChange={(on) => void toggleDefault(on)}
-              />
+              {/* E58.10 (#1227): no switch for using saved logins. With a provider ready, every run and chat may sign in with the logins you opened to agents. */}
+              <Typography variant="body2" color="text.secondary" data-testid="saved-logins-always-on">
+                {deploymentOff ? 'Turned off by an administrator for this deployment.' : 'The agent signs in with your saved logins, and fills your saved details, whenever a page asks and you saved one for exactly that site. It never sees the password, the code or the value. Saved cards are a choice in each task.'}
+              </Typography>
               {store?.provider !== 'builtin' && (
                 <SwitchRow
                   label="Let the agent save and change logins"
@@ -820,7 +789,7 @@ export function SecretsSettingsPage() {
                   help={
                     !connected
                       ? 'Connect your provider first.'
-                      : 'Asks Vault for permission to fill a form with details you saved (a date of birth, an ID number, an address). The agent names the field and never sees the value. You approve it in Vault. Each task and chat has its own switch too. Off by default.'
+                      : 'Asks Vault for permission to fill a form with details you saved (a date of birth, an ID number, an address). The agent names the field and never sees the value. You approve it in Vault. Off by default.'
                   }
                   checked={connected && hasIdentityScope(vault.scopes)}
                   disabled={!canWrite || !connected}
@@ -834,7 +803,7 @@ export function SecretsSettingsPage() {
                   help={
                     !connected
                       ? 'Connect your provider first.'
-                      : 'Asks Vault for permission to pay with a card you saved. A card works on any site, so in Vault you also allow each shop and set a limit, and Hexactra asks you the first time at each shop. The agent never sees the number, the expiry or the code. You approve it in Vault. Each task and chat has its own switch too. Off by default.'
+                      : 'Asks Vault for permission to pay with a card you saved. A card works on any site, so in Vault you also allow each shop and set a limit, and Hexactra asks you the first time at each shop. The agent never sees the number, the expiry or the code. You approve it in Vault. Off by default.'
                   }
                   checked={connected && hasCardsScope(vault.scopes)}
                   disabled={!canWrite || !connected}

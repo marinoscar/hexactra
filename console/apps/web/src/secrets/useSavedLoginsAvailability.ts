@@ -1,11 +1,11 @@
-// Whether "use my saved logins" can work for this viewer right now, and why not (E37.4, #593): what the task form and
-// the chat settings show next to the switch. Four things must hold: the viewer may read their secrets settings, the
-// owner's ACTIVE provider is ready (their Vault connected, or the built-in store chosen: E58.7, #1218), and both the
-// deployment's and the owner's switches are on.
+// Whether saved logins can work for this viewer right now, and why not (E37.4, #593). Since E58.10 (#1227) there is no switch for
+// saved logins or identity details: this decides the saved-cards switch (the one per-task opt-in left) and its reason. Three things
+// must hold: the viewer may read their secrets settings, the owner's ACTIVE provider is ready (their Vault connected, or the
+// built-in store chosen: E58.7, #1218), and the deployment's switch is on.
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useEffect, useState } from 'react';
 
-import { getDefaultUseSavedLogins, getStatus, type ActiveSecretsProvider, type SecretsStatus } from './api';
+import { getStatus, type ActiveSecretsProvider, type SecretsStatus } from './api';
 
 /** The owner's active provider, read from the status; an older server without `active` means the Vault. Pure. */
 export function activeProvider(status: SecretsStatus): ActiveSecretsProvider {
@@ -28,8 +28,6 @@ export interface SavedLoginsAvailability {
   reason: string | null;
   /** Where to fix it, when the reason has a place. */
   fixTo: string | null;
-  /** The owner's default for a new task or chat (`secrets.defaultUseSavedLogins`). */
-  defaultOn: boolean;
   /** Whether the "identity details" sub-switch can work (E37.6): saved logins can, and the provider's identity permissions are granted. */
   identityAvailable: boolean;
   /** Why not, in one sentence, when saved logins can work but identity cannot; null otherwise. */
@@ -46,7 +44,6 @@ export function unavailableReason(status: SecretsStatus | null, canRead: boolean
   if (!status) return { reason: 'Saved logins could not be checked.', fixTo: null };
   if (!status.agentUse.deployment) return { reason: 'An administrator has turned off saved logins for this deployment.', fixTo: null };
   if (!activeProvider(status).ready) return { reason: 'Connect a secrets provider first.', fixTo: '/settings/secrets' };
-  if (!status.agentUse.user) return { reason: 'Turn on “Let the agent use saved logins” first.', fixTo: '/settings/secrets' };
   return null;
 }
 
@@ -75,14 +72,16 @@ export function cardsReason(status: SecretsStatus | null): string | null {
 export function useSavedLoginsAvailability(): SavedLoginsAvailability {
   const { api, viewer } = usePlatformHost();
   const canRead = viewer.hasPermission('secrets:read');
-  const [state, setState] = useState<{ loaded: boolean; status: SecretsStatus | null; defaultOn: boolean }>({ loaded: !canRead, status: null, defaultOn: false });
+  const [state, setState] = useState<{ loaded: boolean; status: SecretsStatus | null }>({ loaded: !canRead, status: null });
 
   useEffect(() => {
     if (!canRead) return;
     let live = true;
-    Promise.all([getStatus(api).catch(() => null), getDefaultUseSavedLogins(api).catch(() => false)]).then(([status, defaultOn]) => {
-      if (live) setState({ loaded: true, status, defaultOn });
-    });
+    getStatus(api)
+      .catch(() => null)
+      .then((status) => {
+        if (live) setState({ loaded: true, status });
+      });
     return () => {
       live = false;
     };
@@ -92,5 +91,5 @@ export function useSavedLoginsAvailability(): SavedLoginsAvailability {
   const available = state.loaded && why === null;
   const idReason = available ? identityReason(state.status) : null;
   const cardReason = available ? cardsReason(state.status) : null;
-  return { loaded: state.loaded, available, reason: why?.reason ?? null, fixTo: why?.fixTo ?? null, defaultOn: state.defaultOn, identityAvailable: available && idReason === null, identityReason: idReason, cardsAvailable: available && cardReason === null, cardsReason: cardReason };
+  return { loaded: state.loaded, available, reason: why?.reason ?? null, fixTo: why?.fixTo ?? null, identityAvailable: available && idReason === null, identityReason: idReason, cardsAvailable: available && cardReason === null, cardsReason: cardReason };
 }

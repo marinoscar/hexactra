@@ -28,21 +28,21 @@ Epic E37 (#579) lets an agent use the owner's saved logins, one-time codes, iden
 
 ## The switches, from the deployment to the task
 
-Everything is **off by default** and every layer alone stops the agent. Reading from the outside in:
+Every layer alone stops the agent. Reading from the outside in. **Saved logins and identity details have no per-task, per-chat or per-owner switch** (E58.10, #1227, "simple by default, trust the agent"): with the deployment switch on and the owner's provider ready (their Vault connected, or the built-in store chosen), every run and chat of the owner may sign in with the logins they opened to agents and fill the details their provider holds. Saved cards stay a per-task opt-in, because they spend money.
 
 | Layer | Switch | Where | Default |
 |---|---|---|---|
 | Vault | Agent access (and, for details and cards, `agentAccess.identity.enabled` and `agentAccess.cards.enabled`) | Vault's admin settings | off |
 | The deployment | `secrets.agentUse.enabled` | Administration → Secrets (`PATCH /api/system-settings`) | off |
 | The built-in store | `secrets.store.enabled` (**Offer the built-in store**) | Administration → Secrets (takes effect for the next run, no restart) | off |
-| The owner | `secrets.agentUse.enabled` ("Let the agent use saved logins") | Settings → Secrets (`PATCH /api/user-settings`) | off |
+| The owner | no switch (E58.10). The user settings `secrets.agentUse.enabled` and `secrets.defaultUseSavedLogins` are deprecated: still accepted and stored for older clients, and ignored; `GET /api/secrets/status` reports `agentUse.user: true` | — | — |
 | The owner's grant | the OAuth scopes: `vault:items_read`, `vault:items_fill`, `offline_access`; `vault:items_write` (save and change logins); `vault:identity_read`, `vault:identity_fill`; `vault:cards_read`, `vault:cards_fill` | the consent Vault shows; each extra scope is a new consent (`connect { allowWrite, allowIdentity, allowCards }`) | the first three |
 | Each login, detail or card | Vault's per-item "Allow agents to use this login" (and a card's per-merchant grant) | Vault (the built-in store: Settings → Secrets → My saved logins) | closed |
-| A task or a chat | `useSavedLogins`; `useSavedIdentity`; `useSavedCards` | the task form, Chat settings, `POST`/`PATCH /api/tasks` and `/api/chats` | off (a new one starts from the owner's `secrets.defaultUseSavedLogins`, itself off) |
-| A connected AI app | the limits `allowSavedLogins`, `allowSavedIdentity`, `allowSavedCards` (identity and card use each need saved logins, and none widens another) | the app's page, `PATCH /api/connected-apps/{clientId}/settings` | off |
+| A task or a chat | `useSavedCards` (**Also pay with my saved cards**, in the task's payment settings). `useSavedLogins` and `useSavedIdentity` are deprecated: accepted and ignored, always `true` in a response | the task form (Safety), Chat settings, `POST`/`PATCH /api/tasks` and `/api/chats` | cards off |
+| A connected AI app | the limits `allowSavedLogins`, `allowSavedIdentity`, `allowSavedCards` (identity and card use each need saved logins, and none widens another). Unchanged by E58.10: an app's runs are a third party's | the app's page, `PATCH /api/connected-apps/{clientId}/settings` | off |
 | A task that runs unattended | `unattendedPayments`: `ask` or `allow` | the task form | `ask` |
 
-The sub-switches nest: identity use needs saved logins, and card use needs saved logins. A run that is **not started from a chat** (a schedule, the API, MCP) keeps the confirmation before payments **on** after it signed in with a saved login unless the task says `unattendedPayments: allow`; a card is then typed unattended only under a remembered approval with an amount limit. The saved-login chapter has the rules in detail ([How the agent signs in](#how-the-agent-signs-in)); cards are in [Cards](#cards-e377).
+Identity use and card use each need saved logins to be usable. A benchmark trial runs isolated and uses no saved login (E56). A run that is **not started from a chat** (a schedule, the API, MCP) keeps the confirmation before payments **on** after it signed in with a saved login unless the task says `unattendedPayments: allow`; a card is then typed unattended only under a remembered approval with an amount limit. The saved-login chapter has the rules in detail ([How the agent signs in](#how-the-agent-signs-in)); cards are in [Cards](#cards-e377).
 
 ## What the model sees, and what it never does
 
@@ -184,29 +184,26 @@ The fabric is handed, per owner, `{ kind: 'vault', baseUrl, accessToken, expires
 
 ## The kill switches
 
-There are three, and each alone stops the agent:
+There are two, and each alone stops the agent:
 
 | Switch | Where | Default |
 |---|---|---|
 | Vault's agent access | Vault, `/admin/settings/agent-access` | off (`403 AGENT_ACCESS_DISABLED`) |
 | **The deployment's** | system setting `secrets.agentUse.enabled` (`PATCH /api/system-settings`, `system_settings:write`) | **off** |
-| **The owner's** | user setting `secrets.agentUse.enabled` (`PATCH /api/user-settings`) | **off** |
 
-A third setting, `secrets.defaultUseSavedLogins` (owner, default off), is not a switch: it only sets where new tasks and chats start. Each task, chat and AI app still has its own opt-in ([How the agent signs in](#how-the-agent-signs-in)).
+The owner has no switch (E58.10, #1227): with their provider ready, the agent uses the logins they opened to agents. The user settings `secrets.agentUse.enabled` and `secrets.defaultUseSavedLogins` are deprecated, still accepted and stored for older clients, and ignored. The owner's controls are their provider's per-login **Allow agents to use this login**, Stop on a run, and the audit trail.
 
-With either of Hexactra's two off, `secrets_lookup` answers "not enabled", the fabric is told to hold nothing for the owner, and nothing is released, whatever Vault allows. Both are read on every registration (the deployment's with a five-second cache).
+With the deployment's switch off, `secrets_lookup` answers "not enabled", the fabric is told to hold nothing for the owner, and nothing is released, whatever Vault allows. It is read on every registration (with a five-second cache).
 
 ## How the agent signs in
 
 E37.3 (#592). When a run reaches a sign-in page and the owner has a saved login for **exactly** that site, the agent signs in without asking: the username, the password, and an authenticator code when the site wants one. With no match, several matches or a provider that says no, it falls back to the sign-in card ("Sign-in needed"), as before. This is what lets a scheduled task run with nobody there.
 
-**Who may use it.** A run uses saved logins only when all of these hold: the deployment switch and the owner's switch above are on, a provider is connected, and the run's **task or chat has `useSavedLogins`**. A run started by a hosted AI app over OAuth also needs the app's `allowSavedLogins` limit (default **off**, `PATCH /api/connected-apps/{clientId}/settings`; [security-hosted-clients.md](security-hosted-clients.md)). Anything else: the three tools below are not offered and the run asks as before.
+**Who may use it.** Every run of the owner uses saved logins when the deployment switch above is on and the owner's provider is ready (their Vault connected, or the built-in store chosen). There is no task, chat or owner switch (E58.10, #1227): a task's or chat's `useSavedLogins` is accepted and ignored. A benchmark trial never does (E56). A run started by a hosted AI app over OAuth also needs the app's `allowSavedLogins` limit (default **off**, `PATCH /api/connected-apps/{clientId}/settings`; [security-hosted-clients.md](security-hosted-clients.md)). Anything else: the three tools below are not offered and the run asks as before.
 
 | Where | Field | Default |
 |---|---|---|
-| Task | `useSavedLogins` (`POST`/`PATCH /api/tasks`) | the owner's `secrets.defaultUseSavedLogins`, else off |
-| Chat | `useSavedLogins` (`POST`/`PATCH /api/chats`, Chat settings) | the owner's `secrets.defaultUseSavedLogins`, else off |
-| Owner | user setting `secrets.defaultUseSavedLogins` (`PATCH /api/user-settings`) | off; new tasks and chats start from it |
+| Task, chat | `useSavedLogins` (deprecated, E58.10) | accepted and ignored; always `true` |
 | Connected AI app | limit `allowSavedLogins` | off |
 | Task | `unattendedPayments` `ask` \| `allow` | `ask` |
 
@@ -283,17 +280,15 @@ Forms ask for things that are sensitive but are not logins: a government ID numb
 
 In both cases the value is typed by the fabric and never shown to the model; the difference is only **where**. On top of the provider's rule the fabric refuses a sensitive field (an ID number, a date of birth, a card number or security code) when the tab's origin is not `https`, whatever the provider says (`insecure_origin`).
 
-**What it takes.** Everything saved logins need ([How the agent signs in](#how-the-agent-signs-in)), plus identity use as its own sub-switch, off by default at every level:
+**What it takes.** Everything saved logins need ([How the agent signs in](#how-the-agent-signs-in)), plus a provider that holds identity details. There is no task or chat switch (E58.10): `useSavedIdentity` is accepted and ignored.
 
 | Where | Field | Default |
 |---|---|---|
-| Task | `useSavedIdentity` (`POST`/`PATCH /api/tasks`) | off |
-| Chat | `useSavedIdentity` (`POST`/`PATCH /api/chats`, Chat settings) | off |
 | Connected AI app | limit `allowSavedIdentity` (needs `allowSavedLogins`) | off |
 | Owner's grant | the Vault consent includes `vault:identity_read` and `vault:identity_fill` (**Let the agent fill identity details** on the Secrets page: a new consent, like the write permission) | not asked |
 | Vault | `agentAccess.identity.enabled` in Vault's admin settings (contract 1.1) | off |
 
-The per-task switch of E37.3 is worded **Use my saved logins and details**, with **Also fill my saved identity details** under it; an identity switch cannot stay on while saved logins are off. A run offers the two tools below only when the task or chat has `useSavedIdentity`, an AI app (if one started the run) has `allowSavedIdentity`, saved logins are usable and the grant holds both identity scopes. Anything else: no identity tool, and the run asks the owner for the details as it always did.
+A run offers the two tools below when saved logins are usable, the grant holds both identity scopes, and an AI app (if one started the run) has `allowSavedIdentity`. Anything else: no identity tool, and the run asks the owner for the details as it always did.
 
 **The two tools** (group `secrets`):
 
@@ -336,7 +331,7 @@ The browser profile the agent uses is persistent. A shop where the owner's card 
 
 ### The rules, in order
 
-1. **Offered only with every switch.** The task's or chat's **Also pay with my saved cards** (`useSavedCards`, off by default; it needs `useSavedLogins`), the Vault grant's `vault:cards_read` and `vault:cards_fill` (**Let the agent pay with a saved card** on the Secrets page: a new consent), Vault's own card release on (`agentAccess.cards.enabled`), and for an AI app's run the app's limit `allowSavedCards` (default **off**; it never widens `allowSavedLogins`). Otherwise no card tool is offered and the run says so. The built-in store holds logins only (it answers none for a card lookup and refuses a card release): cards need the remote Vault (contract 1.1).
+1. **Offered only with every switch.** The task's or chat's **Also pay with my saved cards** (`useSavedCards`, off by default, a per-task opt-in in the task's payment settings; it needs saved logins to be usable), the Vault grant's `vault:cards_read` and `vault:cards_fill` (**Let the agent pay with a saved card** on the Secrets page: a new consent), Vault's own card release on (`agentAccess.cards.enabled`), and for an AI app's run the app's limit `allowSavedCards` (default **off**; it never widens `allowSavedLogins`). Otherwise no card tool is offered and the run says so. The built-in store holds logins only (it answers none for a card lookup and refuses a card release): cards need the remote Vault (contract 1.1).
 2. **The merchant grant (the provider).** Nothing is released unless the owner opened the card **and** created a **merchant grant** for the shop in Vault, with their own session: the shop (matched by registrable domain, so a checkout on another subdomain works), a **maximum amount and currency**, optionally the payment frames it accepts, a period limit, an expiry and whether the **security code** is included (default off, per card and per shop). A runtime cannot create or widen a grant. Vault lists a card only for a merchant it holds a live grant for, so there is no list of every card.
 3. **A declared charge.** Nothing is typed before the agent has called `declare_charge { amount, currency, description }` with the exact total it read on the page. The **merchant host is the one the fabric reports for the tab, never the model's words**. The amount must be a plain decimal with at most two places; if the task has one `money` parameter (#552) it is a ceiling for what the agent may declare. The provider checks the amount against the grant, and the owner sees it in the approval.
 4. **A shop the run may visit.** The card goes only into an `https` page the task and the AI app allow, on the same registrable domain as the declared charge and as the lookup (`saved_cards`). Otherwise nothing is fetched.
@@ -424,19 +419,19 @@ Fabric execution events (`secrets.lookup`, `secrets.release`) carry the field **
 `/settings/secrets` (Settings, Browser agent, **Secrets**, and the avatar menu; `secrets:read`; connecting and the switches need `secrets:write`, so a viewer sees the page and changes nothing):
 
 - **Provider card.** Not connected: what a provider is in two sentences and the Vault address, client id and client secret (**Save and connect**); when the administrator set a default, the address is shown and one press on **Connect Vault** starts the consent. Connected: the Vault address, the account, the permissions in plain words (*Find your logins*, *Type them for you*, *Save and change logins* when granted), last used, **Disconnect** (it asks, "Runs will ask you to sign in again."). `needs_reconnect`: a warning and **Reconnect**. Coming back from Vault's consent shows what happened once (`?vault=` of the callback) in one polite live region.
-- **Switches.** *Let the agent use saved logins* is the owner's switch `secrets.agentUse.enabled` (off by default; disabled with the reason when the administrator has the deployment switch off, with a notice). *Let the agent save and change logins* shows whether `vault:items_write` was granted; turning it on starts a **new consent** (`POST /api/secrets/vault/connect { allowWrite: true }`), turning it off asks first and connects again without it. Every switch is labelled, its help is its description, and each outcome is announced.
+- **Switches.** There is no switch for using saved logins (E58.10): one line says the agent signs in with your saved logins and fills your saved details whenever a page asks, and that saved cards are a choice in each task (or that an administrator turned it off, with a notice). *Let the agent save and change logins* shows whether `vault:items_write` was granted; turning it on starts a **new consent** (`POST /api/secrets/vault/connect { allowWrite: true }`), turning it off asks first and connects again without it. Every switch is labelled, its help is its description, and each outcome is announced.
 - **What the agent can reach.** Vault looks logins up only for a page (`GET /credentials?origin=`): there is no call that lists every opened login. The page therefore shows the logins **used so far** (site, the fields typed, how often, when), each with **Manage in Vault**, and says that the full list, and which logins are open to agents, are in Vault. Hexactra does not edit them.
 - **Where the logins are kept (E37.5).** Shown only when the deployment offers the built-in store (`GET /api/secrets/store/status` answers): *Store in Hexactra* or *Connect Vault*, one active at a time (the user setting `secrets.provider`); switching moves no data. With the store chosen the page shows its own card with **My saved logins** (`/secrets`), the count open to the agent, and no Vault write switch.
 - **Activity.** The newest 100 uses from Hexactra's own audit events: when, the run (a link), the site, what was typed ("Typed the password", "Typed the code") and the outcome. A refusal is a row too ("Refused: the page was not the saved site", "Refused: no saved login for this page"). A link goes to the provider's own activity (`<Vault>/settings/agent-activity`). The login's name is the one the run recorded when it signed in (the fabric does not know it). Below 900 px the table is a stack of cards.
 
-![The Secrets page on a phone](images/secrets-phone.png) ![The Secrets page on a desktop](images/secrets-desktop.png) ![The task form's Saved logins section, with no provider connected](images/secrets-task-form-phone.png)
+![The Secrets page on a phone](images/secrets-phone.png) ![The Secrets page on a desktop](images/secrets-desktop.png) ![The task form's Safety section: saved cards and the unattended payment choice, with no provider connected](images/secrets-task-form-phone.png)
 
 The administrator's page, `/admin/settings/secrets` (`system_settings:read`; writes `:write`): the deployment kill switch `secrets.agentUse.enabled`, the default Vault (address, client id, write-only client secret, the redirect URI to register) and **counts only**: owners connected, owners who must reconnect, fields typed and refusals in the last 7 days. It never shows a user, a site or a login.
 
 ### On a task, a chat and a run
 
-- **Task form**, section *Saved logins*: **Use my saved logins**, with one line of help; disabled and off, with the reason as its description and a link to Secrets, while the owner's active provider is not ready ("Connect a secrets provider first.": their Vault is not connected; the built-in store, once chosen, needs no connection and is always ready), the owner's own switch is off, an administrator has the deployment switch off, or the viewer may not read secrets. A new task starts from the owner's default (*Use saved logins in new tasks and chats*). Under it, **When it runs without me and reaches a payment**: *Ask me* (the default: a run that signed in with a saved login still stops and asks before a payment, even with the purchase question off) or *Go ahead* (the task pays unattended; a warning says so, and the saved approvals and allowed sites still apply). Only a task has the payment choice. The sub-switches **Also fill my saved identity details** and **Also pay with my saved cards** say why they are disabled, with a link to Secrets: with the Vault, "Allow “Let the agent fill identity details” on the Secrets page first." (or the card permission); with the built-in store, which keeps logins only, "The built-in store keeps logins only. Choose your Vault on the Secrets page to fill identity details." (or to pay with a saved card). The web reads the active provider from `GET /api/secrets/status` (`active`: `provider`, `ready`, `identity`, `cards`; E58.7, #1218). The same reasons show in the chat options, an AI app's page and the New run dialog.
-- **Chat settings**: the same switch (disabled with a reason in the same cases).
+- **Task form**, section *Safety* (E58.10: there is no *Saved logins* section and no saved-logins or identity switch): **Also pay with my saved cards**, with one line of help; disabled and off, with the reason as its description and a link to Secrets, while the owner's active provider is not ready ("Connect a secrets provider first.": their Vault is not connected; the built-in store, once chosen, needs no connection and is always ready), an administrator has the deployment switch off, the viewer may not read secrets, or the card permission is missing. Under it, **When it runs without me and reaches a payment**: *Ask me* (the default: a run that signed in with a saved login still stops and asks before a payment, even with the purchase question off) or *Go ahead* (the task pays unattended; a warning says so, and the saved approvals and allowed sites still apply). Only a task has the payment choice. **Also pay with my saved cards** says why it is disabled, with a link to Secrets: with the Vault, "Allow “Let the agent pay with a saved card” on the Secrets page first."; with the built-in store, which keeps logins only, "The built-in store keeps logins only. Choose your Vault on the Secrets page to pay with a saved card.". The web reads the active provider from `GET /api/secrets/status` (`active`: `provider`, `ready`, `identity`, `cards`; E58.7, #1218). The same reasons show in the chat options, an AI app's page and the New run dialog.
+- **Chat settings**: **Also pay with my saved cards** only (disabled with a reason in the same cases); no saved-logins switch.
 - **Run page and the chat's Browser card**: "Signed in with: Shop login (app.example.test)", from `Run.usedSavedLogins` (the chat's live run view carries `usedSavedLogins`: the name and the site, never a username).
 - **A refused site.** When the provider refuses a login because the page is not its site, the run asks with a **warning card** that names the page's host and the host the login is saved for, so the owner can tell a look-alike from the real site; nothing was typed and saved logins are off for the rest of the run.
 
@@ -510,7 +505,7 @@ What the deployment provides is only the key, a deployment secret (a key that pr
 
 The store needs the credential store and notifications slices, like the Vault connection. Its tables (`secrets_store_data_keys` and Vault's) ship in every build; the `Credential` secret type is created at start-up.
 
-Then: the deployment switch `secrets.agentUse.enabled` (Administration), and per owner: choose the built-in store, turn on "let the agent use my saved logins", save a login and tick **Allow agents to use this login**.
+Then: the deployment switch `secrets.agentUse.enabled` (Administration), and per owner: choose the built-in store, save a login and tick **Allow agents to use this login**. There is no owner switch to turn on (E58.10).
 
 ### Key handling
 

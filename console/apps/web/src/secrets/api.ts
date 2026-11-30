@@ -167,27 +167,10 @@ export const saveClient = (api: PlatformApiClient, body: { baseUrl: string; clie
 export const connect = (api: PlatformApiClient, body: { allowWrite?: boolean; allowIdentity?: boolean; allowCards?: boolean; allowServiceKeys?: boolean; returnTo?: string }) => api.post<{ authorizeUrl: string; expiresAt: string }>('/secrets/vault/connect', body);
 export const disconnect = (api: PlatformApiClient, forgetClient = false) => api.post<{ revoked: boolean; status: SecretsStatus }>('/secrets/vault/disconnect', forgetClient ? { forgetClient } : {});
 
-/** The owner's own switch: the user setting `secrets.agentUse.enabled`. */
-export async function setAgentUse(api: PlatformApiClient, enabled: boolean): Promise<boolean> {
-  const doc = await api.patch<{ secrets?: { agentUse?: { enabled?: boolean } } | null }>('/user-settings', { secrets: { agentUse: { enabled } } });
-  return doc.secrets?.agentUse?.enabled === true;
-}
-
 /** The deployment's kill switch: the system setting `secrets.agentUse.enabled` (`system_settings:write`). */
 export async function setDeploymentSwitch(api: PlatformApiClient, enabled: boolean, version: number): Promise<{ enabled: boolean; version: number }> {
   const doc = await api.patch<{ version: number; secrets?: { agentUse?: { enabled?: boolean } } }>('/system-settings', { secrets: { agentUse: { enabled } } }, { ifMatch: String(version) });
   return { enabled: doc.secrets?.agentUse?.enabled === true, version: doc.version };
-}
-
-/** The owner's default for the switch of a new task or chat: the user setting `secrets.defaultUseSavedLogins`. */
-export async function getDefaultUseSavedLogins(api: PlatformApiClient): Promise<boolean> {
-  const doc = await api.get<{ secrets?: { defaultUseSavedLogins?: boolean } | null }>('/user-settings');
-  return doc.secrets?.defaultUseSavedLogins === true;
-}
-
-export async function setDefaultUseSavedLogins(api: PlatformApiClient, on: boolean): Promise<boolean> {
-  const doc = await api.patch<{ secrets?: { defaultUseSavedLogins?: boolean } | null }>('/user-settings', { secrets: { defaultUseSavedLogins: on } });
-  return doc.secrets?.defaultUseSavedLogins === true;
 }
 
 /** The sites the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the user setting `secrets.neverSaveLoginSites`. */

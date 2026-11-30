@@ -97,7 +97,7 @@ const finish: Call = ['finish', { success: true, result: 'Done.' }];
 const notifier = { finished: jest.fn(), needsYou: jest.fn(), started: jest.fn(), savedLoginUsed: jest.fn(), savedApprovalsUsed: jest.fn() };
 
 /** One owner's world: the in-memory fabric (holding the password as the real one does), the real broker and the Save carried out through them. */
-function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 'builtin' } = {}) {
+function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 'builtin'; prepared?: string } = {}) {
   const fabric: SecretsFabric = fakeSecretsFabric(opts.page ?? LOGIN_PAGE);
   // The owner's active provider (#712): their Vault unless a test chose the built-in store.
   const policy: { provider: 'vault' | 'builtin'; activeProvider: jest.Mock } = { provider: opts.provider ?? 'vault', activeProvider: jest.fn(async (): Promise<'vault' | 'builtin'> => policy.provider) };
@@ -109,7 +109,7 @@ function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 
   saveLogins.onModuleInit();
   const supported = jest.fn(async () => opts.supported ?? true);
   const seam = {
-    prepare: async () => 'registered',
+    prepare: async () => opts.prepared ?? 'registered',
     outcome: async () => undefined,
     saveLoginSupported: supported,
     proposeSaveLogin: (userId: string, args: Parameters<SaveLoginService['propose']>[1]) => saveLogins.propose(userId, args),
@@ -274,10 +274,9 @@ describe('offering to save a sign-in the owner typed', () => {
     expect(a.toolNames[0]).not.toContain('propose_saving_login');
     expect([...w.fabric.handoffs.values()][0]).toMatchObject({ input: 'credentials' });
     expect([...w.fabric.handoffs.values()][0]).not.toHaveProperty('offerSave');
-    // The saved-logins switch off: not even asked.
+    // Saved logins not available (the deployment's kill switch off): not even asked. (There is no task switch since E58.10.)
     const off = await owner('off');
-    await off.db.task.update({ where: { id: off.task.id }, data: { useSavedLogins: false } });
-    const w2 = world();
+    const w2 = world({ prepared: 'not_enabled' });
     expect(await w2.runnerWith(scriptedAi([[credentials]]).ai).advance((await off.newRun()).id, off.userId, null)).toBe('waiting_human');
     expect(w2.supported).not.toHaveBeenCalled();
   });

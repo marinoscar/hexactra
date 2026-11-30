@@ -222,7 +222,7 @@
       "openWorldHint": false
     },
     "inputSchema": "323e8c40a2c0aee4",
-    "outputSchema": "889ea6ea6291729e"
+    "outputSchema": "0a76c1ec0c8c09a6"
   },
   {
     "name": "task_update",
@@ -237,7 +237,7 @@
       "openWorldHint": false
     },
     "inputSchema": "002f97188a7f88b0",
-    "outputSchema": "825e9db9ebe6f8d8"
+    "outputSchema": "df609182bfb9ddc8"
   },
   {
     "name": "task_run",
@@ -327,7 +327,7 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "790aeaabc60aacea"
+    "outputSchema": "231cf28f94bf4b11"
   },
   {
     "name": "task_resume",
@@ -342,7 +342,7 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "790aeaabc60aacea"
+    "outputSchema": "231cf28f94bf4b11"
   },
   {
     "name": "schedules_list",

@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { FabricSession, handoffOutcome } from '../fabric-session';
 import type { RunLease } from '../lease';
 import { readAppLimits, readSnapshotConnections, type RunPolicySnapshot, type SnapshotConnection } from '../../policies/policy-snapshot';
+import { benchmarkIsolated } from './run-limits';
 import { tierHasVision, tierProblem } from '../tier-request';
 import type { QuestionConstraints, QuestionGate, QuestionInputType, QuestionOption, QuestionResponse } from '../../questions/questions.contract';
 import { askedKey } from '../saved-identity';
@@ -51,7 +52,7 @@ export interface RunStart {
 
 /** The run row with what the runner reads. */
 export function loadRun(d: HostDeps, userId: string, runId: string) {
-  return d.prisma.forUser({ userId }).run.findFirst({ where: { id: runId }, include: { task: true, conversation: { select: { allowedDomains: true, confirmRiskyActions: true, useSavedLogins: true, useSavedIdentity: true, useSavedCards: true } } } });
+  return d.prisma.forUser({ userId }).run.findFirst({ where: { id: runId }, include: { task: true, conversation: { select: { allowedDomains: true, confirmRiskyActions: true, useSavedCards: true } } } });
 }
 
 export async function startRun(d: HostDeps, runId: string, userId: string, orgId: string | null, lease: RunLease, tr: AgentTrace, stop: RunStopSignal): Promise<RunOutcome | RunStart> {
@@ -276,10 +277,13 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       }
     }
 
-    // Saved logins (E37.3): on only when the task or chat opted in, the app (if an AI app started the run) allows it, both
-    // switches are on and a provider is connected. Anything else: the tools are not offered and the run asks as before.
+    // Saved logins (E37.3) and saved identity details (E37.6) are always on (E58.10, #1227: no per-task, per-chat or per-user switch;
+    // a stored `useSavedLogins`/`useSavedIdentity` is ignored). They are used when the deployment's kill switch is on and the owner's
+    // provider is ready (`prepare`), and, for a run an AI app started, when the app allows them. A benchmark trial runs isolated
+    // (E56) and uses none. Anything else: the tools are not offered and the run asks as before.
     const appAtStart = readAppLimits(run.appLimits);
-    const optedIn = (run.task ? run.task.useSavedLogins : (run.conversation?.useSavedLogins ?? false)) && (appAtStart ? appAtStart.allowSavedLogins : true);
+    const isolated = benchmarkIsolated(run);
+    const optedIn = !isolated && (appAtStart ? appAtStart.allowSavedLogins : true);
     let savedLoginsOn = false;
     if (optedIn && d.secrets) {
       const prepared = await d.secrets.prepare(userId);
@@ -287,16 +291,16 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       if (!savedLoginsOn && !memory.savedLogins?.stopped && (memory.chunks ?? 0) === 0) memory.log.push(`(Saved logins are not available for this run (${prepared.replace(/_/g, ' ')}): sign in by asking the owner.)`);
     }
 
-    // Saved identity details (E37.6): a sub-switch of saved logins. On only when the task or chat opted in, the app (if an AI
-    // app started the run) allows it, saved logins are on and the connected provider holds identity details.
-    const identityOptedIn = (run.task ? run.task.useSavedIdentity : (run.conversation?.useSavedIdentity ?? false)) && (appAtStart ? appAtStart.allowSavedIdentity : true);
+    // Saved identity details: with saved logins on, the app (if an AI app started the run) allowing them and the provider holding them.
+    const identityOptedIn = appAtStart ? appAtStart.allowSavedIdentity : true;
     let savedIdentityOn = false;
     if (savedLoginsOn && identityOptedIn && d.secrets) {
-      savedIdentityOn = await d.secrets.identitySupported(userId);
+      // A seam without identity support (an older fake) reads as "not supported".
+      savedIdentityOn = (await d.secrets.identitySupported?.(userId)) ?? false;
       if (!savedIdentityOn && (memory.chunks ?? 0) === 0) memory.log.push('(Saved identity details are not available for this run: ask the owner for the details a form needs.)');
     }
 
-    // Saved cards (E37.7): a sub-switch of saved logins like identity. On only when the task or chat opted in, the app (if an AI app
+    // Saved cards (E37.7): still a per-task (or per-chat) opt-in, as they spend money. On only when the task or chat opted in, the app (if an AI app
     // started the run) allows it (`allowSavedCards`, default off), saved logins are on and the provider's grant holds the card scopes.
     const cardsOptedIn = (run.task ? run.task.useSavedCards : (run.conversation?.useSavedCards ?? false)) && (appAtStart ? appAtStart.allowSavedCards : true);
     let savedCardsOn = false;

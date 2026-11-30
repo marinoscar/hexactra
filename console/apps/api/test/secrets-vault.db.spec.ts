@@ -156,13 +156,13 @@ afterAll(async () => {
 });
 
 describe('status before anything is set', () => {
-  it('is not_configured, with both switches off and the redirect URI to register at the Vault', async () => {
+  it('is not_configured, with the deployment switch off (the owner has no switch since E58.10) and the redirect URI to register at the Vault', async () => {
     const s = await login('sec-fresh');
     const v = await status(s);
     expect(v).toMatchObject({ status: 'not_configured', configured: false, source: 'none', hasClientSecret: false, scopes: [], agentAccess: 'unknown', connecting: false });
     expect(v.redirectUri).toBe(connection.redirectUri());
     expect(v.redirectUri).toMatch(/\/api\/secrets\/vault\/callback$/);
-    expect((await call<StatusView>(s, 'GET', '/api/secrets/status')).data.agentUse).toEqual({ deployment: false, user: false, effective: false });
+    expect((await call<StatusView>(s, 'GET', '/api/secrets/status')).data.agentUse).toEqual({ deployment: false, user: true, effective: false });
   });
 
   it('connect without a configuration is 409 SECRETS_VAULT_NOT_CONFIGURED', async () => {
@@ -591,10 +591,10 @@ describe('the kill switches and the fabric registration', () => {
     expect(await registrar.ensureRegistered(s.userId)).toBe('not_enabled');
     expect(fabricCalls).toEqual([{ op: 'unregister', ownerId: s.userId }]);
     const view = (await call<StatusView>(s, 'GET', '/api/secrets/status')).data.agentUse;
-    expect(view).toEqual({ deployment: false, user: false, effective: false });
+    expect(view).toEqual({ deployment: false, user: true, effective: false });
   });
 
-  it('both switches are needed, whatever the Vault allows', async () => {
+  it('the deployment kill switch is needed, whatever the Vault allows; the owner\'s stored switch is ignored (E58.10)', async () => {
     const s = await connected('sec-switch-both');
     await setUser(s, true);
     fabricCalls.length = 0;
@@ -602,10 +602,11 @@ describe('the kill switches and the fabric registration', () => {
     expect(fabricCalls.filter((c) => c.op === 'register')).toEqual([]);
     await setDeployment(true);
     try {
+      // An owner switch stored off by an older console: ignored, the provider is ready, so it is registered.
       await setUser(s, false);
-      expect(await registrar.ensureRegistered(s.userId)).toBe('not_enabled'); // the owner is off
-      expect(fabricCalls.filter((c) => c.op === 'register')).toEqual([]);
-      expect((await call<StatusView>(s, 'GET', '/api/secrets/status')).data.agentUse).toEqual({ deployment: true, user: false, effective: false });
+      expect(await registrar.ensureRegistered(s.userId)).toBe('registered');
+      expect(fabricCalls.filter((c) => c.op === 'register')).toHaveLength(1);
+      expect((await call<StatusView>(s, 'GET', '/api/secrets/status')).data.agentUse).toEqual({ deployment: true, user: true, effective: true });
     } finally {
       await setDeployment(false);
     }
@@ -641,8 +642,8 @@ describe('the kill switches and the fabric registration', () => {
       expect(replaced).toHaveLength(3);
       expect(replaced[2]!.registration!.accessToken).not.toBe(replaced[0]!.registration!.accessToken);
       expect(JSON.stringify(fabricCalls)).not.toContain((await store.refreshToken(s.userId))!);
-      // Turning the owner's switch off takes the provider away from the fabric.
-      await setUser(s, false);
+      // Turning the deployment's kill switch off takes the provider away from the fabric.
+      await setDeployment(false);
       expect(await registrar.ensureRegistered(s.userId)).toBe('not_enabled');
       expect(fabricCalls.at(-1)).toEqual({ op: 'unregister', ownerId: s.userId });
     } finally {

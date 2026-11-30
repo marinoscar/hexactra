@@ -9,10 +9,11 @@
 //                          `https` is still required.
 //     store.enabled        the built-in store (E37.5) on or off (E37.12, #711), default OFF. A runtime switch: never an
 //                          environment variable. Only its key (`SECRETS_STORE_KEY`) is a deployment secret.
-//   user `secrets`    the OWNER's switch (default OFF): `agentUse.enabled`; their provider and default for new tasks; and the
-//                     registrable domains they chose "Never for this site" for on a "Save this login?" card (E37.4b).
+//   user `secrets`    the owner's provider and the registrable domains they chose "Never for this site" for on a "Save this
+//                     login?" card (E37.4b). `agentUse.enabled` and `defaultUseSavedLogins` are deprecated (E58.10, #1227):
+//                     still accepted and stored for older clients, and ignored.
 //
-// Both switches must be on for anything to be looked up or released. Registered before
+// The deployment switch must be on for anything to be looked up or released. Registered before
 // `SettingsModule.forRoot()` composes the request bodies (the import in src/platform/platform.ts).
 import { registerSystemSettingsNamespaces, registerUserSettingsNamespaces, type SettingsTx, type SettingsWriteContext, type SystemSettingsNamespace, type UserSettingsNamespace } from '@marinoscar/platform-api/settings';
 import { z } from 'zod';
@@ -119,11 +120,14 @@ export type SecretsProviderId = (typeof SECRETS_PROVIDER_IDS)[number];
 
 export const secretsUserSettingsSchema = z.object({
   provider: z.enum(SECRETS_PROVIDER_IDS).optional().describe('Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.'),
-  agentUse: z.object({ enabled: z.boolean().describe('Let the agent use your saved logins and one-time codes on pages (it never sees them). Off by default.') }),
+  agentUse: z
+    .object({ enabled: z.boolean().describe('Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them).') })
+    .meta({ deprecated: true }),
   defaultUseSavedLogins: z
     .boolean()
     .optional()
-    .describe('New tasks and chats start with "Sign in with my saved logins" on (E37.3). Off by default. Each task and chat still has its own switch.'),
+    .meta({ deprecated: true })
+    .describe('Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.'),
   neverSaveLoginSites: z
     .array(registrableDomainName)
     .max(MAX_NEVER_SAVE_SITES)
@@ -181,7 +185,7 @@ export function secretsUserSettingsAudit(before: SecretsUserSettings | undefined
 
 export const SECRETS_USER_SETTINGS = {
   key: 'secrets',
-  description: 'Secrets: whether the agent may use your saved logins and one-time codes (off by default), and whether new tasks and chats start with them on (off by default).',
+  description: 'Secrets: your provider (your Vault or the built-in store) and the sites you never want a login saved for. `agentUse` and `defaultUseSavedLogins` are deprecated and ignored (E58.10).',
   schema: secretsUserSettingsSchema,
   patchSchema: secretsUserSettingsPatchSchema,
   defaults: { agentUse: { enabled: false }, defaultUseSavedLogins: false },

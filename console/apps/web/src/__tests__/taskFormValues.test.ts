@@ -93,8 +93,6 @@ describe('request bodies', () => {
       hostFallback: true,
       allowedDomains: ['flights.example.test'],
       confirmRiskyActions: true,
-      useSavedLogins: false,
-      useSavedIdentity: false,
       useSavedCards: false,
       unattendedPayments: 'ask',
       policyId: 'builtin:economy',

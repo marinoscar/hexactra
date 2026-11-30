@@ -46,18 +46,20 @@ const taskFields = {
   outputs: taskOutputsField,
   useSavedLogins: z
     .boolean()
+    .meta({ deprecated: true })
     .describe(
-      "Let the agent sign in from the owner's saved logins when a page asks (E37.3). Off by default (a new task starts from the owner's `secrets.defaultUseSavedLogins` setting). It works only while the deployment's and the owner's secrets switches are on and a Vault is connected.",
+      "Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved logins are always on: a run signs in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready (Vault connected, or the built-in store).",
     ),
   useSavedIdentity: z
     .boolean()
+    .meta({ deprecated: true })
     .describe(
-      "Let the agent fill identity details (a date of birth, an ID number, an address) from the owner's saved details (E37.6): it names the field and the fabric types it, so the model never reads the value. Off by default, and it works only with `useSavedLogins` on and a provider that holds identity details.",
+      "Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them; the model never reads a value.",
     ),
   useSavedCards: z
     .boolean()
     .describe(
-      "Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default, and it works only with `useSavedLogins` on and a provider that has a merchant grant for the card.",
+      "Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default (a per-task opt-in), and it works only with saved logins available and a provider that has a merchant grant for the card.",
     ),
   unattendedPayments: z
     .enum(UNATTENDED_PAYMENTS)
@@ -98,7 +100,7 @@ export const createTaskSchema = z.object({
   policyId: taskFields.policyId.optional(),
   parameters: taskFields.parameters.optional(),
   outputs: taskFields.outputs.optional(),
-  // Absent: the owner's `secrets.defaultUseSavedLogins` (off unless they turned it on).
+  // Deprecated (E58.10): accepted and ignored.
   useSavedLogins: taskFields.useSavedLogins.optional(),
   useSavedIdentity: taskFields.useSavedIdentity.optional(),
   useSavedCards: taskFields.useSavedCards.optional(),
