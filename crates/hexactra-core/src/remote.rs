@@ -1038,7 +1038,7 @@ pub enum RemoteAction {
     /// The session's downloads, with their state (E57.10, #1144). Answered
     /// by the browser extension from its registry; never another session's
     /// download. Result: [`crate::downloads::DownloadsPollResult`]
-    /// (`{ downloads: [...], cursor, unattributed_total }`).
+    /// (`{ downloads: [...], cursor, unattributed_total, unmatched }`).
     DownloadsPoll {
         /// The `cursor` of an earlier poll: only downloads that changed
         /// after it are returned. Absent: all of the session's downloads.

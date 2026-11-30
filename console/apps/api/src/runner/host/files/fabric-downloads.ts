@@ -54,6 +54,14 @@ export function downloadView(raw: unknown): DownloadView | null {
   };
 }
 
+/**
+ * `unmatched` of a `downloads_poll` result (E57.23, #1157): downloads the browser gave to nobody that may have been this session's. A count;
+ * 0 from an extension that does not send it.
+ */
+export function unmatchedOf(result: Record<string, unknown> | undefined): number {
+  return count(result?.unmatched);
+}
+
 /** The downloads of a `downloads_poll` result. */
 export function downloadViews(result: Record<string, unknown> | undefined): DownloadView[] {
   const list = Array.isArray(result?.downloads) ? result.downloads : [];

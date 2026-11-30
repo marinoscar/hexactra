@@ -335,6 +335,14 @@ pub struct DownloadsPollResult {
     /// (unattended mode only). A count, never a name or an address.
     #[serde(default)]
     pub unattributed_total: u64,
+    /// Downloads this browser gave to no session that may have been this
+    /// session's own: the evidence pointed at one of its tabs among others
+    /// (or, on an unattended node, there was no evidence at all). Counted
+    /// from the session's start. A count, never a name. Absent from an
+    /// extension older than #1157 (then 0). The console tells the agent so
+    /// it asks for the file again with `download_url` (#1157).
+    #[serde(default)]
+    pub unmatched: u64,
 }
 
 /// A download that began for the session since its previous action:
@@ -418,6 +426,7 @@ mod tests {
             ],
             "cursor": 5,
             "unattributed_total": 2,
+            "unmatched": 1,
         });
         let r: DownloadsPollResult = serde_json::from_value(v.clone()).unwrap();
         assert_eq!(r.downloads.len(), 2);
@@ -430,7 +439,16 @@ mod tests {
         );
         assert_eq!(r.downloads[1].total_bytes, None);
         assert_eq!(r.unattributed_total, 2);
+        assert_eq!(r.unmatched, 1);
         assert_eq!(serde_json::to_value(&r).unwrap(), v);
+        // An extension older than #1157 sends no `unmatched`.
+        let old = json!({ "downloads": [], "cursor": 1, "unattributed_total": 0 });
+        assert_eq!(
+            serde_json::from_value::<DownloadsPollResult>(old)
+                .unwrap()
+                .unmatched,
+            0
+        );
         // A state this agent does not know is refused, not guessed.
         assert!(serde_json::from_value::<DownloadView>(
             json!({"download_id": 1, "state": "needs_permission", "rule": "request_tab"})

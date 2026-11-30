@@ -125,6 +125,9 @@ function makeChrome(session: Record<string, unknown> = {}) {
   const onErased = event<(id: number) => void>();
   const onHeaders = event<(d: { url: string; tabId: number; requestId: string; type: string; initiator?: string }) => void>();
   const removed = event<(id: number) => void>();
+  const committed = event<(d: { tabId: number; frameId: number; url: string }) => void>();
+  /** Per tab, the addresses of its frames besides the page. */
+  const frames = new Map<number, string[]>();
   const filters: unknown[] = [];
   const sets = vi.fn();
 
@@ -212,7 +215,16 @@ function makeChrome(session: Record<string, unknown> = {}) {
       onReplaced: event().api,
     },
     scripting: { executeScript: vi.fn(async () => [{ result: { text: 'hello' } }]) },
-    webNavigation: { onCreatedNavigationTarget: event().api },
+    webNavigation: {
+      onCreatedNavigationTarget: event().api,
+      onCommitted: committed.api,
+      // A tab's frames: its page, and the frames a test puts in `frames`.
+      getAllFrames: vi.fn(async (q: { tabId: number }) => {
+        const t = tabs.get(q.tabId);
+        if (!t) throw new Error(`No tab with id: ${q.tabId}`);
+        return [{ frameId: 0, parentFrameId: -1, url: t.url }, ...(frames.get(q.tabId) ?? []).map((url, i) => ({ frameId: i + 1, parentFrameId: 0, url }))];
+      }),
+    },
     declarativeNetRequest: { updateSessionRules: vi.fn(async () => undefined) },
     webRequest: {
       onHeadersReceived: {
@@ -264,7 +276,12 @@ function makeChrome(session: Record<string, unknown> = {}) {
     tabs.delete(id);
     removed.fire(id);
   };
-  return { api, tabs, items, files, suggested, answers, pendingDialog, session, sets, filters, begin, finish, interrupt, close, onChanged, events: [onCreated, onChanged, onDetermining, onErased, onHeaders, removed] };
+  /** A frame (or the page, frameId 0) of a tab commits a document. */
+  const commit = (tabId: number, url: string, frameId = 0) => {
+    if (frameId === 0 && tabs.has(tabId)) tabs.get(tabId)!.url = url;
+    committed.fire({ tabId, frameId, url });
+  };
+  return { api, tabs, frames, items, files, suggested, answers, pendingDialog, session, sets, filters, begin, finish, interrupt, close, commit, onChanged, events: [onCreated, onChanged, onDetermining, onErased, onHeaders, removed, committed] };
 }
 
 let c: ReturnType<typeof makeChrome>;
@@ -641,11 +658,98 @@ describe('rule 3: page_origin', () => {
     expect(await downloadEntry(id)).toMatchObject({ sessionId: null });
     expect(c.suggested.get(id)).toBeUndefined();
     expect(c.api.downloads.cancel).not.toHaveBeenCalled();
-    // In the agent's own Chrome nobody else is there: the one session gets it.
+    // In the agent's own Chrome a tab nobody owns is a page a session that ended left open (#1157): not the person's,
+    // but not A's to be given either. With that tab gone, the one session gets it.
     await setDownloadPolicy({ mode: 'unattended' });
     const again = c.begin({ url: 'blob:https://shop.test/77', name: 'export.xlsx' });
     await settle();
-    expect(await downloadEntry(again)).toMatchObject({ sessionId: A, rule: 'page_origin' });
+    expect(await downloadEntry(again)).toBeUndefined();
+    c.tabs.get(2)!.url = 'https://bank.test/';
+    const alone = c.begin({ url: 'blob:https://shop.test/78', name: 'export.xlsx' });
+    await settle();
+    expect(await downloadEntry(alone)).toMatchObject({ sessionId: A, rule: 'page_origin' });
+  });
+
+  // E57.23 (#1157): what real Chrome showed giving a file to the wrong session when only tabs' pages were compared.
+  it('counts a frame of another site: a blob it makes is never given to the session that has that site as its page', async () => {
+    await setDownloadPolicy({ mode: 'unattended' });
+    await own(A, 1); // https://shop.test/orders
+    await own(B, 2); // https://bank.test/, which embeds a tool of shop.test
+    c.frames.set(2, ['https://shop.test/widget']);
+    const id = c.begin({ url: 'blob:https://shop.test/9f00', name: 'framed-export.csv' });
+    await settle();
+    expect(c.suggested.get(id)).toBeUndefined();
+    expect((await poll(A)).downloads).toEqual([]);
+    expect((await poll(B)).downloads).toEqual([]);
+    // Both are told one download could not be matched to them.
+    expect((await poll(A)).unmatched).toBe(1);
+    expect((await poll(B)).unmatched).toBe(1);
+    // With the frame in B's tab only (A elsewhere), the file is B's.
+    c.tabs.get(1)!.url = 'https://mail.test/';
+    const mine = c.begin({ url: 'blob:https://shop.test/9f01', name: 'framed-export.csv' });
+    await settle();
+    expect(await downloadEntry(mine)).toMatchObject({ sessionId: B, rule: 'page_origin', originDomain: 'shop.test' });
+  });
+
+  it('counts a tab nobody owns in the agent\'s own Chrome: the page a session that ended left open', async () => {
+    await setDownloadPolicy({ mode: 'unattended' });
+    c.tabs.get(2)!.url = 'https://shop.test/cart';
+    await own(A, 2);
+    await own(B, 1);
+    await sessionClosed(A); // A ended; its tab stays open, owned by nobody, and its page's timer fires later
+    const id = c.begin({ url: 'blob:https://shop.test/late', name: 'late-export.csv' });
+    await settle();
+    expect(c.suggested.get(id)).toBeUndefined();
+    expect((await poll(B)).downloads).toEqual([]);
+    expect((await poll(B)).unmatched).toBe(1);
+    expect(await unattributedCount()).toBe(1);
+  });
+
+  it('counts an origin a tab left a moment ago, and forgets it after the observation window', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-30T10:00:00Z') });
+    await setDownloadPolicy({ mode: 'unattended' });
+    await own(A, 1);
+    await own(B, 2);
+    c.commit(1, 'https://shop.test/orders');
+    c.commit(2, 'https://shop.test/cart'); // B was on shop.test too
+    c.commit(2, 'https://bank.test/'); // ... and has just left it
+    const id = c.begin({ url: 'blob:https://shop.test/1', name: 'export.csv' });
+    await vi.advanceTimersByTimeAsync(10);
+    await settled();
+    expect(c.suggested.get(id)).toBeUndefined();
+    vi.advanceTimersByTime(OBSERVATION_WINDOW_MS);
+    const later = c.begin({ url: 'blob:https://shop.test/2', name: 'export.csv' });
+    await vi.advanceTimersByTimeAsync(10);
+    await settled();
+    expect(await downloadEntry(later)).toMatchObject({ sessionId: A, rule: 'page_origin' });
+    vi.useRealTimers();
+  });
+
+  // A closed tab is not counted, owned or not: closing other tabs and then exporting in one's own is ordinary (the
+  // remote-control e2e does it). The case it leaves (a popup of another session that makes a file and closes itself at
+  // once, on an origin this session has open) is recorded in the decision record as not verified on real Chrome.
+  it('does not count a tab that has closed, owned or not', async () => {
+    await setDownloadPolicy({ mode: 'unattended' });
+    await own(A, 1);
+    await own(B, 3);
+    c.commit(3, 'https://shop.test/popup');
+    c.close(3);
+    c.tabs.set(4, { id: 4, windowId: 10, url: 'https://shop.test/old', title: 'Old', active: false, status: 'complete' });
+    c.commit(4, 'https://shop.test/old');
+    c.close(4);
+    const mine = c.begin({ url: 'blob:https://shop.test/5', name: 'export.csv' });
+    await settle();
+    expect(await downloadEntry(mine)).toMatchObject({ sessionId: A, rule: 'page_origin' });
+  });
+
+  it('takes a tab whose frames cannot be read as one that may show the origin', async () => {
+    await setDownloadPolicy({ mode: 'unattended' });
+    await own(A, 1);
+    await own(B, 2);
+    (c.api.webNavigation.getAllFrames as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('no frames')).mockRejectedValueOnce(new Error('no frames'));
+    const id = c.begin({ url: 'blob:https://shop.test/4', name: 'export.csv' });
+    await settle();
+    expect(c.suggested.get(id)).toBeUndefined();
   });
 
   it('never uses the referrer of a network download as evidence', async () => {
@@ -657,6 +761,49 @@ describe('rule 3: page_origin', () => {
 });
 
 describe('an unattributed download', () => {
+  // E57.23 (#1157): the agent is told, as a count per session, so it asks again with download_url instead of waiting.
+  it('is counted as `unmatched` for the sessions the evidence pointed at, and for nobody else', async () => {
+    await setDownloadPolicy({ mode: 'unattended' });
+    await own(A, 1);
+    await own(B, 2);
+    const C = '5d5d5d5d-1111-4222-8333-444455556666';
+    await own(C, 3);
+    // The same address answered on tabs of A and B: either may have asked for it, C cannot have.
+    c.begin({ url: 'https://shop.test/files/same.csv', tab: 1, alsoOn: [2] });
+    await settle();
+    expect((await poll(A)).unmatched).toBe(1);
+    expect((await poll(B)).unmatched).toBe(1);
+    expect((await poll(C)).unmatched).toBe(0);
+    // No evidence at all (a data: download from a page that sends no referrer): in the agent's own Chrome it was one of
+    // the sessions there, so every one of them hears of it.
+    c.begin({ url: 'data:text/csv;base64,aWQ=', name: 'data.csv' });
+    await settle();
+    expect([(await poll(A)).unmatched, (await poll(B)).unmatched, (await poll(C)).unmatched]).toEqual([2, 2, 1]);
+    // It survives a service worker restart, and goes with the session.
+    restartServiceWorker();
+    expect((await poll(A)).unmatched).toBe(2);
+    await downloadsSessionClosed(A);
+    expect((await poll(A)).unmatched).toBe(0);
+    expect((await poll(B)).unmatched).toBe(2);
+    expect(JSON.stringify(c.session[DOWNLOADS_KEY])).not.toMatch(/same\.csv|data\.csv|shop\.test/);
+  });
+
+  it("in the person's own Chrome tells a session only when the evidence points at it", async () => {
+    await setDownloadPolicy({ mode: 'attended' });
+    await own(A, 1);
+    // The person's own download, in their own tab: no session hears of it.
+    c.begin({ url: 'https://mail.test/attachment/7', tab: 3, name: 'payslip.pdf' });
+    c.begin({ url: 'data:text/csv;base64,aWQ=', name: 'data.csv' });
+    await settle();
+    expect((await poll(A)).unmatched).toBe(0);
+    // A page-made file on an origin both the session and the person have open: the session may have made it.
+    c.tabs.get(3)!.url = 'https://shop.test/account';
+    c.begin({ url: 'blob:https://shop.test/5', name: 'export.csv' });
+    await settle();
+    expect((await poll(A)).unmatched).toBe(1);
+    expect(c.api.downloads.cancel).not.toHaveBeenCalled();
+  });
+
   it("in attended mode is the person's: not routed, not reported, not cancelled, not erased", async () => {
     await own(A, 1);
     expect((await send({ type: 'text' }, { session: A, mode: 'attended', cap: 1_000 })).ok).toBe(true);

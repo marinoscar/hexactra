@@ -19,7 +19,7 @@ import { isAgentFileError } from '../../../agent-files/agent-files.errors';
 import type { FileOwner } from '../../../agent-files/agent-files.service';
 import { FabricError, type FabricClient } from '../../../fabric/fabric.client';
 import type { FabricOperation } from '../../fabric-session';
-import { downloadErrorCode, downloadViews, pulledTransfer, pullTimeoutMs, type PulledTransfer } from './fabric-downloads';
+import { downloadErrorCode, downloadViews, pulledTransfer, pullTimeoutMs, unmatchedOf, type PulledTransfer } from './fabric-downloads';
 import { fileView, storeErrorCode, type FileStore } from './store-port';
 import { SessionTransfers } from './transfers';
 
@@ -51,6 +51,8 @@ const aborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
 export class FabricDownloads implements DownloadPort {
   /** The session's transfers, reached with the owner's id (a session opened for an owner) or without (#1141): `files/transfers.ts`. */
   private readonly transfers: SessionTransfers;
+  /** `unmatched` of the last poll (E57.23, #1157). */
+  private lastUnmatched = 0;
 
   constructor(private readonly o: FabricDownloadsOptions) {
     this.transfers = new SessionTransfers(o.fabric, o.owner.userId);
@@ -72,7 +74,14 @@ export class FabricDownloads implements DownloadPort {
 
   async poll(req: { signal?: AbortSignal }): Promise<DownloadView[]> {
     if (!this.o.session.hasSession()) return [];
-    return downloadViews(await this.call({ type: 'downloads_poll' }, DOWNLOAD_CALL_TIMEOUT_MS, { ...(req.signal ? { signal: req.signal } : {}) }));
+    const result = await this.call({ type: 'downloads_poll' }, DOWNLOAD_CALL_TIMEOUT_MS, { ...(req.signal ? { signal: req.signal } : {}) });
+    this.lastUnmatched = Math.max(this.lastUnmatched, unmatchedOf(result));
+    return downloadViews(result);
+  }
+
+  /** Downloads the browser could not give to anyone that may have been this session's, as of the last poll (a count, never a name). */
+  unmatched(): number {
+    return this.lastUnmatched;
   }
 
   async startUrl(req: { url: string; signal?: AbortSignal }): Promise<{ downloadId: number }> {

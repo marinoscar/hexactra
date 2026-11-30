@@ -350,9 +350,22 @@ impl PullTracker {
             .add(1, &[KeyValue::new("code", code)]);
     }
 
+    /// A `downloads_poll` answer of `profile`'s browser, whoever asked it
+    /// (#1157: the console's polls, not only a pull's): its
+    /// `unattributed_total` is counted. Returns what it grew by.
+    pub fn see_poll(&self, profile: &str, result: Option<&serde_json::Value>) -> u64 {
+        let Some(total) = result
+            .and_then(|r| r.get("unattributed_total"))
+            .and_then(serde_json::Value::as_u64)
+        else {
+            return 0;
+        };
+        self.see_unattributed(profile, total)
+    }
+
     /// The extension's counter is per browser and starts again with it: add
-    /// what it grew by since this profile was last asked.
-    fn see_unattributed(&self, profile: &str, total: u64) {
+    /// what it grew by since this profile was last asked. Returns that.
+    fn see_unattributed(&self, profile: &str, total: u64) -> u64 {
         let grew = {
             let mut seen = self
                 .unattributed_seen
@@ -369,6 +382,7 @@ impl PullTracker {
             self.stats.unattributed.fetch_add(grew, Ordering::Relaxed);
             instruments().unattributed.add(grew, &[]);
         }
+        grew
     }
 }
 
@@ -884,8 +898,10 @@ async fn pull(
             "the browser extension gave an answer this agent does not know; update the node (hexactra agent update)".into(),
         ));
     };
-    ctx.tracker
+    let grew = ctx
+        .tracker
         .see_unattributed(req.profile, list.unattributed_total);
+    files.count_unattributed(req.profile, grew, Utc::now());
     let Some(view) = list
         .downloads
         .into_iter()
@@ -1145,5 +1161,22 @@ mod tests {
         // The browser restarted: its counter began again.
         t.see_unattributed("default", 1);
         assert_eq!(t.unattributed_total(), 3 + 2 + 2 + 1);
+    }
+
+    // #1157: any `downloads_poll` answer counts, not only a pull's.
+    #[test]
+    fn a_poll_answer_is_counted_and_says_what_it_grew_by() {
+        let t = PullTracker::default();
+        let answer = |n: u64| serde_json::json!({ "downloads": [], "cursor": 1, "unattributed_total": n, "unmatched": 0 });
+        assert_eq!(t.see_poll("default", Some(&answer(2))), 2);
+        assert_eq!(t.see_poll("default", Some(&answer(2))), 0);
+        assert_eq!(t.see_poll("default", Some(&answer(3))), 1);
+        // An answer without the counter (an older extension), or none, counts nothing.
+        assert_eq!(
+            t.see_poll("default", Some(&serde_json::json!({ "downloads": [] }))),
+            0
+        );
+        assert_eq!(t.see_poll("default", None), 0);
+        assert_eq!(t.unattributed_total(), 3);
     }
 }

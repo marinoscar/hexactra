@@ -153,6 +153,9 @@ export class FakeDownloads implements DownloadPort {
   private nextId = 1;
   private pullFailures: FileToolErrorCode[] = [];
   private pollFailures: FileToolErrorCode[] = [];
+  /** Downloads the browser gave to nobody that may have been this job's (E57.23): a test raises it with `unmatch()`. */
+  private unmatchedCount = 0;
+  private unmatchedSeen = 0;
 
   constructor(readonly store: FakeFileStore) {}
 
@@ -180,6 +183,17 @@ export class FakeDownloads implements DownloadPort {
   failPull(code: FileToolErrorCode): this {
     this.pullFailures.push(code);
     return this;
+  }
+
+  /** A download the browser could not give to this job with certainty: the next poll reports it. */
+  unmatch(n = 1): this {
+    this.unmatchedCount += n;
+    return this;
+  }
+
+  /** As the host: the count as of the last poll. */
+  unmatched(): number {
+    return this.unmatchedSeen;
   }
 
   /** The next poll throws this code. */
@@ -215,6 +229,7 @@ export class FakeDownloads implements DownloadPort {
     const fail = this.pollFailures.shift();
     if (fail) throw new FileToolError(fail);
     this.onPoll?.(this.polls);
+    this.unmatchedSeen = this.unmatchedCount;
     for (const d of this.downloads) {
       if (d.state !== 'in_progress') continue;
       if (d.bytesPerPoll) d.bytesReceived = Math.min(d.totalBytes ?? Infinity, d.bytesReceived + d.bytesPerPoll);

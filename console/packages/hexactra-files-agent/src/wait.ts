@@ -34,9 +34,14 @@ export interface WaitResult {
   refused: string | null;
   /** The owner's Stop cut the wait. */
   stopped: boolean;
+  /** Downloads the browser could not give to this job with certainty since the job's previous wait (E57.23, #1157). Not kept anywhere. */
+  unmatched: number;
 }
 
-const settled = (r: WaitResult): boolean => r.stored.length + r.failed.length + r.notStored.length + r.waitingDialog.length > 0;
+const settled = (r: WaitResult): boolean => r.stored.length + r.failed.length + r.notStored.length + r.waitingDialog.length + r.unmatched > 0;
+
+/** What each port had told about unmatched downloads when a wait last reported them: a wait reports only what is new. */
+const unmatchedTold = new WeakMap<DownloadPort, number>();
 
 /** Waits `ms`, or less when the signal fires. Never rejects. */
 function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -76,7 +81,7 @@ async function pull(ctx: FilesContext, port: DownloadPort, view: DownloadView, s
 
 /** The loop. Never throws: every way it ends is a field of the result. */
 export async function waitForDownloads(ctx: FilesContext, tool: string, port: DownloadPort, options: WaitOptions): Promise<WaitResult> {
-  const out: WaitResult = { stored: [], failed: [], notStored: [], running: [], waitingDialog: [], error: null, refused: null, stopped: false };
+  const out: WaitResult = { stored: [], failed: [], notStored: [], running: [], waitingDialog: [], error: null, refused: null, stopped: false, unmatched: 0 };
   const limits = ctx.ext.files!.limits;
   const { control } = ctx.ports;
   const signal = control.abortSignal;
@@ -99,6 +104,16 @@ export async function waitForDownloads(ctx: FilesContext, tool: string, port: Do
         if (control.requested) out.stopped = true;
         else out.error = fileErrorCode(e);
         return out;
+      }
+      // A download the browser could not give to anyone with certainty may have been this job's: say so at once rather than wait on.
+      // `download_url` (`only`) waits for a download the browser started for this job by id, which is always matched.
+      if (options.only === undefined && port.unmatched) {
+        const now = port.unmatched();
+        const told = unmatchedTold.get(port) ?? 0;
+        if (now > told) {
+          out.unmatched += now - told;
+          unmatchedTold.set(port, now);
+        }
       }
       if (options.only !== undefined) views = views.filter((v) => v.downloadId === options.only);
       seen ||= views.length > 0;
@@ -134,7 +149,8 @@ export async function waitForDownloads(ctx: FilesContext, tool: string, port: Do
           return out;
         }
       }
-      if (settled(out)) return out;
+      // Only an unmatched download, and this job's own still running: wait on for those.
+      if (settled(out) && !(out.unmatched > 0 && out.running.length > 0 && out.stored.length + out.failed.length + out.notStored.length + out.waitingDialog.length === 0)) return out;
       const elapsed = Date.now() - started;
       if (!seen && elapsed >= Math.min(limits.nothingGraceMs, timeoutMs)) return out;
       if (elapsed >= timeoutMs) return out;
@@ -187,12 +203,18 @@ export function reportWait(ctx: FilesContext, r: WaitResult): WaitReport {
     const summary = r.error === 'NODE_OUTDATED' ? 'node_outdated: the machine that runs the browser needs an update (hexactra agent update)' : `failed (${r.error})`;
     return { text: fileErrorText(r.error), summary, ok: false, args, contentHash };
   }
+  if (r.unmatched > 0) args.unmatched = r.unmatched;
+  if (lines.length === 0 && r.unmatched > 0) {
+    spanOutcome(ctx, 'unmatched', { count: 0 });
+    return { text: FILE_SENTENCES.unmatched, summary: `${r.unmatched === 1 ? 'a download' : `${r.unmatched} downloads`} could not be matched to this job (not kept)`, ok: true, args, contentHash };
+  }
   if (lines.length === 0) {
     spanOutcome(ctx, 'none', { count: 0 });
     return { text: FILE_SENTENCES.noDownload, summary: 'no download of this job is running', ok: true, args, contentHash };
   }
 
   const tail: string[] = [];
+  if (r.unmatched > 0) tail.push(FILE_SENTENCES.unmatched);
   if (r.waitingDialog.length) tail.push(FILE_SENTENCES.saveDialog);
   if (r.running.length) tail.push(FILE_SENTENCES.waitAgain);
   const text = [DOWNLOADS_OPEN, ...lines, FILES_CLOSE, ...tail].join('\n');
@@ -203,6 +225,7 @@ export function reportWait(ctx: FilesContext, r: WaitResult): WaitReport {
   if (r.failed.length) parts.push(`${r.failed.length} did not finish (${[...new Set(r.failed.map((v) => v.state))].join(', ')})`);
   if (r.waitingDialog.length) parts.push(`${r.waitingDialog.length} behind the Save window`);
   if (r.running.length) parts.push(`${r.running.length} still downloading`);
+  if (r.unmatched) parts.push(`${r.unmatched} could not be matched to this job`);
   const outdated = r.notStored.some((n) => n.code === 'NODE_OUTDATED');
   const summary = `${outdated ? 'node_outdated: the machine that runs the browser needs an update (hexactra agent update); ' : ''}${parts.join('; ')}`;
 

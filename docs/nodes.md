@@ -212,6 +212,12 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 - **Attended:** a download no session can be given is yours. It is not moved, not read, not reported to any run and not removed from your download list. An agent download does appear in your list until its bytes are in agent storage, then it is removed.
 - **Attended, known limits:** with "Ask where to save each file" switched on, an agent download waits for Chrome's Save dialog (`awaiting_save_dialog`, #1148). A page-made file (a `blob:` export) on a site you also have open in a tab of your own is treated as yours and not given to the run.
 
+**Several automations on one profile** (E57.23, #1157). Runs, chats and batch rows can share a profile's Chrome at the same moment:
+- **Guaranteed:** a download is never given to the wrong one. A file goes to a run only when it is certain that run started it; a page-made file counts every tab, and every frame inside a tab, that shows that site, and a tab a finished run left open counts as somebody else. One run's end removes only its own files; a large file moving off the node does not hold up another run's actions; one session can hold at most half of the fabric's transfer store.
+- **Not guaranteed:** a file a page makes itself, on a site two runs both have open (also as a frame of another site), or the very same address answered to two runs at the same moment, may be given to nobody. It is cancelled, counted, and the runs that may have started it are told so (`A download finished but could not be matched to this job`); the agent asks for it again with `download_url`.
+- **Recommendation:** for heavy file work in parallel, give each automation its own profile (`profile` when the session is created). Profiles never share a page, a download directory or a staging folder.
+- **How you see it:** `hexactra agent doctor` shows `warn files <profile>: N downloads could not be matched to one session and were not kept (the latest <time>); ...` for a week after the latest one. The count is kept in `<profile dir>/hexactra-files/unattributed.json` (a number and a time, never a name) and the agent exports it as the metric `downloads_unattributed_total`.
+
 **New extension permissions.** Download capture added `downloads`, `downloads.ui` and `webRequest` to the extension. On a node the extension is force-installed by policy and updates silently, permissions included. A copy somebody loaded by hand (developer mode) is switched off by Chrome when the update arrives, until they accept the new permissions on `chrome://extensions`; until then download actions answer `DOWNLOADS_UNAVAILABLE` or the node reports the extension as not connected.
 
 **Confinement.** Every path the agent reads or writes for a file is checked to be inside its root: no `..`, no absolute path outside, no symbolic link anywhere on the path, and only a regular file is read (never a directory, a FIFO or a device). The path the extension reports for a download is checked the same way; a path that fails is refused with `PATH_REFUSED`. A file is never opened by a program or executed on the node, and there is no "run a command" action.
@@ -231,7 +237,10 @@ The agent also starts Chrome with a UTF-8 locale (`LC_ALL=C.UTF-8`) when its env
 
 ```
 ok   files default: downloads 0 files 0 B, staging 0 files 0 B, 120.0 GiB free (downloads /var/lib/hexactra/profiles/default/hexactra-files/downloads, staging /var/lib/hexactra/hexactra-staging/default)
+warn files default: 3 downloads could not be matched to one session and were not kept (the latest 2026-11-30 12:00 UTC); give each automation that downloads at the same time its own profile
 ```
+
+The second line appears only on an unattended node whose profile's Chrome gave downloads to no session in the last 7 days ([Several automations on one profile](#agent-files-on-a-node)).
 
 ## What a node holds of a secret
 

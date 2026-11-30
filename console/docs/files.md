@@ -303,11 +303,36 @@ Every way Chrome hands the agent a file is proven case by case on real, headful 
 
 **Known limits** (each is tested as what it is, not hidden):
 
-1. **A `data:` download from a page that sends no referrer** names no page, so it cannot be given to a job with certainty. Unattended: cancelled. A person's Chrome: left alone. The agent can fetch the file another way (`download_url`). Follow-up: #1157.
+1. **A `data:` download from a page that sends no referrer** names no page, so it cannot be given to a job with certainty. Unattended: cancelled. A person's Chrome: left alone. The agent is told a download could not be matched to it and fetches the file another way (`download_url`): [Automations at the same time](#automations-at-the-same-time).
 2. **Several files from one click in a person's own Chrome.** Chrome asks the person before the second file and tells the extension nothing, so the job gets the first file only. Hexactra does not change that setting in a person's Chrome. An unattended node allows it before launch. Follow-up: #1162.
-3. **Two jobs on one profile fetching the very same address at the same moment.** The extension cannot tell whose each file is; neither is given to the wrong job, and a file it cannot place is cancelled and counted. Asked for again, each job gets its own. Follow-up: #1157.
+3. **Two jobs on one profile fetching the very same address at the same moment.** The extension cannot tell whose each file is; neither is given to the wrong job, and a file it cannot place is cancelled and counted. Asked for again, each job gets its own. Proven deterministically in [Automations at the same time](#automations-at-the-same-time).
 4. **Safe Browsing verdicts are not verified in CI.** Chromium and Chrome for Testing have no Safe Browsing key, so only Chrome's built-in file-type rule can be produced there. The extension treats every verdict other than "safe" and "accepted" the same way (a unit test replays each one). A real node checks it: #1162.
 5. **The word for a nameless file in a person's Chrome in another language.** Chrome calls a file nothing names `download`, in the browser's language. A node's own Chrome runs in English and the file is stored as `file`; in a person's Chrome set to another language the word is theirs and is kept.
+
+## Automations at the same time
+
+Several runs, chats and batch rows of one owner (and of different owners on one node) may use one browser profile at the same moment (E57.23, #1157). What is guaranteed, and what is not:
+
+**Guaranteed, on a shared profile and on separate ones:**
+
+- **A job never gets another job's file.** A download is given to a job only when it is certain that job started it: by the id the browser gave for the job's own `download_url`, by the tab the response arrived on, or, for a file a page's script makes, by every tab (and every frame in a tab) that shows that page belonging to that job. Anything less certain is given to nobody. No test on real Chrome gave a file to the wrong job.
+- **Nothing is overwritten or lost by a name.** Every download has a directory of its own on the node, and every stored file a handle of its own: ten downloads called `invoice.pdf` in one run are ten files, and a batch of five rows that each download `invoice.pdf` ends with five files, each tagged with its own run. A name never identifies a file.
+- **One job's end never removes another's files.** A job's files on the node are removed by the job's own id when it ends; another job's download that is still running finishes and is stored.
+- **A large file does not block anyone.** While a 200 MB file is moved off the node, another job's actions on the same browser answer in well under a second; two profiles download and move 100 MB each at the same time.
+- **The quota holds under races.** Writers racing into one owner's quota never pass it together (the check is serialised per owner and repeated while bytes stream).
+- **A file being deleted is never read as another.** A read that started before the retention job removed a file gets that file's bytes or a typed error; afterwards nobody can open it. Two runs reading one file get two independent, complete streams.
+- **One job cannot take the whole transfer store** that moves files between the console and the nodes: one session may hold at most half of it (2 GiB of 4 GiB by default) and the others keep the rest.
+
+**Not guaranteed on a shared profile:**
+
+- **A file a page makes itself (an "Export" that builds the file in the page), on a site two jobs both have open** (also as a frame inside another site, and also a page a finished job left open) **may be given to nobody.** It is cancelled on an unattended node, counted, and both jobs are told: `wait_for_download` answers at once with `A download finished but could not be matched to this job, so it was not kept: ...`, and the agent asks again with `download_url` or starts the export again. The very same address answered to two jobs at the same moment is treated the same way.
+- With no evidence at all (a `data:` file from a page that sends no referrer), every job on that browser is told.
+
+**Recommendation.** For heavy file work in parallel (batches that download, two tasks exporting from one site at the same time), **give each automation its own browser profile** ([nodes](../../docs/nodes.md#agent-files-on-a-node)). On a profile of its own a job never shares a page with another, so nothing is ever unmatched.
+
+**How the owner sees it.** Each such download is counted on the node (`downloads_unattributed_total`), and `hexactra agent doctor` shows a warning for that profile for a week after the latest one. Nothing of the file is kept anywhere.
+
+Proven on real, headful Chromium in `tests/e2e/files-concurrency.e2e.mjs` (CI step "Run the concurrency e2e"): every file a job receives is compared by SHA-256 with what the site served to that job. The console's half (the quota race, a read during the purge, two readers, the batch, the fixed sentence in a run) is `apps/api/test/agent-files-concurrency.db.spec.ts`; the fabric's share of the transfer store is a Rust test (`one_session_cannot_take_the_whole_store_from_the_others`). Decision record: [docs/decisions/agent-files.md](../../docs/decisions/agent-files.md), section 3, "As built (#1157)".
 
 ## What is not here yet
 

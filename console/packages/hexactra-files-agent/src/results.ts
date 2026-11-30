@@ -25,6 +25,10 @@ export const FILE_SENTENCES = {
   notAUrl: 'Refused: that is not a web address.',
   notHttp: 'Refused: only http and https addresses can be downloaded.',
   badHandle: 'That is not a file handle. A handle looks like file_ and ten characters; files_list shows them.',
+  // E57.23 (#1157): the browser saw a download it could not give to this job with certainty (another job on the same browser had the
+  // same page or address open at that moment). It was not kept; the model asks for it again by address instead of waiting.
+  unmatched:
+    "A download finished but could not be matched to this job, so it was not kept: another job using the same browser had the same page or address open at that moment. If you started a download, get it with download_url and the file's address; if the page made the file itself, start it again.",
 } as const;
 
 /** Why a download that ended without a file did, in fixed words (the outcome codes of #1144; decision record §5). */

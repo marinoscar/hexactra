@@ -336,9 +336,9 @@ The browser extension sees every download in Chrome and gives it to a session on
 |---|---|
 | `agent_started` | the session's own `download_url` started it |
 | `request_tab` | the response was seen on tabs that all belong to that session, and on no other tab |
-| `page_origin` | it is a `blob:` or `data:` download, and exactly one session owns a tab on that page origin |
+| `page_origin` | it is a `blob:` or `data:` download (a `blob:` URL's origin, a `data:` URL's referrer), and every tab that shows that origin, as its page, in any of its frames, or either of them in the last 15 s, belongs to that one session; a tab nobody owns counts as somebody else (#1157) |
 
-- A download no rule gives to exactly one session is **unattributed**: it is reported to no session, not routed and never ingested. On an unattended node it is cancelled and erased; in a person's own Chrome (attended) it is left entirely alone.
+- A download no rule gives to exactly one session is **unattributed**: it is reported to no session, not routed and never ingested. On an unattended node it is cancelled and erased; in a person's own Chrome (attended) it is left entirely alone. The sessions it may have been (the evidence pointed at their tabs, among others) see their `unmatched` count go up (#1157).
 - No rule uses "the action that was running".
 - A session only reaches its own downloads. For another session's, or an unknown id, `download_cancel` and `download_release` fail with `DOWNLOAD_NOT_FOUND`.
 
@@ -353,7 +353,8 @@ The browser extension sees every download in Chrome and gives it to a session on
       "origin_domain": "example.com", "changed": 4 }
   ],
   "cursor": 4,
-  "unattributed_total": 0
+  "unattributed_total": 0,
+  "unmatched": 0
 }
 ```
 
@@ -370,6 +371,7 @@ The browser extension sees every download in Chrome and gives it to a session on
 | `origin_domain` | The site the file was downloaded from, as a host. Never the URL. `request_tab`: the page (or frame) that asked for it, so a link redirected to a file store on another host is still that page's download; with no page (an address opened directly), the host of the address asked for, before any redirect. `page_origin`: the page. `agent_started`: the host the bytes came from (#1147) |
 | `changed`, `cursor`, `since` | `downloads_poll { "since": <cursor> }` returns only what changed after that poll |
 | `unattributed_total` | The counter `downloads_unattributed_total` of that browser: downloads cancelled because no session owned them (unattended only). A count, never a name |
+| `unmatched` | Downloads that were given to nobody and may have been this session's, counted from the session's start (#1157): the evidence (a response, a tab or frame on the page origin) pointed at this session's tabs among others. On an unattended node a download with no evidence at all counts for every session with a tab; in a person's Chrome it counts for none (it is likely theirs). A count, never a name. Absent from an extension older than #1157. The console tells the agent so it asks again with `download_url` |
 
 **`download_url`** saves a file Chrome would show inline (a PDF, an image, text), or any direct address, with the profile's cookies.
 - Only `http` and `https`.
@@ -516,7 +518,7 @@ A file moves between a node and the console by handle, in parts, in both directi
 - **Idempotent by number.** A part sent again with the same bytes succeeds; with different bytes it is `409 transfer_part_conflict` and the stored part is kept. A body shorter than the part is `400 transfer_part_invalid` and the part can be sent again. `received_parts` in the transfer's state lists what arrived, to resume a broken send.
 - **Complete.** `complete` needs every part (`409 transfer_incomplete` names the missing ones). The control plane hashes the spooled bytes itself and returns that `sha256`; when one was given at creation or at `complete` and it differs, the transfer is aborted: `422 transfer_sha256_mismatch`.
 - **Content.** Readable only once complete (`409 transfer_not_complete` before). `Range: bytes=a-`, `bytes=a-b` or `bytes=-n` answers `206` with `Content-Range`, so a broken read resumes where it stopped; a range past the end is `416 range_not_satisfiable`. The answer is `application/octet-stream` with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
-- **Limits.** One transfer: 500 MiB plus one part (`413 transfer_too_large`). All live transfers together, by declared size: 4 GiB (`507 transfer_budget_exceeded`). Neither refusal stores anything. Bytes beyond the declared size abort the transfer and remove its file: `413 transfer_size_exceeded`. A full disk aborts it too: `507 transfer_store_full`.
+- **Limits.** One transfer: 500 MiB plus one part (`413 transfer_too_large`). All live transfers together, by declared size: 4 GiB (`507 transfer_budget_exceeded`). The live transfers of one session together: half of that, and never less than one transfer of the largest size (`507 transfer_budget_exceeded` too, with a message that names the session's share), so one session cannot take the whole store from the others (#1157). Neither refusal stores anything. Bytes beyond the declared size abort the transfer and remove its file: `413 transfer_size_exceeded`. A full disk aborts it too: `507 transfer_store_full`.
 - **Lifetime.** 60 minutes from creation, in any state; a janitor then removes the transfer and its file, and the handle answers `404`. **Delete a transfer as soon as its bytes are stored elsewhere**: until then it counts against the budget. An aborted transfer has no bytes and counts for nothing; its record stays until it expires, with `state: "aborted"` and `abort_reason`.
 - **Who may reach a transfer.**
   - A host: only a transfer of a session on that host, with its own credential, on its own routes. It opens `up` transfers only.
@@ -797,7 +799,7 @@ def verify(secret, headers, raw_body: bytes) -> bool:
 | `fabric_transfers_open` | Transfers in state `open` now |
 | `node_download_bytes_total` | Host agent: bytes of finished downloads that `download_pull` moved off the node |
 | `node_download_pull_failures_total` | Host agent: `download_pull` actions that failed, by `code` (the closed list) |
-| `downloads_unattributed_total` | Host agent: downloads that belonged to no session, as the node's extensions counted them (read when a pull asks the extension) |
+| `downloads_unattributed_total` | Host agent: downloads that belonged to no session, as the node's extensions counted them (read from every `downloads_poll` answer, #1157; also kept per profile for `hexactra agent doctor`) |
 
 **Download pull span:** the host agent's `download.pull` carries `size_bucket` (`0`, `lt_1mib`, `lt_10mib`, `lt_100mib`, `le_500mib`, `gt_500mib`; never the size), `outcome` and `resumed`. No id, name, path or byte of a file.
 

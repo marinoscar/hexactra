@@ -51,7 +51,11 @@ export function memoryOf(pid) {
 
 const DOWNLOAD_TERMINAL = new Set(['complete', 'interrupted', 'blocked_dangerous', 'too_large', 'cancelled']);
 
-export async function createHarness({ prefix = 'hexactra-files-e2e-' } = {}) {
+/**
+ * `handle`: an e2e's own routes, tried before the fixture's (a test that needs a page or a handler of its own keeps it
+ * in its own file instead of growing the shared fixture).
+ */
+export async function createHarness({ prefix = 'hexactra-files-e2e-', handle } = {}) {
   const binDir = process.env.HEXACTRA_BIN_DIR ?? join(root, 'target', 'debug');
   const extensionDir = join(root, 'apps', 'chrome-extension', 'dist');
   const chromium = process.env.CHROMIUM_PATH;
@@ -94,6 +98,7 @@ export async function createHarness({ prefix = 'hexactra-files-e2e-' } = {}) {
   // --- the website ---------------------------------------------------------------------------------------------------
   const fixture = createFilesFixture();
   const server = createServer((req, res) => {
+    if (handle?.(req, res)) return;
     if (!fixture.handle(req, res)) res.writeHead(404, { 'content-type': 'text/html' }).end('<h1>404</h1>');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
