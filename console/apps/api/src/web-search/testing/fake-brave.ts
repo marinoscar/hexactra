@@ -16,6 +16,8 @@ export interface FakeBraveRequest {
   query: Record<string, string>;
   /** `X-Subscription-Token` was sent. Never its value. */
   tokenPresent: boolean;
+  /** The `Cache-Control` header sent, if any (#1224). */
+  cacheControl?: string;
   timeoutMs: number | undefined;
   maxBytes: number | undefined;
 }
@@ -68,7 +70,8 @@ export class FakeBrave extends OutboundHttp {
     const u = new URL(req.url);
     const token = Object.entries(req.headers ?? {}).find(([k]) => k.toLowerCase() === 'x-subscription-token')?.[1];
     const query = Object.fromEntries(u.searchParams.entries());
-    this.requests.push({ method: req.method, url: `${u.origin}${u.pathname}`, query, tokenPresent: token !== undefined, timeoutMs: req.timeoutMs, maxBytes: req.maxBytes });
+    const sentCacheControl = Object.entries(req.headers ?? {}).find(([k]) => k.toLowerCase() === 'cache-control')?.[1];
+    this.requests.push({ method: req.method, url: `${u.origin}${u.pathname}`, query, tokenPresent: token !== undefined, ...(sentCacheControl !== undefined ? { cacheControl: sentCacheControl } : {}), timeoutMs: req.timeoutMs, maxBytes: req.maxBytes });
     const stub = this.next.shift();
     if (stub?.error) throw new OutboundHttpError(stub.error, 'scripted');
     if (stub) return { status: stub.status, headers: stub.headers ?? {}, body: typeof stub.body === 'string' ? stub.body : JSON.stringify(stub.body ?? {}) };
@@ -76,6 +79,8 @@ export class FakeBrave extends OutboundHttp {
     if ([...u.searchParams.values()].some((v) => this.keys.has(v))) return this.json(400, { type: 'ErrorResponse', error: { code: 'KEY_IN_URL' } });
     // Brave answers a missing or refused token with 422, not 401 (seen on a real deployment, #1111).
     if (!token || !this.keys.has(token)) return this.json(422, { type: 'ErrorResponse', error: { status: 422, code: 'SUBSCRIPTION_TOKEN_INVALID', detail: 'invented provider text that must never be copied', meta: { component: 'authentication' } } });
+    // Brave validates Cache-Control and accepts only `no-cache` (#1224); the transport's default `no-store` is refused.
+    if (sentCacheControl !== undefined && sentCacheControl !== 'no-cache') return this.json(422, { type: 'ErrorResponse', error: { status: 422, code: 'VALIDATION', detail: 'invented provider text that must never be copied' } });
     const count = Number(query.count ?? '20');
     if (!query.q || !Number.isInteger(count) || count < 1 || count > 20) return this.json(422, { type: 'ErrorResponse', error: { code: 'VALIDATION' } });
     if (query.freshness !== undefined && !['pd', 'pw', 'pm', 'py'].includes(query.freshness)) return this.json(422, { type: 'ErrorResponse', error: { code: 'VALIDATION' } });

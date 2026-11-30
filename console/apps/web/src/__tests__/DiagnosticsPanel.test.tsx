@@ -111,6 +111,11 @@ describe('the words', () => {
     expect(text).not.toContain('notes.private.example.test');
     expect(reportText(r, MCP, { includeHost: true })).toContain('notes.private.example.test');
   });
+
+  it("copies what the provider answered: its HTTP status and the refusal's reason (#1224)", () => {
+    const r = report('fail', [{ id: 'live_query', status: 'fail', code: 'REQUEST_REJECTED', remedy: 'REQUEST_REJECTED', ms: 198, data: { ms: 198, http: 422, reason: 'bad_request' } }]);
+    expect(reportText(r, MCP)).toContain('- live_query: fail REQUEST_REJECTED (198 ms) http=422 reason=bad_request');
+  });
 });
 
 describe('the panel', () => {
