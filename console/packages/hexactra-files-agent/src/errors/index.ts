@@ -7,7 +7,7 @@
 import { DOWNLOAD_SENTENCES } from './download';
 import { GENERAL_SENTENCES } from './general';
 import { STORE_SENTENCES } from './store';
-// errors:import E57.16 (#1150) upload codes
+import { UPLOAD_SENTENCES } from './upload';
 
 import { READ_SENTENCES } from './read';
 
@@ -18,7 +18,7 @@ export const FILE_ERROR_TABLES = {
   store: STORE_SENTENCES,
   download: DOWNLOAD_SENTENCES,
   general: GENERAL_SENTENCES,
-  // errors:table E57.16 (#1150) `upload: UPLOAD_SENTENCES,`
+  upload: UPLOAD_SENTENCES,
 
   read: READ_SENTENCES,
 

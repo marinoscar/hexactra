@@ -343,5 +343,5 @@ Every way Chrome hands the agent a file is proven case by case on real, headful 
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- **Giving the agent a file** in a chat or when a run starts (#1140), and uploading one to a website (#1150) or a connected account (#1154).
+- **Giving the agent a file** in a chat or when a run starts (#1140), and uploading one to a connected account (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
 - **Reading text in a picture or a scan** (no OCR), and the old binary Office formats (`.xls`, `.doc`).

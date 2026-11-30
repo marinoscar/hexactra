@@ -10,7 +10,7 @@ import { DEFAULT_FILES_LIMITS, type FilesContext, type FilesExt, type FilesHostE
 import { FileToolError, type FileToolErrorCode } from '../errors';
 import { filesGates } from '../gates';
 import { FakeFileReader } from './fake-reader';
-import type { DownloadInterruptReason, DownloadPort, DownloadState, DownloadView, FileListQuery, FileSource, FileStorePort, FileUsage, FileView } from '../ports';
+import type { DownloadInterruptReason, DownloadPort, DownloadState, DownloadView, FileListQuery, FileSource, FileStorePort, FileUsage, FileView, UploadPort } from '../ports';
 
 /** The clock of the fakes: a fixed instant, so "deleted in 24 h" is the same in every test. */
 export const FAKE_NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
@@ -326,7 +326,8 @@ export interface FakeFilesRunOptions extends FakeRunOptions<FilesHostExt> {
   store?: FakeFileStore;
   /** Null: a run that never opens a browser (the download tools are not offered). */
   downloads?: FakeDownloads | null;
-  // fake:option E57.16 (#1150) `upload?: FakeUpload | null;`
+  /** A fake of the upload port. Absent or null: `upload_file` is not offered. */
+  upload?: UploadPort | null;
 
   /** Null: `file_read` is not offered. Absent: a fake reader over the fake store. */
   reader?: FakeFileReader | null;
@@ -352,6 +353,7 @@ export function fakeFilesRun(options: FakeFilesRunOptions = {}): FakeFilesRun {
     reader: options.reader === undefined ? new FakeFileReader(fileStore) : options.reader,
     sites: options.allowedHosts ? fakeFileSites(options.allowedHosts) : null,
     limits: { ...FAKE_FILES_LIMITS, ...options.limits },
+    ...(options.upload ? { upload: options.upload } : {}),
     ...options.files,
   };
   const stop = new PressableControl();

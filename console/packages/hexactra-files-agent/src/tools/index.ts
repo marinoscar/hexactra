@@ -16,14 +16,14 @@ import { filesList } from './files-list';
 import { waitForDownload } from './wait-for-download';
 import { fileRead } from './file-read';
 
-// tools:import E57.16 (#1150) `import { uploadFile } from './upload-file';`
+import { uploadFile } from './upload-file';
 
 // tools:import E57.14 (#1148) `import { saveDialogAccept } from './save-dialog-accept';`
 
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 export { fileRead };
 
-// tools:export E57.16 (#1150) `export { uploadFile };`
+export { uploadFile };
 
 // tools:export E57.14 (#1148) `export { saveDialogAccept };`
 
@@ -36,7 +36,7 @@ const tools: RunnerTool<never>[] = [
   // tools:entry E57.14 (#1148) `saveDialogAccept as never,`
 
   downloadUrl as never,
-  // tools:entry E57.16 (#1150) `uploadFile as never,`
+  uploadFile as never,
 
   fileDelete as never,
 ];

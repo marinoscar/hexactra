@@ -197,3 +197,14 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 - **Several files from one click in attended mode**: the first only, until the owner decides to let the extension lift Chrome's prompt (fabric record, section 4).
 - **Provider part sizes** are from documentation; #1154 re-reads both references.
 - **A real node**: nothing here ran on one. #1162 is the acceptance.
+
+### 11. The upload tool as built (#1150)
+
+- **One tool, `upload_file`**: `files` (1 to 10 handles) and `target` (`selector`, `mark`, or `x` and `y`; exactly one). Gated like a click (the browser toolset's `site` and `risk` gates), commit-class. [decided]
+- **The files package still imports only the harness.** It names the two gates by name and takes what they read through `UploadPort.page` (`open`, `url`, `resolve`, `confirms`, `describe`, `settled`), which the host binds to the browser toolset's own functions. A host without those gates in its pipeline gets an error from the pipeline, never an ungated upload. [code]
+- **`UploadPort`** is `stage`, `act`, `release` (and `page`). `stage` checks every file before it opens one; `act` asks the browser once; `release` never throws. [code]
+- **Codes.** The fabric's `TRANSFER_FAILED` and `NODE_DISK_FULL` are `UPLOAD_TRANSFER_FAILED` and `UPLOAD_NO_ROOM` in the toolset, because a code is in one table only and those two names mean something else for a download (the file is still on the node). Added: `UPLOAD_SAME_NAME`, `UPLOAD_REFUSED`, `UPLOAD_BUSY` (a pending handoff), `UPLOAD_NO_PAGE`, `UPLOAD_UNKNOWN`. [code]
+- **What is unknown.** An operation that timed out or was cancelled, a failure the fabric did not name, a request that broke or a 5xx, Stop while the browser works, and a success whose result cannot be read: the files may be on the page. A 4xx from the control plane (an invalid action, a pending handoff, an ended session) sent nothing. [code]
+- **Stop** is checked before the call, before staging and again before the intent: an upload staged while the owner pressed Stop is not sent, and no intent is written for it. [code]
+- **`mail_attachment_to_browser`** stores the attachment (source `mail`) and uses the same port; the `runs/<user>/<run>/upload-<uuid>` staging and the `artifact_key` action shape are gone. #662 is closed by this. [code]
+- **Not done here:** the upload matrix on real Chrome through the tool (#1151), a benchmark trial's own files (#1159: `runFiles` still offers a trial no file tool), and the owner's acceptance on a real node (#1162).

@@ -13,9 +13,10 @@ import type { SnapshotFiles } from './files-availability';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
 import { readerPort } from './files/reader-port';
 import { storePort } from './files/store-port';
+import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_read'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_read'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -25,8 +26,11 @@ export interface FilesBinding {
   files: SnapshotFiles | null;
   /** Whose storage (`fileOwnerOf`). */
   owner: FileOwner;
-  /** The run's browser. Null: a run that never opens one, which is offered no download tool. */
-  browser: DownloadSession | null;
+  /**
+   * The run's browser. Null: a run that never opens one, which is offered no download tool and no `upload_file`. A session that cannot
+   * name itself or run an action with the fabric's own errors (`UploadSession`) gets the download tools only.
+   */
+  browser: (DownloadSession & Partial<UploadSession>) | null;
   /** The run's allowed sites, as the web tools read them. Null: no list. */
   sites: FileSites | null;
 }
@@ -40,7 +44,7 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
     return {
       store: storePort(d.agentFiles, s.owner),
       downloads: s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null,
-      // files:port E57.16 (#1150) `upload: ...,`
+      upload: uploadsOf(d, s),
 
       reader: readerPort(d.agentFiles, s.owner),
 
@@ -53,6 +57,14 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
     d.log.warn(`run ${s.runId}: the file tools could not be bound (${e instanceof Error ? e.name : 'error'}): not offered in this job`);
     return null;
   }
+}
+
+/** The upload port (E57.16, #1150): over the run's browser session. Null without a browser that can take an upload. */
+function uploadsOf(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s: FilesBinding): FabricUploads | null {
+  const b = s.browser;
+  if (!b || !d.agentFiles || typeof b.id !== 'function' || typeof b.actFabric !== 'function') return null;
+  const session: UploadSession = { hasSession: () => b.hasSession(), id: () => b.id!(), actFabric: (action, timeoutMs, opts) => b.actFabric!(action, timeoutMs, opts) };
+  return new FabricUploads({ session, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log });
 }
 
 /**

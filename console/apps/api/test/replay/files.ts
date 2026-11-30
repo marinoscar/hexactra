@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { DEFAULT_FILES_LIMITS, filesFamily, filesGates, filesTools, FileToolError, type FilesExt } from '@marinoscar/hexactra-files-agent';
-import { FakeDownloads, FakeFileStore } from '@marinoscar/hexactra-files-agent/testing';
+import { DEFAULT_FILES_LIMITS, filesFamily, filesGates, filesTools, FileToolError, type FilesExt, type StagedUpload, type UploadOutcome, type UploadPagePort, type UploadPoint } from '@marinoscar/hexactra-files-agent';
+import { FakeDownloads, FakeFileStore, FakeUpload } from '@marinoscar/hexactra-files-agent/testing';
 import type { ActionOp } from '@marinoscar/hexactra-browser-agent/browser-port';
 
 import type { AgentFileMeta } from '../../src/agent-files/agent-files.service';
@@ -16,6 +16,7 @@ import { SNIFF_BYTES, sniffFileType } from '../../src/agent-files/file-type';
 import { filesAvailability } from '../../src/runner/host/files-availability';
 import { downloadsStartedHook } from '../../src/runner/host/files-port';
 import { readerPort } from '../../src/runner/host/files/reader-port';
+import { browserUploadPage } from '../../src/runner/host/files/upload-port';
 import { webSites } from '../../src/runner/host/web-port';
 import type { Scenario, SiteElement } from './scenario.schema';
 
@@ -25,11 +26,45 @@ const FIXTURES = join(__dirname, '..', 'fixtures', 'file-read');
 /** The reading limits a new deployment has (the defaults of the `files` settings; the settings module itself is not loaded here). */
 const READ_SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 } satisfies FilesSettings;
 
+/** The scenario's site, as an upload needs it (`SiteBrowser.upload`). */
+export interface UploadSite {
+  upload(target: UploadPoint, names: readonly string[]): { accept: string | null; url: string } | 'NO_FILE_FIELD' | 'FIELD_SINGLE';
+}
+
+/**
+ * Uploads in a scenario (E57.16, #1150): the files toolset's fake (staging and release in memory) over the scenario's site, with what
+ * the gates read bound as the host binds it (`browserUploadPage`: the browser toolset's own reads of the scenario's page).
+ */
+export class ScenarioUpload extends FakeUpload {
+  /** Set once the scenario's browser exists. */
+  site: UploadSite | null = null;
+  /** Every file a page received, oldest first: its name, the hash of the bytes, and the page's host. */
+  readonly uploads: { name: string; sha256: string; host: string }[] = [];
+  override page: UploadPagePort = browserUploadPage;
+
+  override async act(req: { staged: StagedUpload; target: UploadPoint; signal: AbortSignal; timeoutMs: number }): Promise<UploadOutcome> {
+    const field = this.site?.upload(req.target, req.staged.files.map((f) => f.name)) ?? 'NO_FILE_FIELD';
+    if (typeof field === 'string') throw new FileToolError(field);
+    this.fieldAccepts = field.accept;
+    const out = await super.act(req);
+    let host = '';
+    try {
+      host = new URL(field.url).hostname;
+    } catch {
+      host = '';
+    }
+    for (const f of this.received.at(-1)?.files ?? []) this.uploads.push({ name: f.name, sha256: f.sha256, host });
+    return out;
+  }
+}
+
 export interface ScenarioFiles {
   ext: FilesExt;
   /** The fakes, for what is in storage at the end and what was asked of the browser. */
   store: FakeFileStore;
   downloads: FakeDownloads;
+  /** Null: the scenario never opens a browser, so `upload_file` is not offered. */
+  upload: ScenarioUpload | null;
   tools: typeof filesTools;
   family: typeof filesFamily;
   gates: typeof filesGates;
@@ -65,11 +100,13 @@ export function scenarioFiles(scenario: Scenario, allowed: (url: string) => bool
   );
   const downloads = new FakeDownloads(store);
   for (const [url, d] of Object.entries(f.urls)) downloads.urls.set(url, { name: d.name, content: d.content });
+  const upload = scenario.needsBrowser === 'never' ? null : new ScenarioUpload(store);
   const ext: FilesExt = {
     store,
     // A run that never opens a browser is offered no download tool, as the host binds it.
     downloads: scenario.needsBrowser === 'never' ? null : downloads,
     reader,
+    upload,
     sites: webSites(allowed, scenario.task.allowedDomains, []),
     // The fakes answer at once: a wait asks every 5 ms and gives up on "nothing is downloading" after 20 ms.
     limits: { ...DEFAULT_FILES_LIMITS, pollMs: 5, nothingGraceMs: 20 },
@@ -79,5 +116,5 @@ export function scenarioFiles(scenario: Scenario, allowed: (url: string) => bool
     const d = downloads.start({ name: el.download.name, content: el.download.content, ...(el.download.completeAtPoll ? { completeAtPoll: el.download.completeAtPoll } : {}) });
     return [{ download_id: d.id, name: d.name, total_bytes: d.content.length }];
   };
-  return { ext, store, downloads, tools: filesTools, family: filesFamily, gates: filesGates, startedBy, hook: downloadsStartedHook };
+  return { ext, store, downloads, upload, tools: filesTools, family: filesFamily, gates: filesGates, startedBy, hook: downloadsStartedHook };
 }

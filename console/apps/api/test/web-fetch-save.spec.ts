@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 
 import { GatePipeline } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
@@ -413,15 +413,14 @@ function memoryStore(settings: Partial<FilesSettings> = {}) {
       return row;
     },
     get: async (owner, ref) => find(owner, ref),
+    // The web port never opens a stored file: `open` is the upload port's (#1150).
+    open: async () => {
+      throw new AgentFileError('FILE_NOT_FOUND');
+    },
     list: async (owner, filter = {}) => ({ items: ready(owner).filter((r) => (!filter.source || r.source === filter.source) && (!filter.runId || r.runId === filter.runId)), nextCursor: null }),
     usage: async () => ({ files: 0, bytes: 0, quotaUsedBytes: 0, quotaBytes: 0, maxFileBytes: 0 }),
     remove: async (owner, ref) => {
       Object.assign(find(owner, ref), { state: 'deleted' });
-    },
-    // What `file_read` opens (E57.18): a file this store holds can be read.
-    open: async (owner, ref) => {
-      const row = find(owner, ref);
-      return { meta: row, stream: Readable.from([row.bytes]) };
     },
   } as FileStore;
   return { store, rows, current, fail, ready: () => [...rows.values()].filter((r) => r.state === 'ready') };

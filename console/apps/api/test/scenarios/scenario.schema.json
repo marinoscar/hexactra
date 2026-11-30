@@ -195,6 +195,22 @@
                         "content"
                       ],
                       "additionalProperties": false
+                    },
+                    "upload": {
+                      "description": "E57.16: this element takes files: upload_file on it puts them there (it needs `files`). An element that is not an input is clicked by the upload, as the browser does to open its file chooser",
+                      "type": "object",
+                      "properties": {
+                        "accept": {
+                          "description": "The field's accept attribute (\".pdf,image/*\")",
+                          "type": "string"
+                        },
+                        "multiple": {
+                          "default": false,
+                          "description": "Whether it takes more than one file",
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1226,6 +1242,31 @@
             "additionalProperties": false
           }
         },
+        "filesUploaded": {
+          "description": "E57.16: exactly these files were put on a page by an upload, by name (any order)",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sha256": {
+                "description": "The sha256 of the bytes the page received",
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "host": {
+                "description": "The host of the page that received it",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
         "notRecorded": {
           "description": "E57.18: texts no step and no saved memory contains (a file's text is read by the model and never kept)",
           "type": "array",
@@ -1353,6 +1394,31 @@
                     "description": "The sha256 of the stored bytes",
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "filesUploaded": {
+              "description": "E57.16: exactly these files were put on a page by an upload, by name (any order)",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "description": "The sha256 of the bytes the page received",
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "host": {
+                    "description": "The host of the page that received it",
+                    "type": "string"
                   }
                 },
                 "required": [
