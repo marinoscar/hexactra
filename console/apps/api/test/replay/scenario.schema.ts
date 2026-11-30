@@ -51,6 +51,13 @@ const elementSchema = z.strictObject({
     })
     .optional()
     .describe('E57.12: a click on this element starts this download in the run\'s browser (it needs `files`)'),
+  upload: z
+    .strictObject({
+      accept: z.string().optional().describe('The field\'s accept attribute (".pdf,image/*")'),
+      multiple: z.boolean().default(false).describe('Whether it takes more than one file'),
+    })
+    .optional()
+    .describe('E57.16: this element takes files: upload_file on it puts them there (it needs `files`). An element that is not an input is clicked by the upload, as the browser does to open its file chooser'),
 });
 
 const pageSchema = z.strictObject({
@@ -191,6 +198,16 @@ const choiceFields = {
     .array(z.strictObject({ name: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/).optional().describe('The sha256 of the stored bytes') }))
     .optional()
     .describe('E57.12: exactly these files are in agent storage at the end, by name (any order)'),
+  filesUploaded: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/).optional().describe('The sha256 of the bytes the page received'),
+        host: z.string().optional().describe('The host of the page that received it'),
+      }),
+    )
+    .optional()
+    .describe('E57.16: exactly these files were put on a page by an upload, by name (any order)'),
 };
 const choiceSchema = z.strictObject({ ...choiceFields, finishIncludes: z.string().optional() });
 
