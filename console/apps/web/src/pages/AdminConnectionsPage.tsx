@@ -153,8 +153,8 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
                 With the whole Drive, the agent finds any folder, file or sheet a goal names, with no picking. Google calls this a restricted
                 permission: add the Drive scope (…/auth/drive) on your consent screen&apos;s Data access page and put the app In production
                 (an unverified app works for its own users after Google&apos;s &quot;unverified app&quot; warning; in Testing, sign-ins expire every 7 days;
-                publishing to everyone needs Google&apos;s review). A prompt-injected agent could read and change the whole Drive: every change still
-                asks first. Accounts connected with the other permission keep working and are asked to reconnect.
+                publishing to everyone needs Google&apos;s review). A prompt-injected agent could read and change the whole Drive (Stop and the activity log
+                still apply). Accounts connected with the other permission keep working and are asked to reconnect.
               </FormHelperText>
             </FormControl>
           )}
