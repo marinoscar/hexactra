@@ -2,6 +2,7 @@
 // `data` carries, the one-sentence summary, and the stages the panel expects for each kind of target (a determinate list while the one
 // request runs). The titles and remedies of codes come from the remedy table the API and the CLI share (`@app/shared`, `diagnostics.json`).
 import { DIAGNOSTIC_REMEDIES, type DiagnosticRemedy } from '@app/shared';
+import { CONNECTION_PROBLEMS, connectionProblem, problemOfStages, type ConnectionProblem, type StagesProblem } from '@app/shared/connection-problems';
 
 import { CAPABILITY_WORDS } from '../connections/words';
 import type { Capability } from '../connections/api';
@@ -175,4 +176,19 @@ export function providerConsoleUrl(provider: string, s: Pick<DiagnosticStage, 'd
   }
   if (provider === 'microsoft') return 'https://entra.microsoft.com/';
   return null;
+}
+
+/** The report's one problem in plain words (E58.17): the shared table's headline, fix and button, and whether its capability checks all failed for that one reason. */
+export type ReportProblem = ConnectionProblem & Pick<StagesProblem, 'sameCause' | 'capabilityFailures' | 'stageId' | 'api'>;
+
+/**
+ * The plain-language problem of a report about a connection or a provider app (E58.17), from the shared problem table, or null when
+ * nothing failed or warned, or the code is not one a connection returns (an MCP server's or a search provider's own codes keep the
+ * remedy table's words).
+ */
+export function reportProblem(r: Pick<DiagnosticReport, 'stages'>, t: DiagnosticTarget, admin: boolean): ReportProblem | null {
+  if (t.kind === 'search_provider') return null;
+  const p = problemOfStages(r.stages);
+  if (!p || !Object.prototype.hasOwnProperty.call(CONNECTION_PROBLEMS, p.code)) return null;
+  return { ...connectionProblem(p.code, { provider: t.provider, api: p.api, admin }), sameCause: p.sameCause, capabilityFailures: p.capabilityFailures, stageId: p.stageId, api: p.api };
 }

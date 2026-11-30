@@ -591,7 +591,8 @@ describe('what goes wrong becomes an instruction', () => {
     await kit.prisma.connection.update({ where: { id: r.conns[0]!.id }, data: { status: 'needs_reconnect', statusReason: 'GRANT_REVOKED' } });
     const model = scriptedModel([[SEARCH, ['connections_list', {}], FINISH]]);
     await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
-    expect(model.outputs[0]).toMatch(/The account "Work" must be connected again by the owner\. Tell the owner and continue without it, or finish\./);
+    // E58.17: the same headline the owner's card and notification show, from the reason code.
+    expect(model.outputs[0]).toContain(`The account "Work" must be connected again by the owner. Tell the owner: "Google stopped accepting Hexactra's sign-in (it was revoked or expired). Press Reconnect and sign in again." Then continue without it, or finish.`);
     expect(JSON.parse(model.outputs[1]!).connections[0]).toMatchObject({ status: 'must be connected again by the owner', can: [] });
     await kit.prisma.connection.update({ where: { id: r.conns[0]!.id }, data: { status: 'paused' } });
     const run2 = await r.db.run.create({ data: { userId: r.userId, taskId: r.task.id, goal: r.task.goal } });

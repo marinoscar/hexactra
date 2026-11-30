@@ -145,7 +145,8 @@ describe('the panel', () => {
     mount(CONNECTION, { [`POST /connections/${ID}/diagnose`]: WARN, [`GET /connections/${ID}/diagnostics`]: [] });
     const list = await steps();
     expect(await list.findByRole('button', { name: /Time taken/, expanded: true })).toBeInTheDocument();
-    expect(screen.getByTestId('diagnostics-summary')).toHaveTextContent('It works, but:');
+    // E58.17: the plain-language headline of the table (SLOW).
+    expect(screen.getByTestId('diagnostics-summary')).toHaveTextContent('Everything works, but Google took more than 5 seconds to answer.');
     expect(list.getByText('9.1 s')).toBeInTheDocument();
   });
 
@@ -174,6 +175,48 @@ describe('the panel', () => {
     expect(onReconnect).toHaveBeenCalled();
     expect(list.queryByRole('link')).toBeNull();
     expect(list.getByText('Who can fix it: You')).toBeInTheDocument();
+  });
+
+  it('E58.17: seven checks failing for one reason are one line under the headline and its Reconnect button; the rows are collapsed below', async () => {
+    const caps = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
+    const broken = report('fail', [
+      { id: 'status', status: 'pass', code: null, remedy: null, ms: 1 },
+      { id: 'sign_in', status: 'pass', code: null, remedy: null, ms: 120 },
+      ...caps.map((c) => ({ id: `capability:${c}`, status: 'fail' as const, code: 'UNAUTHORIZED', remedy: 'UNAUTHORIZED', ms: 80 })),
+    ]);
+    const onReconnect = vi.fn();
+    mount({ ...CONNECTION, capabilities: caps }, { [`POST /connections/${ID}/diagnose`]: broken, [`GET /connections/${ID}/diagnostics`]: [] }, { actions: { onReconnect, provider: 'google' } });
+    const summary = await screen.findByTestId('diagnostics-summary');
+    expect(within(summary).getByTestId('diagnostics-headline')).toHaveTextContent("Google stopped accepting Hexactra's sign-in (it was revoked or expired).");
+    expect(summary).toHaveTextContent('Press Reconnect and sign in again.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Reconnect' }));
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+    const list = await steps();
+    const group = screen.getByTestId('stage-group');
+    expect(group).toHaveTextContent('All 7 checks failed for the same reason');
+    expect(list.queryByText('Send mail')).not.toBeInTheDocument();
+    fireEvent.click(within(group).getByRole('button', { expanded: false }));
+    expect(await list.findByText('Send mail')).toBeInTheDocument();
+    expect(list.getAllByText('Failed')).toHaveLength(7);
+  });
+
+  it("E58.17: an API that is off names it, with Google Cloud for an administrator and \"Ask your administrator\" for an owner", async () => {
+    mount(CONNECTION, { [`POST /connections/${ID}/diagnose`]: FAIL, [`GET /connections/${ID}/diagnostics`]: [] }, { actions: { provider: 'google', canAdmin: true } });
+    const summary = await screen.findByTestId('diagnostics-summary');
+    expect(within(summary).getByTestId('diagnostics-headline')).toHaveTextContent("The Google Drive API is turned off in the administrator's Google Cloud project.");
+    expect(within(summary).getByRole('link', { name: 'Open Google Cloud' })).toHaveAttribute('href', 'https://console.cloud.google.com/apis/library/drive.googleapis.com');
+    cleanup();
+    mount(CONNECTION, { [`POST /connections/${ID}/diagnose`]: FAIL, [`GET /connections/${ID}/diagnostics`]: [] }, { actions: { provider: 'google' } });
+    const owner = await screen.findByTestId('diagnostics-summary');
+    expect(owner).toHaveTextContent('Ask your administrator to fix it.');
+    expect(within(owner).queryByRole('link', { name: 'Open Google Cloud' })).not.toBeInTheDocument();
+  });
+
+  it('E58.17: the copied report keeps the codes and adds the headline', () => {
+    const text = reportText(FAIL, CONNECTION, { version: '9.9.9' });
+    expect(text).toContain('- capability:docs_read: fail API_DISABLED');
+    expect(text).toContain("Problem: API_DISABLED_DRIVE: The Google Drive API is turned off in the administrator's Google Cloud project.");
+    expect(text).toContain('Fix: Ask your administrator to fix it.');
   });
 
   it('skipped: says nothing could be checked', async () => {
@@ -207,7 +250,7 @@ describe('the panel', () => {
     expect(past.getAllByRole('button').map((b) => /^(Working|Problem)/.exec(b.textContent ?? '')?.[1])).toEqual(['Working', 'Problem']);
     fireEvent.click(past.getByText('Problem'));
     expect(await screen.findByText('You are looking at an earlier report.')).toBeInTheDocument();
-    expect(screen.getByTestId('diagnostics-summary')).toHaveTextContent('The access was withdrawn');
+    expect(screen.getByTestId('diagnostics-summary')).toHaveTextContent("Google stopped accepting Hexactra's sign-in");
   });
 
   it('opened without running, it shows the last report', async () => {
