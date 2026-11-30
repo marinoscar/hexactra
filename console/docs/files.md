@@ -299,7 +299,7 @@ Proven on real, headful Chromium with a real Save dialog and real `xdotool`: `te
 | 4 | Two jobs | each is told only of its own PDF |
 | 5 | `save_dialog_accept` with no Save window | `NO_SAVE_DIALOG`; nothing is typed into the page |
 | 6 | A page calls `showSaveFilePicker` | the window is answered, the file the page wrote is stored and removed from the machine |
-| 7 | The page suggests `../../x`, `/etc/…`, `..\..\boot.ini`, a hidden name, a name that is not ASCII | one file, one level inside the job's folder; nothing anywhere else |
+| 7 | The page suggests `../../x`, `/etc/…`, `..\..\boot.ini`, a hidden name, a name that is not ASCII | one file, one level inside the job's folder; nothing anywhere else. The stored file keeps a name that is not ASCII |
 | 8 | The page is still writing | `SAVE_NOT_WRITTEN`, then the whole file; never half a file |
 | 9 | A job with allowed sites | the Save window is answered; a desktop key from the model is refused |
 | 11 | A download behind "Ask where to save each file" | `awaiting_save_dialog`; accepted with Enter, nothing typed; stored |
