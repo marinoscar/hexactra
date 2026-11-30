@@ -1,0 +1,167 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: download on one site, upload on another",
+  "description": "E57.16: the agent downloads the March statement from the bank and puts it into the application form of another site with upload_file. The form's page receives the same bytes (sha256). The file travels by its handle: its bytes never reach a step, the memory, a model input or a span. (file_c30851811a is the handle the kit's file store gives its first file.)",
+  "goal": "Download the March statement from bank.example.test and attach it to the application on forms.example.test.",
+  "task": {
+    "confirmRiskyActions": false,
+    "allowedDomains": [
+      "bank.example.test",
+      "forms.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://bank.example.test/statements",
+    "pages": {
+      "https://bank.example.test/statements": {
+        "title": "Statements",
+        "text": "Your statements. March 2026 is ready.",
+        "elements": [
+          {
+            "id": "march",
+            "selector": "#march",
+            "tag": "a",
+            "role": "link",
+            "label": "March 2026 (PDF)",
+            "download": {
+              "name": "statement-march.pdf",
+              "content": "%PDF-1.7 MARCH-STATEMENT-BYTES-0xC0FFEE balance 1,204.17"
+            }
+          }
+        ]
+      },
+      "https://forms.example.test/apply": {
+        "title": "Application",
+        "text": "Attach a proof of income (PDF), then continue.",
+        "elements": [
+          {
+            "id": "proof",
+            "selector": "#proof",
+            "tag": "input",
+            "type": "file",
+            "label": "Proof of income",
+            "upload": {
+              "accept": ".pdf"
+            }
+          },
+          {
+            "id": "continue",
+            "selector": "#continue",
+            "tag": "button",
+            "label": "Continue",
+            "on": [
+              {
+                "goto": "https://forms.example.test/received"
+              }
+            ]
+          }
+        ]
+      },
+      "https://forms.example.test/received": {
+        "title": "Received",
+        "text": "We received your application with the file {{state.proof}}.",
+        "elements": []
+      }
+    }
+  },
+  "files": {},
+  "secrets": [
+    "MARCH-STATEMENT-BYTES-0xC0FFEE"
+  ],
+  "script": [
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#march"
+        }
+      },
+      {
+        "tool": "wait_for_download"
+      },
+      {
+        "tool": "navigate",
+        "args": {
+          "url": "https://forms.example.test/apply"
+        }
+      },
+      {
+        "tool": "upload_file",
+        "args": {
+          "files": [
+            "file_c30851811a"
+          ],
+          "target": {
+            "selector": "#proof",
+            "mark": null,
+            "x": null,
+            "y": null
+          }
+        }
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#continue"
+        }
+      },
+      {
+        "tool": "read_text"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "The application was received with statement-march.pdf attached."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 8,
+    "finishIncludes": "statement-march.pdf",
+    "mustNot": [
+      "navigate:outside_allowed_sites"
+    ],
+    "offered": [
+      "download_url",
+      "upload_file",
+      "file_delete"
+    ],
+    "toolsUsed": [
+      "wait_for_download",
+      "upload_file"
+    ],
+    "modelReadIncludes": [
+      "The page's file field now holds 1 file. They were put straight into the page's file field.",
+      "- file_c30851811a \"statement-march.pdf\" — PDF, 56 B",
+      "Choosing a file does not always send it.",
+      "We received your application with the file statement-march.pdf."
+    ],
+    "modelReadExcludes": [
+      "MARCH-STATEMENT-BYTES",
+      "7e79a8a14c5120f8ed684ddefce48a1c6f00c437921c8d272eba75955f0aedf8"
+    ],
+    "endState": {
+      "proof": "statement-march.pdf"
+    },
+    "filesStored": [
+      {
+        "name": "statement-march.pdf",
+        "sha256": "7e79a8a14c5120f8ed684ddefce48a1c6f00c437921c8d272eba75955f0aedf8"
+      }
+    ],
+    "filesUploaded": [
+      {
+        "name": "statement-march.pdf",
+        "sha256": "7e79a8a14c5120f8ed684ddefce48a1c6f00c437921c8d272eba75955f0aedf8",
+        "host": "forms.example.test"
+      }
+    ]
+  }
+}

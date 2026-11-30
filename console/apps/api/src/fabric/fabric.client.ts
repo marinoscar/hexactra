@@ -28,6 +28,8 @@ export interface FabricConfig {
 
 export interface FabricRequest {
   body?: unknown;
+  /** The request's body as bytes (`application/octet-stream`), instead of `body`: a part of a transfer (#1141). Never logged. */
+  bytes?: Uint8Array;
   query?: Record<string, string | number | boolean | undefined>;
   timeoutMs?: number;
   /** Retry network errors and 5xx (GET only by default). */
@@ -126,7 +128,8 @@ export class FabricClient {
     for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
     const headers: Record<string, string> = { authorization: `Bearer ${config.token}`, accept: 'application/json' };
     propagation.inject(context.active(), headers);
-    if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    if (opts.bytes !== undefined) headers['content-type'] = 'application/octet-stream';
+    else if (opts.body !== undefined) headers['content-type'] = 'application/json';
     const retries = opts.retries ?? (method === 'GET' ? 2 : 0);
     for (let attempt = 0; ; attempt++) {
       let res: Response;
@@ -134,7 +137,7 @@ export class FabricClient {
         res = await fetch(url, {
           method,
           headers,
-          body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+          body: opts.bytes !== undefined ? (opts.bytes as unknown as BodyInit) : opts.body === undefined ? undefined : JSON.stringify(opts.body),
           signal: timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.signal),
         });
       } catch (e) {

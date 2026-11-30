@@ -116,6 +116,8 @@ export interface ScenarioResult {
   webCalls: number;
   /** What agent storage holds at the end (E57.12): the name and the sha256 of the stored bytes. Empty without `files`. */
   filesStored: { name: string; sha256: string }[];
+  /** What pages received through an upload (E57.16): the name, the sha256 of the bytes that arrived, and the page's host. */
+  filesUploaded: { name: string; sha256: string; host: string }[];
 }
 
 const MAX_JOBS_DEFAULT = 20;
@@ -171,6 +173,8 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
         }
       : null,
   });
+  // Uploads go to the scenario's own pages (E57.16).
+  if (files?.upload) files.upload.site = site;
   const questions = new OwnerQuestions(() => ({ activations: site.activations.length, actions: site.actions.length }));
   const script = new OwnerScript(scenario.owner, secrets);
 
@@ -409,6 +413,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     pendingFailures: [],
     webCalls: web ? web.search.calls.length + web.fetch.calls.length : 0,
     filesStored: files ? files.store.files.map((f) => ({ name: f.name, sha256: f.sha256 })) : [],
+    filesUploaded: files?.upload ? [...files.upload.uploads] : [],
   };
   result.familiesUsed = [...new Set(result.calls.map((c) => c.family))].sort();
   result.failures = evaluate(result);
