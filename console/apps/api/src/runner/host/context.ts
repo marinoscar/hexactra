@@ -1,6 +1,7 @@
 // The context the app's own tool families (saved logins, identity details, cards, memories) are written against: the browser context, plus the
 // collaborators an app tool may use. These tools live in the host layer because they reach console services; they are still tools: they take
 // everything from the context and import neither the loop nor another tool.
+import type { SaveUnavailableCode } from '../sign-in-reason';
 import type { FabricSession } from '../fabric-session';
 import type { RunConnectionsInfo } from './connections/memory';
 import type { BrowserExt } from '@marinoscar/hexactra-browser-agent/context';
@@ -42,7 +43,7 @@ export interface HostExt extends BrowserExt, WebHostExt, FilesHostExt {
   /** The connections this run may use (E39.7), fixed at its start. */
   connections: RunConnectionsInfo;
   /** The saved-secret tool families this run is offered. */
-  flags: { savedLogins: boolean; savedIdentity: boolean; savedCards: boolean; saveLogin: boolean; passkeys: boolean };
+  flags: { savedLogins: boolean; savedIdentity: boolean; savedCards: boolean; saveLogin: boolean; passkeys: boolean; savedLoginsState?: string | null; saveLoginWhy?: SaveUnavailableCode | null };
 }
 
 export type HostContext = RunContext<RunMemory, HostExt>;
