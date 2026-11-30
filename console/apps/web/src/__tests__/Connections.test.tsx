@@ -158,7 +158,9 @@ describe('the list', () => {
 
     const broken = within(row('Old account'));
     expect(broken.getByText('Needs reconnect')).toBeInTheDocument();
-    expect(broken.getByText(/no longer accepts it .* Connect it again/)).toBeInTheDocument();
+    // E58.17: the reason in plain words, from the shared table, and its chip.
+    expect(broken.getByTestId('connection-problem')).toHaveTextContent("Google stopped accepting Hexactra's sign-in (it was revoked or expired). Press Reconnect and sign in again.");
+    expect(broken.getByTestId('problem-chip')).toHaveTextContent('Sign-in rejected');
     expect(broken.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
   });
 
@@ -284,6 +286,24 @@ describe('a refused sign-in (E58.8)', () => {
   });
 
 
+  it('E58.17: the card names the last test\'s problem in words, says what happened, and puts the fix next to it', async () => {
+    renderPage({
+      'GET /connections': [WORK, OUTLOOK],
+      'GET /connections/diagnostics/summary': [
+        { targetId: WORK.id, overall: 'fail', at: '2026-11-30T17:33:00.000Z', needsReconnect: true, problem: { code: 'UNAUTHORIZED', sameCause: true } },
+        { targetId: OUTLOOK.id, overall: 'fail', at: '2026-11-30T17:33:00.000Z', problem: { code: 'RATE_LIMITED', sameCause: false } },
+      ],
+    });
+    await screen.findByRole('listitem', { name: 'Connection Work' });
+    await waitFor(() => expect(within(row('Work')).getByTestId('health-chip')).toHaveTextContent(/^Sign-in rejected · checked/));
+    expect(within(row('Work')).getByTestId('connection-problem')).toHaveTextContent("Google stopped accepting Hexactra's sign-in (it was revoked or expired). Press Reconnect and sign in again.");
+    expect(within(row('Work')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'true');
+    expect(within(row('Outlook')).getByTestId('health-chip')).toHaveTextContent(/^Slowed down · checked/);
+    expect(within(row('Outlook')).getByTestId('connection-problem')).toHaveTextContent('Microsoft asked Hexactra to slow down.');
+    expect(within(row('Outlook')).getByRole('button', { name: 'Test again' })).toBeInTheDocument();
+    expect(within(row('Outlook')).getByRole('button', { name: 'Reconnect' })).toHaveAttribute('data-primary', 'false');
+  });
+
   it('a connection whose last test failed with a refused sign-in shows Reconnect on the card and starts the same flow', async () => {
     const host = renderPage({
       'GET /connections': [WORK, OUTLOOK],
@@ -396,7 +416,7 @@ describe('defaults, rename, pause, test', () => {
     const steps = within(await within(dialog).findByRole('list', { name: 'Steps of the test' }));
     expect(await steps.findByText('Read calendar')).toBeInTheDocument();
     expect(steps.getByText('Read mail')).toBeInTheDocument();
-    expect(within(dialog).getByTestId('diagnostics-summary')).toHaveTextContent('The provider refused: the permission is missing');
+    expect(within(dialog).getByTestId('diagnostics-summary')).toHaveTextContent('Google refused: this account is not allowed to do this.');
     expect(host.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual([`/connections/${WORK.id}/diagnose`]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(within(row('Work')).getByTestId('health-chip')).toHaveTextContent(/^Problem · checked/));
