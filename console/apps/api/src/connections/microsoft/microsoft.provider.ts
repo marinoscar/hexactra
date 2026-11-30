@@ -3,7 +3,9 @@
 import type { CalendarCapability, CapabilityContext, CapabilityProvider, DocumentsCapability, MailCapability } from '../capabilities';
 import { GraphClient, type GraphClientOptions } from './graph-client';
 import { MicrosoftCalendar } from './microsoft.calendar';
+import type { ConnectionFilePort } from '../files/connection-file-port';
 import { MicrosoftDocuments } from './microsoft.documents';
+import { MicrosoftFiles } from './microsoft.files';
 import { MicrosoftFolders, MicrosoftMail, SendDedupe } from './microsoft.mail';
 
 export class MicrosoftCapabilityProvider implements CapabilityProvider {
@@ -27,6 +29,10 @@ export class MicrosoftCapabilityProvider implements CapabilityProvider {
 
   documents(ctx: CapabilityContext): DocumentsCapability {
     return new MicrosoftDocuments(this.graph, ctx);
+  }
+
+  files(ctx: CapabilityContext): ConnectionFilePort {
+    return new MicrosoftFiles(this.graph, ctx);
   }
 }
 

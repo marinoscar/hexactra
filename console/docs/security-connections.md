@@ -254,6 +254,26 @@ Content (a subject, an address, a body, a cell, a file name) ends up where it sh
 - **The run's steps are stored in the clear** (recipients and subject, as above) and shown to the owner on the run page.
 - **A telemetry backend the owner configured** receives what the spans carry: no content, but connection ids, operation names and sizes.
 
+### 11a. A file of a connected account (E57.19)
+
+`file_get` brings a file of the owner's drive into agent storage. What can go wrong: the file's bytes or name reach a model, a step or a log; a provider's token or pre-authenticated download address leaks; a huge or endless file exhausts memory or storage; a file's name gives instructions.
+
+**What stops it**
+
+- **Bytes never enter a model's context, a step, a span or a log.** The file is streamed from the provider's response into the store; the model reads a handle, a name, a type and a size. **Tested** (`runner-connections-files.db.spec.ts`, "stores the file with the right sha256, answers a handle, and keeps bytes and names out of steps and spans").
+- **Flat memory and three caps:** the port's stream is cut at `fileGetBytes`, the store at `files.maxFileMb` and the owner's quota, the run at `connectionFileBytes`. A file over a cap is not stored and the provider's connection is closed. **Tested** (the conformance kit for both adapters, "streams 500 MB with flat memory", "cuts a file that hides its size"; `runner-connections-files.db.spec.ts`, "500 MB streams from the provider to storage with flat memory", "a file over the cap is cut and nothing is stored", "the run's own allowance").
+- **The token is in the request to the provider and nowhere else;** Microsoft's pre-authenticated download address is followed on the server without the token, over https only, and is never returned. A redirect from Google is not followed. **Tested** (the kit, "never passes a provider's error text through, and never shows the token", "keeps the token, the provider's text and the file name out of spans, logs and metrics"; `microsoft/connections-file-microsoft.spec.ts`).
+- **Closed codes:** a provider's own message (which can name the file) is never copied; a broken stream's socket text neither. **Tested** (the kit).
+- **The name is data.** It is sanitised by the store, shown to the model between two fixed lines that say it is information, and masked in the step. **Tested** (`runner-connections-files.db.spec.ts`, "a name with a sensitive value is masked in the step").
+- **The gate is the hub's:** a paused account, a switch that is off and a missing grant refuse before any request, and the account is explicit. **Tested** (the kit, "goes through the hub"; `runner-connections-files.db.spec.ts`).
+- **The narrow Google permission stays** (`drive.file`): the agent reads only files the app created or the owner picked. **Tested** (`connections-file-google.spec.ts`, "NOT_SHARED_WITH_APP for a file outside drive.file").
+
+**What does not stop it**
+
+- **Reading is free** (threat 2a): any run of the owner can bring any file its accounts can read into agent storage, where it lives for the store's retention (24 hours by default) and can be passed to a tool that takes a file. Sending it anywhere still asks: a mail attachment, a connection upload and an MCP call each go through the connection gate. A website upload is gated like a click (allowed sites, the risk gate), as the epic decided.
+- **A file is not scanned.** It is never opened or executed on the server.
+- **Microsoft's `Files.Read` reaches the whole drive**; there is no narrow permission to fall back on.
+
 ### 12. The sign-in flow itself (Connect)
 
 An attacker gets the owner's browser to complete a Connect with the attacker's account, or replays a callback.

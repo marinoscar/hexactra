@@ -11,7 +11,7 @@ import { STORE_SENTENCES } from './store';
 
 // errors:import E57.18 (#1152) file_read codes
 
-// errors:import E57.19 (#1153) connection file codes
+import { CONNECTION_FILE_SENTENCES } from './connection';
 
 /** Every table, by domain. Order: the order a new table was added in; it changes nothing the model reads. */
 export const FILE_ERROR_TABLES = {
@@ -22,7 +22,7 @@ export const FILE_ERROR_TABLES = {
 
   // errors:table E57.18 (#1152) `read: READ_SENTENCES,`
 
-  // errors:table E57.19 (#1153) `connection: CONNECTION_FILE_SENTENCES,`
+  connection: CONNECTION_FILE_SENTENCES,
 } as const;
 
 type Tables = typeof FILE_ERROR_TABLES;

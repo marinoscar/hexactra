@@ -268,3 +268,4 @@ The agent reaches this store through five tools (E57.12, #1146): `files_list`, `
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
 - **Giving the agent a file** in a chat or when a run starts (#1140), reading a file's text (#1152), and uploading one to a website (#1150) or a connected account (#1154).
+- A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).

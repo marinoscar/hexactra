@@ -13,8 +13,9 @@
 //     the next requests to test backoff, ambiguity and abort.
 // It is a double for the adapter's tests and for later issues' tests of what sits on top of it, not a model of Google.
 import { createHash, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
-import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse } from '../../../oauth-client/outbound-http';
+import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStreamResponse } from '../../../oauth-client/outbound-http';
 import { SCOPE } from '../google.scopes';
 
 export interface RecordedRequest {
@@ -66,7 +67,14 @@ interface DriveFile {
   size?: number;
   /** Created by the app or picked by the owner: what `drive.file` can see. */
   visible: boolean;
+  /** E57.19: the content `alt=media` serves, produced on demand (a large file, a stream that breaks). Without it, the uploaded bytes. */
+  body?: () => Readable;
+  /** E57.19: Google refuses to export this native document (larger than its export limit). */
+  exportTooLarge?: boolean;
 }
+
+/** A fake answer whose body is a file: `stream()` serves `media`, `send()` an empty body. */
+type FakeResponse = OutboundResponse & { media?: () => Readable };
 
 export interface FakeEvent {
   id: string;
@@ -167,6 +175,15 @@ export class FakeGoogleAccount {
     return id;
   }
 
+  /** E57.19: a binary file in Drive (a PDF, an image). `visible: false`: one the owner has not shared with the app. */
+  addFile(f: { name: string; mimeType?: string; bytes?: Buffer; body?: () => Readable; size?: number | null; visible?: boolean; id?: string }): string {
+    const id = f.id ?? `file-${randomUUID().slice(0, 12)}`;
+    const size = f.size === null ? undefined : (f.size ?? f.bytes?.length ?? 0);
+    this.files.push({ id, name: f.name, mimeType: f.mimeType ?? 'application/octet-stream', parents: [], modifiedTime: isoNow(), ...(size !== undefined ? { size } : {}), visible: f.visible ?? true, ...(f.body ? { body: f.body } : {}) });
+    if (f.bytes) this.uploads.set(id, f.bytes);
+    return id;
+  }
+
   /** The owner picked this file in the Google Picker: `drive.file` now sees it. */
   pick(id: string): void {
     const f = this.files.find((x) => x.id === id);
@@ -206,6 +223,7 @@ export class FakeGoogle extends OutboundHttp {
   /** E50.11: the discovery document answers this status instead of 200 (0: a lost connection). */
   discoveryStatus = 200;
   private readonly stubs: { match: RegExp; stub: FakeStub | 'network' | 'timeout'; times: number }[] = [];
+  private readonly mediaStubs: { stub: FakeStub; times: number }[] = [];
   private readonly codes = new Map<string, Code>();
   private readonly pending = new Map<string, Pending>();
   private seq = 0;
@@ -220,6 +238,11 @@ export class FakeGoogle extends OutboundHttp {
   /** The next `times` requests whose "METHOD host/path" matches get this answer instead (or a lost connection). */
   failNext(match: RegExp | string, stub: FakeStub | 'network' | 'timeout', times = 1): void {
     this.stubs.push({ match: typeof match === 'string' ? new RegExp(match) : match, stub, times });
+  }
+
+  /** E57.19: the next `times` requests for a file's CONTENT (`alt=media` or an export; not its metadata) get this answer instead. */
+  failNextMedia(stub: FakeStub, times = 1): void {
+    this.mediaStubs.push({ stub, times });
   }
 
   requestsTo(match: RegExp | string): RecordedRequest[] {
@@ -258,7 +281,19 @@ export class FakeGoogle extends OutboundHttp {
     }
   }
 
-  private async handle(req: OutboundRequest): Promise<OutboundResponse> {
+  /** E57.19: the same request with the body as a stream (`alt=media`, `files.export`); every other answer is its JSON, streamed. */
+  override async stream(req: OutboundRequest): Promise<OutboundStreamResponse> {
+    this.inFlight++;
+    this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
+    try {
+      const res: FakeResponse = await this.handle(req);
+      return { status: res.status, headers: { date: new Date(Date.now() + this.clockSkewMs).toUTCString(), ...res.headers }, stream: res.media ? res.media() : Readable.from([Buffer.from(res.body, 'utf8')]) };
+    } finally {
+      this.inFlight--;
+    }
+  }
+
+  private async handle(req: OutboundRequest): Promise<FakeResponse> {
     const url = new URL(req.url);
     const q: Record<string, string[]> = {};
     for (const [k, v] of url.searchParams) (q[k] ??= []).push(v);
@@ -309,7 +344,7 @@ export class FakeGoogle extends OutboundHttp {
     return null;
   }
 
-  private route(rec: RecordedRequest): OutboundResponse {
+  private route(rec: RecordedRequest): FakeResponse {
     const { host, path } = rec;
     if (host === 'oauth2.googleapis.com') return this.oauthEndpoint(rec);
     if (host === 'accounts.google.com' && path === '/.well-known/openid-configuration') {
@@ -569,8 +604,15 @@ export class FakeGoogle extends OutboundHttp {
     return { id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: f.modifiedTime, webViewLink: `https://drive.example.test/${f.id}`, ...(f.size !== undefined ? { size: String(f.size) } : {}) };
   }
 
-  private drive(rec: RecordedRequest, a: FakeGoogleAccount, path: string): OutboundResponse {
+  private drive(rec: RecordedRequest, a: FakeGoogleAccount, path: string): FakeResponse {
     const qp = (k: string) => rec.query[k]?.[0];
+    if (rec.method === 'GET' && (qp('alt') === 'media' || path.endsWith('/export'))) {
+      const stub = this.mediaStubs.find((x) => x.times > 0);
+      if (stub) {
+        stub.times--;
+        return json(stub.stub.status, stub.stub.body ?? {}, stub.stub.headers);
+      }
+    }
     if (rec.method === 'GET' && path === '/about') return this.needs(a, SCOPE.driveFile) ?? json(200, { user: { kind: 'drive#user' } });
     if (rec.method === 'GET' && path === '/files') {
       const denied = this.needs(a, SCOPE.driveFile);
@@ -591,7 +633,26 @@ export class FakeGoogle extends OutboundHttp {
       const denied = this.needs(a, SCOPE.driveFile);
       if (denied) return denied;
       const f = a.files.find((x) => x.id === decodeURIComponent(m[1]!));
-      return f && this.canSee(a, f) ? json(200, this.fileOut(f)) : gerr(404, 'NOT_FOUND', 'notFound', 'File not found.');
+      if (!f || !this.canSee(a, f)) return gerr(404, 'NOT_FOUND', 'notFound', `File not found: ${f?.name ?? m[1]}.`);
+      if (qp('alt') !== 'media') return json(200, this.fileOut(f));
+      // A native document has no bytes of its own: Google refuses `alt=media` for it.
+      if (f.mimeType.startsWith('application/vnd.google-apps.')) return gerr(403, 'PERMISSION_DENIED', 'fileNotDownloadable', `Only files with binary content can be downloaded: ${f.name}`);
+      const bytes = a.uploads.get(f.id) ?? Buffer.alloc(0);
+      return { status: 200, headers: { 'content-type': f.mimeType }, body: '', media: f.body ?? (() => Readable.from([bytes])) };
+    }
+    const ex = /^\/files\/([^/]+)\/export$/.exec(path);
+    if (rec.method === 'GET' && ex) {
+      const denied = this.needs(a, SCOPE.driveFile);
+      if (denied) return denied;
+      const f = a.files.find((x) => x.id === decodeURIComponent(ex[1]!));
+      if (!f || !this.canSee(a, f)) return gerr(404, 'NOT_FOUND', 'notFound', `File not found: ${f?.name ?? ex[1]}.`);
+      if (!f.mimeType.startsWith('application/vnd.google-apps.')) return gerr(403, 'PERMISSION_DENIED', 'fileNotExportable', `Export only supports Docs Editors files: ${f.name}`);
+      if (f.exportTooLarge) return gerr(403, 'PERMISSION_DENIED', 'exportSizeLimitExceeded', `This file is too large to be exported: ${f.name}`);
+      const mime = qp('mimeType') ?? '';
+      // What a real export holds is the document in that format; the fake marks the format and carries the text.
+      const text = a.docs.get(f.id) ?? JSON.stringify([...(a.sheets.get(f.id)?.values() ?? [])]);
+      const exported = Buffer.from(`EXPORT(${mime})\n${text}`);
+      return { status: 200, headers: { 'content-type': mime }, body: '', media: f.body ?? (() => Readable.from([exported])) };
     }
     if (rec.method === 'POST' && path === '/files') {
       const denied = this.needs(a, SCOPE.driveFile);

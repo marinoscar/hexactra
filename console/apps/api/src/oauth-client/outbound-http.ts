@@ -14,6 +14,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
 import { WebhookEgressError, resolveWebhookTarget, systemHostResolver, type HostResolver, type ResolvedWebhookTarget, type WebhookEgressPolicy } from '@marinoscar/platform-api/core';
 
 /** Why an outbound call did not happen or did not finish. Closed set: never a URL path, query or body. */
@@ -58,9 +59,27 @@ export interface OutboundResponse {
   bytes?: Buffer;
 }
 
+/** A response whose body is read as it arrives (E57.19: a file's bytes). The reader consumes `stream` to its end or destroys it. */
+export interface OutboundStreamResponse {
+  status: number;
+  /** Lower-cased names, first value of each. */
+  headers: Record<string, string>;
+  /** The body. It fails with an {@link OutboundHttpError} (`network`, `aborted`); destroying it closes the connection. Never size-capped here: the reader caps it. */
+  stream: Readable;
+}
+
 /** The port: the real one is {@link PinnedOutboundHttp}; a test may replace it. An abstract class so Nest can inject it. */
 export abstract class OutboundHttp {
   abstract send(req: OutboundRequest): Promise<OutboundResponse>;
+  /**
+   * The same request with the body as a stream: resolves when the headers arrived (`timeoutMs` is the wait for them), whatever the
+   * status; `maxBytes` does not apply. The same guards as `send`: the checked and pinned address, no redirect followed.
+   * The default here serves a test double that only implements `send` (a bounded body, then streamed); the real transport streams.
+   */
+  async stream(req: OutboundRequest): Promise<OutboundStreamResponse> {
+    const res = await this.send(req);
+    return { status: res.status, headers: res.headers, stream: Readable.from([res.bytes ?? Buffer.from(res.body, 'utf8')]) };
+  }
   /** Refuses (throws {@link OutboundHttpError}) a URL `send` would refuse, without sending: for validating an address when it is saved. */
   abstract check(url: string, allowedHosts?: readonly string[], allowInsecureHttp?: boolean): Promise<void>;
 }
@@ -126,6 +145,80 @@ export class PinnedOutboundHttp extends OutboundHttp {
     if (req.signal?.aborted) throw new OutboundHttpError('aborted', 'The request was cancelled.');
     const target = await checkOutboundUrl(req.url, this.resolver, req.allowedHosts ?? [], devTargetsAllowed(), req.allowInsecureHttp ?? false);
     return this.exchange(target, req);
+  }
+
+  override async stream(req: OutboundRequest): Promise<OutboundStreamResponse> {
+    if (req.signal?.aborted) throw new OutboundHttpError('aborted', 'The request was cancelled.');
+    const target = await checkOutboundUrl(req.url, this.resolver, req.allowedHosts ?? [], devTargetsAllowed(), req.allowInsecureHttp ?? false);
+    const secure = target.url.protocol === 'https:';
+    const pinned: NonNullable<RequestOptions['lookup']> = (_hostname, options, callback) => {
+      if ((options as { all?: boolean }).all) (callback as unknown as (e: null, a: { address: string; family: number }[]) => void)(null, [{ address: target.address, family: target.family }]);
+      else callback(null, target.address, target.family);
+    };
+    const headers: Record<string, string> = { 'cache-control': 'no-store', ...req.headers };
+    if (req.body !== undefined) headers['content-length'] = String(Buffer.byteLength(req.body));
+    return new Promise<OutboundStreamResponse>((resolve, reject) => {
+      let settled = false;
+      const settle = (action: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        action();
+      };
+      const clientRequest = (secure ? httpsRequest : httpRequest)(
+        {
+          method: req.method,
+          host: target.hostname,
+          port: target.url.port === '' ? (secure ? 443 : 80) : Number(target.url.port),
+          path: `${target.url.pathname}${target.url.search}`,
+          headers,
+          lookup: pinned,
+          ...(secure && !isLiteral(target.hostname) ? { servername: target.hostname } : {}),
+          agent: false,
+        },
+        (response) => {
+          const out: Record<string, string> = {};
+          for (const [name, value] of Object.entries(response.headers)) {
+            if (typeof value === 'string') out[name.toLowerCase()] = value;
+            else if (Array.isArray(value) && value[0] !== undefined) out[name.toLowerCase()] = value[0];
+          }
+          // The body's errors are closed codes too: a socket error's text may name the host.
+          const body = Readable.from(
+            (async function* () {
+              try {
+                for await (const chunk of response) yield chunk as Buffer;
+              } catch {
+                throw new OutboundHttpError(req.signal?.aborted ? 'aborted' : 'network', req.signal?.aborted ? 'The request was cancelled.' : 'Network error while reading the response.');
+              } finally {
+                req.signal?.removeEventListener('abort', onAbort);
+                if (!response.destroyed) response.destroy();
+                clientRequest.destroy();
+              }
+            })(),
+          );
+          settle(() => resolve({ status: response.statusCode ?? 0, headers: out, stream: body }));
+        },
+      );
+      const timer = setTimeout(() => {
+        settle(() => reject(new OutboundHttpError('timeout', 'The server did not answer in time.')));
+        clientRequest.destroy();
+      }, req.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      timer.unref?.();
+      const onAbort = () => {
+        settle(() => reject(new OutboundHttpError('aborted', 'The request was cancelled.')));
+        // After the headers this breaks the body, which then fails with `aborted`.
+        clientRequest.destroy(new Error('aborted'));
+      };
+      if (req.signal) {
+        if (req.signal.aborted) onAbort();
+        else req.signal.addEventListener('abort', onAbort, { once: true });
+      }
+      clientRequest.on('error', (error: NodeJS.ErrnoException) => {
+        settle(() => reject(new OutboundHttpError('network', `Network error${error.code ? ` (${error.code})` : ''}.`)));
+      });
+      if (req.body !== undefined) clientRequest.write(req.body);
+      clientRequest.end();
+    });
   }
 
   private exchange(target: ResolvedWebhookTarget, req: OutboundRequest): Promise<OutboundResponse> {
