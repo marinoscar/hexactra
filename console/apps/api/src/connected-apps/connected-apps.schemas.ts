@@ -48,10 +48,10 @@ export const appLimitsSchema = z.object({
     ),
   allowSavedLogins: z
     .boolean()
-    .describe("Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (the task or chat must have the switch on too)."),
+    .describe("Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (E58.10: there is no task or chat switch; this per-app limit is the one that applies)."),
   allowSavedIdentity: z
     .boolean()
-    .describe("Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (the task or chat must have `useSavedIdentity` on too, and `allowSavedLogins`)."),
+    .describe("Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (and `allowSavedLogins`)."),
   allowSavedCards: z
     .boolean()
     .describe("Let this app's runs pay with the owner's saved cards (E37.7). Off by default: an AI app never gets a card unless the owner allows it here (the task or chat must have `useSavedCards` on too, and `allowSavedLogins`); the app's \"confirm purchases\" limit still makes every card use ask."),

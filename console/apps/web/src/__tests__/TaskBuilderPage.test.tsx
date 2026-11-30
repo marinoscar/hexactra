@@ -109,8 +109,10 @@ describe('The task builder page', () => {
   it('changes the spec from the panel', async () => {
     const host = mount();
     const panel = await screen.findByRole('complementary', { name: 'Task so far' });
-    fireEvent.click(within(panel).getByRole('switch', { name: /saved logins/ }));
-    await waitFor(() => expect(sent(host, 'PATCH', `/task-builder/${ID}/spec`)[0]?.body).toEqual({ guardrails: { useSavedLogins: true } }));
+    // No saved-logins switch any more (E58.10): saved logins are always on; saved cards stay an opt-in.
+    expect(within(panel).queryByRole('switch', { name: /saved logins/ })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('switch', { name: /saved cards/ }));
+    await waitFor(() => expect(sent(host, 'PATCH', `/task-builder/${ID}/spec`)[0]?.body).toEqual({ guardrails: { useSavedCards: true } }));
     fireEvent.click(within(panel).getByLabelText('Remove parameter: {{Amount}} · money'));
     await waitFor(() => expect(sent(host, 'PATCH', `/task-builder/${ID}/spec`)[1]?.body).toEqual({ parameters: null }));
   });

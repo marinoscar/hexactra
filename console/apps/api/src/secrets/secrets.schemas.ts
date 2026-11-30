@@ -70,8 +70,8 @@ export const vaultStatusSchema = z.object({
 export const secretsStatusSchema = z.object({
   agentUse: z.object({
     deployment: z.boolean().describe('`secrets.agentUse.enabled` in the system settings (the administrator\'s kill switch, off by default).'),
-    user: z.boolean().describe('Your own switch (off by default).'),
-    effective: z.boolean().describe('Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows.'),
+    user: z.boolean().meta({ deprecated: true }).describe('Deprecated (E58.10, #1227): always true. There is no owner switch: with your provider ready, the agent uses the logins you opened to agents.'),
+    effective: z.boolean().describe('The deployment switch is on: the agent may look up and use your saved secrets. With it off, nothing is released, whatever Vault allows.'),
   }),
   active: z
     .object({

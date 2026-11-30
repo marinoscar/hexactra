@@ -102,7 +102,7 @@ const finish: Call = ['finish', { success: true, result: 'Done.' }];
 const notifier = { finished: jest.fn(), needsYou: jest.fn(), started: jest.fn(), savedLoginUsed: jest.fn(), savedApprovalsUsed: jest.fn() };
 
 /** One owner's world: the in-memory fabric (holding the password as the real one does), the real broker and the Save carried out through them. */
-function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 'builtin' } = {}) {
+function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 'builtin'; prepared?: string } = {}) {
   const fabric: SecretsFabric = fakeSecretsFabric(opts.page ?? LOGIN_PAGE);
   // The owner's active provider (#712): their Vault unless a test chose the built-in store.
   const policy: { provider: 'vault' | 'builtin'; activeProvider: jest.Mock } = { provider: opts.provider ?? 'vault', activeProvider: jest.fn(async (): Promise<'vault' | 'builtin'> => policy.provider) };
@@ -114,7 +114,7 @@ function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 
   saveLogins.onModuleInit();
   const supported = jest.fn(async () => opts.supported ?? true);
   const seam = {
-    prepare: async () => 'registered',
+    prepare: async () => opts.prepared ?? 'registered',
     outcome: async () => undefined,
     saveLoginSupported: supported,
     proposeSaveLogin: (userId: string, args: Parameters<SaveLoginService['propose']>[1]) => saveLogins.propose(userId, args),
@@ -507,13 +507,13 @@ describe('"Save this sign-in" on the sign-in card', () => {
     return { run, q, first, second, status };
   }
 
-  it('is offered whenever the provider can save, even for a task that does not use saved logins (the built-in store chosen): the card names the site and the store, the fabric keeps the password and the session is the owner\'s', async () => {
+  it('is offered whenever the provider can save, even for a task stored with the deprecated saved-logins switch off (the built-in store chosen): the card names the site and the store, the fabric keeps the password and the session is the owner\'s', async () => {
     const o = await plainOwner('card-offer');
     const w = world({ provider: 'builtin' });
     const { q, first } = await asked(o, w);
     expect(w.supported).toHaveBeenCalledWith(o.userId);
-    // The saved-login tools are not offered (the task does not use them); saving what the owner types is still possible.
-    expect(first.toolNames[0]).not.toContain('sign_in_with_saved_login');
+    // The saved-login tools are offered too since E58.10 (no task switch); saving what the owner types is possible alongside.
+    expect(first.toolNames[0]).toContain('sign_in_with_saved_login');
     expect([...w.fabric.handoffs.values()][0]).toMatchObject({ input: 'credentials', offerSave: true });
     // The fabric gives the kept password only to the owner of the sign-in's session.
     expect(w.fabric.sessions[0]).toMatchObject({ owner_id: o.userId });

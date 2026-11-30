@@ -43,10 +43,6 @@ export interface TaskFormValues {
   policyId: string | null;
   allowedDomains: string[];
   confirmRiskyActions: boolean;
-  /** Let the agent sign in from the owner's saved logins (E37.3, #593). */
-  useSavedLogins: boolean;
-  /** Let the agent fill identity details from the owner's saved details (E37.6). */
-  useSavedIdentity: boolean;
   /** Let the agent pay with a saved card under the owner's per-merchant approval and amount limit (E37.7). */
   useSavedCards: boolean;
   /** What an unattended run that used a saved login does at a payment: `ask` (the default) or `allow` ("Go ahead"). */
@@ -78,7 +74,7 @@ export interface TaskWithSchedules extends Task {
 }
 
 export function emptyValues(): TaskFormValues {
-  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedLogins: false, useSavedIdentity: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, schedules: [] };
+  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, schedules: [] };
 }
 
 /** The form values of a saved task. */
@@ -92,8 +88,6 @@ export function valuesFromTask(task: TaskWithSchedules): TaskFormValues {
     policyId: task.policyId ?? null,
     allowedDomains: [...task.allowedDomains],
     confirmRiskyActions: task.confirmRiskyActions,
-    useSavedLogins: task.useSavedLogins === true,
-    useSavedIdentity: task.useSavedIdentity === true,
     useSavedCards: task.useSavedCards === true,
     unattendedPayments: task.unattendedPayments === 'allow' ? 'allow' : 'ask',
     parameters: (task.parameters ?? []).map((p) => ({ ...p })),
@@ -192,8 +186,6 @@ export interface CreateTaskBody {
   hostFallback: boolean;
   allowedDomains: string[];
   confirmRiskyActions: boolean;
-  useSavedLogins: boolean;
-  useSavedIdentity: boolean;
   useSavedCards: boolean;
   unattendedPayments: UnattendedPayments;
   /** Present only when the viewer may pick a policy (`agent_policies:read`) and the policies loaded. */
@@ -224,8 +216,6 @@ function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | '
     hostFallback: values.hostFallback,
     allowedDomains: [...values.allowedDomains],
     confirmRiskyActions: values.confirmRiskyActions,
-    useSavedLogins: values.useSavedLogins,
-    useSavedIdentity: values.useSavedIdentity,
     useSavedCards: values.useSavedCards,
     unattendedPayments: values.unattendedPayments,
     parameters: savedParameters(values),
@@ -285,7 +275,7 @@ export interface MappedError {
   banner: string | null;
 }
 
-const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedLogins', 'useSavedIdentity', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo'];
+const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo'];
 
 /** `allowedDomains.2` (zod) and `schedules[1].cron` (the schedule checks) in one spelling: `a[2]`, `schedules[1].cron`. */
 export function normalizePath(path: unknown): string {

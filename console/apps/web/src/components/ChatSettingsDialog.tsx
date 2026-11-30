@@ -13,7 +13,7 @@ import { MachinePicker, useFleetHosts } from './MachinePicker';
 import { ProfilePicker } from './ProfilePicker';
 import { SuggestMemoriesSwitch } from '../memories/SuggestMemoriesSwitch';
 import { UseSavedTasksSwitch } from './UseSavedTasksSwitch';
-import { SavedLoginsToggle } from '../secrets/SavedLoginsSwitch';
+import { SavedCardsToggle } from '../secrets/SavedLoginsSwitch';
 
 export interface ChatSettingsDialogProps {
   open: boolean;
@@ -23,7 +23,7 @@ export interface ChatSettingsDialogProps {
   onSave: (settings: ChatSettings) => Promise<void>;
 }
 
-const settingsOf = (chat: Chat): ChatSettings => ({ profile: chat.profile, hostId: chat.hostId, hostFallback: chat.hostFallback, policyId: chat.policyId, allowedDomains: chat.allowedDomains, confirmRiskyActions: chat.confirmRiskyActions, useSavedLogins: chat.useSavedLogins ?? false, useSavedIdentity: chat.useSavedIdentity ?? false, useSavedCards: chat.useSavedCards ?? false, recordVideo: chat.recordVideo ?? false });
+const settingsOf = (chat: Chat): ChatSettings => ({ profile: chat.profile, hostId: chat.hostId, hostFallback: chat.hostFallback, policyId: chat.policyId, allowedDomains: chat.allowedDomains, confirmRiskyActions: chat.confirmRiskyActions, useSavedCards: chat.useSavedCards ?? false, recordVideo: chat.recordVideo ?? false });
 
 /**
  * How the chat's runs execute: the machine, the browser profile, the agent
@@ -90,14 +90,8 @@ export function ChatSettingsDialog({ open, chat, onClose, onSave }: ChatSettings
               Watch each run afterwards on its page. The video is not masked: anything on the page or typed into it is visible. Only you can watch it.
             </FormHelperText>
           </Box>
-          {/* Disabled, with the reason, while no provider is connected or a switch is off (E37.4, #593). */}
-          <SavedLoginsToggle
-            checked={values.useSavedLogins}
-            disabled={busy}
-            onChange={(useSavedLogins) => setValues((v) => ({ ...v, useSavedLogins, ...(useSavedLogins ? {} : { useSavedIdentity: false, useSavedCards: false }) }))}
-            identity={{ checked: values.useSavedIdentity, onChange: (useSavedIdentity) => setValues((v) => ({ ...v, useSavedIdentity })) }}
-            cards={{ checked: values.useSavedCards, onChange: (useSavedCards) => setValues((v) => ({ ...v, useSavedCards })) }}
-          />
+          {/* Saved logins and details have no switch (E58.10): with a provider ready, every chat uses them. Cards stay an opt-in. */}
+          <SavedCardsToggle checked={values.useSavedCards} disabled={busy} onChange={(useSavedCards) => setValues((v) => ({ ...v, useSavedCards }))} />
           {canReadConnections && (
             <Stack spacing={1} component="section" aria-label="Tools and accounts">
               <Typography variant="subtitle2" component="h3">

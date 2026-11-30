@@ -117,8 +117,6 @@ function EditableText({ label, value, multiline, onSave, disabled }: { label: st
 
 const GUARDRAILS: { key: keyof NonNullable<TaskBuilderSpec['guardrails']>; label: string }[] = [
   { key: 'confirmRiskyActions', label: 'Confirm before purchases and other hard-to-undo steps' },
-  { key: 'useSavedLogins', label: 'Sign in with my saved logins' },
-  { key: 'useSavedIdentity', label: 'Fill my saved details' },
   { key: 'useSavedCards', label: 'Pay with my saved cards' },
 ];
 

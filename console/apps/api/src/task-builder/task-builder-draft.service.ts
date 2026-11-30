@@ -12,7 +12,6 @@ import { PoliciesService } from '../policies/policies.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRequestOutcomes } from '../questions/chat-request-record';
 import { scheduleProblem } from '../schedules/cron';
-import { ownerDefaultUseSavedLogins } from '../secrets/saved-logins-default';
 import type { NeedsBrowser, UnattendedPayments } from '../tasks/tasks.schemas';
 import './task-builder.errors';
 import { TASK_BUILDER_FEATURE_ID } from './task-builder.feature';
@@ -129,8 +128,7 @@ export class TaskBuilderDraftService {
     const schedules = this.schedules(spec, new Set(parameters.map((p) => p.key)), warnings);
 
     const g = spec.guardrails ?? {};
-    const useSavedLogins = g.useSavedLogins ?? (await ownerDefaultUseSavedLogins(this.prisma, userId));
-    if (!useSavedLogins && (g.useSavedIdentity || g.useSavedCards)) warnings.push('Saved details and saved cards need "Sign in with my saved logins": turn it on, or they stay unused.');
+    // E58.10: saved logins and identity details are always on; the spec's switches for them are ignored. Cards stay an opt-in.
 
     return {
       name: (written?.name || spec.name || c.title || 'New task').slice(0, NAME_MAX),
@@ -141,8 +139,8 @@ export class TaskBuilderDraftService {
       policyId,
       allowedDomains: spec.allowedDomains ?? [],
       confirmRiskyActions: g.confirmRiskyActions ?? false,
-      useSavedLogins,
-      useSavedIdentity: g.useSavedIdentity ?? false,
+      useSavedLogins: true,
+      useSavedIdentity: true,
       useSavedCards: g.useSavedCards ?? false,
       // The owner switches recording on in the task form; the builder never does (#906).
       recordVideo: false,

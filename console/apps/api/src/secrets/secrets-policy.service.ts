@@ -1,13 +1,14 @@
-// The two switches of "the agent may use stored secrets" (E37.2, #591): the deployment's (system setting
-// `secrets.agentUse.enabled`, default off) and the owner's (user setting `secrets.agentUse.enabled`, default off).
-// BOTH must be on, whatever a Vault allows: this is Hexactra's own kill switch, in front of Vault's.
+// "The agent may use stored secrets" (E37.2, #591): the deployment's switch (system setting `secrets.agentUse.enabled`,
+// default off) is Hexactra's own kill switch, in front of Vault's. The owner's switch was removed (E58.10, #1227: "simple by
+// default, trust the agent"): an owner whose provider is ready lets the agent use what they opened to agents. A stored
+// user `secrets.agentUse.enabled` is ignored.
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { secretsStoreMounted } from './builtin/secrets-store.loader';
 import { StoreKeyRing, secretsStoreEnabled, secretsStoreKeyConfigured } from './builtin/store.keys';
-import { resolveSecretsSystemSettings, secretsAgentUseOf, secretsDefaultUseSavedLoginsOf, secretsProviderOf, type ResolvedSecretsSystemSettings, type SecretsProviderId } from './secrets.settings';
+import { resolveSecretsSystemSettings, secretsDefaultUseSavedLoginsOf, secretsProviderOf, type ResolvedSecretsSystemSettings, type SecretsProviderId } from './secrets.settings';
 
 /** How stale the cached system settings may be: a switch takes effect within a few seconds. */
 export const SECRETS_SETTINGS_CACHE_MS = 5_000;
@@ -54,10 +55,12 @@ export class SecretsPolicyService {
     this.cached = null;
   }
 
-  /** The owner's switch, read from their settings document. */
-  async userSwitch(userId: string): Promise<boolean> {
-    const row = await this.prisma.userSettings.findUnique({ where: { userId }, select: { value: true } });
-    return secretsAgentUseOf(row?.value);
+  /**
+   * The owner's switch: always on since E58.10 (#1227). The owner's provider being ready (Vault connected, or the built-in store)
+   * and their per-login "open to agents" are what decide; a stored user `secrets.agentUse.enabled` is ignored.
+   */
+  async userSwitch(_userId: string): Promise<boolean> {
+    return true;
   }
 
   /** Which provider the owner chose (`vault` unless they picked the built-in store). One is active at a time. */
@@ -103,7 +106,7 @@ export class SecretsPolicyService {
     return secretsDefaultUseSavedLoginsOf(row?.value);
   }
 
-  /** The state of both switches for an owner. `effective` is what `secrets_lookup` and the fabric registration obey. */
+  /** The state of the switches for an owner (`user` is always true, E58.10). `effective` is what `secrets_lookup` and the fabric registration obey. */
   async agentUse(userId: string): Promise<AgentUseState> {
     const [system, user] = await Promise.all([this.system(), this.userSwitch(userId)]);
     return { deployment: system.agentUse.enabled, user, effective: system.agentUse.enabled && user };

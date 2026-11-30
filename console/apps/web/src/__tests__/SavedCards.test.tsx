@@ -171,41 +171,31 @@ function mountTaskForm(scopes: string[]) {
 }
 
 describe('the task form', () => {
-  it('has the card sub-switch under the saved-logins one: off, disabled with a reason until logins are on and the card permissions granted', async () => {
+  it('has the card switch in the payment settings (a per-task opt-in, E58.10): off, and disabled with a reason until the card permissions are granted', async () => {
     mountTaskForm(['vault:items_read', 'vault:items_fill']);
     await screen.findByRole('form', { name: 'New task' });
-    const logins = () => screen.getByRole('switch', { name: 'Use my saved logins and details' });
     const cards = () => screen.getByRole('switch', { name: 'Also pay with my saved cards' });
-    await waitFor(() => expect(logins()).toBeEnabled());
-    expect(cards()).toBeDisabled();
-    expect(screen.getByTestId('saved-cards-help')).toHaveTextContent('Turn on saved logins first.');
-    fireEvent.click(logins());
     await waitFor(() => expect(screen.getByTestId('saved-cards-help')).toHaveTextContent(/Allow .Let the agent pay with a saved card. on the Secrets page first/));
     expect(cards()).toBeDisabled();
     expect(cards()).not.toBeChecked();
+    expect(screen.queryByRole('switch', { name: /saved logins/ })).not.toBeInTheDocument();
   });
 
-  it('with the permissions: the switch works, says what protects the owner, and the task is created with useSavedCards (and turning logins off turns it off)', async () => {
+  it('with the permissions: the switch works, says what protects the owner, and the task is created with useSavedCards', async () => {
     const host = mountTaskForm(CARD_SCOPES);
     await screen.findByRole('form', { name: 'New task' });
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Buy' } });
     fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Buy the books' } });
-    const logins = () => screen.getByRole('switch', { name: 'Use my saved logins and details' });
     const cards = () => screen.getByRole('switch', { name: 'Also pay with my saved cards' });
-    await waitFor(() => expect(logins()).toBeEnabled());
-    fireEvent.click(logins());
     await waitFor(() => expect(cards()).toBeEnabled());
+    expect(cards()).not.toBeChecked();
     expect(cards()).toHaveAccessibleDescription(/never sees the card number, the expiry or the code/);
     expect(cards()).toHaveAccessibleDescription(/You are asked the first time at each shop/);
     fireEvent.click(cards());
     expect(cards()).toBeChecked();
-    fireEvent.click(logins());
-    await waitFor(() => expect(cards()).toBeDisabled());
-    fireEvent.click(logins());
-    fireEvent.click(cards());
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('task page');
-    expect(host.requests.find((r) => r.method === 'POST' && r.path === '/tasks')!.body).toMatchObject({ useSavedLogins: true, useSavedCards: true });
+    expect(host.requests.find((r) => r.method === 'POST' && r.path === '/tasks')!.body).toMatchObject({ useSavedCards: true });
   });
 });
 

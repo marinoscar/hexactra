@@ -3,7 +3,6 @@ import { Prisma } from '@prisma/client';
 
 import { deprecatedConnectionFields, type ConnectionSelectionView } from '../connections/agent-connections';
 import { PrismaService } from '../prisma/prisma.service';
-import { ownerDefaultUseSavedLogins } from '../secrets/saved-logins-default';
 import { readConfirmedActions, withConfirmedLead } from '../runner/confirmed-actions';
 import { STEP_QUESTION_SELECT, stepView } from './run-trace.view';
 import { assertTransition, isTerminal, type RunStatus } from './run-status';
@@ -132,7 +131,8 @@ export class TasksService {
    */
   async createTask(userId: string, input: CreateTaskDto, request?: RequestWithHeaders) {
     // E50.17: `connections` and `connectionsMode` are deprecated, accepted and ignored: a run gets every tool the owner switched on.
-    const { policyId, schedules, parameters: defs, outputs: outputDefs, useSavedLogins, connections: _connections, connectionsMode: _mode, ...fields } = input;
+    // E58.10: `useSavedLogins` and `useSavedIdentity` are deprecated, accepted and ignored: saved logins and details are always on.
+    const { policyId, schedules, parameters: defs, outputs: outputDefs, useSavedLogins: _logins, useSavedIdentity: _identity, connections: _connections, connectionsMode: _mode, ...fields } = input;
     // The goal's `{{Name}}` parameters (#552): inferred where not defined, checked (400 names the problem).
     const parameters = prepareParameters(fields.goal, defs);
     // The values a run must return (E39.5, #600): keys derived, checked; none stored as null.
@@ -141,7 +141,6 @@ export class TasksService {
     const prepared = schedules?.length && this.taskSchedules ? await this.taskSchedules.prepare(userId, schedules, { request, parameters }) : [];
     const limits = { maxSteps: fields.maxSteps, maxMinutes: fields.maxMinutes, model: fields.model ?? null };
     const policyRef = policyId !== undefined ? policyId : this.policies && !isDefaultLimits(limits) ? await this.policies.ensureLegacyPolicy(userId, fields.name, limits) : null;
-    // Absent: the owner's `secrets.defaultUseSavedLogins` (E37.3), off unless they turned it on.
     const data = {
       ...fields,
       userId,
@@ -150,7 +149,6 @@ export class TasksService {
       policyRef,
       parameters: parameters as unknown as Prisma.InputJsonValue,
       outputs: outputs.length ? (outputs as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
-      useSavedLogins: useSavedLogins ?? (await ownerDefaultUseSavedLogins(this.prisma, userId)),
     };
     if (prepared.length === 0) return (await this.withSpend(userId, [await this.db(userId).task.create({ data })]))[0]!;
     const t = await this.prisma.$transaction(async (tx) => {
@@ -163,8 +161,8 @@ export class TasksService {
 
   /** Update a task. A legacy limit in the patch re-derives the task's policy unless `policyId` is also given. */
   async updateTask(userId: string, id: string, patch: UpdateTaskDto) {
-    // E50.17: the deprecated `connections` and `connectionsMode` are accepted and ignored.
-    const { policyId, parameters: defs, outputs: outputDefs, connections: _connections, connectionsMode: _mode, ...fields } = patch;
+    // E50.17: the deprecated `connections` and `connectionsMode` are accepted and ignored; so are `useSavedLogins` and `useSavedIdentity` (E58.10).
+    const { policyId, parameters: defs, outputs: outputDefs, useSavedLogins: _logins, useSavedIdentity: _identity, connections: _connections, connectionsMode: _mode, ...fields } = patch;
     await this.policies?.assertAssignable(userId, policyId);
     const data: Prisma.TaskUpdateManyMutationInput = { ...fields };
     // A new goal or new definitions: the parameters are reconciled with the goal again (#552).

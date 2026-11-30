@@ -284,13 +284,14 @@ describe('the agent path: the provider and Vault’s rules', () => {
     expect((plain as SecretsProviderError).code).toBe('refused');
   });
 
-  it('the kill switches close everything: deployment, owner, and the chosen provider', async () => {
+  it('the kill switches close everything: the deployment and the chosen provider; the owner\'s stored switch is ignored (E58.10)', async () => {
     await setDeployment(admin, false);
     await expect(releaseField(openId, 'password')).rejects.toMatchObject({ code: 'disabled' });
     await expect(provider.lookup(owner.userId, ORIGIN, 'login')).rejects.toMatchObject({ code: 'disabled' });
     await setDeployment(admin, true);
+    // An owner switch stored off by an older console does not stop the store.
     await setOwner(owner, { enabled: false });
-    await expect(releaseField(openId, 'password')).rejects.toMatchObject({ code: 'disabled' });
+    expect(text(await releaseField(openId, 'username'))).toBe(USERNAME);
     await setOwner(owner, { enabled: true, provider: 'vault' });
     await expect(releaseField(openId, 'password')).rejects.toMatchObject({ code: 'disabled' });
     await setOwner(owner, { provider: 'builtin' });

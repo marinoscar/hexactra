@@ -73,10 +73,10 @@ model Conversation {
   /// DEPRECATED (E50.17, #987): no longer read or written; every chat may use everything its owner switched on. Was (#969): `all` or
   /// `listed`. Kept for one release; a follow-up removes it.
   connectionsMode String           @default("all") @map("connections_mode") @db.VarChar(8)
-  /// Let the chat's runs sign in from the owner's saved logins (E37.3): an opt-in, off by default (new chats start from the owner's `secrets.defaultUseSavedLogins`).
-  useSavedLogins Boolean           @default(false) @map("use_saved_logins")
-  /// Let the chat's runs fill identity details from the owner's saved details (E37.6): off by default.
-  useSavedIdentity Boolean         @default(false) @map("use_saved_identity")
+  /// Deprecated (E58.10, #1227): saved logins are always on when the owner's provider is ready. Kept (true, never written); not read.
+  useSavedLogins Boolean           @default(true) @map("use_saved_logins")
+  /// Deprecated (E58.10, #1227): saved identity details are always on with saved logins. Kept (true, never written); not read.
+  useSavedIdentity Boolean         @default(true) @map("use_saved_identity")
   /// Let the chat's runs pay with a saved card (E37.7): off by default.
   useSavedCards Boolean            @default(false) @map("use_saved_cards")
   /// Record a video of the chat's runs (epic #755, #906): off by default. The video is not masked and is owner-only.

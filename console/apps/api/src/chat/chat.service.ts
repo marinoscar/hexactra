@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { Prisma, type ChatMessage, type ChatMessageKind, type ChatMessageRole, type Conversation } from '@prisma/client';
 
 import type { ConnectionSelectionView } from '../connections/agent-connections';
-import { ownerDefaultUseSavedLogins } from '../secrets/saved-logins-default';
 import { PoliciesService } from '../policies/policies.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RunDeleteService } from '../tasks/run-delete.service';
@@ -202,9 +201,7 @@ export class ChatService {
         ...(input.policyId !== undefined ? { policyRef: input.policyId } : {}),
         ...(input.allowedDomains !== undefined ? { allowedDomains: input.allowedDomains } : {}),
         ...(input.confirmRiskyActions !== undefined ? { confirmRiskyActions: input.confirmRiskyActions } : {}),
-        // Absent: the owner's `secrets.defaultUseSavedLogins` (off unless they turned it on).
-        useSavedLogins: input.useSavedLogins ?? (await ownerDefaultUseSavedLogins(this.prisma, userId)),
-        ...(input.useSavedIdentity !== undefined ? { useSavedIdentity: input.useSavedIdentity } : {}),
+        // E58.10: `useSavedLogins` and `useSavedIdentity` are deprecated, accepted and ignored (always on; the columns default to true).
         ...(input.useSavedCards !== undefined ? { useSavedCards: input.useSavedCards } : {}),
         ...(input.recordVideo !== undefined ? { recordVideo: input.recordVideo } : {}),
       },
@@ -225,7 +222,8 @@ export class ChatService {
   }
 
   async update(userId: string, id: string, patch: UpdateChatDto): Promise<ChatView> {
-    const { policyId, connections: _connections, connectionsMode: _mode, ...fields } = patch;
+    // E58.10: the deprecated `useSavedLogins` and `useSavedIdentity` are accepted and ignored.
+    const { policyId, connections: _connections, connectionsMode: _mode, useSavedLogins: _logins, useSavedIdentity: _identity, ...fields } = patch;
     await this.policies?.assertAssignable(userId, policyId);
     const data: Prisma.ConversationUpdateManyMutationInput = { ...fields, ...(policyId !== undefined ? { policyRef: policyId } : {}) };
     const { count } = await this.db(userId).conversation.updateMany({ where: { id }, data });

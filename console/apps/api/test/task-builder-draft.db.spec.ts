@@ -100,7 +100,8 @@ describe('task builder draft (E42.2)', () => {
       confirmRiskyActions: true,
       useSavedLogins: true,
       useSavedCards: true,
-      useSavedIdentity: false,
+      // Always on since E58.10: the spec's switch is ignored.
+      useSavedIdentity: true,
       unattendedPayments: 'allow',
       needsBrowser: 'always',
       connections: [{ connectionId: marin.id, access: 'read_write' }],
@@ -136,7 +137,6 @@ describe('task builder draft (E42.2)', () => {
       'No active account is named "Nobody": add it under Accounts, or choose another.',
       'The agent policy "00000000-0000-4000-8000-000000000000" is not one you can use: the task follows your default policy.',
       'A schedule\'s value for "Court" was left out: the task has no such parameter.',
-      'Saved details and saved cards need "Sign in with my saved logins": turn it on, or they stay unused.',
     ]);
   });
 

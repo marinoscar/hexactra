@@ -14,7 +14,7 @@ The task builder (epic E42, #717) is an AI that interviews you about a task you 
    2. where: the sites, whether to keep the agent to them, and which connected account the goal names (every task can use everything you switched on in Connections and tools, E50.17, so this is only the account the goal should use);
    3. what changes between runs: each becomes a `{{Name}}` parameter; a person or an account you have a memory for gets that memory as its default;
    4. what to keep from every run: outputs (a confirmation number, an amount, a date);
-   5. guardrails: confirm before purchases and other hard-to-undo steps, saved logins, saved details, saved cards, what an unattended run does at a payment;
+   5. guardrails: confirm before purchases and other hard-to-undo steps, saved cards, what an unattended run does at a payment (saved logins and details are always on, E58.10: the spec's switches for them are ignored);
    6. when it runs: none, or schedules in your time zone, with preset values for parameters a scheduled run cannot ask for;
    7. the agent policy, when speed, cost or thoroughness matter to you;
    8. what the agent does when something goes wrong (sold out, a login needed, the site down).

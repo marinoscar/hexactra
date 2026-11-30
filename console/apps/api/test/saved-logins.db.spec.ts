@@ -14,6 +14,7 @@ import { QuestionsService } from '../src/questions/questions.service';
 import { GoalRunnerService } from '../src/runner/goal-runner.service';
 import { RunSecretsService } from '../src/secrets/run-secrets.service';
 import { TasksService } from '../src/tasks/tasks.service';
+import { benchmarkRunContext } from '../src/runner/host/run-limits';
 import { FIXTURE, fakeSecretsFabric, type SecretsFabric } from './support/fake-secrets-fabric';
 
 let app: NestFastifyApplication;
@@ -108,36 +109,48 @@ async function everythingAbout(runId: string): Promise<{ stored: string; steps: 
 const PASSWORDS = [FIXTURE.password, FIXTURE.sitePassword, FIXTURE.code];
 
 describe('saved logins: the opt-in', () => {
-  it('offers no saved-login tool without the task switch, with it off in the seam, or from an app that is not allowed; and offers all three with them', async () => {
-    const off = await owner('optin-off', { useSavedLogins: false });
-    const seamOff = secretsSeam();
+  it('E58.10: with a ready provider every run gets the tools, with no switch: an old task row stored off, and a run of no task or chat', async () => {
+    const old = await owner('optin-old-row', { useSavedLogins: false });
+    const seam = secretsSeam();
     const fabric = fakeSecretsFabric(LOGIN_PAGE);
     const a = scriptedAi([[finish()]]);
-    expect(await runnerOf(fabric, a.ai, seamOff.seam).advance((await off.newRun()).id, off.userId, null)).toBe('succeeded');
-    expect(a.toolNames[0]).not.toContain('saved_logins');
-    expect(a.toolNames[0]).not.toContain('sign_in_with_saved_login');
-    expect(a.toolNames[0]).not.toContain('type_saved_code');
-    // The switch is off: the seam is not even asked, and the session carries no owner.
-    expect(seamOff.prepare).not.toHaveBeenCalled();
-    expect(fabric.sessions[0]).not.toHaveProperty('owner_id');
+    expect(await runnerOf(fabric, a.ai, seam.seam).advance((await old.newRun()).id, old.userId, null)).toBe('succeeded');
+    expect(a.toolNames[0]).toEqual(expect.arrayContaining(['saved_logins', 'sign_in_with_saved_login', 'type_saved_code']));
+    expect(seam.prepare).toHaveBeenCalledWith(old.userId);
+    expect(fabric.sessions[0]).toMatchObject({ owner_id: old.userId });
 
-    const on = await owner('optin-on');
-    const seam = secretsSeam();
-    const fabric2 = fakeSecretsFabric(LOGIN_PAGE);
+    // A run of no task and no chat (the API's one-off run).
+    const lone = await owner('optin-lone');
+    const run = await lone.db.run.create({ data: { userId: lone.userId, goal: 'Check the account' } });
     const b = scriptedAi([[finish()]]);
-    expect(await runnerOf(fabric2, b.ai, seam.seam).advance((await on.newRun()).id, on.userId, null)).toBe('succeeded');
+    expect(await runnerOf(fakeSecretsFabric(LOGIN_PAGE), b.ai, secretsSeam().seam).advance(run.id, lone.userId, null)).toBe('succeeded');
     expect(b.toolNames[0]).toEqual(expect.arrayContaining(['saved_logins', 'sign_in_with_saved_login', 'type_saved_code']));
-    expect(seam.prepare).toHaveBeenCalledWith(on.userId);
-    expect(fabric2.sessions[0]).toMatchObject({ owner_id: on.userId });
 
-    // A provider that is not connected, or a switch of the secrets slice that is off: no tools, and the run says so.
+    // A provider that is not connected, or the deployment's kill switch off (`not_enabled`): no tools, and the run says so.
     for (const reason of ['not_enabled', 'not_connected', 'needs_reconnect', 'unavailable'] as const) {
       const o = await owner(`optin-${reason}`);
       const c = scriptedAi([[finish()]]);
-      expect(await runnerOf(fakeSecretsFabric(LOGIN_PAGE), c.ai, secretsSeam(reason).seam).advance((await o.newRun()).id, o.userId, null)).toBe('succeeded');
+      const f = fakeSecretsFabric(LOGIN_PAGE);
+      expect(await runnerOf(f, c.ai, secretsSeam(reason).seam).advance((await o.newRun()).id, o.userId, null)).toBe('succeeded');
       expect(c.toolNames[0]).not.toContain('saved_logins');
+      expect(c.toolNames[0]).not.toContain('sign_in_with_saved_login');
       expect(c.inputs[0]).toContain('Saved logins are not available for this run');
+      expect(f.sessions[0]).not.toHaveProperty('owner_id');
     }
+  });
+
+  it('a benchmark trial runs isolated: no saved-login tool, and the seam is not asked (E56)', async () => {
+    const o = await owner('optin-benchmark');
+    const run = await o.db.run.create({
+      data: { userId: o.userId, trigger: 'benchmark', goal: 'Check the account', context: benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-0000000000b1', trialId: '00000000-0000-4000-8000-0000000000b2', allowedDomains: ['app.example.test'], confirmRiskyActions: false }) as never },
+    });
+    const seam = secretsSeam();
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    const a = scriptedAi([[finish()]]);
+    await runnerOf(fabric, a.ai, seam.seam).advance(run.id, o.userId, null);
+    expect(a.toolNames[0]).not.toContain('saved_logins');
+    expect(seam.prepare).not.toHaveBeenCalled();
+    expect(fabric.sessions[0]).not.toHaveProperty('owner_id');
   });
 
   it('an AI app run gets the tools only if the app\'s limits allow saved logins (default: no)', async () => {
@@ -169,15 +182,15 @@ describe('saved logins: the opt-in', () => {
     }
   });
 
-  it('a chat run follows the chat\'s switch', async () => {
+  it('a chat run gets the tools whatever the chat\'s stored (deprecated) switch says (E58.10)', async () => {
     const { userId } = await login(`saved-chat-optin-${stamp}@example.test`);
     const db = prisma.forUser({ userId });
-    for (const on of [false, true]) {
-      const chat = await db.conversation.create({ data: { userId, title: 'Sign in', useSavedLogins: on } });
+    for (const stored of [false, true]) {
+      const chat = await db.conversation.create({ data: { userId, title: 'Sign in', useSavedLogins: stored } });
       const run = await db.run.create({ data: { userId, conversationId: chat.id, trigger: 'chat', goal: 'Sign in' } });
       const a = scriptedAi([[finish()]]);
       expect(await runnerOf(fakeSecretsFabric(LOGIN_PAGE), a.ai, secretsSeam().seam).advance(run.id, userId, null)).toBe('succeeded');
-      expect(a.toolNames[0]!.includes('saved_logins')).toBe(on);
+      expect(a.toolNames[0]!.includes('saved_logins')).toBe(true);
     }
   });
 });
@@ -635,38 +648,33 @@ describe('saved logins: crash safety', () => {
   });
 });
 
-describe('saved logins: the owner\'s defaults (API)', () => {
+describe('saved logins: old clients that send the deprecated fields (API, E58.10)', () => {
   const call = (token: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, ...(payload === undefined ? {} : { payload: payload as object }) });
 
-  it('new tasks and chats start from secrets.defaultUseSavedLogins, off unless the owner turned it on; each keeps its own switch', async () => {
-    const { token, userId } = await login(`saved-defaults-${stamp}@example.test`);
+  it('a task or chat sent with useSavedLogins/useSavedIdentity off is accepted, the fields are ignored, and they read true; the old user settings are accepted', async () => {
+    const { token } = await login(`saved-defaults-${stamp}@example.test`);
     const body = { name: 'Check', goal: 'Check the account' };
-    const created = (await call(token, 'POST', '/api/tasks', body)).json<{ data: { id: string; useSavedLogins: boolean; unattendedPayments: string } }>().data;
-    expect(created).toMatchObject({ useSavedLogins: false, unattendedPayments: 'ask' });
-    const chat = (await call(token, 'POST', '/api/chats', {})).json<{ data: { useSavedLogins: boolean } }>().data;
-    expect(chat.useSavedLogins).toBe(false);
+    const created = (await call(token, 'POST', '/api/tasks', body)).json<{ data: { id: string; useSavedLogins: boolean; useSavedIdentity: boolean; useSavedCards: boolean; unattendedPayments: string } }>().data;
+    expect(created).toMatchObject({ useSavedLogins: true, useSavedIdentity: true, useSavedCards: false, unattendedPayments: 'ask' });
+    const old = await call(token, 'POST', '/api/tasks', { ...body, useSavedLogins: false, useSavedIdentity: false });
+    expect(old.statusCode).toBe(201);
+    expect(old.json<{ data: { useSavedLogins: boolean; useSavedIdentity: boolean } }>().data).toMatchObject({ useSavedLogins: true, useSavedIdentity: true });
 
-    expect((await call(token, 'PATCH', '/api/user-settings', { secrets: { defaultUseSavedLogins: true } })).statusCode).toBe(200);
-    expect(await prisma.userSettings.findUnique({ where: { userId } })).toMatchObject({ value: { secrets: { defaultUseSavedLogins: true } } });
-    const on = (await call(token, 'POST', '/api/tasks', body)).json<{ data: { id: string; useSavedLogins: boolean } }>().data;
-    expect(on.useSavedLogins).toBe(true);
-    expect((await call(token, 'POST', '/api/tasks', { ...body, useSavedLogins: false })).json<{ data: { useSavedLogins: boolean } }>().data.useSavedLogins).toBe(false);
-    const chatOn = (await call(token, 'POST', '/api/chats', {})).json<{ data: { id: string; useSavedLogins: boolean } }>().data;
-    expect(chatOn.useSavedLogins).toBe(true);
-
-    // The switch of a task and of a chat, and unattendedPayments.
-    const patched = (await call(token, 'PATCH', `/api/tasks/${on.id}`, { useSavedLogins: false, unattendedPayments: 'allow' })).json<{ data: { useSavedLogins: boolean; unattendedPayments: string } }>().data;
-    expect(patched).toMatchObject({ useSavedLogins: false, unattendedPayments: 'allow' });
+    const patched = await call(token, 'PATCH', `/api/tasks/${created.id}`, { useSavedLogins: false, useSavedIdentity: false, unattendedPayments: 'allow' });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json<{ data: { useSavedLogins: boolean; unattendedPayments: string } }>().data).toMatchObject({ useSavedLogins: true, useSavedIdentity: true, unattendedPayments: 'allow' });
     expect((await call(token, 'POST', '/api/tasks', { ...body, unattendedPayments: 'sometimes' })).statusCode).toBe(400);
-    const chatPatched = (await call(token, 'PATCH', `/api/chats/${chatOn.id}`, { useSavedLogins: false })).json<{ data: { useSavedLogins: boolean } }>().data;
-    expect(chatPatched.useSavedLogins).toBe(false);
-    // A chat's switch is carried over to the task drafted from it.
-    const full = (await call(token, 'GET', `/api/chats/${chatOn.id}`)).json<{ data: { useSavedLogins: boolean } }>().data;
-    expect(full.useSavedLogins).toBe(false);
 
-    // Turning the default off again stores nothing.
-    await call(token, 'PATCH', '/api/user-settings', { secrets: { defaultUseSavedLogins: false } });
-    expect((await call(token, 'POST', '/api/tasks', body)).json<{ data: { useSavedLogins: boolean } }>().data.useSavedLogins).toBe(false);
+    const chat = await call(token, 'POST', '/api/chats', { useSavedLogins: false, useSavedIdentity: false });
+    expect(chat.json<{ data: { id: string; useSavedLogins: boolean; useSavedIdentity: boolean } }>().data).toMatchObject({ useSavedLogins: true, useSavedIdentity: true });
+    const chatId = chat.json<{ data: { id: string } }>().data.id;
+    const chatPatched = await call(token, 'PATCH', `/api/chats/${chatId}`, { useSavedLogins: false });
+    expect(chatPatched.statusCode).toBe(200);
+    expect(chatPatched.json<{ data: { useSavedLogins: boolean } }>().data.useSavedLogins).toBe(true);
+
+    // The removed user settings are still accepted from an older client, and change nothing.
+    expect((await call(token, 'PATCH', '/api/user-settings', { secrets: { defaultUseSavedLogins: true, agentUse: { enabled: false } } })).statusCode).toBe(200);
+    expect((await call(token, 'POST', '/api/tasks', body)).json<{ data: { useSavedLogins: boolean } }>().data.useSavedLogins).toBe(true);
   });
 });

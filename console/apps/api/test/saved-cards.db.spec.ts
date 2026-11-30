@@ -187,7 +187,7 @@ const expectNone = (text: string, values: readonly string[] = VALUES) => {
 };
 
 describe('saved cards: the switches', () => {
-  it('offers the four tools only with the task switch, saved logins, a provider with card scopes and (for an AI app) the app limit', async () => {
+  it('offers the four tools only with the task switch (still an opt-in, E58.10), saved logins available, a provider with card scopes and (for an AI app) the app limit', async () => {
     const offered = async (task: Record<string, unknown>, seam = seamOf(), appLimits?: Record<string, unknown>) => {
       const o = await owner(`sw-${Math.random().toString(36).slice(2, 8)}`, task);
       const a = scriptedAi([[finish()]]);
@@ -205,13 +205,13 @@ describe('saved cards: the switches', () => {
     expect(off.names).toContain('saved_logins');
     expect(off.names).not.toContain('saved_cards');
     expect(off.seam.cardsSupported).not.toHaveBeenCalled();
-    // Saved logins off: nothing.
-    expect((await offered({ useSavedLogins: false })).names).not.toContain('saved_cards');
+    // The deprecated logins switch stored off on an old row is ignored: the card opt-in decides.
+    expect(has((await offered({ useSavedLogins: false })).names)).toBe(true);
     // The provider has no card scope: no tools, and the run says why.
     const noScope = await offered({}, seamOf({ cards: false }));
     expect(noScope.names).not.toContain('pay_with_saved_card');
     expect(noScope.inputs).toContain('Saved cards are not available for this run');
-    // The secrets slice is off: nothing.
+    // The deployment's kill switch is off: nothing.
     expect((await offered({}, seamOf({ state: 'not_enabled' }))).names).not.toContain('saved_cards');
   });
 
@@ -244,13 +244,13 @@ describe('saved cards: the switches', () => {
     }
   });
 
-  it("a chat run follows the chat's card switch", async () => {
+  it("a chat run follows the chat's card switch (the deprecated logins switch is ignored)", async () => {
     const { userId } = await login(`cards-chat-${stamp}@example.test`);
     const db = prisma.forUser({ userId });
     for (const [logins, cardsOn, offered] of [
       [true, false, false],
       [true, true, true],
-      [false, true, false],
+      [false, true, true],
     ] as const) {
       const chat = await db.conversation.create({ data: { userId, title: 'Buy', useSavedLogins: logins, useSavedCards: cardsOn } });
       const run = await db.run.create({ data: { userId, conversationId: chat.id, trigger: 'chat', goal: 'Buy' } });

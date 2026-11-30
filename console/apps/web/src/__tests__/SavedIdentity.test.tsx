@@ -104,43 +104,16 @@ function mountTaskForm(scopes: string[], over: Record<string, unknown> = {}) {
 }
 
 describe('the task form', () => {
-  it('has the identity sub-switch under the saved-logins one: off, disabled with a reason until logins are on and the permissions granted', async () => {
-    mountTaskForm(['vault:items_read', 'vault:items_fill']);
-    await screen.findByRole('form', { name: 'New task' });
-    const logins = () => screen.getByRole('switch', { name: 'Use my saved logins and details' });
-    const identity = () => screen.getByRole('switch', { name: 'Also fill my saved identity details' });
-    await waitFor(() => expect(logins()).toBeEnabled());
-    // Logins off: the sub-switch says so.
-    expect(identity()).toBeDisabled();
-    expect(screen.getByTestId('saved-identity-help')).toHaveTextContent('Turn on saved logins first.');
-    fireEvent.click(logins());
-    // Logins on, but the provider's identity permissions were not granted.
-    await waitFor(() => expect(screen.getByTestId('saved-identity-help')).toHaveTextContent(/Allow .Let the agent fill identity details. on the Secrets page first/));
-    expect(identity()).toBeDisabled();
-    expect(identity()).not.toBeChecked();
-  });
-
-  it('with the permissions: the sub-switch works, and the task is created with useSavedIdentity (and turning logins off turns it off)', async () => {
+  it('has no identity switch (E58.10): saved identity details are always on with a provider that holds them, and a new task sends no field', async () => {
     const host = mountTaskForm(IDENTITY_SCOPES);
     await screen.findByRole('form', { name: 'New task' });
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Apply' } });
     fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Apply for the card' } });
-    const logins = () => screen.getByRole('switch', { name: 'Use my saved logins and details' });
-    const identity = () => screen.getByRole('switch', { name: 'Also fill my saved identity details' });
-    await waitFor(() => expect(logins()).toBeEnabled());
-    fireEvent.click(logins());
-    await waitFor(() => expect(identity()).toBeEnabled());
-    expect(identity()).toHaveAccessibleDescription(/never sees the value/);
-    fireEvent.click(identity());
-    expect(identity()).toBeChecked();
-    // Logins off again: identity cannot stay on without them.
-    fireEvent.click(logins());
-    await waitFor(() => expect(identity()).toBeDisabled());
-    fireEvent.click(logins());
-    fireEvent.click(identity());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Go ahead' })).toBeEnabled());
+    expect(screen.queryByRole('switch', { name: /identity details/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('task page');
-    expect(host.requests.find((r) => r.method === 'POST' && r.path === '/tasks')!.body).toMatchObject({ useSavedLogins: true, useSavedIdentity: true });
+    expect(host.requests.find((r) => r.method === 'POST' && r.path === '/tasks')!.body).not.toHaveProperty('useSavedIdentity');
   });
 });
 
@@ -190,7 +163,7 @@ describe('the Secrets page', () => {
     ['needs_scope', /Turn on .Let the agent fill identity details. above/],
     ['not_connected', /Connect your provider to see/],
     ['provider_off', /switched off in your provider/],
-    ['switched_off', /Turn on .Let the agent use saved logins./],
+    ['switched_off', /An administrator has turned off saved logins/],
   ] as const)('says why there is no list: %s', async (reason, text) => {
     mountSecrets(['vault:items_read', 'vault:items_fill'], { available: false, reason, items: [], manageUrl: null });
     const section = await screen.findByTestId('identity-section');

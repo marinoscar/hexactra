@@ -46,7 +46,7 @@ export class SecretsController {
   @ApiOperation({
     summary: 'Status of your secrets providers',
     description:
-      'Whether your Vault is connected (`status`), the scopes you consented to, the last successful call, the last error `code` (a stable code, never a message), whether Vault\'s own agent access switch is on (`agentAccess`), and the two Hexactra switches (`agentUse`: the deployment\'s and yours, both off by default; both must be on for the agent to look up or use anything). Never a token, a client secret or a login.',
+      'Whether your Vault is connected (`status`), the scopes you consented to, the last successful call, the last error `code` (a stable code, never a message), whether Vault\'s own agent access switch is on (`agentAccess`), and Hexactra\'s switch (`agentUse`: the deployment\'s kill switch, off by default, must be on for the agent to look up or use anything; `agentUse.user` is always true since E58.10). Never a token, a client secret or a login.',
   })
   status(@CurrentUser('id') userId: string) {
     return this.vault.status(userId);

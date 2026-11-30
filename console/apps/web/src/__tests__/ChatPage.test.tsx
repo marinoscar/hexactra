@@ -438,7 +438,7 @@ describe('the chat menu', () => {
     expect(confirmSwitch).toBeChecked();
     fireEvent.click(confirmSwitch);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toEqual({ profile: 'default', hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedLogins: false, useSavedIdentity: false, useSavedCards: false, recordVideo: false }));
+    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toEqual({ profile: 'default', hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, recordVideo: false }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chat settings' })).not.toBeInTheDocument());
   });
   it('is off by default, says the video is not masked, and is saved with the settings', async () => {
@@ -455,39 +455,42 @@ describe('the chat menu', () => {
   });
 });
 
-describe('saved logins in the chat settings (E37.3, E37.4)', () => {
+describe('saved logins in the chat settings (E37.3, E37.4; E58.10)', () => {
   const AVAILABLE = {
     agentUse: { deployment: true, user: true, effective: true },
-    providers: { vault: { provider: 'vault', status: 'connected', baseUrl: 'https://vault.example.test' } },
+    providers: { vault: { provider: 'vault', status: 'connected', baseUrl: 'https://vault.example.test', scopes: ['vault:items_read', 'vault:items_fill', 'vault:cards_read', 'vault:cards_fill'] } },
   };
   const openSettings = async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Chat actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Chat settings' }));
     return screen.findByRole('dialog', { name: 'Chat settings' });
   };
+  const cardsSwitch = (dialog: HTMLElement) => within(dialog).getByRole('switch', { name: 'Also pay with my saved cards' });
 
-  it('has a switch, off by default, saved with the rest of the settings', async () => {
+  it('has no saved-logins or identity switch; the saved-cards opt-in is off by default and saved with the rest of the settings', async () => {
     const host = mount({ permissions: [...ALL, 'secrets:read'], responses: { 'GET /secrets/status': AVAILABLE, 'GET /user-settings': {} } });
     const dialog = await openSettings();
-    const sw = within(dialog).getByRole('switch', { name: 'Use my saved logins and details' });
+    const sw = cardsSwitch(dialog);
     await waitFor(() => expect(sw).toBeEnabled());
+    expect(within(dialog).queryByRole('switch', { name: /saved logins/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('switch', { name: /identity details/ })).not.toBeInTheDocument();
     expect(sw).not.toBeChecked();
     fireEvent.click(sw);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toMatchObject({ useSavedLogins: true }));
+    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toMatchObject({ useSavedCards: true }));
+    expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).not.toHaveProperty('useSavedLogins');
   });
 
-  it('is disabled with a reason while no provider is connected', async () => {
+  it('the cards switch is disabled with a reason while no provider is connected', async () => {
     mount({ permissions: [...ALL, 'secrets:read'], responses: { 'GET /secrets/status': { ...AVAILABLE, providers: { vault: { provider: 'vault', status: 'not_configured', baseUrl: null } } }, 'GET /user-settings': {} } });
-    const dialog = await openSettings();
-    const sw = within(dialog).getByRole('switch', { name: 'Use my saved logins and details' });
+    const sw = cardsSwitch(await openSettings());
     await waitFor(() => expect(sw).toBeDisabled());
     expect(sw).toHaveAccessibleDescription(expect.stringContaining('Connect a secrets provider first.'));
   });
 
-  it('is disabled when an administrator has saved secrets off', async () => {
+  it('the cards switch is disabled when an administrator has saved secrets off', async () => {
     mount({ permissions: [...ALL, 'secrets:read'], responses: { 'GET /secrets/status': { ...AVAILABLE, agentUse: { deployment: false, user: true, effective: false } }, 'GET /user-settings': {} } });
-    const sw = within(await openSettings()).getByRole('switch', { name: 'Use my saved logins and details' });
+    const sw = cardsSwitch(await openSettings());
     await waitFor(() => expect(sw).toBeDisabled());
     expect(sw).toHaveAccessibleDescription(expect.stringContaining('An administrator has turned off saved logins'));
   });

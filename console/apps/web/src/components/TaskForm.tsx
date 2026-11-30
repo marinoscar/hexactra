@@ -41,7 +41,7 @@ import { MachinePicker } from './MachinePicker';
 import { ProfilePicker } from './ProfilePicker';
 import { ScheduleEditor } from './ScheduleEditor';
 import { ScheduleSummary, type ScheduleSummaryData } from './ScheduleSummary';
-import { SavedCardsSwitch, SavedIdentitySwitch, SavedLoginsSwitch } from '../secrets/SavedLoginsSwitch';
+import { SavedCardsSwitch } from '../secrets/SavedLoginsSwitch';
 import { useSavedLoginsAvailability } from '../secrets/useSavedLoginsAvailability';
 import { runTaskWith } from '../policies/api';
 import { NO_HARD_STOP_WARNING, budgetSummary, hasNoHardStop, startModel, tierRange } from '../policies/format';
@@ -91,8 +91,6 @@ export interface TaskFormProps {
   cancelTo: string;
   /** Called once a new task was created, before the form leaves (a chat is told its draft was saved). Its failure never fails the save. */
   onCreated?: (taskId: string) => void | Promise<void>;
-  /** A new task from nothing starts with the owner's default for "Use my saved logins" (E37.4); a copy or a chat's draft keeps its own. */
-  useOwnerSavedLoginsDefault?: boolean;
   /**
    * Called once an edit's task fields were saved, with the goal as saved (E52.9: a proposal records that it was applied). After the save,
    * never instead of it; its failure never fails the save.
@@ -176,7 +174,7 @@ function DraftSummary({ draft, saved, catalog, profileTimezone }: { draft: Sched
  * `maxSteps`, `maxMinutes` or `model`; `policyId` goes only when the viewer
  * may read agent policies. Needs a `ConfirmProvider` and a router above it.
  */
-export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCreated, useOwnerSavedLoginsDefault, onSaved }: TaskFormProps) {
+export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCreated, onSaved }: TaskFormProps) {
   const { api, viewer } = usePlatformHost();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -200,13 +198,6 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
 
   const [form, setForm] = useState<FormState>(() => initialState(initial));
   const savedLogins = useSavedLoginsAvailability();
-  const savedLoginsDefaulted = useRef(false);
-  // A new task starts from the owner's default, once it is known; that is the form's starting point, not an edit.
-  useEffect(() => {
-    if (!useOwnerSavedLoginsDefault || savedLoginsDefaulted.current || !savedLogins.loaded) return;
-    savedLoginsDefaulted.current = true;
-    if (savedLogins.defaultOn && savedLogins.available) setForm((f) => (f.fields.useSavedLogins ? f : { ...f, fields: { ...f.fields, useSavedLogins: true }, initial: { ...f.initial, useSavedLogins: true } }));
-  }, [useOwnerSavedLoginsDefault, savedLogins.loaded, savedLogins.defaultOn, savedLogins.available]);
   const update = (change: Partial<FormState>) => setForm((f) => ({ ...f, ...change }));
   const { fields, rows, errors, saving } = form;
   /** Change task fields; a field's message goes when the field changes. */
@@ -696,25 +687,11 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
             />
             <FormHelperText sx={{ mt: 0 }}>The agent pauses and asks in your Inbox.</FormHelperText>
           </Box>
-        </Section>
-
-        <Section title="Recording" id={`${uid}-recording`}>
-          <Box data-field="recordVideo">
-            <FormControlLabel
-              control={<Switch checked={fields.recordVideo} disabled={busy} onChange={(e) => setFields({ recordVideo: e.target.checked })} slotProps={{ input: { 'aria-describedby': `${uid}-record-help` } }} />}
-              label="Record a video of each run"
-            />
-            <FormHelperText sx={{ mt: 0 }} id={`${uid}-record-help`}>
-              Watch the run afterwards on its page. The video is not masked and nothing is left out: anything on the page or typed into it is visible, including codes and saved details (password fields show dots). Only you can watch it, and it is deleted after your administrator's retention period.
-            </FormHelperText>
+          {/* Payments (E58.10): saved logins and details have no switch; saved cards stay this task's opt-in. */}
+          <Box data-field="useSavedCards">
+            <SavedCardsSwitch checked={fields.useSavedCards} onChange={(useSavedCards) => setFields({ useSavedCards })} disabled={busy} availability={savedLogins} />
           </Box>
-        </Section>
-
-        <Section title="Saved logins and details" id={`${uid}-saved-logins`}>
-          <SavedLoginsSwitch checked={fields.useSavedLogins} onChange={(useSavedLogins) => setFields({ useSavedLogins, ...(useSavedLogins ? {} : { useSavedIdentity: false, useSavedCards: false }) })} disabled={busy} availability={savedLogins} />
-          <SavedIdentitySwitch checked={fields.useSavedIdentity} onChange={(useSavedIdentity) => setFields({ useSavedIdentity })} disabled={busy} parentOn={fields.useSavedLogins} availability={savedLogins} />
-          <SavedCardsSwitch checked={fields.useSavedCards} onChange={(useSavedCards) => setFields({ useSavedCards })} disabled={busy} parentOn={fields.useSavedLogins} availability={savedLogins} />
-          <FormControl component="fieldset" disabled={busy || !savedLogins.available || !fields.useSavedLogins} sx={{ ml: { xs: 0, sm: 6 } }}>
+          <FormControl component="fieldset" disabled={busy || !savedLogins.available}>
             <FormLabel component="legend" id={`${uid}-unattended-label`}>
               When it runs without me and reaches a payment
             </FormLabel>
@@ -735,6 +712,18 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
               </Alert>
             )}
           </FormControl>
+        </Section>
+
+        <Section title="Recording" id={`${uid}-recording`}>
+          <Box data-field="recordVideo">
+            <FormControlLabel
+              control={<Switch checked={fields.recordVideo} disabled={busy} onChange={(e) => setFields({ recordVideo: e.target.checked })} slotProps={{ input: { 'aria-describedby': `${uid}-record-help` } }} />}
+              label="Record a video of each run"
+            />
+            <FormHelperText sx={{ mt: 0 }} id={`${uid}-record-help`}>
+              Watch the run afterwards on its page. The video is not masked and nothing is left out: anything on the page or typed into it is visible, including codes and saved details (password fields show dots). Only you can watch it, and it is deleted after your administrator's retention period.
+            </FormHelperText>
+          </Box>
         </Section>
 
         <Section title="Schedule" id={`${uid}-schedule`} anchor="schedule">

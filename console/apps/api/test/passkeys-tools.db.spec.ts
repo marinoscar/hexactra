@@ -67,8 +67,8 @@ const signIn: Call = ['sign_in_with_passkey', { selector: '#passkey' }];
 const add: Call = ['add_passkey', { selector: '#add-passkey' }];
 const notifier = { finished: jest.fn(), needsYou: jest.fn(), started: jest.fn(), savedLoginUsed: jest.fn(), savedApprovalsUsed: jest.fn() };
 
-function seam(passkeys: boolean): RunSecretsService {
-  return { prepare: jest.fn(async () => 'registered'), outcome: jest.fn(async () => undefined), saveLoginSupported: jest.fn(async () => false), passkeysSupported: jest.fn(async () => passkeys) } as unknown as RunSecretsService;
+function seam(passkeys: boolean, prepared = 'registered'): RunSecretsService {
+  return { prepare: jest.fn(async () => prepared), outcome: jest.fn(async () => undefined), saveLoginSupported: jest.fn(async () => false), passkeysSupported: jest.fn(async () => passkeys) } as unknown as RunSecretsService;
 }
 function runnerOf(fabric: SecretsFabric, ai: AiService, s: RunSecretsService) {
   const questions = new QuestionsService(prisma, fabric.client, { enqueue: async () => undefined } as never, new QuestionEvents());
@@ -86,11 +86,12 @@ const passkeyActions = (f: SecretsFabric) => f.actions.filter((a) => String(a.ty
 
 describe('Hexactra passkeys in a run (E47.5)', () => {
   it('offers the tools only with saved sign-ins on and a provider that keeps passkeys', async () => {
-    for (const [label, opted, supported, offered] of [['on', true, true, true], ['nostore', true, false, false], ['optout', false, true, false]] as const) {
+    // E58.10: a task's stored (deprecated) switch is ignored; saved sign-ins are off only when the provider is not ready or the deployment's switch is off.
+    for (const [label, opted, supported, prepared, offered] of [['on', true, true, 'registered', true], ['nostore', true, false, 'registered', false], ['oldrow', false, true, 'registered', true], ['killswitch', true, true, 'not_enabled', false]] as const) {
       const o = await owner(`offer-${label}`, opted);
       const a = scriptedAi([[finish]]);
       const run = await o.newRun();
-      await runnerOf(fakeSecretsFabric(PAGE), a.ai, seam(supported)).runner.advance(run.id, o.userId, null);
+      await runnerOf(fakeSecretsFabric(PAGE), a.ai, seam(supported, prepared)).runner.advance(run.id, o.userId, null);
       expect({ label, offered: a.toolNames[0]!.includes('sign_in_with_passkey') && a.toolNames[0]!.includes('add_passkey') }).toEqual({ label, offered });
     }
   });

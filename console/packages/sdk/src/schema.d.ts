@@ -6598,7 +6598,7 @@ export interface paths {
         };
         /**
          * Status of your secrets providers
-         * @description Whether your Vault is connected (`status`), the scopes you consented to, the last successful call, the last error `code` (a stable code, never a message), whether Vault's own agent access switch is on (`agentAccess`), and the two Hexactra switches (`agentUse`: the deployment's and yours, both off by default; both must be on for the agent to look up or use anything). Never a token, a client secret or a login.
+         * @description Whether your Vault is connected (`status`), the scopes you consented to, the last successful call, the last error `code` (a stable code, never a message), whether Vault's own agent access switch is on (`agentAccess`), and Hexactra's switch (`agentUse`: the deployment's kill switch, off by default, must be on for the agent to look up or use anything; `agentUse.user` is always true since E58.10). Never a token, a client secret or a login.
          *
          *     **Requires:** authentication, plus permission `secrets:read`.
          */
@@ -12358,21 +12358,6 @@ export interface components {
                     };
                 };
             };
-            secrets?: {
-                /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                 * @enum {string}
-                 */
-                provider?: "vault" | "builtin";
-                agentUse: {
-                    /** @description Let the agent use your saved logins and one-time codes on pages (it never sees them). Off by default. */
-                    enabled: boolean;
-                };
-                /** @description New tasks and chats start with "Sign in with my saved logins" on (E37.3). Off by default. Each task and chat still has its own switch. */
-                defaultUseSavedLogins?: boolean;
-                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                neverSaveLoginSites?: string[];
-            };
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest: boolean;
@@ -12427,6 +12412,25 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            secrets?: {
+                /**
+                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @enum {string}
+                 */
+                provider?: "vault" | "builtin";
+                /** @deprecated */
+                agentUse: {
+                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                    enabled: boolean;
+                };
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                 */
+                defaultUseSavedLogins?: boolean;
+                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                neverSaveLoginSites?: string[];
             };
             connections?: {
                 /**
@@ -12517,21 +12521,6 @@ export interface components {
                     };
                 };
             };
-            secrets?: {
-                /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                 * @enum {string}
-                 */
-                provider?: "vault" | "builtin";
-                agentUse: {
-                    /** @description Let the agent use your saved logins and one-time codes on pages (it never sees them). Off by default. */
-                    enabled: boolean;
-                };
-                /** @description New tasks and chats start with "Sign in with my saved logins" on (E37.3). Off by default. Each task and chat still has its own switch. */
-                defaultUseSavedLogins?: boolean;
-                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                neverSaveLoginSites?: string[];
-            };
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest: boolean;
@@ -12586,6 +12575,25 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            secrets?: {
+                /**
+                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @enum {string}
+                 */
+                provider?: "vault" | "builtin";
+                /** @deprecated */
+                agentUse: {
+                    /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                    enabled: boolean;
+                };
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                 */
+                defaultUseSavedLogins?: boolean;
+                /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                neverSaveLoginSites?: string[];
             };
             connections?: {
                 /**
@@ -12678,15 +12686,6 @@ export interface components {
                     };
                 } | null;
             } | null;
-            secrets?: {
-                /** @enum {string} */
-                provider?: "vault" | "builtin";
-                agentUse?: {
-                    enabled?: boolean;
-                };
-                defaultUseSavedLogins?: boolean;
-                neverSaveLoginSites?: string[];
-            } | null;
             memories?: {
                 /** @description Let the agent suggest memories for you to approve. On by default. */
                 suggest?: boolean;
@@ -12740,6 +12739,15 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled?: boolean;
+            } | null;
+            secrets?: {
+                /** @enum {string} */
+                provider?: "vault" | "builtin";
+                agentUse?: {
+                    enabled?: boolean;
+                };
+                defaultUseSavedLogins?: boolean;
+                neverSaveLoginSites?: string[];
             } | null;
             connections?: {
                 /**
@@ -12815,24 +12823,6 @@ export interface components {
                 historyKeepDays: number;
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes: number;
-            };
-            secrets: {
-                agentUse: {
-                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
-                    enabled: boolean;
-                };
-                store?: {
-                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
-                    enabled: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
             };
             mcp: {
                 elicitation: boolean;
@@ -12939,6 +12929,24 @@ export interface components {
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets: {
+                agentUse: {
+                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
+                    enabled: boolean;
+                };
+                store?: {
+                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
+                    enabled: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections: {
                 mcp?: {
@@ -13183,24 +13191,6 @@ export interface components {
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes: number;
             };
-            secrets?: {
-                agentUse: {
-                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
-                    enabled: boolean;
-                };
-                store?: {
-                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
-                    enabled: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
-            };
             mcp?: {
                 elicitation: boolean;
                 advertiseStepUpTools: boolean;
@@ -13306,6 +13296,24 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets?: {
+                agentUse: {
+                    /** @description Deployment kill switch for the agent using stored secrets. Off by default. */
+                    enabled: boolean;
+                };
+                store?: {
+                    /** @description Offer the built-in store (Hexactra's own encrypted store for saved logins) to every owner. Off by default; needs the deployment's SECRETS_STORE_KEY, which the installer generates. */
+                    enabled: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections?: {
                 mcp?: {
@@ -13557,22 +13565,6 @@ export interface components {
                 /** @description How long a question waits for an answer when the agent or the caller set no time. Then it expires and the run goes on without it. Default 60. Approvals of a connected account and the details to start a task keep 24 hours. */
                 defaultWaitMinutes?: number;
             };
-            secrets?: {
-                agentUse?: {
-                    enabled?: boolean;
-                };
-                store?: {
-                    enabled?: boolean;
-                };
-                vault?: {
-                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
-                    baseUrl?: string | null;
-                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
-                    clientId?: string | null;
-                    /** @description Vault host names exempt from the private-address check (https is still required). */
-                    allowedHosts?: string[];
-                };
-            };
             mcp?: {
                 elicitation?: boolean;
                 advertiseStepUpTools?: boolean;
@@ -13677,6 +13669,22 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            secrets?: {
+                agentUse?: {
+                    enabled?: boolean;
+                };
+                store?: {
+                    enabled?: boolean;
+                };
+                vault?: {
+                    /** @description The default Vault address owners connect to (`https://vault.example.test`). */
+                    baseUrl?: string | null;
+                    /** @description The OAuth client id Hexactra is registered as at that Vault. */
+                    clientId?: string | null;
+                    /** @description Vault host names exempt from the private-address check (https is still required). */
+                    allowedHosts?: string[];
+                };
             };
             connections?: {
                 mcp?: {
@@ -14229,21 +14237,6 @@ export interface components {
                         };
                     };
                 };
-                secrets?: {
-                    /**
-                     * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
-                     * @enum {string}
-                     */
-                    provider?: "vault" | "builtin";
-                    agentUse: {
-                        /** @description Let the agent use your saved logins and one-time codes on pages (it never sees them). Off by default. */
-                        enabled: boolean;
-                    };
-                    /** @description New tasks and chats start with "Sign in with my saved logins" on (E37.3). Off by default. Each task and chat still has its own switch. */
-                    defaultUseSavedLogins?: boolean;
-                    /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
-                    neverSaveLoginSites?: string[];
-                };
                 memories?: {
                     /** @description Let the agent suggest memories for you to approve. On by default. */
                     suggest: boolean;
@@ -14298,6 +14291,25 @@ export interface components {
                 skills?: {
                     /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                     enabled: boolean;
+                };
+                secrets?: {
+                    /**
+                     * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                     * @enum {string}
+                     */
+                    provider?: "vault" | "builtin";
+                    /** @deprecated */
+                    agentUse: {
+                        /** @description Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them). */
+                        enabled: boolean;
+                    };
+                    /**
+                     * @deprecated
+                     * @description Deprecated (E58.10, #1227): accepted, stored and ignored. Tasks and chats have no saved-logins switch.
+                     */
+                    defaultUseSavedLogins?: boolean;
+                    /** @description Registrable domains the owner chose "Never for this site" for on a "Save this login?" card (E37.4b): the agent does not offer to save a sign-in there. Empty by default. */
+                    neverSaveLoginSites?: string[];
                 };
                 connections?: {
                     /**
@@ -19649,9 +19661,12 @@ export interface components {
             agentUse: {
                 /** @description `secrets.agentUse.enabled` in the system settings (the administrator's kill switch, off by default). */
                 deployment: boolean;
-                /** @description Your own switch (off by default). */
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): always true. There is no owner switch: with your provider ready, the agent uses the logins you opened to agents.
+                 */
                 user: boolean;
-                /** @description Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows. */
+                /** @description The deployment switch is on: the agent may look up and use your saved secrets. With it off, nothing is released, whatever Vault allows. */
                 effective: boolean;
             };
             /** @description Your active provider (E58.7). */
@@ -19742,9 +19757,12 @@ export interface components {
                 agentUse: {
                     /** @description `secrets.agentUse.enabled` in the system settings (the administrator's kill switch, off by default). */
                     deployment: boolean;
-                    /** @description Your own switch (off by default). */
+                    /**
+                     * @deprecated
+                     * @description Deprecated (E58.10, #1227): always true. There is no owner switch: with your provider ready, the agent uses the logins you opened to agents.
+                     */
                     user: boolean;
-                    /** @description Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows. */
+                    /** @description The deployment switch is on: the agent may look up and use your saved secrets. With it off, nothing is released, whatever Vault allows. */
                     effective: boolean;
                 };
                 /** @description Your active provider (E58.7). */
@@ -20518,9 +20536,15 @@ export interface components {
              */
             maxMinutes: number;
             confirmRiskyActions: boolean;
-            /** @description Whether the agent may sign in from the owner's saved logins on this task's runs (E37.3) */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved logins are always on when the deployment switch is on and the owner's provider is ready
+             */
             useSavedLogins: boolean;
-            /** @description Whether the agent may fill identity details from the owner's saved details on this task's runs (E37.6); the model never reads a value */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved identity details are always on with saved logins when the provider holds them
+             */
             useSavedIdentity: boolean;
             /** @description Whether the agent may pay with a saved card on this task's runs (E37.7), under the owner's per-merchant approval and amount limit; the model never reads a card value */
             useSavedCards: boolean;
@@ -20727,9 +20751,15 @@ export interface components {
                  */
                 maxMinutes: number;
                 confirmRiskyActions: boolean;
-                /** @description Whether the agent may sign in from the owner's saved logins on this task's runs (E37.3) */
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): always true. Saved logins are always on when the deployment switch is on and the owner's provider is ready
+                 */
                 useSavedLogins: boolean;
-                /** @description Whether the agent may fill identity details from the owner's saved details on this task's runs (E37.6); the model never reads a value */
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): always true. Saved identity details are always on with saved logins when the provider holds them
+                 */
                 useSavedIdentity: boolean;
                 /** @description Whether the agent may pay with a saved card on this task's runs (E37.7), under the owner's per-merchant approval and amount limit; the model never reads a card value */
                 useSavedCards: boolean;
@@ -20991,9 +21021,15 @@ export interface components {
              */
             maxMinutes: number;
             confirmRiskyActions: boolean;
-            /** @description Whether the agent may sign in from the owner's saved logins on this task's runs (E37.3) */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved logins are always on when the deployment switch is on and the owner's provider is ready
+             */
             useSavedLogins: boolean;
-            /** @description Whether the agent may fill identity details from the owner's saved details on this task's runs (E37.6); the model never reads a value */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved identity details are always on with saved logins when the provider holds them
+             */
             useSavedIdentity: boolean;
             /** @description Whether the agent may pay with a saved card on this task's runs (E37.7), under the owner's per-merchant approval and amount limit; the model never reads a card value */
             useSavedCards: boolean;
@@ -21273,11 +21309,17 @@ export interface components {
                 /** @description Masked wherever a person or an export sees it, and never sent to an AI app. The value is still stored. */
                 sensitive?: boolean;
             }[];
-            /** @description Let the agent sign in from the owner's saved logins when a page asks (E37.3). Off by default (a new task starts from the owner's `secrets.defaultUseSavedLogins` setting). It works only while the deployment's and the owner's secrets switches are on and a Vault is connected. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved logins are always on: a run signs in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready (Vault connected, or the built-in store).
+             */
             useSavedLogins?: boolean;
-            /** @description Let the agent fill identity details (a date of birth, an ID number, an address) from the owner's saved details (E37.6): it names the field and the fabric types it, so the model never reads the value. Off by default, and it works only with `useSavedLogins` on and a provider that holds identity details. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them; the model never reads a value.
+             */
             useSavedIdentity?: boolean;
-            /** @description Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default, and it works only with `useSavedLogins` on and a provider that has a merchant grant for the card. */
+            /** @description Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default (a per-task opt-in), and it works only with saved logins available and a provider that has a merchant grant for the card. */
             useSavedCards?: boolean;
             /**
              * @description What an unattended run (a schedule, the API or an AI app) does at a payment step after it signed in with a saved login: `ask` (the default) keeps the confirmation on for that run even when `confirmRiskyActions` is off; `allow` leaves the task's own setting. The owner's saved approvals still apply.
@@ -21362,9 +21404,15 @@ export interface components {
              */
             maxMinutes: number;
             confirmRiskyActions: boolean;
-            /** @description Whether the agent may sign in from the owner's saved logins on this task's runs (E37.3) */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved logins are always on when the deployment switch is on and the owner's provider is ready
+             */
             useSavedLogins: boolean;
-            /** @description Whether the agent may fill identity details from the owner's saved details on this task's runs (E37.6); the model never reads a value */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved identity details are always on with saved logins when the provider holds them
+             */
             useSavedIdentity: boolean;
             /** @description Whether the agent may pay with a saved card on this task's runs (E37.7), under the owner's per-merchant approval and amount limit; the model never reads a card value */
             useSavedCards: boolean;
@@ -21570,11 +21618,17 @@ export interface components {
                 /** @description Masked wherever a person or an export sees it, and never sent to an AI app. The value is still stored. */
                 sensitive?: boolean;
             }[];
-            /** @description Let the agent sign in from the owner's saved logins when a page asks (E37.3). Off by default (a new task starts from the owner's `secrets.defaultUseSavedLogins` setting). It works only while the deployment's and the owner's secrets switches are on and a Vault is connected. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved logins are always on: a run signs in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready (Vault connected, or the built-in store).
+             */
             useSavedLogins?: boolean;
-            /** @description Let the agent fill identity details (a date of birth, an ID number, an address) from the owner's saved details (E37.6): it names the field and the fabric types it, so the model never reads the value. Off by default, and it works only with `useSavedLogins` on and a provider that holds identity details. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them; the model never reads a value.
+             */
             useSavedIdentity?: boolean;
-            /** @description Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default, and it works only with `useSavedLogins` on and a provider that has a merchant grant for the card. */
+            /** @description Let the agent pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: it names the card and the fields, the fabric types them, so the model never reads a number, an expiry or a code. The owner approves each merchant and amount (and may remember it with a required limit); an unattended run types a card only with `unattendedPayments: allow` and a matching remembered approval. Off by default (a per-task opt-in), and it works only with saved logins available and a provider that has a merchant grant for the card. */
             useSavedCards?: boolean;
             /**
              * @description What an unattended run (a schedule, the API or an AI app) does at a payment step after it signed in with a saved login: `ask` (the default) keeps the confirmation on for that run even when `confirmRiskyActions` is off; `allow` leaves the task's own setting. The owner's saved approvals still apply.
@@ -21660,9 +21714,15 @@ export interface components {
              */
             maxMinutes: number;
             confirmRiskyActions: boolean;
-            /** @description Whether the agent may sign in from the owner's saved logins on this task's runs (E37.3) */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved logins are always on when the deployment switch is on and the owner's provider is ready
+             */
             useSavedLogins: boolean;
-            /** @description Whether the agent may fill identity details from the owner's saved details on this task's runs (E37.6); the model never reads a value */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true. Saved identity details are always on with saved logins when the provider holds them
+             */
             useSavedIdentity: boolean;
             /** @description Whether the agent may pay with a saved card on this task's runs (E37.7), under the owner's per-merchant approval and amount limit; the model never reads a card value */
             useSavedCards: boolean;
@@ -24272,9 +24332,9 @@ export interface components {
                 confirmPurchases: boolean;
                 /** @description Ask the user before this app's sensitive browser actions when it drives a browser itself (#465): typing a secret, acting on a page with a password or payment field, a host on the deployment's sensitive list, the desktop, and JavaScript that reaches the network or stored sign-ins. */
                 confirmSensitiveActions: boolean;
-                /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (the task or chat must have the switch on too). */
+                /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (E58.10: there is no task or chat switch; this per-app limit is the one that applies). */
                 allowSavedLogins: boolean;
-                /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (the task or chat must have `useSavedIdentity` on too, and `allowSavedLogins`). */
+                /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (and `allowSavedLogins`). */
                 allowSavedIdentity: boolean;
                 /** @description Let this app's runs pay with the owner's saved cards (E37.7). Off by default: an AI app never gets a card unless the owner allows it here (the task or chat must have `useSavedCards` on too, and `allowSavedLogins`); the app's "confirm purchases" limit still makes every card use ask. */
                 allowSavedCards: boolean;
@@ -24377,9 +24437,9 @@ export interface components {
                 confirmPurchases: boolean;
                 /** @description Ask the user before this app's sensitive browser actions when it drives a browser itself (#465): typing a secret, acting on a page with a password or payment field, a host on the deployment's sensitive list, the desktop, and JavaScript that reaches the network or stored sign-ins. */
                 confirmSensitiveActions: boolean;
-                /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (the task or chat must have the switch on too). */
+                /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (E58.10: there is no task or chat switch; this per-app limit is the one that applies). */
                 allowSavedLogins: boolean;
-                /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (the task or chat must have `useSavedIdentity` on too, and `allowSavedLogins`). */
+                /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (and `allowSavedLogins`). */
                 allowSavedIdentity: boolean;
                 /** @description Let this app's runs pay with the owner's saved cards (E37.7). Off by default: an AI app never gets a card unless the owner allows it here (the task or chat must have `useSavedCards` on too, and `allowSavedLogins`); the app's "confirm purchases" limit still makes every card use ask. */
                 allowSavedCards: boolean;
@@ -24419,9 +24479,9 @@ export interface components {
             confirmPurchases: boolean;
             /** @description Ask the user before this app's sensitive browser actions when it drives a browser itself (#465): typing a secret, acting on a page with a password or payment field, a host on the deployment's sensitive list, the desktop, and JavaScript that reaches the network or stored sign-ins. */
             confirmSensitiveActions: boolean;
-            /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (the task or chat must have the switch on too). */
+            /** @description Let this app's runs sign in from the owner's saved logins (E37.3). Off by default: an AI app never gets the owner's logins unless the owner allows it here (E58.10: there is no task or chat switch; this per-app limit is the one that applies). */
             allowSavedLogins: boolean;
-            /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (the task or chat must have `useSavedIdentity` on too, and `allowSavedLogins`). */
+            /** @description Let this app's runs fill identity details from the owner's saved details (E37.6). Off by default: an AI app never gets the owner's identity details unless the owner allows it here (and `allowSavedLogins`). */
             allowSavedIdentity: boolean;
             /** @description Let this app's runs pay with the owner's saved cards (E37.7). Off by default: an AI app never gets a card unless the owner allows it here (the task or chat must have `useSavedCards` on too, and `allowSavedLogins`); the app's "confirm purchases" limit still makes every card use ask. */
             allowSavedCards: boolean;
@@ -26097,9 +26157,15 @@ export interface components {
                 allowedDomains: string[];
                 /** @description Ask the owner before a purchase or another step that is hard to undo */
                 confirmRiskyActions: boolean;
-                /** @description Let the chat's runs sign in from the owner's saved logins (E37.3); off by default */
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): always true; saved logins are always on
+                 */
                 useSavedLogins: boolean;
-                /** @description Let the chat's runs fill identity details from the owner's saved details (E37.6); off by default */
+                /**
+                 * @deprecated
+                 * @description Deprecated (E58.10, #1227): always true; saved identity details are always on with saved logins
+                 */
                 useSavedIdentity: boolean;
                 /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit; off by default */
                 useSavedCards: boolean;
@@ -26182,9 +26248,15 @@ export interface components {
             allowedDomains: string[];
             /** @description Ask the owner before a purchase or another step that is hard to undo */
             confirmRiskyActions: boolean;
-            /** @description Let the chat's runs sign in from the owner's saved logins (E37.3); off by default */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true; saved logins are always on
+             */
             useSavedLogins: boolean;
-            /** @description Let the chat's runs fill identity details from the owner's saved details (E37.6); off by default */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true; saved identity details are always on with saved logins
+             */
             useSavedIdentity: boolean;
             /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit; off by default */
             useSavedCards: boolean;
@@ -26238,11 +26310,17 @@ export interface components {
             allowedDomains?: string[];
             /** @description Ask the owner before a purchase or another step that is hard to undo. On by default in a chat. */
             confirmRiskyActions?: boolean;
-            /** @description Let the chat's runs sign in from the owner's saved logins (E37.3). Off by default (a new chat starts from the owner's `secrets.defaultUseSavedLogins` setting); it works only while the secrets switches are on and a Vault is connected. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. A chat's runs sign in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready.
+             */
             useSavedLogins?: boolean;
-            /** @description Let the chat's runs fill identity details (a date of birth, an ID number, an address) from the owner's saved details (E37.6): the agent names the field and the fabric types it. Off by default; it needs `useSavedLogins`. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them.
+             */
             useSavedIdentity?: boolean;
-            /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default; it needs `useSavedLogins`. */
+            /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default. */
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
@@ -26290,9 +26368,15 @@ export interface components {
             allowedDomains: string[];
             /** @description Ask the owner before a purchase or another step that is hard to undo */
             confirmRiskyActions: boolean;
-            /** @description Let the chat's runs sign in from the owner's saved logins (E37.3); off by default */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true; saved logins are always on
+             */
             useSavedLogins: boolean;
-            /** @description Let the chat's runs fill identity details from the owner's saved details (E37.6); off by default */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true; saved identity details are always on with saved logins
+             */
             useSavedIdentity: boolean;
             /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit; off by default */
             useSavedCards: boolean;
@@ -26397,11 +26481,17 @@ export interface components {
             allowedDomains?: string[];
             /** @description Ask the owner before a purchase or another step that is hard to undo. On by default in a chat. */
             confirmRiskyActions?: boolean;
-            /** @description Let the chat's runs sign in from the owner's saved logins (E37.3). Off by default (a new chat starts from the owner's `secrets.defaultUseSavedLogins` setting); it works only while the secrets switches are on and a Vault is connected. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. A chat's runs sign in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready.
+             */
             useSavedLogins?: boolean;
-            /** @description Let the chat's runs fill identity details (a date of birth, an ID number, an address) from the owner's saved details (E37.6): the agent names the field and the fabric types it. Off by default; it needs `useSavedLogins`. */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them.
+             */
             useSavedIdentity?: boolean;
-            /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default; it needs `useSavedLogins`. */
+            /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default. */
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
@@ -26483,9 +26573,15 @@ export interface components {
             policyId: string | null;
             allowedDomains: string[];
             confirmRiskyActions: boolean;
-            /** @description The chat's saved-logins switch (E37.3), carried over to the task */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true
+             */
             useSavedLogins: boolean;
-            /** @description The chat's saved-details switch (E37.6), carried over to the task */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true
+             */
             useSavedIdentity: boolean;
             /** @description The chat's saved-cards switch (E37.7), carried over to the task */
             useSavedCards: boolean;
@@ -26949,9 +27045,15 @@ export interface components {
             policyId: string | null;
             allowedDomains: string[];
             confirmRiskyActions: boolean;
-            /** @description The chat's saved-logins switch (E37.3), carried over to the task */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true
+             */
             useSavedLogins: boolean;
-            /** @description The chat's saved-details switch (E37.6), carried over to the task */
+            /**
+             * @deprecated
+             * @description Deprecated (E58.10, #1227): always true
+             */
             useSavedIdentity: boolean;
             /** @description The chat's saved-cards switch (E37.7), carried over to the task */
             useSavedCards: boolean;
