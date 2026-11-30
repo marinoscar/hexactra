@@ -11,7 +11,7 @@ import { ConfirmProvider, formatBytes } from '../ui';
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5 };
+const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5, viewPagesPerRun: 20 };
 const USAGE = { files: 12, bytes: 325_058_560, owners: 3 };
 
 function renderPage(stored: Record<string, unknown> = {}, permissions = ['system_settings:read', 'system_settings:write']) {
@@ -71,6 +71,18 @@ describe('Agent files settings', () => {
     fireEvent.change(field, { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts(host)).toEqual([{ mcpFileArgumentMb: 12 }]));
+  });
+
+  it('shows the file pages a job may see and saves a change to it alone (E58.18)', async () => {
+    const host = renderPage();
+    const field = await screen.findByRole('spinbutton', { name: 'File pages a job may see' });
+    expect(field).toHaveValue(20);
+    fireEvent.change(field, { target: { value: '501' } });
+    expect(screen.getByText('From 1 to 500')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(field, { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(host)).toEqual([{ viewPagesPerRun: 40 }]));
   });
 
   it('says so when nothing is stored', async () => {

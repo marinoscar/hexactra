@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The agent sees PDFs and pictures, the way a chat assistant does** (#1247, console 1.208.0; E58.18, epic #1207). A new file tool, `file_view`, shows the model a stored PDF's pages or an image as pictures in its next turn, with each page's text beside it: it reads a bill's layout, tables and totals, a scanned document or a photo, with no OCR step. The agent uses it for bills, statements, invoices, receipts, forms and scans, and when `file_read` fails or finds little text (whose answer now says so). Pages are rendered on the server by PDFium compiled to WebAssembly, in a thread with no network: no native program and no browser. A PDF encrypted with an empty password (most bills from a website) opens as it is. Each page counts toward the run's tokens and cost like a screenshot; a run sees at most 20 pages by default, 10 a call (new admin setting **File pages a job may see**, `files.viewPagesPerRun`, Administration → Agent files). A model without vision gets the text only. The pictures are never stored in a step, the trace, a log or an export. Owner guide: [files.md](docs/files.md#seeing-a-file-read-or-view).
+
 ### Fixed
 
 - **Ordinary controls on att.com-like pages are clicked with the mouse, not by script** (#1236, console 1.208.0; needs `hexactra agent update` on the node). The extension's hit test now aims at a checkbox styled through its label on the label, at an element with no box of its own (`display: contents`) on its first child with one, and looks again at an element covered for a moment. A click still made by script says why in the step (no size, off screen, what was on top, the debugger, a selector matching many elements), and the first click of a run notes which extension ran it ("Browser extension 0.2.0.812+abc1234."), so a run export tells.

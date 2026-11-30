@@ -13,7 +13,7 @@ import { Readable } from 'node:stream';
 
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { AiService } from '@marinoscar/platform-api/ai';
-import { FILE_ERROR_SENTENCES } from '@marinoscar/hexactra-files-agent';
+import { FILE_ERROR_SENTENCES, FILE_READ_SENTENCES } from '@marinoscar/hexactra-files-agent';
 
 import { createApp } from '../src/main';
 import { AgentFilesService } from '../src/agent-files/agent-files.service';
@@ -279,8 +279,9 @@ describe('file_read in a run (E57.18)', () => {
     await setup().runner(m.ai).advance(run.id, userId, null);
     expect(m.outputs.slice(0, 5)).toEqual([
       FILE_ERROR_SENTENCES.PASSWORD_PROTECTED,
-      FILE_ERROR_SENTENCES.NO_TEXT,
-      `${FILE_ERROR_SENTENCES.UNSUPPORTED_TYPE} This file is: PNG image.`,
+      // E58.18: a scan and a picture can still be seen with file_view, and file_read says so.
+      `${FILE_ERROR_SENTENCES.NO_TEXT} ${FILE_READ_SENTENCES.viewInstead}`,
+      `${FILE_ERROR_SENTENCES.UNSUPPORTED_TYPE} This file is: PNG image. ${FILE_READ_SENTENCES.viewInstead}`,
       FILE_ERROR_SENTENCES.FILE_NOT_FOUND,
       FILE_ERROR_SENTENCES.FILE_NOT_FOUND,
     ]);

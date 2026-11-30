@@ -12811,6 +12811,8 @@ export interface components {
                 fileReadMaxMb: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb: number;
+                /** @description The most pages of PDFs and images one run may see with file_view (E58.18), over all its calls. Each page goes to the model as an image and counts toward the run's token and cost budgets. At most 10 a call. 1 to 500. Default 20. */
+                viewPagesPerRun: number;
             };
             recordings: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13178,6 +13180,8 @@ export interface components {
                 fileReadMaxMb: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb: number;
+                /** @description The most pages of PDFs and images one run may see with file_view (E58.18), over all its calls. Each page goes to the model as an image and counts toward the run's token and cost budgets. At most 10 a call. 1 to 500. Default 20. */
+                viewPagesPerRun: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13552,6 +13556,8 @@ export interface components {
                 fileReadMaxMb?: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb?: number;
+                /** @description The most pages of PDFs and images one run may see with file_view (E58.18), over all its calls. Each page goes to the model as an image and counts toward the run's token and cost budgets. At most 10 a call. 1 to 500. Default 20. */
+                viewPagesPerRun?: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -24090,6 +24096,8 @@ export interface components {
             fileReadMaxMb: number;
             /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
             mcpFileArgumentMb: number;
+            /** @description The most pages of PDFs and images one run may see with file_view (E58.18), over all its calls. Each page goes to the model as an image and counts toward the run's token and cost budgets. At most 10 a call. 1 to 500. Default 20. */
+            viewPagesPerRun: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -24118,6 +24126,8 @@ export interface components {
             fileReadMaxMb?: number;
             /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
             mcpFileArgumentMb?: number;
+            /** @description The most pages of PDFs and images one run may see with file_view (E58.18), over all its calls. Each page goes to the model as an image and counts toward the run's token and cost budgets. At most 10 a call. 1 to 500. Default 20. */
+            viewPagesPerRun?: number;
         };
         ServiceCredentialResponseDto: {
             service: string;

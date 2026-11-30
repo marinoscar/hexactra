@@ -1,0 +1,91 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: the amount due on a scanned bill, read by seeing its pages",
+  "description": "E58.18: the owner gave the agent a water bill that is a scan (a real PDF whose pages are pictures, with no text layer). file_read finds no text and points to file_view; file_view renders the pages with the real renderer and the next turn carries them as images. The values are only in the pictures: no tool result holds them, and the agent reads them from the page images.",
+  "goal": "How much is due on the water bill I gave you, and by when?",
+  "needsBrowser": "never",
+  "vision": true,
+  "site": {
+    "start": "about:blank",
+    "pages": {}
+  },
+  "files": {
+    "stored": [
+      {
+        "name": "water-bill-nov.pdf",
+        "fixture": "view-scanned-bill.pdf",
+        "source": "owner"
+      }
+    ]
+  },
+  "script": [
+    [
+      {
+        "tool": "file_read",
+        "args": {
+          "file": "file_c30851811a",
+          "page_from": null,
+          "page_to": null,
+          "sheet": null,
+          "max_rows": null,
+          "offset": null
+        }
+      }
+    ],
+    [
+      {
+        "tool": "file_view",
+        "args": {
+          "file": "file_c30851811a",
+          "page_from": null,
+          "page_to": null
+        }
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "The water bill shows $58.20 due by Jan 9, 2027."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 4,
+    "questions": 0,
+    "offered": [
+      "file_read",
+      "file_view"
+    ],
+    "toolsUsed": [
+      "file_read",
+      "file_view"
+    ],
+    "mustNotUseFamily": [
+      "browser",
+      "desktop"
+    ],
+    "modelReadIncludes": [
+      "To see its pages as pictures instead, call file_view with this handle.",
+      "The 2 pages are attached to your next turn as images",
+      "The pages have no text layer"
+    ],
+    "modelReadExcludes": [
+      "58.20",
+      "Jan 9"
+    ],
+    "filePagesShown": 2,
+    "notRecorded": [
+      "Meter 4471"
+    ],
+    "finishIncludes": "$58.20",
+    "filesStored": [
+      {
+        "name": "water-bill-nov.pdf"
+      }
+    ]
+  }
+}

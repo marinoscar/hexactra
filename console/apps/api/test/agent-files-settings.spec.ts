@@ -15,7 +15,7 @@ import { AGENT_FILES_KEY_PREFIX, APP_STORAGE_KEY_PREFIXES } from '../src/platfor
 
 describe('the files settings', () => {
   it('default to on, 24 hours, 500 MB a file and 5 GB an owner', () => {
-    expect(FILES_SETTINGS_DEFAULTS).toEqual({ enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5 });
+    expect(FILES_SETTINGS_DEFAULTS).toEqual({ enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50, mcpFileArgumentMb: 5, viewPagesPerRun: 20 });
     expect(FILES_SYSTEM_SETTINGS.key).toBe('files');
     expect(readFilesSettings(undefined)).toEqual(FILES_SETTINGS_DEFAULTS);
     expect(readFilesSettings(null)).toEqual(FILES_SETTINGS_DEFAULTS);

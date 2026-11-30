@@ -8,6 +8,8 @@ export * from './upload';
 
 export * from './reader';
 
+export * from './viewer';
+
 export * from './connection-files';
 
 export * from './page-save';

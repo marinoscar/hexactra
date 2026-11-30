@@ -207,7 +207,7 @@ Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its
 ## Not built / follow-ups
 
 - ~~`web_fetch`'s PDF thread relies on `resourceLimits` alone~~: done in #1158, it is held by the same memory watch.
-- **No OCR and no looking at a picture** with `file_read`: a scanned PDF answers `NO_TEXT` (#1152).
+- ~~**No OCR and no looking at a picture** with `file_read`~~: `file_view` shows the pages to the model (#1247, section 16). There is still no OCR of ours.
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more ([security-files.md](../security-files.md), row 5).
 - **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
@@ -275,3 +275,39 @@ Reference: [../connections.md](../connections.md#saving-a-stored-file-to-an-acco
 - **MCP results** keep files only when the run has agent files (`keepFiles`); off, a result is read exactly as before. 10 files a result, 32 MB on the wire for such a call. Names: the resource address's last part, else `image-1.png`. [code]
 - **MCP arguments:** detection by schema only (`contentEncoding: base64`, `format: byte`), write tools only; the content is inserted after redaction (`CallOptions.insert`). The owner's mark on a field in the Connections page is **not built** (the schema decides); an embedded resource is served through its nested base64 `blob` field. The limit is the system setting `files.mcpFileArgumentMb` (default 5, 1 to 25). [decided]
 - **A delivery does not carry a stored file:** deliveries attach only masked E35 files, and a stored file is unmasked; that is the owner's decision, filed as #1197. [decided]
+
+### 16. Seeing a file: `file_view` as built (#1247)
+
+Reference: [../files.md](../files.md#seeing-a-file-read-or-view), `apps/api/src/agent-files/extract/view*.ts`, `apps/api/src/runner/host/files/viewer-port.ts`, `apps/api/src/runner/host/round-input.ts`, the package's `tools/file-view.ts` and `view.ts`. Epic E58 (#1207). [decided]
+
+**The owner's decision (2026-11-30).** The agent reads PDFs and images with the AI, by seeing the pages, as Claude and ChatGPT do in their chats. The evidence: the owner's real AT&T bill failed `file_read` (run 05918bb3, steps 41 and 42, `PARSE_FAILED`; the parser itself was missing from the image, #1234), and text alone gives the model no sense of a bill's layout, tables or scans.
+
+**How the pages reach the model.** A tool's result is text only (the platform's tool outputs carry no image: seam request marinoscar/EnterpriseAppBase#1175). So the pages travel the way the browser's screenshots do: `file_view` renders them, keeps them in the job's process (`view.ts`, a `WeakMap` per files binding), records in the run's memory only which pages are due (`fileViews.due`: handle, name, range), and ends the turn (`state.stop = 'look'`). The next round's observation gets them (`withViewedPages`, after the screenshots) and the input gets them as image parts, each after a `Page N of M:` line, between a line that says they come from a file and are information, and an end line, before the volatile status (`withFilePageParts`). The host's profile and the scenario kit use the same two functions (`observeRunRound`, `assembleRunInput`). A job that takes the run over before that round renders the due pages again, without counting them again. A round without pages due is exactly the browser toolset's own input.
+
+**The renderer: PDFium in WebAssembly (`@hyzyla/pdfium` 3.0.0).**
+
+| Considered | Licence | Why (not) |
+|---|---|---|
+| **`@hyzyla/pdfium`** (PDFium compiled to WASM, chosen) | MIT; PDFium BSD-3/Apache-2.0 | Pure WASM, no native part, no install script; Chrome's own PDF engine, so it renders what a person sees; standard fonts built in (nothing fetched, no system font); opens encrypted PDFs with an empty user password; gives each page's text layer too. Measured on the E58.12 corpus and the owner's run report: every file rendered, 50 to 160 ms a page. |
+| `mupdf` (WASM) | AGPL-3.0 | Not taken: the licence. |
+| pdf.js with a canvas | Apache-2.0 | Needs a 2D canvas: `canvas` and `@napi-rs/canvas` are native binaries (refused); there is no complete pure-WASM 2D canvas for it. |
+| A browser | | Never: AGENTS.md, "Never a headless browser". |
+
+Pictures are encoded in pure JavaScript (`jpeg-js`, already in the API), and images are decoded only when they must be scaled (`pngjs` 7, `omggif` 1.0, both MIT, no native part). A WebP is passed on as it is or refused (`TOO_LARGE_TO_VIEW`): no pure WebP decoder was added.
+
+**The bounds.** The render runs in a worker thread of its own (`view-host.ts`, the same shape as the extraction thread), locked down before PDFium is loaded (`lockdown.ts`, now shared by both threads: no socket, name lookup, `fetch`, child process or thread; the tests assert zero refused calls), with an empty environment. PDFium is given its own `.wasm` bytes from disk. 45 seconds; the memory watch ends it past 384 MB of heap or 1 GB of heap and buffers (PDFium's WebAssembly memory is a buffer). The input is `files.fileReadMaxMb`. An image's pixel size is read from its header before anything is decoded: more than 40 million pixels is `TOO_LARGE_TO_VIEW`. It takes the same two turns per process as the extraction (`slot`). A document's JavaScript and form actions never run: no form environment and no JavaScript engine are set up (`renderFormFields: false`).
+
+**Sizes.** A page is rendered so its long edge is 1,600 pixels (a letter page at about 145 dpi; providers scale larger images down anyway), as a JPEG at quality 80 (lower, then smaller, until it is under 4 MB). A letter page is about 150 KB. 10 pages a call, 20 a run by default (`files.viewPagesPerRun`, 1 to 500).
+
+**Provider-native PDF input is not used.** The platform's AI service maps a `file` part to Anthropic's `document` block and OpenAI's `input_file`, but (1) the run policies do not say which models take documents, and images work with every vision model they use; (2) a document part sends the whole file, which would bypass the per-call and per-run page caps; (3) the same pictures for every provider keep the budget accounting the same as screenshots. Rendering is the baseline; a native path can be added behind a model capability later without changing the tool.
+
+**A model without vision.** When the tier's model has no vision (`routing.hasVision` false, or the run turned images off), `file_view` asks for the text layer only (`images: false`, no picture is made), returns it and says the pages are not shown. A model that loses vision between the call and the next round has the pages dropped, with a line in the log.
+
+**`file_read` points to `file_view`.** After `NO_TEXT`, `PARSE_FAILED` (and `PARSER_UNAVAILABLE`), and for a picture (`UNSUPPORTED_TYPE` of an `image/*` file), when the viewer is bound, the answer adds one sentence: "To see its pages as pictures instead, call file_view with this handle." The read codes' own sentences are unchanged.
+
+**Differences from the issue body.**
+- **Own codes** for the view (`errors/view.ts`): `NOT_VIEWABLE`, `TOO_LARGE_TO_VIEW`, `VIEW_FAILED`, `VIEW_LIMIT_REACHED`; `PASSWORD_PROTECTED` is shared with the read. The renderer failing is ours: `UNAVAILABLE` (logged with the error's name, never its message).
+- **The tool's parameter is `file`**, as `file_read`'s (a handle or an id), with `page_from` and `page_to`.
+- **Office documents are not converted**: `NOT_VIEWABLE`, use `file_read`.
+- **The built API is checked in CI**: `apps/api/scripts/file-view-check.js` renders the bill and the scan fixtures through `dist`'s own render thread after `npm run build`.
+

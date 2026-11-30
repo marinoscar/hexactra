@@ -1323,6 +1323,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "filePagesShown": {
+          "description": "E58.18: exactly this many file pages reached the model as images (file_view), over all its inputs",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -1483,6 +1489,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "filePagesShown": {
+              "description": "E58.18: exactly this many file pages reached the model as images (file_view), over all its inputs",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             },
             "finishIncludes": {
               "type": "string"

@@ -17,6 +17,8 @@ export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 export const FILES_MIN_READ_CHARS = 1_000;
 export const FILES_MAX_READ_CHARS = 5_000_000;
 export const FILES_MAX_READ_CALL_CHARS = 500_000;
+/** Viewing (E58.18, #1247): the most file pages one run may see (the API's `FILES_MAX_VIEW_PAGES_PER_RUN`). */
+export const FILES_MAX_VIEW_PAGES_PER_RUN = 500;
 
 interface FilesSettings {
   enabled: boolean;
@@ -30,6 +32,8 @@ interface FilesSettings {
   fileReadMaxMb: number;
   /** The largest stored file a tool of an added MCP server is given as an argument (E57.21). */
   mcpFileArgumentMb: number;
+  /** The most PDF and image pages one run may see with file_view (E58.18). */
+  viewPagesPerRun: number;
 }
 /** `GET /api/admin/files/settings`: the settings and what is stored right now, over every owner. */
 interface FilesAdminSettings extends FilesSettings {
@@ -45,6 +49,7 @@ interface Draft {
   readMb: string;
   webMb: string;
   mcpMb: string;
+  viewPages: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -58,6 +63,7 @@ const toDraft = (s: FilesSettings): Draft => ({
   readCallChars: String(s.fileReadCallChars),
   readMb: String(s.fileReadMaxMb),
   mcpMb: String(s.mcpFileArgumentMb),
+  viewPages: String(s.viewPagesPerRun),
 });
 
 /** A whole number of characters between the least a read may be and `max`. */
@@ -104,8 +110,9 @@ export function AgentFilesSettingsPage() {
   const readCallCharsError = draft ? charsError(draft.readCallChars, FILES_MAX_READ_CALL_CHARS) : null;
   const readMbError = draft ? wholeNumberError(draft.readMb, FILES_MAX_FILE_MB) : null;
   const mcpError = draft ? wholeNumberError(draft.mcpMb, FILES_MAX_MCP_ARGUMENT_MB) : null;
+  const viewError = draft ? wholeNumberError(draft.viewPages, FILES_MAX_VIEW_PAGES_PER_RUN) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError && !mcpError
+    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError && !mcpError && !viewError
       ? {
           enabled: draft.enabled,
           keepHours: Number(draft.hours),
@@ -116,6 +123,7 @@ export function AgentFilesSettingsPage() {
           fileReadCallChars: Number(draft.readCallChars),
           fileReadMaxMb: Number(draft.readMb),
           mcpFileArgumentMb: Number(draft.mcpMb),
+          viewPagesPerRun: Number(draft.viewPages),
         }
       : null;
   const changed = next && stored ? (Object.keys(next) as (keyof FilesSettings)[]).filter((k) => next[k] !== stored[k]) : [];
@@ -280,6 +288,17 @@ export function AgentFilesSettingsPage() {
                 helperText={mcpError ?? `A tool of an added MCP server that takes a file's content can be given a stored file, after the owner approves the call. A larger file is refused. 1 to ${FILES_MAX_MCP_ARGUMENT_MB}, 5 by default.`}
                 onChange={(e) => edit({ mcpMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_MCP_ARGUMENT_MB, inputMode: 'numeric', 'aria-label': 'Largest file given to an added tool in MB' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="File pages a job may see"
+                value={draft.viewPages}
+                disabled={!canWrite}
+                error={Boolean(viewError)}
+                helperText={viewError ?? `The agent sees a PDF's pages or an image as pictures (file_view), at most 10 a call. Each page counts toward the job's token and cost budgets. 1 to ${FILES_MAX_VIEW_PAGES_PER_RUN}, 20 by default.`}
+                onChange={(e) => edit({ viewPages: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_VIEW_PAGES_PER_RUN, inputMode: 'numeric', 'aria-label': 'File pages a job may see' } }}
               />
               {saved && <Alert severity="success">Saved. Files stored from now on use the new settings.</Alert>}
               {canWrite && (

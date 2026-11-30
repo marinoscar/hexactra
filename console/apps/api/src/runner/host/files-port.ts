@@ -15,10 +15,11 @@ import { FabricDownloads, type DownloadSession } from './files/download-port';
 import { FabricPageSave } from './files/page-save-port';
 import { readerPort } from './files/reader-port';
 import { storePort } from './files/store-port';
+import { viewerPort } from './files/viewer-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read', 'save_dialog_accept', 'save_page_pdf', 'mail_attachment_save'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read', 'file_view', 'save_dialog_accept', 'save_page_pdf', 'mail_attachment_save'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -50,6 +51,9 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
       upload: uploadsOf(d, s),
 
       reader: readerPort(d.agentFiles, s.owner, d.log),
+
+      // A PDF's pages or an image as pictures for the model (E58.18, #1247).
+      viewer: viewerPort(d.agentFiles, s.owner, d.log),
 
       connectionFiles: connectionFilesPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId }),
 

@@ -15,6 +15,7 @@ import { fileInfo } from './file-info';
 import { filesList } from './files-list';
 import { waitForDownload } from './wait-for-download';
 import { fileRead } from './file-read';
+import { fileView } from './file-view';
 
 import { uploadFile } from './upload-file';
 
@@ -23,6 +24,10 @@ import { savePagePdf } from './save-page-pdf';
 
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 export { fileRead };
+export { fileView };
+// E58.18: the fixed sentences of the read and the view, for a host's tests and the scenario kit.
+export { FILE_READ_SENTENCES } from './file-read';
+export { FILE_PAGES_CLOSE, FILE_PAGES_OPEN, FILE_VIEW_SENTENCES } from './file-view';
 
 export { uploadFile };
 
@@ -32,6 +37,7 @@ const tools: RunnerTool<never>[] = [
   filesList as never,
   fileInfo as never,
   fileRead as never,
+  fileView as never,
 
   waitForDownload as never,
   saveDialogAccept as never,

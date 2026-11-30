@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { ASK_TOPICS } from '../../approvals/approval-match';
 import { readAppLimits } from '../../policies/policy-snapshot';
 import { readRunInputs } from '../../tasks/task-params.schemas';
-import { assembleRoundInput, observeRound, VISION_NOTES } from '@marinoscar/hexactra-browser-agent/round';
+import { VISION_NOTES } from '@marinoscar/hexactra-browser-agent/round';
 import type { BrowserHooks, BrowserState } from '@marinoscar/hexactra-browser-agent/context';
 import { ScreenshotWindow } from '@marinoscar/hexactra-browser-agent/context-settings';
 import { siteGate } from '@marinoscar/hexactra-browser-agent/gates';
@@ -26,6 +26,7 @@ import { openFabricSession } from './browser-session';
 import { BrowserError } from '@marinoscar/hexactra-browser-agent/browser-port';
 import { connectionGate } from './gates/connection-gate';
 import { registerRunTools } from './run-tools';
+import { assembleRunInput, observeRunRound } from './round-input';
 import { attachableLine, expectsLine, offersBrowser, runContextLines, runInstructions } from './toolbox-line';
 import { tabsLine } from '@marinoscar/hexactra-browser-agent/page';
 import { mcpToolset } from './tools/connections/mcp';
@@ -300,8 +301,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     registry,
     pipeline: new GatePipeline<HostContext>([siteGate as never, riskGate as never, connectionGate as never, ...(web ? [webSiteGate as never] : []), ...(files ? (filesGates as never as never[]) : [])]),
     visionNotes: VISION_NOTES,
-    observe: (c) => observeRound(c as never),
-    assembleInput: assembleRoundInput,
+    // The screen, and the file pages file_view asked to see (E58.18): one function shared with the scenario kit.
+    observe: (c) => observeRunRound(c),
+    assembleInput: assembleRunInput,
     // The allowed sites (with a browser only), the toolbox line (E41.2), then the email that started the run.
     contextLines: (c) => runContextLines(registry, c, [...givenFiles, ...mailLines, ...(hint ? [hint] : [])]),
     firstRoundHint: () => FIRST_ROUND_HINT,
