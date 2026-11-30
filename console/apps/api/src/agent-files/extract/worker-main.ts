@@ -4,7 +4,7 @@
 // what the tests assert is zero for a file that names a remote address.
 import { parentPort, workerData } from 'node:worker_threads';
 
-import { ExtractError, isExtractError, type ExtractDebug, type ExtractRequest, type WorkerAnswer } from './types';
+import { ExtractError, failureName, isExtractError, type ExtractDebug, type ExtractRequest, type WorkerAnswer } from './types';
 
 const debug: ExtractDebug = { blockedCalls: 0, entriesRead: [] };
 
@@ -50,12 +50,18 @@ async function main(): Promise<void> {
   try {
     lockDown();
     // Loaded after the lockdown, so nothing a parser does while it loads escapes it.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { extractText } = require('./extract') as typeof import('./extract');
+    let extractText: (typeof import('./extract'))['extractText'];
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      ({ extractText } = require('./extract') as typeof import('./extract'));
+    } catch (e) {
+      throw new ExtractError('PARSER_UNAVAILABLE', failureName(e));
+    }
     const result = await extractText(bytes, request, debug);
     answer = { ok: true, result, debug };
   } catch (e) {
-    // Only the code leaves the thread: a parser's message can quote the file.
+    // Only the code (and, for our own failure, the error's name) leaves the thread: a parser's message can quote the file.
+    if (isExtractError(e) && e.failure) debug.failure = e.failure;
     answer = { ok: false, code: isExtractError(e) ? e.code : new ExtractError('PARSE_FAILED').code, debug };
   }
   port.postMessage(answer);
