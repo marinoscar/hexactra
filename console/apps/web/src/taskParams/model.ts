@@ -19,8 +19,9 @@ export const TYPE_LABEL: Record<TaskParameterType, string> = {
   choice: 'Choice',
   phone: 'Phone',
   email: 'Email',
+  file: 'File',
 };
-export const TYPE_ORDER: readonly TaskParameterType[] = ['text', 'number', 'money', 'date', 'choice', 'phone', 'email'];
+export const TYPE_ORDER: readonly TaskParameterType[] = ['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'];
 
 /** How a parameter gets its value when the task runs. */
 export type DefaultMode = 'ask' | 'value' | 'memory' | 'identity';
@@ -116,7 +117,7 @@ export function previewGoal(goal: string, params: readonly TaskParameter[], valu
 
 /** The error to show under a field, or null. An empty optional field is fine; an empty required one says so. */
 export function valueError(p: Pick<TaskParameter, 'type' | 'options' | 'constraints' | 'required'>, value: string, opts: { timeZone?: string | null } = {}): string | null {
-  if (!value.trim()) return p.required === false ? null : 'Enter a value';
+  if (!value.trim()) return p.required === false ? null : p.type === 'file' ? 'Choose a file' : 'Enter a value';
   const r = normalizeValue(p, value, opts);
   return r.error ?? null;
 }
@@ -134,6 +135,16 @@ export function valuesErrors(params: readonly TaskParameter[], values: Record<st
 /** Only the values that were typed: what `inputs` or `fields` carries. */
 export function filledValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, v.trim()]));
+}
+
+/** The required `file` parameters (E57.6): a file is given when the task runs, so a task that needs one cannot run on a schedule. */
+export function requiredFileParameters(params: readonly TaskParameter[] | null | undefined): TaskParameter[] {
+  return (params ?? []).filter((p) => p.type === 'file' && p.required !== false);
+}
+
+/** Why a task with `files` cannot run on a schedule, in the server's words (`SCHEDULE_FILE_PARAMETER`). */
+export function scheduleFileMessage(files: readonly TaskParameter[]): string {
+  return `This task needs a file (${files.map((p) => p.label).join(', ')}), which is given when the task runs and deleted after a day, so it cannot run on a schedule. Run it yourself and add the file, or make the file optional.`;
 }
 
 /** The keyboard a phone shows for a type. */
@@ -186,7 +197,8 @@ export function saveSuggestions(taskId: string, params: readonly TaskParameter[]
   try {
     const now = loadSuggestions(taskId);
     for (const p of params) {
-      if (p.sensitive) {
+      // Never a sensitive value, and never a file: its id names nothing a day later.
+      if (p.sensitive || p.type === 'file') {
         delete now[p.key];
         continue;
       }
@@ -209,6 +221,12 @@ export function saveSuggestions(taskId: string, params: readonly TaskParameter[]
 export function cleanParameters(params: readonly TaskParameter[]): TaskParameter[] {
   return params.map((p) => {
     const out: TaskParameter = { key: p.key, label: p.label.trim() || p.key, type: p.type, required: p.required !== false };
+    // A file (E57.6) is given each time the task runs: it has no saved value, no limits and is never sensitive.
+    if (p.type === 'file') {
+      const fileHelp = p.help?.trim();
+      if (fileHelp) out.help = fileHelp;
+      return out;
+    }
     if (p.type === 'choice') out.options = (p.options ?? []).map((o) => o.trim()).filter(Boolean);
     const help = p.help?.trim();
     if (help) out.help = help;

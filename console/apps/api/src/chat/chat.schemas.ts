@@ -3,6 +3,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
+import { MAX_GIVEN_FILES } from '../agent-files/given-files';
 import { connectionSelectionsField } from '../connections/agent-connections';
 import { policyRefSchema } from '../policies/policies.schemas';
 import { domainSchema } from '../tasks/tasks.schemas';
@@ -82,6 +83,13 @@ export const getChatSchema = z.object({
 /** `POST /chats/:id/messages`. */
 export const postMessageSchema = z.object({
   text: z.string().trim().min(1).max(CHAT_MESSAGE_MAX).describe('What the owner wrote. Never a password or a code: the agent asks for those through a request.'),
+  fileIds: z
+    .array(z.string().trim().min(1).max(64))
+    .max(MAX_GIVEN_FILES)
+    .optional()
+    .describe(
+      `Files of your agent storage to attach to the message (E57.6), by id or handle (\`POST /files\` first), at most ${MAX_GIVEN_FILES}. Each must be yours, stored (\`ready\`) and not expired: otherwise nothing is sent and the answer is \`404 FILE_NOT_FOUND\`, \`410 FILE_EXPIRED\`, \`409 FILE_NOT_READY\` or \`409 FILES_OFF\`. The chat reads each as a handle, a name, a type and a size, and a job it starts is given them. A file stays in your storage for every other chat and run.`,
+    ),
 });
 
 /** `POST /chats/:id/task-link`: the task that was saved from the chat. */

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { AiError, AiService, aiErrorLogDetails, defineTool, type AiDefinedTool } from '@marinoscar/platform-api/ai';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import type { Conversation, Prisma } from '@prisma/client';
@@ -31,6 +31,8 @@ import { CHAT_ORCHESTRATOR_FEATURE_ID } from './chat-orchestrator.feature';
 import { ChatResults } from './chat-results.service';
 import { ChatTaskDraftService } from './chat-task-draft.service';
 import { chatTaskContext, findTaskByShownName, listTasksTool, NO_TASK_CONTEXT, withSavedTaskInstructions, type ChatTaskContextResult } from './chat-task-context';
+import { ChatFiles, FILES_CHAT_INSTRUCTION, hasChatFilesBlock, NO_CHAT_FILES, type ChatFilesContext } from './chat-files';
+import { withGivenFiles } from '../agent-files/given-files';
 import { ChatService } from './chat.service';
 import { transcriptLine } from './chat-transcript';
 import { withRequestOutcomes } from '../questions/chat-request-record';
@@ -136,6 +138,8 @@ export class ChatTurnService {
     @Optional() private readonly batches?: RunBatchService,
     /** The owner's skills (#1008): names and descriptions only; the chat has no skill_read. Absent: no block. */
     @Optional() private readonly skillContext?: SkillContext,
+    /** The files the owner attached in the chat (E57.6): a line of data for the model, and what a run it starts is given. Absent: none. */
+    @Optional() private readonly chatFiles?: ChatFiles,
   ) {}
 
   async run(conversationId: string, userId: string, orgId: string | null): Promise<ChatTurnOutcome> {
@@ -221,13 +225,17 @@ export class ChatTurnService {
   }
 
   /** What the model reads: the end of the thread and whether a run is live. Built from messages, plus each request's outcome words (E40.1), never a question's answer value. */
-  async buildInput(userId: string, conversationId: string, connectionsLine = '', tasks?: ChatTaskContextResult): Promise<string> {
+  async buildInput(userId: string, conversationId: string, connectionsLine = '', tasks?: ChatTaskContextResult, attached?: ChatFilesContext): Promise<string> {
     const rows = await withRequestOutcomes(this.prisma, await this.prisma.chatMessage.findMany({ where: { conversationId }, orderBy: { seq: 'desc' }, take: HISTORY_MESSAGES, select: { seq: true, role: true, kind: true, text: true, meta: true } }));
     const live = await this.liveRun(userId, conversationId);
     const batch = await this.liveBatch(userId, conversationId);
     // Owner messages already passed to a run, so the model does not pass one twice (#490).
     const passed = new Set((await this.prisma.runGuidance.findMany({ where: { conversationId, messageSeq: { in: rows.map((r) => r.seq) } }, select: { messageSeq: true } })).map((g) => g.messageSeq));
-    const line = (m: (typeof rows)[number]) => `${transcriptLine(m)}${passed.has(m.seq) ? ' [already passed to the run with guide_run]' : ''}`;
+    // The files the owner attached (E57.6): one line of data before the conversation, and each message names the handles it came with.
+    // A chat with none reads exactly as before.
+    const files = attached ?? (this.chatFiles ? await this.chatFiles.context(userId, conversationId) : NO_CHAT_FILES);
+    const withFiles = (m: (typeof rows)[number]) => (m.role === 'user' && files.bySeq.has(m.seq) ? ` [attached: ${files.bySeq.get(m.seq)!.join(', ')}]` : '');
+    const line = (m: (typeof rows)[number]) => `${transcriptLine(m)}${withFiles(m)}${passed.has(m.seq) ? ' [already passed to the run with guide_run]' : ''}`;
     // The owner's memories (#553), chosen by what the owner wrote lately: information, never an instruction.
     const ownerText = rows.filter((r) => r.role === 'user').slice(0, MEMORY_TEXT_MESSAGES).map((r) => r.text).join('\n');
     const about = this.memoryContext ? (await this.memoryContext.forText(userId, ownerText)).block : '';
@@ -235,7 +243,7 @@ export class ChatTurnService {
     const saved = (tasks ?? (this.starter ? await chatTaskContext(this.prisma, userId, ownerText) : NO_TASK_CONTEXT)).block;
     // The owner's skills that fit what they wrote (#1008), after the memories and the saved tasks: names and descriptions, never the text.
     const skills = this.skillContext ? (await this.skillContext.forJob(userId, { text: ownerText, sites: sitesInText(ownerText) })).block : '';
-    return [...(about ? [about, ''] : []), ...(saved ? [saved, ''] : []), ...(skills ? [skills, ''] : []), 'Conversation, oldest first:', ...rows.reverse().map(line), '', batch ? `State: a batch of ${batch.total} runs of this chat is ${batch.status === 'review' ? 'waiting for the owner to review it' : `live${live ? ` (its current run is ${live.status})` : ''}`}.` : live ? `State: a run of this chat is live (${live.status}).` : 'State: no run is live.', ...(connectionsLine ? ['', connectionsLine] : [])].join('\n');
+    return [...(about ? [about, ''] : []), ...(saved ? [saved, ''] : []), ...(skills ? [skills, ''] : []), ...(files.block ? [files.block, ''] : []), 'Conversation, oldest first:', ...rows.reverse().map(line), '', batch ? `State: a batch of ${batch.total} runs of this chat is ${batch.status === 'review' ? 'waiting for the owner to review it' : `live${live ? ` (its current run is ${live.status})` : ''}`}.` : live ? `State: a run of this chat is live (${live.status}).` : 'State: no run is live.', ...(connectionsLine ? ['', connectionsLine] : [])].join('\n');
   }
 
   /** The memories a chat run's goal uses (#553): recorded on the run (the run page says "Used: …") and marked used. */
@@ -289,6 +297,9 @@ export class ChatTurnService {
     const turnTrace = () => (tr.traceId && tr.spanId ? { traceId: tr.traceId, spanId: tr.spanId } : {});
     // The owner's saved tasks (#1007): the block, and list_tasks when they have more than it holds. Setting off or no task: nothing changes.
     const savedTasks = this.starter ? await chatTaskContext(this.prisma, userId, await this.recentOwnerText(c.id)) : NO_TASK_CONTEXT;
+    // The files the owner attached in this chat (E57.6), read once for the turn: the model's line, and what a run it starts is given.
+    const attached = this.chatFiles ? await this.chatFiles.context(userId, c.id) : NO_CHAT_FILES;
+    const givenContext = withGivenFiles(undefined, attached.files);
     // The chat's connections (E39.7): the read tools only, for the accounts the chat lists. No write tool is ever offered here.
     const reading = await chatConnectionTools({ prisma: this.prisma, connections: this.connectionHub }, { userId, orgId, conversationId: c.id }, (a) => tr.toolAttributes(a));
     // A public fact is answered here (E50.7): the web tools, when web search is set up and switched on for the owner.
@@ -331,6 +342,8 @@ export class ChatTurnService {
               // A follow-up starts with what the chat's last job did (#490); the runner shows it after the goal.
               // `expects` (E41.3) is the chat's hint of what the job needs: shown to the agent, never authority (it removes no tool).
               ...(context || expects ? { transcript: { log: [], chunks: 0, ...(context ? { context } : {}), ...(expects ? { expects } : {}) } } : {}),
+              // The chat's attached files (E57.6): the run is given them, as data. The server decides this, never the model.
+              ...(givenContext !== undefined ? { context: givenContext } : {}),
               ...turnTrace(),
             },
             select: { id: true, goal: true },
@@ -364,12 +377,17 @@ export class ChatTurnService {
                 try {
                   started = await this.starter!.start({ id: userId, activeOrgId: orgId }, found, {
                     inputs: given,
+                    // The chat's attached files (E57.6), given to the task's run as data: they change none of the task's limits.
+                    ...(attached.files.length ? { files: attached.files } : {}),
                     reason: 'run_started',
                     data: { conversationId: c.id, trigger: 'chat', origin: 'web', ...(c.policyRef ? { policyRef: c.policyRef, policySource: 'run' as const } : {}), ...turnTrace() },
                   });
                 } catch (e) {
                   const r = e instanceof BadRequestException ? (e.getResponse() as { message?: string }) : null;
                   if (r) return `Refused: ${String(r.message ?? 'invalid values')}. Fix the values or leave them out to have them asked for.`;
+                  // A file parameter's value that names no usable file (E57.6): a fixed sentence by code, never the value.
+                  const fileCode = e instanceof HttpException ? (e.getResponse() as { code?: unknown }).code : null;
+                  if (typeof fileCode === 'string' && ['FILE_NOT_FOUND', 'FILE_EXPIRED', 'FILE_NOT_READY', 'FILES_OFF'].includes(fileCode)) return `Refused (${fileCode}): a file value does not name a file the owner has in storage now. Pass a handle from the attached files, or leave it out to have the owner add the file.`;
                   throw e;
                 }
                 const run = started.run;
@@ -542,11 +560,11 @@ export class ChatTurnService {
 
     let text = '';
     try {
-      const input = await this.buildInput(userId, c.id, reading.line, savedTasks);
+      const input = await this.buildInput(userId, c.id, reading.line, savedTasks, attached);
       const base = [CHAT_INSTRUCTIONS, ...(reading.tools.length ? [CONNECTION_CHAT_INSTRUCTIONS] : []), ...(web.length ? [WEB_CHAT_INSTRUCTIONS] : [])].join('\n');
       const result = await tr.within(() =>
         this.ai.forUser(userId, { feature: CHAT_ORCHESTRATOR_FEATURE_ID, ...(orgId ? { orgId } : {}) }).runTools({
-          instructions: [savedTasks.block ? withSavedTaskInstructions(base) : base, ...(hasSkillsBlock(input) ? [SKILLS_CHAT_INSTRUCTION] : [])].join('\n'),
+          instructions: [savedTasks.block ? withSavedTaskInstructions(base) : base, ...(hasSkillsBlock(input) ? [SKILLS_CHAT_INSTRUCTION] : []), ...(hasChatFilesBlock(input) ? [FILES_CHAT_INSTRUCTION] : [])].join('\n'),
           input,
           tools,
           maxSteps: MAX_MODEL_STEPS,

@@ -45,7 +45,7 @@
 //
 // TO ADD A PAGE: append one line to ROUTES. `{task}`, `{liveRun}`,
 // `{finishedRun}`, `{chatRun}`, `{traceRun}`, `{pausedRun}`, `{pausedChat}`, `{host}`, `{question}`, `{policy}`, `{group}`, `{chat}`, `{app}`,
-// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
+// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
 // in from the account (or the fixtures). The enabled slices' routes are read
 // from apps/web/src/slices/<id>.tsx, so a new slice page needs nothing here.
 // A route's options may carry `action: async (page) => …`, run once the page
@@ -330,6 +330,30 @@ export const ROUTES = [
   ['task-schedule-values', '/tasks/{paramTask}/edit', { action: pressButton('Edit') }],
   ['task-run-dialog', '/tasks/{paramTask}', { action: pressButton('Run now') }],
   ['question-form', '/inbox/q/{formQuestion}'],
+  // Giving the agent a file (E57.6, #1140): the composer with two files attached, a new chat's composer, the "New run" dialog's files,
+  // a task's file parameter in the run dialog (before and after a file is chosen) and in the task form. `chat-thread` shows the files of
+  // a sent message (one still stored, one deleted since).
+  ['chat-attach', '/chat/{chat}', { action: addFiles([{ name: 'invoice from the vendor (March).pdf', bytes: 84_000 }, { name: 'a second file with a rather long name that has to wrap on a phone.xlsx', bytes: 12_000 }]), mockOnly: true, viewport: true, fillsWindow: true }],
+  ['chat-new-attach', '/chat/new', { action: addFiles([{ name: 'invoice from the vendor (March).pdf', bytes: 84_000 }]), mockOnly: true, viewport: true, fillsWindow: true }],
+  ['new-run-files', '/runs', {
+    action: async (page) => {
+      await pressButton('New run')(page);
+      await addFiles([{ name: 'invoice from the vendor (March).pdf', bytes: 84_000 }, { name: 'a second file with a rather long name that has to wrap on a phone.xlsx', bytes: 12_000 }])(page);
+      await page.getByRole('region', { name: 'Files for the agent' }).scrollIntoViewIfNeeded({ timeout: 5_000 });
+    },
+    mockOnly: true,
+    viewport: true,
+  }],
+  ['task-run-dialog-file', '/tasks/{fileTask}', { action: pressButton('Run now'), viewport: true }],
+  ['task-run-dialog-file-chosen', '/tasks/{fileTask}', {
+    action: async (page) => {
+      await pressButton('Run now')(page);
+      await addFiles([{ name: 'invoice from the vendor (March).pdf', bytes: 84_000 }])(page);
+    },
+    mockOnly: true,
+    viewport: true,
+  }],
+  ['task-edit-file-parameter', '/tasks/{fileTask}/edit'],
   // "Save this login?" (E37.4b): its own page; the same card is in the Inbox's suggestions (`inbox`) and in the chat thread (`chat-thread`).
   ['question-save-login', '/inbox/q/{saveLoginQuestion}'],
   // A scan (#924): the live picture under its warning, then "Done, I scanned it".

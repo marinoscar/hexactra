@@ -1,9 +1,9 @@
 // Task parameters (E36.6, #552): the shared parser, renderer and value rules,
 // and the API's preparation and resolution around them.
 import { BadRequestException } from '@nestjs/common';
-import { MAX_PARAMETERS, normalizeValue, paramKey, parsePlaceholders, patternProblem, reconcileParameters, render, type TaskParameter } from '@app/shared/task-params';
+import { MAX_PARAMETERS, definitionProblems, isFileValue, normalizeValue, paramKey, parsePlaceholders, patternProblem, reconcileParameters, render, type TaskParameter } from '@app/shared/task-params';
 
-import { assertScheduleInputs, checkValues, keyInputs, maskRunGoal, missingForSchedule, prepareParameters, renderRunGoal, resolveInputs, runInputsView } from '../src/tasks/task-params';
+import { assertScheduleInputs, checkValues, keyInputs, maskRunGoal, missingForSchedule, prepareParameters, renderRunGoal, requiredFileParameters, resolveInputs, runInputsView, scheduleFileMessage, scheduleInputs } from '../src/tasks/task-params';
 
 const ZELLE = 'Send {{Amount}} today to {{Phone Number}} using Zelle on my Bank of America account using the checking account ending in {{Account Last 4 Digits}}';
 
@@ -232,5 +232,55 @@ describe('inputs', () => {
     expect(missingForSchedule(params, {}).map((p) => p.key)).toEqual(['amount']);
     expect(missingForSchedule(params, { amount: '10' })).toEqual([]);
     expect(code(() => assertScheduleInputs(params, null))).toBe('SCHEDULE_INPUTS_MISSING');
+  });
+});
+
+// ---- A `file` parameter (E57.6, #1140) --------------------------------------------------------------------------------------------------
+
+describe('a file parameter', () => {
+  const invoice: TaskParameter = { key: 'invoice', label: 'Invoice', type: 'file', required: true };
+  const ID = '0A1B2C3D-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
+
+  it('takes a file id or a handle as its value, and nothing else', () => {
+    expect(normalizeValue(invoice, 'file_0a1b2c3d4e')).toEqual({ value: 'file_0a1b2c3d4e' });
+    expect(normalizeValue(invoice, ` ${ID} `)).toEqual({ value: ID.toLowerCase() });
+    for (const bad of ['invoice.pdf', '/etc/passwd', 'file_xyz', 'file_0a1b2c3d4e; rm -rf', '../../file_0a1b2c3d4e', 'https://evil.example.test/a.pdf']) expect(normalizeValue(invoice, bad)).toEqual({ error: 'Choose a file' });
+    expect(normalizeValue(invoice, '')).toEqual({ error: 'Enter a value' });
+    expect(isFileValue('file_0a1b2c3d4e')).toBe(true);
+    expect(isFileValue('file_0a1b2c3d4')).toBe(false);
+  });
+
+  it('has no saved value, no limits and is never sensitive', () => {
+    expect(definitionProblems(invoice)).toEqual([]);
+    expect(definitionProblems({ ...invoice, default: { value: 'file_0a1b2c3d4e' } }).map((p) => p.message)).toEqual(['A file parameter cannot have a saved value: files are deleted after a day, so the file is given each time the task runs']);
+    expect(definitionProblems({ ...invoice, default: { memory: { id: ID, attribute: 'file' } } })).toHaveLength(1);
+    expect(definitionProblems({ ...invoice, sensitive: true }).map((p) => p.message)).toEqual(['A file parameter cannot be sensitive']);
+    expect(definitionProblems({ ...invoice, constraints: { maxLength: 3 } }).map((p) => p.message)).toEqual(['A file parameter has no limits']);
+    expect(code(() => prepareParameters('Upload {{Invoice}}', [{ key: 'invoice', type: 'file', default: { value: 'file_0a1b2c3d4e' } }]))).toBe('INVALID_PARAMETERS');
+    expect(prepareParameters('Upload {{Invoice}}', [{ key: 'invoice', type: 'file' }])).toEqual([invoice]);
+  });
+
+  it('is filled only by what the caller gives: never a preset, a default or a memory', async () => {
+    const resolver = { resolve: async () => 'file_ffffffffff' };
+    const none = await resolveInputs('u', [invoice], {}, { presets: { invoice: 'file_ffffffffff' }, resolver });
+    expect(none.values).toEqual({});
+    expect(none.missing.map((p) => p.key)).toEqual(['invoice']);
+    const given = await resolveInputs('u', [invoice], { invoice: 'file_0a1b2c3d4e' }, { presets: { invoice: 'file_ffffffffff' } });
+    expect(given.values).toEqual({ invoice: { value: 'file_0a1b2c3d4e', source: 'provided', label: 'Invoice' } });
+    const optional = await resolveInputs('u', [{ ...invoice, required: false }], {}, {});
+    expect(optional).toMatchObject({ values: {}, missing: [] });
+    // The goal shows the handle between the data markers, like any value.
+    expect(renderRunGoal('Upload {{Invoice}} to the portal', [invoice], given.values)).toBe('Upload ⟦file_0a1b2c3d4e⟧ to the portal');
+    expect(renderRunGoal('Upload {{Invoice}} to the portal', [{ ...invoice, required: false }], {})).toBe('Upload  to the portal');
+  });
+
+  it('cannot be supplied by a schedule: a required one refuses the schedule, and none can be preset', () => {
+    expect(code(() => assertScheduleInputs([invoice], null))).toBe('SCHEDULE_FILE_PARAMETER');
+    expect(code(() => assertScheduleInputs([invoice], { invoice: 'file_0a1b2c3d4e' }))).toBe('SCHEDULE_FILE_PARAMETER');
+    expect(code(() => assertScheduleInputs([{ ...invoice, required: false }], null))).toBeUndefined();
+    expect(code(() => scheduleInputs([{ ...invoice, required: false }], { invoice: 'file_0a1b2c3d4e' }))).toBe('SCHEDULE_FILE_PARAMETER');
+    expect(scheduleInputs([{ ...invoice, required: false }, { key: 'note', label: 'Note', type: 'text', required: true }], { note: 'March' })).toEqual({ note: 'March' });
+    expect(requiredFileParameters([invoice, { ...invoice, key: 'b', required: false }]).map((p) => p.key)).toEqual(['invoice']);
+    expect(scheduleFileMessage([invoice])).toBe('This task needs a file (Invoice), which is given when the task runs and deleted after a day, so it cannot run on a schedule. Run it yourself and add the file, or make the file optional.');
   });
 });

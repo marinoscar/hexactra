@@ -10,7 +10,9 @@ import { costText, resolvePolicyId, runPolicyLines, type RunPolicyFields } from 
 import { triggerLine, type MailTriggerView } from './mail-triggers.js';
 import { countOlderThan, deleteOlderThan, exportRun, exportRunPdf, parseDays, runsWord, sizeText, type ReportTarget } from './runs.js';
 import { batchEnded, batchLines, parseRowsFile, rowLines, type CliBatch } from './batches.js';
-import { collectInput, missingParameters, parseInputFlags, promptMissing, type CliTaskParameter } from './task-inputs.js';
+import { collectInput, missingParameters, parseInputFlags, promptMissing, resolveFileFlags, resolveFileInputs, type CliTaskParameter } from './task-inputs.js';
+import { uploadFile } from './files.js';
+import { filesTarget } from './files.command.js';
 import { outputLines, outputsCsv, outputsTable, type CliOutputsPage, type CliRunOutput } from './task-outputs.js';
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
 
@@ -260,23 +262,30 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .command('run <task>')
     .description('Run a task (by id or id prefix); --watch follows it to the end. --rows <file> runs it once per row (a batch)')
     .option('--policy <policy>', 'run under this agent policy for this run only')
-    .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable)", collectInput, [])
+    .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable); for a file parameter, name=@path uploads the file first", collectInput, [])
+    .option('--param <name=value>', 'the same as --input', collectInput, [])
+    .option('--file <path>', 'give the run a file: a path to upload, or a handle from `hexactra files ls` (repeatable)', collectInput, [])
     .option('--rows <file>', 'run once per row: a JSON array of objects, or a CSV with a header of parameter keys or labels (2 to 25 rows)')
     .option('--on-failure <mode>', 'with --rows: continue (default) or stop when a row fails')
     .option('--yes', 'with --rows: start without asking')
     .option('--watch', 'follow the run')
     .option('--json', 'print JSON')
-    .action(async (ref: string, o: { policy?: string; input?: string[]; rows?: string; onFailure?: string; yes?: boolean; watch?: boolean; json?: boolean }) => {
+    .action(async (ref: string, o: { policy?: string; input?: string[]; param?: string[]; file?: string[]; rows?: string; onFailure?: string; yes?: boolean; watch?: boolean; json?: boolean }) => {
       const list = await consoleApi().get<Task[]>('/tasks');
       const matches = list.filter((t) => t.id === ref || t.id.startsWith(ref) || t.name === ref);
       if (matches.length !== 1) throw new Error(matches.length ? `"${ref}" matches several tasks; use the id` : `No task matches "${ref}"`);
       const task = matches[0]!;
       const params = task.parameters ?? [];
       if (o.rows) return runBatch(task, params, o);
-      const inputs = parseInputFlags(o.input);
+      const typed = parseInputFlags([...(o.input ?? []), ...(o.param ?? [])]);
       // At a terminal, the values still missing are asked for here (#552); a sensitive one never is.
-      if (process.stdin.isTTY && process.stderr.isTTY) Object.assign(inputs, await promptMissing(missingParameters(params, inputs)));
-      const body = { ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(Object.keys(inputs).length ? { inputs } : {}) };
+      if (process.stdin.isTTY && process.stderr.isTTY) Object.assign(typed, await promptMissing(missingParameters(params, typed)));
+      // A file parameter given as name=@path, and each --file path, is uploaded to agent storage first (#1140): the run gets the file's id.
+      const upload = (path: string) => uploadFile(filesTarget(), path);
+      const say = (line: string) => process.stderr.write(`${line}\n`);
+      const inputs = await resolveFileInputs(params, typed, upload, say);
+      const fileIds = await resolveFileFlags(o.file, upload, say);
+      const body = { ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(Object.keys(inputs).length ? { inputs } : {}), ...(fileIds.length ? { fileIds } : {}) };
       const r = await consoleApi().post<Run>(`/tasks/${task.id}/runs`, body);
       if (o.json && !o.watch) return json(r);
       out(`run ${r.id}`);
@@ -388,9 +397,12 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--host <host>', 'machine to run on (name, id or id prefix); default: any available')
     .option('--no-host-fallback', 'fail instead of using another machine when it is unavailable')
     .option('--policy <policy>', 'agent policy: id, name or builtin key such as balanced (default: yours)')
+    .option('--file <path>', 'give the run a file: a path to upload, or a handle from `hexactra files ls` (repeatable)', collectInput, [])
     .option('--watch', 'follow the run')
-    .action(async (goal: string, o: { profile: string; host?: string; hostFallback: boolean; policy?: string; watch?: boolean }) => {
-      const r = await consoleApi().post<Run>('/runs', { goal, profile: o.profile, ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(o.host ? { hostId: await hostRef(o.host) } : {}), hostFallback: o.hostFallback });
+    .action(async (goal: string, o: { profile: string; host?: string; hostFallback: boolean; policy?: string; file?: string[]; watch?: boolean }) => {
+      // Each --file path is uploaded to agent storage first (#1140); the run is given the files by id.
+      const fileIds = await resolveFileFlags(o.file, (path) => uploadFile(filesTarget(), path), (line) => process.stderr.write(`${line}\n`));
+      const r = await consoleApi().post<Run>('/runs', { goal, profile: o.profile, ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(o.host ? { hostId: await hostRef(o.host) } : {}), hostFallback: o.hostFallback, ...(fileIds.length ? { fileIds } : {}) });
       out(`run ${r.id}`);
       if (o.watch) await show(r.id, true, false);
     });

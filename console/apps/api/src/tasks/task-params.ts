@@ -27,6 +27,7 @@ registerErrorCode({ code: 'INVALID_PARAMETERS', status: 400, description: "A tas
 registerErrorCode({ code: 'UNKNOWN_INPUT', status: 400, description: 'An input names no parameter of the task (or the task has none).' });
 registerErrorCode({ code: 'INVALID_INPUT', status: 400, description: "A value does not meet its parameter's rules (`details.issues` per key)." });
 registerErrorCode({ code: 'SENSITIVE_INPUT', status: 400, description: 'A sensitive parameter is never passed in: it is asked for in the signed-in console when the run starts.' });
+registerErrorCode({ code: 'SCHEDULE_FILE_PARAMETER', status: 400, description: "The task has a required `file` parameter, or the schedule presets one: a file is given when the task runs and is deleted after its keep time, so a schedule cannot supply it (`details.issues` per key)." });
 registerErrorCode({ code: 'SCHEDULE_INPUTS_MISSING', status: 400, description: 'An enabled schedule has no value (preset, default or memory) for a required parameter of its task.' });
 
 /** An issue with one parameter's value or definition: `details.issues` of a 400. */
@@ -146,6 +147,13 @@ export async function resolveInputs(
       identity.push({ key: p.key, label: p.label, field: p.default.identity.field });
       continue;
     }
+    // A file (E57.6) is given when the task runs, by the caller or in the form: never from a preset or a default (files are deleted after
+    // a day, and a preset's text is not the owner naming a file).
+    if (p.type === 'file') {
+      if (given[p.key] !== undefined) values[p.key] = { value: given[p.key]!, source: 'provided', label: p.label };
+      else if (p.required) missing.push(p);
+      continue;
+    }
     let got: { value: string; source: InputSource } | null = null;
     if (given[p.key] !== undefined) got = { value: given[p.key]!, source: 'provided' };
     const preset = opts.presets?.[p.key];
@@ -226,8 +234,27 @@ export type FormField = ReturnType<typeof formFields>[number];
  */
 export function scheduleInputs(params: readonly TaskParameter[], raw: Record<string, string | number> | null | undefined): Record<string, string> {
   const keyed = keyInputs(params, raw);
+  // A file cannot be preset (E57.6): it is deleted after a day, and the schedule would then name nothing.
+  const files = params.filter((p) => p.type === 'file' && keyed[p.key] !== undefined);
+  if (files.length) throw scheduleFileError(files, 'inputs');
   checkValues(params, keyed);
   return keyed;
+}
+
+/** The required `file` parameters (E57.6): what stops a task from running on a schedule. */
+export function requiredFileParameters(params: readonly TaskParameter[]): TaskParameter[] {
+  return params.filter((p) => p.type === 'file' && p.required);
+}
+
+/** Why a schedule cannot supply `files`, in words for the owner. */
+export function scheduleFileMessage(files: readonly TaskParameter[]): string {
+  return `This task needs a file (${files.map((p) => p.label).join(', ')}), which is given when the task runs and deleted after a day, so it cannot run on a schedule. Run it yourself and add the file, or make the file optional.`;
+}
+
+/** 400 `SCHEDULE_FILE_PARAMETER`: a schedule cannot supply a file (E57.6). */
+function scheduleFileError(files: readonly TaskParameter[], path: string): BadRequestException {
+  const issues = files.map((p) => ({ key: p.key, path: `${path}.${p.key}`, message: `${p.label} is a file. A file is given when the task runs and is deleted after a day, so a schedule cannot supply it` }));
+  return new BadRequestException({ code: 'SCHEDULE_FILE_PARAMETER', message: scheduleFileMessage(files), details: { issues } });
 }
 
 /** The required parameters a schedule's runs would have no value for: no preset, no default, not from a memory. Sensitive ones are asked at run time and never block a schedule. */
@@ -237,6 +264,9 @@ export function missingForSchedule(params: readonly TaskParameter[], presets: Re
 
 /** 400 `SCHEDULE_INPUTS_MISSING` naming the values an enabled schedule would lack. */
 export function assertScheduleInputs(params: readonly TaskParameter[], presets: Record<string, string> | null | undefined, path = 'inputs'): void {
+  // A required file (E57.6) can never be there when the schedule fires: say so, instead of a run that always waits on its form.
+  const files = requiredFileParameters(params);
+  if (files.length) throw scheduleFileError(files, path);
   const missing = missingForSchedule(params, presets);
   if (!missing.length) return;
   const issues = missing.map((p) => ({ key: p.key, path: `${path}.${p.key}`, message: `${p.label} needs a value for this schedule (or a default on the task)` }));
