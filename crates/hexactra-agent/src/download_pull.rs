@@ -225,8 +225,9 @@ struct Stats {
 pub struct PullTracker {
     slots: Mutex<HashMap<(Uuid, u64), Slot>>,
     /// Files saved through a native Save dialog and not pulled yet (#1148):
-    /// `(session, save id)` to the slot number its pull uses.
-    saves: Mutex<HashMap<(Uuid, Uuid), u64>>,
+    /// `(session, save id)` to the slot number its pull uses and the name
+    /// the file is reported under.
+    saves: Mutex<HashMap<(Uuid, Uuid), (u64, String)>>,
     next_save: AtomicU64,
     /// The extension's `unattributed_total` as last seen, per profile.
     unattributed_seen: Mutex<HashMap<String, u64>>,
@@ -242,23 +243,26 @@ impl PullTracker {
         self.slots.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn saves(&self) -> std::sync::MutexGuard<'_, HashMap<(Uuid, Uuid), u64>> {
+    fn saves(&self) -> std::sync::MutexGuard<'_, HashMap<(Uuid, Uuid), (u64, String)>> {
         self.saves.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Remember a file `session` saved through a native Save dialog
     /// (#1148). Its pull shares the slots of the downloads' pulls, under a
-    /// number no download id can have (Chrome's ids are 32-bit).
-    pub fn add_save(&self, session: Uuid, save_id: Uuid) -> u64 {
+    /// number no download id can have (Chrome's ids are 32-bit). `name` is
+    /// the name the file is reported under (sanitised by the caller): it
+    /// need not be the name on the node's disk.
+    pub fn add_save(&self, session: Uuid, save_id: Uuid, name: &str) -> u64 {
         let seq = SAVE_SLOT_BASE + self.next_save.fetch_add(1, Ordering::Relaxed);
-        self.saves().insert((session, save_id), seq);
+        self.saves()
+            .insert((session, save_id), (seq, name.to_string()));
         seq
     }
 
-    /// The slot number of one of `session`'s saved files; `None` for an
-    /// unknown id, another session's, or one already pulled.
-    pub fn save(&self, session: Uuid, save_id: Uuid) -> Option<u64> {
-        self.saves().get(&(session, save_id)).copied()
+    /// The slot number and the name of one of `session`'s saved files;
+    /// `None` for an unknown id, another session's, or one already pulled.
+    pub fn save(&self, session: Uuid, save_id: Uuid) -> Option<(u64, String)> {
+        self.saves().get(&(session, save_id)).cloned()
     }
 
     /// The saved file left the node (or its directory is gone).
@@ -1220,11 +1224,11 @@ mod tests {
         let t = PullTracker::default();
         let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
         let (s1, s2) = (Uuid::new_v4(), Uuid::new_v4());
-        let n1 = t.add_save(a, s1);
-        let n2 = t.add_save(b, s2);
+        let n1 = t.add_save(a, s1, "a.csv");
+        let n2 = t.add_save(b, s2, "b.csv");
         // Slot numbers no download id can have, and never the same twice.
         assert!(n1 > hexactra_core::downloads::MAX_DOWNLOAD_ID && n2 > n1);
-        assert_eq!(t.save(a, s1), Some(n1));
+        assert_eq!(t.save(a, s1), Some((n1, "a.csv".to_string())));
         // Another session cannot name it.
         assert_eq!(t.save(b, s1), None);
         assert_eq!(t.save(a, Uuid::new_v4()), None);

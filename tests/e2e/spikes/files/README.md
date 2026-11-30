@@ -124,6 +124,7 @@ LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/spikes/f
 | Beside the profiles directory (`<profiles dir>/../hexactra-staging/<profile>`) | Written, also under a name the page did not suggest, with another extension, and under a name with accents and CJK characters |
 
 - The Save picker applies the same rule as the Open picker, so a natively saved file lands in the node's staging directory: fabric record, section 10, "Amended by #1148".
+- A name with accents and CJK characters was written correctly here and in most runs of `tests/e2e/files-save.e2e.mjs`; in one run `xdotool` dropped a CJK character. The node agent therefore types only plain ASCII names (fabric record, section 8).
 - Seen on the way: the dialog's name field holds the page's suggested name with path separators already replaced (`../../x` shows as `_.._x`, `/etc/passwd` as `_etc_passwd`); after Ctrl+A the name is the X PRIMARY selection, owned by GTK's own hidden window (the same X client as the dialog, a child of the root).
 
 ## What this container could not show

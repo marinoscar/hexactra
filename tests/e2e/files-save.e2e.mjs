@@ -255,15 +255,19 @@ try {
       assert.equal(r.kind, 'file');
       assert.ok(!/[\\/]/.test(r.name) && r.name !== '..' && !r.name.startsWith('.') && r.name.length > 0, JSON.stringify(r.name));
       await until('the page to write the file', async () => (await pageState(s, tab)).state === 'written');
-      // Exactly one file, exactly where the agent said, one level below the directory it made.
-      assert.deepEqual(find(join(staging, s)), [join(staging, s, `native-${r.save_id}`, r.name)], suggested);
+      // Exactly one file, one level below the directory the agent made. On the node's disk it has the name the agent typed: the
+      // name itself when it is plain ASCII, else `file` with its extension (xdotool types only keys the keyboard has reliably).
+      const onDisk = /^[\x20-\x7e]+$/.test(r.name) ? r.name : `file${/\.[A-Za-z0-9]{1,15}$/.exec(r.name)?.[0] ?? ''}`;
+      assert.deepEqual(find(join(staging, s)), [join(staging, s, `native-${r.save_id}`, onDisk)], suggested);
       const pulled = await savePull(s, r.save_id);
+      assert.equal(pulled.name, r.name);
       assert.equal((await contentOf(pulled.transfer_id)).toString(), `saved by the page\nsuggested: ${suggested}\n`);
       got[suggested] = pulled.name;
     }
     // Nothing was written anywhere else the names point at.
     for (const outside of [join(staging, 'x'), join(staging, '..', 'x'), join(node.profiles, 'x'), '/etc/hexactra-e2e-escape', join(h.work, 'boot.ini')]) assert.ok(!existsSync(outside), `${outside} exists`);
     assert.deepEqual(find(staging), []);
+    // A name that is not ASCII is kept as the file's name, although it was not typed.
     assert.equal(got['résumé 履歴書.txt'], 'résumé 履歴書.txt');
     return `stored as ${JSON.stringify(got)}`;
   });

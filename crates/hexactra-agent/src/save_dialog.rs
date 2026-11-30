@@ -15,7 +15,9 @@
 //! - *The dialog of a page's `showSaveFilePicker`.* The agent reads the name
 //!   the dialog proposes, sanitises it to one path component, and types the
 //!   path `<staging>/<session>/native-<id>/<name>`: a directory it just
-//!   created, named by ids. The page then writes the file there.
+//!   created, named by ids. The page then writes the file there. A name
+//!   that is not plain ASCII is typed as `file.<ext>` and the file is
+//!   still reported under its own name ([`typed_name`]).
 //!
 //! Which of the two is on screen is decided from the extension's word on the
 //! session's downloads (`save_dialog_state`), never from a window title. A
@@ -195,6 +197,31 @@ pub fn save_name(proposed: Option<&str>) -> String {
     }
 }
 
+/// The name the agent types into the dialog for a file called `name` (a
+/// [`save_name`]): `name` itself when it is plain ASCII, else `file` with
+/// the name's extension when that is plain ASCII. `xdotool` types an ASCII
+/// character with a key the keyboard has; any other character needs a key
+/// remapped on the fly, and one such character was seen dropped on real
+/// Chrome (a CJK character of a three-character name). The file is still
+/// reported under `name`: only its name on the node's disk differs.
+pub fn typed_name(name: &str) -> String {
+    let plain = |s: &str| s.chars().all(|c| c == ' ' || c.is_ascii_graphic());
+    if plain(name) {
+        return name.to_string();
+    }
+    match name.rfind('.') {
+        Some(i)
+            if i > 0
+                && name.len() - i > 1
+                && name.len() - i <= 16
+                && name[i + 1..].chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            format!("{DEFAULT_SAVE_NAME}{}", &name[i..])
+        }
+        _ => DEFAULT_SAVE_NAME.to_string(),
+    }
+}
+
 /// What one `save_dialog_accept` acts on.
 pub struct AcceptRequest<'a> {
     pub profile: &'a str,
@@ -331,7 +358,8 @@ pub async fn accept(
             "the node could not make a directory for the saved file; the Save dialog was closed",
         ));
     };
-    let path = dir.join(&name);
+    // Typed in plain ASCII (`typed_name`); reported under `name`.
+    let path = dir.join(typed_name(&name));
     let remove = || {
         let roots = roots.clone();
         let session = req.session;
@@ -366,7 +394,7 @@ pub async fn accept(
             ));
         }
     }
-    ctx.tracker.add_save(req.session, save_id);
+    ctx.tracker.add_save(req.session, save_id, &name);
     tracing::info!("answered a page's Save dialog");
     with_carried(done(SaveDialogResult {
         kind: SaveDialogKind::File,
@@ -426,7 +454,7 @@ async fn pull_inner(
 ) -> Result<DownloadPullResult, PullFailure> {
     let not_found =
         || PullFailure::new(codes::SAVE_NOT_FOUND, "this session has no such saved file");
-    let Some(seq) = ctx.tracker.save(req.session, req.save_id) else {
+    let Some((seq, name)) = ctx.tracker.save(req.session, req.save_id) else {
         return Err(not_found());
     };
     let Some(roots) = files.roots(req.profile) else {
@@ -447,7 +475,7 @@ async fn pull_inner(
             };
             match opened {
                 Ok(Ok(NativeSave::File(file))) => {
-                    send_saved(ctx, key, file, req).await.inspect(|_| {
+                    send_saved(ctx, key, file, name, req).await.inspect(|_| {
                         ctx.tracker.forget_save(req.session, req.save_id);
                     })
                 }
@@ -484,6 +512,7 @@ async fn send_saved(
     ctx: &PullCtx,
     key: (Uuid, u64),
     file: crate::files::ConfinedFile,
+    name: String,
     req: &SavePullRequest<'_>,
 ) -> Result<DownloadPullResult, PullFailure> {
     let size = file.len;
@@ -493,17 +522,14 @@ async fn send_saved(
             "the file is larger than the largest file a node sends",
         ));
     }
-    let name = file
-        .path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
     let (transfer_id, sha256) =
         crate::download_pull::send_file(ctx, key, file.file, size, req.deadline).await?;
     Ok(DownloadPullResult {
         transfer_id,
         size,
         sha256,
+        // The name the dialog proposed, sanitised: what the agent typed on
+        // the node's disk may be a plain ASCII stand-in for it.
         name,
         mime_hint: String::new(),
         origin_domain: None,
@@ -547,6 +573,19 @@ mod tests {
             let dir = Path::new("/staging/s/native-1");
             let path = dir.join(&name);
             assert_eq!(path.parent(), Some(dir));
+        }
+        // What is typed is plain ASCII: a key the keyboard has.
+        for (name, typed) in [
+            ("report 2026.csv", "report 2026.csv"),
+            ("a-b_c (1).tar.gz", "a-b_c (1).tar.gz"),
+            ("résumé 履歴書.txt", "file.txt"),
+            ("履歴書", "file"),
+            ("año.報告", "file"),
+            ("naïve.", "file"),
+            ("x.très-long-extension", "file"),
+        ] {
+            assert_eq!(typed_name(name), typed, "{name}");
+            assert!(typed_name(name).is_ascii());
         }
         let long = format!("{}.xlsx", "é".repeat(400));
         let name = save_name(Some(&long));

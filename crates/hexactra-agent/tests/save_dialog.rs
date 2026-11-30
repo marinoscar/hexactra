@@ -470,6 +470,30 @@ async fn a_pages_save_dialog_gets_a_path_the_agent_built() {
     assert_eq!(*n.desktop.accepted.lock().unwrap(), 0);
 }
 
+/// `xdotool` types a character the keyboard has no key for through a key
+/// remapped on the fly, and one such character was seen dropped on real
+/// Chrome. So only plain ASCII is typed; the file keeps its own name in
+/// what the node reports.
+#[tokio::test]
+async fn a_name_that_is_not_plain_ascii_is_typed_as_a_plain_one_and_reported_as_itself() {
+    let n = node().await;
+    n.picker(Some("résumé 履歴書.txt"));
+    let r = accepted(&n.accept(&FakeBrowser::new(nothing_waits())).await);
+    let id = r.save_id.unwrap();
+    assert_eq!(r.name.as_deref(), Some("résumé 履歴書.txt"));
+    let dir = n.roots.native_save_dir(n.session, id);
+    let typed = n.typed().pop().unwrap();
+    assert_eq!(typed, dir.join("file.txt"));
+    assert!(typed.to_str().unwrap().is_ascii());
+    // The page writes where the dialog was pointed; the pull names the
+    // file as the dialog proposed it.
+    std::fs::write(&typed, "cv").unwrap();
+    let got = pulled(&n.pull_as(n.session, id).await);
+    assert_eq!(got.name, "résumé 履歴書.txt");
+    assert_eq!(got.sha256, sha(b"cv"));
+    assert_eq!(n.content(got.transfer_id).await, b"cv");
+}
+
 #[tokio::test]
 async fn the_saved_file_is_pulled_once_the_page_has_written_it() {
     let n = node().await;
