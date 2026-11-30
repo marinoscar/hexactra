@@ -1148,6 +1148,8 @@ const agentFiles = [
   agentFile(6, 'itinerary.pdf', { source: 'mail', runId: '33333333-3333-4333-8333-333333333333', originDomain: null, size: 640 * 1024 }),
   agentFile(7, '<img src=x onerror=alert(1)>.png', { source: 'web', runId: null, originDomain: 'cdn.example.test', contentType: 'image/png', size: 5 * MIB }),
   agentFile(8, 'export.json', { source: 'mcp', runId: null, originDomain: null, contentType: 'application/json', size: 912 }),
+  // A live run's download (#1232): the run page shows it in the side pane of two panes on a desktop.
+  { ...agentFile(1, 'ATT Bill_8452_Nov2026.pdf', { runId: IDS.liveRun, originDomain: 'att.com', size: 666 * 1024, expiresAt: iso(24 * 3_600_000 - 60_000) }), id: 'f1000000-0000-4000-8000-000000000010', handle: 'file_00000000b0' },
 ];
 const filesUsage = { enabled: true, files: agentFiles.length, bytes: agentFiles.reduce((n, f) => n + f.size, 0), quotaUsedBytes: agentFiles.reduce((n, f) => n + f.size, 0), quotaBytes: 5120 * MIB, maxFileBytes: 500 * MIB, keepHours: 24 };
 const filesState = (referer) => (referer ? new URL(referer).searchParams.get('state') : null);

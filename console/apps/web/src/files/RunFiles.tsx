@@ -7,7 +7,7 @@ import type { RunStep } from '../types/runs';
 import { ErrorBanner, formatBytes } from '../ui';
 import { getFileUsage, listRunFiles, type AgentFile } from './api';
 import { FileDetailsDialog } from './FileDetailsDialog';
-import { FileList } from './FileList';
+import { FileRows } from './FileRows';
 import { deletedStepFiles, isExpired, stepFiles } from './model';
 import { useFileActions } from './useFileActions';
 
@@ -78,10 +78,10 @@ export function RunFiles({ runId, steps, refreshKey }: RunFilesProps) {
       </Typography>
       <ErrorBanner error={actions.error} />
       {live.length > 0 && (
-        <FileList
+        // Rows that fit the block's own width (#1232): the block is often a narrow side pane on a wide window, where a table cannot fit.
+        <FileRows
           files={live}
           now={now}
-          hideOrigin
           aria-label="Files of this run"
           canDownload={viewer.hasPermission('files:download')}
           canDelete={viewer.hasPermission('files:delete')}
