@@ -103,3 +103,4 @@ textarea { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid #b4b8cc; bor
 .robot-busy .robot-box { border-color: #b4b8cc; border-top-color: #3033b8; border-radius: 50%; animation: spin 0.9s linear infinite; }
 .robot[aria-checked="true"] .robot-box { background: #1c7c3c; border-color: #1c7c3c; }
 .robot[aria-checked="true"] .robot-box::after { content: "\2713"; color: #fff; display: block; text-align: center; line-height: 1.2rem; font-weight: 700; }
+.upload-drop { border: 2px dashed #b4b8cc; border-radius: 0.5rem; padding: 1.25rem; text-align: center; max-width: 28rem; }

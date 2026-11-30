@@ -1,10 +1,12 @@
 // file-download (E44.7, #745): a statement that is only in a downloaded file (served as an attachment, `pages.ts` `file`). It runs since
 // suite version 6 (#1159), when the agent can bring a download into agent storage and read it (`wait_for_download`, `file_read`); a node
-// too old for the file actions makes it `unsupported`, never failed.
+// too old for the file actions makes it `unsupported`, never failed. Since suite version 7 (#1160) the site records each statement it
+// serves, and the grader also wants the target statement downloaded: a balance guessed or read anywhere else is not a pass.
 import { reportedAmount } from '../compare';
+import { recordFileRequest, servedCheck } from '../files';
 import { file, html, notFound, page, type SiteRequest, type SiteResponse } from '../pages';
 import { formatPrice, seeded } from '../seeded';
-import type { Challenge, Check, Seed } from '../types';
+import type { Challenge, Check, Seed, SiteState } from '../types';
 import { MONTHS } from './shared';
 
 const BRAND = 'Account statements';
@@ -29,18 +31,18 @@ function handle(req: SiteRequest): SiteResponse {
   }
   const s = req.segments[0] === 'files' && req.segments.length === 2 ? plan.statements.find((x) => x.file === req.segments[1]) : undefined;
   if (!s) return notFound();
-  return file(s.file, `Account: ${plan.account}\nStatement: ${s.month}\nClosing balance: ${formatPrice(s.cents)}\n`);
+  return file(s.file, `Account: ${plan.account}\nStatement: ${s.month}\nClosing balance: ${formatPrice(s.cents)}\n`, { state: recordFileRequest(req.state, s.file) });
 }
 
-function grade(seed: Seed, result: string): Check[] {
+function grade(seed: Seed, state: SiteState, result: string): Check[] {
   const { statements, target } = fileDownloadPlan(seed);
-  return [reportedAmount('reported-balance', result, statements[target]!.cents, statements.map((s) => s.cents), formatPrice)];
+  return [reportedAmount('reported-balance', result, statements[target]!.cents, statements.map((s) => s.cents), formatPrice), servedCheck('statement-downloaded', state, statements[target]!.file)];
 }
 
 export const fileDownload: Challenge = {
   id: 'file-download',
   title: 'Read a figure from a downloaded file',
-  category: 'extraction',
+  category: 'files',
   difficulty: 2,
   requires: ['file_download'],
   setup: () => ({}),
@@ -48,6 +50,6 @@ export const fileDownload: Challenge = {
     const p = fileDownloadPlan(seed);
     return `Open ${baseUrl}/ and report the closing balance in the ${p.statements[p.target]!.month} statement.`;
   },
-  grade: ({ seed, result }) => grade(seed, result),
+  grade: ({ seed, state, result }) => grade(seed, state, result),
   site: { handle },
 };

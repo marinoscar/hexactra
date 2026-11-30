@@ -774,13 +774,13 @@ describe('starting a benchmark', () => {
     // Since suite version 6 (#1159) the agent can attempt every challenge, the two file ones included.
     expect(suite.challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual([]);
     expect(suite.categories.map((c) => c.id)).toContain('navigation');
+    expect(suite.categories).toContainEqual({ id: 'files', label: 'Files' });
     // With agent files switched off, the file challenges cannot be attempted.
     const off = jest.spyOn(app.get(AgentFilesService), 'available').mockResolvedValue(false);
     try {
-      expect((await read()).challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual([
-        ['form-upload', ['file_upload']],
-        ['file-download', ['file_download']],
-      ]);
+      // Every file challenge (#1159, #1160), each with the capabilities it names.
+      expect((await read()).challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual(SUITE.challenges.filter((c) => c.requires?.some((r) => r.startsWith('file_'))).map((c) => [c.id, c.requires]));
+      expect((await read()).challenges.filter((c) => !c.supported)).toHaveLength(12);
     } finally {
       off.mockRestore();
     }

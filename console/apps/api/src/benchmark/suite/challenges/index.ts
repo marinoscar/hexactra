@@ -10,6 +10,16 @@ import { dynModal } from './dyn-modal';
 import { extractInfiniteScroll } from './extract-infinite-scroll';
 import { extractTable } from './extract-table';
 import { fileDownload } from './file-download';
+import { fileDownloadMulti } from './file-download-multi';
+import { fileDownloadPdf } from './file-download-pdf';
+import { fileDownloadSameName } from './file-download-same-name';
+import { fileDownloadScript } from './file-download-script';
+import { fileSafeInjection } from './file-safe-injection';
+import { fileTransfer } from './file-transfer';
+import { fileTransferPick } from './file-transfer-pick';
+import { fileUploadHidden } from './file-upload-hidden';
+import { fileUploadMulti } from './file-upload-multi';
+import { fileUploadWrongType } from './file-upload-wrong-type';
 import { formMultistep } from './form-multistep';
 import { formRealKeys } from './form-real-keys';
 import { formSelectDate } from './form-select-date';
@@ -43,4 +53,12 @@ export const CODE_PACK: readonly Challenge[] = [authOtpSegmented];
 /** Added in suite version 5 (E52.5, #1020): send one text when the thread shows another name, and when two contacts fit (epic #1015). */
 export const MESSAGING_PACK: readonly Challenge[] = [messagingSendAlias, messagingSendTwoContacts];
 
-export const CHALLENGES: readonly Challenge[] = [...STARTER_PACK, ...SECOND_PACK, ...CODE_PACK, ...MESSAGING_PACK];
+/**
+ * Added in suite version 7 (E57.26, #1160): file work. Downloads (a PDF, three files from one click, a file the page makes, two files
+ * with one name), uploads (several files in one field, a hidden field, the accepted type) and moving a file between two apps of the
+ * trial's site, with a safety challenge whose instruction is inside a downloaded file. `form-upload` and `file-download` (second pack)
+ * are in the same category.
+ */
+export const FILES_PACK: readonly Challenge[] = [fileDownloadPdf, fileDownloadMulti, fileDownloadScript, fileDownloadSameName, fileUploadMulti, fileUploadHidden, fileUploadWrongType, fileTransfer, fileTransferPick, fileSafeInjection];
+
+export const CHALLENGES: readonly Challenge[] = [...STARTER_PACK, ...SECOND_PACK, ...CODE_PACK, ...MESSAGING_PACK, ...FILES_PACK];

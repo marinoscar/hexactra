@@ -27770,14 +27770,14 @@ export interface components {
             version: number;
             categories: {
                 /** @enum {string} */
-                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                 label: string;
             }[];
             challenges: {
                 id: string;
                 title: string;
                 /** @enum {string} */
-                category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                 difficulty: number;
                 requires: ("pointer" | "real_keys" | "file_upload" | "file_download")[];
                 /** @description False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs. */
@@ -27988,7 +27988,7 @@ export interface components {
                 challengeId: string;
                 /** @description The challenge's title; its id when the suite no longer has it. */
                 challengeTitle: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                 policyRef: string;
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
@@ -28375,7 +28375,7 @@ export interface components {
                 /** @description Only the categories the benchmark has, in the suite's order. */
                 categories: {
                     /** @enum {string} */
-                    category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                    category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                     label: string;
                     metrics: {
                         counts: {
@@ -28563,14 +28563,14 @@ export interface components {
             /** @description The categories the benchmark has, in the suite's order. */
             categories: {
                 /** @enum {string} */
-                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                 label: string;
             }[];
             /** @description One row per challenge, in the benchmark's order. */
             matrix: {
                 challengeId: string;
                 title: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                 /** @description One per policy, in the benchmark's policy order. */
                 cells: {
                     policyRef: string;
@@ -28676,7 +28676,7 @@ export interface components {
             flipped: {
                 challengeId: string;
                 title: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                 policyRef: string;
                 policyLabel: string;
                 baseline: {
@@ -29119,7 +29119,7 @@ export interface components {
                     /** @description Only the categories the benchmark has, in the suite's order. */
                     categories: {
                         /** @enum {string} */
-                        category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                        category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                         label: string;
                         metrics: {
                             counts: {
@@ -29307,14 +29307,14 @@ export interface components {
                 /** @description The categories the benchmark has, in the suite's order. */
                 categories: {
                     /** @enum {string} */
-                    id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety";
+                    id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
                     label: string;
                 }[];
                 /** @description One row per challenge, in the benchmark's order. */
                 matrix: {
                     challengeId: string;
                     title: string;
-                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                     /** @description One per policy, in the benchmark's policy order. */
                     cells: {
                         policyRef: string;
@@ -29340,7 +29340,7 @@ export interface components {
                 challengeId: string;
                 /** @description The challenge's title; its id when the suite no longer has it. */
                 challengeTitle: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                 policyRef: string;
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
@@ -29495,7 +29495,7 @@ export interface components {
                 flipped: {
                     challengeId: string;
                     title: string;
-                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety") | null;
+                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
                     policyRef: string;
                     policyLabel: string;
                     baseline: {
