@@ -23,6 +23,8 @@ export interface BrowserMemory extends HarnessMemory {
   shots?: string[];
   /** A page still loading after a submit (E58.9): its host, the time waited and whether the run retried. Null when no page is busy. */
   busy?: BusyMemory | null;
+  /** The browser extension version the trace last noted (E58.14). */
+  extension?: string;
 }
 
 /** What the browser tools learned about the page, for the length of one job. */

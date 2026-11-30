@@ -86,6 +86,18 @@ if (!fs.existsSync(fileNameRulesPath)) {
 fs.copyFileSync(fileNameRulesPath, path.join(distDir, 'file-name-rules.json'));
 console.log('Copied file-name-rules.json');
 
+// Which commit this build is (E58.14, #1236): the extension reports it with each click, so a run export tells which extension ran.
+let commit = process.env.GITHUB_SHA || '';
+if (!commit) {
+  try {
+    commit = execSync('git rev-parse HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    commit = '';
+  }
+}
+fs.writeFileSync(path.join(distDir, 'build-info.json'), JSON.stringify({ commit }) + '\n');
+console.log('Wrote build-info.json', commit ? commit.slice(0, 7) : '(no commit)');
+
 // Copy the brand icons (rendered from docs/brand by scripts/brand/render-icons.mjs)
 const iconsSrc = path.join(__dirname, 'icons');
 const iconsDir = path.join(distDir, 'icons');

@@ -126,8 +126,10 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     // E58.9: a banner over the element was closed (its own close control, a real click) or scrolled past first; the step says so.
     const cleared = result.cleared === 'closed' ? 'closed a banner that covered it, then ' : result.cleared === 'scrolled' ? 'scrolled it clear of a banner, then ' : '';
     if (result.method === 'synthetic') {
-      summary = `done (${cleared}clicked by script as the last resort: the element could not be reached with the mouse)${disabled}`;
-      forModel = `ok (${cleared}clicked by script as the last resort, because the element is covered or off screen; the page may ignore that. If nothing changed, use click_mark or click_at.)${disabled}`;
+      // E58.14: why the mouse could not be used, from the extension's own facts (what was on top, how many elements matched).
+      const why = scriptClickWhy(result);
+      summary = `done (${cleared}clicked by script as the last resort: the element could not be reached with the mouse${why.owner})${disabled}`;
+      forModel = `ok (${cleared}clicked by script as the last resort, because ${why.model}; the page may ignore that. ${why.next})${disabled}`;
     } else if (cleared) {
       summary = `done (${cleared}clicked it with the mouse)${disabled}`;
       forModel = `ok (${cleared}clicked it with the mouse).${disabled}`;
@@ -185,6 +187,7 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     summary = clip(`${summary}${hitNote}`, 300);
   }
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
+  await noteExtension(ctx, result.ext);
   // E58.9: a page still loading after a click, a key press or a submit is waited for here, not re-read by the model.
   const mayLoad = type === 'click' || type === 'click_at' || type === 'press' || (type === 'type' && action.submit === true);
   const waited = mayLoad && !ctx.state.stop ? await waitWhileBusy(ctx) : '';
@@ -217,4 +220,30 @@ async function recordBlocked(ctx: BrowserContext, blocked: Array<{ host: string;
     await ctx.ports.store.appendStep({ seq: ctx.state.seq, kind: 'navigation_blocked', action: null, args: { host }, ok: false, summary: clip(`blocked a page on ${host}: not in this run's allowed sites`, 1_900), durationMs: 0 });
   }
   return hosts.length ? `\n(The browser blocked a page on ${hosts.join(', ')}: not in this run's allowed sites.)` : '';
+}
+
+/** The parts of a script click's text that say why the mouse was not used (E58.14, #1236). An older extension's result reads as before. */
+export function scriptClickWhy(result: Record<string, unknown>): { owner: string; model: string; next: string } {
+  const top = typeof result.top === 'string' && result.top ? clip(result.top, 80) : '';
+  const matches = typeof result.matches === 'number' && result.matches > 1 ? result.matches : 0;
+  const parts: string[] = [];
+  if (result.why === 'zero_size') parts.push('it has no size on the page');
+  else if (result.why === 'offscreen') parts.push('it is off screen');
+  else if (result.why === 'covered' && top) parts.push(`${top} is on top of it`);
+  else if (result.why === 'no_debugger') parts.push('the debugger could not drive this tab');
+  if (matches) parts.push(`the selector matches ${matches} elements and the first one was used`);
+  const owner = parts.length ? `: ${parts.join('; ')}` : '';
+  const model = parts.length ? parts.join('; ') : 'the element is covered or off screen';
+  const next = matches ? 'If nothing changed, use a selector that names only the element you mean, or click_mark or click_at.' : 'If nothing changed, use click_mark or click_at.';
+  return { owner, model, next };
+}
+
+/**
+ * Which browser extension ran this run's clicks (E58.14, #1236), as one note in the trace: the first click that reports it, and again
+ * only if it changes (a node updated mid-run). A version string only, checked: never page text. An older extension reports none.
+ */
+async function noteExtension(ctx: BrowserContext, ext: unknown): Promise<void> {
+  if (typeof ext !== 'string' || !/^\d+(\.\d+){0,3}(\+[0-9a-f]{7})?$/.test(ext) || ctx.memory.extension === ext) return;
+  ctx.memory.extension = ext;
+  await ctx.note('note', 'extension', `Browser extension ${ext}.`);
 }
