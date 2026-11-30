@@ -266,6 +266,64 @@ describe('a code or a password', () => {
     expect(within(card).getByText("Sent straight to the agent's browser. Never stored or shown again.")).toBeInTheDocument();
   });
 
+  // E58.15: the server's "Why you're asked" line above the model's text, why no save is offered, and the near match allowed in one tick.
+  it('shows why the owner is asked and why no save is offered, from the server, above the model text', async () => {
+    mount();
+    const card = await ask(
+      question({
+        kind: 'login',
+        input: 'credentials',
+        prompt: "I couldn't find a saved AT&T login.",
+        confirmLabel: null,
+        denyLabel: null,
+        risk: null,
+        rememberLabel: null,
+        saveOffer: null,
+        signIn: {
+          why: { code: 'no_match_for_origin', text: "No saved login matches signin.att.com. You have 'AT&T' saved for www.att.com: saved logins are used only on the exact address.", fix: { label: 'Open Vault', href: 'https://vault.example.test' } },
+          saveUnavailable: { code: 'vault_no_write_scope', text: "Your Vault connection can't save logins: reconnect Vault and allow saving.", fix: { label: 'Reconnect Vault', href: '/settings/secrets' } },
+          nearMatch: null,
+        },
+      }),
+    );
+    const why = within(card).getByTestId('sign-in-why');
+    expect(why).toHaveAttribute('data-code', 'no_match_for_origin');
+    expect(why).toHaveTextContent("Why you're asked: No saved login matches signin.att.com.");
+    // Above the model's words.
+    expect(why.compareDocumentPosition(within(card).getByText("I couldn't find a saved AT&T login.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(why).getByRole('link', { name: 'Open Vault' })).toHaveAttribute('href', 'https://vault.example.test');
+    const unavailable = within(card).getByTestId('save-sign-in-unavailable');
+    expect(unavailable).toHaveTextContent("Your Vault connection can't save logins: reconnect Vault and allow saving.");
+    expect(within(unavailable).getByRole('link', { name: 'Reconnect Vault' })).toHaveAttribute('href', '/settings/secrets');
+    expect(within(card).queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('the near match is used only when the owner ticks it: then no sign-in is typed and the answer carries useNearMatch alone', async () => {
+    const host = mount();
+    const card = await ask(
+      question({
+        kind: 'login',
+        input: 'credentials',
+        prompt: 'Sign in to AT&T',
+        confirmLabel: null,
+        denyLabel: null,
+        risk: null,
+        rememberLabel: null,
+        saveOffer: { site: 'signin.att.com', provider: 'builtin' },
+        signIn: { why: { code: 'no_match_for_origin', text: 'No saved login matches signin.att.com.' }, saveUnavailable: null, nearMatch: { name: 'AT&T', savedFor: 'www.att.com', site: 'signin.att.com', origin: 'https://signin.att.com' } },
+      }),
+    );
+    const near = within(card).getByRole('checkbox', { name: 'Use “AT&T” (www.att.com) here and remember signin.att.com for it' });
+    expect(near).not.toBeChecked();
+    expect(within(card).getByLabelText('Username or email')).toBeInTheDocument();
+    fireEvent.click(near);
+    expect(within(card).queryByLabelText('Username or email')).not.toBeInTheDocument();
+    expect(within(card).queryByLabelText(/^Password/)).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Use it here' }));
+    await waitFor(() => expect(sent(host, `/questions/${Q_ID}/answer`)[0]?.body).toEqual({ outcome: 'completed', useNearMatch: true, channel: 'web' }));
+    expect(await screen.findByText('Saved login allowed here')).toBeInTheDocument();
+  });
+
   it('offers "Trust this device" on a code card when the site has it', async () => {
     const host = mount();
     const card = await ask(question({ kind: 'code', input: 'secret', prompt: 'Enter the code sent to your phone', confirmLabel: null, denyLabel: null, risk: null, rememberLabel: 'Trust this device' }));

@@ -27,6 +27,7 @@ import { numberError, numberHint, selectionBounds, selectionHelp, selectionOk, t
 import { FormQuestion } from '../taskParams/FormQuestion';
 import { MemoryProposalForm } from './MemoryProposalForm';
 import { SaveLoginForm } from './SaveLoginForm';
+import { SignInFixLink } from './SignInWhy';
 import { digitsOnly, secretLabel, type AnswerBody, type AskedQuestion, type QuestionOption } from './questions';
 import { ScanPicture } from './ScanPicture';
 import { ConnectionActionCard } from './ConnectionActionCard';
@@ -150,6 +151,10 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
   // "Save this sign-in" (E37.16): unticked by default; saving is the owner's tick. Only on a sign-in card the server offered it on.
   const saveOffer = q.input === 'credentials' ? (q.saveOffer ?? null) : null;
   const [saveSignIn, setSaveSignIn] = useState(false);
+  // E58.15: a login saved for another address of this site; ticked, the sign-in is not typed: the login is allowed here (the owner's act).
+  const nearMatch = q.input === 'credentials' ? (q.signIn?.nearMatch ?? null) : null;
+  const saveUnavailable = q.input === 'credentials' && !saveOffer ? (q.signIn?.saveUnavailable ?? null) : null;
+  const [useNear, setUseNear] = useState(false);
   // "Don't ask again" (#555): off by default; only on an approval the server marked rememberable.
   const [rule, setRule] = useState<RememberRuleState>(NO_REMEMBER);
   const rememberable = allowRemember && q.kind === 'confirmation' && (q.input === 'confirm' || q.input === 'none') ? (q.rememberable ?? null) : null;
@@ -215,6 +220,10 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
         return;
       }
       case 'credentials': {
+        if (nearMatch && useNear) {
+          send({ outcome: 'completed', useNearMatch: true });
+          return;
+        }
         if (!value.trim() || !secret) return;
         // The password leaves the form's state before it is sent, as a secret does.
         const v = secret;
@@ -463,22 +472,51 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
       );
       break;
     case 'credentials':
-      ready = value.trim() !== '' && Boolean(secret);
-      primaryLabel = 'Sign in';
+      ready = (nearMatch !== null && useNear) || (value.trim() !== '' && Boolean(secret));
+      primaryLabel = nearMatch && useNear ? 'Use it here' : 'Sign in';
       field = (
         <Stack spacing={2}>
-          <TextField
-            fullWidth
-            label="Username or email"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            disabled={disabled}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { autoComplete: 'username', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, maxLength: 4096 } }}
-          />
-          {secretField('Password', 'sign-in')}
+          {nearMatch && (
+            <Box data-testid="sign-in-near-match">
+              <FormControlLabel
+                sx={{ m: 0, alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.5 } }}
+                control={<Checkbox checked={useNear} onChange={(e) => setUseNear(e.target.checked)} disabled={disabled} slotProps={{ input: { 'aria-describedby': 'sign-in-near-match-help' } }} />}
+                label={
+                  <Typography variant="body2" sx={{ pt: 0.75, overflowWrap: 'anywhere' }}>
+                    Use “{nearMatch.name}” ({nearMatch.savedFor}) here and remember {nearMatch.site} for it
+                  </Typography>
+                }
+              />
+              <FormHelperText id="sign-in-near-match-help" sx={{ mx: 0, pl: '42px', overflowWrap: 'anywhere' }}>
+                Adds {nearMatch.site} to that saved login, so the agent signs in with it now and next time. You type nothing.
+              </FormHelperText>
+            </Box>
+          )}
+          {!(nearMatch && useNear) && (
+            <TextField
+              fullWidth
+              label="Username or email"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              disabled={disabled}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { autoComplete: 'username', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, maxLength: 4096 } }}
+            />
+          )}
+          {!(nearMatch && useNear) && secretField('Password', 'sign-in')}
           {/* In a box: the stack's spacing would otherwise cancel the checkbox's alignment with the fields. */}
-          {rememberField && <Box>{rememberField}</Box>}
-          {saveOffer && (
+          {rememberField && !(nearMatch && useNear) && <Box>{rememberField}</Box>}
+          {saveUnavailable && (
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }} data-testid="save-sign-in-unavailable" data-code={saveUnavailable.code}>
+              Not offered to save: {saveUnavailable.text}
+              {saveUnavailable.fix && (
+                <>
+                  {' '}
+                  <SignInFixLink fix={saveUnavailable.fix} />
+                </>
+              )}
+            </Typography>
+          )}
+          {saveOffer && !(nearMatch && useNear) && (
             <Box data-testid="save-sign-in">
               <FormControlLabel
                 sx={{ m: 0, alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.5 } }}

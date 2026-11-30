@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { TIERS } from '../policies/agent-policy.schema';
 import { policySummarySchema } from '../policies/policies.schemas';
 import { BUDGET_KEYS, RUN_STOP_REASONS } from '../runner/budget';
+import { SAVE_UNAVAILABLE_REASONS, SIGN_IN_REASONS } from '../runner/sign-in-reason';
 
 const iso = z.string().describe('ISO 8601 timestamp');
 const runStatus = z.enum(['queued', 'running', 'waiting_human', 'paused', 'succeeded', 'failed', 'cancelled']);
@@ -427,6 +428,37 @@ const saveOffer = z
     provider: z.enum(['vault', 'builtin']).describe('Where a ticked sign-in is saved: the owner\'s Vault or the built-in store'),
   })
   .describe('credentials (E37.16): "Save this sign-in for <site>" is offered on the card itself. Set by the server only, when the owner\'s provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works.');
+const signInFix = z
+  .object({ label: z.string(), href: z.string().describe('A console page (relative) or the owner\'s Vault address') })
+  .nullable()
+  .optional();
+const signInView = z
+  .object({
+    why: z
+      .object({
+        code: z.enum(SIGN_IN_REASONS).describe('Why no saved login was used, computed by the server'),
+        text: z.string().describe('The card\'s "Why you\'re asked" line'),
+        fix: signInFix,
+      })
+      .nullable(),
+    saveUnavailable: z
+      .object({
+        code: z.enum(SAVE_UNAVAILABLE_REASONS).describe('Why the card offers no "Save this sign-in"'),
+        text: z.string().describe('One line with the fix'),
+        fix: signInFix,
+      })
+      .nullable(),
+    nearMatch: z
+      .object({
+        name: z.string().describe('The saved login\'s name'),
+        savedFor: z.string().describe('The host it is saved for now'),
+        site: z.string().describe('The host of the sign-in page, as the browser reported it'),
+        origin: z.string().describe('The page\'s exact origin the tick adds to that login'),
+      })
+      .nullable()
+      .describe('Exactly one login is saved for another address of this site: "Use it here and remember this address for it", ticked with `useNearMatch: true` from the signed-in web or Android app only'),
+  })
+  .describe('credentials (E58.15): why no saved login was used, why "Save this sign-in" is not offered, and a near match the owner may allow here. Set by the server only, from server facts; never a username, a value or a token.');
 const memoryProposal = z
   .object({
     kind: z.enum(['person', 'account', 'preference', 'fact']),
@@ -484,6 +516,7 @@ export const questionAnswerResponseSchema = z.object({
   savedAs: z.string().optional().describe('save_login (E37.4b): the name the login was saved under; credentials (E37.16): the same, once the ticked sign-in was saved'),
   saveRequested: z.boolean().optional().describe('credentials on a card that offered "Save this sign-in" (E37.16): whether the owner ticked it'),
   saveName: z.string().optional().describe('credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site'),
+  nearMatchUsed: z.object({ name: z.string(), site: z.string() }).optional().describe('credentials (E58.15): the owner allowed the card\'s near match: the login and the address added to it'),
   channel: z.string().optional(),
   by: z.string().optional().describe('Who answered, e.g. user:<id>'),
   answeredAt: iso,
@@ -540,6 +573,7 @@ export const questionResponseSchema = z.object({
   proposal: memoryProposal.nullable(),
   saveLogin: saveLoginCard.nullable(),
   saveOffer: saveOffer.nullable(),
+  signIn: signInView.nullable().optional(),
   scan: questionScan.nullable(),
   conversationId: z.uuid().nullable().describe('The chat a memory proposal came from (#553)'),
 });
@@ -579,7 +613,7 @@ export const inboxItemResponseSchema = z.object({
   scan: questionScan.nullable(),
 });
 /** `GET /inbox` for the console and the REST API: the item, plus where a Google sign-in takeover is fixed (E48.5; MCP's `inbox_list` keeps `inboxItemResponseSchema`). */
-export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema, hint: questionHintSchema, saveOffer: saveOffer.nullable().optional() });
+export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema, hint: questionHintSchema, saveOffer: saveOffer.nullable().optional(), signIn: signInView.nullable().optional() });
 export class InboxItemResponseDto extends createZodDto(inboxItemRestResponseSchema) {}
 
 /** A request that is over (E40.3): what was asked, how it ended, never a secret. */

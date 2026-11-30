@@ -38,6 +38,8 @@ export interface AnswerFacts {
   /** The labels of the offered options, by value. */
   options?: readonly { id: string; label: string }[] | null;
   withheld?: boolean | null;
+  /** credentials (E58.15): the owner allowed this saved login here (the card's near match) instead of typing a sign-in. */
+  nearMatch?: string | null;
 }
 
 const MAX_ANSWER = 300;
@@ -51,6 +53,7 @@ export function answerSummary(a: AnswerFacts): string {
     if (a.outcome === 'cancelled' || a.outcome === 'declined') return a.kind === 'confirmation' ? 'The owner declined' : 'The owner declined to answer';
     return `The owner did not answer (${a.outcome ?? 'no answer'})`;
   }
+  if (a.input === 'credentials' && a.nearMatch) return `The owner allowed the saved login '${maskSensitive(a.nearMatch.replace(/\s+/g, ' ').slice(0, 80)).text}' on this address`;
   if (a.input === 'credentials') return 'The owner provided the sign-in';
   if (a.input === 'secret') return 'The owner provided it';
   if (a.kind === 'confirmation' || a.input === 'confirm' || a.input === 'none' || a.input === 'takeover') {
