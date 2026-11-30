@@ -29,7 +29,7 @@ import {
 } from '../capabilities';
 import { GraphClient, decodePageToken, encodePageToken } from './graph-client';
 import { DOCX_MIME, SIMPLE_UPLOAD_BYTES, UPLOAD_CHUNK_BYTES, XLSX_MIME } from './microsoft.constants';
-import { a1, assertSupported, driveName, instantOf, odataString, parseA1, seg, sheetRef } from './microsoft.support';
+import { a1, assertSupported, driveName, instantOf, odataString, parseA1, seg, sharingId, sheetRef } from './microsoft.support';
 import { appendToDocx, buildDocx, buildXlsx, docxToText } from './ooxml';
 
 type G = Record<string, unknown>;
@@ -68,6 +68,19 @@ export const protectCell = (c: Cell): string | number | boolean => (c === null ?
 
 const cellOut = (v: unknown): Cell => (v === '' || v === undefined || v === null ? null : typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' ? v : String(v));
 
+/**
+ * E58.16: a drive item's id from an id or a OneDrive/SharePoint link the owner pasted. A link is resolved through `/shares/{id}/driveItem`
+ * to the item's id; the item must be in the owner's own drive (every other call addresses `/me/drive/items/{id}`).
+ */
+export async function driveItemRef(g: GraphClient, ctx: CapabilityContext, input: string): Promise<string> {
+  const share = sharingId(input);
+  if (!share) return input;
+  const item = ((await g.json<G>(ctx, { op: 'files.share', method: 'GET', path: `/shares/${seg(share)}/driveItem`, query: { $select: 'id' }, capability: 'docs_read' })) ?? {}) as G;
+  const id = str(item.id);
+  if (!id) throw new CapabilityError('NOT_FOUND');
+  return id;
+}
+
 export class MicrosoftDocuments implements DocumentsCapability {
   constructor(
     private readonly g: GraphClient,
@@ -78,14 +91,19 @@ export class MicrosoftDocuments implements DocumentsCapability {
     return `/me/drive/items/${seg(id)}`;
   }
 
+  private ref(id: string): Promise<string> {
+    return driveItemRef(this.g, this.ctx, id);
+  }
+
   private async fetchItem(id: string): Promise<G> {
+    id = await this.ref(id);
     return (await this.g.json<G>(this.ctx, { op: 'files.get', method: 'GET', path: this.item(id), query: { $select: DRIVE_FIELDS }, capability: 'docs_read' })) as G;
   }
 
   async searchFiles(q: FileQuery): Promise<Page<FileInfo>> {
     const size = pageSizeOf(q);
     const text = q.text?.trim();
-    const parent = q.folderId ? this.item(q.folderId) : '/me/drive/root';
+    const parent = q.folderId ? this.item(await this.ref(q.folderId)) : '/me/drive/root';
     let path = text ? `${parent}/search(q='${seg(odataString(text))}')` : `${parent}/children`;
     let query: Record<string, string> | undefined = { $top: String(size), $select: DRIVE_FIELDS };
     if (q.pageToken) {
@@ -147,7 +165,7 @@ export class MicrosoftDocuments implements DocumentsCapability {
 
   /** One file written under a folder: a simple upload when small, an upload session above 4 MB. A name clash keeps both (the new one is renamed). */
   private async put(name: string, bytes: Buffer, mime: string, folderId?: string): Promise<FileInfo> {
-    const parent = folderId ? this.item(folderId) : '/me/drive/root';
+    const parent = folderId ? this.item(await this.ref(folderId)) : '/me/drive/root';
     const target = `${parent}:/${seg(name)}:`;
     if (bytes.length <= SIMPLE_UPLOAD_BYTES) {
       const item = (await this.g.json<G>(this.ctx, { op: 'files.upload', method: 'PUT', path: `${target}/content`, query: { '@microsoft.graph.conflictBehavior': 'rename' }, body: bytes, contentType: mime, repeatable: false, capability: 'docs_write' })) as G;
@@ -175,6 +193,7 @@ export class MicrosoftDocuments implements DocumentsCapability {
   }
 
   async appendToDocument(id: string, text: string): Promise<void> {
+    id = await this.ref(id);
     const item = await this.fetchItem(id);
     if (!/\.docx$/i.test(str(item.name))) throw new CapabilityError('NOT_SUPPORTED', { reason: 'FORMAT' });
     const etag = str(item.eTag);
@@ -206,6 +225,7 @@ export class MicrosoftDocuments implements DocumentsCapability {
 
   async readSheet(id: string, range: SheetRange): Promise<SheetValues> {
     assertSupported(this.ctx, 'documents.readSheet');
+    id = await this.ref(id);
     const ws = `${this.item(id)}/workbook/worksheets/${seg(range.sheet ?? (await this.firstSheet(id)))}`;
     const meta = (await this.g.json<G>(this.ctx, { op: 'sheet.used', method: 'GET', path: `${ws}/usedRange(valuesOnly=true)`, query: { $select: 'address,rowCount,columnCount' }, capability: 'docs_read' })) as G;
     const used = parseA1(str(meta.address));
@@ -236,6 +256,7 @@ export class MicrosoftDocuments implements DocumentsCapability {
 
   async appendRows(id: string, sheet: string | undefined, rows: Cell[][]): Promise<AppendResult> {
     assertSupported(this.ctx, 'documents.appendRows');
+    id = await this.ref(id);
     const sheetName = sheet ?? (await this.firstSheet(id));
     const ws = `${this.item(id)}/workbook/worksheets/${seg(sheetName)}`;
     const tables = (await this.g.json<G>(this.ctx, { op: 'sheet.tables', method: 'GET', path: `${ws}/tables`, query: { $select: 'id,name', $top: '50' }, capability: 'docs_write' })) ?? {};
@@ -291,7 +312,7 @@ export class MicrosoftDocuments implements DocumentsCapability {
   }
 
   async createFolder(f: NewFolder): Promise<FileInfo> {
-    const parent = f.parentId ? this.item(f.parentId) : '/me/drive/root';
+    const parent = f.parentId ? this.item(await this.ref(f.parentId)) : '/me/drive/root';
     const item = (await this.g.json<G>(this.ctx, { op: 'files.mkdir', method: 'POST', path: `${parent}/children`, json: { name: driveName(f.name), folder: {}, '@microsoft.graph.conflictBehavior': 'rename' }, repeatable: false, capability: 'docs_write' })) as G;
     return mapDriveItem(item);
   }

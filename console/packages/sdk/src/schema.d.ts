@@ -23708,6 +23708,11 @@ export interface components {
                 saveRequested?: boolean;
                 /** @description credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site */
                 saveName?: string;
+                /** @description credentials (E58.15): the owner allowed the card's near match: the login and the address added to it */
+                nearMatchUsed?: {
+                    name: string;
+                    site: string;
+                };
                 channel?: string;
                 /** @description Who answered, e.g. user:<id> */
                 by?: string;
@@ -23777,6 +23782,47 @@ export interface components {
                  * @enum {string}
                  */
                 provider: "vault" | "builtin";
+            } | null;
+            signIn?: {
+                why: {
+                    /**
+                     * @description Why no saved login was used, computed by the server
+                     * @enum {string}
+                     */
+                    code: "provider_not_connected" | "provider_unavailable" | "no_logins_open_to_agents" | "no_match_for_origin" | "several_matches" | "kill_switch_off";
+                    /** @description The card's "Why you're asked" line */
+                    text: string;
+                    fix?: {
+                        label: string;
+                        /** @description A console page (relative) or the owner's Vault address */
+                        href: string;
+                    } | null;
+                } | null;
+                saveUnavailable: {
+                    /**
+                     * @description Why the card offers no "Save this sign-in"
+                     * @enum {string}
+                     */
+                    code: "kill_switch_off" | "not_connected" | "vault_needs_reconnect" | "vault_no_write_scope" | "vault_no_save_feature" | "provider_unavailable" | "not_https" | "never_for_site" | "isolated";
+                    /** @description One line with the fix */
+                    text: string;
+                    fix?: {
+                        label: string;
+                        /** @description A console page (relative) or the owner's Vault address */
+                        href: string;
+                    } | null;
+                } | null;
+                /** @description Exactly one login is saved for another address of this site: "Use it here and remember this address for it", ticked with `useNearMatch: true` from the signed-in web or Android app only */
+                nearMatch: {
+                    /** @description The saved login's name */
+                    name: string;
+                    /** @description The host it is saved for now */
+                    savedFor: string;
+                    /** @description The host of the sign-in page, as the browser reported it */
+                    site: string;
+                    /** @description The page's exact origin the tick adds to that login */
+                    origin: string;
+                } | null;
             } | null;
             scan: {
                 /**
@@ -23869,6 +23915,8 @@ export interface components {
             };
             /** @constant */
             neverForSite?: true;
+            /** @constant */
+            useNearMatch?: true;
             channel?: string;
         };
         /** @default {} */
@@ -23912,6 +23960,8 @@ export interface components {
             };
             /** @constant */
             neverForSite?: true;
+            /** @constant */
+            useNearMatch?: true;
         };
         FilePageResponseDto: {
             /** @description Stored files that have not expired, newest first. */
@@ -25241,6 +25291,47 @@ export interface components {
                  * @enum {string}
                  */
                 provider: "vault" | "builtin";
+            } | null;
+            signIn?: {
+                why: {
+                    /**
+                     * @description Why no saved login was used, computed by the server
+                     * @enum {string}
+                     */
+                    code: "provider_not_connected" | "provider_unavailable" | "no_logins_open_to_agents" | "no_match_for_origin" | "several_matches" | "kill_switch_off";
+                    /** @description The card's "Why you're asked" line */
+                    text: string;
+                    fix?: {
+                        label: string;
+                        /** @description A console page (relative) or the owner's Vault address */
+                        href: string;
+                    } | null;
+                } | null;
+                saveUnavailable: {
+                    /**
+                     * @description Why the card offers no "Save this sign-in"
+                     * @enum {string}
+                     */
+                    code: "kill_switch_off" | "not_connected" | "vault_needs_reconnect" | "vault_no_write_scope" | "vault_no_save_feature" | "provider_unavailable" | "not_https" | "never_for_site" | "isolated";
+                    /** @description One line with the fix */
+                    text: string;
+                    fix?: {
+                        label: string;
+                        /** @description A console page (relative) or the owner's Vault address */
+                        href: string;
+                    } | null;
+                } | null;
+                /** @description Exactly one login is saved for another address of this site: "Use it here and remember this address for it", ticked with `useNearMatch: true` from the signed-in web or Android app only */
+                nearMatch: {
+                    /** @description The saved login's name */
+                    name: string;
+                    /** @description The host it is saved for now */
+                    savedFor: string;
+                    /** @description The host of the sign-in page, as the browser reported it */
+                    site: string;
+                    /** @description The page's exact origin the tick adds to that login */
+                    origin: string;
+                } | null;
             } | null;
         };
         InboxHistoryResponseDto: {

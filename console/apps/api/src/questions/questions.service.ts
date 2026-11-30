@@ -35,6 +35,9 @@ import {
   memoryProposalSchema,
   saveLoginProposalSchema,
   saveOfferOf,
+  signInOf,
+  signInViewOf,
+  type QuestionSignInView,
   type MemoryProposal,
   type QuestionSaveOffer,
   type SaveLoginProposal,
@@ -118,6 +121,8 @@ export interface QuestionView {
    * owner's provider cannot save a login (or for any other input).
    */
   saveOffer?: QuestionSaveOffer | null;
+  /** credentials (E58.15): why no saved login was used, why no save is offered, and a near match to allow here; set by the server only. */
+  signIn?: QuestionSignInView | null;
   /** scan (#924): the picture's source and the page's address as the browser reported it when asked; null for every other input. */
   scan: QuestionScan | null;
 }
@@ -191,6 +196,7 @@ export function toQuestionView(q: Question): QuestionView {
     conversationId: q.conversationId,
     saveLogin: saveLoginCardOf(q),
     saveOffer: saveOfferOf(q),
+    signIn: signInViewOf(q),
     scan: q.input === 'scan' ? ((q.scan as unknown as QuestionScan | null) ?? null) : null,
   };
 }
@@ -372,7 +378,9 @@ export class QuestionsService {
       action: spec.action ? (spec.action as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       scan: spec.input === 'scan' && spec.scan ? (spec.scan as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       // "Save this sign-in" on a sign-in card (E37.16): the server's offer, in the column a proposal uses (a sign-in has none).
-      ...(spec.input === 'credentials' && spec.saveOffer ? { proposal: { saveOffer: spec.saveOffer } as unknown as Prisma.InputJsonValue } : {}),
+      ...(spec.input === 'credentials' && (spec.saveOffer || spec.signIn)
+        ? { proposal: { ...(spec.saveOffer ? { saveOffer: spec.saveOffer } : {}), ...(spec.signIn ? { signIn: spec.signIn } : {}) } as unknown as Prisma.InputJsonValue }
+        : {}),
       source: spec.source === 'stall' ? 'stall' : null,
       hint: questionHintOf(spec.hint) ? (questionHintOf(spec.hint) as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     };
@@ -649,10 +657,15 @@ export class QuestionsService {
       const where = CHANNEL_RULES[channelId(channel)]?.label ?? channel;
       throw new ForbiddenException({ code: 'CHANNEL_NOT_ALLOWED', message: `Saving a sign-in is ticked only in Hexactra, signed in (the web app or the Android app), not from ${where}. Answer without it from here.` });
     }
+    // The near match (E58.15) is the owner's tick on the card, in the signed-in web or Android app only: it changes a saved login.
+    if (q.input === 'credentials' && input.useNearMatch !== undefined && !maySaveSignInOn(channel)) {
+      const where = CHANNEL_RULES[channelId(channel)]?.label ?? channel;
+      throw new ForbiddenException({ code: 'CHANNEL_NOT_ALLOWED', message: `Allowing a saved login on another address is done only in Hexactra, signed in (the web app or the Android app), not from ${where}.` });
+    }
     let answer;
     try {
       answer = validateAnswer(
-        { input: q.input as QuestionInputType, options: (q.options as unknown as QuestionOption[] | null) ?? null, constraints: (q.constraints as unknown as QuestionConstraints | null) ?? null, rememberLabel: q.rememberLabel, saveOffer: saveOfferOf(q) },
+        { input: q.input as QuestionInputType, options: (q.options as unknown as QuestionOption[] | null) ?? null, constraints: (q.constraints as unknown as QuestionConstraints | null) ?? null, rememberLabel: q.rememberLabel, saveOffer: saveOfferOf(q), signIn: signInOf(q) },
         input,
       );
     } catch (e) {
@@ -670,9 +683,22 @@ export class QuestionsService {
       formValues = await this.starter.checkForm(actor.id, q, answer.fields ?? {});
       answer = { ...answer, fields: this.starter.maskedFields(formValues) };
     }
+    // The near match (E58.15): the owner's tick adds the page's exact address to that login, before the answer is claimed; a refusal
+    // leaves the question pending, so the owner can still sign in by hand.
+    const near = answer.nearMatch ? signInOf(q)?.nearMatch ?? null : null;
+    if (near) {
+      if (!this.saveLogins?.useNearMatch) throw new HttpException({ code: 'SAVE_UNAVAILABLE', message: 'Saved logins cannot be changed on this server.' }, SAVE_ERROR_STATUS.SAVE_UNAVAILABLE);
+      try {
+        await this.saveLogins.useNearMatch(actor.id, { itemId: near.itemId, origin: near.origin, name: near.name }, { questionId: q.id, runId: q.runId });
+      } catch (e) {
+        if (e instanceof SaveLoginError) throw new HttpException({ code: e.code, message: e.message }, SAVE_ERROR_STATUS[e.code]);
+        throw e;
+      }
+    }
     const now = new Date();
     const by = `user:${actor.id}`;
     const response = toResponse(q.input as QuestionInputType, answer, { channel, by, answeredAt: now });
+    if (near) response.nearMatchUsed = { name: near.name, site: near.site };
     const status = answer.outcome === 'completed' ? 'answered' : 'cancelled';
     const db = this.db(actor.id);
     // "Don't ask again" (#555): checked before anything is claimed, so a refused tick leaves the question answerable once.
@@ -725,7 +751,9 @@ export class QuestionsService {
       const session = new FabricSession(this.fabric);
       try {
         // The secret (if any) travels in this call only: never stored or logged.
-        await session.respond(q.handoffId, { outcome: answer.outcome, value: answer.value, values: answer.values, secret: answer.secret, remember: answer.remember, channel, answeredBy: by });
+        // A near match (E58.15) types nothing: the browser's handoff is closed without a value, and the run signs in with the saved login.
+        if (answer.nearMatch) await session.respond(q.handoffId, { outcome: 'cancelled', channel, answeredBy: by });
+        else await session.respond(q.handoffId, { outcome: answer.outcome, value: answer.value, values: answer.values, secret: answer.secret, remember: answer.remember, channel, answeredBy: by });
       } catch (e) {
         const release = async () => {
           await db.question.updateMany({

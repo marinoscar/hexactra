@@ -108892,6 +108892,22 @@
                     "description": "credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site",
                     "type": "string"
                   },
+                  "nearMatchUsed": {
+                    "description": "credentials (E58.15): the owner allowed the card's near match: the login and the address added to it",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "site": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "site"
+                    ]
+                  },
                   "channel": {
                     "type": "string"
                   },
@@ -109162,6 +109178,172 @@
                   "provider"
                 ],
                 "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signIn": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "why": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "provider_not_connected",
+                              "provider_unavailable",
+                              "no_logins_open_to_agents",
+                              "no_match_for_origin",
+                              "several_matches",
+                              "kill_switch_off"
+                            ],
+                            "description": "Why no saved login was used, computed by the server"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The card's \"Why you're asked\" line"
+                          },
+                          "fix": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "description": "A console page (relative) or the owner's Vault address"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "href"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "text"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "saveUnavailable": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "kill_switch_off",
+                              "not_connected",
+                              "vault_needs_reconnect",
+                              "vault_no_write_scope",
+                              "vault_no_save_feature",
+                              "provider_unavailable",
+                              "not_https",
+                              "never_for_site",
+                              "isolated"
+                            ],
+                            "description": "Why the card offers no \"Save this sign-in\""
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "One line with the fix"
+                          },
+                          "fix": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "description": "A console page (relative) or the owner's Vault address"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "href"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "text"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "nearMatch": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The saved login's name"
+                          },
+                          "savedFor": {
+                            "type": "string",
+                            "description": "The host it is saved for now"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The host of the sign-in page, as the browser reported it"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "description": "The page's exact origin the tick adds to that login"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "savedFor",
+                          "site",
+                          "origin"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Exactly one login is saved for another address of this site: \"Use it here and remember this address for it\", ticked with `useNearMatch: true` from the signed-in web or Android app only"
+                  }
+                },
+                "required": [
+                  "why",
+                  "saveUnavailable",
+                  "nearMatch"
+                ],
+                "description": "credentials (E58.15): why no saved login was used, why \"Save this sign-in\" is not offered, and a near match the owner may allow here. Set by the server only, from server facts; never a username, a value or a token."
               },
               {
                 "type": "null"
@@ -109615,6 +109797,10 @@
             "type": "boolean",
             "const": true
           },
+          "useNearMatch": {
+            "type": "boolean",
+            "const": true
+          },
           "channel": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_.-]{0,39}$"
@@ -109793,6 +109979,10 @@
             ]
           },
           "neverForSite": {
+            "type": "boolean",
+            "const": true
+          },
+          "useNearMatch": {
             "type": "boolean",
             "const": true
           }
@@ -115017,6 +115207,172 @@
                   "provider"
                 ],
                 "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signIn": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "why": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "provider_not_connected",
+                              "provider_unavailable",
+                              "no_logins_open_to_agents",
+                              "no_match_for_origin",
+                              "several_matches",
+                              "kill_switch_off"
+                            ],
+                            "description": "Why no saved login was used, computed by the server"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The card's \"Why you're asked\" line"
+                          },
+                          "fix": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "description": "A console page (relative) or the owner's Vault address"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "href"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "text"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "saveUnavailable": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "kill_switch_off",
+                              "not_connected",
+                              "vault_needs_reconnect",
+                              "vault_no_write_scope",
+                              "vault_no_save_feature",
+                              "provider_unavailable",
+                              "not_https",
+                              "never_for_site",
+                              "isolated"
+                            ],
+                            "description": "Why the card offers no \"Save this sign-in\""
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "One line with the fix"
+                          },
+                          "fix": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "href": {
+                                    "type": "string",
+                                    "description": "A console page (relative) or the owner's Vault address"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "href"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "text"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "nearMatch": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The saved login's name"
+                          },
+                          "savedFor": {
+                            "type": "string",
+                            "description": "The host it is saved for now"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The host of the sign-in page, as the browser reported it"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "description": "The page's exact origin the tick adds to that login"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "savedFor",
+                          "site",
+                          "origin"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Exactly one login is saved for another address of this site: \"Use it here and remember this address for it\", ticked with `useNearMatch: true` from the signed-in web or Android app only"
+                  }
+                },
+                "required": [
+                  "why",
+                  "saveUnavailable",
+                  "nearMatch"
+                ],
+                "description": "credentials (E58.15): why no saved login was used, why \"Save this sign-in\" is not offered, and a near match the owner may allow here. Set by the server only, from server facts; never a username, a value or a token."
               },
               {
                 "type": "null"

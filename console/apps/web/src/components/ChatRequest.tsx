@@ -14,6 +14,7 @@ import { BrowserFrame } from './ChatBrowser';
 import { QuestionAnswerForm } from './QuestionAnswerForm';
 import { remaining, secretLabel, type AnswerBody, type Question } from './questions';
 import type { RunFrame } from './useRunFrame';
+import { SignInWhy } from './SignInWhy';
 
 const CARD_MAX = { xs: '100%', sm: 480 } as const;
 const WRAP = { overflowWrap: 'anywhere', wordBreak: 'break-word', minWidth: 0 } as const;
@@ -45,6 +46,8 @@ function RequestIcon({ q }: { q: Pick<Question, 'input' | 'kind'> }) {
 export function settledText(q: Pick<Question, 'input'>, answer: AnswerBody): string {
   if (answer.outcome === 'cancelled') return 'Declined';
   // Never the value; whether the site was asked to remember it, when that was offered.
+  // The near match allowed here (E58.15): nothing was typed.
+  if (q.input === 'credentials' && answer.useNearMatch) return 'Saved login allowed here';
   // "Save this sign-in" ticked (E37.16): saved once the sign-in works.
   if (q.input === 'credentials' && answer.saveLogin === true) return answer.remember ? 'Provided · Remembered on this device · Saved once the sign-in works' : 'Provided · Saved once the sign-in works';
   if (q.input === 'secret' || q.input === 'credentials') return answer.remember ? 'Provided · Remembered on this device' : 'Provided';
@@ -131,6 +134,8 @@ export function ChatRequestCard({ question: q, now, canAnswer, onAnswer, frame, 
           {expired ? 'expired' : `${remaining(q.expiresAt, now)} left`}
         </Typography>
       </Stack>
+      {/* Why the owner is asked (E58.15): the server's line, above the model's words. */}
+      <SignInWhy question={q} />
       <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', ...WRAP }}>
         {q.prompt}
       </Typography>

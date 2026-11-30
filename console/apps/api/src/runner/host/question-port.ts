@@ -7,6 +7,9 @@ import { QUESTION_TIMEOUT } from '../../questions/questions.contract';
 import type { HostDeps } from './deps';
 import { mirror } from './finish-run';
 import type { RunMemory } from './run-memory';
+import type { QuestionSignIn } from '../../questions/questions.contract';
+import type { LookedUpLogin } from '../saved-logins';
+import { nearMatchOf, reasonOfLookup, reasonOfRegistration, saveUnavailableOf, SIGN_IN_REASONS, whyFix, whyText, type SaveUnavailableCode, type SignInReasonCode } from '../sign-in-reason';
 
 export interface QuestionContext {
   d: HostDeps;
@@ -31,6 +34,68 @@ export interface QuestionContext {
    * says "saved login", then carries a hint to that setting when the owner keeps saved logins.
    */
   savedLoginsOff?: { taskId: string; goal: string } | null;
+  /**
+   * E58.15: the provider's registration at this job's start (`registered`, `not_enabled`, `not_connected`, `needs_reconnect`, `unavailable`),
+   * or null when the run does not use saved logins for another reason (an isolated benchmark trial, an AI app that does not allow them).
+   */
+  savedLoginsState?: string | null;
+  /** E58.15: why the owner's provider cannot save a typed sign-in (null when it can, `saveLoginOn`). */
+  saveLoginWhy?: SaveUnavailableCode | null;
+}
+
+/** `scheme://host[:port]` and the host of a page address, or null. */
+function pageOf(url: string | null): { origin: string; site: string } | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? { origin: u.origin, site: u.host } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The server-built facts of a `credentials` card (E58.15): why no saved login was used, from the provider's registration and this run's
+ * lookup of the page the browser reported (never the model's words); why "Save this sign-in" is not offered; and the near match the owner
+ * may allow here in one tick (the built-in store only: a Vault's logins are changed in Vault). Null when there is nothing to say.
+ */
+export async function signInFacts(c: QuestionContext, pageUrl: string | null, offered: boolean): Promise<QuestionSignIn | null> {
+  const secrets = c.d.secrets;
+  if (!secrets) return null;
+  const page = pageOf(pageUrl);
+  const provider = await secrets.activeProvider(c.userId);
+  // Why no saved login was used.
+  let code: SignInReasonCode | null = reasonOfRegistration(c.savedLoginsState);
+  let near: LookedUpLogin[] = [];
+  const sl = c.memory.savedLogins;
+  if (!code && c.savedLoginsState === 'registered' && sl && !sl.stopped) {
+    if (sl.lookupFailed && (SIGN_IN_REASONS as readonly string[]).includes(sl.lookupFailed)) code = sl.lookupFailed as SignInReasonCode;
+    else if (sl.lookup && page && sl.lookup.origin === page.origin) {
+      code = (sl.lookup.reason as SignInReasonCode | null | undefined) ?? reasonOfLookup(sl.lookup, null);
+      near = sl.lookup.logins.filter((l) => !l.exact);
+    }
+  }
+  const vaultAddress = code && provider === 'vault' ? await secrets.providerAddress(c.userId) : null;
+  const why = code
+    ? {
+        code,
+        text: whyText({ code, site: page?.site ?? null, provider, near: near.map((l) => ({ name: l.name, savedFor: l.savedFor ?? [] })), registration: c.savedLoginsState }),
+        fix: whyFix(code, provider, vaultAddress && /^https:\/\//.test(vaultAddress) ? vaultAddress : null),
+      }
+    : null;
+  // The near match: exactly one login of this site, none for this address, and a provider that can add the address in one tick.
+  const one = code === 'no_match_for_origin' ? nearMatchOf(near) : null;
+  const nearMatch =
+    one && page && page.origin.startsWith('https://') && (await secrets.canAddOrigin(c.userId))
+      ? { itemId: one.itemId, name: one.name.slice(0, 200), savedFor: (one.savedFor ?? [])[0] ?? page.site, site: page.site, origin: page.origin }
+      : null;
+  // Why the card offers no "Save this sign-in".
+  let saveCode: SaveUnavailableCode | null = null;
+  if (!c.saveLoginOn) saveCode = c.saveLoginWhy ?? 'isolated';
+  else if (!offered) saveCode = (await secrets.offerWhyNot(c.userId, pageUrl)) ?? null;
+  const saveUnavailable = saveCode ? saveUnavailableOf(saveCode, { storeEnabled: provider === 'vault' && (await secrets.storeEnabled()) }) : null;
+  if (!why && !saveUnavailable && !nearMatch) return null;
+  return { why, saveUnavailable, nearMatch };
 }
 
 /** A goal that asks for a saved login (E58.9). */
@@ -100,12 +165,18 @@ export function questionPort(c: QuestionContext): QuestionPort {
         ...(spec.input === 'credentials' && c.saveLoginOn ? { offerSave: true } : {}),
       });
       let mirrored: BrokerSpec = spec;
+      const pageUrl = spec.input === 'credentials' ? (created.pageUrl ?? (await c.currentUrl?.().catch(() => null)) ?? null) : null;
       if (spec.input === 'credentials' && c.saveLoginOn) {
         const sv = (c.memory.saveLogin ??= {});
         sv.offerable = [...(sv.offerable ?? []), created.id].slice(-5);
         // "Save this sign-in for <site>" on the card itself (E37.16): the site is the page the browser reported, never the model's words.
-        const offer = await c.d.secrets?.saveOfferFor?.(c.userId, created.pageUrl ?? (await c.currentUrl?.()) ?? null);
+        const offer = await c.d.secrets?.saveOfferFor?.(c.userId, pageUrl);
         if (offer) mirrored = { ...spec, saveOffer: offer };
+      }
+      // Why the owner is asked, and why the card cannot offer to save (E58.15): server facts only. A failure leaves the card as it was.
+      if (spec.input === 'credentials') {
+        const signIn = await signInFacts(c, pageUrl, Boolean(mirrored.saveOffer)).catch(() => null);
+        if (signIn) mirrored = { ...mirrored, signIn };
       }
       const questionId = await mirror(c.d, c.userId, c.runId, c.sessionId(), created, mirrored);
       return { handoffId: created.id, expiresAt: created.expiresAt, questionId };

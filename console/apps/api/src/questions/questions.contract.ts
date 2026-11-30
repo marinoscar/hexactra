@@ -3,6 +3,7 @@
 // CLI can take it over unchanged; the fabric's snake_case form is mapped in
 // src/runner/fabric-session.ts.
 import { z } from 'zod';
+import { SAVE_UNAVAILABLE_REASONS, SIGN_IN_REASONS } from '../runner/sign-in-reason';
 
 /** The inputs an agent (or a person's own automation) may ask with. */
 export const QUESTION_INPUTS = ['none', 'text', 'secret', 'choice', 'multi_choice', 'number', 'confirm', 'takeover', 'credentials', 'scan'] as const;
@@ -187,6 +188,62 @@ export interface QuestionSpec {
    * API caller is dropped.
    */
   saveOffer?: QuestionSaveOffer | null;
+  /**
+   * credentials (E58.15): why no saved login was used, why "Save this sign-in" is not offered, and the near match the owner may fix in one
+   * tick. Set by the runner only, from server facts: not in `questionSpecSchema`, so one sent by a model or an API caller is dropped.
+   */
+  signIn?: QuestionSignIn | null;
+}
+
+const signInFixSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    // A console page (relative) or the owner's own Vault address (https).
+    href: z.string().max(500).regex(/^(\/[^/\\]|https:\/\/)/),
+  })
+  .strict();
+
+/**
+ * The server-built facts of a `credentials` card (E58.15, #1238): why no saved login was used (a closed code and its line), why the card
+ * offers no "Save this sign-in" (a closed code and its line), and a login saved for another address of the same site the owner may allow
+ * here with one tick. Names, hosts and codes only: never a username, a value or a token. `nearMatch.itemId` is the provider's id and is
+ * never shown (`signInViewOf` drops it).
+ */
+export const questionSignInSchema = z
+  .object({
+    why: z.object({ code: z.enum(SIGN_IN_REASONS), text: z.string().min(1).max(400), fix: signInFixSchema.nullable().optional() }).strict().nullable(),
+    saveUnavailable: z.object({ code: z.enum(SAVE_UNAVAILABLE_REASONS), text: z.string().min(1).max(400), fix: signInFixSchema.nullable().optional() }).strict().nullable(),
+    nearMatch: z
+      .object({
+        itemId: z.string().min(1).max(200),
+        name: z.string().trim().min(1).max(200),
+        /** The host the login is saved for now. */
+        savedFor: z.string().min(1).max(255),
+        /** The page's host and exact origin, as the browser reported it: what the tick adds to the login. */
+        site: z.string().min(1).max(255),
+        origin: z.string().min(1).max(300),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type QuestionSignIn = z.infer<typeof questionSignInSchema>;
+/** What a card shows of `QuestionSignIn`: the near match without the provider's id. */
+export type QuestionSignInView = Omit<QuestionSignIn, 'nearMatch'> & { nearMatch: Omit<NonNullable<QuestionSignIn['nearMatch']>, 'itemId'> | null };
+
+/** The sign-in facts a stored `credentials` question carries (its `proposal` column), or null. */
+export function signInOf(q: { input: string; proposal?: unknown }): QuestionSignIn | null {
+  if (q.input !== 'credentials' || !q.proposal) return null;
+  const p = questionSignInSchema.safeParse((q.proposal as { signIn?: unknown }).signIn);
+  return p.success ? p.data : null;
+}
+
+/** The sign-in facts as a card shows them: never the provider's id. */
+export function signInViewOf(q: { input: string; proposal?: unknown }): QuestionSignInView | null {
+  const s = signInOf(q);
+  if (!s) return null;
+  const near = s.nearMatch ? { name: s.nearMatch.name, savedFor: s.nearMatch.savedFor, site: s.nearMatch.site, origin: s.nearMatch.origin } : null;
+  return { why: s.why, saveUnavailable: s.saveUnavailable, nearMatch: near };
 }
 
 /** Where the providers keep a saved login: the owner's Vault, or the built-in store (#712). */
@@ -476,6 +533,11 @@ export const questionAnswerSchema = z
     saveLogin: saveSignInAnswerSchema.optional(),
     /** save_login: "Never for this site", sent with a declined answer: the registrable domain is not offered again. */
     neverForSite: z.literal(true).optional(),
+    /**
+     * credentials (E58.15): "Use '<login>' (<saved host>) here and remember <site> for it", ticked on a card that offered a near match.
+     * Sent instead of a username and password; signed-in web and Android app only.
+     */
+    useNearMatch: z.literal(true).optional(),
   })
   .strict();
 export type QuestionAnswerInput = z.infer<typeof questionAnswerSchema>;
@@ -501,6 +563,8 @@ export interface NormalizedAnswer {
    * site). Absent when the card offered nothing.
    */
   saveSignIn?: { requested: boolean; name: string | null };
+  /** credentials (E58.15): the owner allowed the near match of the card instead of typing a sign-in. */
+  nearMatch?: true;
 }
 
 /** The stored and returned response. Never carries a secret value. */
@@ -525,6 +589,8 @@ export interface QuestionResponse {
   saveRequested?: boolean;
   /** credentials (E37.16): the name the owner chose for the sign-in they ticked; absent, the site's. */
   saveName?: string;
+  /** credentials (E58.15): the owner allowed the card's near match: the login's name and the address added to it. */
+  nearMatchUsed?: { name: string; site: string };
   channel?: string;
   by?: string;
   answeredAt: string;
@@ -554,9 +620,15 @@ function onStep(value: number, base: number, step: number): boolean {
  * question (`cancelled`) carries no value.
  */
 export function validateAnswer(
-  q: Pick<QuestionSpec, 'input' | 'options' | 'constraints'> & { rememberLabel?: string | null; saveOffer?: QuestionSaveOffer | null },
+  q: Pick<QuestionSpec, 'input' | 'options' | 'constraints'> & { rememberLabel?: string | null; saveOffer?: QuestionSaveOffer | null; signIn?: QuestionSignIn | null },
   a: QuestionAnswerInput,
 ): NormalizedAnswer {
+  if (a.useNearMatch !== undefined) {
+    if (q.input !== 'credentials' || !q.signIn?.nearMatch) throw new AnswerInvalidError('This sign-in offered no saved login to use here');
+    if (a.outcome === 'cancelled') throw new AnswerInvalidError('"Use this saved login here" is not a decline');
+    if (a.value !== undefined || a.secret !== undefined || a.saveLogin !== undefined || a.remember !== undefined) throw new AnswerInvalidError('"Use this saved login here" is sent alone, without a username or a password');
+    return { outcome: 'completed', nearMatch: true };
+  }
   if (a.saveLogin !== undefined && q.input !== 'save_login') {
     if (q.input !== 'credentials') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card or a sign-in that offers it');
     if (!q.saveOffer) throw new AnswerInvalidError('This sign-in offered no "Save this sign-in" option');
