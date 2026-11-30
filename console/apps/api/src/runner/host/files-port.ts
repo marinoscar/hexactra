@@ -12,11 +12,12 @@ import type { HostDeps } from './deps';
 import type { SnapshotFiles } from './files-availability';
 import { connectionFilesPort } from './files/connection-files';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
+import { readerPort } from './files/reader-port';
 import { storePort } from './files/store-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -46,7 +47,7 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
       downloads: s.browser ? new FabricDownloads({ session: s.browser, fabric: d.fabric, files: d.agentFiles, owner: s.owner, runId: s.runId, chatId: s.chatId, log: d.log }) : null,
       upload: uploadsOf(d, s),
 
-      // files:port E57.18 (#1152) `reader: ...,`
+      reader: readerPort(d.agentFiles, s.owner),
 
       connectionFiles: connectionFilesPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId }),
 

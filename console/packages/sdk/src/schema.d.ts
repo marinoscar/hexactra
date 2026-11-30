@@ -12795,6 +12795,12 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
             };
             recordings: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13152,6 +13158,12 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13516,6 +13528,12 @@ export interface components {
                 ownerQuotaMb?: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb?: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars?: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars?: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb?: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -23846,6 +23864,12 @@ export interface components {
             ownerQuotaMb: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -23866,6 +23890,12 @@ export interface components {
             ownerQuotaMb?: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb?: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars?: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars?: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb?: number;
         };
         ServiceCredentialResponseDto: {
             service: string;

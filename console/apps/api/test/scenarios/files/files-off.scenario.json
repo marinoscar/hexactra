@@ -60,6 +60,7 @@
     "notOffered": [
       "files_list",
       "file_info",
+      "file_read",
       "wait_for_download",
       "download_url",
       "file_delete"
