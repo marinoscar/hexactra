@@ -1,6 +1,6 @@
 // Giving the agent a file (E57.6, #1140): the attach button of the chat composer, the files on a message, the "New run" dialog's
 // files, a task's file parameter in the run dialog and in the missing-values form, and the task form's File type.
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -26,10 +26,8 @@ import { ConfirmProvider, ToastHost, dismissToast } from '../ui';
 import { mockViewport } from './matchMedia';
 import { POLICY_READS } from './policyFixtures';
 
-// A dialog, an upload and a form round each wait on the component: on a loaded CI runner one `waitFor` went past 5 s (it failed on
-// main and on every open pull request, #1148). The waits end as soon as their condition holds; the limits only bound a real failure.
-vi.setConfig({ testTimeout: 60_000 });
-configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const MB = 1024 * 1024;
 const CHAT_ID = '88888888-8888-4888-8888-888888888888';
@@ -94,6 +92,16 @@ const picked = (name: string, size = 2048) => {
   return f;
 };
 const pick = (scope: HTMLElement | null, ...files: File[]) => fireEvent.change(scope ? within(scope).getByTestId('file-picker-input') : screen.getByTestId('file-picker-input'), { target: { files } });
+/**
+ * The chosen file of a file parameter, once the form holds its id. The field shows the file in one render and hands its id to the form
+ * in an effect after it (`FileParameterField`): a click on Start or Send between the two found the field still empty, and the wait
+ * that followed never ended (it failed so on main and on the pull requests after #1140; seen in #1148). `act` lets that effect run.
+ */
+const chosenFile = async (scope: HTMLElement): Promise<HTMLElement> => {
+  const el = await within(scope).findByTestId('file-param-chosen');
+  await act(async () => undefined);
+  return el;
+};
 const upload = async (count = 1) => {
   await waitFor(() => expect(FakeXhr.sent).toHaveLength(count));
   return FakeXhr.sent[count - 1]!;
@@ -349,7 +357,7 @@ describe('a file parameter in the run dialog', () => {
 
     pick(field, picked('invoice.pdf'));
     (await upload()).answer(201, { data: stored() });
-    const chosen = await within(field).findByTestId('file-param-chosen');
+    const chosen = await chosenFile(field);
     expect(chosen).toHaveTextContent('invoice.pdf');
     expect(chosen).toHaveTextContent('84 KB');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
@@ -370,7 +378,7 @@ describe('a file parameter in the run dialog', () => {
     await waitFor(() => expect(within(field).queryByTestId('file-param-chosen')).not.toBeInTheDocument());
     pick(field, picked('invoice.pdf'));
     (await upload(2)).answer(201, { data: stored({ id: 'aaaaaaaa-0000-4000-8000-000000000009' }) });
-    await within(field).findByTestId('file-param-chosen');
+    await chosenFile(field);
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(start.mock.calls[0]![0]).toEqual({ invoice: 'aaaaaaaa-0000-4000-8000-000000000009' });
@@ -409,7 +417,7 @@ describe('a file field in the missing-values form', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     pick(form, picked('invoice.pdf'));
     (await upload()).answer(201, { data: stored() });
-    await within(form).findByTestId('file-param-chosen');
+    await chosenFile(form);
     fireEvent.click(within(form).getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ outcome: 'completed', fields: { invoice: FILE_ID } }));
   });
