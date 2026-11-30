@@ -570,8 +570,10 @@ describe('errors, throttling and abort', () => {
     await mail().listLabels();
     const tokens = new Set(h.fake.calls((r) => r.host === 'graph.microsoft.com').map((r) => r.headers.authorization));
     expect(tokens.size).toBe(2);
+    expect(h.rejected).toEqual([]); // E58.8: healed silently
     h.fake.answer((r) => r.path === '/me/mailFolders', () => new Response('{}', { status: 401 }), 5);
     expect((await fail(mail().listLabels())).code).toBe('CONNECTION_NEEDS_RECONNECT');
+    expect(h.rejected).toHaveLength(1); // E58.8: a 401 after a fresh token marks the connection
   });
 
   it('fails with ABORTED before any request when the signal is already aborted, and cancels a call under way', async () => {

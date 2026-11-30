@@ -252,7 +252,7 @@ describe('the history', () => {
 
     const summary = await call<{ targetId: string; overall: string; at: string }[]>(s, 'GET', '/api/connections/diagnostics/summary');
     expect(summary.statusCode).toBe(200);
-    expect(summary.data).toEqual([{ targetId: id, overall: 'pass', at: all[0]!.finishedAt }]);
+    expect(summary.data).toEqual([{ targetId: id, overall: 'pass', at: all[0]!.finishedAt, needsReconnect: false }]);
     // Another user's connection is not in it.
     await diagnose(other.s, other.id);
     expect((await call<unknown[]>(s, 'GET', '/api/connections/diagnostics/summary')).data).toHaveLength(1);

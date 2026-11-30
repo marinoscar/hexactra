@@ -78,8 +78,13 @@ export interface ConnectionDiagnoseInput {
   capabilities: readonly Capability[];
   /** What the provider granted (permission ids, never shown to anyone as text from the provider). */
   grantedScopes: readonly string[];
-  /** The connection's access token, refreshed through the normal path when due. Throws `ConnectionError`. */
-  accessToken(): Promise<string>;
+  /**
+   * The connection's access token, refreshed through the normal path when due. Throws `ConnectionError`. `rejected` (E58.8): the
+   * provider answered 401 to the last one, so it is refreshed now (a refused refresh marks the connection `needs_reconnect`).
+   */
+  accessToken(opts?: { rejected?: boolean }): Promise<string>;
+  /** E58.8: a 401 to a token refreshed just before: marks the connection `needs_reconnect` (`TOKEN_REJECTED`). */
+  tokenRejected?(): Promise<unknown>;
   signal: AbortSignal;
   /**
    * E50.11 (#981): the deployment's app as the refresh uses it (also while the switch is off), or null when its client id or secret

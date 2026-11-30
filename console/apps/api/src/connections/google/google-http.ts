@@ -5,7 +5,8 @@
 //
 // What this layer guarantees to every call:
 //   * the connection's own access token, taken from the token service for THIS connection at the moment of the call (a 401 forces
-//     one refresh and one retry); tokens of two connections never meet;
+//     one refresh and one retry; a second 401, or a refused refresh, marks the connection `needs_reconnect`, E58.8); tokens of two
+//     connections never meet;
 //   * a per-connection concurrency limit (4) and an AbortSignal that cancels a wait, a backoff sleep and an in-flight request;
 //   * exponential backoff with jitter on 429 and 5xx, at most 3 tries, honouring `Retry-After`; a request that is not safe to
 //     repeat (a send, an append) is retried only on 429, never after a 5xx or a lost connection: the failure then says
@@ -28,7 +29,9 @@ import './google.metrics';
 
 /** What the adapter needs of the token service (`ConnectionTokensService` satisfies it). */
 export interface TokenSource {
-  getAccessToken(connectionId: string, userId: string, opts?: { forceRefresh?: boolean }): Promise<string>;
+  getAccessToken(connectionId: string, userId: string, opts?: { forceRefresh?: boolean; rejected?: boolean }): Promise<string>;
+  /** E58.8: a 401 to a token refreshed just before: the connection needs a reconnect. */
+  tokenRejected?(connectionId: string, userId: string): Promise<unknown>;
 }
 
 export type QueryValue = string | number | boolean | undefined | readonly (string | number)[];
@@ -289,7 +292,7 @@ export class GoogleHttp {
     for (let attempt = 1; ; attempt++) {
       span.setAttribute('attempts', attempt);
       if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
-      let accessToken = await tokens.getAccessToken(ctx.connectionId, ctx.userId, force ? { forceRefresh: true } : undefined);
+      let accessToken = await tokens.getAccessToken(ctx.connectionId, ctx.userId, force ? { forceRefresh: true, rejected: true } : undefined);
       force = false;
       let res;
       try {
@@ -329,6 +332,7 @@ export class GoogleHttp {
           force = true;
           continue;
         }
+        await tokens.tokenRejected?.(ctx.connectionId, ctx.userId).catch(() => undefined);
         throw new CapabilityError('CONNECTION_NEEDS_RECONNECT', { reason: 'UNAUTHORIZED' });
       }
       const retryAfterMs = parseRetryAfter(res.headers['retry-after']);
@@ -385,7 +389,7 @@ export class GoogleHttp {
     for (let attempt = 1; ; attempt++) {
       span.setAttribute('attempts', attempt);
       if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
-      let accessToken = await tokens.getAccessToken(ctx.connectionId, ctx.userId, refreshed ? { forceRefresh: true } : undefined);
+      let accessToken = await tokens.getAccessToken(ctx.connectionId, ctx.userId, refreshed ? { forceRefresh: true, rejected: true } : undefined);
       let res;
       try {
         res = await this.limiter(ctx.connectionId).run(async () => {
@@ -439,6 +443,7 @@ export class GoogleHttp {
           refreshed = true; // one forced refresh, then one more try; a second 401 means the grant is no good
           continue;
         }
+        await tokens.tokenRejected?.(ctx.connectionId, ctx.userId).catch(() => undefined);
         throw new CapabilityError('CONNECTION_NEEDS_RECONNECT', { reason: 'UNAUTHORIZED' });
       }
 

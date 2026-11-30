@@ -28,6 +28,7 @@ export const diagnosticSummarySchema = z.object({
   targetId: z.string().describe("The connection's id."),
   overall: status,
   at: iso.describe('When its last report finished ("last checked").'),
+  needsReconnect: z.boolean().optional().describe('E58.8: the last report failed because the provider refused the sign-in (`UNAUTHORIZED`, `TOKEN_REJECTED`, ...): Reconnect fixes it.'),
 });
 export class DiagnosticSummaryResponseDto extends createZodDto(diagnosticSummarySchema) {}
 

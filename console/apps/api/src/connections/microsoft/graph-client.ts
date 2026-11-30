@@ -3,7 +3,8 @@
 // connection (the token, the concurrency slot) is looked up per call.
 //
 // What it guarantees, so that no operation can forget it:
-//   * the access token comes from the token service (`TokenSource`) and is attached here only; a 401 forces one refresh and one retry;
+//   * the access token comes from the token service (`TokenSource`) and is attached here only; a 401 forces one refresh and one retry
+//     (a second 401, or a refused refresh, marks the connection `needs_reconnect`, E58.8);
 //   * at most {@link GRAPH_CONCURRENCY} requests per connection at a time (Graph allows 4 per mailbox);
 //   * 429 is retried after `Retry-After` (never more than {@link MAX_TRIES} tries; a wait beyond {@link MAX_WAIT_MS} is returned to the caller
 //     as RATE_LIMITED with `retryAfterMs`); 502/503/504, a timeout and a dropped connection are retried only for a request that is safe
@@ -101,6 +102,8 @@ export interface GraphClientOptions {
   fetch?: typeof fetch;
   baseUrl?: string;
   tokens: TokenSource;
+  /** E58.8: Graph answered 401 to a token refreshed just before: the connection needs a reconnect (the token service marks it). */
+  tokenRejected?: (ctx: ConnectionContext) => Promise<unknown>;
   telemetry?: GraphTelemetry;
   /** Replaced by tests so a backoff costs no time. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -261,10 +264,13 @@ export class GraphClient {
       }
 
       const json = buffer && buffer.length > 0 && (res?.headers.get('content-type') ?? '').includes('json') ? this.parse(buffer) : null;
-      if (status === 401 && !refreshed && !req.absoluteUrl) {
-        refreshed = true;
-        forceRefresh = true;
-        continue;
+      if (status === 401 && !req.absoluteUrl) {
+        if (!refreshed) {
+          refreshed = true;
+          forceRefresh = true;
+          continue;
+        }
+        await this.opts.tokenRejected?.(ctx).catch(() => undefined);
       }
       if (status === 429 || (status === 503 && res?.headers.get('retry-after'))) {
         const wait = retryAfterMs(res?.headers.get('retry-after') ?? null) ?? this.backoff(attempt);

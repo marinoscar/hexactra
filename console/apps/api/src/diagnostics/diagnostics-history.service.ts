@@ -19,6 +19,17 @@ export interface DiagnosticSummary {
   targetId: string;
   overall: StageStatus;
   at: string;
+  /** E58.8: the last report failed because the provider refused the sign-in: the owner's Reconnect is the fix. */
+  needsReconnect?: boolean;
+}
+
+/** The codes of a failed stage that only a reconnect fixes (E58.8). */
+const RECONNECT_CODES = new Set(['UNAUTHORIZED', 'TOKEN_REJECTED', 'GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'CONNECTION_NEEDS_RECONNECT']);
+
+/** Whether a stored report's stages hold a failure only a reconnect fixes. */
+export function reportNeedsReconnect(stages: unknown): boolean {
+  if (!Array.isArray(stages)) return false;
+  return stages.some((s) => !!s && typeof s === 'object' && (s as { status?: unknown }).status === 'fail' && RECONNECT_CODES.has(String((s as { code?: unknown }).code)));
 }
 
 const stagesSchema = z.array(diagnosticStageSchema);
@@ -139,9 +150,9 @@ export class DiagnosticsHistory {
       where: { targetKind: kind },
       distinct: ['targetId'],
       orderBy: [{ targetId: 'asc' }, { createdAt: 'desc' }],
-      select: { targetId: true, overall: true, createdAt: true },
+      select: { targetId: true, overall: true, createdAt: true, stages: true },
     });
-    return rows.map((r) => ({ targetId: r.targetId, overall: r.overall as StageStatus, at: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ targetId: r.targetId, overall: r.overall as StageStatus, at: r.createdAt.toISOString(), needsReconnect: r.overall === 'fail' && reportNeedsReconnect(r.stages) }));
   }
 
   /** Deletes every report of a target (a removed connection). */

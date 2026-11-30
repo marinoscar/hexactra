@@ -34,6 +34,12 @@ export interface AccessTokenOptions {
   forceRefresh?: boolean;
   /** A paused connection is refused unless the caller is the health job, which keeps the grant alive without using it. */
   allowPaused?: boolean;
+  /**
+   * E58.8: the provider just answered 401 to the current access token. Refreshes now (implies `forceRefresh`); a provider that then
+   * refuses the grant or the app (`invalid_grant`, `invalid_client`, `unauthorized_client`) marks the connection `needs_reconnect`:
+   * the token is already no good, so the owner's reconnect is the only way back.
+   */
+  rejected?: boolean;
 }
 
 const LIVE = ['active', 'paused'] as const;
@@ -76,7 +82,7 @@ export class ConnectionTokensService {
    * `CONNECTION_NEEDS_RECONNECT`, `CONNECTION_UNAVAILABLE`.
    */
   getAccessToken(connectionId: string, userId: string, opts: AccessTokenOptions = {}): Promise<string> {
-    const key = `${connectionId}:${opts.forceRefresh ? 'force' : 'fresh'}`;
+    const key = `${connectionId}:${opts.forceRefresh || opts.rejected ? 'force' : 'fresh'}`;
     const running = this.inflight.get(key);
     if (running) return running;
     const p = this.ensure(connectionId, userId, opts).finally(() => this.inflight.delete(key));
@@ -86,7 +92,7 @@ export class ConnectionTokensService {
 
   private async ensure(connectionId: string, userId: string, opts: AccessTokenOptions): Promise<string> {
     const deadline = this.clock() + REFRESH_WAIT_MS;
-    let forced = opts.forceRefresh === true;
+    let forced = opts.forceRefresh === true || opts.rejected === true;
     for (;;) {
       const row = await this.row(connectionId, userId);
       this.assertUsable(row, opts);
@@ -163,7 +169,7 @@ export class ConnectionTokensService {
     try {
       tokens = external ? await external(row, refreshToken) : await adapter!.refresh({ app: app!, refreshToken });
     } catch (e) {
-      throw await this.refreshFailed(userId, row, e);
+      throw await this.refreshFailed(userId, row, e, opts.rejected === true);
     }
 
     // The NEW refresh token first: from here the old one may be retired at the provider.
@@ -186,10 +192,16 @@ export class ConnectionTokensService {
     return tokens.accessToken;
   }
 
-  private async refreshFailed(userId: string, row: Connection, e: unknown): Promise<ConnectionError> {
+  private async refreshFailed(userId: string, row: Connection, e: unknown, rejected: boolean): Promise<ConnectionError> {
     if (e instanceof OAuthClientError && e.kind === 'invalid_grant') {
       await this.markNeedsReconnect(userId, row.id, 'GRANT_REVOKED');
       return new ConnectionError('CONNECTION_NEEDS_RECONNECT', 'This connection must be connected again.', { label: row.label, reason: 'GRANT_REVOKED' });
+    }
+    // E58.8: after a 401 a refused app (a changed OAuth client) leaves nothing that works: the owner reconnects. A routine refresh
+    // keeps the old rule (an app the administrator mistyped must not wipe every grant): `APP_REFUSED`, the status unchanged.
+    if (rejected && e instanceof OAuthClientError && (e.kind === 'invalid_client' || e.oauthError === 'unauthorized_client' || e.oauthError === 'invalid_client')) {
+      await this.markNeedsReconnect(userId, row.id, 'TOKEN_REJECTED');
+      return new ConnectionError('CONNECTION_NEEDS_RECONNECT', 'This connection must be connected again.', { label: row.label, reason: 'TOKEN_REJECTED' });
     }
     if (!(e instanceof OAuthClientError)) this.log.warn(`connection refresh failed (${e instanceof Error ? e.name : 'error'})`);
     const code = e instanceof OAuthClientError ? (e.kind === 'unavailable' ? 'UNAVAILABLE' : e.kind === 'invalid_client' ? 'APP_REFUSED' : e.oauthError ? e.oauthError.toUpperCase() : 'REFUSED') : 'UNAVAILABLE';
@@ -200,6 +212,14 @@ export class ConnectionTokensService {
 
   private async recordError(rowId: string, code: string): Promise<void> {
     await this.prisma.connection.updateMany({ where: { id: rowId, status: 'active' }, data: { statusReason: code.slice(0, 60) } });
+  }
+
+  /**
+   * E58.8: the provider answered 401 to an access token that was refreshed just before (one forced refresh and one retry already
+   * happened): the grant is no good. Marks the connection `needs_reconnect` (`TOKEN_REJECTED`) and notifies the owner once.
+   */
+  tokenRejected(connectionId: string, userId: string): Promise<boolean> {
+    return this.markNeedsReconnect(userId, connectionId, 'TOKEN_REJECTED');
   }
 
   /**

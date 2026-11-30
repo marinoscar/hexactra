@@ -25,6 +25,8 @@ export interface Harness {
   addAccount(init: FakeAccountInit): FakeAccount;
   /** Every access token issued to a connection so far (E57.19: what must never be seen). */
   tokens(): string[];
+  /** The connections a 401 after a fresh token marked (E58.8). */
+  rejected: string[];
 }
 
 export function createHarness(opts: { now?: () => number; telemetry?: GraphTelemetry; limits?: Partial<CapabilityLimits> } = {}): Harness {
@@ -32,6 +34,7 @@ export function createHarness(opts: { now?: () => number; telemetry?: GraphTelem
   const telemetry: GraphCallRecord[] = [];
   const sleeps: number[] = [];
   const tokenOf = new Map<string, FakeAccount>();
+  const rejected: string[] = [];
   const sink: GraphTelemetry = { record: (c) => void telemetry.push(c) };
   const graph = new GraphClient({
     fetch: (...a) => fake.fetch(...a),
@@ -44,6 +47,7 @@ export function createHarness(opts: { now?: () => number; telemetry?: GraphTelem
       // A refresh always gives a token that works; a plain call reuses the current one when it still does.
       return o?.forceRefresh ? set(ctx.connectionId, fake.issue(account)) : (current.get(ctx.connectionId) ?? set(ctx.connectionId, fake.issue(account)));
     },
+    tokenRejected: async (ctx) => void rejected.push(ctx.connectionId),
   });
   const current = new Map<string, string>();
   const issued: string[] = [];
@@ -63,6 +67,7 @@ export function createHarness(opts: { now?: () => number; telemetry?: GraphTelem
     sleeps,
     addAccount: (init) => fake.addAccount(init),
     tokens: () => [...issued],
+    rejected,
     connect(account, caps = ALL_CAPS, label = account.email) {
       const row = connections.add({ provider: 'microsoft', label, accountEmail: account.email, accountId: microsoftAccountId(account.tenantId, account.objectId), capabilities: normalizeCapabilities(caps) });
       tokenOf.set(row.id, account);

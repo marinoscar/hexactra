@@ -95877,6 +95877,10 @@
           "at": {
             "type": "string",
             "description": "When its last report finished (\"last checked\")."
+          },
+          "needsReconnect": {
+            "description": "E58.8: the last report failed because the provider refused the sign-in (`UNAUTHORIZED`, `TOKEN_REJECTED`, ...): Reconnect fixes it.",
+            "type": "boolean"
           }
         },
         "required": [

@@ -30,6 +30,14 @@ export class MicrosoftConnectionsModule implements OnModuleInit {
     // E50.11: the check of the deployment's app registration.
     this.diagnostics.register('provider_app', 'microsoft', this.appDiagnostics.diagnosable('microsoft'));
     // The access token comes from the token service (refreshed and rotated there); it is attached inside the Graph client only.
-    this.capabilities.register(new MicrosoftCapabilityProvider(new GraphClient({ tokens: (ctx, opts) => this.tokens.getAccessToken(ctx.connectionId, ctx.userId, { forceRefresh: opts?.forceRefresh }) })));
+    this.capabilities.register(
+      new MicrosoftCapabilityProvider(
+        new GraphClient({
+          // A forced refresh is asked only after a 401 (E58.8: `rejected`).
+          tokens: (ctx, opts) => this.tokens.getAccessToken(ctx.connectionId, ctx.userId, { forceRefresh: opts?.forceRefresh, rejected: opts?.forceRefresh }),
+          tokenRejected: (ctx) => this.tokens.tokenRejected(ctx.connectionId, ctx.userId),
+        }),
+      ),
+    );
   }
 }
