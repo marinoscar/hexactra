@@ -11,7 +11,7 @@ import { ConfirmProvider, formatBytes } from '../ui';
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100 };
+const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 };
 const USAGE = { files: 12, bytes: 325_058_560, owners: 3 };
 
 function renderPage(stored: Record<string, unknown> = {}, permissions = ['system_settings:read', 'system_settings:write']) {
@@ -97,6 +97,25 @@ describe('Agent files settings', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Largest file in MB' }), { target: { value: '1.5' } });
     expect(screen.getByText('A whole number')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('shows and saves the reading limits (E57.18), and refuses one out of range', async () => {
+    const host = renderPage();
+    const perJob = await screen.findByRole('spinbutton', { name: 'Characters one job may read from files' });
+    expect(perJob).toHaveValue(200_000);
+    expect(screen.getByRole('spinbutton', { name: 'Characters one read returns' })).toHaveValue(50_000);
+    expect(screen.getByRole('spinbutton', { name: 'Largest file read in MB' })).toHaveValue(50);
+    expect(screen.getByRole('region', { name: 'Reading files' })).toHaveTextContent('A file is never opened or run');
+    fireEvent.change(perJob, { target: { value: '999' } });
+    expect(screen.getByText('From 1,000 to 5,000,000')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(perJob, { target: { value: '400000' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Characters one read returns' }), { target: { value: '500001' } });
+    expect(screen.getByText('From 1,000 to 500,000')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Characters one read returns' }), { target: { value: '20000' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Largest file read in MB' }), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(host)).toEqual([{ fileReadChars: 400_000, fileReadCallChars: 20_000, fileReadMaxMb: 10 }]));
   });
 
   it('is read-only without system_settings:write', async () => {

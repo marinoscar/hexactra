@@ -2,6 +2,6 @@
 export * from './fake-files';
 export * from './fake-upload';
 
-// testing:export E57.18 (#1152) `export * from './fake-reader';`
+export * from './fake-reader';
 
 export * from './fake-page-save';

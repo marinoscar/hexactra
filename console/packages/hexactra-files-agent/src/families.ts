@@ -16,7 +16,7 @@ export const HOW_TO_FILES = [
   '- A download is given to this job only when it is certain this job started it. If a file you expected does not appear, start it again or use download_url.',
   "- To move a file from one site to another: download it, then use upload_file on the other site's file field. Do not click through a file chooser by hand unless upload_file says it cannot find a field. After an upload, look at the page: it may still need its upload or submit control pressed.",
 
-  // howto: E57.18 (#1152) file_read
+  '- To answer from what a file says, read it with file_read and its handle: the text of a text, CSV, JSON, HTML, PDF, Word or Excel file, a part at a time (page_from and page_to for a PDF, sheet and max_rows for a workbook, offset to go on). It does not read text in pictures or scans.',
 
   // howto: E57.19 to E57.22 (#1153 to #1156) files and connected accounts, mail, added tools, web_fetch
 

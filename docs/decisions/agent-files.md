@@ -327,7 +327,7 @@ Shared in `packages/contracts` (#1144). A code is never page or provider text. [
   - Options are `landscape` and `background` only, as the issue has them.
   - A PDF of 9.3 MiB was saved whole on real Chromium: the 2 MiB limit of an address applies to navigation, not to `chrome.downloads.download`. The session's file cap applies as to any download (`too_large`).
   - It is a picture of the page, and unlike a trace screenshot it is not masked. The control plane therefore refuses it wherever it refuses a screenshot for a secret's sake: while a handoff is pending (the default rule) and while a secret a provider released is being typed (`RemoteAction::pictures_page`).
-  - The console stores it with the source `generated` ([console record](../../console/docs/decisions/agent-files.md), section 12).
+  - The console stores it with the source `generated` ([console record](../../console/docs/decisions/agent-files.md), section 13).
 - A secret handoff: `download_pull` keeps the default gating of non-typing actions (#1145); the spike found no reason to open it. [decided]
 
 ## Not built / follow-ups

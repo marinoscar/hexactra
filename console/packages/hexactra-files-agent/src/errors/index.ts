@@ -9,7 +9,7 @@ import { GENERAL_SENTENCES } from './general';
 import { STORE_SENTENCES } from './store';
 import { UPLOAD_SENTENCES } from './upload';
 
-// errors:import E57.18 (#1152) file_read codes
+import { READ_SENTENCES } from './read';
 
 import { CONNECTION_FILE_SENTENCES } from './connection';
 
@@ -22,7 +22,7 @@ export const FILE_ERROR_TABLES = {
   general: GENERAL_SENTENCES,
   upload: UPLOAD_SENTENCES,
 
-  // errors:table E57.18 (#1152) `read: READ_SENTENCES,`
+  read: READ_SENTENCES,
 
   connection: CONNECTION_FILE_SENTENCES,
 
