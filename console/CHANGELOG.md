@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Brave Search refused every search from the console** (#1224, console 1.199.2). The console sent `Cache-Control: no-store` on every outbound request, and Brave accepts only `no-cache`: it answered 422 to every search, whatever the key. The Brave adapter now sends `no-cache`. If web search with Brave showed "The provider refused the request" in Test, it works after this update with the key you already saved. **Copy report** in the diagnostics panel now also copies the provider's HTTP status and the reason of a refusal (`http=422 reason=bad_request`), so a pasted report says what the panel shows.
+
 ### Changed
 
 - **A goal that names a Drive folder or a sheet just works: the whole Drive by default, and "Where the result goes" becomes "Notify me and send results"** (epic E58, #1207: #1211 console 1.198.0, #1213 console 1.197.0, #1208 console 1.196.2, #1212 console 1.199.0). The owner's first real bill task ("save the PDFs to my Drive folder ATT-Bills and log them in the ATT-Payments sheet") found nothing, because Google's narrow `drive.file` permission shows Hexactra only files it created or you picked.
