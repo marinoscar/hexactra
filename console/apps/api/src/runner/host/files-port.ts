@@ -50,7 +50,7 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
       downloads,
       upload: uploadsOf(d, s),
 
-      reader: readerPort(d.agentFiles, s.owner),
+      reader: readerPort(d.agentFiles, s.owner, d.log),
 
       // A PDF's pages or an image as pictures for the model (E58.18, #1247).
       viewer: viewerPort(d.agentFiles, s.owner, d.log),

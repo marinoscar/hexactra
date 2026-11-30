@@ -30,6 +30,7 @@ import { CANCEL_TIMEOUT_MS, resumableUpload, type PartAnswer, type UploadSession
 import { FILE_UPLOAD_PART_BYTES } from './microsoft.constants';
 import { fileExtension } from '../../agent-files/file-name';
 import type { GraphClient } from './graph-client';
+import { driveItemRef } from './microsoft.documents';
 import { driveName, seg } from './microsoft.support';
 
 type G = Record<string, unknown>;
@@ -48,7 +49,7 @@ export class MicrosoftFiles implements ConnectionFilePort {
   async getFile(ref: FileRef, opts: GetFileOptions = {}): Promise<ConnectionFileContent> {
     const wanted = opts.exportAs;
     if (wanted !== undefined && !isFileExportFormat(wanted)) throw new CapabilityError('INVALID_INPUT', { issues: ['exportAs'] });
-    const path = `/me/drive/items/${seg(ref.id)}`;
+    const path = `/me/drive/items/${seg(await driveItemRef(this.g, this.ctx, ref.id))}`;
     const item = ((await this.g.json<G>(this.ctx, { op: 'files.get', method: 'GET', path, query: { $select: 'id,name,size,file,folder' }, capability: 'docs_read' })) ?? {}) as G;
     if (item.folder || !item.file) throw notAFile();
     const name = connectionFileName(item.name);
@@ -74,7 +75,7 @@ export class MicrosoftFiles implements ConnectionFilePort {
       input.stream.destroy();
       throw fileTooLarge();
     }
-    const parent = input.folderId ? `/me/drive/items/${seg(input.folderId)}` : '/me/drive/root';
+    const parent = input.folderId ? `/me/drive/items/${seg(await driveItemRef(this.g, this.ctx, input.folderId))}` : '/me/drive/root';
     const target = `${parent}:/${seg(driveName(connectionFileName(input.name)))}:`;
     if (input.size === 0) {
       // An upload session takes no empty file: an empty one is a simple upload.

@@ -138,6 +138,7 @@ What a run's step, the Files page or the API says, and what to do. Every message
 | `FIELD_SINGLE`, `FIELD_DISABLED`, `NO_FILE_FIELD`, `FILES_NOT_SET` | The page's field took one file, was disabled, was not found, or dropped the files | The agent looks at the page and tries another way |
 | `UPLOAD_UNKNOWN`, an upload step "the outcome is not known" | The browser did not answer in time | Look at the site before running it again; the agent will not repeat it |
 | `NO_TEXT`, `PASSWORD_PROTECTED`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `READ_LIMIT_REACHED` | `file_read` could not read it (a scan, a password, an unknown type, a limit) | Give a text PDF, a copy without a password, or raise the read limits |
+| `PARSER_UNAVAILABLE` | `file_read`'s parser could not be loaded or its thread ended without an answer: ours, not the file's | Administration → Doctor, "File reader (PDF)"; update the console image (`hexactra deploy`) |
 | `NOT_SHARED_WITH_APP` (Google) | Hexactra may read only files it created or you picked | Pick the file in Connections (Google's file picker) |
 
 ## Acceptance on your node
@@ -440,7 +441,9 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 
 **What a step keeps.** The file's handle and name (masked), the kind, the range asked for and read (pages, sheet, offset), the number of characters and whether there was more. Never the text. Nothing else of the run keeps it either: not the memory, the trace or an export.
 
-**Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
+**Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED` (the file itself: a PDF gets a second, more lenient pass first), `PARSER_UNAVAILABLE` (ours: the parser could not be loaded or the thread ended without an answer; logged with the error's name and counted), `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
+
+**The PDF reader's self-test** (E58.12, #1234). Administration → Doctor, "File reader (PDF)" (`files.pdf_reader`) reads a tiny embedded PDF in the real extraction thread and shows the `PARSER_UNAVAILABLE` reads since start; the same test runs once at start (a failure is logged). `node dist/agent-files/extract/self-test.cli.js [file.pdf | -]` runs it inside the API container. Until 1.205 the API image deleted the PDF parser (`unpdf`, then thought test-only) while every test ran against the full install, so every PDF was `PARSE_FAILED` in production; CI now reads a corpus of PDFs (several producers, encrypted with an empty user password, object and cross-reference streams, CID fonts) on the compiled output and inside the built image.
 
 How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#12-reading-a-files-text-as-built-1152).
 
