@@ -23,6 +23,8 @@ export const SECRETS_AUDIT = {
   loginSaved: 'secrets.login.saved',
   loginSaveFailed: 'secrets.login.save_failed',
   loginNeverForSite: 'secrets.login.never_for_site',
+  // E58.15: the owner ticked "Use <login> here and remember <site> for it" on a sign-in card. Names and hosts only.
+  loginOriginAdded: 'secrets.login.origin_added',
 } as const;
 
 /** The host (and port) of an address, for a log or an audit line: never the path, query or userinfo. */

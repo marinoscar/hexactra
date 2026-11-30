@@ -53,6 +53,18 @@ The owner decided (2026-11-30, #1227, "simple by default, trust the agent") that
 - **The controls that remain.** The provider's per-login **Allow agents to use this login** (only an opened login can be used, and only on exactly its own site: the origin rule above is unchanged); a task's allowed sites (a run cannot navigate elsewhere to sign in); the administrator's kill switch `secrets.agentUse.enabled`; **Stop**, which takes effect before the next action; and the audit trail and the Secrets page's Activity, which record every use.
 - **Unchanged.** The model never sees a secret; the fabric types it; the origin is read from the browser and must match exactly; an unreachable provider makes the agent ask. **Saved cards** stay a per-task opt-in (they spend money), with the per-merchant approval and amount limit; a **hosted AI app's** runs keep the per-app limits `allowSavedLogins`, `allowSavedIdentity` and `allowSavedCards` (a third party's runs); a **benchmark trial** uses no saved login.
 
+## The near match (E58.15)
+
+The rule "the origin a secret is released for is read from the browser at the moment of typing; only an exact match is used; otherwise the owner is asked" is unchanged. A sign-in card ([#1238](https://github.com/marinoscar/hexactra/issues/1238)) may offer **Use '*login*' (*saved host*) here and remember *site* for it** when exactly one login is saved for another address of the same registrable domain and none for this one. That offer **is** the owner being asked:
+
+- **Only the owner's tick does it.** It is unticked, it is answered only from the signed-in web or Android app (every other channel `403`), and it is never automatic: no setting, rule, saved approval, model call, page, MCP tool or webhook adds an address to a login. The model has no tool that does it; `request_human` cannot set the offer (`signIn` is server-set and dropped from a request).
+- **It names the page the browser reported**, when the card opened, never the model's words; `https` only.
+- **It widens one login by one exact origin**, and nothing else: the release is still exact-match, so after the tick the fabric types that login only on that origin (and its old ones). The store checks again that the login is open to the agent and saved for the same registrable domain (its own Public Suffix List reading), so an answer replayed with another item id or another site is refused.
+- **Only where the console owns the store.** On the built-in store the console adds the address through Vault's own update (a new version, audited). On a remote Vault the card only links to it; Hexactra has no route that changes a Vault login.
+- **What is recorded.** `secrets.login.origin_added` (provider, host, registrable domain, run) and Vault's `secret.update`; never a name in a log, a username or a value.
+
+The residual risk is the owner being persuaded, by a look-alike sign-in page of the same registrable domain (`login.example.com` controlled by someone else), to allow a login there. The card shows both hosts; a registrable domain is one owner in practice, which is the same assumption the `site` match of the lookup already makes.
+
 ## Cards
 
 Cards are **stricter than logins, because a card works on any site**: a site binding cannot protect it, so the protection is the owner's decision per merchant and per amount, in two places the model cannot reach.
