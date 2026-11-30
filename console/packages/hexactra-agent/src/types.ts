@@ -82,6 +82,13 @@ export interface HarnessMemory {
   escalatedBeforeGivingUp?: boolean;
   /** The owner said no in this run (a confirmation denied, a question declined or left unanswered): a failed finish is then not escalated (E49.4). */
   ownerDeclined?: boolean;
+  /**
+   * The run is stuck on a page (E58.9, #1223): it stalled, or a page stayed busy, since the owner was last asked. A failed finish then asks the
+   * owner to take over instead (once per run, {@link HarnessMemory.stuckTakeovers}). Set by the harness only, never from model text.
+   */
+  stuckOnPage?: boolean;
+  /** Takeovers asked instead of a failed finish (E58.9): at most one per run. */
+  stuckTakeovers?: number;
   progressStreak?: number;
   /** The nudge the next round's input carries. */
   pendingNudge?: string;

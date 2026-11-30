@@ -107,6 +107,8 @@ export interface AskedQuestion {
   action?: QuestionAction | null;
   /** A takeover asked on Google's sign-in page (E48.5): the run's machine and profile, for a link to its guided sign-in. Set by the server. */
   signin?: { hostId: string; profile: string } | null;
+  /** E58.9: the run's task has "Use my saved logins" off while the owner keeps saved logins: the card links to the task's setting. Set by the server. */
+  hint?: { kind: 'saved_logins_off'; taskId: string } | null;
 }
 
 /** The scopes a saved approval may be limited to (#555). */

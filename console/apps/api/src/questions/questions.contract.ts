@@ -177,6 +177,8 @@ export interface QuestionSpec {
   action?: QuestionAction | null;
   /** `stall`: the harness's own stall handoff (#909). Never parsed from a request: only the runner sets it. */
   source?: 'stall';
+  /** E58.9: a hint for the card, set by the runner only (not in `questionSpecSchema`, so one sent by a model or an API caller is dropped). */
+  hint?: QuestionHint | null;
   /** scan (#924): the picture's source, from the request; `scan.domain` and `scan.origin` are filled by the server when the question opens. */
   scan?: QuestionScan | null;
   /**
@@ -676,4 +678,18 @@ export function toResponse(input: QuestionInputType, a: NormalizedAnswer, meta: 
     ...(meta.by ? { by: meta.by } : {}),
     answeredAt: meta.answeredAt.toISOString(),
   };
+}
+
+/** A hint a handoff card shows (E58.9, #1223): the run's task has "Use my saved logins" off while the owner keeps saved logins. Server-set only. */
+export interface QuestionHint {
+  kind: 'saved_logins_off';
+  taskId: string;
+}
+
+const UUIDISH = /^[0-9a-zA-Z-]{1,64}$/;
+
+/** A stored hint, read back: anything malformed is null. */
+export function questionHintOf(raw: unknown): QuestionHint | null {
+  const v = (raw ?? null) as { kind?: unknown; taskId?: unknown } | null;
+  return v && v.kind === 'saved_logins_off' && typeof v.taskId === 'string' && UUIDISH.test(v.taskId) ? { kind: 'saved_logins_off', taskId: v.taskId } : null;
 }

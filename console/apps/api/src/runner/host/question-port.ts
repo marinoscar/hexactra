@@ -1,6 +1,6 @@
 // QuestionPort over the fabric's handoffs and the question broker: a question is a handoff in the browser host, mirrored into the inbox.
 import { withAppOrigin } from '../../connected-apps/app-origin';
-import { questionSpecSchema, type QuestionSpec as BrokerSpec } from '../../questions/questions.contract';
+import { questionSpecSchema, type QuestionHint, type QuestionSpec as BrokerSpec } from '../../questions/questions.contract';
 import type { FabricSession } from '../fabric-session';
 import type { QuestionPort, QuestionSpec } from '@marinoscar/hexactra-agent';
 import { QUESTION_TIMEOUT } from '../../questions/questions.contract';
@@ -26,6 +26,23 @@ export interface QuestionContext {
   saveLoginOn: boolean;
   /** The address of the browser's active tab, as the browser reports it (never the model's words); null when it cannot be read. */
   currentUrl?: () => Promise<string | null>;
+  /**
+   * E58.9: the run's task, when it has "Use my saved logins" off (null otherwise), and its goal. A login handoff, or any handoff of a goal that
+   * says "saved login", then carries a hint to that setting when the owner keeps saved logins.
+   */
+  savedLoginsOff?: { taskId: string; goal: string } | null;
+}
+
+/** A goal that asks for a saved login (E58.9). */
+const SAYS_SAVED_LOGIN = /\bsaved[ -]?log ?ins?\b|\bsaved (password|credentials)\b/i;
+
+/** The card's hint (E58.9): server facts only (the task's switch, the owner's provider, the question's kind); never model text beyond the kind. */
+async function savedLoginsHint(c: QuestionContext, spec: BrokerSpec): Promise<QuestionHint | null> {
+  const off = c.savedLoginsOff;
+  if (!off || !c.d.secrets) return null;
+  const login = spec.kind === 'login' || spec.input === 'credentials';
+  if (!login && !SAYS_SAVED_LOGIN.test(off.goal)) return null;
+  return (await c.d.secrets.hasProvider(c.userId)) ? { kind: 'saved_logins_off', taskId: off.taskId } : null;
 }
 
 /** Whether answering the question needs the run's browser: a secret typed into a page, a sign-in, a takeover, a scan, a CAPTCHA or a passkey. */
@@ -55,7 +72,9 @@ export function questionPort(c: QuestionContext): QuestionPort {
       return host?.bluetooth === false ? NO_BLUETOOTH_SCAN : null;
     },
     async open(asked) {
-      const spec = asked as unknown as BrokerSpec;
+      let spec = asked as unknown as BrokerSpec;
+      const hint = await savedLoginsHint(c, spec).catch(() => null);
+      if (hint) spec = { ...spec, hint };
       // A question that needs no browser is asked in the owner's inbox with no handoff (E39.7): a call through a connection they are asked to
       // approve, or any question of a run that has no browser yet. The run waits on it, and its answer resumes the run through its own id.
       if (!needsBrowser(spec) && (spec.action || !c.sessionId())) {

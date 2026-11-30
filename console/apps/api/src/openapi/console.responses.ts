@@ -496,6 +496,12 @@ const questionSigninSchema = z
   .optional()
   .describe("A takeover asked on Google's account sign-in page (E48.5): the run's machine and profile, so the card can link to that profile's guided sign-in. Set by the server from the page URL the browser reported; null otherwise.");
 
+const questionHintSchema = z
+  .object({ kind: z.enum(['saved_logins_off']), taskId: z.string().describe('The task whose "Use my saved logins" setting the card links to') })
+  .nullable()
+  .optional()
+  .describe('A hint the card shows (E58.9): the run\'s task has saved logins off while the owner keeps saved logins. Set by the server only; null otherwise.');
+
 export const questionResponseSchema = z.object({
   id: z.uuid(),
   askedBy: z.string().describe('run:<id>, agent:<name> or user:<id>'),
@@ -525,6 +531,7 @@ export const questionResponseSchema = z.object({
   pageTitle: z.string().nullable(),
   viewerUrl: z.string().nullable(),
   signin: questionSigninSchema,
+  hint: questionHintSchema,
   createdAt: iso,
   expiresAt: iso,
   answeredAt: iso.nullable(),
@@ -572,7 +579,7 @@ export const inboxItemResponseSchema = z.object({
   scan: questionScan.nullable(),
 });
 /** `GET /inbox` for the console and the REST API: the item, plus where a Google sign-in takeover is fixed (E48.5; MCP's `inbox_list` keeps `inboxItemResponseSchema`). */
-export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema, saveOffer: saveOffer.nullable().optional() });
+export const inboxItemRestResponseSchema = inboxItemResponseSchema.extend({ signin: questionSigninSchema, hint: questionHintSchema, saveOffer: saveOffer.nullable().optional() });
 export class InboxItemResponseDto extends createZodDto(inboxItemRestResponseSchema) {}
 
 /** A request that is over (E40.3): what was asked, how it ended, never a secret. */

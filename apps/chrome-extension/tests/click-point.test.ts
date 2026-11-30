@@ -138,6 +138,49 @@ describe('click by selector (E52.1)', () => {
     expect(mouse).toEqual([]);
   });
 
+  it('closes a fixed bottom banner with its own close control, then clicks the element with the mouse (E58.9)', async () => {
+    document.body.innerHTML = `<button id="signin">Sign in</button><div id="bar" style="position: fixed; bottom: 0"><span>AT&amp;T app</span><a id="open" href="#">Open</a><button id="x" aria-label="Close">\u00d7</button></div>`;
+    const signin = document.getElementById('signin')!;
+    const bar = document.getElementById('bar')!;
+    const x = document.getElementById('x')!;
+    layout(document.body, { left: 0, top: 0, width: 1280, height: 800 });
+    layout(signin, { left: 500, top: 720, width: 200, height: 40 });
+    layout(bar, { left: 0, top: 700, width: 1280, height: 100 });
+    layout(x, { left: 1220, top: 730, width: 40, height: 40 });
+    x.addEventListener('click', (e) => {
+      if (!trusted.has(e)) return;
+      rects.delete(bar);
+      rects.delete(x);
+      bar.remove();
+    });
+    let signedIn = 0;
+    signin.addEventListener('click', (e) => trusted.has(e) && (signedIn += 1));
+    const r = await handleRequest(req({ type: 'click', selector: '#signin', tab_id: 1 }));
+    expect(r).toMatchObject({ ok: true, result: { method: 'pointer', cleared: 'closed', x: 600, y: 740 } });
+    expect(signedIn).toBe(1);
+    // Two real clicks: the banner's close control, then the button. No script click.
+    expect(mouse.filter((m) => m.type === 'mouseReleased').map((m) => [m.x, m.y])).toEqual([
+      [1240, 750],
+      [600, 740],
+    ]);
+  });
+
+  it('never presses a banner control that is not a close control, and says the script click was the last resort', async () => {
+    document.body.innerHTML = `<button id="signin">Sign in</button><div id="bar" style="position: fixed; bottom: 0"><a id="open" href="#">Open</a></div>`;
+    layout(document.body, { left: 0, top: 0, width: 1280, height: 800 });
+    layout(document.getElementById('signin')!, { left: 500, top: 720, width: 200, height: 40 });
+    layout(document.getElementById('bar')!, { left: 0, top: 700, width: 1280, height: 100 });
+    layout(document.getElementById('open')!, { left: 1200, top: 730, width: 60, height: 40 });
+    let opened = 0;
+    document.getElementById('open')!.addEventListener('click', () => (opened += 1));
+    // jsdom cannot scroll: the element stays under the bar.
+    window.scrollBy = (() => undefined) as typeof window.scrollBy;
+    const r = await handleRequest(req({ type: 'click', selector: '#signin', tab_id: 1 }));
+    expect(r).toMatchObject({ ok: true, result: { method: 'synthetic', why: 'covered' } });
+    expect(opened).toBe(0);
+    expect(mouse).toEqual([]);
+  });
+
   it('keeps the exact error of a selector that matches nothing', async () => {
     document.body.innerHTML = '<p>empty</p>';
     const r = await handleRequest(req({ type: 'click', selector: 'a[aria-label="Start chat"]', tab_id: 1 }));

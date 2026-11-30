@@ -137,6 +137,8 @@ export function createRunContext<M extends HarnessMemory, X>(init: RunContextIni
       state.handoffAsk = { prompt: shown, kind: spec.kind, input: spec.input };
       state.stop = 'pause';
       resetStall(ctx.stall);
+      // The owner is asked now: a page the run was stuck on is theirs to judge (E58.9).
+      delete memory.stuckOnPage;
       memory.stallsHere = 0;
       memory.progressStreak = 0;
       return true;

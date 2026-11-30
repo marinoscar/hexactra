@@ -304,15 +304,18 @@ export async function webauthnPending(tabId: number, waitMs: number): Promise<{ 
  * never acts. The centre first, then a point a quarter in from each corner, the first one where the page's own hit test finds the
  * element (or something inside it, or a label of it). `point: null` with a reason when there is none: the caller clicks by script.
  */
-export function pageClickPoint(selector: string) {
+export function pageClickPoint(selector: string, keepScroll = false) {
   // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
   const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
-  try {
-    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
-  } catch {
-    el.scrollIntoView();
+  // After `pageUncover` scrolled the element clear of a banner (E58.9), centring it again would put it back under the banner.
+  if (!keepScroll) {
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
+    } catch {
+      el.scrollIntoView();
+    }
   }
   const disabled = Boolean((el as HTMLButtonElement).disabled) || el.getAttribute('aria-disabled') === 'true';
   const r = el.getBoundingClientRect();
@@ -359,6 +362,63 @@ export function pageClickPoint(selector: string) {
     if (hits(hit)) return { point: { x: Math.round(x + ox), y: Math.round(y + oy) }, disabled };
   }
   return { point: null, why: 'covered', disabled };
+}
+
+/**
+ * What covers an element the mouse cannot reach (E58.9, #1223), and how to get it out of the way: a fixed or sticky banner (an app-install
+ * bar, a cookie bar, a chat bubble strip) that spans the page's width and is not taller than 40% of the window. Never a dialog in the
+ * middle of the page. Returns `{ close: {x, y} }`, the centre of the banner's own close control (the caller clicks it with a real,
+ * trusted click), or `{ scrolled: true }` when there is no close control and the page could be scrolled so the element is clear of the
+ * banner, or `{ none: why }`. It never removes or hides anything on the page, and never presses "Accept" or "Open".
+ */
+export function pageUncover(selector: string) {
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el) return { none: 'missing' };
+  const doc = el.ownerDocument;
+  const win = (doc.defaultView ?? window) as Window;
+  if (win !== window) return { none: 'frame' };
+  const vw = win.innerWidth || doc.documentElement.clientWidth;
+  const vh = win.innerHeight || doc.documentElement.clientHeight;
+  const r = el.getBoundingClientRect();
+  const cx = Math.min(Math.max(Math.round(r.left + r.width / 2), 0), Math.max(vw - 1, 0));
+  const cy = Math.min(Math.max(Math.round(r.top + r.height / 2), 0), Math.max(vh - 1, 0));
+  const hit = doc.elementFromPoint(cx, cy);
+  if (!hit || hit === el || el.contains(hit)) return { none: 'not_covered' };
+  // The outermost fixed or sticky box that holds what is on top: the banner itself.
+  let banner: HTMLElement | null = null;
+  for (let n: Element | null = hit; n && n !== doc.body && n !== doc.documentElement; n = n.parentElement) {
+    const pos = win.getComputedStyle(n).position;
+    if (pos === 'fixed' || pos === 'sticky') banner = n as HTMLElement;
+  }
+  if (!banner || banner.contains(el)) return { none: 'not_a_banner' };
+  const b = banner.getBoundingClientRect();
+  if (b.height > vh * 0.4 || b.width < vw * 0.5) return { none: 'not_a_banner' };
+  const visible = (n: Element) => {
+    const rr = n.getBoundingClientRect();
+    const st = win.getComputedStyle(n);
+    return rr.width > 0 && rr.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
+  };
+  const CLOSE = /^(\u00d7|\u2715|\u2716|\u2573|x|close|dismiss|no,? thanks|not now|maybe later|got it|hide)$/i;
+  const NAMED = /\b(close|dismiss)\b/i;
+  const controls = Array.from(banner.querySelectorAll('button, [role=button], a, [aria-label], [title]')) as HTMLElement[];
+  for (const c of controls) {
+    const text = (c.textContent || '').replace(/\s+/g, ' ').trim();
+    const name = `${c.getAttribute('aria-label') || ''} ${c.getAttribute('title') || ''}`.trim();
+    if (!(CLOSE.test(text) || NAMED.test(name) || NAMED.test(String(c.className || '')))) continue;
+    if (!visible(c)) continue;
+    const cr = c.getBoundingClientRect();
+    const x = Math.round(cr.left + cr.width / 2);
+    const y = Math.round(cr.top + cr.height / 2);
+    const top = doc.elementFromPoint(x, y);
+    if (top && (top === c || c.contains(top))) return { close: { x, y } };
+  }
+  // No close control: scroll the element clear of the banner (above a bottom bar, below a top bar).
+  const before = r.top;
+  const dy = b.top >= vh / 2 ? r.bottom - b.top + 8 : -(b.bottom - r.top + 8);
+  win.scrollBy({ top: dy, left: 0, behavior: 'instant' as ScrollBehavior });
+  const after = el.getBoundingClientRect().top;
+  return Math.abs(after - before) >= 1 ? { scrolled: true } : { none: 'cannot_scroll' };
 }
 
 export function pageClick(selector: string) {
@@ -1448,18 +1508,36 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     case 'click': {
       // A real, trusted mouse click at the element (E52.1, #1016); the script click only when the mouse cannot reach it.
       const tab = await resolveTab(action.tab_id);
-      const where = await inPage(tab.id!, pageClickPoint, [action.selector]);
+      let where = await inPage(tab.id!, pageClickPoint, [action.selector, false]);
+      // A banner covers the element (E58.9, #1223): close it with its own close control (a real click), or scroll the element clear of
+      // it, and look again, before any script click. Twice at most: a cookie bar and an app bar can both be there.
+      let cleared: 'closed' | 'scrolled' | undefined;
+      for (let i = 0; i < 2 && !where.point && where.why === 'covered'; i += 1) {
+        const u = (await inPage(tab.id!, pageUncover, [action.selector])) as { close?: { x: number; y: number }; scrolled?: boolean; none?: string };
+        if (u.close) {
+          try {
+            await cdp.clickAt(tab.id!, u.close.x, u.close.y);
+          } catch {
+            break;
+          }
+          cleared = 'closed';
+          await new Promise((r) => setTimeout(r, 300));
+        } else if (u.scrolled) cleared = cleared ?? 'scrolled';
+        else break;
+        where = await inPage(tab.id!, pageClickPoint, [action.selector, true]);
+      }
       if (where.point) {
         const { x, y } = where.point;
         try {
           await cdp.clickAt(tab.id!, x, y);
-          return { method: 'pointer', x, y, disabled: where.disabled };
+          return { method: 'pointer', x, y, disabled: where.disabled, ...(cleared ? { cleared } : {}) };
         } catch {
           // No debugger on this tab (a DevTools window, a restricted page): fall through to the script click.
         }
       }
+      // The last resort: a script click, which a page may ignore. The result says so, and what was tried first.
       await inPage(tab.id!, pageClick, [action.selector]);
-      return { method: 'synthetic', why: where.point ? 'no_debugger' : where.why, disabled: where.disabled };
+      return { method: 'synthetic', why: where.point ? 'no_debugger' : where.why, disabled: where.disabled, ...(cleared ? { cleared } : {}) };
     }
     case 'type': {
       const tab = await resolveTab(action.tab_id);

@@ -76,6 +76,16 @@ export class RunSecretsService {
     }
   }
 
+  /** Whether the owner keeps saved logins the agent could use (E58.9): both switches on and their provider ready. Never throws. */
+  async hasProvider(userId: string): Promise<boolean> {
+    try {
+      const status = await this.connection.status(userId);
+      return status.agentUse.effective && status.active.ready;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Whether a sign-in the owner types by hand can be saved to their provider (E37.4b, E37.16): both switches on and the built-in store
    * chosen, or their Vault connected with the write scope and speaking contract 1.3. Not tied to the run's own "use saved logins": saving

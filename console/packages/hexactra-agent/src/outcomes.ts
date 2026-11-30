@@ -9,6 +9,7 @@ import { clearStallEvidence, lastActions, nudgeText, stallHandoffPrompt, stallWr
 import { stallResponse, nextTier } from './stall-policy';
 import { switchTier } from './tiers';
 import { withinMs } from './time';
+import { clip } from './text';
 import { offerTools } from './execute-tool';
 import { structuredPatch, type HarnessMemory, type ResultField, type RunOutcome, type RunState } from './types';
 
@@ -130,6 +131,7 @@ export async function respondToStall(ctx: Ctx, profile: Profile, signal: StallSi
   if (latest && !latest.screenshotKey) await ctx.attachShot(state.seq, 'failure', await ctx.shoot('failure'));
   memory.log.push(`Stalled: ${signal.reason}.`);
   memory.progressStreak = 0;
+  memory.stuckOnPage = true;
   // Every answer to a stall is in the trace (E52.2): a nudge left none before. An escalation's routing step already says why. The
   // words are the harness's own, from the signal, never the model's.
   const noteStall = (did: keyof typeof STALL_NOTE) => ctx.note('note', null, `Stalled: ${signal.reason}. ${STALL_NOTE[did]}`, { ok: false });
@@ -157,4 +159,38 @@ export async function respondToStall(ctx: Ctx, profile: Profile, signal: StallSi
   }
   await noteStall('fail');
   return wrapUp(ctx, profile, signal);
+}
+
+/** At most this many takeovers per run instead of a failed finish (E58.9, #1223). */
+export const MAX_STUCK_TAKEOVERS = 1;
+
+/** The prompt of the takeover a stuck run asks instead of failing (E58.9). The harness's own words; the model's result is quoted as data. */
+export function stuckTakeoverPrompt(result: string, tried: string): string {
+  return `The agent could not get past this page and was about to give up ("${clip(result, 300)}"). Tried: ${tried}. Take over the browser to get it past this point, then press Done: the agent carries on from there.`.slice(0, 1_500);
+}
+
+/**
+ * A failed finish of a run stuck on a page (E58.9, #1223): it stalled, or a page stayed busy, since the owner was last asked. Instead of
+ * failing, the run asks the owner to take over (the usual takeover handoff, tagged `stall`), once per run, when a person can take over the
+ * browser and the owner has not said no. Returns the outcome (waiting for the person), or null: the run finishes as before.
+ */
+export async function takeOverInsteadOfFailing(ctx: Ctx, profile: Profile): Promise<RunOutcome | null> {
+  const { memory, state } = ctx;
+  const done = state.finished;
+  if (!done || done.success || state.wrappingUp || !memory.stuckOnPage || memory.ownerDeclined) return null;
+  if ((memory.stuckTakeovers ?? 0) >= MAX_STUCK_TAKEOVERS || !profile.canTakeOver?.(ctx)) return null;
+  const tried = [memory.stallsHere || memory.escalations ? 'other ways in, a stronger model' : null, 'waiting for the page'].filter(Boolean).join(', ');
+  const parsed = ctx.ports.questions.parse({ kind: 'other', input: 'takeover', prompt: stuckTakeoverPrompt(done.result, tried) });
+  if (!parsed.ok) return null;
+  memory.stuckTakeovers = (memory.stuckTakeovers ?? 0) + 1;
+  state.finished = null;
+  state.stop = null;
+  if (!(await ctx.askPerson({ ...parsed.spec, source: 'stall' }, Date.now()))) {
+    state.finished = done;
+    state.stop = 'finish';
+    return null;
+  }
+  await ctx.note('note', null, 'About to finish as failed while stuck on a page: asked the owner to take over instead.', { ok: false });
+  await ctx.checkpoint();
+  return pauseForPerson(ctx);
 }
