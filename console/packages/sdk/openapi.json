@@ -62483,13 +62483,20 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
               }
             },
             "required": [
               "enabled",
               "keepHours",
               "maxFileMb",
-              "ownerQuotaMb"
+              "ownerQuotaMb",
+              "webFetchSaveMb"
             ]
           },
           "skills": {
@@ -64114,13 +64121,20 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
               }
             },
             "required": [
               "enabled",
               "keepHours",
               "maxFileMb",
-              "ownerQuotaMb"
+              "ownerQuotaMb",
+              "webFetchSaveMb"
             ]
           },
           "skills": {
@@ -65740,6 +65754,12 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "webFetchSaveMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
               }
             }
           },
@@ -113559,6 +113579,12 @@
             "maximum": 1048576,
             "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
           },
+          "webFetchSaveMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+          },
           "usage": {
             "type": "object",
             "properties": {
@@ -113593,6 +113619,7 @@
           "keepHours",
           "maxFileMb",
           "ownerQuotaMb",
+          "webFetchSaveMb",
           "usage"
         ]
       },
@@ -113620,6 +113647,12 @@
             "minimum": 1,
             "maximum": 1048576,
             "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          },
+          "webFetchSaveMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
           }
         },
         "additionalProperties": false

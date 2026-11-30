@@ -8,6 +8,7 @@ import { FILE_ERROR_SENTENCES, FILE_TOOL_ERROR_CODES, isFileToolError, type Down
 
 import { AgentFileError, type AgentFileErrorCode } from '../src/agent-files/agent-files.errors';
 import type { AgentFileMeta, FileOwner } from '../src/agent-files/agent-files.service';
+import { FILES_SETTINGS_DEFAULTS } from '../src/agent-files/agent-files.settings';
 import type { FabricClient } from '../src/fabric/fabric.client';
 import { fileOwnerOf, filesAvailability, readSnapshotFiles, runFiles } from '../src/runner/host/files-availability';
 import { bindFiles, downloadsStartedHook, FILE_ACTIONS } from '../src/runner/host/files-port';
@@ -41,6 +42,7 @@ function memoryStore(opts: { maxFileBytes?: number; quotaBytes?: number } = {}) 
   };
   const store: FileStore = {
     available: async () => true,
+    settings: async () => ({ ...FILES_SETTINGS_DEFAULTS }),
     create: async (owner, input) => {
       calls.push(`create ${input.name} ${input.expectedSize ?? ''}`.trim());
       check('create');

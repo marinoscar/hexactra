@@ -1,7 +1,7 @@
 // The context the web tools are written against (E50.4): the harness context with `ext.web`. A host that offers the web tools adds `web` to
 // its own `ext`; a host that does not leaves it out, and the tools are not offered.
 import type { HarnessMemory, RunContext } from '@marinoscar/hexactra-agent';
-import type { WebFetchPort, WebSearchPort } from './ports';
+import type { WebFetchPort, WebSavePort, WebSearchPort } from './ports';
 
 /** The run's allowed sites, the same predicate the browser's site gate uses. */
 export interface WebSites {
@@ -15,6 +15,11 @@ export interface WebExt {
   search: WebSearchPort | null;
   /** Null: web_fetch is not offered. */
   fetch: WebFetchPort | null;
+  /**
+   * Where `web_fetch` keeps a body as a file (E57.22). Absent or null: saving is not offered, and `web_fetch` has no `save` parameter (a
+   * host without a file store, a run with files switched off, a chat).
+   */
+  save?: WebSavePort | null;
   /** The run's allowed sites. Null: no list. */
   sites: WebSites | null;
   limits: { maxResults: number; maxFetchChars: number };

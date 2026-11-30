@@ -15,7 +15,7 @@ import { AGENT_FILES_KEY_PREFIX, APP_STORAGE_KEY_PREFIXES } from '../src/platfor
 
 describe('the files settings', () => {
   it('default to on, 24 hours, 500 MB a file and 5 GB an owner', () => {
-    expect(FILES_SETTINGS_DEFAULTS).toEqual({ enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120 });
+    expect(FILES_SETTINGS_DEFAULTS).toEqual({ enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100 });
     expect(FILES_SYSTEM_SETTINGS.key).toBe('files');
     expect(readFilesSettings(undefined)).toEqual(FILES_SETTINGS_DEFAULTS);
     expect(readFilesSettings(null)).toEqual(FILES_SETTINGS_DEFAULTS);
@@ -36,7 +36,7 @@ describe('the files settings', () => {
   });
 
   it('are salvaged field by field: a malformed or missing field takes its default, the others are kept', () => {
-    expect(readFilesSettings({ enabled: false, keepHours: 9999, maxFileMb: 'big', ownerQuotaMb: 100 })).toEqual({ enabled: false, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 100 });
+    expect(readFilesSettings({ enabled: false, keepHours: 9999, maxFileMb: 'big', ownerQuotaMb: 100 })).toEqual({ enabled: false, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 100, webFetchSaveMb: 100 });
     expect(readFilesSettings({ keepHours: 48 })).toEqual({ ...FILES_SETTINGS_DEFAULTS, keepHours: 48 });
     expect(readFilesSettings('nonsense')).toEqual(FILES_SETTINGS_DEFAULTS);
   });

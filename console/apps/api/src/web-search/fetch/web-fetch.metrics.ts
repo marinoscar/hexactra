@@ -36,6 +36,8 @@ export function fetchOutcomeOf(code: string | null): WebFetchOutcome {
     case 'NOT_ALLOWED':
       return 'not_allowed';
     case 'TOO_LARGE':
+    // A file over the save limit (E57.22): the other save codes are `unavailable`.
+    case 'SAVE_TOO_LARGE':
       return 'too_large';
     case 'UNSUPPORTED_TYPE':
       return 'unsupported';
