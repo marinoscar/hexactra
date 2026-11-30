@@ -48,7 +48,6 @@ function build(opts: { maxGetBytes?: number; attachmentMax?: number; docsRead?: 
 runConnectionFileConformance({
   name: 'Gmail attachments',
   // Gmail carries at most 25 MB; the kit's sizes are reached by raising the port's most (`mailAttachmentBytes`), never the decoding.
-  bigBytes: 200 * MB,
   world: (opts): FileConformanceWorld => {
     const w = build({ ...opts, attachmentMax: opts?.maxGetBytes ?? 500 * MB });
     return {

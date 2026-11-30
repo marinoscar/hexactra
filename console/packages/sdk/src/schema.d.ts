@@ -12795,6 +12795,12 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb: number;
             };
@@ -13154,6 +13160,12 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb: number;
             };
@@ -13520,6 +13532,12 @@ export interface components {
                 ownerQuotaMb?: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb?: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars?: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars?: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb?: number;
                 /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
                 mcpFileArgumentMb?: number;
             };
@@ -23852,6 +23870,12 @@ export interface components {
             ownerQuotaMb: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb: number;
             /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
             mcpFileArgumentMb: number;
             usage: {
@@ -23874,6 +23898,12 @@ export interface components {
             ownerQuotaMb?: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb?: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars?: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars?: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb?: number;
             /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
             mcpFileArgumentMb?: number;
         };

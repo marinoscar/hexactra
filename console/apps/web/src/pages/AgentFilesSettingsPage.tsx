@@ -13,6 +13,10 @@ export const FILES_MAX_MCP_ARGUMENT_MB = 25;
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
 /** One run may keep this many times the web limit in total (`WEB_FETCH_SAVE_RUN_FACTOR` of the API). */
 export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
+/** Reading (E57.18, #1152): the least and the most characters a run and a call may read from files. */
+export const FILES_MIN_READ_CHARS = 1_000;
+export const FILES_MAX_READ_CHARS = 5_000_000;
+export const FILES_MAX_READ_CALL_CHARS = 500_000;
 
 interface FilesSettings {
   enabled: boolean;
@@ -21,6 +25,9 @@ interface FilesSettings {
   ownerQuotaMb: number;
   /** The largest file `web_fetch` may keep from the public web (E57.22). */
   webFetchSaveMb: number;
+  fileReadChars: number;
+  fileReadCallChars: number;
+  fileReadMaxMb: number;
   /** The largest stored file a tool of an added MCP server is given as an argument (E57.21). */
   mcpFileArgumentMb: number;
 }
@@ -33,16 +40,37 @@ interface Draft {
   hours: string;
   fileMb: string;
   quotaMb: string;
+  readChars: string;
+  readCallChars: string;
+  readMb: string;
   webMb: string;
   mcpMb: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const toDraft = (s: FilesSettings): Draft => ({ enabled: s.enabled, hours: String(s.keepHours), fileMb: String(s.maxFileMb), quotaMb: String(s.ownerQuotaMb), webMb: String(s.webFetchSaveMb), mcpMb: String(s.mcpFileArgumentMb) });
+const toDraft = (s: FilesSettings): Draft => ({
+  enabled: s.enabled,
+  hours: String(s.keepHours),
+  fileMb: String(s.maxFileMb),
+  quotaMb: String(s.ownerQuotaMb),
+  webMb: String(s.webFetchSaveMb),
+  readChars: String(s.fileReadChars),
+  readCallChars: String(s.fileReadCallChars),
+  readMb: String(s.fileReadMaxMb),
+  mcpMb: String(s.mcpFileArgumentMb),
+});
+
+/** A whole number of characters between the least a read may be and `max`. */
+function charsError(text: string, max: number): string | null {
+  const n = Number(text);
+  if (!text.trim() || !Number.isInteger(n)) return 'A whole number';
+  if (n < FILES_MIN_READ_CHARS || n > max) return `From ${FILES_MIN_READ_CHARS.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}`;
+  return null;
+}
 
 /**
  * `/admin/settings/agent-files` (E57.3, #1136): whether the agent may hold files, how many hours a file is kept (24 by default),
- * the largest file and the storage one owner may hold, with what is stored right now. Reads `GET /api/admin/files/settings`
+ * the largest file and the storage one owner may hold, how much text a job may read from files (E57.18), with what is stored right now. Reads `GET /api/admin/files/settings`
  * (`system_settings:read`); writes `PUT` on the same path (`system_settings:write`). The hourly job `agent.files.retention`
  * enforces the hours.
  */
@@ -72,10 +100,23 @@ export function AgentFilesSettingsPage() {
   const fileError = draft ? wholeNumberError(draft.fileMb, FILES_MAX_FILE_MB) : null;
   const quotaError = draft ? wholeNumberError(draft.quotaMb, FILES_MAX_OWNER_QUOTA_MB) : null;
   const webError = draft ? wholeNumberError(draft.webMb, FILES_MAX_FILE_MB) : null;
+  const readCharsError = draft ? charsError(draft.readChars, FILES_MAX_READ_CHARS) : null;
+  const readCallCharsError = draft ? charsError(draft.readCallChars, FILES_MAX_READ_CALL_CHARS) : null;
+  const readMbError = draft ? wholeNumberError(draft.readMb, FILES_MAX_FILE_MB) : null;
   const mcpError = draft ? wholeNumberError(draft.mcpMb, FILES_MAX_MCP_ARGUMENT_MB) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError && !webError && !mcpError
-      ? { enabled: draft.enabled, keepHours: Number(draft.hours), maxFileMb: Number(draft.fileMb), ownerQuotaMb: Number(draft.quotaMb), webFetchSaveMb: Number(draft.webMb), mcpFileArgumentMb: Number(draft.mcpMb) }
+    draft && !hoursError && !fileError && !quotaError && !webError && !readCharsError && !readCallCharsError && !readMbError && !mcpError
+      ? {
+          enabled: draft.enabled,
+          keepHours: Number(draft.hours),
+          maxFileMb: Number(draft.fileMb),
+          ownerQuotaMb: Number(draft.quotaMb),
+          webFetchSaveMb: Number(draft.webMb),
+          fileReadChars: Number(draft.readChars),
+          fileReadCallChars: Number(draft.readCallChars),
+          fileReadMaxMb: Number(draft.readMb),
+          mcpFileArgumentMb: Number(draft.mcpMb),
+        }
       : null;
   const changed = next && stored ? (Object.keys(next) as (keyof FilesSettings)[]).filter((k) => next[k] !== stored[k]) : [];
   const shorter = Boolean(next && stored && next.keepHours < stored.keepHours);
@@ -187,6 +228,47 @@ export function AgentFilesSettingsPage() {
                 }
                 onChange={(e) => edit({ webMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file kept from the web in MB' } }}
+              />
+              <Box component="section" aria-label="Reading files">
+                <Typography variant="subtitle2" component="h2">
+                  Reading files
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  The agent reads the text of a text, CSV, JSON, HTML, PDF, Word or Excel file. A file is never opened or run: its text is extracted with limits on size, time and memory.
+                </Typography>
+              </Box>
+              <TextField
+                size="small"
+                type="number"
+                label="Text one job may read from files (characters)"
+                value={draft.readChars}
+                disabled={!canWrite}
+                error={Boolean(readCharsError)}
+                helperText={readCharsError ?? 'Over all the files a job reads. 200,000 by default. At the limit the agent works with what it has.'}
+                onChange={(e) => edit({ readChars: e.target.value })}
+                slotProps={{ htmlInput: { min: FILES_MIN_READ_CHARS, max: FILES_MAX_READ_CHARS, inputMode: 'numeric', 'aria-label': 'Characters one job may read from files' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Text one read returns (characters)"
+                value={draft.readCallChars}
+                disabled={!canWrite}
+                error={Boolean(readCallCharsError)}
+                helperText={readCallCharsError ?? 'A longer text is read in parts. 50,000 by default.'}
+                onChange={(e) => edit({ readCallChars: e.target.value })}
+                slotProps={{ htmlInput: { min: FILES_MIN_READ_CHARS, max: FILES_MAX_READ_CALL_CHARS, inputMode: 'numeric', 'aria-label': 'Characters one read returns' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Largest file read (MB)"
+                value={draft.readMb}
+                disabled={!canWrite}
+                error={Boolean(readMbError)}
+                helperText={readMbError ?? 'A longer text file is read up to here; a longer PDF, Word or Excel file is not read. 50 by default.'}
+                onChange={(e) => edit({ readMb: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file read in MB' } }}
               />
               <TextField
                 size="small"

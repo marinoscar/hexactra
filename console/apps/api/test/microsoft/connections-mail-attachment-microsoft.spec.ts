@@ -30,7 +30,6 @@ function build(opts: { maxGetBytes?: number; attachmentMax?: number; docsRead?: 
 
 runConnectionFileConformance({
   name: 'Outlook attachments',
-  bigBytes: 200 * MB,
   world: (opts): FileConformanceWorld => {
     const w = build({ ...opts, attachmentMax: opts?.maxGetBytes ?? 500 * MB });
     return {

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Embedded uploader</title>
+<style>html, body { margin: 0; } input { width: 100%; height: 26px; }</style>
+<!-- Case 6: a file input inside a frame. Same origin as the matrix page, or another site (`?case=framed-other`). It sends to
+     its own origin's /up/form (the same test server). -->
+<input type="file" id="framed" />
+<script>
+  const which = new URLSearchParams(location.search).get('case') ?? 'framed';
+  document.getElementById('framed').addEventListener('change', async (e) => {
+    const fd = new FormData();
+    fd.append('trusted', String(e.isTrusted));
+    for (const f of e.target.files) fd.append('file', f, f.name);
+    await fetch(`/up/form?case=${encodeURIComponent(which)}`, { method: 'POST', body: fd });
+  });
+</script>

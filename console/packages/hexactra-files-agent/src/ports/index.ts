@@ -6,6 +6,6 @@ export * from './downloads';
 export * from './store';
 export * from './upload';
 
-// ports:export E57.18 (#1152) `export * from './reader';`
+export * from './reader';
 
 export * from './connection-files';
