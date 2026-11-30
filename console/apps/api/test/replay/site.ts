@@ -132,6 +132,9 @@ export class SiteBrowser implements BrowserPort {
   async act(action: Record<string, unknown>): Promise<ActionOp> {
     const type = String(action.type);
     // What the server asks the page itself (the gate's reads) is not an action of the agent.
+    // The busy check and the stay-signed-in check (E58.9): the server's own reads, not actions. This site is never busy and has no such box.
+    if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) return ok({ type: 'object', value: { busy: false, why: null } });
+    if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return ok({ type: 'object', value: { found: false } });
     if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
       const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
       const el = where.selector ? this.element(where.selector) : this.byPoint(where.x ?? 0, where.y ?? 0);

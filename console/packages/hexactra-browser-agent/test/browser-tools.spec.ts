@@ -53,12 +53,24 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
     const run = fakeBrowserRun();
     run.browser.results.set('click', { method: 'synthetic', why: 'covered', disabled: false });
     expect(await call(run, click, { selector: '#send', reason: 'send' })).toBe(
-      'ok (clicked by script because the element is covered or off screen; the page may ignore that. If nothing changed, use click_mark or click_at.)',
+      'ok (clicked by script as the last resort, because the element is covered or off screen; the page may ignore that. If nothing changed, use click_mark or click_at.)',
     );
     run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: true });
     expect(await call(run, click, { selector: '#send', reason: 'send' })).toBe('ok. The element is disabled.');
-    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (clicked by script: the element could not be reached with the mouse)', 'done. The element is disabled.']);
+    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (clicked by script as the last resort: the element could not be reached with the mouse)', 'done. The element is disabled.']);
     expect(run.store.rows().every((r) => r.ok)).toBe(true);
+  });
+
+  it('says when a banner over the element was closed or scrolled past first (E58.9)', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, cleared: 'closed' });
+    expect(await call(run, click, { selector: '#signin', reason: 'sign in' })).toBe('ok (closed a banner that covered it, then clicked it with the mouse).');
+    run.browser.results.set('click', { method: 'synthetic', why: 'covered', disabled: false, cleared: 'scrolled' });
+    expect(await call(run, click, { selector: '#signin', reason: 'sign in' })).toMatch(/^ok \(scrolled it clear of a banner, then clicked by script as the last resort/);
+    expect(run.store.rows().map((r) => r.summary)).toEqual([
+      'done (closed a banner that covered it, then clicked it with the mouse)',
+      'done (scrolled it clear of a banner, then clicked by script as the last resort: the element could not be reached with the mouse)',
+    ]);
   });
 });
 

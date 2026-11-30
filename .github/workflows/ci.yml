@@ -146,6 +146,13 @@ jobs:
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           echo "Chromium: $CHROMIUM_PATH"
           CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/remote-control.e2e.mjs
+      # A banner over a sign-in button (E58.9, #1223): the extension's click closes it and clicks with the mouse, in real, headful Chromium.
+      - name: Run the banner click test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/banner-real-chrome.test.ts 2>&1 | tee /tmp/banner.log
+          grep -q "2 passed" /tmp/banner.log
       # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
       - name: Run the upload e2e
         run: |

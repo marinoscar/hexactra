@@ -83,6 +83,9 @@ model Question {
   /// A takeover asked on Google's account sign-in page (E48.5): `{ hostId, profile }` of the run's browser, so the card links
   /// to the guided sign-in of that profile. Set by the server only, from the page URL the fabric reports; never from model text.
   signin           Json?
+  /// A hint the card shows (E58.9, #1223): `{ kind: 'saved_logins_off', taskId }` when the run's task has saved logins off while the
+  /// owner keeps saved logins, so the card links to the task's setting. Set by the runner only, never from a request or model text.
+  hint             Json?
   /// The page the agent was on (browser-bound), for display.
   pageTitle        String?        @map("page_title") @db.VarChar(500)
   /// The fabric's viewer of the host's browser, when it has one.

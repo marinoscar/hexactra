@@ -157,7 +157,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
     store,
-    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin && !isolated, currentUrl: () => currentUrlOf(browser), ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
+    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin && !isolated, currentUrl: () => currentUrlOf(browser), savedLoginsOff: run.task && !run.task.useSavedLogins ? { taskId: run.task.id, goal: run.goal } : null, ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
     control: controlPort(stop, db, run.id),
     policy,
     events: eventsPort(d.tasks, d.notifier, userId, run),
@@ -318,6 +318,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     aboutOwner: [isolated ? '' : await aboutOwner(d, userId, run, memory.context), skills?.block ?? '', facts?.block ?? '', everyday?.block ?? ''].filter(Boolean).join('\n\n'),
     beforeImplicitFinish: (c) => outputsNudge(c.ext.outputs, c.memory),
     wrapUpNote: (c) => outputsWrapUpNote(c.ext.outputs),
+    // E58.9: a run stuck on a page asks the owner to take over instead of failing, when it has a browser. Never a benchmark trial (a measurement).
+    canTakeOver: (c) => !isolated && offersBrowser(registry, c) && c.ext.browser.hasSession?.() !== false,
   };
   return { loop, ctx, profile };
 }
