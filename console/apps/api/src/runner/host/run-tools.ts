@@ -4,6 +4,7 @@ import { browserFamilies } from '@marinoscar/hexactra-browser-agent/families';
 import { browserTools } from '@marinoscar/hexactra-browser-agent/tools';
 import { ToolRegistry, type AnyContext, type RunnerTool, type ToolFamily } from '@marinoscar/hexactra-agent';
 import { accountsFamily, connectionTools } from './tools/connections';
+import { typeEmailCode } from './tools/email-code';
 
 export interface RunToolsOptions<C extends AnyContext> {
   /** A task that never opens a browser (E39.7) is offered no browser tool: only the question tool, the connections and `finish`. */
@@ -68,6 +69,8 @@ export function registerRunTools<C extends AnyContext>(o: RunToolsOptions<C>): T
   if (o.passkeys && !noBrowser) registry.registerAll(o.passkeys);
   // The owner's connections (E39.7): offered only when the run has one with the capability switched on (`available`).
   if (o.connections) registry.registerAll(connectionTools as unknown as RunnerTool<C>[]);
+  // E58.9: a code a site emailed, typed from the owner's mailbox by the fabric (offered with a mail account that reads, and a browser).
+  if (o.connections && !noBrowser) registry.register(typeEmailCode as unknown as RunnerTool<C>);
   // The tools of the owner's MCP servers (E39.9): the ones the owner enabled on the connections the run lists, namespaced by the connection.
   registry.registerAll(o.mcp);
   // Web search (E50.7): offered to every run of an owner who set it up and switched it on, a run that never opens a browser too.

@@ -288,6 +288,7 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 - Still loading after 3 minutes, the agent reloads and signs in once more (real typing, a real click); still loading after that, it asks you to take over, and the card says what was tried.
 - A run that got stuck on a page and is about to finish as failed asks you to take over instead, once per run. Hand back and it carries on.
 - A click that a banner covered says so: "closed a banner that covered it, then clicked it with the mouse", or "clicked by script as the last resort".
+- A code the site sends by email is read from your mailbox (a mail account switched on with read) and typed for you; nobody sees it, and the step says only which domain the email came from.
 - When the agent signs in with a saved login, it ticks the page's "Keep me signed in" box, as its own step.
 - A sign-in card of a task with saved logins off, while you keep saved logins, links to the task's setting: "Turn on Use my saved logins for this task".
 
