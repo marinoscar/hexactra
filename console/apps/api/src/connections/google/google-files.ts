@@ -7,10 +7,15 @@
 //   * The permission stays the narrow `drive.file`: only a file the app created or the owner picked can be read. Any other file
 //     answers "not found" at Google, which cannot be told from a file that does not exist: both are `NOT_SHARED_WITH_APP`, and
 //     the owner picks the file in Connections to share it.
-//   * `putFile` (a stored file into Drive, resumable) is #1154.
+//   * `putFile` (E57.20, #1154): a stored file into Drive through a RESUMABLE upload session (`uploadType=resumable`), in parts of
+//     8 MiB (Google wants multiples of 256 KiB). The session address is held here only (it is the upload's credential), never logged
+//     or returned. A failed part asks the session how much it holds (`Content-Range: bytes */total`) and resumes; Stop or a failure
+//     before the last part cancels the session (`DELETE`), so no half file is ever left (`resumableUpload`). With `drive.file`, a
+//     folder must be one the app created or the owner picked.
 import { CapabilityError, type CapabilityContext } from '../capabilities';
 import {
   EXPORT_CONTENT_TYPE,
+  FILE_REASON,
   connectionFileName,
   exportNotAvailable,
   fileTooLarge,
@@ -24,13 +29,21 @@ import {
   type FileExportFormat,
   type FileRef,
   type GetFileOptions,
+  type PutFileInput,
   type PutFileResult,
 } from '../files/connection-file-port';
+import { CANCEL_TIMEOUT_MS, resumableUpload, type PartAnswer, type UploadSession } from '../files/resumable-upload';
 import { googleFileId } from './google-docs';
 import { GOOGLE } from './google.constants';
 import { GoogleHttp, type TokenSource } from './google-http';
 
 const NATIVE = 'application/vnd.google-apps.';
+
+/** One part of a resumable upload: 8 MiB, a multiple of the 256 KiB Google requires of every part but the last (docs/decisions/agent-files.md). */
+export const GOOGLE_UPLOAD_PART_BYTES = 8 * 1024 * 1024;
+const UPLOAD_FIELDS = 'id,name,webViewLink';
+/** A part's deadline: 8 MiB over a slow line. */
+const PART_TIMEOUT_MS = 120_000;
 const FOLDER = `${NATIVE}folder`;
 
 /** What each native kind exports as; the first is the default. */
@@ -56,7 +69,7 @@ export class GoogleFiles implements ConnectionFilePort {
   ) {}
 
   limits(): ConnectionFileLimits {
-    return { maxGetBytes: this.ctx.limits.fileGetBytes, maxPutBytes: 0, resumable: false };
+    return { maxGetBytes: this.ctx.limits.fileGetBytes, maxPutBytes: this.ctx.limits.fileUploadBytes, resumable: true };
   }
 
   private async meta(id: string): Promise<Meta> {
@@ -98,7 +111,71 @@ export class GoogleFiles implements ConnectionFilePort {
     return { name: connectionFileName(meta.name), contentType: mimeType, ...(size !== undefined ? { size } : {}), stream: guardFileStream(res.stream, { maxBytes: max, signal: this.ctx.signal }) };
   }
 
-  async putFile(): Promise<PutFileResult> {
-    throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+  async putFile(input: PutFileInput): Promise<PutFileResult> {
+    if (input.size > this.limits().maxPutBytes) {
+      input.stream.destroy();
+      throw fileTooLarge();
+    }
+    let started;
+    try {
+      started = await this.http.call<unknown>(this.tokens, this.ctx, {
+        service: 'drive',
+        op: 'files.upload_session',
+        method: 'POST',
+        url: `${GOOGLE.driveUpload}/files`,
+        query: { uploadType: 'resumable', supportsAllDrives: true, fields: UPLOAD_FIELDS },
+        json: { name: connectionFileName(input.name), mimeType: input.contentType, ...(input.folderId ? { parents: [googleFileId(input.folderId)] } : {}) },
+        headers: { 'x-upload-content-type': input.contentType, 'x-upload-content-length': String(input.size) },
+        // A second session for the same file is harmless: one that never takes a byte creates nothing.
+        idempotent: true,
+      });
+    } catch (e) {
+      input.stream.destroy();
+      // A folder outside `drive.file` is "not found" at Google.
+      if (e instanceof CapabilityError && e.code === 'NOT_FOUND' && input.folderId) throw notSharedWithApp();
+      throw e;
+    }
+    const sessionUrl = started.headers.location ?? '';
+    if (!sessionUrl.startsWith(`${GOOGLE.driveUpload}/`)) {
+      input.stream.destroy();
+      throw new CapabilityError('PROVIDER_ERROR', { status: 502, reason: 'BAD_RESPONSE' });
+    }
+    const done = await resumableUpload<Meta & { webViewLink?: string }>({ stream: input.stream, size: input.size, partBytes: GOOGLE_UPLOAD_PART_BYTES, signal: this.ctx.signal, session: this.session(sessionUrl, input.contentType) });
+    if (!done.id) throw new CapabilityError('PROVIDER_ERROR', { status: 502, reason: 'BAD_RESPONSE', outcomeUnknown: true });
+    return { id: done.id, name: connectionFileName(done.name ?? input.name), ...(typeof done.webViewLink === 'string' && done.webViewLink.startsWith('https://') ? { webUrl: done.webViewLink } : {}) };
+  }
+
+  /** Google's resumable protocol on one session: a 308 is "go on" with the bytes held in `Range`; a 200 or 201 is the file. */
+  private session(url: string, contentType: string): UploadSession<Meta & { webViewLink?: string }> {
+    const answer = (res: { status: number; data: unknown; headers: Record<string, string> }): PartAnswer<Meta> => {
+      if (res.status === 200 || res.status === 201) return { done: (res.data ?? {}) as Meta };
+      const range = /^bytes=0-(\d+)$/.exec(res.headers.range ?? '');
+      return { next: range ? Number(range[1]) + 1 : 0 };
+    };
+    return {
+      send: async (part, from, total) => {
+        const res = await this.http.call<unknown>(this.tokens, this.ctx, {
+          service: 'drive',
+          op: 'files.upload_part',
+          method: 'PUT',
+          url,
+          bytes: { contentType, body: part },
+          headers: { 'content-range': part.length === 0 ? `bytes */${total}` : `bytes ${from}-${from + part.length - 1}/${total}` },
+          // Never sent again blindly: a failure asks the session first (`status`).
+          idempotent: false,
+          accept: [308],
+          timeoutMs: PART_TIMEOUT_MS,
+        }).catch((e: unknown) => {
+          // The session is gone (it expired): the upload cannot be resumed.
+          throw e instanceof CapabilityError && e.code === 'NOT_FOUND' ? new CapabilityError('PROVIDER_ERROR', { status: 0, reason: FILE_REASON.interrupted }) : e;
+        });
+        return answer(res);
+      },
+      status: async (total) => answer(await this.http.call<unknown>(this.tokens, this.ctx, { service: 'drive', op: 'files.upload_status', method: 'PUT', url, headers: { 'content-range': `bytes */${total}`, 'content-length': '0' }, idempotent: true, accept: [308] })),
+      cancel: async () => {
+        // Google answers 499 to a cancelled session. Its own deadline: the caller's signal may be what ended the upload.
+        await this.http.call(this.tokens, { ...this.ctx, signal: AbortSignal.timeout(CANCEL_TIMEOUT_MS) }, { service: 'drive', op: 'files.upload_cancel', method: 'DELETE', url, idempotent: true, accept: [499, 404] });
+      },
+    };
   }
 }

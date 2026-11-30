@@ -43,6 +43,10 @@ export interface GoogleCall {
   query?: Record<string, QueryValue>;
   json?: unknown;
   raw?: { contentType: string; body: string };
+  /** A binary body (E57.20: one part of a resumable upload). Its bytes are never logged or put in a span; only their count is. */
+  bytes?: { contentType: string; body: Buffer };
+  /** Extra request headers (E57.20: `Content-Range` of an upload part). Never an `Authorization`: the token is set here only. */
+  headers?: Record<string, string>;
   /** Safe to repeat after a 5xx or a lost connection (GET, and writes that carry their own idempotency key). */
   idempotent: boolean;
   maxBytes?: number;
@@ -230,6 +234,7 @@ export class GoogleHttp {
       span.setAttribute('google.operation', call.op);
       if (call.json !== undefined) span.setAttribute('http.request.body.size', Buffer.byteLength(JSON.stringify(call.json)));
       else if (call.raw) span.setAttribute('http.request.body.size', Buffer.byteLength(call.raw.body));
+      else if (call.bytes) span.setAttribute('http.request.body.size', call.bytes.body.length);
       try {
         const res = await this.attempts<T>(tokens, ctx, call, span);
         span.setAttribute('http.response.status_code', res.status);
@@ -385,16 +390,21 @@ export class GoogleHttp {
       try {
         res = await this.limiter(ctx.connectionId).run(async () => {
           if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
-          const headers: Record<string, string> = { authorization: `Bearer ${accessToken}` };
+          const extra = Object.fromEntries(Object.entries(call.headers ?? {}).filter(([k]) => k.toLowerCase() !== 'authorization'));
+          const headers: Record<string, string> = { ...extra, authorization: `Bearer ${accessToken}` };
           let body: string | undefined;
+          let bytes: Buffer | undefined;
           if (call.json !== undefined) {
             body = JSON.stringify(call.json);
             headers['content-type'] = 'application/json; charset=utf-8';
           } else if (call.raw) {
             body = call.raw.body;
             headers['content-type'] = call.raw.contentType;
+          } else if (call.bytes) {
+            bytes = call.bytes.body;
+            headers['content-type'] = call.bytes.contentType;
           }
-          return this.http.send({ method: call.method, url: this.url(call), headers, body, maxBytes: call.maxBytes ?? 4 * 1024 * 1024, timeoutMs: call.timeoutMs ?? 30_000, signal: ctx.signal });
+          return this.http.send({ method: call.method, url: this.url(call), headers, body, ...(bytes ? { bytes } : {}), maxBytes: call.maxBytes ?? 4 * 1024 * 1024, timeoutMs: call.timeoutMs ?? 30_000, signal: ctx.signal });
         }, ctx.signal);
       } catch (e) {
         accessToken = '';

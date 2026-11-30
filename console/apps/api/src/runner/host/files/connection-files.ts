@@ -31,8 +31,21 @@ export function sourceErrorCode(e: unknown): FileToolErrorCode {
   return code === 'TOO_LARGE' ? 'SOURCE_TOO_LARGE' : code === 'ABORTED' ? 'ABORTED' : 'SOURCE_INTERRUPTED';
 }
 
-export function connectionFilesPort(files: Pick<FileStore, 'create' | 'write'>, s: { owner: FileOwner; runId: string; chatId: string | null }): ConnectionFilesPort {
+export function connectionFilesPort(files: Pick<FileStore, 'create' | 'write'> & Partial<Pick<FileStore, 'open'>>, s: { owner: FileOwner; runId: string; chatId: string | null }): ConnectionFilesPort {
   return {
+    // E57.20 (#1154): a stored file read out to a connection (`file_upload` with a stored file). The owner's scope, as every read.
+    ...(typeof files.open === 'function'
+      ? {
+          open: async (file: string) => {
+            try {
+              const opened = await files.open!(s.owner, file);
+              return { file: fileView(opened.meta), stream: opened.stream };
+            } catch (e) {
+              throw new FileToolError(storeErrorCode(e));
+            }
+          },
+        }
+      : {}),
     async save(file) {
       const size = typeof file.size === 'number' && file.size > 0 ? file.size : undefined;
       let pending;
