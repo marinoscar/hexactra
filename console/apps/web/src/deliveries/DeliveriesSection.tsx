@@ -1,9 +1,9 @@
-// "Where the result goes" (E39.10, #607): the task's deliveries as rows with a one-line summary, a switch, Send a test, Edit, Remove and
+// "Notify me and send results" (E39.10, #607; renamed from "Where the result goes" in E58.5, #1212): the task's deliveries as rows with a one-line summary, a switch, Send a test, Edit, Remove and
 // Move up / Move down (keyboard accessible), and "Add a delivery". Changes are held in the form; they are saved with the task.
 import AddIcon from '@mui/icons-material/Add';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import { Alert, Box, Button, Chip, IconButton, Menu, MenuItem, Paper, Stack, Switch, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, IconButton, ListSubheader, Menu, MenuItem, Paper, Stack, Switch, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -13,8 +13,9 @@ import { useConfirm } from '../ui';
 import { DeliveryEditor, type EditorContext } from './DeliveryEditor';
 import { GuidedSetup, type GuidedResult } from './GuidedSetup';
 import {
+  EXPORT_KINDS,
   KIND_ADD_LABEL,
-  KIND_ORDER,
+  NOTIFY_KINDS,
   MAX_DELIVERIES,
   changed,
   connectionIssue,
@@ -140,12 +141,28 @@ export function DeliveriesSection({ drafts, onChange, saved, taskId, taskName, o
     }
   };
 
+  const addItem = (k: DeliveryDraft['kind']) => (
+    <MenuItem
+      key={k}
+      sx={{ minHeight: 44 }}
+      onClick={() => {
+        setMenu(null);
+        setEditing({ draft: newDraft(k, { ownAddress: own[0] ?? null, outputs, connections: list }), isNew: true });
+      }}
+    >
+      {KIND_ADD_LABEL[k]}
+    </MenuItem>
+  );
+
   const savedOf = (d: DeliveryDraft, index: number) => (d.id ? saved.find((s) => s.id === d.id) : undefined) && !changed(d, saved.find((s) => s.id === d.id), index);
 
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
-        When a run ends, Hexactra can send the result for you: an email with the report, a row in a spreadsheet, files in a folder, or a message to a web address. You choose where each goes; nothing in a run can change it.
+        When a run ends, Hexactra can tell you and send the result: an email with the report, or a message to a web address. You choose where each goes; nothing in a run can change it.
+      </Typography>
+      <Typography variant="body2" color="text.secondary" data-testid="deliveries-goal-hint">
+        To have the agent save files to a folder or log them in a spreadsheet, say so in the goal, for example: “Save the PDF to my Drive folder Bills and add a row with the date and amount to the sheet Payments.”
       </Typography>
       {loadFailed && <Alert severity="warning">The deliveries could not be loaded, so they cannot be changed here right now. Reload the page to try again.</Alert>}
       {drafts.length === 0 && !loadFailed && (
@@ -220,18 +237,12 @@ export function DeliveriesSection({ drafts, onChange, saved, taskId, taskName, o
           </Button>
           {drafts.length >= MAX_DELIVERIES && <Typography variant="caption" color="text.secondary" component="p">A task has at most {MAX_DELIVERIES} deliveries.</Typography>}
           <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
-            {KIND_ORDER.map((k) => (
-              <MenuItem
-                key={k}
-                sx={{ minHeight: 44 }}
-                onClick={() => {
-                  setMenu(null);
-                  setEditing({ draft: newDraft(k, { ownAddress: own[0] ?? null, outputs, connections: list }), isNew: true });
-                }}
-              >
-                {KIND_ADD_LABEL[k]}
-              </MenuItem>
-            ))}
+            {[...NOTIFY_KINDS.map((k) => addItem(k)), <ListSubheader key="export" sx={{ bgcolor: 'inherit', lineHeight: 1.4, pt: 1.5, pb: 0.5, maxWidth: 320, whiteSpace: 'normal' }}>
+              <Typography component="span" variant="subtitle2" sx={{ display: 'block' }}>More: export without the agent</Typography>
+              <Typography component="span" variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                The agent can do this itself when the goal says where, for example “save the PDF to my Drive folder Bills”.
+              </Typography>
+            </ListSubheader>, ...EXPORT_KINDS.map((k) => addItem(k))]}
           </Menu>
         </Box>
       )}
