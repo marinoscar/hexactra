@@ -9,6 +9,7 @@ import { fakePolicy, fakeRun, type FakeRun, type FakeRunOptions } from '@marinos
 import { DEFAULT_FILES_LIMITS, type FilesContext, type FilesExt, type FilesHostExt, type FilesLimits, type FileSites } from '../context';
 import { FileToolError, type FileToolErrorCode } from '../errors';
 import { filesGates } from '../gates';
+import { FakeFileReader } from './fake-reader';
 import type { DownloadInterruptReason, DownloadPort, DownloadState, DownloadView, FileListQuery, FileSource, FileStorePort, FileUsage, FileView } from '../ports';
 
 /** The clock of the fakes: a fixed instant, so "deleted in 24 h" is the same in every test. */
@@ -327,7 +328,8 @@ export interface FakeFilesRunOptions extends FakeRunOptions<FilesHostExt> {
   downloads?: FakeDownloads | null;
   // fake:option E57.16 (#1150) `upload?: FakeUpload | null;`
 
-  // fake:option E57.18 (#1152) `reader?: FakeFileReader | null;`
+  /** Null: `file_read` is not offered. Absent: a fake reader over the fake store. */
+  reader?: FakeFileReader | null;
 
   /** The run's allowed sites. Absent or null: no list. */
   allowedHosts?: readonly string[] | null;
@@ -338,7 +340,7 @@ export interface FakeFilesRunOptions extends FakeRunOptions<FilesHostExt> {
   files?: Partial<FilesExt>;
 }
 
-export type FakeFilesRun = FakeRun<FilesHostExt> & { ctx: FilesContext; files: FilesExt; fileStore: FakeFileStore; downloads: FakeDownloads; stop: PressableControl; gates: typeof filesGates };
+export type FakeFilesRun = FakeRun<FilesHostExt> & { ctx: FilesContext; files: FilesExt; fileStore: FakeFileStore; downloads: FakeDownloads; reader: FakeFileReader; stop: PressableControl; gates: typeof filesGates };
 
 /** A files context over the harness fakes: a fake store and fake downloads, the site list, a pressable Stop and the files gates ready. */
 export function fakeFilesRun(options: FakeFilesRunOptions = {}): FakeFilesRun {
@@ -347,6 +349,7 @@ export function fakeFilesRun(options: FakeFilesRunOptions = {}): FakeFilesRun {
   const files: FilesExt = {
     store: fileStore,
     downloads,
+    reader: options.reader === undefined ? new FakeFileReader(fileStore) : options.reader,
     sites: options.allowedHosts ? fakeFileSites(options.allowedHosts) : null,
     limits: { ...FAKE_FILES_LIMITS, ...options.limits },
     ...options.files,
@@ -356,5 +359,5 @@ export function fakeFilesRun(options: FakeFilesRunOptions = {}): FakeFilesRun {
   const run = fakeRun<FilesHostExt>({ ...options, ext: { ...options.ext, files }, ports: { control: stop, policy, clock: { now: () => fileStore.now }, ...options.ports } });
   // The job started now, on the fakes' clock: it has its whole time (`hopAfterMs`) left.
   run.ctx.startedAt = fileStore.now;
-  return { ...run, ctx: run.ctx as FilesContext, files, fileStore, downloads: downloads ?? new FakeDownloads(fileStore), stop, gates: filesGates };
+  return { ...run, ctx: run.ctx as FilesContext, files, fileStore, downloads: downloads ?? new FakeDownloads(fileStore), reader: (files.reader as FakeFileReader | null | undefined) ?? new FakeFileReader(fileStore), stop, gates: filesGates };
 }

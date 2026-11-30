@@ -8,6 +8,7 @@ import { FILE_ERROR_SENTENCES, FILE_TOOL_ERROR_CODES, isFileToolError, type Down
 
 import { AgentFileError, type AgentFileErrorCode } from '../src/agent-files/agent-files.errors';
 import type { AgentFileMeta, FileOwner } from '../src/agent-files/agent-files.service';
+import { FILES_SETTINGS_DEFAULTS } from '../src/agent-files/agent-files.settings';
 import type { FabricClient } from '../src/fabric/fabric.client';
 import { fileOwnerOf, filesAvailability, readSnapshotFiles, runFiles } from '../src/runner/host/files-availability';
 import { bindFiles, downloadsStartedHook, FILE_ACTIONS } from '../src/runner/host/files-port';
@@ -86,6 +87,12 @@ function memoryStore(opts: { maxFileBytes?: number; quotaBytes?: number } = {}) 
       check('remove');
       Object.assign(find(owner, ref), { state: 'deleted' });
     },
+    // E57.18: what `file_read` opens, and the settings its limits come from.
+    open: async (owner, ref) => {
+      const row = find(owner, ref);
+      return { meta: row, stream: Readable.from([row.bytes]) };
+    },
+    settings: async () => FILES_SETTINGS_DEFAULTS,
   };
   return { store, rows, calls, fail, ready: () => [...rows.values()].filter((r) => r.state === 'ready') };
 }
@@ -176,7 +183,7 @@ describe('bindFiles', () => {
   it('the hook is the toolset\'s fixed sentence, and the file tools\' span attributes are allowed', () => {
     expect(downloadsStartedHook([{ name: 'statement.pdf' }])).toBe('A download started: "statement.pdf". Use wait_for_download to get it.');
     for (const name of ['hexactra.files.outcome', 'hexactra.files.count', 'hexactra.files.size_bucket']) expect(TOOL_ATTRIBUTES).toContain(name);
-    expect(FILE_ACTIONS).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete']);
+    expect(FILE_ACTIONS).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_read']);
   });
 });
 

@@ -9,7 +9,7 @@ import { GENERAL_SENTENCES } from './general';
 import { STORE_SENTENCES } from './store';
 // errors:import E57.16 (#1150) upload codes
 
-// errors:import E57.18 (#1152) file_read codes
+import { READ_SENTENCES } from './read';
 
 // errors:import E57.19 (#1153) connection file codes
 
@@ -20,7 +20,7 @@ export const FILE_ERROR_TABLES = {
   general: GENERAL_SENTENCES,
   // errors:table E57.16 (#1150) `upload: UPLOAD_SENTENCES,`
 
-  // errors:table E57.18 (#1152) `read: READ_SENTENCES,`
+  read: READ_SENTENCES,
 
   // errors:table E57.19 (#1153) `connection: CONNECTION_FILE_SENTENCES,`
 } as const;

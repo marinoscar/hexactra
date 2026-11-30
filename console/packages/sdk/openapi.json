@@ -62483,13 +62483,34 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
               }
             },
             "required": [
               "enabled",
               "keepHours",
               "maxFileMb",
-              "ownerQuotaMb"
+              "ownerQuotaMb",
+              "fileReadChars",
+              "fileReadCallChars",
+              "fileReadMaxMb"
             ]
           },
           "skills": {
@@ -64114,13 +64135,34 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
               }
             },
             "required": [
               "enabled",
               "keepHours",
               "maxFileMb",
-              "ownerQuotaMb"
+              "ownerQuotaMb",
+              "fileReadChars",
+              "fileReadCallChars",
+              "fileReadMaxMb"
             ]
           },
           "skills": {
@@ -65740,6 +65782,24 @@
                 "minimum": 1,
                 "maximum": 1048576,
                 "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+              },
+              "fileReadChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 5000000,
+                "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+              },
+              "fileReadCallChars": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 500000,
+                "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+              },
+              "fileReadMaxMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
               }
             }
           },
@@ -113559,6 +113619,24 @@
             "maximum": 1048576,
             "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
           },
+          "fileReadChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 5000000,
+            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+          },
+          "fileReadCallChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 500000,
+            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+          },
+          "fileReadMaxMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
+          },
           "usage": {
             "type": "object",
             "properties": {
@@ -113593,6 +113671,9 @@
           "keepHours",
           "maxFileMb",
           "ownerQuotaMb",
+          "fileReadChars",
+          "fileReadCallChars",
+          "fileReadMaxMb",
           "usage"
         ]
       },
@@ -113620,6 +113701,24 @@
             "minimum": 1,
             "maximum": 1048576,
             "description": "The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB)."
+          },
+          "fileReadChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 5000000,
+            "description": "The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000."
+          },
+          "fileReadCallChars": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 500000,
+            "description": "The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000."
+          },
+          "fileReadMaxMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50."
           }
         },
         "additionalProperties": false

@@ -14,7 +14,7 @@ export const HOW_TO_FILES = [
   '- A download is given to this job only when it is certain this job started it. If a file you expected does not appear, start it again or use download_url.',
   // howto: E57.16 (#1150) upload_file
 
-  // howto: E57.18 (#1152) file_read
+  '- To answer from what a file says, read it with file_read and its handle: the text of a text, CSV, JSON, HTML, PDF, Word or Excel file, a part at a time (page_from and page_to for a PDF, sheet and max_rows for a workbook, offset to go on). It does not read text in pictures or scans.',
 
   // howto: E57.19 to E57.22 (#1153 to #1156) files and connected accounts, mail, added tools, web_fetch
 

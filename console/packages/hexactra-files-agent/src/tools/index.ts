@@ -14,14 +14,14 @@ import { fileDelete } from './file-delete';
 import { fileInfo } from './file-info';
 import { filesList } from './files-list';
 import { waitForDownload } from './wait-for-download';
-// tools:import E57.18 (#1152) `import { fileRead } from './file-read';`
+import { fileRead } from './file-read';
 
 // tools:import E57.16 (#1150) `import { uploadFile } from './upload-file';`
 
 // tools:import E57.14 (#1148) `import { saveDialogAccept } from './save-dialog-accept';`
 
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
-// tools:export E57.18 (#1152) `export { fileRead };`
+export { fileRead };
 
 // tools:export E57.16 (#1150) `export { uploadFile };`
 
@@ -30,7 +30,7 @@ export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 const tools: RunnerTool<never>[] = [
   filesList as never,
   fileInfo as never,
-  // tools:entry E57.18 (#1152) `fileRead as never,`
+  fileRead as never,
 
   waitForDownload as never,
   // tools:entry E57.14 (#1148) `saveDialogAccept as never,`

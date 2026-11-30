@@ -377,7 +377,7 @@ describe('goal runner characterisation (E38.5)', () => {
       const stored = await prisma.agentFile.findMany({ where: { userId, state: 'ready' }, orderBy: { createdAt: 'asc' } });
       expect(stored.map((f) => f.name)).toEqual(['statement-march.pdf', 'terms.pdf']);
       const offered = (s.rounds[0]?.tools ?? []) as { name: string; strict?: boolean; parameters: never }[];
-      expect(offered.map((t) => t.name).filter((n) => /file|download/.test(n))).toEqual(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete']);
+      expect(offered.map((t) => t.name).filter((n) => /file|download/.test(n))).toEqual(['files_list', 'file_info', 'file_read', 'wait_for_download', 'download_url', 'file_delete']);
       // Every file tool is a schema OpenAI's strict function calling accepts.
       expect(offered.filter((t) => t.strict !== false).flatMap((t) => strictViolations(t.name, t.parameters))).toEqual([]);
       const recorded = await record(run.id, s.rounds, fabric, outcomes);

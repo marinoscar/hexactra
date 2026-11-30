@@ -10,6 +10,9 @@ export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
 /** The most one owner may be allowed to hold, in MB (1 TB). */
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
+/** The bounds of the reading settings (E57.18, #1152). */
+export const FILES_MAX_READ_CHARS = 5_000_000;
+export const FILES_MAX_READ_CALL_CHARS = 500_000;
 const MB = 1024 * 1024;
 
 export const filesSettingsSchema = z.object({
@@ -27,15 +30,33 @@ export const filesSettingsSchema = z.object({
     .min(1)
     .max(FILES_MAX_OWNER_QUOTA_MB)
     .describe('The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB).'),
+  fileReadChars: z
+    .number()
+    .int()
+    .min(1_000)
+    .max(FILES_MAX_READ_CHARS)
+    .describe('The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000.'),
+  fileReadCallChars: z
+    .number()
+    .int()
+    .min(1_000)
+    .max(FILES_MAX_READ_CALL_CHARS)
+    .describe('The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000.'),
+  fileReadMaxMb: z
+    .number()
+    .int()
+    .min(1)
+    .max(FILES_MAX_FILE_MB)
+    .describe('The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50.'),
 });
 export type FilesSettings = z.infer<typeof filesSettingsSchema>;
 export const filesSettingsPatchSchema = filesSettingsSchema.partial();
 
-export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120 };
+export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, fileReadChars: 200_000, fileReadCallChars: 50_000, fileReadMaxMb: 50 };
 
 export const FILES_SYSTEM_SETTINGS = {
   key: 'files',
-  description: 'Agent files: whether the agent may hold files, how long one is kept, the largest file and how much one owner may hold.',
+  description: 'Agent files: whether the agent may hold files, how long one is kept, the largest file, how much one owner may hold, and how much text a run may read from files.',
   storedSchema: filesSettingsSchema,
   patchSchema: filesSettingsPatchSchema,
   putSchema: filesSettingsSchema,
@@ -62,7 +83,15 @@ export function readFilesSettings(raw: unknown): FilesSettings {
     const parsed = filesSettingsSchema.shape[k].safeParse(r[k]);
     return (parsed.success ? parsed.data : FILES_SETTINGS_DEFAULTS[k]) as FilesSettings[K];
   };
-  return { enabled: pick('enabled'), keepHours: pick('keepHours'), maxFileMb: pick('maxFileMb'), ownerQuotaMb: pick('ownerQuotaMb') };
+  return {
+    enabled: pick('enabled'),
+    keepHours: pick('keepHours'),
+    maxFileMb: pick('maxFileMb'),
+    ownerQuotaMb: pick('ownerQuotaMb'),
+    fileReadChars: pick('fileReadChars'),
+    fileReadCallChars: pick('fileReadCallChars'),
+    fileReadMaxMb: pick('fileReadMaxMb'),
+  };
 }
 
 /** The settings as the store uses them: bytes and milliseconds. */

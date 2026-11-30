@@ -12922,6 +12922,12 @@ export interface components {
                 maxFileMb: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
             };
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -13277,6 +13283,12 @@ export interface components {
                 maxFileMb: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -13636,6 +13648,12 @@ export interface components {
                 maxFileMb?: number;
                 /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
                 ownerQuotaMb?: number;
+                /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+                fileReadChars?: number;
+                /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+                fileReadCallChars?: number;
+                /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+                fileReadMaxMb?: number;
             };
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
@@ -24790,6 +24808,12 @@ export interface components {
             maxFileMb: number;
             /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
             ownerQuotaMb: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -24808,6 +24832,12 @@ export interface components {
             maxFileMb?: number;
             /** @description The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB). */
             ownerQuotaMb?: number;
+            /** @description The most characters of text one run may read from files with file_read, over all its calls. 1,000 to 5,000,000. Default 200000. */
+            fileReadChars?: number;
+            /** @description The most characters one file_read call returns; the agent continues with an offset. 1,000 to 500,000. Default 50000. */
+            fileReadCallChars?: number;
+            /** @description The largest file file_read parses, in MB. A longer text file is read up to here; a longer PDF, Word or Excel file is refused (TOO_LARGE_TO_READ). 1 to 500. Default 50. */
+            fileReadMaxMb?: number;
         };
         OpenDto: {
             /** @default default */

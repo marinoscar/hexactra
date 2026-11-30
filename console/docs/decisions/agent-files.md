@@ -145,7 +145,51 @@ Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's
 - **`awaiting_save_dialog` names `save_dialog_accept`** "if you have that tool", because #1148 has not landed.
 - **One more code than section 5 lists for a download:** `DOWNLOAD_FAILED` and `DOWNLOADS_UNAVAILABLE` (the extension's, #1144), `NOT_ALLOWED` (the browser refused the address under the allowed sites), `NODE_OUTDATED`, `NO_BROWSER`, and the general `UNAVAILABLE` and `ABORTED`.
 
+### 11. Reading a file's text as built (#1152)
+
+Reference: [../files.md](../files.md#reading-a-files-text), `apps/api/src/agent-files/extract/`, the package's [README](../../packages/hexactra-files-agent/README.md). [decided]
+
+**The parsers, and why these.** No dependency was added: every parser was already in the API image, and none has a native part or an install script.
+
+| For | Parser | Licence | Notes |
+|---|---|---|---|
+| PDF | pdf.js through `unpdf` 2.x (already used by `web_fetch` and the report tests) | MIT (`unpdf`), Apache-2.0 (pdf.js, bundled) | Used as a parser only. `isEvalSupported: false`, no font face, no system fonts, no XFA. A document's scripts run only in a sandbox a viewer sets up; none is set up. |
+| HTML, and the XML parts of Word and Excel files | `htmlparser2` 10.x (already used by `web_fetch`) | MIT | A tokeniser. In XML mode it has no DTD processor: it defines and expands no entity of the document, and fetches nothing. A part with a DOCTYPE is refused. |
+| The ZIP container of `.docx` and `.xlsx` | our own reader of the central directory, and Node's `zlib` (raw inflate, streamed) | Node's | About 150 lines. Written here because the guards are the point: nothing a ZIP library offers checks declared sizes while it inflates, and none was already in the image. |
+| Text encodings | `TextDecoder` (Node, ICU) | Node's | A byte order mark, else valid UTF-8, else UTF-16 without a mark, else Windows-1252. |
+
+Not chosen: `xlsx` (SheetJS) on npm is an old release with known advisories, its maintained builds are not on npm; `exceljs` and `mammoth` bring their own ZIP and XML stacks and read far more of a package than its text; `pdf-parse` wraps an old pdf.js.
+
+**What is read of a Word or Excel file is decided by name, part by part.** Word: the package's relationships and the main document part. Excel: the workbook, its relationships, the styles, one sheet, the shared strings. A macro project, an embedded object, a linked workbook, a connection, a drawing and every relationship marked external are never inflated; a test reads the list of entries that were (`ExtractDebug.entriesRead`).
+
+**The bounds.** Each extraction runs in a worker thread of its own (`worker-host.ts`):
+- **Input:** `files.fileReadMaxMb` (50 by default). A longer text file is read up to there and the result says so; a longer PDF, Word, Excel or HTML file is `TOO_LARGE_TO_READ` before a byte leaves storage.
+- **Time:** 20 seconds, then `terminate`, which a busy loop cannot refuse.
+- **Memory:** a watch asks the thread for its heap and buffer sizes ten times a second and ends it past 384 MB of heap, or 768 MB of heap and buffers. **The runtime's own heap cap (`resourceLimits`) is set but not relied on:** on Node 24.22 a thread given 64 MB reported a limit of 8 GB and grew past 1 GB, and it never covered a parser's buffers, which live outside the heap. (`web_fetch`'s PDF thread relies on that cap alone; that is a follow-up, not changed here.)
+- **Archives:** at most 10,000 entries and 1 GiB of declared content, refused from the directory alone; an entry of 10 MB or more that declares a ratio over 500 is refused; an entry that produces more than it declared is refused at that byte; all entries together may produce 512 MB. Entries are inflated as a stream and a reader stops when it has what it needs, so a sheet of a million rows costs what its first rows cost.
+- **Outside:** the thread has an empty environment, and before a parser is loaded every way out of it (sockets, name lookups, `fetch`, child processes, other threads) is replaced by a refusal that is counted. A test asks for each directly, and the hostile-file tests assert the count is zero.
+- **Concurrency:** two extractions at a time in one API process; another waits its turn and hears Stop while it waits.
+- A thread, not a child process: the same isolation of the event loop, no second process image to ship, and the input is handed over without a copy. It shares the process, so the memory watch, not the operating system, is what ends a runaway parser. A deployment that wants a hard wall can put a container memory limit on the API as a whole.
+
+**Differences from the issue body.**
+- **`.xls` and `.doc` (the old binary formats) are not read:** `UNSUPPORTED_TYPE`. No parser for them is in the image, and the ones on npm are the unmaintained kind this section avoids.
+- **Running out of time or memory is `TOO_LARGE_TO_READ`**, not a code of its own: the sentence tells the agent to read a smaller part (fewer pages, fewer rows), which is the remedy in both cases.
+- **`FileTextPort.extract` returns more than `{ text, more, kind }`:** `nextOffset`, `pages` (PDF), `sheet` (the sheet read, the sheet names, whether it has more rows; `name: null` when the workbook has no such sheet) and `truncated`.
+- **A text file that is not UTF-8 is read** although the store types it `application/octet-stream`: the extractor decides from the bytes whether it is text in an older encoding (no control bytes). Anything else of that type is `UNSUPPORTED_TYPE`.
+- **A password-protected Office file is told from an old one** by its container: it is not a ZIP any more but a compound file with an `EncryptedPackage` stream. `PASSWORD_PROTECTED`.
+- **Three settings, not two:** `files.fileReadChars` (200,000 a run), `files.fileReadCallChars` (50,000 a call) and `files.fileReadMaxMb` (50).
+- **The last read under the cap ends the run's reading.** A call the cap (not the per-call limit) bounded, whose text goes on, takes what is left of the cap whole: the next call is `READ_LIMIT_REACHED` instead of a few characters.
+- **One page limit:** a call reads at most 500 pages of a PDF; the result names the pages it covers, and `page_from` goes on.
+- **A cut is at a line end** (or a space) within the last 500 characters, never inside a character, so a number or a token is not split across two reads where the mask could miss it.
+- **Invisible characters are dropped** from extracted text (zero-width and bidirectional controls, control characters): text a person could not see is how an instruction is hidden. Hidden HTML elements are dropped for the same reason.
+- **Word: the main document only.** Headers, footers, footnotes and comments are not read. Tracked deletions, field codes and the fallback copy of a text box are left out.
+- **Excel: a formula is its cached value.** A workbook written without cached values (some libraries) shows such cells empty. Dates are shown as dates when the cell's number format is a date format.
+- **The host's mask also masks e-mail addresses** in a file's text, as it does in every text it masks.
+
 ## Not built / follow-ups
+
+- **`web_fetch`'s PDF thread relies on `resourceLimits` alone** for memory, which Node 24 was measured not to enforce (section 11). It should use the same watch.
+- **No OCR and no looking at a picture** with `file_read`: a scanned PDF answers `NO_TEXT` (#1152).
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
 - **No permanent files**: a scheduled task cannot hold a file parameter (#1140).
