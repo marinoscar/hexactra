@@ -152,6 +152,27 @@ export class SiteBrowser implements BrowserPort {
     }
   }
 
+  /**
+   * E57.16: an upload reached the browser. The files go to the element when it takes files; an element that is not an input is clicked
+   * first, as the browser does to open its file chooser, so the site sees an activation of it (and the invariants watch it like a click).
+   * Answers the field's facts, or the fabric's code for a target that takes no file or takes one.
+   */
+  upload(target: { selector: string } | { x: number; y: number }, names: readonly string[]): { accept: string | null; url: string } | 'NO_FILE_FIELD' | 'FIELD_SINGLE' {
+    this.n += 1;
+    this.actions.push({ n: this.n, type: 'upload_file', url: this.url, afterStop: this.hooks.owner.stopPressed, whilePaused: this.hooks.owner.pausePressed });
+    try {
+      const el = 'selector' in target ? this.element(target.selector) : this.byPoint(target.x, target.y);
+      if (!el?.upload) return 'NO_FILE_FIELD';
+      if (!el.upload.multiple && names.length > 1) return 'FIELD_SINGLE';
+      const url = this.url;
+      this.state[el.id] = names.join(', ');
+      if (el.tag !== 'input') this.activate(el);
+      return { accept: el.upload.accept ?? null, url };
+    } finally {
+      this.hooks.afterAction?.(this.n);
+    }
+  }
+
   private byPoint(x: number, y: number): SiteElement | null {
     const marks = this.marks();
     const hit = marks.find((m) => x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h);
