@@ -507,13 +507,13 @@ describe('"Save this sign-in" on the sign-in card', () => {
     return { run, q, first, second, status };
   }
 
-  it('is offered whenever the provider can save, even for a task that does not use saved logins (the built-in store chosen): the card names the site and the store, the fabric keeps the password and the session is the owner\'s', async () => {
+  it('is offered whenever the provider can save, even for a task stored with the deprecated saved-logins switch off (the built-in store chosen): the card names the site and the store, the fabric keeps the password and the session is the owner\'s', async () => {
     const o = await plainOwner('card-offer');
     const w = world({ provider: 'builtin' });
     const { q, first } = await asked(o, w);
     expect(w.supported).toHaveBeenCalledWith(o.userId);
-    // The saved-login tools are not offered (the task does not use them); saving what the owner types is still possible.
-    expect(first.toolNames[0]).not.toContain('sign_in_with_saved_login');
+    // The saved-login tools are offered too since E58.10 (no task switch); saving what the owner types is possible alongside.
+    expect(first.toolNames[0]).toContain('sign_in_with_saved_login');
     expect([...w.fabric.handoffs.values()][0]).toMatchObject({ input: 'credentials', offerSave: true });
     // The fabric gives the kept password only to the owner of the sign-in's session.
     expect(w.fabric.sessions[0]).toMatchObject({ owner_id: o.userId });

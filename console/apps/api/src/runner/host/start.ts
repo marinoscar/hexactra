@@ -6,7 +6,6 @@ import type { Prisma } from '@prisma/client';
 import { FabricSession, handoffOutcome } from '../fabric-session';
 import type { RunLease } from '../lease';
 import { readAppLimits, readSnapshotConnections, type RunPolicySnapshot, type SnapshotConnection } from '../../policies/policy-snapshot';
-import { benchmarkIsolated } from './run-limits';
 import { tierHasVision, tierProblem } from '../tier-request';
 import type { QuestionConstraints, QuestionGate, QuestionInputType, QuestionOption, QuestionResponse } from '../../questions/questions.contract';
 import { askedKey } from '../saved-identity';
