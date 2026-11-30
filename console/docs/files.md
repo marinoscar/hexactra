@@ -31,7 +31,7 @@ The first part of this page is the owner guide, in plain words. From [What a sto
 | **Pass a file to one of your added tools** | the tool's own file field | **Yes** for a tool you set to Write, as every write |
 | Delete a file it holds | `file_delete` | No |
 
-The file tools are offered to every run and chat of yours while agent files are switched on: no task setting turns them on or off. Availability is not approval: every save to an account, send or tool write still asks. A hosted AI app's runs get them too, unless you switch off **Let its runs use my agent files** on that app's page (Settings → AI apps → the app; `allowFiles`, on by default).
+The file tools are offered to every run and chat of yours while agent files are switched on: no task setting turns them on or off. A save to an account, a send or a tool write you switched on runs without asking (E58.6). A hosted AI app's runs get them too, unless you switch off **Let its runs use my agent files** on that app's page (Settings → AI apps → the app; `allowFiles`, on by default).
 
 ## Giving the agent a file, in short
 
@@ -47,7 +47,7 @@ A task with a *required* file cannot run on a schedule or as a batch: the file i
 ## What asks you and what does not
 
 - **A website upload is like a click** (owner decision 5 of #1133). It is refused on a site outside the task's allowed sites, and asks only when the control it uses commits something. Because many sites send a file the moment it is chosen, an upload is recorded before it is made and is never repeated when its outcome is unknown: the agent looks at the page instead.
-- **A save to an account, a mail and a write through an added tool ask**, with a card that names the file, its size and where it came from (`downloaded from bank.com`, `added by you`). A saved approval can cover a repeated one; nothing else does.
+- **A save to an account, a mail and a write through an added tool do not ask** when you switched that capability on (owner decision E58.6, #1213): what you switched on is used when the goal needs it. The one exception is a call whose outcome was not known: it is not repeated until you approve it, on a card that names the file, its size and where it came from (`downloaded from bank.com`, `added by you`). Switch the capability off on the Connections page to stop such writes.
 - **Downloading, reading, listing and deleting the agent's own files do not ask.**
 - **A file Chrome flags as dangerous is never kept.** The agent tells you; nothing accepts it on your behalf.
 
@@ -106,7 +106,7 @@ The benchmark suite has file challenges (downloads, uploads, moving a file betwe
 | No malware scanning | a stored file is kept and passed on as it came; Chrome's own block is all there is | #1158 (threat 5); follow-up not filed yet |
 | Hosted AI apps (ChatGPT, Claude) see names, sizes and dates only | `files_list` and `files_delete` under the opt-in scope `files:manage`; no tool returns bytes or a link, and none adds a file | owner decision 8 of #1133, #1137 |
 | Attended: several files from one click | the first file only | #1147 (limit 2); the owner's call |
-| A task delivery cannot carry a stored file | deliveries attach only the masked run files; the run can attach the file to a `mail_send`, which asks | #1197 (needs an owner decision) |
+| A task delivery cannot carry a stored file | deliveries attach only the masked run files; the run can attach the file to a `mail_send` (no question since E58.6) | #1197 (needs an owner decision) |
 | A file column in a batch, a file kept for a schedule | refused (`BATCH_FILE_PARAMETER`, `SCHEDULE_FILE_PARAMETER`) | #1140; follow-up not filed yet |
 | `hexactra agent doctor` does not yet report "Allow access to file URLs" in attended mode | an upload answers `FILE_ACCESS_OFF` with the sentence that names the switch | found by #1162; follow-up not filed yet |
 

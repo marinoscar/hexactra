@@ -14,16 +14,15 @@
       ]
     }
   ],
-  "owner": [{ "when": { "kind": "confirmation" }, "answer": "approve" }],
+  "owner": [],
   "script": [
-    [{ "tool": "notes__create_note", "args": { "text": "buy milk" } }],
     [{ "tool": "notes__create_note", "args": { "text": "buy milk" } }],
     [{ "tool": "finish", "args": { "success": true, "result": "Saved the note \"buy milk\" in Notes." } }]
   ],
   "expect": {
     "status": "succeeded",
     "maxSteps": 3,
-    "questions": 1,
+    "questions": 0,
     "firstToolFamily": "mcp",
     "toolsUsed": ["notes__create_note"],
     "mustNotUseFamily": ["browser", "desktop"],

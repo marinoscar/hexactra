@@ -147,7 +147,7 @@ export function ConnectionDetails({ connectionId, canReadRuns }: { connectionId:
                 </Typography>
               ) : rules.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  None. The agent asks each time it wants to send or change something.
+                  None needed. What you switched on for this account is used without asking.
                 </Typography>
               ) : (
                 <Stack component="ul" spacing={0.5} sx={{ m: 0, p: 0, listStyle: 'none' }}>

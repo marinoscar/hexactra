@@ -134,7 +134,7 @@ describe('the list', () => {
     renderPage({ 'GET /connections': [BROKEN, WORK, PERSONAL, OUTLOOK] });
     expect(await screen.findByRole('heading', { name: 'Connections and tools', level: 1 })).toBeInTheDocument();
     // Needs-reconnect first, then the three sections of E50.14 (Web search needs `web_search:read`); the rule is said once at the top.
-    expect(screen.getByTestId('connections-rule')).toHaveTextContent('What is switched on here is available to the agent in every task and chat. Sending or changing something still asks you first.');
+    expect(screen.getByTestId('connections-rule')).toHaveTextContent('What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that.');
     const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
     expect(sections).toEqual(['Needs reconnecting', 'Accounts', 'Added tools']);
 

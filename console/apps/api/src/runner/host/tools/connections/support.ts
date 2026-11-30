@@ -272,10 +272,13 @@ export interface ConnectionGateRequest {
   summary?: string;
 }
 
-/** What the gate lets through to the tool. `via`: the owner's approval of exactly this call, or a saved approval rule. */
+/**
+ * What the gate lets through to the tool. `via`: `on` the capability is switched on (E58.6: no question), `approved` the owner's
+ * approval of exactly this call (after an unknown outcome), `rule` a saved approval rule (no longer issued; kept for the type).
+ */
 export interface ConnectionDecision {
   request: ConnectionGateRequest;
-  via: 'approved' | 'rule';
+  via: 'on' | 'approved' | 'rule';
   rule?: { id: string; summary: string };
   prompt?: string;
 }

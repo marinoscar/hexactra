@@ -112,7 +112,7 @@ export function McpAddDialog({ open, api, returnTo, onClose, onAdded }: Props) {
               {added.connection.mcp?.serverName ? ` (${added.connection.mcp.serverName})` : ''}. It offers {added.catalog.tools.length} tool{added.catalog.tools.length === 1 ? '' : 's'}, and every one is off.
             </Alert>
             <Typography variant="body2" color="text.secondary">
-              Switch on only what the agent may use. A server describes its own tools, so what is written here is its claim. <strong>Read</strong> is called without asking; <strong>Write</strong> asks you first. Every task and chat can use a tool once you switch it on here.
+              Switch on only what the agent may use. A server describes its own tools, so what is written here is its claim. <strong>Read</strong> is called without asking; <strong>Write</strong> changes things without asking when the goal needs it. Every task and chat can use a tool once you switch it on here.
             </Typography>
             {error && (
               <Alert severity="error" onClose={() => setError(null)} role="alert">

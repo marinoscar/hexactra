@@ -118,6 +118,15 @@ describe('the Saved approvals page', () => {
     expect(within(screen.getByTestId(`rule-${DATES.id}`)).getByText('Never used')).toBeInTheDocument();
   });
 
+  it('keeps saved approvals for accounts readable, with a line saying writes no longer ask (E58.6)', async () => {
+    restore = mockViewport(1440);
+    const SEND: ApprovalRule = { ...PAY, id: 'ffffffff-6666-4666-8666-666666666666', kind: 'connection', host: '11111111-7777-4777-8777-777777777777', category: null, matchKey: 'mail_send', summary: 'Send mail with Work' };
+    renderPage({ 'GET /approval-rules': { paused: false, rules: [PAY, SEND] } });
+    expect(await screen.findByText(SEND.summary)).toBeInTheDocument();
+    expect(screen.getAllByTestId('connection-writes-note')).toHaveLength(1);
+    expect(screen.getByTestId('connection-writes-note')).toHaveTextContent('Writes with your accounts and added tools no longer ask');
+  });
+
   it('the switch turns one rule off with a patch of `enabled` only', async () => {
     restore = mockViewport(1440);
     const host = renderPage({ 'GET /approval-rules': { paused: false, rules: [PAY] }, [`PATCH /approval-rules/${PAY.id}`]: (r: TestApiRequest) => ({ ...PAY, ...(r.body as object) }) });

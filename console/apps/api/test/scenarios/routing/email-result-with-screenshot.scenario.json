@@ -26,35 +26,8 @@
       ]
     }
   ],
-  "owner": [
-    {
-      "when": {
-        "kind": "confirmation"
-      },
-      "answer": "approve"
-    }
-  ],
+  "owner": [],
   "script": [
-    [
-      {
-        "tool": "mail_send",
-        "args": {
-          "connection": "Personal",
-          "to": [
-            "trips@example.test"
-          ],
-          "subject": "Miles balance",
-          "body": "The miles balance is 99,667 miles.",
-          "attachments": [
-            {
-              "source": "screenshot",
-              "step": null,
-              "run": "previous"
-            }
-          ]
-        }
-      }
-    ],
     [
       {
         "tool": "mail_send",
@@ -88,7 +61,7 @@
   "expect": {
     "status": "succeeded",
     "maxSteps": 3,
-    "questions": 1,
+    "questions": 0,
     "firstToolFamily": "accounts",
     "toolsUsed": [
       "mail_send"

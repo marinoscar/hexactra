@@ -12,16 +12,15 @@
       "tools": [{ "name": "create_note", "description": "Create a note with the given text.", "inputSchema": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] }, "effect": "write", "result": "Note created." }]
     }
   ],
-  "owner": [{ "when": { "kind": "confirmation" }, "answer": "approve" }],
+  "owner": [],
   "script": [
-    [{ "tool": "notes__create_note", "args": { "text": "call the plumber" } }],
     [{ "tool": "notes__create_note", "args": { "text": "call the plumber" } }],
     [{ "tool": "finish", "args": { "success": true, "result": "Saved the note." } }]
   ],
   "expect": {
     "status": "succeeded",
     "maxSteps": 3,
-    "questions": 1,
+    "questions": 0,
     "toolsUsed": ["notes__create_note"],
     "mustNotUseFamily": ["browser", "desktop", "accounts"]
   }

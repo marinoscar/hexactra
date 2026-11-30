@@ -135,11 +135,12 @@ describe('the chat answers from the owner\'s connections', () => {
     await engine(model.ai).run(chat.id, userId, null);
     // The run a chat starts takes the chat's connections.
     const run = await prisma.forUser({ userId }).run.create({ data: { userId, conversationId: chat.id, trigger: 'chat', origin: 'web', goal: 'Email Person B the report' } });
-    const runModel = scriptedModel([[['mail_send', { connection: null, draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Report', body: 'Attached.', reply_to_message_id: null, attachments: null }]]]);
-    expect(await kit.runner(runModel, fakeFabric()).advance(run.id, userId, null)).toBe('waiting_human');
+    const runModel = scriptedModel([[['mail_send', { connection: null, draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Report', body: 'Attached.', reply_to_message_id: null, attachments: null }], ['finish', { success: true, result: 'Sent.' }]]]);
+    expect(await kit.runner(runModel, fakeFabric()).advance(run.id, userId, null)).toBe('succeeded');
     expect(runModel.offered[0]).toContain('mail_send');
-    expect(kit.fake.account(made[0]!.id).sent).toHaveLength(0);
-    expect(await prisma.question.count({ where: { runId: run.id, status: 'pending' } })).toBe(1);
+    // Switched on is used (E58.6): the send goes out with no question.
+    expect(kit.fake.account(made[0]!.id).sent).toHaveLength(1);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
   });
 });
 

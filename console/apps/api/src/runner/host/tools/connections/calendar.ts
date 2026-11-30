@@ -128,7 +128,7 @@ export const calendarCreateEvent = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Create an event on the owner's calendar. notify_attendees says whether the invited people are emailed. The owner is asked first: the run waits for their answer, and after they approve you call it again with exactly the same arguments. An invitation to someone the owner has not approved before always asks. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Create an event on the owner's calendar. notify_attendees says whether the invited people are emailed. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object(eventFields),
   commits: true,
   gated: {
@@ -181,7 +181,7 @@ export const calendarUpdateEvent = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Change an event on the owner's calendar: only the fields you set change; attendees, when set, replaces the list. notify_attendees says whether the attendees are emailed about the change. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Change an event on the owner's calendar: only the fields you set change; attendees, when set, replaces the list. notify_attendees says whether the attendees are emailed about the change. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters: z.object({ connection, event_id: z.string().min(1).max(512), calendar_id: z.string().max(512).nullable(), title: z.string().max(500).nullable(), start: instant.nullable(), end: instant.nullable(), time_zone: z.string().max(64).nullable(), description: z.string().max(8_000).nullable(), location: z.string().max(500).nullable(), attendees: attendees.nullable(), notify_attendees: z.boolean() }),
   commits: true,
   gated: {
@@ -231,7 +231,7 @@ export const calendarDeleteEvent = tool({
   name: 'calendar_delete_event',
   group: 'connection',
   family: 'accounts',
-  description: "Delete an event from the owner's calendar. notify_attendees says whether the attendees are told it was cancelled. The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account.",
+  description: "Delete an event from the owner's calendar. notify_attendees says whether the attendees are told it was cancelled. Needs read and write access to the account.",
   parameters: z.object({ connection, event_id: z.string().min(1).max(512), calendar_id: z.string().max(512).nullable(), notify_attendees: z.boolean() }),
   commits: true,
   gated: {
