@@ -60,7 +60,7 @@ describe('the saved-logins hint (E58.9)', () => {
 
   it('a hint in a request is dropped by the parser, and a stored one is read back strictly', () => {
     const parsed = questionSpecSchema.parse({ kind: 'login', input: 'credentials', prompt: 'x', hint: { kind: 'saved_logins_off', taskId: TASK } });
-    expect((parsed as Record<string, unknown>).hint).toBeUndefined();
+    expect((parsed as unknown as Record<string, unknown>).hint).toBeUndefined();
     expect(questionHintOf({ kind: 'saved_logins_off', taskId: TASK })).toEqual({ kind: 'saved_logins_off', taskId: TASK });
     expect(questionHintOf({ kind: 'other', taskId: TASK })).toBeNull();
     expect(questionHintOf({ kind: 'saved_logins_off', taskId: '../../admin' })).toBeNull();
