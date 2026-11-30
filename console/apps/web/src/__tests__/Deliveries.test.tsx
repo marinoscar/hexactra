@@ -283,7 +283,10 @@ describe('the section', () => {
     expect(await screen.findByText('Nothing is sent yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep a record of each run' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add a delivery' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Email', 'Spreadsheet row', 'Save to a folder', 'Webhook']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Email', 'Webhook', 'Spreadsheet row', 'Save to a folder']);
+    // E58.5: folder and sheet are exports without the agent; the goal is where the agent's work goes.
+    expect(screen.getByText('More: export without the agent')).toBeInTheDocument();
+    expect(screen.getByTestId('deliveries-goal-hint')).toHaveTextContent(/say so in the goal/);
   });
 
   it('shows the rows with a summary, a switch, and no editing without permission', async () => {

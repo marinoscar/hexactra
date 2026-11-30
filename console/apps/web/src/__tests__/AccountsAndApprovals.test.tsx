@@ -171,7 +171,7 @@ describe('the deliveries section of the task form is hidden without runs:read an
   it('is hidden without runs:read, and read-only without runs:write', async () => {
     mountForm(`/tasks/${TASK_ID}/edit`, ['tasks:read', 'tasks:write', 'agent_policies:read', 'fleet:read']);
     await screen.findByRole('heading', { name: 'Outputs' });
-    expect(screen.queryByRole('button', { name: /Where the result goes/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Notify me and send results/ })).toBeNull();
   });
 
   it('says it is loading, not that nothing is sent, until the saved deliveries are read', async () => {
@@ -189,7 +189,7 @@ describe('the deliveries section of the task form is hidden without runs:read an
     // While the saved list is being read the summary says so, never "Nothing is sent".
     expect(screen.queryByText('Nothing is sent when a run ends.')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('deliveries-summary')).toHaveTextContent('Email to 1 person with the PDF report, when it succeeds'));
-    fireEvent.click(screen.getByRole('button', { name: /Where the result goes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Notify me and send results/ }));
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Add a delivery' })).toBeNull();
     expect(screen.getByText(/needs permission to run tasks/)).toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('the deliveries section of the task form is hidden without runs:read an
   it('saves a new delivery after the task, with its position', async () => {
     const created = { id: 'd-new', taskId: NEW_ID, kind: 'webhook', enabled: true, when: 'succeeded', position: 0, config: { url: 'https://hooks.example.test/run', includeOutputs: true, includeReportLink: true, includeSensitive: false }, recipients: [], connection: null, disabledReason: null, webhookSecretConfigured: true, createdAt: '2026-11-19T00:00:00Z', updatedAt: '2026-11-19T00:00:00Z', signingSecret: 'whsec_example' };
     const { sent } = mountForm('/tasks/new', [...PERMS, 'runs:read'], { 'GET /delivery-recipients': [], [`POST /tasks/${NEW_ID}/deliveries`]: created });
-    fireEvent.click(await screen.findByRole('button', { name: /Where the result goes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Notify me and send results/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add a delivery' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Webhook' }));
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Web address'), { target: { value: 'https://hooks.example.test/run' } });

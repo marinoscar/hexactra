@@ -106,6 +106,20 @@ The owner cannot make a provider lose an answer, so this step checks what can be
 - [ ] **Nothing else breaks:** the other accounts, tasks, deliveries and triggers still work; run step 3 for a task that uses another account.
 - [ ] Record whether the provider's own page still lists the app (Google revokes the grant best effort; **Microsoft cannot be asked**: remove the app at the account's page or My Apps).
 
+## A goal that saves to Drive (E58, owner checklist)
+
+Epic E58 (#1207). Done when the owner's bill goal, **unchanged**, runs on a fresh Google connection: a folder and a sheet the owner made in Drive are found by name, and nothing asks. The first run asking once to pick a folder was the original plan; since the owner's decision that the whole Drive is the default (E58.4, #1211) and that switched-on writes do not ask (E58.6, #1213), **no run should ask anything**. Not performed by the pull requests: it needs the owner's real Google account.
+
+- [ ] **Google Cloud project:** on the Google Auth Platform's **Data access** page, the scope `https://www.googleapis.com/auth/drive` is added ([connections.md, The Drive permission](connections.md#the-drive-permission-e584)).
+- [ ] **Publishing status** is **In production** (in Testing every sign-in expires after 7 days).
+- [ ] Administration → Connections → Google: **Drive permission** is **The whole Drive (recommended)**, the default.
+- [ ] **Reconnect** the Google account (Connections, **Reconnect to give Hexactra your whole Drive**, or connect it fresh), with Documents read and write and Mail send switched on. Afterwards the row no longer offers the reconnect, and **Diagnose** reports `drive_scope: full` with no `DRIVE_RECONNECT_FOR_FULL` warning.
+- [ ] In Drive, by hand, a folder (for example `ATT-Bills`) and a sheet (`ATT-Payments`) that Hexactra did not create.
+- [ ] The task's goal is **unchanged** from the one that failed (run d3e4aa4a): it names the folder and the sheet in plain words, and **Notify me and send results** has no folder or spreadsheet delivery ([task-builder.md, Writing a goal that saves to Drive](task-builder.md#writing-a-goal-that-saves-to-drive-e585)).
+- [ ] **First run:** the PDFs are in the folder, one row per bill is in the sheet, the summary email arrived, and the run asked **nothing** (no pick, no send or append card). The run page shows each save, row and mail as a step.
+- [ ] **Second run:** same result for the new bills, nothing saved twice, nothing asked.
+- [ ] **Narrow, as a check** (optional): with the administrator's **Drive permission** set to **Only files Hexactra created or the owner picked** and the account reconnected, the same run finds nothing in the folder and the agent says Hexactra sees only files it created or you picked and to reconnect for the whole Drive (E58.1, #1208).
+
 ## Beyond the eleven
 
 These are not among the issue's eleven steps and have no result below until someone does them; record each as pass, fail or deferred.

@@ -372,6 +372,7 @@ export const ROUTES = [
   ['task-edit-delivery-webhook', '/tasks/{carTask}/edit', { viewport: true, action: openDelivery('Send the run') }],
   ['task-edit-file-chooser', '/tasks/{carTask}/edit', { viewport: true, action: chooseFile }],
   ['task-new-guided-setup', '/tasks/new', { viewport: true, action: openGuided }],
+  ['task-edit-add-delivery-menu', '/tasks/{carTask}/edit', { viewport: true, action: openAddMenu }],
   ['task-connections-detail', '/tasks/{carTask}'],
   ['run-connections', '/runs/{carRun}'],
   ['settings-connections-details', '/settings/connections', { action: openConnectionDetails }],
@@ -421,17 +422,17 @@ function mapPress(node, button) {
   };
 }
 
-/** The task form: open "Accounts the agent may use" and "Where the result goes". */
+/** The task form: open "Tools and accounts" and "Notify me and send results". */
 async function openSections(page) {
-  await page.getByRole('button', { name: /Accounts the agent may use/ }).click({ timeout: 8_000 });
-  await page.getByRole('button', { name: /Where the result goes/ }).click({ timeout: 8_000 });
+  await page.getByRole('button', { name: /Tools and accounts/ }).click({ timeout: 8_000 });
+  await page.getByRole('button', { name: /Notify me and send results/ }).click({ timeout: 8_000 });
   await page.waitForTimeout(600);
 }
 
 /** The task form: open the Deliveries section and the editor of the delivery whose summary starts with `text`. */
 function openDelivery(text) {
   return async (page) => {
-    await page.getByRole('button', { name: /Where the result goes/ }).click({ timeout: 8_000 });
+    await page.getByRole('button', { name: /Notify me and send results/ }).click({ timeout: 8_000 });
     const row = page.getByTestId(/^delivery-/).filter({ hasText: text }).first();
     await row.getByRole('button', { name: 'Edit', exact: true }).click({ timeout: 5_000 });
     await page.getByRole('dialog').waitFor({ timeout: 5_000 });
@@ -441,7 +442,7 @@ function openDelivery(text) {
 
 /** The spreadsheet delivery's file chooser. */
 async function chooseFile(page) {
-  await page.getByRole('button', { name: /Where the result goes/ }).click({ timeout: 8_000 });
+  await page.getByRole('button', { name: /Notify me and send results/ }).click({ timeout: 8_000 });
   const row = page.getByTestId(/^delivery-/).filter({ hasText: 'Add a row to' }).first();
   await row.getByRole('button', { name: 'Edit', exact: true }).click({ timeout: 5_000 });
   await page.getByRole('button', { name: 'Change', exact: true }).click({ timeout: 5_000 });
@@ -449,9 +450,17 @@ async function chooseFile(page) {
   await page.waitForTimeout(600);
 }
 
+/** The task form: "Notify me and send results" with the Add a delivery menu open (E58.5). */
+async function openAddMenu(page) {
+  await page.getByRole('button', { name: /Notify me and send results/ }).click({ timeout: 8_000 });
+  await page.getByRole('button', { name: 'Add a delivery' }).click({ timeout: 5_000 });
+  await page.getByRole('menu').waitFor({ timeout: 5_000 });
+  await page.waitForTimeout(400);
+}
+
 /** The new task form: the guided setup of the deliveries section. */
 async function openGuided(page) {
-  await page.getByRole('button', { name: /Where the result goes/ }).click({ timeout: 8_000 });
+  await page.getByRole('button', { name: /Notify me and send results/ }).click({ timeout: 8_000 });
   await page.getByRole('button', { name: 'Keep a record of each run' }).click({ timeout: 5_000 });
   await page.getByRole('dialog').waitFor({ timeout: 5_000 });
   await page.waitForTimeout(400);

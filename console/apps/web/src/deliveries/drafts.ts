@@ -108,7 +108,11 @@ export interface DeliveryDraft {
 let seq = 0;
 export const newKey = (): string => `new-${(seq += 1)}`;
 
-export const KIND_ORDER: readonly DeliveryKind[] = ['email', 'sheet_row', 'folder', 'webhook'];
+// E58.5 (#1212): notifications first; a folder or a spreadsheet row is an export without the agent. Where the agent's own work goes
+// (a Drive folder, a sheet, a file name) belongs in the task's goal.
+export const NOTIFY_KINDS: readonly DeliveryKind[] = ['email', 'webhook'];
+export const EXPORT_KINDS: readonly DeliveryKind[] = ['sheet_row', 'folder'];
+export const KIND_ORDER: readonly DeliveryKind[] = [...NOTIFY_KINDS, ...EXPORT_KINDS];
 export const KIND_ADD_LABEL: Record<DeliveryKind, string> = { email: 'Email', sheet_row: 'Spreadsheet row', folder: 'Save to a folder', webhook: 'Webhook' };
 
 /** What a connection can do for a delivery kind. */

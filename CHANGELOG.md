@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Epic E58: a goal that saves to Google Drive works as written** (#1207: #1208, #1211, #1212, #1213; console 1.199.0). Details in `console/CHANGELOG.md`.
+  - **The whole Drive is the default for a Google connection** (`drive` in place of `drive.file`; an administrator can choose the narrow permission). **What the owner does, once:**
+    1. In your Google Cloud project, on the OAuth consent screen's (Google Auth Platform) **Data access** page, **add the scope** `https://www.googleapis.com/auth/drive`.
+    2. Set the app's publishing status to **In production** (in Testing every sign-in expires after 7 days; an unverified app works for your own accounts after Google's "Google hasn't verified this app" warning).
+    3. **Reconnect the Google account in Hexactra**: Settings → Connections and tools, **Reconnect to give Hexactra your whole Drive** on the account's row.
+  - **A write the owner switched on runs without asking**; only a step of unknown outcome asks before a repeat. New `AGENTS.md` principle: **"Simple by default, trust the agent"**.
+  - **"Where the result goes" is now "Notify me and send results"**: email and webhook first; spreadsheet row and folder under **More: export without the agent**. Deliveries are unchanged. Where the agent's own work goes is written in the goal, with no delivery configuration, for example:
+
+    > Sign in to my phone company's website and download every bill issued since {{Since}} as a PDF. Save each PDF to the folder "Phone-Bills" in my Google Drive, named "Phone bill YYYY-MM.pdf" after the bill's month; skip a bill whose file is already in the folder. For each bill you saved, add a row to the Google Sheet "Phone-Payments" with the bill date, the amount due, the due date and the link to the saved file. When you are done, email me a short summary: how many bills you saved, the total amount due, and links to the folder and the sheet.
+  - Not planned (owner decision): #1209 (a Connections section of visible files) and #1210 (a task form visibility warning).
+  - **Not performed:** the owner's acceptance with a real Google account (`console/docs/acceptance-connections.md`, "A goal that saves to Drive"). Everything was tested against the fake Google.
 - **Epic E57 close-out: agent files are documented, and their acceptance on a real node is written down** (#1162, epic #1133; documentation, no behaviour change).
   - The console's entries for agent files (the store and its 24-hour retention, the Files page, giving the agent a file, the file tools, `file_read`, uploads to websites, Google Drive and OneDrive, mail and MCP files, `web_fetch` keeping a file, the benchmark's file challenges and Files line) are in `console/CHANGELOG.md`. The owner guide is `console/docs/files.md`, the threat model `console/docs/security-files.md`, the decision records `docs/decisions/agent-files.md` and `console/docs/decisions/agent-files.md`, the node's directories and cleanup `docs/nodes.md` ("Agent files on a node").
   - **Nodes pick the change up with `hexactra agent update`** (a console deploy never updates a node). A node that is not updated answers `unsupported`, which the console reports as `node_outdated` with "run `hexactra agent update`"; a benchmark's file trials on it are `unsupported`.
