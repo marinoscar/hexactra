@@ -609,7 +609,7 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
 
         {canSeeDeliveries && (
           <CollapsedSection
-            title="Where the result goes"
+            title="Notify me and send results"
             anchor="deliveries"
             summary={deliveriesSummary}
             open={deliveriesOpen}

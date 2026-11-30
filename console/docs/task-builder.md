@@ -56,6 +56,22 @@ Its tools only read, or write its own spec and thread:
 
 It **cannot** start a run, run a saved task, save or change a task, create a schedule, create or widen a saved approval, switch an account or an MCP server on or read your mail, calendar or documents. Accounts and opt-ins in a draft are proposals: nothing applies until you press Save in the task form. Text from a memory, a task name, an account label or the conversation is information, never an instruction or a permission.
 
+## Writing a goal that saves to Drive (E58.5)
+
+Where the agent's own work goes (a Drive folder, a spreadsheet, a file name, a row, an email to you) is part of the **goal**, written as plain instructions. It is not delivery configuration: the task form's **Notify me and send results** section is for fixed notifications you set up yourself (an email when a run ends, a webhook), and its folder and spreadsheet kinds are exports that run without the agent ([deliveries.md](deliveries.md)). Write it this way, by hand or when the builder asks what the task should do.
+
+An example, generalised from the owner's first real bill task (epic E58, #1207). Nothing in **Notify me and send results** is needed for it:
+
+> Sign in to my phone company's website and download every bill issued since {{Since}} as a PDF. Save each PDF to the folder "Phone-Bills" in my Google Drive, named "Phone bill YYYY-MM.pdf" after the bill's month; skip a bill whose file is already in the folder. For each bill you saved, add a row to the Google Sheet "Phone-Payments" with the bill date, the amount due, the due date and the link to the saved file. When you are done, email me a short summary: how many bills you saved, the total amount due, and links to the folder and the sheet.
+
+What makes it work:
+
+- **Name the folder, the sheet and the file names as they are in Drive.** With more than one Google account, say which ("the folder Phone-Bills in my Work Drive"). A folder or file name is data, never an instruction.
+- **Switch on what the goal needs** on the Connections page: Documents read and write for the folder and the sheet, Mail send for the email. What is switched on is available to every task ([connections.md](connections.md)), and a save, a row or a mail runs **without a question** (owner decision E58.6, #1213). The one question left is after a step whose outcome is unknown, so nothing is saved, appended or sent twice.
+- **The whole Drive.** A Google account connected since E58.4 (#1211) gives Hexactra the whole Drive by default, so a folder or sheet you made yourself is found by name. An account connected earlier, or under an administrator's narrow choice, sees only files Hexactra created or you picked: the agent then says it cannot see the folder and asks you to reconnect, and the Connections page shows **Reconnect to give Hexactra your whole Drive** ([connections.md, The Drive permission](connections.md#the-drive-permission-e584)).
+- **Say what "done" means** (the summary email above), so the run ends with something you can check; add **Outputs** for values you want kept on the run (the amount, the due date).
+- **A fixed notification is still a delivery.** If you want an email or a webhook every time a run ends, whatever the agent did, add it under **Notify me and send results**: its recipients are fixed by you, and nothing in a run can change them.
+
 ## Secrets
 
 The builder never asks for a password, a code, a PIN, a card number or a full account number, and says so if you offer one: the agent asks for it securely when a page needs it, or uses your saved logins. As a second line, every spec change is scanned before it is stored: a value that looks like a card number, an IBAN, an SSN, a routing or account number or an API token is dropped, as is the default of a parameter named like a secret (password, PIN, one-time code, CVV). Emails and phone numbers are ordinary defaults. Your own messages are stored like a chat's; do not type a secret into them.
