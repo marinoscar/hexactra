@@ -31,6 +31,8 @@ export interface StageActions {
   provider?: string;
   /** The viewer may open Administration. */
   canAdmin?: boolean;
+  /** "Change what it can do" of a connection (E58.17: the fix of a capability that is off or a missing mailbox). */
+  onCapabilities?: () => void;
 }
 
 const TOUCH = { minHeight: { xs: 44, sm: 36 } } as const;

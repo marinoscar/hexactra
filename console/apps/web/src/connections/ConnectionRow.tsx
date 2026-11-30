@@ -4,9 +4,12 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { Box, Button, Chip, FormControlLabel, IconButton, ListItem, ListItemIcon, Menu, MenuItem, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import { CONNECTION_PROBLEMS, connectionProblem } from '@app/shared/connection-problems';
 
 import { HealthChip } from '../diagnostics/HealthChip';
 import type { DiagnosticSummary } from '../diagnostics/api';
+import { providerConsoleUrl } from '../diagnostics/words';
 import { RelativeTime, useBreakpoint } from '../ui';
 import type { Connection } from './api';
 import { ConnectionDetails } from './ConnectionDetails';
@@ -22,6 +25,8 @@ export interface ConnectionRowProps {
   health: DiagnosticSummary | null;
   canWrite: boolean;
   canReadRuns: boolean;
+  /** The viewer may open Administration (an administrator's fix gets its button; anyone else reads "Ask your administrator"). */
+  canAdmin?: boolean;
   busy: boolean;
   onRename: () => void;
   onCapabilities: () => void;
@@ -57,7 +62,7 @@ function WhatIsOn({ c }: { c: Connection }) {
   );
 }
 
-export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, busy, onRename, onCapabilities, onDefaults, onTest, onTogglePause, onReconnect, onDisconnect, onTools, onSignIn }: ConnectionRowProps) {
+export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, canAdmin = false, busy, onRename, onCapabilities, onDefaults, onTest, onTogglePause, onReconnect, onDisconnect, onTools, onSignIn }: ConnectionRowProps) {
   const { isPhone } = useBreakpoint();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
@@ -65,11 +70,20 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
     close();
     fn();
   };
-  const reason = reasonWords(c);
   const switchable = c.status === 'active' || c.status === 'paused';
   const testable = canWrite && c.status === 'active';
-  const signInRefused = !c.mcp && switchable && health?.needsReconnect === true;
-  const reconnectFirst = !c.mcp && (c.status === 'needs_reconnect' || c.status === 'revoked' || signInRefused || c.drive?.scope === 'narrow');
+  // E58.17: the problem in plain words, from the shared table: the reason a broken account is broken, else the last test's failure.
+  const broken = !c.mcp && (c.status === 'needs_reconnect' || c.status === 'revoked');
+  const tested = !c.mcp && switchable && health?.overall === 'fail' && health.problem && Object.prototype.hasOwnProperty.call(CONNECTION_PROBLEMS, health.problem.code) ? health.problem : null;
+  const problem = broken
+    ? connectionProblem(c.statusReason && c.statusReason !== 'NEEDS_RECONNECT' ? c.statusReason : 'CONNECTION_NEEDS_RECONNECT', { provider: c.provider, admin: canAdmin })
+    : tested
+      ? connectionProblem(tested.code, { provider: c.provider, api: tested.api, admin: canAdmin })
+      : null;
+  const reason = broken ? null : reasonWords(c);
+  const signInRefused = !c.mcp && switchable && (health?.needsReconnect === true || (tested !== null && problem?.action === 'reconnect'));
+  const reconnectFirst = !c.mcp && (broken || signInRefused || c.drive?.scope === 'narrow');
+  const consoleUrl = problem?.action === 'provider_console' ? providerConsoleUrl(c.provider, { data: tested?.api ? { api: tested.api } : undefined }) : null;
   return (
     <ListItem aria-label={`Connection ${c.label}`} divider sx={{ alignItems: 'flex-start', py: 1.5, gap: 1, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
       <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
@@ -81,7 +95,29 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
             {c.label}
           </Typography>
           <Chip size="small" color={STATUS_COLOR[c.status]} variant={c.status === 'active' ? 'outlined' : 'filled'} label={STATUS_WORDS[c.status]} />
+          {broken && problem && <Chip size="small" color="error" variant="outlined" label={problem.chip} data-testid="problem-chip" />}
           {switchable && <HealthChip summary={health} />}
+          {/* E58.17: the fix of the named problem, next to its chip (Reconnect is the filled button beside Test). */}
+          {canWrite && problem && !broken && problem.action === 'provider_console' && consoleUrl && (
+            <Button size="small" variant="contained" href={consoleUrl} target="_blank" rel="noopener noreferrer" sx={{ minHeight: { xs: 44, sm: 28 } }}>
+              {c.provider === 'google' ? 'Open Google Cloud' : 'Open Microsoft Entra'}
+            </Button>
+          )}
+          {canWrite && problem && !broken && problem.action === 'admin_settings' && (
+            <Button size="small" variant="contained" component={RouterLink} to="/admin/settings/connections" sx={{ minHeight: { xs: 44, sm: 28 } }}>
+              Open admin settings
+            </Button>
+          )}
+          {canWrite && problem && !broken && problem.action === 'change_capabilities' && (
+            <Button size="small" variant="outlined" onClick={onCapabilities} sx={{ minHeight: { xs: 44, sm: 28 } }}>
+              Change what it can do
+            </Button>
+          )}
+          {canWrite && problem && !broken && problem.action === 'test' && testable && (
+            <Button size="small" variant="outlined" onClick={onTest} sx={{ minHeight: { xs: 44, sm: 28 } }}>
+              Test again
+            </Button>
+          )}
           {c.defaultFor.map((g) => (
             <Chip key={g} size="small" variant="outlined" color="primary" label={`Default for ${GROUP_NAME[g].toLowerCase()}`} />
           ))}
@@ -100,11 +136,17 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
           {c.lastUsedAt ? <RelativeTime iso={c.lastUsedAt} prefix="Last used " /> : 'Not used yet'}
         </Typography>
         <ConnectionDetails connectionId={c.id} canReadRuns={canReadRuns} />
-        {/* E58.8: the last test found the sign-in refused (a 401 even after a fresh token): Reconnect (next to Test) is the fix. */}
-        {signInRefused && (
-          <Typography variant="body2" color="warning.main" sx={{ mt: 0.75 }}>
-            The service refused this account's sign-in. Reconnect it to use it again.
+        {/* E58.17: what happened and the one thing to press, in plain words (the same headline as the Test dialog and the notification). */}
+        {problem ? (
+          <Typography variant="body2" color={broken || problem.action === 'reconnect' ? 'warning.main' : 'text.secondary'} sx={{ mt: 0.75, overflowWrap: 'anywhere' }} data-testid="connection-problem">
+            {problem.text}
           </Typography>
+        ) : (
+          signInRefused && (
+            <Typography variant="body2" color="warning.main" sx={{ mt: 0.75 }}>
+              The service refused this account's sign-in. Press Reconnect and sign in again.
+            </Typography>
+          )
         )}
         {c.drive?.reconnectForFull && c.status === 'active' && !signInRefused && (
           <Box sx={{ mt: 1 }}>
