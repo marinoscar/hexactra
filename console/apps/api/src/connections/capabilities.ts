@@ -17,6 +17,7 @@
 import { z } from 'zod';
 
 import { isCapability, type Capability, type ConnectionProviderId } from './connections.constants';
+import type { ConnectionFilePort } from './files/connection-file-port';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Context and limits
@@ -38,6 +39,8 @@ export interface CapabilityLimits {
   outgoingMailBytes: number;
   /** Cells returned by a sheet read, or written by one append. */
   sheetCells: number;
+  /** One file streamed out of a connection into agent storage (E57.19, `ConnectionFilePort.getFile`), in bytes. The store's own cap (`files.maxFileMb`) applies as well. */
+  fileGetBytes: number;
 }
 
 export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.freeze({
@@ -45,6 +48,7 @@ export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.free
   attachmentBytes: 10 * 1024 * 1024,
   outgoingMailBytes: 18 * 1024 * 1024,
   sheetCells: 5_000,
+  fileGetBytes: 500 * 1024 * 1024,
 });
 
 /** A list page is never larger than this, whatever the caller asks. */
@@ -673,6 +677,8 @@ export interface CapabilityProvider {
   mail?(ctx: CapabilityContext): MailCapability | undefined;
   calendar?(ctx: CapabilityContext): CalendarCapability | undefined;
   documents?(ctx: CapabilityContext): DocumentsCapability | undefined;
+  /** The connection file port (E57.19, connections/files/connection-file-port.ts): a file's bytes, streamed. A provider without it offers no file transfer. */
+  files?(ctx: CapabilityContext): ConnectionFilePort | undefined;
 }
 
 export { isCapability };

@@ -11,7 +11,7 @@ import { UPLOAD_SENTENCES } from './upload';
 
 // errors:import E57.18 (#1152) file_read codes
 
-// errors:import E57.19 (#1153) connection file codes
+import { CONNECTION_FILE_SENTENCES } from './connection';
 
 import { SAVE_SENTENCES } from './save';
 
@@ -24,7 +24,7 @@ export const FILE_ERROR_TABLES = {
 
   // errors:table E57.18 (#1152) `read: READ_SENTENCES,`
 
-  // errors:table E57.19 (#1153) `connection: CONNECTION_FILE_SENTENCES,`
+  connection: CONNECTION_FILE_SENTENCES,
 
   save: SAVE_SENTENCES,
 } as const;

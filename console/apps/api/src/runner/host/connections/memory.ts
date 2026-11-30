@@ -23,6 +23,8 @@ export interface ConnectionsMemory {
   drafts?: Record<string, { connectionId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string }>;
   /** What the run has read through connections: the caps of the agent policy's context section are checked against it. */
   reads?: { messages: string[]; chars: number };
+  /** The bytes this run has brought from connections into agent storage (E57.19): checked against `connectionFileBytes`. */
+  fileBytes?: number;
   /** The MCP toolboxes this run opened with `open_toolbox` (E50.17): family ids (`mcp:<connectionId>`). Set only by the tool. */
   toolboxes?: string[];
 }
@@ -31,7 +33,12 @@ export interface ConnectionsMemory {
 export interface ConnectionReadLimits {
   messages: number;
   chars: number;
+  /** The most bytes one run brings from its connections into agent storage (E57.19, `connectionFileBytes`). Absent: the default. */
+  connectionFileBytes?: number;
 }
+
+/** 1 GB a run: two of the largest files the store takes. */
+export const DEFAULT_CONNECTION_FILE_BYTES = 1024 * 1024 * 1024;
 
 export const DEFAULT_CONNECTION_READ_LIMITS: Readonly<ConnectionReadLimits> = Object.freeze({ messages: 25, chars: 200_000 });
 

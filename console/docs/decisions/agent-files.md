@@ -145,6 +145,24 @@ Reference: [../runner.md](../runner.md#agent-files-in-runs-e5712), the package's
 - **`awaiting_save_dialog` names `save_dialog_accept`** "if you have that tool", because #1148 has not landed.
 - **One more code than section 5 lists for a download:** `DOWNLOAD_FAILED` and `DOWNLOADS_UNAVAILABLE` (the extension's, #1144), `NOT_ALLOWED` (the browser refused the address under the allowed sites), `NODE_OUTDATED`, `NO_BROWSER`, and the general `UNAVAILABLE` and `ABORTED`.
 
+### 11. The connection file port as built (#1153)
+
+Reference: [../connections.md](../connections.md#the-connection-file-port) and its guide "Adding file transfer to a connection". #1153 fixed these details, which the issue body left open or said differently. [decided]
+
+- **The port is reached through the hub** (`CapabilityHub.files(ctx)`), not as methods of `DocumentsCapability`: a stream cannot be validated against a result schema, so it has its own entry that runs the same gate.
+- **The file codes are reasons of `CapabilityError`, not new capability codes.** `NOT_SHARED_WITH_APP` is `NOT_FOUND` with `details.reason`; `connectionFileCode(e)` gives the closed code. Everything keyed by the capability code list (deliveries, the web app) is unchanged.
+- **The matrix declares the port in its own table** (`FILE_TRANSFER_MATRIX`), printed with the capability matrix in the docs and left out of `GET /api/connections/providers`, whose shape does not change.
+- **`file_get` takes `connection` and `file_id`**, the names every other document tool uses, not `account` and `file`: the owner's "which account" answer is told to the model as "call again with connection set to", and `file` already means a stored file's handle in the files toolset.
+- **The tool is its own file** (`tools/connections/files.ts`), not part of `docs.ts`, which would pass the 400-line limit.
+- **The files toolset got a port, an error table and no tool:** `ConnectionFilesPort` (`ctx.ext.files.connectionFiles.save(...)`) is how a host tool stores a connection's stream, and `CONNECTION_FILE_SENTENCES` holds the six sentences. The tool stays in the app because it reaches a console service.
+- **Three caps, each with its own sentence:** the port (`fileGetBytes`, `SOURCE_TOO_LARGE`), the store (`FILE_TOO_LARGE`, `QUOTA_EXCEEDED`) and the run (`connectionFileBytes`, `CONNECTION_FILE_CAP`), which is an optional field of the agent policy's context section beside the two read caps.
+- **A declared size is checked three times before the content is read through** (the adapter against its cap, the run's allowance, the store's `create`); the provider's response is open by then and is closed at once.
+- **Google native documents default to PDF**, and a binary file is never converted: `export_as` on one is refused unless the file already is that type.
+- **Microsoft exports nothing.** Graph can convert some Office files to PDF, but not on every kind of account; it is left out until an experiment on real accounts.
+- **A download that breaks off is started again, not resumed** (no `Range` request). The tool gives one file ten minutes at most.
+- **The Google layer reads a file through `OutboundHttp.open`**, the streaming request #1156 added (the guards of `send`, the body unread); `GoogleHttp.stream` puts the token, the 401 refresh, the backoff and the typed errors around it, up to the first byte.
+- **No real Google or Microsoft account was used.** Both adapters run against the repository's fakes; the points to confirm on real accounts are in [../connections.md](../connections.md#what-has-not-been-verified-and-what-the-owner-must-do).
+
 ## Not built / follow-ups
 
 - **No scanning of files** in v1; Chrome's own block is surfaced, nothing more (#1158).
