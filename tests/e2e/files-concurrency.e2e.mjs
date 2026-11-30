@@ -156,7 +156,7 @@ function handle(req, res) {
   }
 }
 
-const h = await createHarness({ prefix: 'hexactra-concurrency-e2e-', handle });
+const h = await createHarness({ prefix: 'hexactra-concurrency-e2e-', handlers: [handle] });
 const row = (id, name, fn) => (only && !only.has(String(id)) ? undefined : h.row(id, name, fn));
 
 try {

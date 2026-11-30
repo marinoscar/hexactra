@@ -147,7 +147,15 @@ LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-do
 HEXACTRA_E2E_ROWS=6,13 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-download.e2e.mjs   # some rows (development only)
 ```
 
-`files-concurrency.e2e.mjs` is automations at the same time (E57.23, #1157): two sessions on one profile and on two, downloading the same name from two sites and from one page origin at the same moment, the very same address answered to both at once, a file a page or a frame of another site makes, a page left open by a session that ended, 100 MB on two profiles in parallel, a 200 MB pull beside another session's actions, a download beside an upload, a session ending while another downloads, and ten files of one name. Every file a session receives is checked by sha256 against what the site served to THAT session (each session's page carries its name, and the site serves bytes by the request's Referer). It runs in CI after the download matrix. The guarantees and the limits are in [console/docs/files.md](../../console/docs/files.md#automations-at-the-same-time).
+`files-upload-matrix.e2e.mjs` is the upload matrix (E57.17, #1151): every way a website takes a file (a form's file field, a hidden input behind a label or a button, `multiple`, two files on a single field, `accept`, frames of the same and of another site, open and closed shadow roots, an input made on click, a site that sends on choose, drop zones with and without an input, `showOpenFilePicker`, a page that reads the file itself, a sliced upload, 500 MB, names that are not ASCII, two sessions at once on one profile, a disabled field, download on one site and upload to another, and the extension without access to file URLs) reaches the fixture site's server with the same name, size and sha256, or ends as the right typed failure. Its console rows (9b, 20, 21, T) run the console's `upload_file` tool against the same stack (`console/apps/api/test/real-chrome/`); they need the console installed with its packages built and `HEXACTRA_E2E_CONSOLE=1`, which CI sets. The result per row and the known limits are in [console/docs/files.md](../../console/docs/files.md#the-upload-matrix).
+
+```bash
+(cd console && npm ci && npm run build:packages)   # Node 24, for the console rows
+HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-upload-matrix.e2e.mjs
+node --test tests/e2e/lib/files-harness.test.mjs   # the harness's own checks, no browser
+```
+
+`files-concurrency.e2e.mjs` is automations at the same time (E57.23, #1157): two sessions on one profile and on two, downloading the same name from two sites and from one page origin at the same moment, the very same address answered to both at once, a file a page or a frame of another site makes, a page left open by a session that ended, 100 MB on two profiles in parallel, a 200 MB pull beside another session's actions, a download beside an upload, a session ending while another downloads, and ten files of one name. Every file a session receives is checked by sha256 against what the site served to THAT session (each session's page carries its name, and the site serves bytes by the request's Referer). Each session acts in a tab of its own (`new_tab`, then `tab_id` on every action): an action without `tab_id` runs on the browser's active tab, whoever opened it. It runs in CI after the upload matrix. The guarantees and the limits are in [console/docs/files.md](../../console/docs/files.md#automations-at-the-same-time).
 
 ```bash
 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-concurrency.e2e.mjs
@@ -155,7 +163,7 @@ LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-co
 
 The matrix's parts are made to be reused by the other agent-files e2e tests:
 
-- `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`. `createHarness({ handle })` mounts a test's own routes before the fixture's (#1157).
+- `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`.
 - `tests/e2e/remote-fixture/files/fixture.mjs`: `createFilesFixture()` serves the pages of that directory under `/files/` and one handler per kind of download under `/dl/`, on two host names, and `expected(key)` gives the size and sha256 of what a handler sent.
 
 ## Spikes

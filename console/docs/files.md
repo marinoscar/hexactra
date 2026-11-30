@@ -395,6 +395,45 @@ Every way Chrome hands the agent a file is proven case by case on real, headful 
 4. **Safe Browsing verdicts are not verified in CI.** Chromium and Chrome for Testing have no Safe Browsing key, so only Chrome's built-in file-type rule can be produced there. The extension treats every verdict other than "safe" and "accepted" the same way (a unit test replays each one). A real node checks it: #1162.
 5. **The word for a nameless file in a person's Chrome in another language.** Chrome calls a file nothing names `download`, in the browser's language. A node's own Chrome runs in English and the file is stored as `file`; in a person's Chrome set to another language the word is theirs and is kept.
 
+## The upload matrix
+
+Every way a website takes a file is proven case by case on real, headful Chromium (E57.17, #1151): `tests/e2e/files-upload-matrix.e2e.mjs`, run by CI in the job "Remote control e2e (real Chromium)", step "Run the upload matrix e2e". Each row puts files on the fixture page `tests/e2e/remote-fixture/files/upload-matrix.html` the way the console's upload port does (a complete `down` transfer per file, the fabric's `upload_file`, the transfer deleted), and the fixture site's own server (`tests/e2e/remote-fixture/files/uploads.mjs`) reads what the page sends (multipart, JSON, slices) as a stream and records the name, size and SHA-256 of each file. A row compares that with what was sent, never with what the node said. The rows marked *console* run the console's own `upload_file` tool (the files package through `executeTool`, the host's `FabricUploads` and the real `FabricClient`) against the same control plane and node: `apps/api/test/real-chrome/upload-tool.real-chrome.ts`, which the matrix runs with its own jest config (never part of `npm test`). Only the agent file store is in memory there; the store is proven against Postgres and object storage in `agent-files*.db.spec.ts`.
+
+| # | Case | What happens | Proven |
+|---|---|---|---|
+| 1 | Visible `<input type=file>` in a form, sent by its submit button | received, mechanism `input`; nothing is sent until the form is | yes |
+| 2 | Hidden input behind a styled label / behind a styled button whose script clicks it | label: `input`. Button: `chooser` (the page's own chooser is intercepted and answered: no dialog) | yes |
+| 3 | `multiple` input, three files | three received, in the order given | yes |
+| 4 | Single input, two files | `FIELD_SINGLE`, nothing set, nothing sent | yes |
+| 5 | `accept=".pdf"` given a PNG | set (Chrome does not block it); the result says `field_accepts: ".pdf"` and the tool tells the model the type may not match | yes |
+| 6 | Input inside an iframe: same origin, and a frame of another site | same origin: `input` by deep selector. Another site: `chooser`, by position (fixed in #1151, see below) | yes |
+| 7 | Input inside a shadow root: open, and closed | open: `input` by deep selector. Closed: `chooser` | yes |
+| 8 | Input created by script only after the button is clicked | `chooser` | yes |
+| 9 | Site that uploads on choose (no submit) | received once; *console*: the step is an intent before the browser is asked, done once (9b) | yes |
+| 10 | Drop zone with a hidden input | received through the input (`input`), two files in order | yes |
+| 11 | Drop zone with no input at all | received, mechanism `drop` (a trusted drag carrying the files) | yes |
+| 12 | `showOpenFilePicker()` | received through the native file dialog (`native_chooser`, `verified: false`), typed with xdotool | yes, Chromium's GTK dialog under Xvfb (limit 1) |
+| 13 | Site reads the file in the page (FileReader) and posts JSON | content received, same SHA-256 | yes |
+| 14 | Chunked upload by the site (several requests) | the whole file, reassembled from six 1 MiB requests | yes |
+| 15 | 500 MB file (exactly the cap) | received whole; the node agent's and the fabric's peak memory grow by a few MB, the site's server reads it as a stream; the staged copy is removed when the session ends | yes |
+| 16 | Name with spaces, accents and emoji | received under the name as stored; also on a node whose own locale is C (16b: the agent starts Chrome in C.UTF-8) | yes |
+| 17 | Two sessions upload different files at the same time on one profile | each site receives its own; each session stages under its own directory | yes |
+| 18 | Disabled input | `FIELD_DISABLED`, nothing sent | yes |
+| 19 | Download on site A, then upload to site B, in one session | site B receives the SHA-256 site A sent | yes |
+| 20 | A file the owner added on the Files page | *console*: received by its handle, under its name | yes |
+| 21 | Stop pressed during staging | *console*: nothing is sent to the browser, nothing is set on the page, every transfer is deleted, nothing is staged on the node | yes |
+| 22 | The extension without access to file URLs (a force-installed extension until the owner switches it on) | a file field: `native_chooser` with one file; two files, and a drop zone with no input: `FILE_ACCESS_OFF` | yes, on an attended node with the switch off |
+| T | The console tool and `mail_attachment_to_browser`'s upload | *console*: two files on a `multiple` field in order; a mail attachment kept by the host (`keep`, then the same upload) reaches a drop zone; a page outside the allowed sites is refused before anything is staged | yes |
+
+After the suite every staging directory of every node is empty, the transfer store holds nothing, and no answer to an upload and no log holds a staged path. A session runs its uploads in its own tab (`new_tab`, then `tab_id`): an action that names no tab runs on the browser's active tab, whichever session opened it.
+
+**Fixed by the matrix (#1151).** A file field inside a frame of another site (an embedded uploader) runs in its own renderer: Chrome sends its chooser to that frame's own target, so the tab's interception did not see it and the upload failed with `NO_FILE_FIELD` after the wait. The extension now intercepts the tab's out-of-process frames too, for the length of the one action (`Target.setAutoAttach` with flat sessions, `Page` enabled there and disabled again with the tab's), and answers the chooser on the frame's own session.
+
+**Known limits:**
+
+1. **The native file dialog is proven only as Chromium's own GTK dialog under Xvfb with no window manager.** A desktop portal dialog (GNOME), a KDE dialog, a real window manager and branded Google Chrome with the force-installed extension need a real node: #1162.
+2. **Only one level of frames of other sites is intercepted.** A frame of another site inside a frame of another site is not followed; that case is not tested here.
+
 ## Automations at the same time
 
 Several runs, chats and batch rows of one owner (and of different owners on one node) may use one browser profile at the same moment (E57.23, #1157). What is guaranteed, and what is not:
@@ -413,6 +452,8 @@ Several runs, chats and batch rows of one owner (and of different owners on one 
 
 - **A file a page makes itself (an "Export" that builds the file in the page), on a site two jobs both have open** (also as a frame inside another site, and also a page a finished job left open) **may be given to nobody.** It is cancelled on an unattended node, counted, and both jobs are told: `wait_for_download` answers at once with `A download finished but could not be matched to this job, so it was not kept: ...`, and the agent asks again with `download_url` or starts the export again. The very same address answered to two jobs at the same moment is treated the same way.
 - With no evidence at all (a `data:` file from a page that sends no referrer), every job on that browser is told.
+
+**Each job acts in its own tab.** Tab ownership decides whose download a file is; it never routes an action: an action without a tab runs on the browser's active tab, whoever opened it. Two jobs on one profile at the same time each open their own tab and name it on every action.
 
 **Recommendation.** For heavy file work in parallel (batches that download, two tasks exporting from one site at the same time), **give each automation its own browser profile** ([nodes](../../docs/nodes.md#agent-files-on-a-node)). On a profile of its own a job never shares a page with another, so nothing is ever unmatched.
 

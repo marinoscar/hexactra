@@ -87,6 +87,8 @@ jobs:
       - run: node scripts/gen-sensitive-patterns.mjs --check
       # The extension's copy of the console's file name rules is generated too (E57.2, #1135).
       - run: node scripts/gen-file-name-rules.mjs --check
+      # The agent-files e2e harness's own checks (#1151): the directory walk that a node's cleanup can race, the upload site's parsers.
+      - run: node --test tests/e2e/lib/files-harness.test.mjs
 
   agent-sync:
     name: Agent instructions sync
@@ -157,6 +159,23 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-download.e2e.mjs
+      # The upload matrix (E57.17, #1151): every way a site takes a file, on real, headful Chromium, from the fabric's
+      # upload_file to what the site's own server received (name, size, sha256). Its console rows run the console's
+      # upload_file tool (the real host upload port and fabric client) against the same stack, so the console is installed
+      # and its packages built here (Node 24). A row that cannot be produced on this runner is "not verified here" and is
+      # not counted as passed; a failing row fails the step; in CI no row may be skipped.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Install the console and build its packages
+        working-directory: console
+        run: npm ci && npm run build:packages
+      - name: Run the upload matrix e2e
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload-matrix.e2e.mjs
       # Automations at the same time (E57.23, #1157): sessions on one profile and on two never get, lose, overwrite or block
       # each other's files. Every file is checked by sha256 against what the site served to THAT session; a file given to
       # the wrong session fails its row. A row that cannot be produced here is printed as "not verified here".

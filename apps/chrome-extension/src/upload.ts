@@ -319,8 +319,8 @@ async function callValue<T>(tabId: number, fn: (...a: never[]) => unknown, args:
 }
 
 /** Run a page function with `this` bound to a page object and return its JSON value. */
-async function callOn<T>(tabId: number, objectId: string, fn: (...a: never[]) => unknown, args: unknown[]): Promise<T> {
-  const r = await cdp.send<{ result?: Remote; exceptionDetails?: unknown }>(tabId, 'Runtime.callFunctionOn', {
+async function callOn<T>(tabId: number, objectId: string, fn: (...a: never[]) => unknown, args: unknown[], sessionId?: string): Promise<T> {
+  const r = await cdp.sendTo<{ result?: Remote; exceptionDetails?: unknown }>(tabId, sessionId, 'Runtime.callFunctionOn', {
     objectId,
     functionDeclaration: fn.toString(),
     arguments: args.map((value) => ({ value })),
@@ -330,8 +330,8 @@ async function callOn<T>(tabId: number, objectId: string, fn: (...a: never[]) =>
   return r.result?.value as T;
 }
 
-function release(tabId: number, objectId: string | undefined) {
-  if (objectId) void cdp.send(tabId, 'Runtime.releaseObject', { objectId }).catch(() => undefined);
+function release(tabId: number, objectId: string | undefined, sessionId?: string) {
+  if (objectId) void cdp.sendTo(tabId, sessionId, 'Runtime.releaseObject', { objectId }).catch(() => undefined);
 }
 
 let seq = 0;
@@ -347,17 +347,19 @@ interface Watched {
   objectId: string;
   key: string;
   info: FieldInfo;
+  /** The out-of-process frame the input is in (a child session of the tab's), or undefined: the tab itself. */
+  sessionId?: string;
 }
 
-async function watch(tabId: number, objectId: string): Promise<Watched> {
+async function watch(tabId: number, objectId: string, sessionId?: string): Promise<Watched> {
   const key = newKey();
-  const info = await callOn<FieldInfo>(tabId, objectId, pageWatchField, [key]);
-  return { objectId, key, info };
+  const info = await callOn<FieldInfo>(tabId, objectId, pageWatchField, [key], sessionId);
+  return { objectId, key, info, ...(sessionId === undefined ? {} : { sessionId }) };
 }
 
 /** The field's names, checked against what was set. */
 async function verify(tabId: number, w: Watched, names: string[]): Promise<number> {
-  const { names: got } = await callOn<{ names: string[] }>(tabId, w.objectId, pageReadField, [w.key]);
+  const { names: got } = await callOn<{ names: string[] }>(tabId, w.objectId, pageReadField, [w.key], w.sessionId);
   if (got.length !== names.length || got.some((n, i) => n !== names[i])) {
     throw new UploadError('FILES_NOT_SET', `the field holds ${got.length} of the ${names.length} file(s) after they were set`);
   }
@@ -447,43 +449,66 @@ async function drop(tabId: number, point: { x: number; y: number }, files: Stage
 async function chooser(tabId: number, point: { x: number; y: number }, files: StagedFile[]): Promise<UploadDone | UploadNeedsNative> {
   const names = files.map((f) => f.name);
   let picker = false;
+  // The tab's frames of other sites run in their own renderers and open their own choosers: they are intercepted too (#1151).
+  let frames: string[] = [];
+  let autoAttached = false;
+  const intercepted: string[] = [];
   // The one place a CDP domain is enabled: Chrome ignores the interception without it (decision record, section 7).
   await cdp.send(tabId, 'Page.enable');
   try {
     await cdp.send(tabId, 'Page.setInterceptFileChooserDialog', { enabled: true });
-    const opened = cdp.waitForEvent<{ backendNodeId?: number; mode?: string }>(tabId, 'Page.fileChooserOpened', CHOOSER_WAIT_MS);
-    let event: { backendNodeId?: number; mode?: string } | null;
+    autoAttached = true;
+    frames = await cdp.frameSessions(tabId).catch(() => []);
+    for (const sessionId of frames) {
+      try {
+        await cdp.sendTo(tabId, sessionId, 'Page.enable');
+        intercepted.push(sessionId);
+        await cdp.sendTo(tabId, sessionId, 'Page.setInterceptFileChooserDialog', { enabled: true });
+      } catch {
+        // A frame that went away, or cannot be intercepted: a chooser it opens is the native dialog, as before.
+      }
+    }
+    const opened = cdp.waitForSessionEvent<{ backendNodeId?: number; mode?: string }>(tabId, 'Page.fileChooserOpened', CHOOSER_WAIT_MS);
+    let got: { params: { backendNodeId?: number; mode?: string }; sessionId: string | undefined } | null;
     try {
       await cdp.clickAt(tabId, point.x, point.y);
-      event = await opened.promise;
+      got = await opened.promise;
     } finally {
       opened.cancel();
     }
+    const event = got?.params ?? null;
+    // The input is a node of the target that opened the chooser: the tab, or one of its frames.
+    const session = got?.sessionId;
     if (event && typeof event.backendNodeId === 'number') {
       if (names.length > 1 && event.mode !== 'selectMultiple') throw new UploadError('FIELD_SINGLE', `the file field takes one file and ${names.length} were given`);
       // The input the page clicked, which may be in no document: read back through its own object.
       let watched: Watched | null = null;
       try {
-        const node = await cdp.send<{ object?: Remote }>(tabId, 'DOM.resolveNode', { backendNodeId: event.backendNodeId });
-        if (node.object?.objectId) watched = await watch(tabId, node.object.objectId);
+        const node = await cdp.sendTo<{ object?: Remote }>(tabId, session, 'DOM.resolveNode', { backendNodeId: event.backendNodeId });
+        if (node.object?.objectId) watched = await watch(tabId, node.object.objectId, session);
       } catch {
         watched = null;
       }
       try {
         if (watched) refuseShape(watched.info, names.length);
-        await cdp.send(tabId, 'DOM.setFileInputFiles', { backendNodeId: event.backendNodeId, files: files.map((f) => f.path) });
+        await cdp.sendTo(tabId, session, 'DOM.setFileInputFiles', { backendNodeId: event.backendNodeId, files: files.map((f) => f.path) });
         if (!watched) return { set: names.length, mechanism: 'chooser', verified: false };
         // The page hears `change` a moment after the command answers.
         await sleep(50);
         const set = await verify(tabId, watched, names);
         return { set, mechanism: 'chooser', verified: true, ...accepts(watched.info) };
       } finally {
-        release(tabId, watched?.objectId);
+        release(tabId, watched?.objectId, session);
       }
     }
     // The page called `showOpenFilePicker`: it got an AbortError that names the interception, and only the native dialog answers it.
     picker = event !== null;
   } finally {
+    for (const sessionId of intercepted) {
+      await cdp.sendTo(tabId, sessionId, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined);
+      await cdp.sendTo(tabId, sessionId, 'Page.disable').catch(() => undefined);
+    }
+    if (autoAttached) await cdp.releaseFrameSessions(tabId, frames);
     await cdp.send(tabId, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined);
     await cdp.send(tabId, 'Page.disable').catch(() => undefined);
   }
