@@ -6,7 +6,8 @@
 //   * every request carries a bearer token that belongs to an account; the data it answers with is that account's only (two
 //     connections never see each other's mail), and an unknown token is a 401;
 //   * every endpoint needs the scope the decision record names; a missing scope is 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT;
-//   * `drive.file` sees only files the account's app created or "picked" (`pick`), a Drive get of any other file is 404;
+//   * `drive.file` sees only files the account's app created or "picked" (`pick`), a Drive get of any other file is 404; the full
+//     `drive` scope (E58.4, DRIVE_FULL_SCOPE) sees every file of the account (an account gets it only when a consent asked for it);
 //   * the token endpoint checks the PKCE verifier, the redirect URI and the client secret; a refresh token that was revoked is
 //     `invalid_grant`;
 //   * it records every request (method, path, query, parsed body) for assertions on request shape, and can fail, drop or delay
@@ -16,7 +17,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 
 import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStream } from '../../../oauth-client/outbound-http';
-import { SCOPE } from '../google.scopes';
+import { DRIVE_FULL_SCOPE, SCOPE } from '../google.scopes';
 
 export interface RecordedRequest {
   method: string;
@@ -670,7 +671,7 @@ export class FakeGoogle extends OutboundHttp {
   // ---- Drive -----------------------------------------------------------------------------------------------------------------
 
   private canSee(a: FakeGoogleAccount, f: DriveFile): boolean {
-    return f.visible && a.hasScope(SCOPE.driveFile);
+    return a.hasScope(DRIVE_FULL_SCOPE) || (f.visible && a.hasScope(SCOPE.driveFile));
   }
 
   private fileOut(f: DriveFile) {
@@ -686,9 +687,9 @@ export class FakeGoogle extends OutboundHttp {
         return json(stub.stub.status, stub.stub.body ?? {}, stub.stub.headers);
       }
     }
-    if (rec.method === 'GET' && path === '/about') return this.needs(a, SCOPE.driveFile) ?? json(200, { user: { kind: 'drive#user' } });
+    if (rec.method === 'GET' && path === '/about') return this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE) ?? json(200, { user: { kind: 'drive#user' } });
     if (rec.method === 'GET' && path === '/files') {
-      const denied = this.needs(a, SCOPE.driveFile);
+      const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
       if (denied) return denied;
       const q = qp('q') ?? '';
       let hits = a.files.filter((f) => this.canSee(a, f));
@@ -703,7 +704,7 @@ export class FakeGoogle extends OutboundHttp {
     }
     const m = /^\/files\/([^/]+)$/.exec(path);
     if (rec.method === 'GET' && m) {
-      const denied = this.needs(a, SCOPE.driveFile);
+      const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
       if (denied) return denied;
       const f = a.files.find((x) => x.id === decodeURIComponent(m[1]!));
       if (!f || !this.canSee(a, f)) return gerr(404, 'NOT_FOUND', 'notFound', `File not found: ${f?.name ?? m[1]}.`);
@@ -715,7 +716,7 @@ export class FakeGoogle extends OutboundHttp {
     }
     const ex = /^\/files\/([^/]+)\/export$/.exec(path);
     if (rec.method === 'GET' && ex) {
-      const denied = this.needs(a, SCOPE.driveFile);
+      const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
       if (denied) return denied;
       const f = a.files.find((x) => x.id === decodeURIComponent(ex[1]!));
       if (!f || !this.canSee(a, f)) return gerr(404, 'NOT_FOUND', 'notFound', `File not found: ${f?.name ?? ex[1]}.`);
@@ -728,7 +729,7 @@ export class FakeGoogle extends OutboundHttp {
       return { status: 200, headers: { 'content-type': mime }, body: '', media: f.body ?? (() => Readable.from([exported])) };
     }
     if (rec.method === 'POST' && path === '/files') {
-      const denied = this.needs(a, SCOPE.driveFile);
+      const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
       if (denied) return denied;
       const b = rec.json as { name: string; mimeType: string; parents?: string[] };
       const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: b.name, mimeType: b.mimeType, parents: b.parents ?? [], modifiedTime: isoNow(), visible: true };
@@ -747,12 +748,12 @@ export class FakeGoogle extends OutboundHttp {
    * where the session is gets 308 with what it holds, so the client resumes.
    */
   private resumable(rec: RecordedRequest, a: FakeGoogleAccount, raw: Buffer | null): OutboundResponse {
-    const denied = this.needs(a, SCOPE.driveFile);
+    const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
     if (denied) return denied;
     const uploadId = rec.query.upload_id?.[0];
     if (rec.method === 'POST' && !uploadId) {
       const meta = (rec.json ?? {}) as { name?: string; mimeType?: string; parents?: string[] };
-      for (const p of meta.parents ?? []) if (!a.files.some((f) => f.id === p && f.visible)) return gerr(404, 'NOT_FOUND', 'notFound');
+      for (const p of meta.parents ?? []) if (!a.files.some((f) => f.id === p && this.canSee(a, f))) return gerr(404, 'NOT_FOUND', 'notFound');
       const id = `up-${randomUUID()}`;
       a.uploadSessions.set(id, { name: meta.name ?? 'untitled', mimeType: meta.mimeType ?? rec.headers['x-upload-content-type'] ?? 'application/octet-stream', parents: meta.parents ?? [], next: 0, hash: createHash('sha256'), held: [] });
       return json(200, {}, { location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${id}` });
@@ -802,7 +803,7 @@ export class FakeGoogle extends OutboundHttp {
   }
 
   private upload(rec: RecordedRequest, a: FakeGoogleAccount): OutboundResponse {
-    const denied = this.needs(a, SCOPE.driveFile);
+    const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
     if (denied) return denied;
     const boundary = /boundary=(\S+)/.exec(rec.headers['content-type'] ?? '')?.[1];
     if (!boundary || !rec.text) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');

@@ -5,8 +5,9 @@
 //   * the docs: the table in docs/connections.md is generated from this and a test fails when they differ
 //     (`UPDATE_CAPABILITY_MATRIX_DOC=1 npx jest capability-matrix` rewrites it; review the diff).
 // The Google column follows the decision record (docs/decisions/connections-auth.md) and the Google chapter of docs/connections.md:
-// with the narrow `drive.file` permission the app finds and opens only the files it created or the owner picked (search, metadata,
-// folders), while a document or spreadsheet given by id or link is read and changed through the Docs and Sheets permissions without
+// with the full `drive` permission (the default since E58.4, #1211; read per connection with `driveScopeOf`) the app finds and opens
+// the whole Drive; with the narrow `drive.file` permission (an administrator's opt-in) only the files it created or the owner picked
+// (search, metadata, folders). Either way a document or spreadsheet given by id or link is read and changed through the Docs and Sheets permissions without
 // a pick. PROVISIONAL like the record: nothing here was tried on a real account.
 import { CAPABILITY_METHODS, type CapabilityService, type Effect } from './capabilities';
 import type { Capability } from './connections.constants';
@@ -35,8 +36,8 @@ const limited = (note: string): MatrixCell => ({ support: 'limited', note });
 const no = (note: string): MatrixCell => ({ support: 'unsupported', note });
 const row = (google: MatrixCell, work: MatrixCell, personal: MatrixCell = work): Record<MatrixColumn, MatrixCell> => ({ google, microsoft_work: work, microsoft_personal: personal });
 
-const PICKED = 'Only files the app created or you picked (the narrow Drive permission).';
-const PICKED_FOLDER = 'Into a folder only when the app created it or you picked it (the narrow Drive permission); otherwise the root.';
+const PICKED = 'The whole Drive with the full Drive permission (the default, E58.4); a connection made with the narrow permission (an administrator\'s opt-in, or connected before) sees only files the app created or you picked until it is reconnected.';
+const PICKED_FOLDER = 'Any folder with the full Drive permission (the default); with the narrow permission, only a folder the app created or you picked, otherwise the root.';
 const NOTIFY = 'Changing an event that has attendees emails them at Microsoft, which cannot be turned off: it is refused unless notifying is allowed.';
 const WORKBOOK_PERSONAL = 'Excel workbook calls are not confirmed to work on personal OneDrive; refused until an experiment shows they do.';
 

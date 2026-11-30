@@ -25,6 +25,7 @@ import { ConnectionTokenStore } from './connection-token.store';
 import { ConnectionTokensService } from './connection-tokens.service';
 import { ConnectionUsageRegistry, type ConnectionUsage } from './connection-usage.registry';
 import { capabilitiesOf, toView, type ConnectionView } from './connection-view';
+import type { DriveScope } from './drive-scope';
 import { McpCatalogService } from './mcp/mcp-catalog.service';
 import { McpConnectionsService } from './mcp/mcp-connections.service';
 import { readMcpConfig } from './mcp/mcp-config';
@@ -71,7 +72,12 @@ export class ConnectionsService {
     return this.prisma.forUser({ userId });
   }
 
-  private view(row: Connection, mcp?: Map<string, { total: number; enabled: number; needsReview: number; titles?: string[] }>): ConnectionView {
+  /** E58.4: the Drive permission the administrator asks for (a Google connection granted less shows "Reconnect to give Hexactra your whole Drive"). */
+  private async wantedDrive(): Promise<DriveScope> {
+    return (await this.apps.system()).google.driveScope;
+  }
+
+  private view(row: Connection, mcp?: Map<string, { total: number; enabled: number; needsReview: number; titles?: string[] }>, wanted: DriveScope = 'full'): ConnectionView {
     if (row.provider === 'mcp') {
       const cfg = readMcpConfig(row.config);
       const s = mcp?.get(row.id);
@@ -81,12 +87,12 @@ export class ConnectionsService {
       return { ...toView(row, []), ...(cfg ? { mcp: { url: cfg.url, auth: cfg.auth.kind, serverName: cfg.server?.name ?? null, tools, toolsFetchedAt: cfg.toolsFetchedAt ?? null, purpose } } : {}) };
     }
     const adapter = isProviderId(row.provider) ? this.registry.get(row.provider) : undefined;
-    return toView(row, adapter ? adapter.capabilitiesGranted(row.grantedScopes) : capabilitiesOf(row));
+    return toView(row, adapter ? adapter.capabilitiesGranted(row.grantedScopes) : capabilitiesOf(row), wanted);
   }
 
   /** A view with what an MCP connection adds (its tool counts). */
   private async viewOf(row: Connection): Promise<ConnectionView> {
-    return this.view(row, row.provider === 'mcp' ? await this.mcpCatalog.summaries([row.id]) : undefined);
+    return this.view(row, row.provider === 'mcp' ? await this.mcpCatalog.summaries([row.id]) : undefined, await this.wantedDrive());
   }
 
   private async mine(userId: string, id: string): Promise<Connection> {
@@ -101,14 +107,15 @@ export class ConnectionsService {
   async list(userId: string): Promise<ConnectionView[]> {
     const rows = await this.db(userId).connection.findMany({ orderBy: [{ provider: 'asc' }, { label: 'asc' }] });
     const mcp = await this.mcpCatalog.summaries(rows.filter((r) => r.provider === 'mcp').map((r) => r.id));
-    return rows.map((r) => this.view(r, mcp)).sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
+    const wanted = await this.wantedDrive();
+    return rows.map((r) => this.view(r, mcp, wanted)).sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
   }
 
   /** One connection with what uses it (tasks, deliveries: nothing registers a source until E39.6). */
   async get(userId: string, id: string): Promise<ConnectionView & { usedBy: ConnectionUsage[] }> {
     const row = await this.mine(userId, id);
     const mcp = row.provider === 'mcp' ? await this.mcpCatalog.summaries([row.id]) : undefined;
-    return { ...this.view(row, mcp), usedBy: await this.usage.list(userId, id) };
+    return { ...this.view(row, mcp, await this.wantedDrive()), usedBy: await this.usage.list(userId, id) };
   }
 
   providers(): Promise<ProviderAvailability[]> {
@@ -169,7 +176,7 @@ export class ConnectionsService {
       return tx.connection.update({ where: { id }, data: { label, capabilities: next, defaultFor } });
     });
     await this.events.audit(userId, CONNECTION_AUDIT.updated, id, { provider: row.provider, capabilities: next, defaultFor, renamed: label !== row.label, consentStarted: consent !== null });
-    return { connection: this.view(updated), consent };
+    return { connection: this.view(updated, undefined, await this.wantedDrive()), consent };
   }
 
   /** An MCP connection has a name and tools, not capabilities or defaults (the owner switches tools in its tool list). */

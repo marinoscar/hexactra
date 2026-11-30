@@ -47,6 +47,10 @@ export interface OAuthDiagnosticProvider {
   capabilitiesGranted(scopes: readonly string[]): Capability[];
   /** One cheap read for a capability. Never throws for a provider answer. */
   check(capability: Capability, accessToken: string, signal: AbortSignal): Promise<CapabilityCheck>;
+  /** E58.4 (Google): the Drive permission the granted scopes hold, reported by the `permissions` stage when Documents is on. */
+  driveScope?(scopes: readonly string[]): 'narrow' | 'full';
+  /** E58.4 (Google): the Drive permission the administrator asks for now; a narrower grant warns `DRIVE_RECONNECT_FOR_FULL`. */
+  wantedDriveScope?: 'narrow' | 'full';
 }
 
 /** A thrown sign-in failure (`ConnectionTokensService.getAccessToken`) as a closed code. Never the error's message. */
@@ -107,6 +111,18 @@ export function permissionsOutcome(capabilities: readonly Capability[], granted:
   return { status: 'fail', code: 'PERMISSION_MISSING', data: { capability: missing[0]!, missing: missing.length, checked: capabilities.length } };
 }
 
+/**
+ * E58.4: with Documents on, the `permissions` stage says which Drive permission was granted (`drive_scope`: `narrow` or `full`).
+ * A narrow grant while the administrator asks for the whole Drive warns `DRIVE_RECONNECT_FOR_FULL` (it keeps working narrow).
+ */
+export function withDriveScope(outcome: StageOutcome, input: Pick<ConnectionDiagnoseInput, 'capabilities' | 'grantedScopes'>, provider: Pick<OAuthDiagnosticProvider, 'driveScope' | 'wantedDriveScope'>): StageOutcome {
+  if (!provider.driveScope || !input.capabilities.some((c) => c === 'docs_read' || c === 'docs_write')) return outcome;
+  const scope = provider.driveScope(input.grantedScopes);
+  const data = { ...(outcome.data ?? {}), drive_scope: scope };
+  if (outcome.status === 'pass' && scope === 'narrow' && provider.wantedDriveScope === 'full') return { status: 'warn', code: 'DRIVE_RECONNECT_FOR_FULL', data };
+  return { ...outcome, data };
+}
+
 /** The provider's `Date` header against the server's clock. */
 export function clockOutcome(dates: readonly { header: string; at: number }[]): StageOutcome {
   for (const d of dates) {
@@ -142,7 +158,7 @@ export function diagnoseOAuthConnection(input: ConnectionDiagnoseInput, provider
     },
     // Read from the row, not from the provider: they say something even when the sign-in failed.
     { id: 'token_lifetime', independent: true, run: () => tokenLifetimeOutcome(input.token, now()) },
-    { id: 'permissions', independent: true, run: () => permissionsOutcome(input.capabilities, provider.capabilitiesGranted(input.grantedScopes)) },
+    { id: 'permissions', independent: true, run: () => withDriveScope(permissionsOutcome(input.capabilities, provider.capabilitiesGranted(input.grantedScopes)), input, provider) },
     // One read per capability, each on its own: one failing hides none of the others.
     ...input.capabilities.map(
       (capability): StageStep => ({

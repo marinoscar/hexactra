@@ -85,6 +85,13 @@ export const connectionViewSchema = z.object({
     })
     .optional()
     .describe('MCP servers only (`provider: mcp`): the address, how it signs in and what its tools stand at. Never a secret.'),
+  drive: z
+    .object({
+      scope: z.enum(['narrow', 'full']).describe('`full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).'),
+      reconnectForFull: z.boolean().describe('The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then.'),
+    })
+    .optional()
+    .describe('Google only (E58.4): the Drive permission this connection was granted.'),
 });
 export class ConnectionResponseDto extends createZodDto(connectionViewSchema) {}
 
@@ -150,6 +157,10 @@ export const saveAppSchema = z
       .regex(/^[A-Za-z0-9.-]+$/)
       .optional()
       .describe('Microsoft only: `common`, `organizations`, `consumers` or a tenant id.'),
+    driveScope: z
+      .enum(['narrow', 'full'])
+      .optional()
+      .describe("Google only (E58.4): the Drive permission the consent asks for. `full` (default): Google's `drive` scope, the whole Drive (a restricted scope: add it on the consent screen's Data access page and put the app In production). `narrow`: `drive.file`, only files the app created or the owner picked. A connection keeps what it was granted until it is reconnected."),
   })
   .strict();
 export class SaveConnectionAppDto extends createZodDto(saveAppSchema) {}
@@ -164,6 +175,7 @@ export const adminProviderSchema = z.object({
   clientId: z.string().nullable(),
   hasClientSecret: z.boolean().describe('A client secret is stored (never returned).'),
   tenant: z.string().nullable(),
+  driveScope: z.enum(['narrow', 'full']).nullable().describe('Google only (E58.4): the Drive permission the consent asks for. Null elsewhere.'),
   installed: z.boolean().describe('The code for this provider is installed on this deployment.'),
   redirectUri: z.string().describe('The redirect URI to register at the provider for this app.'),
   setupSteps: z.array(z.string()),

@@ -260,6 +260,18 @@ describe('connect an account', () => {
   });
 });
 
+describe('the whole Drive (E58.4)', () => {
+  it('a narrow Google connection offers "Reconnect to give Hexactra your whole Drive" and starts the same flow', async () => {
+    const narrow: Connection = { ...PERSONAL, status: 'active', drive: { scope: 'narrow', reconnectForFull: true } };
+    const host = renderPage({ 'GET /connections': [narrow, { ...WORK, drive: { scope: 'full', reconnectForFull: false } }], 'POST /connections/authorize': { authorizeUrl: 'https://accounts.example.test/consent?r=2', expiresAt: 'x' } });
+    await screen.findByRole('listitem', { name: 'Connection Personal' });
+    expect(within(row('Work')).queryByRole('button', { name: 'Reconnect to give Hexactra your whole Drive' })).not.toBeInTheDocument();
+    fireEvent.click(within(row('Personal')).getByRole('button', { name: 'Reconnect to give Hexactra your whole Drive' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.test/consent?r=2'));
+    expect(host.requests.find((r) => r.path === '/connections/authorize')?.body).toEqual({ provider: 'google', capabilities: ['docs_read'], loginHint: 'person.b@example.test', returnTo: '/settings/connections' });
+  });
+});
+
 describe('change what it can do', () => {
   it('turning one off is immediate and says the permission stays granted at the provider', async () => {
     const host = renderPage({ 'GET /connections': [WORK], [`PATCH /connections/${WORK.id}`]: { connection: { ...WORK, capabilities: ['mail_read', 'calendar_read'] }, consent: null } });
@@ -482,6 +494,18 @@ describe('the administrator page', () => {
     fireEvent.change(g.getByLabelText('Client secret'), { target: { value: 'a-new-secret' } });
     fireEvent.click(g.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(host.requests.filter((r) => r.method === 'PUT').at(-1)?.body).toEqual({ enabled: true, clientId: 'new-client-id', clientSecret: 'a-new-secret' }));
+  });
+
+  it('E58.4: the Google Drive permission is the whole Drive by default, says the trade-offs, and saves narrow when chosen', async () => {
+    const host = page(ADMIN, { 'GET /connections/admin/apps': [{ ...GOOGLE, driveScope: 'full' }, { ...MICROSOFT, driveScope: null }], 'PUT /connections/admin/apps/google': [{ ...GOOGLE, driveScope: 'narrow' }, MICROSOFT] });
+    const g = within(await screen.findByRole('region', { name: 'Google' }));
+    expect(g.getByRole('radio', { name: 'The whole Drive (recommended)' })).toBeChecked();
+    expect(g.getByText(/restricted permission/)).toBeInTheDocument();
+    expect(g.getByText(/expire every 7 days/)).toBeInTheDocument();
+    expect(within(card('Microsoft')).queryByRole('radio')).not.toBeInTheDocument();
+    fireEvent.click(g.getByRole('radio', { name: 'Only files Hexactra created or the owner picked' }));
+    fireEvent.click(g.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'PUT')?.body).toEqual({ enabled: true, clientId: 'google-client-id', driveScope: 'narrow' }));
   });
 
   it('removes an app only after asking', async () => {

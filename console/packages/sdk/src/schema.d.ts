@@ -12951,6 +12951,8 @@ export interface components {
                         enabled?: boolean;
                         clientId?: string | null;
                         pickerApiKey?: string | null;
+                        /** @enum {string} */
+                        driveScope?: "narrow" | "full";
                     };
                     microsoft?: {
                         enabled?: boolean;
@@ -13316,6 +13318,8 @@ export interface components {
                         enabled?: boolean;
                         clientId?: string | null;
                         pickerApiKey?: string | null;
+                        /** @enum {string} */
+                        driveScope?: "narrow" | "full";
                     };
                     microsoft?: {
                         enabled?: boolean;
@@ -13685,6 +13689,8 @@ export interface components {
                         enabled?: boolean;
                         clientId?: string | null;
                         pickerApiKey?: string | null;
+                        /** @enum {string} */
+                        driveScope?: "narrow" | "full";
                     };
                     microsoft?: {
                         enabled?: boolean;
@@ -19954,6 +19960,16 @@ export interface components {
                 /** @description What the server is for (E41.5): its own instructions (cleaned, at most 300 characters), else its first enabled tool titles. The server's words: render as text. */
                 purpose: string | null;
             };
+            /** @description Google only (E58.4): the Drive permission this connection was granted. */
+            drive?: {
+                /**
+                 * @description `full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).
+                 * @enum {string}
+                 */
+                scope: "narrow" | "full";
+                /** @description The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then. */
+                reconnectForFull: boolean;
+            };
         };
         ProviderAvailabilityResponseDto: {
             /** @enum {string} */
@@ -20055,6 +20071,16 @@ export interface components {
                 /** @description What the server is for (E41.5): its own instructions (cleaned, at most 300 characters), else its first enabled tool titles. The server's words: render as text. */
                 purpose: string | null;
             };
+            /** @description Google only (E58.4): the Drive permission this connection was granted. */
+            drive?: {
+                /**
+                 * @description `full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).
+                 * @enum {string}
+                 */
+                scope: "narrow" | "full";
+                /** @description The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then. */
+                reconnectForFull: boolean;
+            };
             /** @description What uses this connection (tasks, deliveries): removing it clears these and they show "connection removed". */
             usedBy: {
                 kind: string;
@@ -20100,6 +20126,16 @@ export interface components {
                     /** @description What the server is for (E41.5): its own instructions (cleaned, at most 300 characters), else its first enabled tool titles. The server's words: render as text. */
                     purpose: string | null;
                 };
+                /** @description Google only (E58.4): the Drive permission this connection was granted. */
+                drive?: {
+                    /**
+                     * @description `full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).
+                     * @enum {string}
+                     */
+                    scope: "narrow" | "full";
+                    /** @description The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then. */
+                    reconnectForFull: boolean;
+                };
             };
             consent: {
                 /** @description Send the browser here: the provider's consent screen. The flow is bound to this browser by an HttpOnly cookie set on this response. */
@@ -20143,6 +20179,8 @@ export interface components {
             /** @description A client secret is stored (never returned). */
             hasClientSecret: boolean;
             tenant: string | null;
+            /** @description Google only (E58.4): the Drive permission the consent asks for. Null elsewhere. */
+            driveScope: ("narrow" | "full") | null;
             /** @description The code for this provider is installed on this deployment. */
             installed: boolean;
             /** @description The redirect URI to register at the provider for this app. */
@@ -20164,6 +20202,11 @@ export interface components {
             clientSecret?: string;
             /** @description Microsoft only: `common`, `organizations`, `consumers` or a tenant id. */
             tenant?: string;
+            /**
+             * @description Google only (E58.4): the Drive permission the consent asks for. `full` (default): Google's `drive` scope, the whole Drive (a restricted scope: add it on the consent screen's Data access page and put the app In production). `narrow`: `drive.file`, only files the app created or the owner picked. A connection keeps what it was granted until it is reconnected.
+             * @enum {string}
+             */
+            driveScope?: "narrow" | "full";
         };
         DiagnosticReportResponseDto: {
             /** Format: uuid */
@@ -27513,6 +27556,16 @@ export interface components {
                     /** @description What the server is for (E41.5): its own instructions (cleaned, at most 300 characters), else its first enabled tool titles. The server's words: render as text. */
                     purpose: string | null;
                 };
+                /** @description Google only (E58.4): the Drive permission this connection was granted. */
+                drive?: {
+                    /**
+                     * @description `full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).
+                     * @enum {string}
+                     */
+                    scope: "narrow" | "full";
+                    /** @description The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then. */
+                    reconnectForFull: boolean;
+                };
             } | null;
             catalog: {
                 tools: {
@@ -27720,6 +27773,16 @@ export interface components {
                     toolsFetchedAt: string | null;
                     /** @description What the server is for (E41.5): its own instructions (cleaned, at most 300 characters), else its first enabled tool titles. The server's words: render as text. */
                     purpose: string | null;
+                };
+                /** @description Google only (E58.4): the Drive permission this connection was granted. */
+                drive?: {
+                    /**
+                     * @description `full`: the whole Drive (Google `drive`). `narrow`: only files the app created or the owner picked (`drive.file`).
+                     * @enum {string}
+                     */
+                    scope: "narrow" | "full";
+                    /** @description The administrator asks for the whole Drive and this connection was made with the narrow permission: reconnect to give Hexactra your whole Drive. It keeps working narrow until then. */
+                    reconnectForFull: boolean;
                 };
             };
             consent: {
