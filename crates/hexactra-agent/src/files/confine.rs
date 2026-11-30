@@ -344,6 +344,17 @@ impl Root {
         Ok(path)
     }
 
+    /// Check that `<root>/<dirs...>` is a directory reached through no
+    /// link, without creating anything. [`ConfineError::NotFound`] when it
+    /// does not exist.
+    pub fn check_dirs(&self, dirs: &[&str]) -> Result<(), ConfineError> {
+        let mut parts: Vec<&OsStr> = Vec::with_capacity(dirs.len());
+        for d in dirs {
+            parts.push(OsStr::new(segment(d)?));
+        }
+        self.walk(&parts, false).map(|_| ())
+    }
+
     /// Delete one file under the root (the link itself when it is a link;
     /// never a directory). `Ok(false)`: it was not there.
     pub fn remove_file(&self, untrusted: &Path) -> Result<bool, ConfineError> {

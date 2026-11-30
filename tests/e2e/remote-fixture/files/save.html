@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hexactra Fixture Save Dialog</title>
+<style>
+  body { margin: 8px; font: 13px sans-serif; }
+  button { display: inline-block; margin: 3px; padding: 14px 18px; border: 1px solid #888; background: #f4f4f4; font: inherit; }
+  input { font: inherit; width: 30em; }
+</style>
+</head>
+<body>
+  <h1>Save dialog</h1>
+  <!--
+    A site that saves through the operating system's Save dialog (`showSaveFilePicker`), as an editor or an export
+    button does. `?n=<name>` is the name the page suggests; `?slow=<ms>` waits that long between two writes.
+  -->
+  <button id="save" type="button">Save a copy…</button>
+  <p id="state">idle</p>
+  <!-- A field that would show stray keys: nothing may be typed into the page. -->
+  <input id="stray" aria-label="Notes">
+  <script>
+    const q = new URLSearchParams(location.search);
+    const suggested = q.get('n');
+    const slow = Number(q.get('slow') ?? 0);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.saved = { state: 'idle' };
+    const say = (s, extra = {}) => {
+      window.saved = { state: s, ...extra };
+      document.getElementById('state').textContent = s;
+    };
+    document.getElementById('save').addEventListener('click', async () => {
+      say('asking');
+      try {
+        const handle = await window.showSaveFilePicker(suggested === null ? {} : { suggestedName: suggested });
+        say('writing', { name: handle.name });
+        const w = await handle.createWritable();
+        await w.write('saved by the page\n');
+        if (slow) await sleep(slow);
+        await w.write(`suggested: ${suggested}\n`);
+        await w.close();
+        say('written', { name: handle.name });
+      } catch (e) {
+        say('failed', { error: String(e && e.name) });
+      }
+    });
+  </script>
+</body>
+</html>

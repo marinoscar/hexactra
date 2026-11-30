@@ -196,13 +196,15 @@ export async function createHarness({ prefix = 'hexactra-files-e2e-' } = {}) {
   }
 
   // --- an attended node: a Chromium the test starts (a person's own Chrome), and an agent attached to it ---------------
-  async function startAttendedNode({ name = 'files-e2e-attended' } = {}) {
+  // `askWhereToSave`: the person switched on "Ask where to save each file" (their setting; every download then waits
+  // behind Chrome's native Save dialog).
+  async function startAttendedNode({ name = 'files-e2e-attended', askWhereToSave = false } = {}) {
     const userDataDir = join(work, `chrome-${name}`);
     // The person's own download directory: their setting, written before the first start. The agent never writes a
     // preference in this mode; it is told the directory.
     const personDownloads = join(work, `person-downloads-${name}`);
     mkdirSync(join(userDataDir, 'Default'), { recursive: true });
-    writeFileSync(join(userDataDir, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: personDownloads, prompt_for_download: false } }));
+    writeFileSync(join(userDataDir, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: personDownloads, prompt_for_download: askWhereToSave } }));
     const socket = { HEXACTRA_BRIDGE_SOCKET: join(work, 'run', `${name}.sock`) };
     const agent = start(`agent-${name}`, join(binDir, 'hexactra-agent'), ['daemon', '--url', controlUrl, '--name', name, '--files-min-free-bytes', '1048576'], { ...socket, HEXACTRA_DOWNLOADS_DIR: personDownloads });
     const install = spawnSync('bash', [join(root, 'scripts', 'install-native-host.sh'), '--binary', join(binDir, 'hexactra-native-host'), '--user-data-dir', userDataDir, '--allow-root'], { env: { ...env, ...socket }, encoding: 'utf8' });

@@ -15,6 +15,10 @@
 //! `~/.local/share/hexactra/profiles`), it stages in the state directory:
 //! `${XDG_STATE_HOME:-~/.local/state}/hexactra/profile-staging/<profile>`.
 //!
+//! A file a page saves through its Save dialog (`showSaveFilePicker`,
+//! #1148) lands in `<staging>/<session>/native-<id>/<name>` in both modes:
+//! the Save picker refuses the same directories as the Open picker.
+//!
 //! Every path is built here from ids (a session id, Chrome's download id, an
 //! upload id): no model text and no page text becomes a directory name.
 
@@ -153,12 +157,6 @@ impl FileRoots {
             .join(download_id.to_string())
     }
 
-    /// `<download root>/<session>/native-<id>`: a file saved through a
-    /// native Save dialog (#1148).
-    pub fn native_save_dir(&self, session: Uuid, id: Uuid) -> PathBuf {
-        self.session_downloads(session).join(format!("native-{id}"))
-    }
-
     /// The root of upload staging for this browser. Outside the browser's
     /// profile, the cache, `~/.config` and `~/.local/share` (#1174).
     pub fn staging_root(&self) -> &Path {
@@ -206,6 +204,78 @@ impl FileRoots {
     /// `<staging>/<session>/<upload id>`: the files of one `upload_file`.
     pub fn upload_dir(&self, session: Uuid, upload_id: Uuid) -> PathBuf {
         self.session_staging(session).join(upload_id.to_string())
+    }
+
+    /// `<staging>/<session>/native-<id>`: the directory a page's file lands
+    /// in when the agent answers its Save dialog (`showSaveFilePicker`,
+    /// #1148). In the session's staging directory, not under the download
+    /// root as #1143 first had it: Chrome's Save picker refuses to write
+    /// inside the browser's profile, exactly as its Open picker refuses to
+    /// read there (measured, `tests/e2e/spikes/files/save-picker-dirs.mjs`),
+    /// and an unattended profile's download root is inside the profile.
+    pub fn native_save_dir(&self, session: Uuid, id: Uuid) -> PathBuf {
+        self.session_staging(session).join(native_dir_name(id))
+    }
+
+    /// Create [`Self::native_save_dir`] (0700) and return its path, for the
+    /// path typed into a Save dialog.
+    pub fn create_native_save_dir(&self, session: Uuid, id: Uuid) -> Result<PathBuf, ConfineError> {
+        self.ensure()
+            .map_err(|e| ConfineError::Io(e.kind().to_string()))?;
+        Root::open(&self.staging_root)?.create_dirs(&[&session.to_string(), &native_dir_name(id)])
+    }
+
+    /// The file a page wrote into [`Self::native_save_dir`], opened for
+    /// reading, or why there is none yet. Chrome writes a saved file into
+    /// `<name>.crswap` beside it and renames it when the page closes its
+    /// writer, so a directory that holds a swap file is still being written.
+    /// The file is whatever single regular file the directory holds: its
+    /// name is read from the disk, never taken from the dialog or the page.
+    pub fn open_native_save(&self, session: Uuid, id: Uuid) -> Result<NativeSave, ConfineError> {
+        let root = Root::open(&self.staging_root)?;
+        let dirs = [session.to_string(), native_dir_name(id)];
+        let dir = self.native_save_dir(session, id);
+        // Proves no link is on the way to the directory.
+        root.check_dirs(&[&dirs[0], &dirs[1]])?;
+        let mut found: Option<std::ffi::OsString> = None;
+        let entries = std::fs::read_dir(&dir).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => ConfineError::NotFound,
+            k => ConfineError::Io(k.to_string()),
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|e| ConfineError::Io(e.kind().to_string()))?;
+            let name = entry.file_name();
+            if name.to_string_lossy().to_ascii_lowercase().ends_with(SWAP_SUFFIX) {
+                return Ok(NativeSave::NotWritten);
+            }
+            if found.replace(name).is_some() {
+                // The agent typed one path: two files are not its doing.
+                return Err(ConfineError::NotRegular);
+            }
+        }
+        let Some(name) = found else {
+            return Ok(NativeSave::NotWritten);
+        };
+        let rel: PathBuf = [dirs[0].as_str(), dirs[1].as_str()]
+            .iter()
+            .collect::<PathBuf>()
+            .join(name);
+        let file = root.open_regular(&rel)?;
+        if file.len == 0 {
+            // The picker creates the file empty; the page has not written.
+            return Ok(NativeSave::NotWritten);
+        }
+        Ok(NativeSave::File(file))
+    }
+
+    /// Delete [`Self::native_save_dir`] and what it holds. `Ok(false)`:
+    /// nothing there.
+    pub fn remove_native_save(&self, session: Uuid, id: Uuid) -> Result<bool, ConfineError> {
+        match Root::open(&self.staging_root) {
+            Ok(r) => r.remove_dir_all(&[&session.to_string(), &native_dir_name(id)]),
+            Err(ConfineError::NoRoot) => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     /// The directories the janitor may clean, and nothing above them.
@@ -317,6 +387,22 @@ impl FileRoots {
             Err(e) => Err(e),
         }
     }
+}
+
+/// What Chrome appends to a file a page is still writing.
+pub const SWAP_SUFFIX: &str = ".crswap";
+
+fn native_dir_name(id: Uuid) -> String {
+    format!("native-{id}")
+}
+
+/// What [`FileRoots::open_native_save`] found.
+#[derive(Debug)]
+pub enum NativeSave {
+    /// The page has not finished: no file yet, an empty one, or a swap file.
+    NotWritten,
+    /// The saved file.
+    File(ConfinedFile),
 }
 
 fn make_private(dir: &Path) -> std::io::Result<()> {
@@ -538,10 +624,13 @@ mod tests {
             a.old_staging_root(),
             dir.path().join("profiles/travel/hexactra-files/staging")
         );
+        // A natively saved file is in staging too: the Save picker
+        // refuses the profile, where the download root is (#1148).
         assert_eq!(
             a.native_save_dir(S1, U1),
-            a.session_downloads(S1).join(format!("native-{U1}"))
+            a.session_staging(S1).join(format!("native-{U1}"))
         );
+        assert!(!a.native_save_dir(S1, U1).starts_with(dir.path().join("profiles")));
         // Neither profile's root is inside the other's.
         assert!(!a.download_root().starts_with(b.chrome_download_dir()));
         assert!(!b.download_root().starts_with(a.chrome_download_dir()));
