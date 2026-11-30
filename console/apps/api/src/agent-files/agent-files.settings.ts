@@ -27,11 +27,21 @@ export const filesSettingsSchema = z.object({
     .min(1)
     .max(FILES_MAX_OWNER_QUOTA_MB)
     .describe('The most one owner may hold at a time, in MB, over all their files. Default 5120 (5 GB).'),
+  webFetchSaveMb: z
+    .number()
+    .int()
+    .min(1)
+    .max(FILES_MAX_FILE_MB)
+    .describe(
+      'The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100.',
+    ),
 });
 export type FilesSettings = z.infer<typeof filesSettingsSchema>;
 export const filesSettingsPatchSchema = filesSettingsSchema.partial();
 
-export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120 };
+export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100 };
+/** One run may keep this many times `webFetchSaveMb` from the web, over all its `web_fetch` saves (E57.22). */
+export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 
 export const FILES_SYSTEM_SETTINGS = {
   key: 'files',
@@ -62,7 +72,7 @@ export function readFilesSettings(raw: unknown): FilesSettings {
     const parsed = filesSettingsSchema.shape[k].safeParse(r[k]);
     return (parsed.success ? parsed.data : FILES_SETTINGS_DEFAULTS[k]) as FilesSettings[K];
   };
-  return { enabled: pick('enabled'), keepHours: pick('keepHours'), maxFileMb: pick('maxFileMb'), ownerQuotaMb: pick('ownerQuotaMb') };
+  return { enabled: pick('enabled'), keepHours: pick('keepHours'), maxFileMb: pick('maxFileMb'), ownerQuotaMb: pick('ownerQuotaMb'), webFetchSaveMb: pick('webFetchSaveMb') };
 }
 
 /** The settings as the store uses them: bytes and milliseconds. */

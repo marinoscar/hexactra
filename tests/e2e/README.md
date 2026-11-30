@@ -140,6 +140,18 @@ The tests simulate connection failures by:
 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-upload.e2e.mjs
 ```
 
+`files-download.e2e.mjs` is the download matrix (E57.13, #1147): every way Chrome downloads a file (a link, `<a download>`, a blob, a `data:` URL, a form POST, a redirect to another host, a new tab that closes, a frame, three files from one click, 50 MB and 500 MB files, a dropped connection, a server error, a file Chrome flags, a PDF and an image shown inline, a cookie, hostile names, no name, a wrong type, a late start, navigating away, a closed tab, and a person's own download) ends as the right file in the transfer store, by size and sha256, or as the right typed failure. Most rows run on an unattended node, the rows about a person's own Chrome on an attended one. A failing row is printed and the next still runs; the run ends with a table of every row. A row a machine cannot produce is printed as "not verified here" and is never counted as passed. It runs in CI after the upload e2e. The result per row and the known limits are in [console/docs/files.md](../../console/docs/files.md#the-download-matrix).
+
+```bash
+LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-download.e2e.mjs
+HEXACTRA_E2E_ROWS=6,13 LC_ALL=C.UTF-8 CHROMIUM_PATH=/path/to/chrome xvfb-run -a node tests/e2e/files-download.e2e.mjs   # some rows (development only)
+```
+
+The matrix's parts are made to be reused by the other agent-files e2e tests:
+
+- `tests/e2e/lib/files-harness.mjs`: `createHarness()` starts the control plane, an unattended node (`startUnattendedNode`) and an attended one (`startAttendedNode`, with `inServiceWorker` and `personOpens`), and gives `act`, `run`, `evaluate`, `poll`, `nextDownload(s)`, `pull`, `assertStored`, `assertNotStored`, `row` and `finish`.
+- `tests/e2e/remote-fixture/files/fixture.mjs`: `createFilesFixture()` serves the pages of that directory under `/files/` and one handler per kind of download under `/dl/`, on two host names, and `expected(key)` gives the size and sha256 of what a handler sent.
+
 ## Spikes
 
 `tests/e2e/spikes/` holds harnesses that answer a question once on real, headful Chrome. They are not tests and are not run in CI.

@@ -1119,7 +1119,7 @@ RESPONSES['GET /kgraph/sites/example.test/facts'] = (url) => {
 RESPONSES['GET /kgraph/reviews/site-facts'] = (url) => (url.searchParams.get('approvedBy') === 'auto' ? [kgFactAuto] : [kgFactProposal]);
 RESPONSES['GET /kgraph/sites/a-very-long-registrable-domain-name-for-a-supplier.example/facts'] = [kgFact('kgsf-ui-5', 'a-very-long-registrable-domain-name-for-a-supplier.example', 'other', 'Closed on public holidays')];
 // Agent files (E57.3, #1136): the settings and what is stored now.
-RESPONSES['GET /admin/files/settings'] = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, usage: { files: 1284, bytes: 48_532_480_000, owners: 37 } };
+RESPONSES['GET /admin/files/settings'] = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, usage: { files: 1284, bytes: 48_532_480_000, owners: 37 } };
 
 // The Files page and the Files section of a run (E57.5, #1138). `?state=empty`, `off` and `small` (a 1 KB cap, so an added file is refused in the page) pick another answer.
 const MIB = 1024 * 1024;

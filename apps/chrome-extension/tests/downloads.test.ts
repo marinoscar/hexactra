@@ -22,6 +22,8 @@ import {
   settled,
   startDownloads,
   unattributedCount,
+  unnamedExtension,
+  type DownloadView,
   type DownloadsPollResult,
 } from '../src/downloads';
 import { FILE_NAME_STEPS, fallbackFileName, parseFileNameRules, resetFileNameRulesCache, sanitiseFileName } from '../src/file-name';
@@ -97,6 +99,8 @@ interface Start {
   by?: string;
   /** "Ask where to save each file": Chrome keeps the item without a file name. */
   saveDialog?: boolean;
+  /** The origin of the page (or frame) that made the request, as `webRequest` names it. */
+  initiator?: string;
 }
 
 /** A Chrome with downloads, the response observer, tabs and a `storage.session` that outlives the service worker. */
@@ -119,7 +123,7 @@ function makeChrome(session: Record<string, unknown> = {}) {
   const onChanged = event<(delta: { id: number }) => void>();
   const onDetermining = event<(item: Item, suggest: (s?: Suggestion) => void) => boolean | void>();
   const onErased = event<(id: number) => void>();
-  const onHeaders = event<(d: { url: string; tabId: number; requestId: string; type: string }) => void>();
+  const onHeaders = event<(d: { url: string; tabId: number; requestId: string; type: string; initiator?: string }) => void>();
   const removed = event<(id: number) => void>();
   const filters: unknown[] = [];
   const sets = vi.fn();
@@ -128,8 +132,9 @@ function makeChrome(session: Record<string, unknown> = {}) {
   const begin = (s: Start): number => {
     const requestId = `req-${++requestSeq}`;
     if (s.tab !== undefined) {
-      onHeaders.fire({ url: s.url, tabId: s.tab, requestId, type: 'other' });
-      if (s.finalUrl && s.finalUrl !== s.url) onHeaders.fire({ url: s.finalUrl, tabId: s.tab, requestId, type: 'other' });
+      const initiator = s.initiator ? { initiator: s.initiator } : {};
+      onHeaders.fire({ url: s.url, tabId: s.tab, requestId, type: 'other', ...initiator });
+      if (s.finalUrl && s.finalUrl !== s.url) onHeaders.fire({ url: s.finalUrl, tabId: s.tab, requestId, type: 'other', ...initiator });
     }
     for (const t of s.alsoOn ?? []) onHeaders.fire({ url: s.finalUrl ?? s.url, tabId: t, requestId: `req-${++requestSeq}`, type: 'other' });
     const id = nextId++;
@@ -211,7 +216,7 @@ function makeChrome(session: Record<string, unknown> = {}) {
     declarativeNetRequest: { updateSessionRules: vi.fn(async () => undefined) },
     webRequest: {
       onHeadersReceived: {
-        addListener: (l: (d: { url: string; tabId: number; requestId: string; type: string }) => void, filter: unknown) => {
+        addListener: (l: (d: { url: string; tabId: number; requestId: string; type: string; initiator?: string }) => void, filter: unknown) => {
           filters.push(filter);
           onHeaders.set.add(l);
         },
@@ -500,7 +505,8 @@ describe('rule 2: request_tab', () => {
     await own(A, 1);
     const id = c.begin({ url: 'https://shop.test/get/7', finalUrl: 'https://cdn.files.test/7/report.csv', tab: 1 });
     await settle();
-    expect(await downloadEntry(id)).toMatchObject({ sessionId: A, rule: 'request_tab', originDomain: 'cdn.files.test' });
+    // No page asked for it (an address opened directly): the origin is the host of the address asked for (#1147).
+    expect(await downloadEntry(id)).toMatchObject({ sessionId: A, rule: 'request_tab', originDomain: 'shop.test' });
     // Both hops were this download's: a second download of the final address, seen on no tab, is nobody's.
     const second = c.begin({ url: 'https://cdn.files.test/7/report.csv' });
     await settle();
@@ -1177,5 +1183,313 @@ describe('the registry', () => {
     [...c.events[3].set].forEach((l) => (l as (i: number) => void)(id));
     await settle();
     expect((await poll(A)).downloads).toMatchObject([{ download_id: id, state: 'interrupted', reason: 'user' }]);
+  });
+});
+
+// E57.13 (#1147): the download matrix, at the level of the extension's state machine. The same rows run on real,
+// headful Chromium in tests/e2e/files-download.e2e.mjs; here each row is what Chrome was seen to do for that case,
+// replayed against the registry.
+describe('the download matrix (#1147)', () => {
+  const MIB = 1024 * 1024;
+  const CAP = 500 * MIB;
+  const SHOP = 'https://shop.test';
+  type End = 'finish' | 'none' | { interrupt: string } | { received: number } | { danger: string };
+  interface Row {
+    n: string;
+    what: string;
+    mode?: 'unattended' | 'attended';
+    /** Before anything starts (who owns which tab). Tab 1 (`shop.test`) is always session A's. */
+    setup?: () => Promise<void>;
+    /** What Chrome does: one download or several. `via` starts it with `download_url` instead. */
+    start: (Start & { via?: 'download_url' })[];
+    /** After the downloads began and before they end. */
+    between?: () => Promise<void> | void;
+    /** How each download ends (one for all, or one per download). Default: it finishes. */
+    end?: End | End[];
+    /** What session A is told, oldest first. `[]`: nothing (unattributed, or not its own). */
+    want: (Partial<DownloadView> | ((v: DownloadView) => void))[];
+    /** What session B is told. */
+    wantB?: Partial<DownloadView>[];
+    /** `downloads_unattributed_total` afterwards. */
+    unattributed?: number;
+    also?: (ids: number[]) => Promise<void> | void;
+  }
+  const net = (path: string, name: string, more: Partial<Start> = {}): Start => ({ url: `${SHOP}${path}`, tab: 1, initiator: SHOP, name, ...more });
+  const done = (name: string, more: Partial<DownloadView> = {}): Partial<DownloadView> => ({ state: 'complete', name, ...more });
+
+  const rows: Row[] = [
+    { n: '1', what: 'link, response Content-Disposition: attachment', start: [net('/dl/attachment', 'statement.csv')], want: [done('statement.csv', { rule: 'request_tab', origin_domain: 'shop.test' })] },
+    { n: '2', what: '<a download="name.csv"> same origin', start: [net('/dl/plain', 'named.csv')], want: [done('named.csv', { rule: 'request_tab' })] },
+    { n: '3', what: 'blob URL made and clicked by script', start: [{ url: 'blob:https://shop.test/3f1c', name: 'blob.csv' }], want: [done('blob.csv', { rule: 'page_origin', origin_domain: 'shop.test' })] },
+    { n: '4', what: 'data: URL', start: [{ url: 'data:text/plain;base64,aGk=', referrer: `${SHOP}/`, name: 'data.txt' }], want: [done('data.txt', { rule: 'page_origin' })] },
+    { n: '4b', what: 'data: URL from a page that sends no referrer', start: [{ url: 'data:text/plain;base64,aGk=', name: 'data.txt' }], end: 'none', want: [], unattributed: 1 },
+    { n: '5', what: 'form POST whose response is a file', start: [net('/dl/post', 'post.csv')], want: [done('post.csv', { rule: 'request_tab' })] },
+    {
+      n: '6',
+      what: 'redirect chain ending on another host: the origin is the page\'s site',
+      start: [net('/dl/redir1', 'signed.pdf', { finalUrl: 'https://store.cdn.test/dl/signed?sig=3a9f' })],
+      want: [done('signed.pdf', { rule: 'request_tab', origin_domain: 'shop.test' })],
+    },
+    {
+      n: '7',
+      what: 'link that opens a new tab which downloads and closes',
+      setup: async () => {
+        c.tabs.set(9, { id: 9, windowId: 10, url: '', title: '', active: true, status: 'loading' });
+        await own(A, 9); // opened from A's tab (#1142)
+        c.close(9);
+        await release(9);
+      },
+      start: [net('/dl/attachment?name=blank.csv', 'blank.csv', { tab: 9 })],
+      want: [done('blank.csv', { rule: 'request_tab', origin_domain: 'shop.test' })],
+    },
+    {
+      n: '8',
+      what: 'download started inside an iframe of another site: the response is seen on the top tab',
+      start: [{ url: 'https://embedded.test/dl/attachment', tab: 1, initiator: 'https://embedded.test', name: 'framed.csv' }],
+      want: [done('framed.csv', { rule: 'request_tab', origin_domain: 'embedded.test' })],
+    },
+    {
+      n: '9',
+      what: 'one click starts three files',
+      start: [1, 2, 3].map((i) => net(`/dl/plain?key=multi-${i}.csv`, `multi-${i}.csv`)),
+      want: [1, 2, 3].map((i) => done(`multi-${i}.csv`)),
+    },
+    { n: '10', what: 'same file name twice in a row', start: [net('/dl/attachment', 'statement.csv'), net('/dl/attachment', 'statement.csv')], want: [done('statement.csv'), done('statement.csv')] },
+    {
+      n: '11',
+      what: 'two sessions download the same name at the same time: each gets its own',
+      setup: () => own(B, 2),
+      start: [net('/dl/attachment?who=a', 'shared.csv'), { url: 'https://bank.test/dl/attachment?who=b', tab: 2, initiator: 'https://bank.test', name: 'shared.csv' }],
+      want: [done('shared.csv', { download_id: 1, origin_domain: 'shop.test' })],
+      wantB: [done('shared.csv', { download_id: 2, origin_domain: 'bank.test' })],
+    },
+    {
+      n: '11c',
+      what: 'two sessions fetch the very same address at the same moment: neither is given the other\'s',
+      mode: 'unattended',
+      setup: () => own(B, 2),
+      start: [net('/dl/same', 'same.csv', { alsoOn: [2] }), net('/dl/same', 'same.csv', { tab: 2, alsoOn: [1] })],
+      end: 'none',
+      want: [],
+      wantB: [],
+      unattributed: 2,
+    },
+    { n: '12', what: 'zip archive, 50 MB: a file like any other', start: [net('/dl/zip', 'archive.zip', { total: 50 * MIB, mime: 'application/zip' })], want: [done('archive.zip', { total_bytes: 50 * MIB, mime: 'application/zip' })] },
+    { n: '13', what: '500 MB file: exactly the cap is allowed', start: [net('/dl/huge', 'huge.bin', { total: CAP })], want: [done('huge.bin', { total_bytes: CAP, bytes_received: CAP })] },
+    {
+      n: '14',
+      what: '501 MB file: too_large, with a declared size and without one',
+      start: [net('/dl/huge', 'over.bin', { total: CAP + 1 }), net('/dl/huge?declared=0', 'stream.bin', { total: -1 })],
+      end: ['none', { received: CAP + MIB }],
+      want: [
+        (v) => expect(v).toMatchObject({ state: 'too_large', total_bytes: CAP + 1 }),
+        (v) => expect(v).toMatchObject({ state: 'too_large' }),
+      ],
+      also: (ids) => {
+        for (const id of ids) {
+          expect(c.items.has(id), 'still in Chrome\'s list').toBe(false);
+          expect(c.files.has(id), 'a file is left').toBe(false);
+        }
+      },
+    },
+    { n: '15', what: 'connection dropped mid-way', start: [net('/dl/drop', 'dropped.bin', { total: MIB })], end: { interrupt: 'NETWORK_FAILED' }, want: [{ state: 'interrupted', reason: 'network', error: 'NETWORK_FAILED' }] },
+    {
+      n: '16',
+      what: 'server answers 404 or 500',
+      start: [net('/dl/status?code=404', 'status'), net('/dl/status?code=500', 'status')],
+      end: [{ interrupt: 'SERVER_BAD_CONTENT' }, { interrupt: 'SERVER_FAILED' }],
+      want: [
+        { state: 'interrupted', reason: 'server', error: 'SERVER_BAD_CONTENT' },
+        { state: 'interrupted', reason: 'server', error: 'SERVER_FAILED' },
+      ],
+    },
+    {
+      n: '17',
+      what: 'file Chrome flags as dangerous: its own file-type rule, and every Safe Browsing verdict',
+      start: ['file', 'url', 'content', 'uncommon', 'host', 'unwanted'].map((danger) => net(`/dl/danger-${danger}`, `helper-${danger}.crx`, { danger })),
+      end: 'none',
+      want: Array.from({ length: 6 }, () => (v: DownloadView) => {
+        expect(v.state).toBe('blocked_dangerous');
+        expect(v.path).toBeUndefined();
+      }),
+      also: (ids) => {
+        expect(c.api.downloads.acceptDanger).not.toHaveBeenCalled();
+        for (const id of ids) expect(c.items.has(id)).toBe(false);
+      },
+    },
+    { n: '18', what: 'PDF shown inline in a tab: download_url on the tab\'s address', start: [{ via: 'download_url', url: `${SHOP}/dl/inline.pdf` }], want: [done('inline.pdf', { rule: 'agent_started', origin_domain: 'shop.test' })] },
+    { n: '19', what: 'image shown inline: download_url on the tab\'s address', start: [{ via: 'download_url', url: `${SHOP}/dl/inline.png` }], want: [done('inline.png', { rule: 'agent_started' })] },
+    {
+      n: '20',
+      what: 'download that needs the session\'s cookies: Chrome sends them itself, the extension adds and reads none',
+      start: [{ via: 'download_url', url: `${SHOP}/dl/private.csv` }, net('/dl/private', 'private.csv')],
+      want: [done('private.csv', { rule: 'agent_started' }), done('private.csv', { rule: 'request_tab' })],
+      also: () => {
+        expect(c.api.downloads.download).toHaveBeenCalledWith({ url: `${SHOP}/dl/private.csv`, saveAs: false, conflictAction: 'uniquify' });
+      },
+    },
+    {
+      n: '21',
+      what: 'name with path separators, bidirectional characters, 300 characters',
+      start: [net('/dl/named?case=separators', '../../../etc/cron.d/..\\..\\passwd.txt'), net('/dl/named?case=bidi', 'invoice\u202Efdp.exe'), net('/dl/named?case=long', `${'long-name-'.repeat(30)}.csv`)],
+      want: [
+        done('passwd.txt'),
+        done('invoicefdp.exe'),
+        (v) => {
+          expect(v.state).toBe('complete');
+          expect(v.name.length).toBe(RULES.maxLength);
+          expect(v.name).toMatch(/^(long-name-)+.*\.csv$/);
+        },
+      ],
+      also: (ids) => {
+        // Every routed path is Hexactra/<session>/<download id>/<one component>.
+        for (const id of ids) expect(c.suggested.get(id)?.filename).toMatch(new RegExp(`^${ROUTED_DIR}/${A}/${id}/[^/\\\\]+$`));
+      },
+    },
+    {
+      n: '22',
+      what: 'no name and no extension in the response: stored as "file"',
+      start: [
+        net('/dl/noname/', 'download'),
+        net('/dl/noname/', 'download.png'),
+        { url: 'data:text/plain;base64,aGk=', referrer: `${SHOP}/`, name: 'download.txt' },
+        // An address that itself says "download" is the site's name for it.
+        net('/reports/download', 'download'),
+      ],
+      want: [done('file'), done('file.png'), done('file.txt'), done('download')],
+    },
+    { n: '23', what: 'wrong Content-Type (HTML served as PDF): the type is passed on as a hint, never judged here', start: [net('/dl/wrongtype', 'report.pdf', { mime: 'application/pdf' })], want: [done('report.pdf', { mime: 'application/pdf' })] },
+    {
+      n: '24',
+      what: 'download started 20 seconds after the click',
+      setup: async () => {
+        // The click, and then twenty seconds of other actions on other tabs.
+        expect((await send({ type: 'text' }, { session: A })).ok).toBe(true);
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.now() + 20_000);
+      },
+      start: [{ url: 'blob:https://shop.test/9d2e', name: 'delayed-blob.csv' }, net('/dl/attachment?name=delayed-net.csv', 'delayed-net.csv')],
+      want: [done('delayed-blob.csv', { rule: 'page_origin' }), done('delayed-net.csv', { rule: 'request_tab' })],
+    },
+    {
+      n: '25',
+      what: 'agent navigates away while downloading',
+      start: [net('/dl/slow', 'slow-nav.bin')],
+      between: () => {
+        c.tabs.get(1)!.url = 'https://elsewhere.test/';
+      },
+      want: [done('slow-nav.bin', { rule: 'request_tab', origin_domain: 'shop.test' })],
+    },
+    {
+      n: '26',
+      what: 'tab closed while downloading: stored, or interrupted, never lost',
+      start: [net('/dl/slow', 'slow-close.bin'), net('/dl/slow', 'slow-close-2.bin')],
+      between: async () => {
+        c.close(1);
+        await release(1);
+      },
+      end: ['finish', { interrupt: 'NETWORK_FAILED' }],
+      want: [done('slow-close.bin'), { state: 'interrupted', reason: 'network', name: 'slow-close-2.bin' }],
+    },
+    {
+      n: '27',
+      what: 'the person\'s own download in attended mode during a run: untouched, not reported',
+      mode: 'attended',
+      // Tab 3 is the person's; their own tab on the session's site makes a page-made file theirs too.
+      setup: async () => {
+        c.tabs.set(4, { id: 4, windowId: 10, url: 'https://shop.test/account', title: 'Shop', active: false, status: 'complete' });
+      },
+      start: [
+        { url: 'https://mail.test/attachment/7', tab: 3, initiator: 'https://mail.test', name: 'personal.pdf' },
+        { url: 'blob:https://shop.test/77aa', name: 'blob.csv' },
+      ],
+      want: [],
+      unattributed: 0,
+      also: (ids) => {
+        for (const id of ids) {
+          // Chrome's own choice of path stands, nothing was cancelled or erased, and the file is where Chrome put it.
+          expect(c.suggested.get(id)).toBeUndefined();
+          expect(c.items.get(id)).toMatchObject({ state: 'complete' });
+          expect(c.files.has(id)).toBe(true);
+        }
+        expect(c.api.downloads.cancel).not.toHaveBeenCalled();
+        expect(c.api.downloads.erase).not.toHaveBeenCalled();
+        expect(c.api.downloads.removeFile).not.toHaveBeenCalled();
+      },
+    },
+  ];
+
+  it.each(rows)('row $n: $what', async (r) => {
+    await own(A, 1);
+    expect((await send({ type: 'text' }, { session: A, mode: r.mode ?? 'unattended', cap: CAP })).ok).toBe(true);
+    await r.setup?.();
+    const ids: number[] = [];
+    for (const { via, ...start } of r.start) {
+      if (via === 'download_url') {
+        const res = await send({ type: 'download_url', url: start.url }, { session: A });
+        expect(res.ok, res.error).toBe(true);
+        ids.push((res.result as { download_id: number }).download_id);
+      } else {
+        ids.push(c.begin(start));
+      }
+      await settle();
+    }
+    await r.between?.();
+    await settle();
+    const ends = Array.isArray(r.end) ? r.end : r.start.map(() => r.end ?? 'finish');
+    for (const [i, end] of ends.entries()) {
+      const item = c.items.get(ids[i]);
+      // A download the extension already stopped (too large, dangerous, nobody's) has left Chrome's list.
+      if (!item || end === 'none') continue;
+      if (end === 'finish') c.finish(ids[i]);
+      else if ('interrupt' in end) c.interrupt(ids[i], end.interrupt);
+      else if ('danger' in end) {
+        item.danger = end.danger;
+        c.onChanged.fire({ id: ids[i] });
+      } else {
+        item.bytesReceived = end.received;
+        c.onChanged.fire({ id: ids[i] });
+      }
+      await settle();
+    }
+    const a = (await poll(A)).downloads;
+    expect(a.map((v) => v.name), 'what session A is told').toHaveLength(r.want.length);
+    for (const [i, want] of r.want.entries()) {
+      if (typeof want === 'function') want(a[i]);
+      else expect(a[i]).toMatchObject(want);
+    }
+    // A finished file is alone in a directory of its own: two files never share a path.
+    const paths = a.filter((v) => v.path).map((v) => v.path);
+    expect(new Set(paths).size).toBe(paths.length);
+    for (const v of a) {
+      if (v.state === 'complete') expect(v.path).toBe(`${DIR}/${routed(A, v.download_id, v.name)}`);
+      else expect(v.path).toBeUndefined();
+    }
+    // Session B is told only what is its own, in every row.
+    if (r.wantB) await own(B, 2);
+    const b = r.wantB ? (await poll(B)).downloads : [];
+    expect(b).toHaveLength(r.wantB?.length ?? 0);
+    for (const [i, want] of (r.wantB ?? []).entries()) expect(b[i]).toMatchObject(want);
+    if (r.unattributed !== undefined) expect(await unattributedCount()).toBe(r.unattributed);
+    await r.also?.(ids);
+  });
+
+  it('covers every row of the issue\'s table', () => {
+    const covered = new Set(rows.map((r) => r.n.replace(/[a-z]$/, '')));
+    for (let n = 1; n <= 27; n++) expect(covered.has(String(n)), `row ${n}`).toBe(true);
+  });
+
+  it('tells a download nothing names from one a site names', () => {
+    expect(unnamedExtension({ filename: 'download', url: 'https://shop.test/dl/noname/' })).toBe('');
+    expect(unnamedExtension({ filename: 'download.htm', url: 'https://shop.test/' })).toBe('.htm');
+    expect(unnamedExtension({ filename: 'download', url: 'blob:https://shop.test/1f' })).toBe('');
+    expect(unnamedExtension({ filename: 'download', url: 'https://shop.test/a', finalUrl: 'https://cdn.test/files/' })).toBe('');
+    // Named by the site, by the page, or by the address.
+    expect(unnamedExtension({ filename: 'report.csv', url: 'https://shop.test/dl/noname/' })).toBeNull();
+    expect(unnamedExtension({ filename: 'download', url: 'https://shop.test/reports/download' })).toBeNull();
+    expect(unnamedExtension({ filename: 'download.zip', url: 'https://shop.test/v2/Download.zip?id=3' })).toBeNull();
+    expect(unnamedExtension({ filename: 'downloads', url: 'https://shop.test/x/' })).toBeNull();
+    expect(unnamedExtension({ filename: 'download', url: 'not a url' })).toBeNull();
+    expect(unnamedExtension({})).toBeNull();
   });
 });
