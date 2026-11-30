@@ -15,7 +15,7 @@ const STAGING = '/home/node/hexactra-staging/default/3b7c/9f1e';
 const staged = (...names: string[]) => names.map((name) => ({ path: `${STAGING}/${name}`, name }));
 
 /** What the fake browser was told, in order. */
-let calls: Array<{ method: string; params: Record<string, unknown> }>;
+let calls: Array<{ method: string; params: Record<string, unknown>; session?: string }>;
 let fileAccess: boolean;
 /** Names Chrome silently drops (a non-ASCII name in the C locale). */
 let dropsNames: Set<string>;
@@ -28,12 +28,16 @@ let intercepting: boolean;
 let nativeDialogs: number;
 let objects: Map<string, unknown>;
 let backendNodes: Map<number, HTMLInputElement>;
-let eventListeners: Array<(source: { tabId?: number }, method: string, params?: object) => void>;
+let eventListeners: Array<(source: { tabId?: number; sessionId?: string }, method: string, params?: object) => void>;
+/** The tab's out-of-process frames (a frame of another site), by session id once attached: their own Page domain and interception. */
+let oopifs: Map<string, { pageEnabled: boolean; intercepting: boolean }>;
+let autoAttach: boolean;
+let attachedFrames: Set<string>;
 let received: Array<{ via: string; names: string[]; trusted: boolean }>;
 
 const methods = () => calls.map((c) => c.method);
-const emit = (method: string, params: object) => {
-  for (const l of [...eventListeners]) l({ tabId: 1 }, method, params);
+const emit = (method: string, params: object, sessionId?: string) => {
+  for (const l of [...eventListeners]) l(sessionId === undefined ? { tabId: 1 } : { tabId: 1, sessionId }, method, params);
 };
 
 function setFiles(el: HTMLInputElement, names: string[]) {
@@ -42,6 +46,18 @@ function setFiles(el: HTMLInputElement, names: string[]) {
   Object.defineProperty(el, 'files', { value: list, configurable: true });
   el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** A frame of another site opens its file chooser: only that frame's own interception catches it. */
+function openChooserInFrame(sessionId: string, el: HTMLInputElement) {
+  const f = oopifs.get(sessionId)!;
+  if (attachedFrames.has(sessionId) && f.intercepting && f.pageEnabled) {
+    const id = backendNodes.size + 100;
+    backendNodes.set(id, el);
+    emit('Page.fileChooserOpened', { backendNodeId: id, mode: el.multiple ? 'selectMultiple' : 'selectSingle' }, sessionId);
+    return;
+  }
+  nativeDialogs += 1;
 }
 
 /** A page opens its file chooser: intercepted (an event), or the native dialog. */
@@ -85,9 +101,29 @@ function makeChrome() {
           eventListeners = eventListeners.filter((x) => x !== l);
         },
       },
-      sendCommand: vi.fn(async (_t: unknown, method: string, params: Record<string, unknown> = {}) => {
-        calls.push({ method, params });
+      sendCommand: vi.fn(async (t: { sessionId?: string }, method: string, params: Record<string, unknown> = {}) => {
+        calls.push({ method, params, ...(t.sessionId ? { session: t.sessionId } : {}) });
+        if (t.sessionId) {
+          // A child session: one of the tab's out-of-process frames.
+          const f = oopifs.get(t.sessionId);
+          if (!f || !attachedFrames.has(t.sessionId)) throw new Error('No session with given id');
+          if (method === 'Page.enable') return void (f.pageEnabled = true), {};
+          if (method === 'Page.disable') return void (f.pageEnabled = false), {};
+          if (method === 'Page.setInterceptFileChooserDialog') return void (f.intercepting = params.enabled === true), {};
+        }
         switch (method) {
+          case 'Target.setAutoAttach':
+            autoAttach = params.autoAttach === true;
+            if (autoAttach) {
+              for (const sessionId of oopifs.keys()) {
+                attachedFrames.add(sessionId);
+                emit('Target.attachedToTarget', { sessionId, targetInfo: { type: 'iframe', targetId: `t-${sessionId}` }, waitingForDebugger: false });
+              }
+            }
+            return {};
+          case 'Target.detachFromTarget':
+            attachedFrames.delete(String(params.sessionId));
+            return {};
           case 'Runtime.evaluate':
             return remote((0, eval)(String(params.expression)));
           case 'Runtime.callFunctionOn': {
@@ -181,6 +217,9 @@ beforeEach(() => {
   objects = new Map();
   backendNodes = new Map();
   eventListeners = [];
+  oopifs = new Map();
+  autoAttach = false;
+  attachedFrames = new Set();
   received = [];
   onClick = () => undefined;
   resetCdp();
@@ -402,6 +441,62 @@ describe('mechanism `chooser` (a page that opens its chooser from script)', () =
     const r = await upload({ selector: '#picker' }, 'a.txt', 'b.txt');
     expect(r.error).toMatch(/^FIELD_SINGLE: this page opens the system file dialog/);
     expect(nativeDialogs).toBe(0);
+  });
+});
+
+describe('mechanism `chooser` in a frame of another site (an out-of-process frame, #1151)', () => {
+  /** A frame of another site whose input is clicked at the point: its chooser is its own target's, not the tab's. */
+  function crossSiteFrame(multiple = false) {
+    // jsdom has no out-of-process frame: the frame's box stands for it, and the click there is the frame's.
+    page('<div id="other" title="a frame of another site"></div>');
+    hitIs(document.getElementById('other'));
+    oopifs.set('frame-1', { pageEnabled: false, intercepting: false });
+    onClick = () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = multiple;
+      input.addEventListener('change', (e) => received.push({ via: 'framed', names: Array.from(input.files ?? []).map((f) => f.name), trusted: e.isTrusted }));
+      openChooserInFrame('frame-1', input);
+    };
+  }
+
+  it('intercepts the frame\'s chooser too, answers it on the frame\'s session, and leaves nothing enabled or attached', async () => {
+    crossSiteFrame();
+    const r = await upload({ selector: '#other' }, 'id-card.png');
+    expect(r.error).toBeUndefined();
+    expect(r.ok).toBe(true);
+    expect(r.result).toEqual({ set: 1, mechanism: 'chooser', verified: true });
+    expect(received).toEqual([{ via: 'framed', names: ['id-card.png'], trusted: false }]);
+    expect(nativeDialogs).toBe(0);
+    // The node is the frame's: it is resolved, set and read on the frame's own session.
+    for (const m of ['DOM.resolveNode', 'DOM.setFileInputFiles']) expect(calls.find((c) => c.method === m)?.session).toBe('frame-1');
+    expect(calls.filter((c) => c.session === 'frame-1').map((c) => c.method).filter((m) => m.startsWith('Page.'))).toEqual(['Page.enable', 'Page.setInterceptFileChooserDialog', 'Page.setInterceptFileChooserDialog', 'Page.disable']);
+    expect(oopifs.get('frame-1')).toEqual({ pageEnabled: false, intercepting: false });
+    expect(autoAttach).toBe(false);
+    expect(attachedFrames.size).toBe(0);
+    expect(pageEnabled).toBe(false);
+  });
+
+  it('without its own interception the frame would open the native dialog (what #1151 found on real Chrome)', () => {
+    crossSiteFrame();
+    attachedFrames.add('frame-1');
+    onClick(0, 0);
+    expect(nativeDialogs).toBe(1);
+  });
+
+  it('a page with no frame of another site attaches nothing and enables nothing more', async () => {
+    page('<button id="scripted">Upload</button>');
+    hitIs(document.getElementById('scripted'));
+    onClick = () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      openChooser(input);
+    };
+    const r = await upload({ selector: '#scripted' }, 'cv.pdf');
+    expect(r.result).toEqual({ set: 1, mechanism: 'chooser', verified: true });
+    expect(calls.some((c) => c.session !== undefined)).toBe(false);
+    expect(methods().filter((m) => m.startsWith('Target.'))).toEqual(['Target.setAutoAttach', 'Target.setAutoAttach']);
+    expect(autoAttach).toBe(false);
   });
 });
 
