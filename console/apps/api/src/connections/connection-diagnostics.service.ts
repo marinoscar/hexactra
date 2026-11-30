@@ -26,6 +26,7 @@ import { ConnectionApps } from './connection-apps.service';
 import { ConnectionProviderRegistry } from './connection-provider.registry';
 import { ConnectionTokensService } from './connection-tokens.service';
 import { capabilitiesOf } from './connection-view';
+import { probeWithRefresh } from './oauth-diagnostics';
 import { McpConnectionsService } from './mcp/mcp-connections.service';
 import { McpConnector } from './mcp/mcp-connector.service';
 
@@ -34,7 +35,7 @@ export const STAGE_DEADLINE_MS = 8_000;
 export const SLOW_AFTER_MS = 5_000;
 
 /** The reasons a connection needs a reconnect (`statusReason`), each a remedy of its own. */
-export const RECONNECT_REASONS = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'AUTH_REFUSED', 'NO_SECRET'] as const;
+export const RECONNECT_REASONS = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'TOKEN_REJECTED', 'AUTH_REFUSED', 'NO_SECRET'] as const;
 /** What a refresh records on an active connection that it could not renew (connection-tokens.service.ts, `refreshFailed`). */
 const REFRESH_ERRORS = ['UNAVAILABLE', 'APP_REFUSED', 'REFUSED', 'APP_NOT_CONFIGURED', 'NOT_INSTALLED', 'TOKEN_STORE_FAILED', 'AUTH_REFUSED'] as const;
 /** The address and transport refusals of `OutboundHttp` and the MCP address rules, in upper case. */
@@ -64,8 +65,10 @@ const PROBE = new Set<string>(PROBE_CODES);
 /** What a registered `Diagnosable` of a connection gets (Google and Microsoft: E50.11; MCP: E50.12). */
 export interface ConnectionDiagnosticTarget {
   connection: Connection;
-  /** The access token through the normal path (refreshed when due). Throws `ConnectionError`. */
-  accessToken(): Promise<string>;
+  /** The access token through the normal path (refreshed when due; `rejected`: refreshed now, after a 401). Throws `ConnectionError`. */
+  accessToken(opts?: { rejected?: boolean }): Promise<string>;
+  /** E58.8: a 401 to a token refreshed just before marks the connection `needs_reconnect`. */
+  tokenRejected?(): Promise<unknown>;
 }
 
 export interface DiagnoseOptions {
@@ -199,12 +202,17 @@ export class ConnectionDiagnosticsService {
     return { status: 'fail', code: r === 'disabled' ? 'PROVIDER_DISABLED' : r === 'not_configured' ? 'APP_NOT_CONFIGURED' : 'NOT_INSTALLED' };
   }
 
-  private accessToken(row: Connection, opts: DiagnoseOptions): () => Promise<string> {
-    return () => {
+  private accessToken(row: Connection, opts: DiagnoseOptions): (o?: { rejected?: boolean }) => Promise<string> {
+    return (o) => {
       if (opts.signInFailure !== undefined) return Promise.reject(opts.signInFailure);
-      // The health job keeps a paused connection's grant alive the same way: no refresh a normal path would not make.
-      return this.tokens.getAccessToken(row.id, row.userId, { allowPaused: true });
+      // The health job keeps a paused connection's grant alive the same way: no refresh a normal path would not make. A 401 from the
+      // provider is the one reason a report refreshes a token that is not due (E58.8).
+      return this.tokens.getAccessToken(row.id, row.userId, { allowPaused: true, ...(o?.rejected ? { rejected: true } : {}) });
     };
+  }
+
+  private tokenRejected(row: Connection): () => Promise<boolean> {
+    return () => this.tokens.tokenRejected(row.id, row.userId);
   }
 
   /** The provider's own stages, or the fallback. Returns the codes they may carry. */
@@ -233,6 +241,7 @@ export class ConnectionDiagnosticsService {
                 capabilities: capabilitiesOf(c),
                 grantedScopes: c.grantedScopes,
                 accessToken: t.accessToken,
+                ...(t.tokenRejected ? { tokenRejected: t.tokenRejected } : {}),
                 signal: ctx.signal,
                 app,
                 providerEnabled,
@@ -252,7 +261,7 @@ export class ConnectionDiagnosticsService {
           {
             id: 'provider',
             run: async (signal) => {
-              collected = await own.diagnose({ connection: row, accessToken: this.accessToken(row, opts) }, { signal, trigger });
+              collected = await own.diagnose({ connection: row, accessToken: this.accessToken(row, opts), tokenRejected: this.tokenRejected(row) }, { signal, trigger });
               return { status: 'pass' };
             },
           },
@@ -276,7 +285,7 @@ export class ConnectionDiagnosticsService {
                 run: () =>
                   attempt(async () => {
                     if (!adapter) return { status: 'fail', code: 'NOT_INSTALLED' };
-                    const r = await adapter.probe({ capability, accessToken: await this.accessToken(row, opts)() });
+                    const r = await probeWithRefresh(adapter, capability, this.accessToken(row, opts), this.tokenRejected(row));
                     return r.ok ? { status: 'pass' } : { status: 'fail', code: closedCode(r.code, PROBE) };
                   }),
               }),

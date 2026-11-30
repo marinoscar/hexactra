@@ -260,6 +260,72 @@ describe('using the accounts', () => {
   });
 });
 
+describe('a token Google rejects (E58.8, #1221)', () => {
+  const rowOf = (id: string) => prisma.connection.findUniqueOrThrow({ where: { id } });
+  type Report = { overall: string; stages: { id: string; status: string; code: string | null; data?: Record<string, unknown> }[] };
+
+  it('a 401 to a token that is not due refreshes it and the call goes on: the owner never notices', async () => {
+    const s = await login('gconn-401-heal');
+    const a = fake.addAccount({ email: `person-a11-${stamp}@example.test`, scopes: [] });
+    const c = await connect(s, a, { capabilities: ['mail_read', 'calendar_read'] });
+    a.addMessage({ subject: 'Still here' });
+    a.accessToken = 'fake-access-invalidated-at-google'; // the stored token is no longer accepted, the grant is
+    const found = await capabilities.mail({ connectionId: c.id, userId: s.userId }).search({});
+    expect(found.items.map((m) => m.subject)).toEqual(['Still here']);
+    expect(await rowOf(c.id)).toMatchObject({ status: 'active', statusReason: null });
+
+    // The diagnostics and the Test route heal the same way, and the report says a refresh was forced.
+    a.accessToken = 'fake-access-invalidated-again';
+    const report = await call<Report>(s, 'POST', `/api/connections/${c.id}/diagnose`);
+    expect(report.statusCode).toBe(200);
+    for (const id of ['capability:mail_read', 'capability:calendar_read']) expect(report.data.stages.find((x) => x.id === id)).toMatchObject({ status: 'pass', data: { forced_refresh: true } });
+    expect(JSON.stringify(report.data)).not.toContain(a.accessToken);
+    a.accessToken = 'fake-access-invalidated-a-third-time';
+    const t = await call<{ results: { ok: boolean }[] }>(s, 'POST', `/api/connections/${c.id}/test`);
+    expect(t.data.results.every((r) => r.ok)).toBe(true);
+    expect((await rowOf(c.id)).status).toBe('active');
+    const summary = await call<{ targetId: string; needsReconnect?: boolean }[]>(s, 'GET', '/api/connections/diagnostics/summary');
+    expect(summary.data.find((x) => x.targetId === c.id)).toMatchObject({ needsReconnect: false });
+  });
+
+  it('a 401 whose refresh Google refuses marks the connection needs_reconnect, for the call and for the report', async () => {
+    const s = await login('gconn-401-revoked');
+    const a = fake.addAccount({ email: `person-a12-${stamp}@example.test`, scopes: [] });
+    const c = await connect(s, a, { capabilities: ['mail_read'] });
+    a.revoked = true; // the access was removed at Google: the token is refused and so is the refresh
+    const e = (await capabilities.mail({ connectionId: c.id, userId: s.userId }).search({}).catch((x: unknown) => x)) as CapabilityError;
+    expect(e).toMatchObject({ code: 'CONNECTION_NEEDS_RECONNECT', details: { reason: 'GRANT_REVOKED' } });
+    expect(await rowOf(c.id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'GRANT_REVOKED' });
+
+    const b = fake.addAccount({ email: `person-a13-${stamp}@example.test`, scopes: [] });
+    const d = await connect(s, b, { capabilities: ['mail_read'] });
+    b.revoked = true;
+    const report = await call<Report>(s, 'POST', `/api/connections/${d.id}/diagnose`);
+    expect(report.data.stages.find((x) => x.id === 'capability:mail_read')).toMatchObject({ status: 'fail', code: 'GRANT_REVOKED', data: { forced_refresh: true } });
+    expect(await rowOf(d.id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'GRANT_REVOKED' });
+  });
+
+  it('a 401 again after a fresh token marks the connection needs_reconnect (TOKEN_REJECTED); the summary says Reconnect', async () => {
+    const s = await login('gconn-401-twice');
+    const a = fake.addAccount({ email: `person-a14-${stamp}@example.test`, scopes: [] });
+    const c = await connect(s, a, { capabilities: ['mail_read'] });
+    fake.failNext('labels$', { status: 401 }, 2);
+    const report = await call<Report>(s, 'POST', `/api/connections/${c.id}/diagnose`);
+    expect(report.data.stages.find((x) => x.id === 'capability:mail_read')).toMatchObject({ status: 'fail', code: 'UNAUTHORIZED', data: { forced_refresh: true } });
+    expect(await rowOf(c.id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'TOKEN_REJECTED' });
+    const summary = await call<{ targetId: string; needsReconnect?: boolean }[]>(s, 'GET', '/api/connections/diagnostics/summary');
+    expect(summary.data.find((x) => x.targetId === c.id)).toMatchObject({ overall: 'fail', needsReconnect: true });
+
+    // The adapter's own calls do the same.
+    const b = fake.addAccount({ email: `person-a15-${stamp}@example.test`, scopes: [] });
+    const d = await connect(s, b, { capabilities: ['mail_read'] });
+    fake.failNext('messages', { status: 401 }, 2);
+    const e = (await capabilities.mail({ connectionId: d.id, userId: s.userId }).search({}).catch((x: unknown) => x)) as CapabilityError;
+    expect(e).toMatchObject({ code: 'CONNECTION_NEEDS_RECONNECT', details: { reason: 'UNAUTHORIZED' } });
+    expect(await rowOf(d.id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'TOKEN_REJECTED' });
+  });
+});
+
 describe('the Drive permission (E58.4, #1211)', () => {
   const setDrive = async (driveScope: 'narrow' | 'full') => {
     const r = await call<{ provider: string; driveScope: string | null }[]>(admin, 'PUT', '/api/connections/admin/apps/google', { driveScope });

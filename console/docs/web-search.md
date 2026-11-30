@@ -129,13 +129,14 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-100 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+101 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
 | `CONNECTION_PAUSED` | Paused | Nothing uses this connection while it is paused. Resume it to use it again. | You (the owner) | Connections and tools |
 | `CONNECTION_NEEDS_RECONNECT` | Needs to be connected again | The service no longer accepts this connection's sign-in. Connect the account again. | You (the owner) | Connections and tools |
 | `GRANT_REVOKED` | The access was withdrawn | The access was revoked or expired at the service (a password change, a removed app, an expired test grant). Connect the account again. | You (the owner) | Connections and tools |
+| `TOKEN_REJECTED` | The service rejected the sign-in | The service refused the saved sign-in, also after a fresh one was asked for (the access was removed, or the deployment's app changed). Reconnect the account: use the Reconnect button on its card. | You (the owner) | Connections and tools |
 | `NO_REFRESH_TOKEN` | The sign-in cannot be renewed | The service did not give a way to stay signed in. Connect the account again. | You (the owner) | Connections and tools |
 | `TOKEN_STORE_FAILED` | The sign-in could not be saved | The console could not store the renewed sign-in. Connect the account again; if it happens again, tell your administrator. | You (the owner) | Connections and tools |
 | `AUTH_REFUSED` | The sign-in was refused | The server refused the sign-in it was given. Reconnect it with a valid token or sign in again. | You (the owner) | Connections and tools |
@@ -146,7 +147,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `APP_REFUSED` | The provider refused the deployment's app | The provider no longer accepts the deployment's app (a changed or expired client secret). Ask your administrator to check it. | Your administrator | The provider's own console |
 | `REFUSED` | The provider refused the request | The provider refused to renew the sign-in. Try again later; if it keeps failing, connect the account again. | You (the owner) | Connections and tools |
 | `UNAVAILABLE` | The provider could not be reached | The service did not answer or answered with an error. Nothing was changed; try again in a few minutes. | You (the owner) |  |
-| `UNAUTHORIZED` | The sign-in was refused | The service did not accept the sign-in. Test again; if it still fails, connect the account again. | You (the owner) | Connections and tools |
+| `UNAUTHORIZED` | The sign-in was refused | The service did not accept the sign-in, even after a fresh one was asked for. Reconnect the account: use the Reconnect button on its card. | You (the owner) | Connections and tools |
 | `FORBIDDEN` | The provider refused: the permission is missing | The account signed in but is not allowed to do this. Use "Change what it can do" to ask for the permission again. | You (the owner) | Connections and tools |
 | `PERMISSION_MISSING` | A permission is missing | The provider did not grant a permission this capability needs (the report names the capability). Use "Change what it can do" on the connection, sign in again and tick that permission on the provider's consent screen. | You (the owner) | Connections and tools |
 | `CAPABILITY_OFF` | Switched off for this account | This capability is switched off for this connection. Switch it on if you want it used. | You (the owner) | Connections and tools |
