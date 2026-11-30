@@ -11,6 +11,7 @@ import { requestOutcomeWords } from '../questions/chat-request-record';
 import { maskSensitive } from '../tasks/mask';
 import { stepQuestionView, type StepQuestionView } from '../tasks/run-trace.view';
 import { QuestionsService, isOwnerCardInput, questionSigninOf, saveLoginCardOf, type QuestionSignin, type SaveLoginCard } from '../questions/questions.service';
+import { questionHintOf, type QuestionHint } from '../questions/questions.contract';
 import type { MemoryProposal, QuestionConstraints, QuestionInputType, QuestionOption, QuestionRememberable, QuestionScan } from '../questions/questions.contract';
 import { RequestClientService } from '../connected-apps/request-client';
 
@@ -94,6 +95,8 @@ export interface InboxItem {
   viewerUrl: string | null;
   /** A takeover on Google's sign-in page (E48.5): the run's host and profile; left out for an MCP client. */
   signin?: QuestionSignin | null;
+  /** E58.9: the run's task has saved logins off while the owner keeps saved logins (the card links to the task's setting). */
+  hint?: QuestionHint | null;
   createdAt: string;
   expiresAt: string;
   /** False for a memory proposal (#553): no run waits on it. */
@@ -153,7 +156,7 @@ export class InboxController {
         pageTitle: q.pageTitle,
         viewerUrl: q.viewerUrl,
         // The console's own card links a Google sign-in takeover to its guided sign-in; an MCP client's shape is unchanged.
-        ...(hideMemory ? {} : { signin: questionSigninOf(q.signin) }),
+        ...(hideMemory ? {} : { signin: questionSigninOf(q.signin), hint: questionHintOf(q.hint) }),
         createdAt: q.createdAt.toISOString(),
         expiresAt: q.expiresAt.toISOString(),
         blocking: q.blocking,

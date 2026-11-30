@@ -1,5 +1,6 @@
 // The context the browser tools are written against (E38.5): the harness context, a memory with the browser's fields, and the browser
 // toolset's own state and hooks. The host builds it; the tools reach the page, the site list and the gates only through it.
+import type { BusyMemory } from './busy';
 import type { z } from 'zod';
 
 import type { GateTarget, HarnessMemory, Observation, ResultField, RunContext } from '@marinoscar/hexactra-agent';
@@ -20,6 +21,8 @@ export interface BrowserMemory extends HarnessMemory {
   look?: Screen | null;
   /** Digests of the screenshots last shown to the model (never the images, #406). */
   shots?: string[];
+  /** A page still loading after a submit (E58.9): its host, the time waited and whether the run retried. Null when no page is busy. */
+  busy?: BusyMemory | null;
 }
 
 /** What the browser tools learned about the page, for the length of one job. */
@@ -129,6 +132,8 @@ export interface BrowserExt {
   outputs: OutputsHandle | null;
   /** When the page digest is read again after a click or key press (E52.3); `SETTLE_DELAYS_MS` when absent. Tests pass zeros. */
   settleDelaysMs?: readonly number[];
+  /** How a busy page's wait sleeps between checks (E58.9); a timer when absent. Tests pass one that moves a fake clock. */
+  busySleep?(ms: number): Promise<void>;
 }
 
 export type BrowserContext = RunContext<BrowserMemory, BrowserExt>;

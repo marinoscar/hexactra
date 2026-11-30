@@ -270,6 +270,8 @@ export function fakeSecretsFabric(url: string) {
       }
       // The page digest after a click (E52.3) is the server's own read, not an action: unknown here, so clicks read as before.
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-digest */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
+      // The busy check after a click and the stay-signed-in check of a sign-in (E58.9): the server's own reads, not actions. Unknown here.
+      if (action.type === 'evaluate' && /^\/\* hexactra:(page-busy|stay-signed-in) \*\//.test(String(action.script))) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
         const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
         return { id: 'op', state: 'succeeded', result: { type: 'object', value: targets.get(where.selector ?? `${where.x},${where.y}`) ?? null } };

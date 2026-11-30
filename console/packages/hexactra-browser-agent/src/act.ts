@@ -3,6 +3,7 @@
 import { actionTarget, clip, digest, inCommitTool, LEASE_LOST_TEXT, mutatingAction, redactUrl, STOPPED_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
 import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError, type DownloadStarted } from './browser-port';
 import type { BrowserContext } from './context';
+import { waitWhileBusy } from './busy';
 import { codeBoxesNote } from './fill-report';
 import { placeNote, unchangedAfter } from './page';
 import { hitText, missedSelectorHint } from './inspect-text';
@@ -122,9 +123,14 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     // How the extension clicked (E52.1, #1016): a real mouse click is the ordinary case and reads as before. A script click (the mouse
     // could not reach the element) may be ignored by the page, so the model is told; a result without `method` is an older extension.
     const disabled = result.disabled === true ? ' The element is disabled.' : '';
+    // E58.9: a banner over the element was closed (its own close control, a real click) or scrolled past first; the step says so.
+    const cleared = result.cleared === 'closed' ? 'closed a banner that covered it, then ' : result.cleared === 'scrolled' ? 'scrolled it clear of a banner, then ' : '';
     if (result.method === 'synthetic') {
-      summary = `done (clicked by script: the element could not be reached with the mouse)${disabled}`;
-      forModel = `ok (clicked by script because the element is covered or off screen; the page may ignore that. If nothing changed, use click_mark or click_at.)${disabled}`;
+      summary = `done (${cleared}clicked by script as the last resort: the element could not be reached with the mouse)${disabled}`;
+      forModel = `ok (${cleared}clicked by script as the last resort, because the element is covered or off screen; the page may ignore that. If nothing changed, use click_mark or click_at.)${disabled}`;
+    } else if (cleared) {
+      summary = `done (${cleared}clicked it with the mouse)${disabled}`;
+      forModel = `ok (${cleared}clicked it with the mouse).${disabled}`;
     } else if (disabled) {
       summary = `done.${disabled}`;
       forModel = `ok.${disabled}`;
@@ -179,7 +185,10 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     summary = clip(`${summary}${hitNote}`, 300);
   }
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
-  return `${forModel}${blockedNote}`;
+  // E58.9: a page still loading after a click, a key press or a submit is waited for here, not re-read by the model.
+  const mayLoad = type === 'click' || type === 'click_at' || type === 'press' || (type === 'type' && action.submit === true);
+  const waited = mayLoad && !ctx.state.stop ? await waitWhileBusy(ctx) : '';
+  return `${forModel}${waited}${blockedNote}`;
 }
 
 /**

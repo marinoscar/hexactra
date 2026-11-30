@@ -37,7 +37,20 @@ export class FakeBrowser implements BrowserPort {
   /** Downloads the next action starts (#1144): announced once, on that action's answer, whether it succeeds or fails. */
   startsDownloads: NonNullable<ActionOp['downloads_started']> = [];
 
+  /** Whether the page is busy (E58.9), asked at each check: a reason (`spinner`) or null. Not busy by default. */
+  busy: () => string | null = () => null;
+  /** How many times the page was asked whether it is busy. */
+  busyReads = 0;
+  /** Whether the page has an unticked "keep me signed in" box (E58.9). */
+  stayBox = false;
+
   async act(action: Record<string, unknown>): Promise<ActionOp> {
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) {
+      this.busyReads += 1;
+      const why = this.busy();
+      return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why } } };
+    }
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayBox } } };
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
       const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.targets.get(where.selector ?? `${where.x},${where.y}`) ?? null } };

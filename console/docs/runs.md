@@ -282,6 +282,15 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 
 **Web search (E50.7).** A run with web search on records `web_search` and `web_fetch` as `action` steps: the query (masked), the count, the freshness and the site of a search, the host and path of a page read; never the text of a result or a page. The run trace file's `usage.web` (`{ searches, reads, estimatedSearchCostUsd }`, absent when the run made no web call) counts the searches and reads that were sent; the search cost is an **estimate** (searches times the provider's cost per call, as the run started) and is never added to `costUsd`, which is the AI cost.
 
+### A slow sign-in, a banner, a stuck page (E58.9, #1223)
+
+- A page still loading after a submit is waited for (up to 3 minutes, checked every 2 s), and the trace has one note: "Waited 40 s for the page to finish loading." The waiting is not a step, an action or a stall.
+- Still loading after 3 minutes, the agent reloads and signs in once more (real typing, a real click); still loading after that, it asks you to take over, and the card says what was tried.
+- A run that got stuck on a page and is about to finish as failed asks you to take over instead, once per run. Hand back and it carries on.
+- A click that a banner covered says so: "closed a banner that covered it, then clicked it with the mouse", or "clicked by script as the last resort".
+- When the agent signs in with a saved login, it ticks the page's "Keep me signed in" box, as its own step.
+- A sign-in card of a task with saved logins off, while you keep saved logins, links to the task's setting: "Turn on Use my saved logins for this task".
+
 ## Crash safety (E38.3)
 
 A run survives its worker dying (a crash, a deploy, a lost lease): it carries on from the last action that really happened, and **a step the owner confirmed (a payment, an order, a message) is never carried out twice.** Code: `console/apps/api/src/runner/` (`lease.ts`, and in `packages/hexactra-agent/src/`: `intent.ts`, `reconcile.ts` and `record` in `steps.ts`).

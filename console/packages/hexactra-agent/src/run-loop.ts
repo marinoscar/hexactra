@@ -4,7 +4,7 @@ import { offerTools } from './execute-tool';
 import { buildRoundText, buildStatus } from './input-builder';
 import type { LoopProfile, Observation } from './loop-profile';
 import { countCall } from './model-call';
-import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, respondToStall, wrapUp } from './outcomes';
+import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, respondToStall, takeOverInsteadOfFailing, wrapUp } from './outcomes';
 import { ModelUnavailable, type ModelRoute } from './ports';
 import type { RunContext } from './run-context';
 import { MAX_IDLE_CHUNKS, observePage, type StallSignal } from './stall';
@@ -179,6 +179,11 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     if (state.stop === 'finish' && state.finished && (await escalateBeforeGivingUp(ctx, profile.visionNotes))) {
       await ctx.checkpoint();
       continue;
+    }
+    // Still failed, and stuck on a page (E58.9, #1223): the owner takes over instead, once, when a person can.
+    if (state.stop === 'finish' && state.finished && !state.finished.success) {
+      const handed = await takeOverInsteadOfFailing(ctx, profile);
+      if (handed) return handed;
     }
     if (state.stop === 'finish' && state.finished) {
       const to = state.finished.success ? 'succeeded' : 'failed';

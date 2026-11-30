@@ -80,6 +80,16 @@ export class RunSecretsService {
     }
   }
 
+  /** Whether the owner keeps saved logins the agent could use (E58.9): both switches on and their provider ready. Never throws. */
+  async hasProvider(userId: string): Promise<boolean> {
+    try {
+      const status = await this.connection.status(userId);
+      return status.agentUse.effective && status.active.ready;
+    } catch {
+      return false;
+    }
+  }
+
   saveLoginSupported(userId: string): Promise<boolean> {
     return this.saveLogins.supported(userId);
   }

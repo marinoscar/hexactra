@@ -108918,6 +108918,33 @@
               }
             ]
           },
+          "hint": {
+            "description": "A hint the card shows (E58.9): the run's task has saved logins off while the owner keeps saved logins. Set by the server only; null otherwise.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "saved_logins_off"
+                    ]
+                  },
+                  "taskId": {
+                    "type": "string",
+                    "description": "The task whose \"Use my saved logins\" setting the card links to"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "taskId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 timestamp"
@@ -114859,6 +114886,33 @@
                 "required": [
                   "hostId",
                   "profile"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hint": {
+            "description": "A hint the card shows (E58.9): the run's task has saved logins off while the owner keeps saved logins. Set by the server only; null otherwise.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "saved_logins_off"
+                    ]
+                  },
+                  "taskId": {
+                    "type": "string",
+                    "description": "The task whose \"Use my saved logins\" setting the card links to"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "taskId"
                 ]
               },
               {

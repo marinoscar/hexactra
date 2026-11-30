@@ -27,6 +27,8 @@ import {
   QUESTION_TIMEOUT,
   normalizeOptions,
   questionSpecSchema,
+  questionHintOf,
+  type QuestionHint,
   toResponse,
   validateAnswer,
   MEMORY_PROPOSAL_TTL_MS,
@@ -94,6 +96,8 @@ export interface QuestionView {
   viewerUrl: string | null;
   /** A takeover asked on Google's account sign-in (E48.5): the run's host and profile, for a link to its guided sign-in; null otherwise. */
   signin?: QuestionSignin | null;
+  /** E58.9: the run's task has saved logins off while the owner keeps saved logins: the card links to the task's setting. Null otherwise. */
+  hint?: QuestionHint | null;
   createdAt: string;
   expiresAt: string;
   answeredAt: string | null;
@@ -170,6 +174,7 @@ export function toQuestionView(q: Question): QuestionView {
     pageTitle: q.pageTitle,
     viewerUrl: q.viewerUrl,
     signin: questionSigninOf(q.signin),
+    hint: questionHintOf(q.hint),
     createdAt: q.createdAt.toISOString(),
     expiresAt: q.expiresAt.toISOString(),
     answeredAt: q.answeredAt?.toISOString() ?? null,
@@ -359,6 +364,7 @@ export class QuestionsService {
       action: spec.action ? (spec.action as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       scan: spec.input === 'scan' && spec.scan ? (spec.scan as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       source: spec.source === 'stall' ? 'stall' : null,
+      hint: questionHintOf(spec.hint) ? (questionHintOf(spec.hint) as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     };
   }
 

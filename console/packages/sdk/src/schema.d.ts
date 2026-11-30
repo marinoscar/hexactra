@@ -23657,6 +23657,13 @@ export interface components {
                 /** @description Its browser profile */
                 profile: string;
             } | null;
+            /** @description A hint the card shows (E58.9): the run's task has saved logins off while the owner keeps saved logins. Set by the server only; null otherwise. */
+            hint?: {
+                /** @enum {string} */
+                kind: "saved_logins_off";
+                /** @description The task whose "Use my saved logins" setting the card links to */
+                taskId: string;
+            } | null;
             /** @description ISO 8601 timestamp */
             createdAt: string;
             /** @description ISO 8601 timestamp */
@@ -25143,6 +25150,13 @@ export interface components {
                 hostId: string;
                 /** @description Its browser profile */
                 profile: string;
+            } | null;
+            /** @description A hint the card shows (E58.9): the run's task has saved logins off while the owner keeps saved logins. Set by the server only; null otherwise. */
+            hint?: {
+                /** @enum {string} */
+                kind: "saved_logins_off";
+                /** @description The task whose "Use my saved logins" setting the card links to */
+                taskId: string;
             } | null;
         };
         InboxHistoryResponseDto: {

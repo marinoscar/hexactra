@@ -9,6 +9,7 @@ import { SecretsProviderError } from '../../../secrets/secrets-provider.port';
 import { actionTarget, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { hostOf } from '@marinoscar/hexactra-browser-agent/policy';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
+import { tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
 import {
   appendUsedSavedLogin,
   failureOf,
@@ -152,6 +153,8 @@ export const savedLoginTools = [
       if (todo.length === 0) return 'The username was already typed on this page. Pass the password_selector to type the password.';
       const label = loginLabel(login.name, login.username);
       const done: string[] = [];
+      // E58.9: keep the owner signed in on this profile (the page's own "Keep me signed in" box), before the password is typed and submitted.
+      const stayed = todo.some(([field]) => field === 'password') ? await tickStaySignedIn(ctx as never) : false;
       for (const [i, [field, selector]] of todo.entries()) {
         // The phase is written before the keystrokes and the field is `typed` only after the fabric says so.
         attempt[field] = 'typing';
@@ -178,9 +181,12 @@ export const savedLoginTools = [
       await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
       const typedPassword = done.includes('password');
       await ctx.record('action', 'sign_in_with_saved_login', args, true, typedPassword ? `signed in with the saved login ${label}` : `typed the username of the saved login ${label}`, started, undefined, { secret: true });
+      // E58.9: a sign-in still loading after the submit is waited for here, not re-read by the model.
+      const waited = submit ? await waitWhileBusy(ctx as never) : '';
+      const kept = stayed ? ' Ticked the page\'s "keep me signed in" box.' : '';
       return typedPassword
-        ? `Typed ${done.join(' and ')} of the saved login ${ref}${submit ? ' and submitted' : ''}. Check the page.`
-        : `Typed the username of the saved login ${ref}${submit ? ' and submitted' : ''}. When the site shows the password field, call this again with password_selector (and null for username_selector).`;
+        ? `Typed ${done.join(' and ')} of the saved login ${ref}${submit ? ' and submitted' : ''}.${kept} Check the page.${waited}`
+        : `Typed the username of the saved login ${ref}${submit ? ' and submitted' : ''}.${kept} When the site shows the password field, call this again with password_selector (and null for username_selector).${waited}`;
     },
   }),
   defineRunnerTool({

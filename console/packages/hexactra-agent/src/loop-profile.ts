@@ -52,4 +52,9 @@ export interface LoopProfile<C extends AnyContext = AnyContext> {
   statusLines?(ctx: C): Promise<string[]>;
   /** What the first round says after "Nothing has been done yet." (E41.2): family-neutral. Absent: the default sentence. */
   firstRoundHint?(ctx: C): string;
+  /**
+   * Whether a person could take over this run's browser now (E58.9, #1223): a failed finish of a run stuck on a page then asks the owner to
+   * take over instead. Absent or false: the run finishes as failed, as before.
+   */
+  canTakeOver?(ctx: C): boolean;
 }

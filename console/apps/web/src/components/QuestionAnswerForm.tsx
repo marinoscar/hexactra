@@ -504,6 +504,16 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
   const openFirst = q.input === 'takeover' && canOpen && !opened;
   return (
     <Box component="form" onSubmit={submit} noValidate sx={{ mt: 2 }}>
+      {q.hint?.kind === 'saved_logins_off' && (
+        // E58.9: the task could have signed in by itself. One link to the task's switch; the run is not changed by it.
+        <Typography variant="body2" sx={{ mb: 1.5 }} data-testid="question-saved-logins-hint">
+          This task has saved logins off, and you keep saved logins.{' '}
+          <Link component={RouterLink} to={`/tasks/${encodeURIComponent(q.hint.taskId)}/edit`}>
+            Turn on Use my saved logins for this task
+          </Link>{' '}
+          so the next runs sign in by themselves.
+        </Typography>
+      )}
       {field}
       {openFirst
         ? actions(

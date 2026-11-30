@@ -370,6 +370,64 @@ describe('escalate once before finishing as failed (E49.4, #961)', () => {
   });
 });
 
+describe('a run stuck on a page hands over instead of failing (E58.9, #1223)', () => {
+  const profile = (canTakeOver = true) => ({ ...textProfile<Ctx>([echo as never, finish as never]), canTakeOver: () => canTakeOver }) as never;
+  const stuck = { maxTier: 'standard' } as never;
+
+  it('a failed finish after a stall asks the owner to take over (the usual takeover, tagged stall) and waits, instead of failing', async () => {
+    const model = new ScriptedModel([[['finish', { success: false, result: 'The sign-in keeps spinning.' }]]]);
+    const run = fakeRun({ model, policy: stuck });
+    run.ctx.memory.stuckOnPage = true;
+    expect(await runLoop(run.ctx, profile())).toBe('waiting_human');
+    expect(run.store.finished).toBeNull();
+    expect(run.questions.opened).toHaveLength(1);
+    expect(run.questions.opened[0]).toMatchObject({ kind: 'other', input: 'takeover', source: 'stall' });
+    expect(run.questions.opened[0]!.prompt).toMatch(/^The agent could not get past this page and was about to give up \("The sign-in keeps spinning\."\)\. Tried: .*Take over the browser/);
+    expect(run.store.memory).toMatchObject({ stuckTakeovers: 1 });
+    expect(run.store.memory?.stuckOnPage).toBeUndefined();
+  });
+
+  it('once per run: after the owner handed back, a second failed finish ends the run as failed', async () => {
+    const model = new ScriptedModel([[['finish', { success: false, result: 'Still stuck.' }]]]);
+    const run = fakeRun({ model, policy: stuck });
+    run.ctx.memory.stuckOnPage = true;
+    run.ctx.memory.stuckTakeovers = 1;
+    expect(await runLoop(run.ctx, profile())).toBe('failed');
+    expect(run.questions.opened).toEqual([]);
+  });
+
+  it('not for a run that is not stuck on a page, not after the owner said no, and not without a browser to take over', async () => {
+    for (const setup of [{ stuck: false, declined: false, can: true }, { stuck: true, declined: true, can: true }, { stuck: true, declined: false, can: false }]) {
+      const model = new ScriptedModel([[['finish', { success: false, result: 'Out of stock.' }]]]);
+      const run = fakeRun({ model, policy: stuck });
+      run.ctx.memory.stuckOnPage = setup.stuck;
+      run.ctx.memory.ownerDeclined = setup.declined;
+      expect(await runLoop(run.ctx, profile(setup.can))).toBe('failed');
+      expect(run.questions.opened).toEqual([]);
+    }
+  });
+
+  it('nobody to ask: the run finishes as failed, as before', async () => {
+    const model = new ScriptedModel([[['finish', { success: false, result: 'Stuck.' }]]]);
+    const run = fakeRun({ model, policy: stuck });
+    run.questions.failToOpen = true;
+    run.ctx.memory.stuckOnPage = true;
+    expect(await runLoop(run.ctx, profile())).toBe('failed');
+    expect(run.store.finished).toMatchObject({ to: 'failed', patch: { result: 'Stuck.' } });
+  });
+
+  it('a stall marks the run as stuck on a page', async () => {
+    const model = new ScriptedModel([
+      [['echo', { text: 'a' }], ['echo', { text: 'a' }], ['echo', { text: 'a' }], ['echo', { text: 'a' }], ['echo', { text: 'a' }]],
+      [['finish', { success: false, result: 'Stuck.' }]],
+    ]);
+    const run = fakeRun({ model, policy: stuck });
+    const out = await runLoop(run.ctx, profile());
+    expect(out).toBe('waiting_human');
+    expect(run.questions.opened.at(-1)).toMatchObject({ input: 'takeover', source: 'stall' });
+  });
+});
+
 describe('checkpoints and crash recovery', () => {
   it('saves the memory and the chunk usage, and says so when another job holds the run', async () => {
     const run = fakeRun({ memory: { log: ['1. echo → ok'], chunks: 2 } });
