@@ -109,6 +109,15 @@ export class FakeFileStore implements FileStorePort {
     return f;
   }
 
+  /** The bytes' SHA-256 (E58.13): a test can set `digests` to false to model a store that does not know it. */
+  digests = true;
+
+  async contentDigest(file: string): Promise<string | null> {
+    if (!this.digests) return null;
+    const f = this.files.find((x) => x.handle === file || x.id === file);
+    return f ? f.sha256 : null;
+  }
+
   async usage(): Promise<FileUsage> {
     this.calls.push({ method: 'usage' });
     this.check();
