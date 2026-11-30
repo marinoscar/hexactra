@@ -64,6 +64,9 @@ import { webFamily, webSiteGate, webTools } from '@marinoscar/hexactra-web-agent
 import { readSnapshotWeb } from './web-availability';
 import { bindWeb, earlierWebCalls, webSites } from './web-port';
 import { skillsBinding } from './skills';
+import { filesFamily, filesGates, filesTools } from '@marinoscar/hexactra-files-agent';
+import { fileOwnerOf, readSnapshotFiles } from './files-availability';
+import { bindFiles, downloadsStartedHook } from './files-port';
 
 export interface BuiltRun {
   /** The harness's loop for this run: `loop.run(profile)` drives it. */
@@ -125,6 +128,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   };
   const browser = new FabricBrowser(session, d.fabric, sessionId, s.connections.lazyBrowser ? ensureSession : undefined);
   const masking = readMasking(memory, browser, () => currentUrlOf(browser));
+  // Agent files (E57.12): bound only when the snapshot says they are on. A run that never opens a browser gets the store tools, not the download ones.
+  const files = bindFiles(d, { userId, runId: run.id, chatId: run.conversationId ?? null, files: readSnapshotFiles(snapshot), owner: fileOwnerOf({ userId, trigger: run.trigger, context: run.context }), browser: s.connections.needsBrowser === 'never' ? null : browser, sites: webSites(sites.allowed, allowedDomains, appDomains) });
   // The Knowledge Graph's capture (E46.5): bound only when the run's mode is learn or reuse; otherwise no observer at all. Its writes are
   // queued off the run's path and flushed by the store before the run pauses or finishes (#922).
   // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.
@@ -149,7 +154,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   };
   const browserState: BrowserState = { labels: new Map(), marks: new Map(), view: null };
   const identityParams = readRunInputs(run.inputs)?.identity ?? [];
-  const hooks: BrowserHooks = {};
+  // With the file tools, an action that started a download says so after its result (`downloads_started`, #1144).
+  const hooks: BrowserHooks = files ? { downloadsStarted: downloadsStartedHook } : {};
   const ext: HostExt = {
     browser,
     sites,
@@ -181,6 +187,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     connections: { list: s.connections.list, needsBrowser: s.connections.needsBrowser, lazyBrowser: s.connections.lazyBrowser, limits: { messages: context.connectionReadMessages ?? DEFAULT_CONNECTION_READ_LIMITS.messages, chars: context.connectionReadChars ?? DEFAULT_CONNECTION_READ_LIMITS.chars } },
     flags,
     ...(web ? { web } : {}),
+    ...(files ? { files } : {}),
   };
   // Routing steps (#405) take a `seq` but are not actions: the sequence runs ahead of `stepCount` by their number.
   const newest = await store.newestSeq();
@@ -258,6 +265,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     connections: s.connections.list.length > 0 && Boolean(d.connections),
     ...(s.connections.list.length > 0 ? await mcpToolset(d, userId, s.connections.list).then((m) => ({ mcp: m.tools, mcpFamilies: m.families })) : { mcp: [] }),
     web: web ? { tools: webTools as never, family: webFamily as never } : null,
+    files: files ? { tools: filesTools as never, family: filesFamily as never } : null,
     procedures,
     siteFacts,
     skills,
@@ -271,7 +279,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     // The shared instructions, then (for a task with outputs) the list of what to return: the same text every round (the stable prefix, #406).
     instructions: instructionsWithOutputs(runInstructions(registry, ctx, ASK_TOPICS), readOutputs(run.outputsSpec)),
     registry,
-    pipeline: new GatePipeline<HostContext>([siteGate as never, riskGate as never, connectionGate as never, ...(web ? [webSiteGate as never] : [])]),
+    pipeline: new GatePipeline<HostContext>([siteGate as never, riskGate as never, connectionGate as never, ...(web ? [webSiteGate as never] : []), ...(files ? (filesGates as never as never[]) : [])]),
     visionNotes: VISION_NOTES,
     observe: (c) => observeRound(c as never),
     assembleInput: assembleRoundInput,

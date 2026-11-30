@@ -34,6 +34,8 @@ export class FakeBrowser implements BrowserPort {
   dialogs = 0;
   /** The next `act` fails with this state instead of succeeding. */
   failNext: { state: ActionOp['state']; error: string } | null = null;
+  /** Downloads the next action starts (#1144): announced once, on that action's answer, whether it succeeds or fails. */
+  startsDownloads: NonNullable<ActionOp['downloads_started']> = [];
 
   async act(action: Record<string, unknown>): Promise<ActionOp> {
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
@@ -55,13 +57,14 @@ export class FakeBrowser implements BrowserPort {
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: hit ?? null } };
     }
     this.actions.push(action);
+    const started = this.startsDownloads.length ? { downloads_started: this.startsDownloads.splice(0) } : {};
     if (this.failNext) {
       const f = this.failNext;
       this.failNext = null;
-      return { id: 'op', state: f.state, error: f.error };
+      return { id: 'op', state: f.state, error: f.error, ...started };
     }
-    if (action.type === 'tabs') return { id: 'op', state: 'succeeded', result: this.results.get('tabs') ?? { tabs: [{ id: 1, active: true, url: this.url, title: 'Page' }] } };
-    return { id: 'op', state: 'succeeded', result: this.results.get(String(action.type)) ?? {} };
+    if (action.type === 'tabs') return { id: 'op', state: 'succeeded', result: this.results.get('tabs') ?? { tabs: [{ id: 1, active: true, url: this.url, title: 'Page' }] }, ...started };
+    return { id: 'op', state: 'succeeded', result: this.results.get(String(action.type)) ?? {}, ...started };
   }
   async typeSecret(opts: { handoffId: string; selector: string }): Promise<ActionOp> {
     this.actions.push({ type: 'type_secret', handoff_id: opts.handoffId, selector: opts.selector });

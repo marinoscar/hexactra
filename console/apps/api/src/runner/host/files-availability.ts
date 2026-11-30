@@ -1,0 +1,67 @@
+// Whether a run gets the file tools (E57.12, #1146): the files half of the one rule (E50.17, #987). A tool that is set up and switched on is
+// always available: agent files are set up when the deployment has storage (the storage slice), and switched on while the administrator's
+// `files.enabled` is on (it is by default). Then every run and chat of the owner is offered the file tools. Nothing else turns them on or
+// off: not a task, a chat, a task parameter, a model, a page or a file. Availability is not approval: a send or a change through a
+// connection still asks, and a website upload is gated like a click (#1150).
+//
+// Decided once, at the run's first advance, and written onto the policy snapshot (`files`), so a switch flipped mid-run never changes what
+// that run is offered (the cached prompt prefix holds); the store then refuses each call with `FILES_OFF`. Absent from the snapshot: off,
+// and the run is byte-identical to a run before agent files (`test/runner-characterisation.db.spec.ts`).
+// The twin of `runWeb` and `runConnections`; guarded by `test/tools-always-available.db.spec.ts`.
+//
+// A benchmark trial is the one exception (E56, #1121): it runs isolated from the owner's account, so it never reads the owner's storage.
+// Until #1159 gives a trial its own scope (`fileOwnerOf` already names it), a trial is offered no file tool.
+import type { FileOwner } from '../../agent-files/agent-files.service';
+import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
+import type { HostDeps } from './deps';
+import { benchmarkIsolated, type LimitedRun } from './run-limits';
+
+/** The facts the rule reads, each as it is now. */
+export interface FilesAvailabilityInputs {
+  /** `files.enabled` is on and the deployment has storage (`AgentFilesService.available()`). */
+  storeOn: boolean;
+  /** The run is a benchmark trial (`benchmarkIsolated`). */
+  isolated: boolean;
+}
+
+/** The rule, as a table (`test/files-availability.spec.ts` has a row per line). */
+export function filesAvailability(i: FilesAvailabilityInputs): boolean {
+  return i.storeOn && !i.isolated;
+}
+
+/** What the snapshot keeps (`policy_snapshot.files`); absent on a run without the file tools. */
+export interface SnapshotFiles {
+  on: true;
+}
+
+/** The snapshot's files field, read defensively: off when absent or malformed. */
+export function readSnapshotFiles(snapshot: Pick<RunPolicySnapshot, 'files'> | null | undefined): SnapshotFiles | null {
+  const f = snapshot?.files as Partial<SnapshotFiles> | null | undefined;
+  return f && f.on === true ? { on: true } : null;
+}
+
+/** Whether the owner's run gets the file tools now. Null: off (and nothing is written to the snapshot). A failed read is off: files never fail a run. */
+export async function runFiles(d: Pick<HostDeps, 'agentFiles' | 'log'>, run: Pick<LimitedRun, 'trigger'>): Promise<SnapshotFiles | null> {
+  const isolated = benchmarkIsolated(run);
+  // An isolated trial never reads a setting of the owner's deployment for this either.
+  if (!d.agentFiles || isolated) return null;
+  try {
+    return filesAvailability({ storeOn: await d.agentFiles.available(), isolated }) ? { on: true } : null;
+  } catch (e) {
+    d.log.warn(`run: agent files availability could not be read (${e instanceof Error ? e.name : 'error'}): off for this run`);
+    return null;
+  }
+}
+
+/**
+ * Whose files a run reads and writes: its owner's, or, for a benchmark trial, the trial's own scope, which never sees the owner's files and
+ * which the owner's scope never sees (#1135, #1159). The ONE place that decides it: the store port, the download port and the run-end
+ * drain all take the owner from here.
+ */
+export function fileOwnerOf(run: { userId: string } & Pick<LimitedRun, 'trigger' | 'context'>): FileOwner {
+  if (!benchmarkIsolated(run)) return { userId: run.userId };
+  const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: { trialId?: unknown } }).benchmark : null;
+  const trialId = entry && typeof entry.trialId === 'string' && entry.trialId ? entry.trialId : null;
+  // A trial whose id cannot be read gets a scope nothing else has, never the owner's.
+  return { userId: run.userId, trialId: trialId ?? 'unreadable-trial' };
+}

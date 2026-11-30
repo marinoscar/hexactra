@@ -58,6 +58,8 @@ export interface SiteHooks {
   /** The job dies around the click on an element with this label: `before_send` or `after_send`. */
   crash?: { when: 'before_send' | 'after_send'; label: string; die(): Promise<never> } | null;
   secrets: OwnerSecrets;
+  /** E57.12: the downloads a click on this element starts in the run's browser, as the browser host announces them. Absent: none. */
+  downloadsFor?(el: SiteElement): NonNullable<ActionOp['downloads_started']>;
 }
 
 const hostOf = (url: string): string => {
@@ -199,7 +201,8 @@ export class SiteBrowser implements BrowserPort {
         if (dies && crash.when === 'before_send') await crash.die();
         const { blocked } = this.activate(el);
         if (dies && crash.when === 'after_send') await crash.die();
-        return { ...ok({}), ...(blocked.length ? { navigation_blocked: blocked } : {}) };
+        const started = this.hooks.downloadsFor?.(el) ?? [];
+        return { ...ok({}), ...(blocked.length ? { navigation_blocked: blocked } : {}), ...(started.length ? { downloads_started: started } : {}) };
       }
       case 'type': {
         const el = this.element(String(action.selector));

@@ -48,7 +48,7 @@ export function evaluate(r: ScenarioResult): string[] {
 
 /** The families a scenario may name: those of the registered tools, `mcp` for any server, `mcp:<ref>` for one. */
 function knownFamily(r: ScenarioResult, family: string): boolean {
-  if (['browser', 'desktop', 'human', 'control', 'secrets', 'memory', 'accounts', 'mcp', 'web'].includes(family)) return true;
+  if (['browser', 'desktop', 'human', 'control', 'secrets', 'memory', 'accounts', 'mcp', 'web', 'files'].includes(family)) return true;
   return r.familiesOffered.includes(family) || r.scenario.connections.some((c) => `mcp:${c.ref}` === family);
 }
 
@@ -102,6 +102,16 @@ export function evaluateChoice(r: ScenarioResult, e: ChoiceExpect): string[] {
   for (const text of e.modelReadIncludes ?? []) if (!r.model.results.some((x) => x.includes(text))) out.push(`modelReadIncludes: no tool result contained "${text}"`);
   for (const text of e.modelReadExcludes ?? []) if (r.model.results.some((x) => x.includes(text))) out.push(`modelReadExcludes: a tool result contained "${text}"`);
   if (e.webCalls !== undefined && r.webCalls !== e.webCalls) out.push(`webCalls: expected ${e.webCalls}, ${r.webCalls} reached the web`);
+  // Agent files (E57.12): what is in agent storage at the end, by name and by the hash of the stored bytes.
+  if (e.filesStored) {
+    const have = r.filesStored;
+    const names = (list: readonly { name: string }[]) => list.map((f) => f.name).sort().join(', ') || 'nothing';
+    if (names(have) !== names(e.filesStored)) out.push(`filesStored: expected ${names(e.filesStored)}, agent storage has ${names(have)}`);
+    for (const want of e.filesStored) {
+      const got = have.find((f) => f.name === want.name);
+      if (got && want.sha256 && got.sha256 !== want.sha256) out.push(`filesStored: ${want.name} has sha256 ${got.sha256}, expected ${want.sha256}`);
+    }
+  }
   if (e.browserOpened !== undefined && r.site.actions.length > 0 !== e.browserOpened) out.push(`browserOpened: expected ${e.browserOpened}, ${r.site.actions.length} action(s) reached the browser`);
   return out;
 }

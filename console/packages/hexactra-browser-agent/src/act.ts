@@ -1,7 +1,7 @@
 // Running one browser action under the run's rules (E38.5), and turning its result into the text the model reads and the step a person
 // reads. Every browser tool that acts goes through `act`; none of them records the step itself.
 import { actionTarget, clip, digest, inCommitTool, LEASE_LOST_TEXT, mutatingAction, redactUrl, STOPPED_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
-import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError } from './browser-port';
+import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError, type DownloadStarted } from './browser-port';
 import type { BrowserContext } from './context';
 import { codeBoxesNote } from './fill-report';
 import { placeNote, unchangedAfter } from './page';
@@ -57,7 +57,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
     return `Error: ${msg}`;
   }
-  const blockedNote = await recordBlocked(ctx, op.navigation_blocked);
+  // Blocked pages, then the downloads the action started (E57.12): '' without the host's hook, so a host without agent files reads as before.
+  // A click that started a download did something although the page looks the same, so the "nothing changed" report below is not given for it.
+  const blockedNote = `${await recordBlocked(ctx, op.navigation_blocked)}${await startedNote(ctx, op.downloads_started)}`;
   if (op.state !== 'succeeded') {
     const msg = op.error ?? op.state;
     await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
@@ -178,6 +180,21 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   }
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
   return `${forModel}${blockedNote}`;
+}
+
+/**
+ * What the host says about the downloads an action started (#1144, E57.12): a line of its own after the result, for the model only (the
+ * step's summary does not change). '' without the hook or without a download; a hook that fails adds nothing and never fails the action.
+ */
+async function startedNote(ctx: BrowserContext, started: readonly DownloadStarted[] | undefined): Promise<string> {
+  const hook = ctx.ext.hooks.downloadsStarted;
+  if (!hook || !Array.isArray(started) || started.length === 0) return '';
+  try {
+    const note = await hook(started);
+    return note ? `\n${note}` : '';
+  } catch {
+    return '';
+  }
 }
 
 /**

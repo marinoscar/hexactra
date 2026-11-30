@@ -5,6 +5,7 @@
 // AGENTS.md files as the test that proves the rule; `runConnections` (and, with E50.7, `web-availability.ts`) implement it.
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { AgentFilesService } from '../src/agent-files/agent-files.service';
 import { chatConnectionTools } from '../src/chat/chat-connection-tools';
 import { chatWebTools } from '../src/chat/chat-web-tools';
 import { SecretBytes } from '../src/secrets/secrets-provider.port';
@@ -22,6 +23,7 @@ import { createApp } from '../src/main';
 import { RunStopSignal } from '../src/runner/stop-signal';
 import { connectionKit, fakeFabric, login, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 import { FakeMcpServer } from './support/fake-mcp-server';
+import { memoryObjects } from './support/fake-file-downloads';
 
 const savedKey = process.env.SECRETS_ENCRYPTION_KEY;
 process.env.SECRETS_ENCRYPTION_KEY ||= Buffer.alloc(32, 7).toString('base64');
@@ -32,6 +34,8 @@ const stamp = `${Date.now()}`;
 const stopSignals: RunStopSignal[] = [];
 const servers: FakeMcpServer[] = [];
 const extra: string[] = [];
+/** The agent file store the runs are wired with (E57.12): absent until the files block sets it, so the runs above it are built as before. */
+let agentFiles: AgentFilesService | undefined;
 
 beforeAll(async () => {
   const start = RunStopSignal.start.bind(RunStopSignal);
@@ -107,6 +111,7 @@ async function offered(o: Owner, kind: Kind, calls: Call[][] = [[FINISH]]) {
   // Web search (E50.7): the real services, as in the application. Only an owner with a key has a provider set up.
   runner.webSearch = app.get(WebSearchService, { strict: false });
   runner.webFetch = app.get(WebFetchService, { strict: false });
+  if (agentFiles) runner.agentFiles = agentFiles;
   const outcome = await runner.advance(run.id, o.userId, null);
   return { names: model.offered[0]!, run, outcome, model };
 }
@@ -272,6 +277,91 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
       await setUserSwitch(true);
       expect(model.offered[0]).toEqual(expect.arrayContaining(WEB));
       expect(model.outputs[0]).toBe('Web search is not set up. Use the browser if the goal needs it.');
+    });
+  });
+  // E57.12 (#1146): agent files follow the same rule (`host/files-availability.ts`): set up (the deployment has storage) and switched on
+  // (`files.enabled`) means offered to every run and chat of the owner, with no task field. Availability is not approval.
+  describe('agent files (E57.12)', () => {
+    const FILES = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete'];
+    type Internals = { objects?: unknown; systemSettings?: unknown };
+    let saved: Internals;
+    let enabled = true;
+    let storage: boolean;
+    const store = memoryObjects();
+    beforeAll(() => {
+      agentFiles = app.get(AgentFilesService, { strict: false });
+      const internals = agentFiles as unknown as Internals;
+      saved = { objects: internals.objects, systemSettings: internals.systemSettings };
+      storage = true;
+      Object.defineProperty(internals, 'objects', { configurable: true, get: () => (storage ? store : undefined) });
+      internals.systemSettings = { getNamespace: async (key: string) => (key === 'files' ? { enabled } : undefined) };
+    });
+    afterAll(() => {
+      Object.defineProperty(agentFiles as unknown as Internals, 'objects', { configurable: true, writable: true, value: saved.objects });
+      (agentFiles as unknown as Internals).systemSettings = saved.systemSettings;
+      agentFiles = undefined;
+    });
+    beforeEach(() => {
+      enabled = true;
+      storage = true;
+    });
+
+    it.each<Kind>(['task run', 'one-off run', "chat's run"])('a %s is offered the file tools while files are switched on, with no task field', async (kind) => {
+      const { names, run } = await offered(o, kind);
+      expect(names.filter((n) => FILES.includes(n))).toEqual(FILES);
+      // The connections are offered as before; the file tools come after the MCP tools and before finish.
+      expect(names).toEqual(expect.arrayContaining([...MAIL_READ_TOOLS, 'mail_send', MCP_READ, MCP_WRITE]));
+      expect(names.indexOf('files_list')).toBeGreaterThan(names.indexOf(MCP_WRITE));
+      expect(names.indexOf('finish')).toBeGreaterThan(names.indexOf('file_delete'));
+      expect((await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } })).policySnapshot).toMatchObject({ files: { on: true } });
+    });
+
+    it('the switch off, or a deployment without storage, removes exactly the file tools from the next run, and on brings them back', async () => {
+      const base = (await offered(o, 'task run')).names;
+      const diff = (next: string[]) => ({ gone: base.filter((n) => !next.includes(n)), added: next.filter((n) => !base.includes(n)) });
+      enabled = false;
+      const off = await offered(o, 'task run');
+      expect(diff(off.names)).toEqual({ gone: FILES, added: [] });
+      expect((await kit.prisma.run.findFirstOrThrow({ where: { id: off.run.id } })).policySnapshot).not.toHaveProperty('files');
+      enabled = true;
+      expect(diff((await offered(o, "chat's run")).names)).toEqual({ gone: [], added: [] });
+      storage = false;
+      expect(diff((await offered(o, 'one-off run')).names)).toEqual({ gone: FILES, added: [] });
+      storage = true;
+      expect(diff((await offered(o, 'one-off run')).names)).toEqual({ gone: [], added: [] });
+    });
+
+    it('nothing else decides it: a task that never opens a browser still has the store tools, and no task or chat field names a file tool', async () => {
+      const task = await o.db.task.create({ data: { userId: o.userId, name: 'No browser', goal: 'Do the errand', needsBrowser: 'never', confirmRiskyActions: false } });
+      const run = await o.db.run.create({ data: { userId: o.userId, goal: 'Do the errand', taskId: task.id, trigger: 'manual' } });
+      const model = scriptedModel([[FINISH]]);
+      const runner = kit.runner(model, fakeFabric());
+      runner.agentFiles = agentFiles;
+      await runner.advance(run.id, o.userId, null);
+      expect(model.offered[0]!.filter((n) => FILES.includes(n))).toEqual(['files_list', 'file_info', 'file_delete']);
+    });
+
+    it('a switch flipped mid-run does not change what that run is offered: the snapshot decides, and the store refuses the call', async () => {
+      const run = await o.db.run.create({ data: { userId: o.userId, goal: 'List the files', taskId: o.task.id, trigger: 'manual' } });
+      const model = scriptedModel([[['files_list', { source: null, from_this_job: null }], FINISH]]);
+      const runner = kit.runner(model, fakeFabric());
+      runner.agentFiles = agentFiles;
+      await runner.policySnapshot(o.db, { ...run, task: { policyRef: null } } as never, { log: [], chunks: 0 } as never, null);
+      enabled = false;
+      await runner.advance(run.id, o.userId, null);
+      expect(model.offered[0]).toEqual(expect.arrayContaining(FILES));
+      expect(model.outputs[0]).toBe('Agent files are switched off. Tell the owner.');
+    });
+
+    it("never offers another owner's file: the store is scoped to the run's owner", async () => {
+      const { Readable } = require('node:stream') as typeof import('node:stream');
+      const stranger = await login(app, `taa-files-stranger-${stamp}@example.test`);
+      const theirs = await agentFiles!.put({ userId: stranger }, { source: 'owner', name: 'theirs.csv' }, Readable.from([Buffer.from('x')]));
+      const { model } = await offered(o, 'task run', [[['files_list', { source: null, from_this_job: null }], ['file_info', { file: theirs.handle }], ['file_delete', { file: theirs.handle }], FINISH]]);
+      expect(model.outputs[0]).toBe('There are no files in agent storage.');
+      expect(model.outputs[1]).toBe('There is no such file in agent storage. Use files_list to see the files and their handles.');
+      expect(model.outputs[2]).toBe(model.outputs[1]);
+      expect((await agentFiles!.get({ userId: stranger }, theirs.id)).state).toBe('ready');
     });
   });
 });

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AiService } from '@marinoscar/platform-api/ai';
 import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
+import { AgentFilesService } from '../agent-files/agent-files.service';
 import { ApprovalRulesService } from '../approvals/approval-rules.service';
 import { ConnectionCapabilities } from '../connections/connection-capabilities.service';
 import { McpRunService } from '../connections/mcp/mcp-run.service';
@@ -96,6 +97,8 @@ export class GoalRunnerService {
     @Optional() public webFetch?: WebFetchService,
     /** The owner's skills (#1008): absent, and no run is offered one. */
     @Optional() public skills?: SkillContext,
+    /** The agent file store (E57.12): absent, and no run is offered a file tool. */
+    @Optional() public agentFiles?: AgentFilesService,
   ) {}
 
   /** The wall clock; tests replace it to pass time without waiting. */
@@ -129,6 +132,7 @@ export class GoalRunnerService {
       webSearch: this.webSearch,
       webFetch: this.webFetch,
       skills: this.skills,
+      agentFiles: this.agentFiles,
       clock: () => this.clock(),
       log: this.log,
     };

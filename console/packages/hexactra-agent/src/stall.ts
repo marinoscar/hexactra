@@ -157,8 +157,15 @@ export interface ActionObservation {
   secret?: boolean;
 }
 
-/** Action types that read the page and change nothing. */
-export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'elements', 'inspect', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse']);
+/**
+ * Action types that read and change nothing on the page. What such an action returned is part of its fingerprint, so the same read with a new
+ * result is a new action and new returned content is progress.
+ *
+ * The file reads are among them (E57.12, #1146): `wait_for_download` reports the run's downloads, and its step carries a digest of their
+ * state (which exist, how many bytes each has, which files were stored) as `contentHash`. A round in which a download of the run made
+ * progress therefore counts as progress, and a wait on a download that does not move is the same action again and stalls like any other.
+ */
+export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'elements', 'inspect', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse', 'wait_for_download', 'files_list', 'file_info']);
 
 export function digest(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);

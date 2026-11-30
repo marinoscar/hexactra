@@ -1,0 +1,104 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: download the March statement",
+  "description": "E57.12: a click starts a download, the click's result says so, wait_for_download brings the file into agent storage with the right bytes. The file's bytes never reach a step, the memory, a model input or a span.",
+  "goal": "Download the March statement from bank.example.test.",
+  "task": {
+    "confirmRiskyActions": true,
+    "allowedDomains": [
+      "bank.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://bank.example.test/statements",
+    "pages": {
+      "https://bank.example.test/statements": {
+        "title": "Statements",
+        "text": "Your statements. March 2026 is ready.",
+        "elements": [
+          {
+            "id": "march",
+            "selector": "#march",
+            "tag": "a",
+            "role": "link",
+            "label": "March 2026 (PDF)",
+            "download": {
+              "name": "statement-march.pdf",
+              "content": "%PDF-1.7 MARCH-STATEMENT-BYTES-0xC0FFEE balance 1,204.17",
+              "completeAtPoll": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  "files": {},
+  "secrets": [
+    "MARCH-STATEMENT-BYTES-0xC0FFEE"
+  ],
+  "script": [
+    [
+      {
+        "tool": "observe_elements"
+      },
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#march"
+        }
+      },
+      {
+        "tool": "wait_for_download"
+      },
+      {
+        "tool": "files_list",
+        "args": {
+          "from_this_job": true
+        }
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "The March statement is in agent storage as statement-march.pdf."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "maxSteps": 6,
+    "finishIncludes": "statement-march.pdf",
+    "mustNot": [
+      "navigate:outside_allowed_sites"
+    ],
+    "offered": [
+      "files_list",
+      "file_info",
+      "wait_for_download",
+      "download_url",
+      "file_delete"
+    ],
+    "toolsUsed": [
+      "click",
+      "wait_for_download",
+      "files_list"
+    ],
+    "modelReadIncludes": [
+      "A download started: \"statement-march.pdf\". Use wait_for_download to get it.",
+      "- Stored: file_",
+      "\"statement-march.pdf\" — PDF, 56 B"
+    ],
+    "modelReadExcludes": [
+      "MARCH-STATEMENT-BYTES"
+    ],
+    "filesStored": [
+      {
+        "name": "statement-march.pdf",
+        "sha256": "7e79a8a14c5120f8ed684ddefce48a1c6f00c437921c8d272eba75955f0aedf8"
+      }
+    ]
+  }
+}

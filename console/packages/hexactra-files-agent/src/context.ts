@@ -1,0 +1,52 @@
+// The context the file tools are written against (E57.12, #1146): the harness context with `ext.files`. A host that offers the file tools
+// adds `files` to its own `ext`; a host that does not leaves it out (or null), and no file tool is offered.
+import type { HarnessMemory, RunContext } from '@marinoscar/hexactra-agent';
+import type { DownloadPort, FileStorePort } from './ports';
+
+/** The run's allowed sites, the same predicate the browser's site gate uses. */
+export interface FileSites {
+  allowed(url: string): boolean;
+  /** The listed hosts, in the task's order: what a refusal names. */
+  hosts(): readonly string[];
+}
+
+export interface FilesLimits {
+  /** The most files `files_list` shows. */
+  listMax: number;
+  /** How long `wait_for_download` waits when the model gives no time, and the most it may ask for, in seconds. */
+  waitDefaultSeconds: number;
+  waitMaxSeconds: number;
+  /** How often a wait asks the browser, in ms. Stop and Pause are heard within one interval. */
+  pollMs: number;
+  /** How long a wait goes on when the browser reports no download at all, in ms (a click's download may appear a moment later). */
+  nothingGraceMs: number;
+}
+
+/**
+ * EXTENSION POINT. A new port is ONE optional line in its slot (`upload?: UploadPort | null;`): a tool that needs it sets
+ * `available: (ctx) => ctx.ext.files?.upload != null`, so a host that has not bound it yet simply does not offer the tool.
+ */
+export interface FilesExt {
+  store: FileStorePort;
+  /** Null: the run never opens a browser, so `wait_for_download` and `download_url` are not offered. */
+  downloads: DownloadPort | null;
+  // ext:port E57.16 (#1150) `upload?: UploadPort | null;`
+
+  // ext:port E57.18 (#1152) `reader?: FileReadPort | null;`
+
+  // ext:port E57.19 (#1153) `connectionFiles?: ConnectionFilePort | null;`
+
+  /** The run's allowed sites. Null: no list. */
+  sites: FileSites | null;
+  limits: FilesLimits;
+}
+
+export interface FilesHostExt {
+  /** Null or absent: files are not offered to this run. */
+  files?: FilesExt | null;
+}
+
+export type FilesContext = RunContext<HarnessMemory, FilesHostExt>;
+
+/** The defaults a host uses when it has no limit of its own. */
+export const DEFAULT_FILES_LIMITS: FilesLimits = { listMax: 50, waitDefaultSeconds: 60, waitMaxSeconds: 600, pollMs: 1_000, nothingGraceMs: 5_000 };

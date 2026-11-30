@@ -8,6 +8,7 @@ import { builtinPolicy } from './builtin-policies';
 import { readConfirmedActions } from '../runner/confirmed-actions';
 import { readEffectiveBudget, runBudgetView, type BudgetRunColumns, type EffectiveBudget, type RunBudgetView } from '../runner/budget';
 import type { ResolvedTiers } from './model-tiers.schema';
+import type { SnapshotFiles } from '../runner/host/files-availability';
 import type { SnapshotWeb } from '../runner/host/web-availability';
 import { runTierView, type RunTierColumns, type RunTierView } from './run-tier-view';
 
@@ -62,6 +63,11 @@ export interface RunPolicySnapshot {
    * Absent: off. A later flip of a switch never alters a live run.
    */
   web?: SnapshotWeb;
+  /**
+   * Agent files (E57.12): the file tools are offered to this run because `files.enabled` and storage were on when it started
+   * (`files-availability.ts`). Absent: off. A later flip of the switch never alters what a live run is offered.
+   */
+  files?: SnapshotFiles;
 }
 
 /** One connection a run may use: which, how, and what was switched on at the start (the tools offered follow it). */

@@ -13,6 +13,15 @@ export interface ActionOp {
   error?: string;
   /** Top-level navigations the browser blocked under the session's allowed sites since the previous action (#508). */
   navigation_blocked?: Array<{ host: string; at: string }>;
+  /** Downloads this action started, each announced once to its own session (#1144). Absent: none. The toolset only hands them to the host's hook. */
+  downloads_started?: DownloadStarted[];
+}
+
+/** One download an action started, as the browser host announces it: Chrome's id, the sanitised name ('' when not named yet) and the size when known. */
+export interface DownloadStarted {
+  download_id: number;
+  name: string;
+  total_bytes?: number | null;
 }
 
 /** The browser host refused or failed an action; the message is what the model reads after "Error:". */

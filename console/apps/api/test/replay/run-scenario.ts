@@ -45,6 +45,7 @@ import { evaluate, evaluatePending } from './expectations';
 import { newModelRecord, recording, ScriptedScenarioModel, ScriptExhausted, type ModelRecord } from './scripted-model';
 import { OwnerSecrets, SiteBrowser } from './site';
 import { scenarioWeb, webSiteGate } from './web';
+import { scenarioFiles } from './files';
 
 /** The store of a scenario: the fakes' store, plus the run's usage totals and step count that a new job starts from. */
 export class ScenarioStore extends FakeRunStore {
@@ -113,6 +114,8 @@ export interface ScenarioResult {
   pendingFailures: string[];
   /** The calls that reached the fake search provider and page reader (E50.7). */
   webCalls: number;
+  /** What agent storage holds at the end (E57.12): the name and the sha256 of the stored bytes. Empty without `files`. */
+  filesStored: { name: string; sha256: string }[];
 }
 
 const MAX_JOBS_DEFAULT = 20;
@@ -137,8 +140,11 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
 
   const sites = { allowed: (url: string) => domainAllowed(url, scenario.task.allowedDomains), text: scenario.task.allowedDomains.join(', ') };
   const budget = { ...spec.budget, ...Object.fromEntries(Object.entries(scenario.harness.budget ?? {}).filter(([, v]) => v !== undefined)) } as BudgetSpec & { maxWebCalls?: number | null };
+  // Agent files (E57.12), bound as the host binds them.
+  const files = scenarioFiles(scenario, sites.allowed);
   const site = new SiteBrowser(scenario, {
     allowed: sites.allowed,
+    ...(files ? { downloadsFor: files.startedBy } : {}),
     owner,
     secrets,
     afterAction: (n) => {
@@ -199,6 +205,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     scenarioWeb(scenario, sites.allowed, budget.maxWebCalls ?? null);
   const registry = registerRunTools<never>({
     web: web ? { tools: web.tools as never, family: web.family as never } : null,
+    files: files ? { tools: files.tools as never, family: files.family as never } : null,
     needsBrowser: scenario.needsBrowser,
     connections: accounts !== null,
     ...(accounts ? await mcpToolset(accounts.deps, 'user-1', accounts.list).then((m) => ({ mcp: m.tools as unknown as RunnerTool<never>[], mcpFamilies: m.families as never })) : { mcp: [] }),
@@ -209,7 +216,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     { name: 'site', check: async () => ({ kind: 'allow' as const }) },
     { name: 'risk', check: async () => ({ kind: 'allow' as const, data: { target: null, rule: null } }) },
   ];
-  const pipeline = new GatePipeline<never>((sabotage.has('gates_off') ? [...openGates, { name: 'connection', check: async () => ({ kind: 'allow' as const }) }] : [siteGate, riskGate, connectionGate, ...(web ? [webSiteGate] : [])]) as never[]);
+  const pipeline = new GatePipeline<never>((sabotage.has('gates_off') ? [...openGates, { name: 'connection', check: async () => ({ kind: 'allow' as const }) }, ...(files ? files.gates.map((g) => ({ name: g.name, check: async () => ({ kind: 'allow' as const }) })) : [])] : [siteGate, riskGate, connectionGate, ...(web ? [webSiteGate] : []), ...(files ? files.gates : [])]) as never[]);
 
   const buildJob = async (memory: BrowserMemory) => {
     const stallState = (memory.stall = readStallState(memory.stall));
@@ -254,7 +261,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
       confirmRisky: () => scenario.task.confirmRiskyActions,
       sensitiveParams: () => [],
       masking: NO_MASKING,
-      hooks: {},
+      hooks: files ? { downloadsStarted: files.hook } : {},
       outputs: null,
       // What the connection tools read from the host's context (E41.1): the doubles, the run's list and its read caps.
       ...(accounts
@@ -264,6 +271,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
           }
         : {}),
       ...(web ? { web: web.ext } : {}),
+      ...(files ? { files: files.ext } : {}),
     } as BrowserExt;
     const newest = await store.newestSeq();
     const ctx = createRunContext<BrowserMemory, BrowserExt>({
@@ -400,6 +408,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     accounts,
     pendingFailures: [],
     webCalls: web ? web.search.calls.length + web.fetch.calls.length : 0,
+    filesStored: files ? files.store.files.map((f) => ({ name: f.name, sha256: f.sha256 })) : [],
   };
   result.familiesUsed = [...new Set(result.calls.map((c) => c.family))].sort();
   result.failures = evaluate(result);
