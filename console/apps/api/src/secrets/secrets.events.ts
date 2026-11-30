@@ -6,7 +6,7 @@ import { NotificationsService } from '@marinoscar/platform-api/notifications';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
-import { SECRETS_NEEDS_RECONNECT_EVENT } from '../platform/notifications/hexactra.notifications';
+import { SECRETS_NEEDS_RECONNECT_EVENT, SECRETS_SIGN_IN_NOT_SAVED_EVENT } from '../platform/notifications/hexactra.notifications';
 
 /** The audit actions of the Vault connection. */
 export const SECRETS_AUDIT = {
@@ -50,6 +50,19 @@ export class SecretsEvents {
       await this.prisma.auditEvent.create({ data: { actorUserId: userId, action, targetType, targetId, orgId, meta: meta as Prisma.InputJsonValue } });
     } catch (e) {
       this.log.warn(`secrets: the audit record ${action} could not be written: ${e instanceof Error ? e.name : 'error'}`);
+    }
+  }
+
+  /**
+   * Tells the owner a sign-in they ticked "Save this sign-in" for could not be saved (E37.16): the site only (the host the browser
+   * reported), never a name, a username or a password. Once per sign-in: the runner tries each ticked sign-in once.
+   */
+  async signInNotSaved(userId: string, site: string): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      await this.notifications.notify(SECRETS_SIGN_IN_NOT_SAVED_EVENT, userId, { site: site.slice(0, 255) });
+    } catch (e) {
+      this.log.warn(`notify ${SECRETS_SIGN_IN_NOT_SAVED_EVENT} failed: ${e instanceof Error ? e.name : 'error'}`);
     }
   }
 

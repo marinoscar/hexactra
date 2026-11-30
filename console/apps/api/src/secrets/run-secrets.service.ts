@@ -6,7 +6,7 @@
 // Vault connection files and a test can hand it a plain object. The runner never receives a token, a login or a code.
 import { Injectable, Logger } from '@nestjs/common';
 
-import { SaveLoginService, type SaveLoginOffer, type SaveLoginOrigin } from './save-login.service';
+import { SaveLoginService, type SaveLoginOffer, type SaveLoginOrigin, type SaveSignInResult } from './save-login.service';
 import { SecretsPolicyService } from './secrets-policy.service';
 import { SecretsProviderRegistrar, type RegistrationResult } from './secrets-provider.registrar';
 import { VaultConnectionService, type ProviderOutcome } from './vault-connection.service';
@@ -67,10 +67,6 @@ export class RunSecretsService {
     }
   }
 
-  /**
-   * Whether a sign-in the owner types by hand can be offered to their provider (E37.4b): both switches on, the Vault connected with
-   * the write scope and speaking contract 1.3. The runner asks it when it opens a `credentials` card. Never throws.
-   */
   /** Whether the owner's provider keeps Hexactra passkeys (E47.2): the built-in store today (Vault: E47.3). Never throws. */
   async passkeysSupported(userId: string): Promise<boolean> {
     try {
@@ -90,8 +86,23 @@ export class RunSecretsService {
     }
   }
 
+  /**
+   * Whether a sign-in the owner types by hand can be saved to their provider (E37.4b, E37.16): both switches on and the built-in store
+   * chosen, or their Vault connected with the write scope and speaking contract 1.3. Not tied to the run's own "use saved logins": saving
+   * what the owner typed is the owner's act. The runner asks it once per job. Never throws.
+   */
   saveLoginSupported(userId: string): Promise<boolean> {
     return this.saveLogins.supported(userId);
+  }
+
+  /** What a `credentials` card offers to save (E37.16): the site the browser reported and the provider, or null. Never throws. */
+  saveOfferFor(userId: string, pageUrl: string | null | undefined): Promise<{ site: string; provider: 'vault' | 'builtin' } | null> {
+    return this.saveLogins.offerFor(userId, pageUrl);
+  }
+
+  /** Saves a sign-in the owner ticked "Save this sign-in" for, once it worked (E37.16). Never the password; never throws. */
+  saveSignIn(userId: string, args: { handoffId: string; origin: string; questionId: string; name: string | null; from: SaveLoginOrigin }): Promise<SaveSignInResult> {
+    return this.saveLogins.saveTicked(userId, args);
   }
 
   /** Offers the sign-in of a typed `credentials` handoff as a "Save this login?" card (E37.4b). Never the password; never throws. */

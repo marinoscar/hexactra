@@ -29,6 +29,8 @@ export const RUN_CARD_USED_EVENT = 'runs.card_used';
 export const RUN_CARD_AMOUNT_MISMATCH_EVENT = 'runs.card_amount_mismatch';
 /** The owner's Vault refused the saved grant (revoked, replayed or expired) and must be connected again (E37.2): once per episode. */
 export const SECRETS_NEEDS_RECONNECT_EVENT = 'secrets.needs_reconnect';
+/** A sign-in the owner ticked "Save this sign-in" for could not be saved (E37.16): once per sign-in, naming the site only. */
+export const SECRETS_SIGN_IN_NOT_SAVED_EVENT = 'secrets.sign_in_not_saved';
 /** A connected account (Google, Microsoft) stopped working and must be connected again (E39.2): once per episode. */
 export const CONNECTION_NEEDS_RECONNECT_EVENT = 'connections.needs_reconnect';
 /** An MCP server changed a tool the owner had enabled, or offered a new one (E39.9): those tools are off until the owner reviews them. */
@@ -128,6 +130,11 @@ const cardAmountMismatch: BrowserNotificationTemplate = (d) => ({
 const secretsNeedsReconnect: BrowserNotificationTemplate = () => ({
   title: 'Reconnect your Vault',
   body: 'Vault no longer accepts the connection, so agents cannot use your saved logins. Connect it again in Settings → Secrets.',
+  link: '/settings/secrets',
+});
+const signInNotSaved: BrowserNotificationTemplate = (d) => ({
+  title: 'Sign-in not saved',
+  body: trim(`Could not save the sign-in for ${str(d, 'site') || 'the site'}; it will be offered at the next sign-in.`, 180),
   link: '/settings/secrets',
 });
 const connectionNeedsReconnect: BrowserNotificationTemplate = (d) => ({
@@ -326,6 +333,16 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
   },
   {
     event: {
+      key: SECRETS_SIGN_IN_NOT_SAVED_EVENT,
+      label: 'A sign-in could not be saved',
+      description: 'When you ticked "Save this sign-in" on a sign-in card and it could not be saved (your provider could not be reached, or it was too late): the site only. It is offered again at the next sign-in.',
+      channels: ['browser', ...PUSH],
+      defaultEnabled: true,
+    },
+    browserTemplate: signInNotSaved,
+  },
+  {
+    event: {
       key: CONNECTION_NEEDS_RECONNECT_EVENT,
       label: 'A connected account needs to be reconnected',
       description: 'Once, when Google or Microsoft stops accepting a connected account (you removed the app there, changed the password, or the sign-in expired), so agents can no longer use it.',
@@ -419,6 +436,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === RUN_SAVED_APPROVALS_EVENT) return { tag: runId ? `approvals-${runId}`.slice(0, 64) : 'approvals', urgency: 'normal' };
   if (event.key === RUN_SAVED_LOGIN_EVENT) return { tag: runId ? `saved-login-${runId}`.slice(0, 64) : 'saved-login', urgency: 'normal' };
   if (event.key === SECRETS_NEEDS_RECONNECT_EVENT) return { tag: 'secrets-reconnect', urgency: 'normal' };
+  if (event.key === SECRETS_SIGN_IN_NOT_SAVED_EVENT) return { tag: `sign-in-not-saved-${str(data, 'site') || 'site'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === CONNECTION_NEEDS_RECONNECT_EVENT) return { tag: `connection-${str(data, 'connectionId') || 'reconnect'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === CONNECTION_MCP_TOOLS_CHANGED_EVENT) return { tag: `connection-tools-${str(data, 'connectionId') || 'changed'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === DELIVERY_FAILED_EVENT) return { tag: `delivery-${str(data, 'taskId') || 'failed'}`.slice(0, 64), urgency: 'normal' };

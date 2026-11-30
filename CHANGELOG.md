@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **"Save this sign-in" on the sign-in card, saved as soon as the sign-in works** (#1219, E37.16; console 1.200.0). The owner ticks **Save this sign-in for *site*** on the `credentials` card (unticked by default) whenever their provider can save, whether or not the task uses saved logins; the runner saves it through the existing fabric forward the moment the page no longer shows a password field, with no second card. Unticked, nothing is saved or offered later. Details in `console/CHANGELOG.md`.
 - **Epic E58: a goal that saves to Google Drive works as written** (#1207: #1208, #1211, #1212, #1213; console 1.199.0). Details in `console/CHANGELOG.md`.
   - **The whole Drive is the default for a Google connection** (`drive` in place of `drive.file`; an administrator can choose the narrow permission). **What the owner does, once:**
     1. In your Google Cloud project, on the OAuth consent screen's (Google Auth Platform) **Data access** page, **add the scope** `https://www.googleapis.com/auth/drive`.

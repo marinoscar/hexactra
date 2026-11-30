@@ -45,7 +45,7 @@
 //
 // TO ADD A PAGE: append one line to ROUTES. `{task}`, `{liveRun}`,
 // `{finishedRun}`, `{chatRun}`, `{traceRun}`, `{pausedRun}`, `{pausedChat}`, `{host}`, `{question}`, `{policy}`, `{group}`, `{chat}`, `{app}`,
-// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
+// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924), `{saveSignInQuestion}` (mock only, E37.16) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
 // in from the account (or the fixtures). The enabled slices' routes are read
 // from apps/web/src/slices/<id>.tsx, so a new slice page needs nothing here.
 // A route's options may carry `action: async (page) => …`, run once the page
@@ -358,6 +358,8 @@ export const ROUTES = [
   ['question-save-login', '/inbox/q/{saveLoginQuestion}'],
   // A scan (#924): the live picture under its warning, then "Done, I scanned it".
   ['question-scan', '/inbox/q/{scanQuestion}'],
+  // "Save this sign-in" on the sign-in card (E37.16): the box under the password, unticked, with where it goes.
+  ['question-sign-in-save', '/inbox/q/{saveSignInQuestion}'],
   ['run-inputs', '/runs/{paramRun}'],
   // Task outputs (E39.5): the form's Outputs section, the task page's history table, a finished run's Outputs block.
   ['task-edit-outputs', '/tasks/{outputsTask}/edit'],

@@ -39,6 +39,18 @@ export interface SaveLoginOffer {
   questionId?: string;
 }
 
+/**
+ * What happened to a sign-in the owner ticked "Save this sign-in" for on its card (E37.16): saved (under `name`), offered on a "Save this
+ * login?" card instead (the name was taken twice), or not saved (`reason`; the owner was notified). Never a value.
+ */
+export type SaveSignInResult =
+  | { outcome: 'saved'; site: string; provider: 'vault' | 'builtin'; name: string }
+  | { outcome: 'card'; site: string; provider: 'vault' | 'builtin' }
+  | { outcome: 'failed'; site: string; provider: 'vault' | 'builtin'; reason: string };
+
+/** What the owner is told when a ticked sign-in could not be saved (E37.16). */
+export const SAVE_SIGN_IN_FAILED_TEXT = (site: string) => `Could not save the sign-in for ${site}; it will be offered at the next sign-in.`;
+
 /** Where a sign-in comes from: the run, and the chat it belongs to when it is a chat's. */
 export interface SaveLoginOrigin {
   runId: string;
@@ -109,6 +121,90 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
     } catch (e) {
       if (!(e instanceof VaultAccessError)) this.log.warn(`could not check whether the Vault can save logins (${e instanceof Error ? e.name : 'error'})`);
       return false;
+    }
+  }
+
+  /**
+   * What a `credentials` card offers to save (E37.16): the site of the sign-in page the browser reported and the provider a ticked
+   * sign-in goes to. Null when the page is not an https address (or http on loopback) or the owner chose "Never for this site" for
+   * it. The caller has checked `supported` once for the run. Never throws.
+   */
+  async offerFor(userId: string, pageUrl: string | null | undefined): Promise<{ site: string; provider: 'vault' | 'builtin' } | null> {
+    try {
+      const origin = signInOrigin(pageUrl);
+      if (!origin) return null;
+      const site = hostOf(origin) ?? origin;
+      const domain = registrableDomain(origin) ?? site;
+      if ((await this.neverSites(userId)).includes(domain)) return null;
+      const provider = (await this.policy.activeProvider(userId)) === 'builtin' ? 'builtin' : 'vault';
+      return { site: site.slice(0, 255), provider };
+    } catch (e) {
+      this.log.warn(`could not tell whether a sign-in can be saved (${e instanceof Error ? e.name : 'error'})`);
+      return null;
+    }
+  }
+
+  /**
+   * Saves the sign-in the owner ticked "Save this sign-in" for on its `credentials` card (E37.16), once the runner saw it succeed: the
+   * fabric sends the password it still holds to the provider, as a Save on a "Save this login?" card does, with no second card. The name
+   * is the owner's, else the site; a name already taken is tried once as "<name> (2)", then offered on a card the owner can rename. Any
+   * other failure is not retried (never with another password) and tells the owner once. Never throws.
+   */
+  async saveTicked(userId: string, args: { handoffId: string; origin: string; questionId: string; name: string | null; from: SaveLoginOrigin }): Promise<SaveSignInResult> {
+    const origin = signInOrigin(args.origin);
+    const site = (origin ? hostOf(origin) : null) ?? hostOf(args.origin) ?? args.origin;
+    let provider: 'vault' | 'builtin' = 'vault';
+    const failed = async (reason: string): Promise<SaveSignInResult> => {
+      await this.events.signInNotSaved(userId, site);
+      return { outcome: 'failed', site, provider, reason };
+    };
+    try {
+      provider = (await this.policy.activeProvider(userId)) === 'builtin' ? 'builtin' : 'vault';
+      if (!origin) return await failed('not_https');
+      const db = this.prisma.forUser({ userId });
+      const asked = await db.question.findFirst({ where: { id: args.questionId, handoffId: args.handoffId, input: 'credentials', status: 'answered' }, select: { response: true } });
+      const response = (asked?.response ?? null) as { value?: unknown; answeredAt?: unknown; saveRequested?: unknown } | null;
+      // The owner's tick, read from their own answer: never the model's, never a page's.
+      if (!asked || response?.saveRequested !== true) return { outcome: 'failed', site, provider, reason: 'not_requested' };
+      const username = typeof response.value === 'string' ? response.value.trim() : '';
+      const answeredAt = typeof response.answeredAt === 'string' ? new Date(response.answeredAt) : null;
+      if (!username || !answeredAt || Number.isNaN(answeredAt.getTime())) return await failed('no_sign_in');
+      const valueExpiresAt = new Date(answeredAt.getTime() + SAVE_LOGIN_VALUE_TTL_MS);
+      if (valueExpiresAt.getTime() <= Date.now()) {
+        await this.events.audit(userId, SECRETS_AUDIT.loginSaveFailed, args.questionId, { provider, site, reason: 'too_late' }, null, 'question');
+        return await failed('too_late');
+      }
+      const domain = registrableDomain(origin) ?? site;
+      const name = offeredName(args.name, site).slice(0, 200);
+      const proposal: SaveLoginProposal = { site, origin, domain, name, username: username.slice(0, 200), handoffId: args.handoffId, provider, valueExpiresAt: valueExpiresAt.toISOString() };
+      const ctx = { questionId: args.questionId, runId: args.from.runId };
+      for (const attempt of [name, `${name.slice(0, 196)} (2)`]) {
+        try {
+          await this.save(userId, proposal, attempt, ctx);
+          await this.noteSaved(userId, args.questionId, attempt);
+          return { outcome: 'saved', site, provider, name: attempt };
+        } catch (e) {
+          if (!(e instanceof SaveLoginError)) throw e;
+          if (e.code !== 'SAVE_NAME_TAKEN') return await failed(e.code);
+        }
+      }
+      // The name is taken twice over: the owner chooses one on a "Save this login?" card (the fabric still holds the password).
+      const offer = await this.propose(userId, { handoffId: args.handoffId, origin, name, from: args.from });
+      return offer.proposed ? { outcome: 'card', site, provider } : await failed('name_taken');
+    } catch (e) {
+      this.log.warn(`could not save a ticked sign-in (${e instanceof Error ? e.name : 'error'})`);
+      return failed('error');
+    }
+  }
+
+  /** The sign-in's own answer records the name it was saved under (as a "Save this login?" card's does): a name, never a value. */
+  private async noteSaved(userId: string, questionId: string, name: string): Promise<void> {
+    try {
+      const db = this.prisma.forUser({ userId });
+      const row = await db.question.findFirst({ where: { id: questionId }, select: { response: true } });
+      if (row?.response && typeof row.response === 'object') await db.question.updateMany({ where: { id: questionId }, data: { response: { ...(row.response as Record<string, unknown>), savedAs: name } as Prisma.InputJsonValue } });
+    } catch {
+      // The login is saved either way.
     }
   }
 
