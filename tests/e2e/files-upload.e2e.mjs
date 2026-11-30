@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { find } from './lib/files-harness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const binDir = process.env.HEXACTRA_BIN_DIR ?? join(root, 'target', 'debug');
@@ -176,15 +177,20 @@ async function evaluate(sessionId, script) {
   return op.result.value;
 }
 
-/** Every regular file under the node's staging directory. */
-function stagedFiles(dir = staging) {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? stagedFiles(join(dir, e.name)) : [join(dir, e.name)]));
-}
+/**
+ * Every regular file under the node's staging directory. The node removes a session's directory when the session ends, at
+ * any moment of this walk: `find` reads a directory that went away as empty (the ENOENT flake of #1189, #1151).
+ */
+const stagedFiles = (dir = staging) => find(dir);
 /** The upload directories under a session's staging directory. */
 function uploadDirs(sessionId) {
   const dir = join(staging, sessionId);
-  return existsSync(dir) ? readdirSync(dir) : [];
+  try {
+    return readdirSync(dir);
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
 }
 /** The staged files of a session, by name (a successful upload's files stay until the session ends). */
 const stagedNames = (sessionId) => stagedFiles(join(staging, sessionId)).map((p) => p.split('/').pop()).sort();
