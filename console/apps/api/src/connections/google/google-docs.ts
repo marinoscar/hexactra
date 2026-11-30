@@ -74,7 +74,10 @@ export const driveQuote = (v: string): string => `'${v.replace(/[\u0000-\u001f\u
 
 export function buildDriveQuery(q: FileQuery): string {
   const clauses = ['trashed = false'];
-  if (q.text?.trim()) clauses.push(`fullText contains ${driveQuote(q.text.trim())}`);
+  // `fullText` does not match a folder (it has no content) and splits a punctuated name oddly ("ATT-Bills", E58.11): the name is
+  // searched too, and a folder search searches names only.
+  const text = q.text?.trim();
+  if (text) clauses.push(q.type === 'folder' ? `name contains ${driveQuote(text)}` : `(name contains ${driveQuote(text)} or fullText contains ${driveQuote(text)})`);
   if (q.type && q.type !== 'any') clauses.push(`mimeType = '${MIME[q.type]}'`);
   if (q.folderId) clauses.push(`${driveQuote(googleFileId(q.folderId))} in parents`);
   return clauses.join(' and ');
