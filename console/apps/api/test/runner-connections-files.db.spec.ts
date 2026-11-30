@@ -191,7 +191,7 @@ describe('file_get: a file of a connected account into agent storage', () => {
     const model = scriptedModel([[GET(f.id), GET('no-such-file')], [FINISH]]);
     await r.runner(model).advance(r.run.id, r.userId, null);
     expect(model.outputs[0]).toBe(
-      'That file was not found, or the owner has not shared it with Hexactra. With this account Hexactra reaches only the files it created and the files the owner picked. Tell the owner: they can share the file by picking it in Hexactra, then you can try again.',
+      'That file was not found, or the owner has not shared it with Hexactra. With this account Hexactra reaches only the files it created and the files the owner picked. Tell the owner: to give Hexactra the whole Drive, reconnect the account on the Connections page (or pick the file there); then you can try again.',
     );
     expect(model.outputs[1]).toBe(model.outputs[0]);
     expect(await rowsOf(r.userId)).toEqual([]);

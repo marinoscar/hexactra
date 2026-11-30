@@ -64,7 +64,7 @@ export const fileGet = tool({
     const signal = AbortSignal.any([control.abortSignal, AbortSignal.timeout(budget)]);
     await ctx.setActivity('acting', { action: { type: 'file_get' }, timeoutMs: budget });
     try {
-      const got = await callConnection(ctx, { id: picked.live.id, label: picked.live.label }, 'files', (f) => f.getFile({ id: a.file_id }, a.export_as ? { exportAs: a.export_as } : {}), signal);
+      const got = await callConnection(ctx, picked.live, 'files', (f) => f.getFile({ id: a.file_id }, a.export_as ? { exportAs: a.export_as } : {}), signal);
       if (!got.ok) {
         if (control.requested) {
           ctx.state.stop = 'cancel';
