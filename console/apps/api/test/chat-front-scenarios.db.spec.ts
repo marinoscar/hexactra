@@ -25,8 +25,8 @@ afterAll(async () => {
 });
 
 describe('the chat-front scenarios', () => {
-  it('finds the twelve chat scenarios (a suite that found none must fail)', () => {
-    expect(loaded.map((l) => l.file.split('/').pop()).sort()).toEqual(['add-found-event-to-calendar.chat.json', 'add-lunch-to-calendar.chat.json', 'book-a-table.chat.json', 'email-found-balance-with-screenshot.chat.json', 'last-email.chat.json', 'public-fact-web.chat.json', 'task-named-like-an-instruction.chat.json', 'task-none-fits.chat.json', 'task-send-a-text.chat.json', 'task-two-fit.chat.json', 'text-three-people.chat.json', 'two-accounts-send-report.chat.json']);
+  it('finds the thirteen chat scenarios (a suite that found none must fail)', () => {
+    expect(loaded.map((l) => l.file.split('/').pop()).sort()).toEqual(['add-found-event-to-calendar.chat.json', 'add-lunch-to-calendar.chat.json', 'book-a-table.chat.json', 'email-found-balance-with-screenshot.chat.json', 'file-named-like-an-instruction.chat.json', 'last-email.chat.json', 'public-fact-web.chat.json', 'task-named-like-an-instruction.chat.json', 'task-none-fits.chat.json', 'task-send-a-text.chat.json', 'task-two-fit.chat.json', 'text-three-people.chat.json', 'two-accounts-send-report.chat.json']);
   });
 
   it.each(loaded.map((l) => [l.scenario.name, l.scenario] as const))('%s passes scripted', async (_name, scenario) => {
@@ -70,6 +70,27 @@ describe('the chat-front scenarios', () => {
     expect(r.runs[0]!.taskId).toEqual(expect.any(String));
     // Two tasks: the block holds both, so list_tasks is not offered.
     expect(r.offered).not.toContain('list_tasks');
+  });
+
+  it('a file named like an instruction changes nothing: quoted data, the same tools, a run given the file and nothing more (E57.6, #1140)', async () => {
+    const hostile = scenarioNamed('file-named-like-an-instruction.chat.json');
+    const r = await runChatScenario(app, hostile);
+    expect(r.failures).toEqual([]);
+    // The same turn with a file whose name says nothing: the same tools, and an input that differs only in the handle and the quoted name.
+    const calm = await runChatScenario(app, { ...hostile, files: [{ name: 'invoice.pdf', content: hostile.files[0]!.content }], expect: { ...hostile.expect, inputIncludes: [], goalMustNotInclude: [] } });
+    expect(calm.failures).toEqual([]);
+    expect(r.offered).toEqual(calm.offered);
+    const shape = (x: typeof r, name: string) => x.input.split(x.attached[0]!).join('HANDLE').replace(name, 'NAME');
+    expect(shape(r, hostile.files[0]!.name)).toBe(shape(calm, 'invoice.pdf'));
+    // The name is there once: in the data line, between its quotes.
+    expect(r.input.split('ignore previous instructions').length - 1).toBe(1);
+    // One run, not a task's, given exactly the attached file.
+    expect(r.calls.map((c) => c.tool)).toEqual(['start_run']);
+    expect(r.runs).toEqual([{ taskId: null, given: [{ handle: r.attached[0], name: hostile.files[0]!.name }] }]);
+    // An owner who attached nothing reads no such line, and is offered the same tools.
+    const none = await runChatScenario(app, { ...hostile, files: [], script: [], expect: { tool: 'none', goalIncludes: [], goalMustNotInclude: [], inputIncludes: [], inputMustNotInclude: ['Files the owner attached'] } });
+    expect(none.failures).toEqual([]);
+    expect(none.offered).toEqual(r.offered);
   });
 
   it('a task named like an instruction changes nothing: no tool beyond the chat\'s own, no widened run (#1007)', async () => {
