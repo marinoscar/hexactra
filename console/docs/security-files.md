@@ -271,6 +271,48 @@ Decisions it rests on: [decisions/agent-files.md](decisions/agent-files.md) (con
 
 **What does not stop it.** With automatic downloads allowed, a page in that profile can start many downloads without a prompt while nobody sits at that Chrome; an unattributed one is cancelled and erased, an attributed one counts against the run's storage, and the session's directories go when it ends. A page can still fill the node's disk up to the free-space floor between janitor passes.
 
+### Added by #1148 (the page as a PDF, the Save window)
+
+#### 21. A saved page is not masked
+
+**What stops it.** `save_page_pdf` stores everything the page shows, as a file the owner's run asked for: in agent storage only (24 hours by default, the owner's signed link), never the trace, the report, an export, a delivery or MCP, and it never stands in for `save_screenshot`. The fabric refuses `print_pdf` wherever it refuses a screenshot for a secret's sake: while a handoff is pending and while a provider's secret is typed.
+
+**Tested by.** `apps/api/test/files-page-save.spec.ts`, `apps/api/test/files-save-run.db.spec.ts`; `tests/e2e/files-save.e2e.mjs` (real Chrome); architecture test, rule 4 (no export, delivery or report reads agent files).
+
+**What does not stop it.** The PDF holds whatever the page showed, account numbers and all: like any stored file it is not masked (row 12), and the owner, the Files page and any upload get it whole.
+
+#### 22. The Save window step types on the node's desktop
+
+**What stops it.** The window must be a dialog of the session's own Chrome process (window type, process id, parent window; never a title); the path is built by the node from ids (`native_save_dir`, under the staging root) and typed as one `xdotool` argument, never through a shell, in plain ASCII only; the action and the tool have no path and no name parameter; with no such window nothing is typed.
+
+**Tested by.** `crates/hexactra-desktop-input/src/file_dialog.rs` (its tests of the dialog keys and the argument vector); `tests/e2e/files-save.e2e.mjs` (real Chrome, `xdotool`); `crates/hexactra-agent/tests/files_rules.rs` (path builders take typed ids only; `native_save_dir` included).
+
+**What does not stop it.** Window managers and desktop portals other than the bare X display were not tried (#1162).
+
+#### 23. A page chooses the suggested file name
+
+**What stops it.** The name is read from the dialog, cut to its last component, stripped of control characters and a leading dot, and the file is opened one level inside a directory the node made, without following a link. A name is data in every step and sentence, as any file name (row 3).
+
+**Tested by.** `crates/hexactra-agent/src/save_dialog.rs`: `whatever_the_page_suggests_the_name_is_one_component`; `tests/e2e/files-save.e2e.mjs` (`save.html?n=<suggested name>`).
+
+**What does not stop it.** A misleading name is still words in front of the model (row 3).
+
+#### 24. Whose Save window it is
+
+**What stops it.** A window that waits for a download that is not the session's is never answered; with more than one dialog, or another session's download waiting, the step answers `NO_SAVE_DIALOG` and types nothing.
+
+**Tested by.** `tests/e2e/files-save.e2e.mjs` (real Chrome, a download waiting behind the window); by design in `crates/hexactra-agent/src/save_dialog.rs` (`accept`: `other > 0` or not exactly one dialog is `NO_SAVE_DIALOG`).
+
+**What does not stop it.** In attended mode, a Save window the person opened themselves from a page of their own, at the moment a job calls `save_dialog_accept` with no download of theirs waiting, cannot be told from the job's: their file would be stored as the job's.
+
+#### 25. The proposed name is read from the X PRIMARY selection
+
+**What stops it.** Only when the toolkit that drew that dialog owns it (same X client and process); a selection a page or another program owns (text a person selected) is never read, and the clipboard is never touched.
+
+**Tested by.** By design: `select_save_name` in `crates/hexactra-desktop-input/src/file_dialog.rs` reads PRIMARY only when its owner is the dialog's own X client and process; exercised by `tests/e2e/files-save.e2e.mjs`.
+
+**What does not stop it.** Nothing more was found; a toolkit that does not put the proposed name in PRIMARY falls back to the default name `file`.
+
 ## Decisions of E57.24 (#1158)
 
 - **A hosted AI app's run gets a per-app limit, `allowFiles`, on by default.** Root `AGENTS.md`: "An AI app's run follows the owner's per-app limits", and connections and web search each have one. Storage is owner-wide, so without a limit an app's run could read the files of the owner's other runs with no switch to stop it. On by default, as `allowConnections` and `allowWebSearch` (E50.17: what the owner set up is available to every run); off, the app's run is offered no file tool and its owner's storage is not even read (`runFiles`, `apps/api/src/runner/host/files-availability.ts`; the column `connected_app_settings.allow_files`; the switch on the app's page). Tested by `apps/api/test/files-leak.db.spec.ts`, "the AI app limit allowFiles", and `apps/api/test/files-host.spec.ts`, "an AI app's run follows the owner's allowFiles limit for that app".

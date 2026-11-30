@@ -3,3 +3,5 @@ export * from './fake-files';
 export * from './fake-upload';
 
 export * from './fake-reader';
+
+export * from './fake-page-save';

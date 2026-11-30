@@ -78,6 +78,8 @@ The host agent names the fabric session of every action in its bridge frame (`se
 | `download_url { url }` | `{ download_id }`. http or https only, inside the session's allowed sites (`navigation_blocked` otherwise): it sends the profile's cookies. A redirect off the allowed sites is stopped (`interrupted`, reason `blocked`) |
 | `download_cancel { download_id }` | `{ download_id, state }` |
 | `download_release { download_id }` | `{ download_id, released: true, file_removed }`: `removeFile` if the file is still there, `erase` the history entry, forget the download |
+| `print_pdf { landscape?, background?, tab_id? }` (#1148, `src/print-pdf.ts`) | `{ download_id }`. One debugger command, `Page.printToPDF` (no CDP domain enabled). The PDF is handed to Chrome as a download of the session (`startDownload` on a `data:` address, rule `agent_started`), named after the page's title, with the page's host as its origin. It is never returned in the answer, and nothing in it is masked |
+| `save_dialog_state` (#1148; sent only by the host agent before it answers a native Save dialog) | `{ awaiting: [download ids], other: n }`: the session's downloads that have every byte and no file name yet ("Ask where to save each file"), and how many downloads in that shape are not the session's. The extension presses nothing: the agent answers the dialog |
 
 **States** (closed list, `packages/contracts/download-codes.json`): `in_progress`, `awaiting_save_dialog`, `complete`, `interrupted` (with a reason: `network`, `server`, `disk`, `user`, `blocked`, `other`), `blocked_dangerous`, `too_large`, `cancelled`.
 
@@ -87,7 +89,7 @@ The host agent names the fabric session of every action in its bridge frame (`se
 
 **The registry** lives in `chrome.storage.session` (key `hexactra_downloads`): it survives a service worker restart and goes with the browser. It holds a name, a content type, sizes, the host a file came from and the path Chrome wrote; never a URL. At most 1,000 downloads.
 
-**API for other modules** (all async): `startDownload(session, url, allowed)` (rule 1; how #1148 saves a page's PDF), `pollDownloads`, `cancelDownload`, `releaseDownload`, `takeStarted(session)`, `downloadsSessionClosed(session)`, `setDownloadPolicy({ mode, maxFileBytes })`, `downloadEntry(id)`, `unattributedCount()`.
+**API for other modules** (all async): `startDownload(session, url, allowed, made?)` (rule 1; `made: { name, origin }` names a file the extension made itself and the site it shows, which is how `print_pdf` saves a page's PDF), `saveDialogState(session)`, `pollDownloads`, `cancelDownload`, `releaseDownload`, `takeStarted(session)`, `downloadsSessionClosed(session)`, `setDownloadPolicy({ mode, maxFileBytes })`, `downloadEntry(id)`, `unattributedCount()`.
 
 **Version skew.** An older agent sends no `browser_mode` and no `max_file_bytes`: unattributed downloads are left alone and no cap applies. An older extension answers a download action with `unsupported action <type>`, which the host agent reports as the typed `unsupported` error.
 

@@ -157,6 +157,15 @@ describe('agent files: the epic rules (E57.24)', () => {
         expect(FILE_ACTIONS as readonly string[]).toContain(t.name);
       }
     });
+    it('the save tools of #1148 are file tools like the others: neither commit-class nor gated; upload_file is the one commit-class file tool', () => {
+      const names = filesTools.map((t) => t.name);
+      expect(names).toEqual(expect.arrayContaining(['save_page_pdf', 'save_dialog_accept', 'file_read', 'upload_file']));
+      for (const n of ['save_page_pdf', 'save_dialog_accept']) {
+        const t = filesTools.find((x) => x.name === n)!;
+        expect([n, Boolean(t.commits), t.gated ?? null]).toEqual([n, false, null]);
+      }
+      expect(filesTools.filter((t) => t.commits).map((t) => t.name)).toEqual(['upload_file']);
+    });
     it("the chat's own model is offered no file tool (it reads only)", () => {
       const fileTools = new Set([...filesTools.map((t) => t.name), 'file_get', 'mail_attachment_to_browser']);
       expect(CHAT_CONNECTION_TOOLS.map((t) => t.name).filter((n) => fileTools.has(n))).toEqual([]);

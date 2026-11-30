@@ -48,6 +48,16 @@ export interface FabricDownloadsOptions {
 
 const aborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
 
+/** What a file is stored as: where it came from, its name, the run and chat it belongs to, and the size room is asked for. */
+interface KeepInput {
+  source: 'download' | 'generated';
+  name: string;
+  runId: string;
+  chatId: string | null;
+  origin: string | null;
+  expectedSize: number;
+}
+
 export class FabricDownloads implements DownloadPort {
   /** The session's transfers, reached with the owner's id (a session opened for an owner) or without (#1141): `files/transfers.ts`. */
   private readonly transfers: SessionTransfers;
@@ -92,16 +102,25 @@ export class FabricDownloads implements DownloadPort {
     await this.call({ type: 'download_release', download_id: req.downloadId }, DOWNLOAD_CALL_TIMEOUT_MS, {}).catch(() => undefined);
   }
 
+  /** The downloads the run made itself (the page as a PDF, #1148): stored as `generated`, not as `download`. */
+  private readonly generated = new Set<number>();
+
+  /** A download of the session that is a file the run made (`print_pdf`), not one a site sent. */
+  markGenerated(downloadId: number): void {
+    this.generated.add(downloadId);
+  }
+
   async pull(req: { download: DownloadView; signal?: AbortSignal; timeoutMs: number }): Promise<FileView> {
     const { files, owner } = this.o;
     const view = req.download;
     const budget = Math.min(req.timeoutMs, PULL_MAX_MS);
     const deadline = Date.now() + budget;
     const expectedSize = view.totalBytes ?? view.bytesReceived;
-    const input = { source: 'download' as const, name: view.name || 'download', runId: this.o.runId, chatId: this.o.chatId, origin: view.originDomain, expectedSize };
+    const source: 'generated' | 'download' = this.generated.has(view.downloadId) ? 'generated' : 'download';
+    const input: KeepInput = { source, name: view.name || 'download', runId: this.o.runId, chatId: this.o.chatId, origin: view.originDomain, expectedSize };
 
     // 1. Room first: a refusal here leaves the file on the node, where a later wait finds it again.
-    let pending = await this.store(() => files.create(owner, input));
+    const pending = await this.store(() => files.create(owner, input));
 
     // 2. The node moves the file into a transfer. A failure leaves the file on the node and no bytes anywhere here.
     let pulled: PulledTransfer | null;
@@ -115,7 +134,32 @@ export class FabricDownloads implements DownloadPort {
       await this.discard(pending.id);
       throw new FileToolError('TRANSFER_FAILED');
     }
+    this.generated.delete(view.downloadId);
+    return this.keep(pulled, input, pending, deadline, req.signal);
+  }
 
+  /**
+   * A complete transfer that some other action of the session left (a file a page saved through its Save window, `save_pull`, #1148),
+   * brought into the store exactly as a pulled download is: streamed, measured, compared with what the node computed, and the transfer
+   * deleted. The node no longer has the file, so room is asked for with the size the node reported.
+   */
+  async keepPulled(pulled: PulledTransfer, file: { source: 'download' | 'generated'; name: string; origin: string | null }, deadline: number, signal?: AbortSignal): Promise<FileView> {
+    const input: KeepInput = { ...file, runId: this.o.runId, chatId: this.o.chatId, expectedSize: pulled.size };
+    let pending: { id: string };
+    try {
+      pending = await this.store(() => this.o.files.create(this.o.owner, input));
+    } catch (e) {
+      await this.dropTransfer(pulled.transferId);
+      throw e;
+    }
+    return this.keep(pulled, input, pending, deadline, signal);
+  }
+
+  /** Steps 3 to 5 of a download into storage: the transfer into the pending row, the check, and the transfer's deletion. */
+  private async keep(pulled: PulledTransfer, input: KeepInput, first: { id: string }, deadline: number, signal?: AbortSignal): Promise<FileView> {
+    const { files, owner } = this.o;
+    let pending = first;
+    const req = { signal };
     // 3 and 4. The transfer into the store, then the check. The node no longer has the file, so a read that broke off is read once more
     // from the transfer (it is complete and stays until it is deleted below).
     try {

@@ -119,6 +119,8 @@ export interface DownloadEntry {
   stopped?: 'cancelled' | 'too_large' | 'blocked_dangerous' | 'blocked';
   /** The session's allowed sites when its `download_url` started it. */
   allowed?: string[];
+  /** The name the extension itself gave a file it made (the page as a PDF, #1148), before it is sanitised. */
+  given?: string;
 }
 
 /** A download as `downloads_poll` reports it (`hexactra_core::downloads::DownloadView`). */
@@ -182,7 +184,7 @@ let maxFileBytes: number | undefined;
 let observations: Observation[] = [];
 /** `download_url` calls in flight, and the ids they returned, until `onCreated` has seen them. */
 let starting = new Set<Promise<unknown>>();
-let started = new Map<number, { session: string; allowed: string[] }>();
+let started = new Map<number, { session: string; allowed: string[]; name?: string; origin?: string | null }>();
 let loading: Promise<void> | null = null;
 let writing: Promise<void> = Promise.resolve();
 let chain: Promise<void> = Promise.resolve();
@@ -382,6 +384,8 @@ interface Attribution {
   rule: AttributionRule;
   allowed?: string[];
   origin: string | null;
+  /** The name of a file the extension made itself (#1148). */
+  given?: string;
 }
 
 /** Rule 2: the response was seen on tabs of exactly one session, and on no other tab. */
@@ -447,7 +451,8 @@ async function attribute(item: Item): Promise<Attribution | null> {
   const mine = started.get(item.id);
   if (mine) {
     started.delete(item.id);
-    return { session: mine.session, rule: 'agent_started', allowed: mine.allowed, origin: urlHost(item.finalUrl || item.url) };
+    // A file the extension made itself (#1148) has no address to name it or to say where it came from.
+    return { session: mine.session, rule: 'agent_started', allowed: mine.allowed, origin: mine.origin !== undefined ? mine.origin : urlHost(item.finalUrl || item.url), given: mine.name };
   }
   // A download an extension started (another one, or ours for no session) is nobody's.
   const by = (item as { byExtensionId?: string }).byExtensionId ?? ((await readItem(item.id)) as { byExtensionId?: string } | undefined)?.byExtensionId;
@@ -581,6 +586,7 @@ async function created(item: Item): Promise<void> {
   const e = blank(a.session, a.rule);
   e.originDomain = a.origin;
   if (a.allowed?.length) e.allowed = a.allowed;
+  if (a.given) e.given = a.given;
   touch(e);
   items.set(item.id, e);
   await apply(item.id, e, item);
@@ -644,7 +650,7 @@ async function determine(item: Item, suggest: Suggest): Promise<void> {
   }
   const r = await fileNameRules();
   const unnamed = unnamedExtension(item);
-  const proposed = unnamed === null ? item.filename : `${r?.defaultName ?? 'file'}${unnamed}`;
+  const proposed = e.given ?? (unnamed === null ? item.filename : `${r?.defaultName ?? 'file'}${unnamed}`);
   e.name = r ? sanitiseFileName(proposed, r) : fallbackFileName(proposed);
   e.routedAt = Date.now();
   touch(e);
@@ -810,15 +816,22 @@ export async function pollDownloads(session: string | undefined, since?: number)
  * Start a download for a session with the profile's cookies (rule 1,
  * `agent_started`). The caller has already checked the session's allowed
  * sites; they are kept with the download, so a redirect off them is stopped.
- * Also the way #1148 saves a page's PDF.
+ * Also the way a page's PDF is saved (#1148, `print-pdf.ts`): `made` then
+ * names the file and the site it shows, because a `data:` address does
+ * neither.
  */
-export async function startDownload(session: string | undefined, url: string, allowed: readonly string[] = []): Promise<{ download_id: number }> {
+export async function startDownload(
+  session: string | undefined,
+  url: string,
+  allowed: readonly string[] = [],
+  made?: { name: string; origin: string | null },
+): Promise<{ download_id: number }> {
   const s = needSession(session);
   await ready();
   const call = (async () => {
     const id = await chrome.downloads.download({ url, saveAs: false, conflictAction: 'uniquify' });
     if (typeof id !== 'number') throw new Error('no id');
-    started.set(id, { session: s, allowed: [...allowed] });
+    started.set(id, { session: s, allowed: [...allowed], ...(made ? { name: made.name, origin: made.origin } : {}) });
     return id;
   })();
   starting.add(call);
@@ -833,6 +846,39 @@ export async function startDownload(session: string | undefined, url: string, al
   }
   await drained();
   return { download_id: id };
+}
+
+/**
+ * What a native Save dialog of this Chrome could be waiting for (#1148),
+ * for the host agent, which answers the dialog (`save_dialog_accept`):
+ *
+ * - `awaiting`: the session's downloads that have every byte and no file
+ *   yet ("Ask where to save each file"). Their dialog points at the routed
+ *   path already: the agent presses Enter and types nothing;
+ * - `other`: downloads in that shape that are not this session's (the
+ *   person's own, another session's). With one of those the agent answers
+ *   no dialog: it cannot tell whose it is.
+ *
+ * With both empty a dialog on screen is a page's own (`showSaveFilePicker`).
+ */
+export async function saveDialogState(session: string | undefined): Promise<{ awaiting: number[]; other: number }> {
+  const s = needSession(session);
+  await ready();
+  await enqueue(refreshActive);
+  let unnamed: Item[] = [];
+  try {
+    unnamed = ((await chrome.downloads.search({ state: 'in_progress' })) ?? []).filter((item) => !item.filename);
+  } catch {
+    // No downloads API: nothing of Chrome's waits behind a dialog.
+  }
+  const awaiting: number[] = [];
+  let other = 0;
+  for (const item of unnamed) {
+    const e = items.get(item.id);
+    if (e && e.sessionId === s && !e.stopped && e.routedAt !== undefined) awaiting.push(item.id);
+    else other += 1;
+  }
+  return { awaiting: awaiting.sort((a, b) => a - b), other };
 }
 
 /** `download_cancel`: cancel one of the session's downloads. */

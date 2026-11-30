@@ -6,7 +6,7 @@
 
 #![allow(unused_imports)]
 
-pub use hexactra_core::downloads::DownloadPullResult;
+pub use hexactra_core::downloads::{DownloadPullResult, SaveDialogResult};
 pub use hexactra_core::remote::*;
 pub use hexactra_core::transfer::{
     CompleteTransferRequest, CreateTransferRequest, HostCreateTransferRequest, TransferView,
@@ -132,7 +132,7 @@ impl Modify for Bearer {
         super::transfers_api::host_complete,
         super::transfers_api::host_abort,
     ),
-    components(schemas(ScreenshotResult, UploadFileResult, DownloadPullResult)),
+    components(schemas(ScreenshotResult, UploadFileResult, DownloadPullResult, SaveDialogResult)),
     tags(
         (name = "sessions", description = "Sessions, actions and operations"),
         (name = "hosts", description = "Registered hosts"),

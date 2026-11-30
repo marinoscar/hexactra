@@ -54,7 +54,7 @@ fn forbidden_keys(v: &Value) -> Vec<String> {
 const SHA: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const TRANSFER: &str = "00000000-0000-4000-8000-000000000001";
 
-/// One of each file action the console sends (E57.10, E57.11, E57.15).
+/// One of each file action the console sends (E57.10, E57.11, E57.14, E57.15).
 fn file_actions() -> Vec<Value> {
     vec![
         json!({ "type": "downloads_poll" }),
@@ -63,6 +63,10 @@ fn file_actions() -> Vec<Value> {
         json!({ "type": "download_cancel", "download_id": 3 }),
         json!({ "type": "download_release", "download_id": 3 }),
         json!({ "type": "download_pull", "download_id": 3 }),
+        json!({ "type": "print_pdf" }),
+        json!({ "type": "print_pdf", "landscape": true, "background": false, "tab_id": 4 }),
+        json!({ "type": "save_dialog_accept" }),
+        json!({ "type": "save_pull", "save_id": TRANSFER }),
         json!({ "type": "upload_file", "target": { "selector": "#file" }, "files": [{ "transfer_id": TRANSFER, "name": "invoice.pdf", "size": 41, "sha256": SHA }] }),
         json!({ "type": "upload_file", "target": { "x": 10, "y": 20 }, "files": [{ "transfer_id": TRANSFER, "name": "a.txt", "size": 1, "sha256": SHA }], "tab_id": 2 }),
     ]

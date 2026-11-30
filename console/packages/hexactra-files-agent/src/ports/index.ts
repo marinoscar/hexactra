@@ -9,3 +9,5 @@ export * from './upload';
 export * from './reader';
 
 export * from './connection-files';
+
+export * from './page-save';

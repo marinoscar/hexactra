@@ -30,12 +30,14 @@ import {
   downloadsSessionClosed,
   pollDownloads,
   releaseDownload,
+  saveDialogState,
   setDownloadPolicy,
   startDownload,
   startDownloads,
   takeStarted,
   type DownloadStarted,
 } from './downloads.js';
+import { PRINT_PDF_TIMEOUT_MS, printPdf } from './print-pdf.js';
 import { UploadError, uploadCheck, uploadSet, type UploadCheckAction, type UploadSetAction, type UploadTarget } from './upload.js';
 
 export const NATIVE_HOST_NAME = 'com.hexactra.nativehost';
@@ -76,6 +78,10 @@ export type RemoteAction =
   | { type: 'download_url'; url: string }
   | { type: 'download_cancel'; download_id: number }
   | { type: 'download_release'; download_id: number }
+  // The page as a PDF (E57.14, #1148): saved as a download of the session, never returned inline.
+  | { type: 'print_pdf'; landscape?: boolean; background?: boolean; tab_id?: number }
+  // Sent only by the host agent, before it answers a native Save dialog (`save_dialog_accept`, #1148).
+  | { type: 'save_dialog_state' }
   // Uploads (E57.15): sent only by the host agent, which staged the files, for an `upload_file` action.
   | UploadSetAction
   | UploadCheckAction
@@ -1671,6 +1677,12 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       return cancelDownload(session, action.download_id);
     case 'download_release':
       return releaseDownload(session, action.download_id);
+    case 'print_pdf': {
+      const tab = await resolveTab(action.tab_id);
+      return printPdf(session, tab, { landscape: action.landscape === true, background: action.background !== false }, Math.min(PRINT_PDF_TIMEOUT_MS, answerBudget(deadline)));
+    }
+    case 'save_dialog_state':
+      return saveDialogState(session);
     default:
       throw new ActionError(`unsupported action ${(action as { type?: string }).type}`);
   }
@@ -1693,7 +1705,7 @@ export function answerBudget(deadline: number, now = Date.now()): number {
 const READS_PAGE = new Set<string>(['evaluate', 'text', 'elements']);
 
 /** The actions that resolve no tab of their own (`new_tab` is recorded from its result). */
-const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop', 'downloads_poll', 'download_url', 'download_cancel', 'download_release']);
+const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop', 'downloads_poll', 'download_url', 'download_cancel', 'download_release', 'save_dialog_state']);
 
 /**
  * Record, for attribution (#1142), the tab the session's action lands on:

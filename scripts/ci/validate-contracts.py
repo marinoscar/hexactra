@@ -40,7 +40,7 @@ with open("packages/contracts/download-codes.json", encoding="utf-8") as f:
     dl = json.load(f)
 if not isinstance(dl.get("version"), int):
     sys.exit("download-codes.json: missing integer 'version'")
-for key in ("states", "interruptReasons", "attributionRules", "errorCodes", "pullErrorCodes"):
+for key in ("states", "interruptReasons", "attributionRules", "errorCodes", "pullErrorCodes", "saveErrorCodes"):
     values = dl.get(key)
     if not isinstance(values, list) or not values or len(set(values)) != len(values) or not all(isinstance(v, str) and v for v in values):
         sys.exit(f"download-codes.json: '{key}' is not a list of distinct codes")
