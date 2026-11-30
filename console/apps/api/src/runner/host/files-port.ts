@@ -16,7 +16,7 @@ import { storePort } from './files/store-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'mail_attachment_save'] as const;
 
 export interface FilesBinding {
   userId: string;

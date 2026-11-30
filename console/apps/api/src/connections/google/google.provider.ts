@@ -5,6 +5,7 @@ import { GoogleDocuments } from './google-docs';
 import { GoogleFiles } from './google-files';
 import { GoogleHttp, type TokenSource } from './google-http';
 import { GoogleMail } from './gmail';
+import { GmailAttachments } from './gmail-attachments';
 
 /** Google's implementation of the neutral capability interfaces: Gmail, Calendar, and Drive, Docs and Sheets. */
 export class GoogleCapabilityProvider implements CapabilityProvider {
@@ -17,6 +18,11 @@ export class GoogleCapabilityProvider implements CapabilityProvider {
 
   mail(ctx: CapabilityContext): MailCapability {
     return new GoogleMail(ctx, this.http, this.tokens);
+  }
+
+  /** A Gmail attachment's bytes, streamed (E57.21). */
+  mailAttachments(ctx: CapabilityContext): ConnectionFilePort {
+    return new GmailAttachments(ctx, this.http, this.tokens);
   }
 
   calendar(ctx: CapabilityContext): CalendarCapability {

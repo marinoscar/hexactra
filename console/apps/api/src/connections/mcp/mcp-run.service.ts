@@ -15,12 +15,13 @@ import { ConnectionTokensService } from '../connection-tokens.service';
 import { ConnectionTokenStore } from '../connection-token.store';
 import { McpClientError } from './mcp-client';
 import { McpConnector } from './mcp-connector.service';
+import { withValueAt } from './mcp-files';
 import { readMcpConfig } from './mcp-config';
 import { redactArgs, redactSecrets, wasRedacted } from './mcp-redact';
-import { normalizeResult } from './mcp-result';
+import { MCP_RESULT_MAX_FILES, normalizeResult, type McpResultFile } from './mcp-result';
 import { McpSecretStore } from './mcp-secrets';
 import { sanitizeDescription, sanitizeInstructions, sanitizeServerMessage, sanitizeTitle } from './mcp-text';
-import { MCP_CALL_TIMEOUT_MS, type McpToolMode } from './mcp.constants';
+import { MCP_CALL_TIMEOUT_MS, MCP_MAX_FILE_RESPONSE_BYTES, type McpToolMode } from './mcp.constants';
 
 export interface McpRunTool {
   connectionId: string;
@@ -38,7 +39,7 @@ export interface McpRunTool {
 }
 
 export type McpCallOutcome =
-  | { kind: 'ok'; text: string; isError: boolean; truncated: boolean; dropped: string; redacted: boolean }
+  | { kind: 'ok'; text: string; isError: boolean; truncated: boolean; dropped: string; redacted: boolean; /** With `keepFiles` (E57.21): the files the result carried, for the host to store; the model never reads them. */ files?: McpResultFile[]; /** With `keepFiles`: the resource links, as lines of text (never fetched). */ links?: string[] }
   /** Nothing was sent: the call was not allowed (switch off, tool changed or switched off, connection unusable). */
   | { kind: 'refused'; text: string }
   /** The server could not do it. `unknown`: the request may have been carried out (a timeout, a broken connection): never retried blindly. */
@@ -51,6 +52,16 @@ export interface CallOptions {
   /** The most characters of the result the model may read. */
   maxChars: number;
   timeoutMs?: number;
+  /**
+   * E57.21: keep up to {@link MCP_RESULT_MAX_FILES} files of the result (images, audio, embedded blobs) for the host to store, and list its
+   * resource links as text. The response may then be up to {@link MCP_MAX_FILE_RESPONSE_BYTES}. Off: a result is read exactly as before.
+   */
+  keepFiles?: boolean;
+  /**
+   * E57.21: values put into the arguments AFTER they are redacted: a stored file's content (base64) in a field the tool's schema marks as
+   * file content. The owner's file is their data, not model text, so it is not searched for token shapes (base64 can look like one).
+   */
+  insert?: readonly { path: readonly string[]; value: string }[];
 }
 
 const FAILURE_TEXT: Record<string, string> = {
@@ -139,20 +150,21 @@ export class McpRunService {
     if (!checked.ok) return { kind: 'refused', text: checked.text };
     const { row } = checked;
     const secrets = await this.exactSecrets(userId);
-    const outgoing = redactArgs(args, secrets);
+    const redacted = redactArgs(args, secrets);
+    const outgoing = (opts.insert ?? []).reduce((a, x) => withValueAt(a, x.path, x.value), redacted);
     let opened;
     try {
-      opened = await this.connector.open(row, { signal: opts.signal, timeoutMs: opts.timeoutMs ?? MCP_CALL_TIMEOUT_MS });
+      opened = await this.connector.open(row, { signal: opts.signal, timeoutMs: opts.timeoutMs ?? MCP_CALL_TIMEOUT_MS, ...(opts.keepFiles ? { maxBytes: MCP_MAX_FILE_RESPONSE_BYTES } : {}) });
     } catch (e) {
       return this.failed(row, e, false);
     }
     try {
       const result = await opened.client.callTool(name, outgoing);
-      const normalized = normalizeResult(result, opts.maxChars, secrets);
+      const normalized = normalizeResult(result, opts.maxChars, secrets, opts.keepFiles ? { keepFiles: MCP_RESULT_MAX_FILES } : {});
       await this.prisma.connection.updateMany({ where: { id: row.id }, data: { lastUsedAt: new Date(), ...(row.statusReason === 'UNAVAILABLE' ? { statusReason: null } : {}) } });
       // A server's own error text is the server's words: cleaned and short, like every message that is not a result.
       const text = result.isError ? sanitizeServerMessage(redactSecrets(normalized.text, secrets)) : normalized.text;
-      return { kind: 'ok', text, isError: result.isError, truncated: normalized.truncated, dropped: normalized.dropped, redacted: wasRedacted(args, outgoing) };
+      return { kind: 'ok', text, isError: result.isError, truncated: normalized.truncated, dropped: normalized.dropped, redacted: wasRedacted(args, redacted), files: normalized.files, links: normalized.links };
     } catch (e) {
       return this.failed(row, e, true);
     } finally {

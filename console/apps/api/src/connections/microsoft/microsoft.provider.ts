@@ -5,6 +5,7 @@ import { GraphClient, type GraphClientOptions } from './graph-client';
 import { MicrosoftCalendar } from './microsoft.calendar';
 import type { ConnectionFilePort } from '../files/connection-file-port';
 import { MicrosoftDocuments } from './microsoft.documents';
+import { MicrosoftAttachments } from './microsoft.attachments';
 import { MicrosoftFiles } from './microsoft.files';
 import { MicrosoftFolders, MicrosoftMail, SendDedupe } from './microsoft.mail';
 
@@ -21,6 +22,11 @@ export class MicrosoftCapabilityProvider implements CapabilityProvider {
 
   mail(ctx: CapabilityContext): MailCapability {
     return new MicrosoftMail(this.graph, ctx, this.shared);
+  }
+
+  /** An Outlook attachment's bytes, streamed (E57.21). */
+  mailAttachments(ctx: CapabilityContext): ConnectionFilePort {
+    return new MicrosoftAttachments(this.graph, ctx);
   }
 
   calendar(ctx: CapabilityContext): CalendarCapability {

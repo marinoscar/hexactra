@@ -11,7 +11,7 @@ import { ConfirmProvider, formatBytes } from '../ui';
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100 };
+const SETTINGS = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, mcpFileArgumentMb: 5 };
 const USAGE = { files: 12, bytes: 325_058_560, owners: 3 };
 
 function renderPage(stored: Record<string, unknown> = {}, permissions = ['system_settings:read', 'system_settings:write']) {
@@ -59,6 +59,18 @@ describe('Agent files settings', () => {
     fireEvent.change(field, { target: { value: '250' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts(host)).toEqual([{ webFetchSaveMb: 250 }]));
+  });
+
+  it('shows the largest file given to an added tool and saves a change to it alone (E57.21)', async () => {
+    const host = renderPage();
+    const field = await screen.findByRole('spinbutton', { name: 'Largest file given to an added tool in MB' });
+    expect(field).toHaveValue(5);
+    fireEvent.change(field, { target: { value: '26' } });
+    expect(screen.getByText('From 1 to 25')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(host)).toEqual([{ mcpFileArgumentMb: 12 }]));
   });
 
   it('says so when nothing is stored', async () => {

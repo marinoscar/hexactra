@@ -26,6 +26,7 @@ System settings, namespace `files`. An administrator sets them under Administrat
 | `files.maxFileMb` | `500` | 1 to 500 | The largest one file may be. A longer stream is aborted while it is written. |
 | `files.ownerQuotaMb` | `5120` | 1 to 1,048,576 | The most one owner may hold at a time. Ready, unexpired files count; a benchmark trial's files count against their user. |
 | `files.webFetchSaveMb` | `100` | 1 to 500 | The largest file `web_fetch` may keep from the public web (E57.22, [web-search.md](web-search.md#keeping-a-file-with-web_fetch)). A longer response is aborted and nothing is stored; one run may keep five times this in total. `files.maxFileMb` still applies. |
+| `files.mcpFileArgumentMb` | `5` | 1 to 25 | The largest stored file a tool of an added MCP server may be given as an argument (E57.21, [connections.md](connections.md#mail-and-mcp-files-e5721)). Its content travels base64 inside the call; a larger file is refused before the owner is asked. |
 
 A stored value that is missing or malformed takes its default, field by field.
 

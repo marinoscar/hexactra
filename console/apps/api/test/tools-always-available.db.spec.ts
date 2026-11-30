@@ -283,6 +283,8 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
   // (`files.enabled`) means offered to every run and chat of the owner, with no task field. Availability is not approval.
   describe('agent files (E57.12)', () => {
     const FILES = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'upload_file', 'file_delete'];
+    // E57.21: with files on, an account with mail reading on also offers saving an attachment into agent storage.
+    const WITH_FILES = ['mail_attachment_save', ...FILES];
     type Internals = { objects?: unknown; systemSettings?: unknown };
     let saved: Internals;
     let enabled = true;
@@ -309,6 +311,7 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
     it.each<Kind>(['task run', 'one-off run', "chat's run"])('a %s is offered the file tools while files are switched on, with no task field', async (kind) => {
       const { names, run } = await offered(o, kind);
       expect(names.filter((n) => FILES.includes(n))).toEqual(FILES);
+      expect(names.indexOf('mail_attachment_save')).toBe(names.indexOf('mail_attachment_to_browser') + 1);
       // The connections are offered as before; the file tools come after the MCP tools and before finish.
       expect(names).toEqual(expect.arrayContaining([...MAIL_READ_TOOLS, 'mail_send', MCP_READ, MCP_WRITE]));
       expect(names.indexOf('files_list')).toBeGreaterThan(names.indexOf(MCP_WRITE));
@@ -321,12 +324,12 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
       const diff = (next: string[]) => ({ gone: base.filter((n) => !next.includes(n)), added: next.filter((n) => !base.includes(n)) });
       enabled = false;
       const off = await offered(o, 'task run');
-      expect(diff(off.names)).toEqual({ gone: FILES, added: [] });
+      expect(diff(off.names)).toEqual({ gone: WITH_FILES, added: [] });
       expect((await kit.prisma.run.findFirstOrThrow({ where: { id: off.run.id } })).policySnapshot).not.toHaveProperty('files');
       enabled = true;
       expect(diff((await offered(o, "chat's run")).names)).toEqual({ gone: [], added: [] });
       storage = false;
-      expect(diff((await offered(o, 'one-off run')).names)).toEqual({ gone: FILES, added: [] });
+      expect(diff((await offered(o, 'one-off run')).names)).toEqual({ gone: WITH_FILES, added: [] });
       storage = true;
       expect(diff((await offered(o, 'one-off run')).names)).toEqual({ gone: [], added: [] });
     });
@@ -369,7 +372,7 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
         // Files off: the document reads stay, `file_get` goes with the file tools.
         enabled = false;
         const filesOff = (await offered(o, kind)).names;
-        expect(on.filter((n) => !filesOff.includes(n))).toEqual(['file_get', ...FILES]);
+        expect(on.filter((n) => !filesOff.includes(n))).toEqual(['mail_attachment_save', 'file_get', ...FILES]);
         enabled = true;
         // The Documents switch off again: back to where it started.
         await grant(['mail_read', 'mail_send']);

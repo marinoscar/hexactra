@@ -21,6 +21,10 @@ export const MCP_CLIENT_NAME = 'hexactra-console';
 export const MCP_CALL_TIMEOUT_MS = 30_000;
 /** The most response bytes read from a server in one exchange: more is refused. */
 export const MCP_MAX_RESPONSE_BYTES = 256 * 1024;
+/** E57.21: a `tools/call` of a run that keeps files may answer this much (its images and blobs travel base64 in the JSON). */
+export const MCP_MAX_FILE_RESPONSE_BYTES = 32 * 1024 * 1024;
+/** E57.21: the default largest stored file a tool of an added server is given as an argument (`files.mcpFileArgumentMb`). */
+export const MCP_FILE_ARGUMENT_DEFAULT_MB = 5;
 /** The most pages of `tools/list` followed, and the most tools kept from a server. */
 export const MCP_MAX_LIST_PAGES = 20;
 export const MCP_MAX_TOOLS = 500;

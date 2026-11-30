@@ -15,7 +15,7 @@ const RUNNER = join(__dirname, '../src/runner');
 // `connections/mcp.ts` composes the MCP family (E50.17): each server's tools and, over the cap, `open_toolbox` from `toolbox.ts`.
 const COMPOSERS = new Set(['host/tools/saved-card-tools.ts', 'host/tools/connections/index.ts', 'host/tools/connections/mcp.ts']);
 /** Modules under a tools/ folder that are shared support, not tools. */
-const TOOL_SUPPORT = new Set(['host/tools/secrets-support.ts', 'host/tools/saved-card-helpers.ts', 'host/tools/connections/support.ts', 'host/tools/connections/commit.ts', 'host/tools/connections/artifacts.ts']);
+const TOOL_SUPPORT = new Set(['host/tools/secrets-support.ts', 'host/tools/saved-card-helpers.ts', 'host/tools/connections/support.ts', 'host/tools/connections/commit.ts', 'host/tools/connections/artifacts.ts', 'host/tools/connections/file-support.ts']);
 /** The loop: what no tool may import. */
 const LOOP_SPECIFIERS = ['@marinoscar/hexactra-agent/engine'];
 const LOOP_FILES = ['goal-runner.service'];

@@ -64,6 +64,8 @@ export interface FakeAttachment {
   filename: string;
   contentType: string;
   bytes: Buffer;
+  /** E57.21: the content the streamed reader serves, produced on demand (a large file, a stream that breaks). Without it, `bytes`. */
+  body?: () => Readable;
 }
 
 export interface FakeMessage {
@@ -134,7 +136,7 @@ export class FakeAccount {
       date: input.date ?? new Date().toISOString(),
       unread: input.unread ?? true,
       labels: input.labels ?? ['INBOX'],
-      attachments: (input.attachments ?? []).map((a) => ({ id: a.id ?? newId('att'), filename: a.filename ?? 'file.bin', contentType: a.contentType ?? 'application/octet-stream', bytes: a.bytes ?? Buffer.from('x') })),
+      attachments: (input.attachments ?? []).map((a) => ({ id: a.id ?? newId('att'), filename: a.filename ?? 'file.bin', contentType: a.contentType ?? 'application/octet-stream', bytes: a.bytes ?? Buffer.from('x'), ...(a.body ? { body: a.body } : {}) })),
       ...(input.senderAuth ? { senderAuth: input.senderAuth } : {}),
     };
     this.messages.push(m);
@@ -301,6 +303,31 @@ export class FakeCapabilityProvider implements CapabilityProvider {
         if (change.read !== undefined) m.unread = !change.read;
       },
       listLabels: async () => (await this.enter(ctx, 'mail', 'listLabels', []), [...this.account(ctx.connectionId).labels]),
+    };
+  }
+
+  /** A mail attachment as a guarded stream (E57.21), with `FileRef` `{ id: attachmentId, parent: messageId }`. Logged as `mail.attachmentFile`. Off with `without.add('mail')`. */
+  mailAttachments(ctx: CapabilityContext): ConnectionFilePort | undefined {
+    if (this.without.has('mail')) return undefined;
+    const limits = () => ({ maxGetBytes: ctx.limits.fileGetBytes, maxPutBytes: 0, resumable: false });
+    return {
+      limits,
+      getFile: async (ref, opts = {}) => {
+        const a = await this.enter(ctx, 'mail', 'attachmentFile', [ref, opts]);
+        if (opts.exportAs !== undefined) throw exportNotAvailable();
+        const att = a.messages.find((x) => x.id === ref.parent)?.attachments.find((x) => x.id === ref.id);
+        if (!att) throw new CapabilityError('NOT_FOUND');
+        if (!att.body && att.bytes.length > limits().maxGetBytes) throw fileTooLarge();
+        return {
+          name: connectionFileName(att.filename),
+          contentType: att.contentType,
+          ...(att.body ? {} : { size: att.bytes.length }),
+          stream: guardFileStream(att.body?.() ?? Readable.from([att.bytes]), { maxBytes: limits().maxGetBytes, signal: ctx.signal }),
+        };
+      },
+      putFile: async () => {
+        throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+      },
     };
   }
 

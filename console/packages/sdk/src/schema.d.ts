@@ -12795,6 +12795,8 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb: number;
             };
             recordings: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13152,6 +13154,8 @@ export interface components {
                 ownerQuotaMb: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -13516,6 +13520,8 @@ export interface components {
                 ownerQuotaMb?: number;
                 /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
                 webFetchSaveMb?: number;
+                /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+                mcpFileArgumentMb?: number;
             };
             recordings?: {
                 /** @description Finished run recordings are deleted this many days after they were made. null keeps them indefinitely. Default 30. */
@@ -23846,6 +23852,8 @@ export interface components {
             ownerQuotaMb: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb: number;
+            /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+            mcpFileArgumentMb: number;
             usage: {
                 /** @description Files stored right now, over every owner: ready and not past their expiry. */
                 files: number;
@@ -23866,6 +23874,8 @@ export interface components {
             ownerQuotaMb?: number;
             /** @description The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100. */
             webFetchSaveMb?: number;
+            /** @description The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5. */
+            mcpFileArgumentMb?: number;
         };
         ServiceCredentialResponseDto: {
             service: string;

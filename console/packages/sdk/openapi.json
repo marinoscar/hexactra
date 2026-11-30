@@ -61840,6 +61840,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             },
             "required": [
@@ -61847,7 +61853,8 @@
               "keepHours",
               "maxFileMb",
               "ownerQuotaMb",
-              "webFetchSaveMb"
+              "webFetchSaveMb",
+              "mcpFileArgumentMb"
             ]
           },
           "recordings": {
@@ -63478,6 +63485,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             },
             "required": [
@@ -63485,7 +63498,8 @@
               "keepHours",
               "maxFileMb",
               "ownerQuotaMb",
-              "webFetchSaveMb"
+              "webFetchSaveMb",
+              "mcpFileArgumentMb"
             ]
           },
           "recordings": {
@@ -65186,6 +65200,12 @@
                 "minimum": 1,
                 "maximum": 500,
                 "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+              },
+              "mcpFileArgumentMb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25,
+                "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
               }
             }
           },
@@ -109834,6 +109854,12 @@
             "maximum": 500,
             "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
           },
+          "mcpFileArgumentMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
+          },
           "usage": {
             "type": "object",
             "properties": {
@@ -109869,6 +109895,7 @@
           "maxFileMb",
           "ownerQuotaMb",
           "webFetchSaveMb",
+          "mcpFileArgumentMb",
           "usage"
         ]
       },
@@ -109902,6 +109929,12 @@
             "minimum": 1,
             "maximum": 500,
             "description": "The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100."
+          },
+          "mcpFileArgumentMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "description": "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5."
           }
         },
         "additionalProperties": false

@@ -56,6 +56,8 @@ export interface FileConformanceHarness {
   world(opts?: { maxGetBytes?: number; docsRead?: boolean; paused?: boolean }): FileConformanceWorld;
   /** The size of the flat-memory file (default 500 MB). */
   bigBytes?: number;
+  /** The size of the files the give-up and Stop cases stream (default 64 MB): a port whose most is smaller (a mail attachment, #1155) sets it. */
+  midBytes?: number;
 }
 
 const MB = 1024 * 1024;
@@ -146,6 +148,7 @@ const closed = (e: unknown): ConnectionFileCode => {
 
 export function runConnectionFileConformance(h: FileConformanceHarness): void {
   const bigBytes = Number(process.env.FILE_KIT_BIG_MB ?? 0) * MB || (h.bigBytes ?? 500 * MB);
+  const midBytes = h.midBytes ?? 64 * MB;
 
   describe(`connection file port conformance: ${h.name}`, () => {
     it('getFile streams the file whole, with its size, a content type and a clean name', async () => {
@@ -210,20 +213,20 @@ export function runConnectionFileConformance(h: FileConformanceHarness): void {
 
     it('closes the provider\'s stream when the consumer gives up', async () => {
       const w = h.world();
-      const src = patternSource(64 * MB);
-      const ref = w.seed({ name: 'abandoned.bin', declaredSize: 64 * MB, open: src.open });
+      const src = patternSource(midBytes);
+      const ref = w.seed({ name: 'abandoned.bin', declaredSize: midBytes, open: src.open });
       const file = await w.port().getFile(ref);
       await new Promise<void>((resolve) => file.stream.once('readable', () => resolve()));
       file.stream.destroy();
       await until(() => src.closed === 1);
       expect(src.closed).toBe(1);
-      expect(src.served).toBeLessThan(64 * MB);
+      expect(src.served).toBeLessThan(midBytes);
     });
 
     it('fails with ABORTED and closes the provider\'s stream when the caller\'s signal fires mid-stream', async () => {
       const w = h.world();
-      const src = patternSource(64 * MB, { hangAt: 1 * MB });
-      const ref = w.seed({ name: 'stopped.bin', declaredSize: 64 * MB, open: src.open });
+      const src = patternSource(midBytes, { hangAt: 1 * MB });
+      const ref = w.seed({ name: 'stopped.bin', declaredSize: midBytes, open: src.open });
       const stop = new AbortController();
       const file = await w.port(stop.signal).getFile(ref);
       const reading = failure(drain(file.stream));

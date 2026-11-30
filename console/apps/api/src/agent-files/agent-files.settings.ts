@@ -10,6 +10,8 @@ export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
 /** The most one owner may be allowed to hold, in MB (1 TB). */
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
+/** The largest file an added tool may ever be given, in MB (E57.21): it travels base64 inside one JSON request. */
+export const FILES_MAX_MCP_ARGUMENT_MB = 25;
 const MB = 1024 * 1024;
 
 export const filesSettingsSchema = z.object({
@@ -35,11 +37,19 @@ export const filesSettingsSchema = z.object({
     .describe(
       'The largest file `web_fetch` may keep from the public web, in MB (E57.22). A longer response is aborted and nothing is stored. One run may keep five times this in total. `maxFileMb` still applies. 1 to 500. Default 100.',
     ),
+  mcpFileArgumentMb: z
+    .number()
+    .int()
+    .min(1)
+    .max(FILES_MAX_MCP_ARGUMENT_MB)
+    .describe(
+      "The largest stored file a tool of an added MCP server may be given as an argument, in MB (E57.21). The file's content travels base64 in the call; a larger file is refused before the owner is asked. 1 to 25. Default 5.",
+    ),
 });
 export type FilesSettings = z.infer<typeof filesSettingsSchema>;
 export const filesSettingsPatchSchema = filesSettingsSchema.partial();
 
-export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100 };
+export const FILES_SETTINGS_DEFAULTS: FilesSettings = { enabled: true, keepHours: 24, maxFileMb: 500, ownerQuotaMb: 5120, webFetchSaveMb: 100, mcpFileArgumentMb: 5 };
 /** One run may keep this many times `webFetchSaveMb` from the web, over all its `web_fetch` saves (E57.22). */
 export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 
@@ -72,7 +82,7 @@ export function readFilesSettings(raw: unknown): FilesSettings {
     const parsed = filesSettingsSchema.shape[k].safeParse(r[k]);
     return (parsed.success ? parsed.data : FILES_SETTINGS_DEFAULTS[k]) as FilesSettings[K];
   };
-  return { enabled: pick('enabled'), keepHours: pick('keepHours'), maxFileMb: pick('maxFileMb'), ownerQuotaMb: pick('ownerQuotaMb'), webFetchSaveMb: pick('webFetchSaveMb') };
+  return { enabled: pick('enabled'), keepHours: pick('keepHours'), maxFileMb: pick('maxFileMb'), ownerQuotaMb: pick('ownerQuotaMb'), webFetchSaveMb: pick('webFetchSaveMb'), mcpFileArgumentMb: pick('mcpFileArgumentMb') };
 }
 
 /** The settings as the store uses them: bytes and milliseconds. */

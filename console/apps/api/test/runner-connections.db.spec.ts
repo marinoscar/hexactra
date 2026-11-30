@@ -781,7 +781,7 @@ describe('the tools one by one', () => {
   it('drafts without asking, and sends the draft it saved: the card shows that draft', async () => {
     const r = await setup('draft', [['Work', ALL, 'read_write']]);
     const a = kit.fake.account(r.conns[0]!.id);
-    const draft: Call = ['mail_draft', { connection: null, to: ['Person-B@example.test'], cc: null, bcc: null, subject: 'Draft subject', body: 'Draft body text.', reply_to_message_id: null }];
+    const draft: Call = ['mail_draft', { connection: null, to: ['Person-B@example.test'], cc: null, bcc: null, subject: 'Draft subject', body: 'Draft body text.', reply_to_message_id: null, attachments: null }];
     const model = scriptedModel([[draft]]);
     const runner = kit.runner(model, fakeFabric());
     await runner.advance(r.run.id, r.userId, null);

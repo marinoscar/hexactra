@@ -8,6 +8,8 @@ import { wholeNumberError } from './RequestHistorySettingsPage';
 /** The limits of the `files` system settings (apps/api/src/agent-files/agent-files.settings.ts). */
 export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
+/** The largest file an added tool may be given, in MB (E57.21; the API's `FILES_MAX_MCP_ARGUMENT_MB`). */
+export const FILES_MAX_MCP_ARGUMENT_MB = 25;
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
 /** One run may keep this many times the web limit in total (`WEB_FETCH_SAVE_RUN_FACTOR` of the API). */
 export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
@@ -19,6 +21,8 @@ interface FilesSettings {
   ownerQuotaMb: number;
   /** The largest file `web_fetch` may keep from the public web (E57.22). */
   webFetchSaveMb: number;
+  /** The largest stored file a tool of an added MCP server is given as an argument (E57.21). */
+  mcpFileArgumentMb: number;
 }
 /** `GET /api/admin/files/settings`: the settings and what is stored right now, over every owner. */
 interface FilesAdminSettings extends FilesSettings {
@@ -30,10 +34,11 @@ interface Draft {
   fileMb: string;
   quotaMb: string;
   webMb: string;
+  mcpMb: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const toDraft = (s: FilesSettings): Draft => ({ enabled: s.enabled, hours: String(s.keepHours), fileMb: String(s.maxFileMb), quotaMb: String(s.ownerQuotaMb), webMb: String(s.webFetchSaveMb) });
+const toDraft = (s: FilesSettings): Draft => ({ enabled: s.enabled, hours: String(s.keepHours), fileMb: String(s.maxFileMb), quotaMb: String(s.ownerQuotaMb), webMb: String(s.webFetchSaveMb), mcpMb: String(s.mcpFileArgumentMb) });
 
 /**
  * `/admin/settings/agent-files` (E57.3, #1136): whether the agent may hold files, how many hours a file is kept (24 by default),
@@ -67,9 +72,10 @@ export function AgentFilesSettingsPage() {
   const fileError = draft ? wholeNumberError(draft.fileMb, FILES_MAX_FILE_MB) : null;
   const quotaError = draft ? wholeNumberError(draft.quotaMb, FILES_MAX_OWNER_QUOTA_MB) : null;
   const webError = draft ? wholeNumberError(draft.webMb, FILES_MAX_FILE_MB) : null;
+  const mcpError = draft ? wholeNumberError(draft.mcpMb, FILES_MAX_MCP_ARGUMENT_MB) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError && !webError
-      ? { enabled: draft.enabled, keepHours: Number(draft.hours), maxFileMb: Number(draft.fileMb), ownerQuotaMb: Number(draft.quotaMb), webFetchSaveMb: Number(draft.webMb) }
+    draft && !hoursError && !fileError && !quotaError && !webError && !mcpError
+      ? { enabled: draft.enabled, keepHours: Number(draft.hours), maxFileMb: Number(draft.fileMb), ownerQuotaMb: Number(draft.quotaMb), webFetchSaveMb: Number(draft.webMb), mcpFileArgumentMb: Number(draft.mcpMb) }
       : null;
   const changed = next && stored ? (Object.keys(next) as (keyof FilesSettings)[]).filter((k) => next[k] !== stored[k]) : [];
   const shorter = Boolean(next && stored && next.keepHours < stored.keepHours);
@@ -181,6 +187,17 @@ export function AgentFilesSettingsPage() {
                 }
                 onChange={(e) => edit({ webMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file kept from the web in MB' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Largest file given to an added tool (MB)"
+                value={draft.mcpMb}
+                disabled={!canWrite}
+                error={Boolean(mcpError)}
+                helperText={mcpError ?? `A tool of an added MCP server that takes a file's content can be given a stored file, after the owner approves the call. A larger file is refused. 1 to ${FILES_MAX_MCP_ARGUMENT_MB}, 5 by default.`}
+                onChange={(e) => edit({ mcpMb: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_MCP_ARGUMENT_MB, inputMode: 'numeric', 'aria-label': 'Largest file given to an added tool in MB' } }}
               />
               {saved && <Alert severity="success">Saved. Files stored from now on use the new settings.</Alert>}
               {canWrite && (

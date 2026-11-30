@@ -7,23 +7,32 @@
 //     server builds from the validated arguments, the same call once approved, and "Don't ask again" per connection and tool. They are
 //     commit-class: an intent step before the request, and an unknown outcome is never repeated blindly.
 //   * Arguments are validated against the tool's stored JSON schema BEFORE any request, then redacted of every credential. The result is
-//     redacted, capped, marked untrusted and wrapped; images, audio and resource links are dropped.
+//     redacted, capped, marked untrusted and wrapped; images, audio and resource links are dropped, unless the run has agent files (E57.21):
+//     then a returned image, audio clip or blob is stored (source `mcp`) and named by handle, and a resource link is listed, never fetched.
+//   * E57.21: a WRITE tool's field that the schema marks as file content (`contentEncoding: base64`, `format: byte`) takes a stored file's
+//     handle; the card names the file, and its content is read and put in only after the approval, after redaction. Never a read tool.
 //   * At the moment of a call the stored tool is checked again (same hash, same mode, enabled): a tool the owner switched off, or that
 //     changed, since the job started is refused.
+import { Readable } from 'node:stream';
+
 import { z } from 'zod';
 
 import type { QuestionAction } from '../../../../questions/questions.contract';
+import { fieldName, fileFields, valueAt, withValueAt } from '../../../../connections/mcp/mcp-files';
+import type { McpResultFile } from '../../../../connections/mcp/mcp-result';
 import { checkArguments, offeredParameters, type ArgsCheck } from '../../../../connections/mcp/mcp-validate';
 import { redactArgs } from '../../../../connections/mcp/mcp-redact';
 import { labelSlug, modelToolName } from '../../../../connections/mcp/mcp-text';
-import { MCP_MAX_TOOLS_PER_RUN, MCP_TRUST_LINE } from '../../../../connections/mcp/mcp.constants';
+import { MCP_FILE_ARGUMENT_DEFAULT_MB, MCP_MAX_TOOLS_PER_RUN, MCP_TRUST_LINE } from '../../../../connections/mcp/mcp.constants';
 import type { McpRunTool } from '../../../../connections/mcp/mcp-run.service';
 import type { SnapshotConnection } from '../../../../policies/policy-snapshot';
 import { clip, defineRunnerTool, LEASE_LOST_TEXT, type RunnerTool, type ToolFamily } from '@marinoscar/hexactra-agent';
+import { FILE_SPAN_ATTRS, cleanName, fileErrorCode, fileErrorText, fileRef, formatBytes, sizeBucket, stepFile, type FileView } from '@marinoscar/hexactra-files-agent';
 import { ATTR } from '../../../trace-attributes';
 import type { HostContext } from '../../context';
 import type { HostDeps } from '../../deps';
 import { settle } from './commit';
+import { connectionFileBytesLeft, countConnectionFileBytes } from './file-support';
 import { isOpen, openToolboxTool, toolboxesFamily, type Toolbox } from './toolbox';
 import { CONNECTION_GATE, hashArgs, openCallIntent, recordStep, refusal, takeRead, wrapMcpContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
@@ -56,10 +65,89 @@ function fieldLines(args: Record<string, unknown>): { label: string; value: stri
 
 const nameOf = (t: McpRunTool): string => t.title || t.name;
 
+// ---------------------------------------------------------------------------------------------------------------------------
+// Files (E57.21): a file a tool returns is stored; a stored file can be given to a write tool's file field
+
+const MB = 1024 * 1024;
+const NO_FILES = 'Stored files cannot be given to a tool in this job: agent files are not available. Nothing was sent. Tell the owner.';
+
+/** A stored file named by its handle in a field the tool's schema marks as file content. */
+interface FileArgument {
+  path: string[];
+  file: FileView;
+}
+
+/** The largest stored file a tool may be given (`files.mcpFileArgumentMb`), read at the moment of the call. */
+async function fileArgumentLimit(ctx: HostContext): Promise<number> {
+  try {
+    const settings = (await ctx.ext.d.agentFiles?.settings()) as { mcpFileArgumentMb?: number } | undefined;
+    return (settings?.mcpFileArgumentMb ?? MCP_FILE_ARGUMENT_DEFAULT_MB) * MB;
+  } catch {
+    return MCP_FILE_ARGUMENT_DEFAULT_MB * MB;
+  }
+}
+
+const fileShown = (f: FileView): string => `file "${cleanName(f.name)}" (${formatBytes(f.size)}, stored file${f.originDomain ? ` from ${f.originDomain}` : ''})`;
+
+/**
+ * The stored files the arguments give the tool: a handle in a field its schema marks as file content (`fileFields`), never anywhere else (a
+ * handle in an ordinary string field is that text). Checked against the limit from the size alone; no byte is read here.
+ */
+async function planFileArguments(ctx: HostContext, def: McpRunTool, safe: Record<string, unknown>): Promise<FileArgument[] | string> {
+  const out: FileArgument[] = [];
+  for (const path of fileFields(def.inputSchema)) {
+    const v = valueAt(safe, path);
+    const ref = typeof v === 'string' ? fileRef(v.trim()) : null;
+    if (!ref) continue;
+    const files = ctx.ext.files;
+    if (!files?.connectionFiles?.read) return NO_FILES;
+    let file: FileView;
+    try {
+      file = await files.store.info(ref);
+    } catch (e) {
+      return `${fileErrorText(fileErrorCode(e))} Nothing was sent.`;
+    }
+    const limit = await fileArgumentLimit(ctx);
+    if (file.size > limit) return `"${cleanName(file.name)}" is ${formatBytes(file.size)}, larger than a file a tool may be given (${formatBytes(limit)}). Nothing was sent.`;
+    out.push({ path, file });
+  }
+  return out;
+}
+
+const resultLine = (f: FileView): string => `The tool returned a file: ${f.handle} "${cleanName(f.name)}" (${f.contentType}, ${formatBytes(f.size)})`;
+
+/** Stores the files a result carried (source `mcp`), under the run's allowance for files from connections. A file that cannot be stored is a line too. */
+async function storeResultFiles(ctx: HostContext, files: readonly McpResultFile[]): Promise<{ lines: string[]; stored: ReturnType<typeof stepFile>[] }> {
+  const port = ctx.ext.files?.connectionFiles;
+  const lines: string[] = [];
+  const stored: ReturnType<typeof stepFile>[] = [];
+  if (!port) return { lines, stored };
+  for (const f of files) {
+    const bytes = Buffer.from(f.data, 'base64');
+    try {
+      const file = await port.save({ source: 'mcp', name: f.name, size: bytes.length, stream: Readable.from([bytes]), maxBytes: connectionFileBytesLeft(ctx) });
+      countConnectionFileBytes(ctx, file.size);
+      stored.push(stepFile(ctx as never, file));
+      lines.push(resultLine(file));
+      ctx.ports.telemetry.toolAttributes({ [FILE_SPAN_ATTRS.outcome]: 'stored', [FILE_SPAN_ATTRS.count]: stored.length, [FILE_SPAN_ATTRS.sizeBucket]: sizeBucket(file.size) });
+    } catch (e) {
+      const code = fileErrorCode(e);
+      lines.push(`The tool returned a file that was not stored ("${cleanName(f.name)}", ${f.mimeType}): ${fileErrorText(code)}`);
+      ctx.ports.telemetry.toolAttributes({ [FILE_SPAN_ATTRS.outcome]: code });
+    }
+  }
+  return { lines, stored };
+}
+
+/** What a result adds for the model besides its text: the stored files' lines and the resource links (never fetched). */
+const resultExtras = (saved: { lines: string[] }, links: readonly string[]) => ({ ...(saved.lines.length ? { files: saved.lines } : {}), ...(links.length ? { links } : {}) });
+
 interface WritePlan {
   request: ConnectionGateRequest;
   safe: Record<string, unknown>;
   stepArgs: Record<string, unknown>;
+  /** E57.21: the stored files the call gives the tool, read once it is approved. */
+  fileArgs: FileArgument[];
 }
 
 async function planWrite(ctx: HostContext, def: McpRunTool, name: string, raw: unknown): Promise<WritePlan | string> {
@@ -70,6 +158,10 @@ async function planWrite(ctx: HostContext, def: McpRunTool, name: string, raw: u
   const valid = checkArguments(def.hash, def.inputSchema, args);
   if (!valid.ok) return invalid(valid);
   const safe = redactArgs(args, await mcp.exactSecrets(ctx.run.userId));
+  const fileArgs = await planFileArguments(ctx, def, safe);
+  if (typeof fileArgs === 'string') return fileArgs;
+  // The card names each file given to the tool (its name, size and origin) where its handle is; the owner's data goes to a third party.
+  const shownArgs = fileArgs.reduce((a, f) => withValueAt(a, f.path, fileShown(f.file)), safe);
   const what = `call "${clip(nameOf(def), 100)}" on "${def.connectionLabel}"`;
   const action: QuestionAction = {
     connectionId: def.connectionId,
@@ -77,11 +169,18 @@ async function planWrite(ctx: HostContext, def: McpRunTool, name: string, raw: u
     tool: name,
     display: what,
     summary: `call ${clip(nameOf(def), 100)} on ${def.connectionLabel}`,
-    lines: [{ label: 'Server', value: def.connectionLabel }, { label: 'Tool', value: clip(nameOf(def), 200) }, ...fieldLines(safe)],
-    hash: hashArgs({ tool: name, connection: def.connectionId, version: def.hash, args: safe }),
+    lines: [
+      { label: 'Server', value: def.connectionLabel },
+      { label: 'Tool', value: clip(nameOf(def), 200) },
+      ...(fileArgs.length ? [{ label: 'Files sent', value: fileArgs.map((f) => `${fieldName(f.path)}: ${fileShown(f.file)}`).join(', ') }] : []),
+      ...fieldLines(shownArgs),
+    ],
+    hash: hashArgs({ tool: name, connection: def.connectionId, version: def.hash, args: safe, ...(fileArgs.length ? { files: fileArgs.map((f) => `${fieldName(f.path)}:${f.file.id}:${f.file.size}`) } : {}) }),
   };
   const request: ConnectionGateRequest = { tool: name, connection: { id: def.connectionId, label: def.connectionLabel, provider: 'mcp' }, action, summary: `Call ${clip(nameOf(def), 100)} on ${def.connectionLabel}` };
-  return { request, safe, stepArgs: { connection: def.connectionLabel, tool: def.name, arguments: summarizeArgs(safe) } };
+  // `sent_files`, not `files`: the run page reads `files` as the files a step STORED.
+  const sent = fileArgs.map((f) => ({ ...stepFile(ctx as never, f.file), field: fieldName(f.path) }));
+  return { request, safe, fileArgs, stepArgs: { connection: def.connectionLabel, tool: def.name, arguments: summarizeArgs(safe), ...(sent.length ? { sent_files: sent } : {}) } };
 }
 
 const calledOn = (def: McpRunTool): string => `called ${clip(nameOf(def), 100)} on ${def.connectionLabel}`;
@@ -102,7 +201,8 @@ async function runRead(ctx: HostContext, def: McpRunTool, name: string, raw: unk
   attrs(ctx, 'read');
   const mcp = ctx.ext.d.mcp!;
   const safe = redactArgs(args, await mcp.exactSecrets(ctx.run.userId));
-  const out = await mcp.call(ctx.run.userId, def.connectionId, def.name, safe, { expect: { hash: def.hash, mode: 'read' }, signal: ctx.ports.control.abortSignal, maxChars: READ_CHARS });
+  const keepFiles = ctx.ext.files?.connectionFiles != null;
+  const out = await mcp.call(ctx.run.userId, def.connectionId, def.name, safe, { expect: { hash: def.hash, mode: 'read' }, signal: ctx.ports.control.abortSignal, maxChars: READ_CHARS, ...(keepFiles ? { keepFiles } : {}) });
   if (out.kind !== 'ok') {
     await recordStep(ctx, name, started, stepArgs, false, clip(out.text, 300));
     return out.text;
@@ -113,8 +213,9 @@ async function runRead(ctx: HostContext, def: McpRunTool, name: string, raw: unk
     return taken.refused;
   }
   const text = out.text.slice(0, taken.chars);
-  await recordStep(ctx, name, started, stepArgs, !out.isError, out.isError ? `${def.connectionLabel} reported an error` : calledOn(def), { content: text });
-  return wrapMcpContent(def.connectionLabel, { result: text, ...(out.isError ? { isError: true } : {}), ...(notes(out, taken.cut).length ? { notes: notes(out, taken.cut) } : {}) });
+  const saved = await storeResultFiles(ctx, out.files ?? []);
+  await recordStep(ctx, name, started, saved.stored.length ? { ...stepArgs, files: saved.stored } : stepArgs, !out.isError, out.isError ? `${def.connectionLabel} reported an error` : calledOn(def), { content: text });
+  return wrapMcpContent(def.connectionLabel, { result: text, ...(out.isError ? { isError: true } : {}), ...resultExtras(saved, out.links ?? []), ...(notes(out, taken.cut).length ? { notes: notes(out, taken.cut) } : {}) });
 }
 
 async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: unknown, decision: ConnectionDecision): Promise<string> {
@@ -123,6 +224,19 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
   const refused = await ctx.preflight();
   if (refused) return refused;
   const started = Date.now();
+  // A stored file's content is read only now, once the owner approved (or a saved approval covered) this exact call. Nothing is sent without it.
+  const insert: { path: string[]; value: string }[] = [];
+  for (const f of plan.fileArgs) {
+    const read = ctx.ext.files?.connectionFiles?.read;
+    if (!read) return NO_FILES;
+    try {
+      const got = await read(f.file.id, { maxBytes: await fileArgumentLimit(ctx), signal: ctx.ports.control.abortSignal });
+      insert.push({ path: f.path, value: got.bytes.toString('base64') });
+    } catch (e) {
+      const code = fileErrorCode(e);
+      return code === 'FILE_TOO_LARGE' ? `"${cleanName(f.file.name)}" is larger than a file a tool may be given. Nothing was sent.` : `${fileErrorText(code)} Nothing was sent.`;
+    }
+  }
   await ctx.setActivity('acting', { action: { type: name }, timeoutMs: 60_000 });
   const seqBefore = ctx.state.seq;
   const check = "check with one of this server's read tools whether it happened";
@@ -131,11 +245,13 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
   attrs(ctx, 'write');
   const unknownApproval = (): void => void ((ctx.memory.connections ??= {}).approved = null);
   try {
-    const out = await ctx.ext.d.mcp!.call(ctx.run.userId, def.connectionId, def.name, plan.safe, { expect: { hash: def.hash, mode: 'write' }, signal: ctx.ports.control.abortSignal, maxChars: WRITE_CHARS });
+    const keepFiles = ctx.ext.files?.connectionFiles != null;
+    const out = await ctx.ext.d.mcp!.call(ctx.run.userId, def.connectionId, def.name, plan.safe, { expect: { hash: def.hash, mode: 'write' }, signal: ctx.ports.control.abortSignal, maxChars: WRITE_CHARS, ...(keepFiles ? { keepFiles } : {}), ...(insert.length ? { insert } : {}) });
     if (out.kind === 'ok') {
-      await recordStep(ctx, name, started, plan.stepArgs, !out.isError, out.isError ? `${def.connectionLabel} reported an error` : calledOn(def), { intent });
+      const saved = await storeResultFiles(ctx, out.files ?? []);
+      await recordStep(ctx, name, started, saved.stored.length ? { ...plan.stepArgs, files: saved.stored } : plan.stepArgs, !out.isError, out.isError ? `${def.connectionLabel} reported an error` : calledOn(def), { intent });
       await settle(ctx, decision, name, seqBefore);
-      return wrapMcpContent(def.connectionLabel, { result: out.text, ...(out.isError ? { isError: true } : {}), ...(notes(out).length ? { notes: notes(out) } : {}) });
+      return wrapMcpContent(def.connectionLabel, { result: out.text, ...(out.isError ? { isError: true } : {}), ...resultExtras(saved, out.links ?? []), ...(notes(out).length ? { notes: notes(out) } : {}) });
     }
     if (out.kind === 'failed' && out.unknown) {
       await recordStep(ctx, name, started, plan.stepArgs, false, `${clip(out.text, 200)} The outcome is not known.`, { intent });
@@ -150,18 +266,21 @@ async function runWrite(ctx: HostContext, def: McpRunTool, name: string, raw: un
   }
 }
 
-function describe(def: McpRunTool): string {
+function describe(def: McpRunTool, files = false): string {
   const title = def.title ? `${def.title}. ` : '';
-  return clip(`[${def.connectionLabel}] ${title}${def.description}`.trim(), 700);
+  // E57.21: with agent files, a write tool's file fields say they take a stored file (fixed text; the field names are the server's).
+  const fields = files && def.mode === 'write' ? fileFields(def.inputSchema).map((p) => clip(fieldName(p), 60)) : [];
+  const hint = fields.length ? ` [Files: ${fields.join(', ')} take${fields.length === 1 ? 's' : ''} a stored file's handle (file_ and ten characters); its content is sent only after the owner approves.]` : '';
+  return clip(`[${def.connectionLabel}] ${title}${def.description}`.trim(), 700 - hint.length) + hint;
 }
 
-function build(def: McpRunTool, name: string, parameters: z.ZodTypeAny, first: boolean, deferred: boolean): RunnerTool<HostContext> {
+function build(def: McpRunTool, name: string, parameters: z.ZodTypeAny, first: boolean, deferred: boolean, files = false): RunnerTool<HostContext> {
   const family = mcpFamilyId(def.connectionId);
   const common = {
     name,
     group: `connection:${def.connectionId}`,
     family,
-    description: describe(def),
+    description: describe(def, files),
     parameters,
     strict: false as const,
     ...(first ? { usage: MCP_TRUST_LINE } : {}),
@@ -210,8 +329,8 @@ export function mcpFamilies(defs: readonly McpRunTool[]): ToolFamily<HostContext
  * The tools of the run's MCP connections and their families (E41.2). Over the per-run cap (E50.17) every server is a closed toolbox: its tools
  * are registered but offered only once `open_toolbox` opened it, and the toolboxes family names each with its purpose and tool count.
  */
-export async function mcpToolset(d: Pick<HostDeps, 'mcp'>, userId: string, list: readonly SnapshotConnection[]): Promise<{ tools: RunnerTool<HostContext>[]; families: ToolFamily<HostContext>[] }> {
-  const { tools, defs, deferred } = await buildMcp(d, userId, list);
+export async function mcpToolset(d: Pick<HostDeps, 'mcp'>, userId: string, list: readonly SnapshotConnection[], opts: { files?: boolean } = {}): Promise<{ tools: RunnerTool<HostContext>[]; families: ToolFamily<HostContext>[] }> {
+  const { tools, defs, deferred } = await buildMcp(d, userId, list, opts.files === true);
   const families = mcpFamilies(defs);
   if (!deferred) return { tools, families };
   const boxes: Toolbox[] = families.map((f) => ({ familyId: f.id, label: f.title, purpose: f.whenToUse, tools: defs.filter((x) => mcpFamilyId(x.connectionId) === f.id) }));
@@ -226,7 +345,7 @@ export async function mcpTools(d: Pick<HostDeps, 'mcp'>, userId: string, list: r
   return (await buildMcp(d, userId, list)).tools;
 }
 
-async function buildMcp(d: Pick<HostDeps, 'mcp'>, userId: string, list: readonly SnapshotConnection[]): Promise<{ tools: RunnerTool<HostContext>[]; defs: McpRunTool[]; deferred: boolean }> {
+async function buildMcp(d: Pick<HostDeps, 'mcp'>, userId: string, list: readonly SnapshotConnection[], files = false): Promise<{ tools: RunnerTool<HostContext>[]; defs: McpRunTool[]; deferred: boolean }> {
   const chosen = list.filter((c) => c.provider === 'mcp');
   if (!d.mcp || chosen.length === 0) return { tools: [], defs: [], deferred: false };
   const defs = await d.mcp.toolsFor(userId, chosen.map((c) => ({ connectionId: c.connectionId, access: c.access })));
@@ -238,7 +357,7 @@ async function buildMcp(d: Pick<HostDeps, 'mcp'>, userId: string, list: readonly
   // Over the cap the trust line goes with `open_toolbox`, which is offered for the whole run; otherwise with the first tool, as before.
   const deferred = usable.length > MCP_MAX_TOOLS_PER_RUN;
   const taken = new Set<string>();
-  const tools = usable.map(({ def, parameters }, i) => build(def, modelToolName(labelSlug(def.connectionLabel), def.name, taken), parameters, !deferred && i === 0, deferred));
+  const tools = usable.map(({ def, parameters }, i) => build(def, modelToolName(labelSlug(def.connectionLabel), def.name, taken), parameters, !deferred && i === 0, deferred, files));
   return { tools, defs: usable.map((u) => u.def), deferred };
 }
 

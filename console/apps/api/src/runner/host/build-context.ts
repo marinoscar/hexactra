@@ -276,7 +276,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     savedCards: flags.savedCards ? buildSavedCardTools(cardCtx) : null,
     passkeys: flags.passkeys ? passkeyTools : null,
     connections: s.connections.list.length > 0 && Boolean(d.connections),
-    ...(s.connections.list.length > 0 ? await mcpToolset(d, userId, s.connections.list).then((m) => ({ mcp: m.tools, mcpFamilies: m.families })) : { mcp: [] }),
+    ...(s.connections.list.length > 0 ? await mcpToolset(d, userId, s.connections.list, { files: files !== null }).then((m) => ({ mcp: m.tools, mcpFamilies: m.families })) : { mcp: [] }),
     web: web ? { tools: webTools as never, family: webFamily as never } : null,
     files: files ? { tools: filesTools as never, family: filesFamily as never } : null,
     procedures,
