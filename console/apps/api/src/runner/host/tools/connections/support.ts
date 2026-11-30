@@ -179,8 +179,8 @@ export const isNarrowDrive = (c: { provider?: string | null; grantedScopes?: rea
 async function narrowDriveOf(ctx: HostContext, target: { id: string; provider?: string; grantedScopes?: readonly string[] }): Promise<boolean> {
   if (target.grantedScopes) return isNarrowDrive(target);
   if (target.provider && target.provider !== 'google') return false;
-  const row = await ctx.ext.d.prisma.connection.findFirst({ where: { id: target.id, userId: ctx.run.userId }, select: { provider: true, grantedScopes: true } });
-  return row ? isNarrowDrive(row) : false;
+  const live = (await liveConnections(ctx)).get(target.id);
+  return live ? isNarrowDrive(live) : false;
 }
 
 /** What the model reads when a narrow Google connection finds nothing, or cannot find a file or folder by its id (E58.1). */

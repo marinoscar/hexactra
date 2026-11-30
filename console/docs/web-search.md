@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-99 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+100 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -150,6 +150,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `FORBIDDEN` | The provider refused: the permission is missing | The account signed in but is not allowed to do this. Use "Change what it can do" to ask for the permission again. | You (the owner) | Connections and tools |
 | `PERMISSION_MISSING` | A permission is missing | The provider did not grant a permission this capability needs (the report names the capability). Use "Change what it can do" on the connection, sign in again and tick that permission on the provider's consent screen. | You (the owner) | Connections and tools |
 | `CAPABILITY_OFF` | Switched off for this account | This capability is switched off for this connection. Switch it on if you want it used. | You (the owner) | Connections and tools |
+| `DRIVE_RECONNECT_FOR_FULL` | Reconnect to give Hexactra your whole Drive | This account was connected with Google's narrow Drive permission, so Hexactra sees only the files it created or you picked. It keeps working that way. Reconnect it on the Connections page to give Hexactra your whole Drive. | You (the owner) | Connections and tools |
 | `API_DISABLED` | The service is switched off in the administrator's app | The API this capability uses is not enabled in the deployment's project at the provider. Ask your administrator to enable it. | Your administrator | The provider's own console |
 | `NO_MAILBOX` | This account has no mailbox | The account has no mailbox the service can read (for example a personal account without mail, or one not licensed for it). Switch Mail off for it, or connect another account. | You (the owner) | Connections and tools |
 | `NOT_FOUND` | Not found at the provider | The service answered that the resource this check reads does not exist for this account. | You (the owner) |  |
