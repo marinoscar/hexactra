@@ -1,6 +1,6 @@
 // The documents tools (E39.7): search and read (documents, sheets) are free; creating, appending, adding rows, creating a sheet and uploading a
 // file ask. A document's text and a cell are the owner's DATA: every read result says so. A run's own artifacts (a screenshot, the PDF report)
-// go to a drive by handle with `file_upload`.
+// and a file in agent storage (E57.20, stored-upload.ts) go to a drive by handle with `file_upload`.
 import { z } from 'zod';
 
 import { cell, type Cell, type FileInfo } from '../../../../connections/capabilities';
@@ -9,6 +9,7 @@ import { clip, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-ag
 import type { HostContext } from '../../context';
 import { loadRunArtifact, noteArtifact } from './artifacts';
 import { commitCall } from './commit';
+import { storedUpload, storedUploadGate } from './stored-upload';
 import { CONNECTION_GATE, callConnection, hashArgs, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
 const tool = <P extends z.ZodTypeAny>(def: Parameters<typeof defineRunnerTool<HostContext, P>>[0]) => defineRunnerTool(def) as unknown as RunnerTool<HostContext>;
@@ -290,13 +291,14 @@ export const fileUpload = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Save one of this run's own artifacts into the owner's files: a masked screenshot taken at one of the run's steps (source screenshot, with its step number), or this run's PDF report (source report). It goes by handle: you never hold the bytes. With run \"previous\" it is the last job of this chat's (its final screenshot when no step is given). The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
-  parameters: z.object({ connection, source: z.enum(['screenshot', 'report']), step: z.number().int().min(1).nullable().describe('The step number, for a screenshot; null for the report (or, with run "previous", the previous job\'s final screen)'), run: z.enum(['this', 'previous']).nullable().describe('null or "this": this job; "previous": the last job of this chat'), name: z.string().max(255).nullable().describe('The file name; null: a name from the run'), folder_id: z.string().max(512).nullable() }),
+    "Save a file into the owner's files (Google Drive, OneDrive): a file in agent storage by its handle (source file, with file set to the handle: a download, a file the owner added, a file from an account), a masked screenshot taken at one of the run's steps (source screenshot, with its step number), or this run's PDF report (source report). It goes by handle: you never hold the bytes. With run \"previous\" it is the last job of this chat's (its final screenshot when no step is given). The owner is asked first; after they approve you call it again with exactly the same arguments. Needs read and write access to the account. Set the fields that do not apply to null.",
+  parameters: z.object({ connection, source: z.enum(['screenshot', 'report', 'file']), file: z.string().max(64).nullable().describe('For source file: the file handle from agent storage (file_ and ten characters); null for a screenshot or the report'), step: z.number().int().min(1).nullable().describe('The step number, for a screenshot; null for the report (or, with run "previous", the previous job\'s final screen)'), run: z.enum(['this', 'previous']).nullable().describe('null or "this": this job; "previous": the last job of this chat'), name: z.string().max(255).nullable().describe('The file name; null: a name from the run'), folder_id: z.string().max(512).nullable() }),
   commits: true,
   gated: {
     [CONNECTION_GATE]: async (ctx, a): Promise<ConnectionGateRequest> => {
       const picked = await pickConnection(ctx, a.connection, 'docs_write', true);
       if (!picked.ok) return refusal('file_upload', picked.text);
+      if (a.source === 'file') return storedUploadGate(ctx, a, picked, `Save files with ${picked.live.label}`);
       const art = await loadRunArtifact(ctx, { source: a.source, step: a.step, run: a.run ?? 'this' });
       if (!art.ok) return refusal('file_upload', art.text);
       const name = (a.name ?? art.name).trim() || art.name;
@@ -307,6 +309,7 @@ export const fileUpload = tool({
   available: (ctx) => offers(ctx, 'docs_write', true),
   execute: async (ctx, a, gate) => {
     const decision = gate[CONNECTION_GATE] as ConnectionDecision;
+    if (a.source === 'file') return storedUpload(ctx, a, decision);
     const conn = decision.request.connection!;
     const art = await loadRunArtifact(ctx, { source: a.source, step: a.step, run: a.run ?? 'this' });
     if (!art.ok) return art.text;

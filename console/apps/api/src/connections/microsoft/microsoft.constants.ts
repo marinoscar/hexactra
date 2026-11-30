@@ -39,6 +39,8 @@ export const SIMPLE_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const INLINE_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 /** Upload sessions take chunks that are a multiple of 320 KiB. */
 export const UPLOAD_CHUNK_BYTES = 320 * 1024 * 10;
+/** A part of a stored file's upload (E57.20): 10 MiB, 32 times 320 KiB (Graph takes at most 60 MiB a part; docs/decisions/agent-files.md). */
+export const FILE_UPLOAD_PART_BYTES = 320 * 1024 * 32;
 
 export const MAIL_FIELDS = 'id,conversationId,from,toRecipients,subject,bodyPreview,receivedDateTime,isRead,hasAttachments,categories,parentFolderId,isDraft,internetMessageHeaders';
 export const MESSAGE_FIELDS = `${MAIL_FIELDS},ccRecipients,replyTo,internetMessageId,body`;

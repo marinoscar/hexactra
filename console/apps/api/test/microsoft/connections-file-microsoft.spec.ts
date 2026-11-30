@@ -4,14 +4,17 @@
 import { CapabilityError } from '../../src/connections/capabilities';
 import type { Capability } from '../../src/connections/connections.constants';
 import { connectionFileCode } from '../../src/connections/files/connection-file-port';
+import { createHash } from 'node:crypto';
+
+import { FILE_UPLOAD_PART_BYTES } from '../../src/connections/microsoft/microsoft.constants';
 import { FAKE_HOSTS } from '../../src/connections/microsoft/testing/fake-graph';
 import { drain, patternSha256, patternSource, runConnectionFileConformance, type FileConformanceWorld } from '../support/connection-file-conformance';
 import { ALL_CAPS, createHarness } from './harness';
 
-function build(opts: { maxGetBytes?: number; docsRead?: boolean; paused?: boolean; kind?: 'work' | 'personal' } = {}) {
-  const h = createHarness({ limits: opts.maxGetBytes ? { fileGetBytes: opts.maxGetBytes } : undefined });
+function build(opts: { maxGetBytes?: number; maxPutBytes?: number; docsRead?: boolean; docsWrite?: boolean; paused?: boolean; kind?: 'work' | 'personal' } = {}) {
+  const h = createHarness({ limits: { ...(opts.maxGetBytes ? { fileGetBytes: opts.maxGetBytes } : {}), ...(opts.maxPutBytes ? { fileUploadBytes: opts.maxPutBytes } : {}) } });
   const account = h.addAccount({ email: 'person-a@example.test', kind: opts.kind ?? 'work' });
-  const caps: Capability[] = opts.docsRead === false ? ['mail_read'] : ALL_CAPS;
+  const caps: Capability[] = opts.docsRead === false ? ['mail_read'] : opts.docsWrite === false ? ALL_CAPS.filter((c) => c !== 'docs_write') : ALL_CAPS;
   const conn = h.connect(account, caps);
   if (opts.paused) h.connections.get(conn.id)!.status = 'paused';
   return { h, account, conn, port: (signal?: AbortSignal) => h.hub.files(conn.ctx(signal)) };
@@ -28,9 +31,30 @@ runConnectionFileConformance({
       failContent: (text) => w.h.fake.answer((r) => r.host === FAKE_HOSTS.download, () => new Response(JSON.stringify({ error: { code: 'accessDenied', message: text } }), { status: 403, headers: { 'content-type': 'application/json' } })),
       requests: () => w.h.fake.calls().length,
       metrics: () => w.h.telemetry,
+      ...graphPutHooks(w),
     };
   },
+  partBytes: FILE_UPLOAD_PART_BYTES,
 });
+
+/** The kit's putFile hooks over the fake Graph's upload sessions (E57.20). */
+function graphPutHooks(w: ReturnType<typeof build>): Partial<FileConformanceWorld> {
+  const part = (r: { host: string; method: string }) => r.host === FAKE_HOSTS.upload && r.method === 'PUT';
+  return {
+    stored: (id) => {
+      const item = w.account.drive.get(id);
+      if (!item) return null;
+      const d = w.account.uploadDigests.get(id) ?? { size: item.bytes.length, sha256: createHash('sha256').update(item.bytes).digest('hex') };
+      return { name: item.name, size: d.size, sha256: d.sha256, folderId: item.parentId === 'root-id' ? null : item.parentId };
+    },
+    created: () => w.account.uploadDigests.size,
+    openUploads: () => w.account.uploadSessions.size,
+    cancelledUploads: () => w.account.uploadsCancelled,
+    failPart: (when) => (when === 'before' ? w.h.fake.fail(part, 503, 'serviceNotAvailable') : w.h.fake.failAfter(part, 0)),
+    parts: () => w.h.fake.calls(part).map((r) => r.bytes),
+    folder: () => w.account.addFile({ name: 'Receipts', folder: true }).id,
+  };
+}
 
 const failure = async (p: Promise<unknown>): Promise<CapabilityError> => {
   try {
@@ -115,5 +139,31 @@ describe('Microsoft OneDrive files', () => {
     const src = patternSource(size);
     const item = w.account.addFile({ name: 'five.bin', body: src.open, declaredSize: size });
     expect((await drain((await w.port().getFile({ id: item.id })).stream)).sha256).toBe(patternSha256(size));
+  });
+});
+
+describe('OneDrive: a stored file into OneDrive (E57.20)', () => {
+  it('creates an upload session with rename on conflict and sends 10 MiB parts to its address WITHOUT the bearer token', async () => {
+    const w = build();
+    const size = FILE_UPLOAD_PART_BYTES + 7;
+    const put = await w.port().putFile({ name: 'scan.pdf', contentType: 'application/pdf', size, stream: patternSource(size).open() });
+    const session = w.h.fake.calls().find((r) => r.method === 'POST' && r.path.endsWith('/createUploadSession'))!;
+    expect(session.path).toBe('/me/drive/root:/scan.pdf:/createUploadSession');
+    expect(session.json).toEqual({ item: { '@microsoft.graph.conflictBehavior': 'rename' } });
+    const parts = w.h.fake.calls((r) => r.host === FAKE_HOSTS.upload);
+    expect(parts.map((r) => [r.method, r.headers['content-range'], r.headers.authorization])).toEqual([
+      ['PUT', `bytes 0-${FILE_UPLOAD_PART_BYTES - 1}/${size}`, undefined],
+      ['PUT', `bytes ${FILE_UPLOAD_PART_BYTES}-${size - 1}/${size}`, undefined],
+    ]);
+    expect(put.name).toBe('scan.pdf');
+    expect(JSON.stringify(put)).not.toContain(FAKE_HOSTS.upload);
+  });
+
+  it('a name already taken keeps both files', async () => {
+    const w = build();
+    w.account.addFile({ name: 'scan.pdf', bytes: Buffer.from('old') });
+    const put = await w.port().putFile({ name: 'scan.pdf', contentType: 'application/pdf', size: 4, stream: patternSource(4).open() });
+    expect(put.name).not.toBe('scan.pdf');
+    expect([...w.account.drive.values()].filter((i) => i.name.startsWith('scan')).length).toBe(2);
   });
 });

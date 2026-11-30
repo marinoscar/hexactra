@@ -41,6 +41,8 @@ export interface CapabilityLimits {
   sheetCells: number;
   /** One file streamed out of a connection into agent storage (E57.19, `ConnectionFilePort.getFile`), in bytes. The store's own cap (`files.maxFileMb`) applies as well. */
   fileGetBytes: number;
+  /** One stored file saved to a connection (E57.20, `ConnectionFilePort.putFile`), in bytes. Mail keeps `attachmentBytes`; the store's own cap (`files.maxFileMb`) applies as well. */
+  fileUploadBytes: number;
 }
 
 export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.freeze({
@@ -49,6 +51,7 @@ export const DEFAULT_CAPABILITY_LIMITS: Readonly<CapabilityLimits> = Object.free
   outgoingMailBytes: 18 * 1024 * 1024,
   sheetCells: 5_000,
   fileGetBytes: 500 * 1024 * 1024,
+  fileUploadBytes: 500 * 1024 * 1024,
 });
 
 /** A list page is never larger than this, whatever the caller asks. */

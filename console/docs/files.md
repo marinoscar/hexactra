@@ -512,7 +512,7 @@ Proven on real, headful Chromium in `tests/e2e/files-concurrency.e2e.mjs` (CI st
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- **Uploading a file to a connected account** (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
+- Uploading a stored file to a connected account is done: `file_upload` with `source: file` ([connections.md](connections.md#saving-a-stored-file-to-an-account-e5720), #1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
 - **A file column in a batch**, and files kept for a scheduled task (files live 24 hours; a product decision for later).
 - A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).
 - **Reading text in a picture or a scan** (no OCR), and the old binary Office formats (`.xls`, `.doc`).
