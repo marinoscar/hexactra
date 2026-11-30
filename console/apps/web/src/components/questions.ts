@@ -35,6 +35,12 @@ export interface MemoryProposal {
 }
 
 /** "Save this login?" (E37.4b): what the card shows. The password is never here: it is held by the fabric and goes from there to the provider. */
+/** What a sign-in card offers to save (E37.16): the site the browser reported, and the provider a ticked sign-in goes to. */
+export interface SaveOffer {
+  site: string;
+  provider: 'vault' | 'builtin';
+}
+
 export interface SaveLoginCard {
   /** The host of the sign-in page. */
   site: string;
@@ -89,6 +95,8 @@ export interface AskedQuestion {
   proposal?: MemoryProposal | null;
   /** save_login (E37.4b): the sign-in offered to be saved. */
   saveLogin?: SaveLoginCard | null;
+  /** credentials (E37.16): "Save this sign-in for <site>" offered on the card itself, and where it goes. Set by the server. */
+  saveOffer?: SaveOffer | null;
   /** scan (#924): the picture's source and the site, set by the server. */
   scan?: QuestionScan | null;
   /** False for a memory proposal (#553) and a "Save this login?" card (E37.4b): no run waits on it. */
@@ -160,8 +168,10 @@ export interface QuestionResponse {
   ruleId?: string;
   /** save_login (E37.4b): declined with "Never for this site". */
   neverForSite?: boolean;
-  /** save_login: the name the login was saved under. */
+  /** save_login: the name the login was saved under; credentials (E37.16): the same, once the ticked sign-in was saved. */
   savedAs?: string;
+  /** credentials (E37.16): whether "Save this sign-in" was ticked on a card that offered it. */
+  saveRequested?: boolean;
   channel?: string;
   by?: string;
   answeredAt: string;
@@ -218,8 +228,8 @@ export interface AnswerBody {
   memory?: { kind?: MemoryProposal['kind']; label: string; aliases?: string[]; attributes: Record<string, string> };
   /** "Don't ask again" (#555): make a saved approval of this approval. */
   rememberRule?: RememberRuleBody;
-  /** save_login (E37.4b): Save, with the name as the owner edited it. */
-  saveLogin?: { name: string };
+  /** save_login (E37.4b): Save, with the name as the owner edited it. credentials (E37.16): "Save this sign-in" ticked (`true`). */
+  saveLogin?: { name: string } | true;
   /** save_login: "Never for this site", sent with a declined answer. */
   neverForSite?: true;
 }

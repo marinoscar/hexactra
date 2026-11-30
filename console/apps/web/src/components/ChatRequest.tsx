@@ -45,6 +45,8 @@ function RequestIcon({ q }: { q: Pick<Question, 'input' | 'kind'> }) {
 export function settledText(q: Pick<Question, 'input'>, answer: AnswerBody): string {
   if (answer.outcome === 'cancelled') return 'Declined';
   // Never the value; whether the site was asked to remember it, when that was offered.
+  // "Save this sign-in" ticked (E37.16): saved once the sign-in works.
+  if (q.input === 'credentials' && answer.saveLogin === true) return answer.remember ? 'Provided · Remembered on this device · Saved once the sign-in works' : 'Provided · Saved once the sign-in works';
   if (q.input === 'secret' || q.input === 'credentials') return answer.remember ? 'Provided · Remembered on this device' : 'Provided';
   // "Don't ask again" was ticked (#555): the approval is remembered.
   if (answer.rememberRule && (q.input === 'none' || answer.value === 'approve')) return "Allowed · won't ask again";

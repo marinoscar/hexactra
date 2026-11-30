@@ -7,6 +7,11 @@
 // console holds it; after the password's lifetime the card is "too late"; "Never for this site" suppresses later offers for
 // that domain only; a taken name asks for another; a hosted app, a webhook, a notification action, the CLI and MCP cannot
 // answer it; the run does not wait for it.
+//
+// E37.16 ("Save this sign-in" on the sign-in card itself): the card offers the choice whenever the owner's provider can save, even for a
+// task that does not use saved logins; ticked, the sign-in is saved as soon as it works, before the run ends, with no second card; a
+// failed sign-in saves nothing; unticked, nothing is saved and nothing is offered later; only the signed-in web and Android app may tick
+// it. The separate card above stays for a sign-in answered where the box cannot be shown (`signedIn` answers on the CLI's channel).
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { AiService } from '@marinoscar/platform-api/ai';
 import { UserSettingsService } from '@marinoscar/platform-api/settings';
@@ -58,7 +63,7 @@ async function login(email: string): Promise<{ userId: string; token: string }> 
 
 type Call = [name: string, args: Record<string, unknown>];
 /** A step of a script: a tool call, or something that happens on the page between two calls. */
-type Step = Call | (() => void);
+type Step = Call | (() => void | Promise<void>);
 type Tools = { tool: { name: string }; execute: (a: unknown, c: unknown) => Promise<unknown> }[];
 
 /** A model that makes the scripted tool calls, one script per round. */
@@ -71,7 +76,7 @@ function scriptedAi(scripts: Step[][]) {
     let step = 0;
     for (const entry of script) {
       if (typeof entry === 'function') {
-        entry();
+        await entry();
         continue;
       }
       const [name, args] = entry;
@@ -113,6 +118,8 @@ function world(opts: { supported?: boolean; page?: string; provider?: 'vault' | 
     outcome: async () => undefined,
     saveLoginSupported: supported,
     proposeSaveLogin: (userId: string, args: Parameters<SaveLoginService['propose']>[1]) => saveLogins.propose(userId, args),
+    saveOfferFor: (userId: string, url: string | null) => saveLogins.offerFor(userId, url),
+    saveSignIn: (userId: string, args: Parameters<SaveLoginService['saveTicked']>[1]) => saveLogins.saveTicked(userId, args),
   } as unknown as RunSecretsService;
   const runnerWith = (ai: AiService) => {
     const r = new GoalRunnerService(prisma, app.get(TasksService), fabric.client, ai, notifier as never, questions);
@@ -137,12 +144,13 @@ type Owner = Awaited<ReturnType<typeof owner>>;
  * The owner signs in by hand: the agent asks with a `credentials` card, the owner answers it (the password goes to the fabric,
  * which holds it), the agent types it and says it is signed in. Returns the run and the card that was offered, if any.
  */
-async function signedIn(o: Owner, w: World, opts: { name?: string; calls?: Step[] } = {}) {
+async function signedIn(o: Owner, w: World, opts: { name?: string; calls?: Step[]; channel?: string } = {}) {
   const run = await o.newRun();
   const first = scriptedAi([[credentials]]);
   const runner = w.runnerWith(first.ai);
   expect(await runner.advance(run.id, o.userId, null)).toBe('waiting_human');
-  await w.questions.answerRun({ id: o.userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'web' });
+  // The CLI cannot show "Save this sign-in" (E37.16): a sign-in answered there is offered on the separate card, as before.
+  await w.questions.answerRun({ id: o.userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: opts.channel ?? 'cli' });
   const second = scriptedAi([[typeUser, typePassword, ...(opts.calls ?? [propose(opts.name)]), finish]]);
   expect(await w.runnerWith(second.ai).advance(run.id, o.userId, null)).toBe('succeeded');
   const card = await prisma.question.findFirst({ where: { runId: run.id, input: 'save_login' } });
@@ -244,7 +252,7 @@ describe('offering to save a sign-in the owner typed', () => {
     const w = world();
     const run = await o.newRun();
     expect(await w.runnerWith(scriptedAi([[credentials]]).ai).advance(run.id, o.userId, null)).toBe('waiting_human');
-    await w.questions.answerRun({ id: o.userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'web' });
+    await w.questions.answerRun({ id: o.userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'cli' });
     expect(await w.runnerWith(scriptedAi([[typeUser, typePassword, ['finish', { success: false, result: 'Could not get in.' }]]]).ai).advance(run.id, o.userId, null)).not.toBe('succeeded');
     expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(0);
 
@@ -274,11 +282,8 @@ describe('offering to save a sign-in the owner typed', () => {
     expect(a.toolNames[0]).not.toContain('propose_saving_login');
     expect([...w.fabric.handoffs.values()][0]).toMatchObject({ input: 'credentials' });
     expect([...w.fabric.handoffs.values()][0]).not.toHaveProperty('offerSave');
-    // Saved logins not available (the deployment's kill switch off): not even asked. (There is no task switch since E58.10.)
-    const off = await owner('off');
-    const w2 = world({ prepared: 'not_enabled' });
-    expect(await w2.runnerWith(scriptedAi([[credentials]]).ai).advance((await off.newRun()).id, off.userId, null)).toBe('waiting_human');
-    expect(w2.supported).not.toHaveBeenCalled();
+    // No "Save this sign-in" on the card either.
+    expect((await prisma.question.findFirstOrThrow({ where: { runId: run.id, input: 'credentials' } })).proposal).toBeNull();
   });
 
   it('puts the card in the thread of the chat whose run signed in', async () => {
@@ -288,7 +293,7 @@ describe('offering to save a sign-in the owner typed', () => {
     const w = world();
     const run = await prisma.forUser({ userId }).run.create({ data: { userId, conversationId: chat.id, goal: 'Check the account' } });
     expect(await w.runnerWith(scriptedAi([[credentials]]).ai).advance(run.id, userId, null)).toBe('waiting_human');
-    await w.questions.answerRun({ id: userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'web' });
+    await w.questions.answerRun({ id: userId }, run.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD }, { channel: 'cli' });
     await w.runnerWith(scriptedAi([[typeUser, typePassword, propose(), finish]]).ai).advance(run.id, userId, null);
     const card = await prisma.question.findFirstOrThrow({ where: { runId: run.id, input: 'save_login' } });
     expect(card.conversationId).toBe(chat.id);
@@ -469,6 +474,202 @@ describe('Not now and "Never for this site"', () => {
     // The owner can take the site off the list in their settings (a plain setting) and be asked again.
     await app.get(UserSettingsService, { strict: false }).patchSettings(o.userId, { secrets: { neverSaveLoginSites: [] } } as never);
     expect((await signedIn(o, world())).card).not.toBeNull();
+  });
+});
+
+// E37.16: "Save this sign-in for <site>" on the sign-in card itself.
+describe('"Save this sign-in" on the sign-in card', () => {
+  /** A step between the typed password and `finish`: the run is still going when the sign-in is seen to work. */
+  const lookAround: Call = ['type_text', { selector: '#search', text: 'statements', submit: false }];
+
+  /** An owner whose task does NOT use saved logins: saving what the owner types does not depend on it. */
+  async function plainOwner(label: string) {
+    const o = await owner(label);
+    await o.db.task.update({ where: { id: o.task.id }, data: { useSavedLogins: false } });
+    return o;
+  }
+
+  /** Asks for the sign-in and returns the card the owner sees. */
+  async function asked(o: Owner, w: World) {
+    const run = await o.newRun();
+    const first = scriptedAi([[credentials]]);
+    expect(await w.runnerWith(first.ai).advance(run.id, o.userId, null)).toBe('waiting_human');
+    const q = await prisma.question.findFirstOrThrow({ where: { runId: run.id, input: 'credentials' } });
+    return { run, q, first };
+  }
+
+  /** The owner answers the card on `channel` (the web app by default), ticking "Save this sign-in" or not, and the run goes on with `calls`. */
+  async function answeredAndRan(o: Owner, w: World, opts: { tick?: true | { name: string }; channel?: string; calls?: Step[] } = {}) {
+    const { run, q, first } = await asked(o, w);
+    await w.questions.answer({ id: o.userId }, q.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD, ...(opts.tick ? { saveLogin: opts.tick } : {}) }, { channel: opts.channel ?? 'web' });
+    const second = scriptedAi([[typeUser, typePassword, ...(opts.calls ?? [lookAround, finish])]]);
+    const status = await w.runnerWith(second.ai).advance(run.id, o.userId, null);
+    return { run, q, first, second, status };
+  }
+
+  it('is offered whenever the provider can save, even for a task that does not use saved logins (the built-in store chosen): the card names the site and the store, the fabric keeps the password and the session is the owner\'s', async () => {
+    const o = await plainOwner('card-offer');
+    const w = world({ provider: 'builtin' });
+    const { q, first } = await asked(o, w);
+    expect(w.supported).toHaveBeenCalledWith(o.userId);
+    // The saved-login tools are not offered (the task does not use them); saving what the owner types is still possible.
+    expect(first.toolNames[0]).not.toContain('sign_in_with_saved_login');
+    expect([...w.fabric.handoffs.values()][0]).toMatchObject({ input: 'credentials', offerSave: true });
+    // The fabric gives the kept password only to the owner of the sign-in's session.
+    expect(w.fabric.sessions[0]).toMatchObject({ owner_id: o.userId });
+    const view = await w.questions.get(o.userId, q.id);
+    expect(view).toMatchObject({ input: 'credentials', saveOffer: { site: 'login.example.com', provider: 'builtin' } });
+    // The Inbox item carries it too (the console's own card).
+    const inbox = await app.inject({ method: 'GET', url: '/api/inbox', headers: { authorization: `Bearer ${o.token}` } });
+    expect(inbox.json<{ data: { questionId: string; saveOffer?: unknown }[] }>().data.find((i) => i.questionId === q.id)).toMatchObject({ saveOffer: { site: 'login.example.com', provider: 'builtin' } });
+  });
+
+  it('ticked, with the built-in store: saved right after the sign-in works, before the run ends, under the site\'s name; no "Save this login?" card; no table holds the password', async () => {
+    const o = await plainOwner('card-builtin');
+    const w = world({ provider: 'builtin' });
+    let savesBeforeEnd = -1;
+    const { run, q, status, second } = await answeredAndRan(o, w, { tick: true, calls: [lookAround, () => void (savesBeforeEnd = w.fabric.saves.length), propose(), finish] });
+    expect(status).toBe('succeeded');
+    // Saved on the step after the sign-in, while the run was still going.
+    expect(savesBeforeEnd).toBe(1);
+    expect(w.fabric.saves).toEqual([{ owner: o.userId, provider: 'builtin', handoffId: q.handoffId, name: 'login.example.com', origin: ORIGIN, runId: run.id, clientLabel: 'Hexactra' }]);
+    // The provider was registered for the save (this run did not use saved logins, so it had not been).
+    expect(w.registrar.ensureRegistered).toHaveBeenCalledWith(o.userId, { force: true });
+    // The model is told it was decided on the card; no second card, now or at the end.
+    expect(second.outputs).toContain('The owner chose on the sign-in card to save it: it is saved as soon as the sign-in works. Do not offer it again.');
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(0);
+    // One step says so, with the site and the store only.
+    const steps = await prisma.runStep.findMany({ where: { runId: run.id, action: 'save_sign_in' } });
+    expect(steps).toEqual([expect.objectContaining({ ok: true, summary: 'Saved the sign-in for login.example.com to the built-in store' })]);
+    expect(JSON.stringify(steps)).not.toContain(USERNAME);
+    // The sign-in's answer says it was ticked and saved; no value.
+    expect((await w.questions.get(o.userId, q.id)).response).toMatchObject({ saveRequested: true, savedAs: 'login.example.com', valueWithheld: true });
+    const audit = await prisma.auditEvent.findMany({ where: { actorUserId: o.userId, action: { startsWith: 'secrets.login.' } } });
+    expect(audit.map((a) => [a.action, a.meta])).toEqual([['secrets.login.saved', { provider: 'builtin', site: 'login.example.com' }]]);
+    expect(await tablesHolding(PASSWORD)).toEqual([]);
+  });
+
+  it('ticked, with a Vault: the fake Vault gets the login (the typed password, purpose save_login); a taken name is saved as "<name> (2)"', async () => {
+    const o = await plainOwner('card-vault');
+    const w = world();
+    const before = vault.requests.length;
+    const { status } = await answeredAndRan(o, w, { tick: { name: 'Shop login' } });
+    expect(status).toBe('succeeded');
+    // "Shop login" is taken in the Vault: the second try is "Shop login (2)", with the same password.
+    expect(w.fabric.saves.map((x) => x.name)).toEqual(['Shop login', 'Shop login (2)']);
+    expect(vault.logins.find((l) => l.name === 'Shop login (2)')).toMatchObject({ username: USERNAME, password: PASSWORD, origins: [ORIGIN] });
+    expect(vault.requests.slice(before).filter((r) => r.method === 'POST' && r.path === '/api/agent/v1/credentials').map((r) => r.params)).toEqual([
+      { origin: ORIGIN, purpose: 'save_login' },
+      { origin: ORIGIN, purpose: 'save_login' },
+    ]);
+    expect(await tablesHolding(PASSWORD)).toEqual([]);
+  });
+
+  it('a name taken twice is offered on a "Save this login?" card for the owner to rename (the password is still held)', async () => {
+    const o = await plainOwner('card-taken');
+    const w = world();
+    const name = `Taken ${stamp}`;
+    vault.logins.push({ ...vault.logins[0]!, id: '7f1c2e9a-0000-4000-8000-0000000000e1', name }, { ...vault.logins[0]!, id: '7f1c2e9a-0000-4000-8000-0000000000e2', name: `${name} (2)` });
+    const { run, status } = await answeredAndRan(o, w, { tick: { name } });
+    expect(status).toBe('succeeded');
+    const card = await prisma.question.findFirstOrThrow({ where: { runId: run.id, input: 'save_login' } });
+    expect(card.proposal).toMatchObject({ site: 'login.example.com', name, username: USERNAME });
+    expect((await prisma.runStep.findFirstOrThrow({ where: { runId: run.id, action: 'save_sign_in' } })).summary).toMatch(/offered it on a "Save this login\?" card/);
+    expect((await w.questions.answer({ id: o.userId }, card.id, { outcome: 'completed', saveLogin: { name: `Renamed ${stamp}` } }, { channel: 'web' })).status).toBe('answered');
+    expect(vault.logins.find((l) => l.name === `Renamed ${stamp}`)!.password).toBe(PASSWORD);
+  });
+
+  it('ticked, but the sign-in failed (the page still asks for a password): nothing is saved, a step says so, and no card is made', async () => {
+    // The agent gives up: the run does not succeed and is still asking for a password.
+    const o = await plainOwner('card-failed');
+    const w = world({ provider: 'builtin' });
+    w.fabric.page.passwordShown = true;
+    const { run, status } = await answeredAndRan(o, w, { tick: true, calls: [lookAround, ['finish', { success: false, result: 'Could not get in.' }]] });
+    expect(status).not.toBe('succeeded');
+    expect(w.fabric.saves).toEqual([]);
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(0);
+
+    // The owner stops a run whose sign-in has not worked: it ends cancelled, nothing is saved, one step says why.
+    const wStop = world({ provider: 'builtin' });
+    wStop.fabric.page.passwordShown = true;
+    const oStop = await plainOwner('card-stopped');
+    const { q } = await asked(oStop, wStop);
+    await wStop.questions.answer({ id: oStop.userId }, q.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD, saveLogin: true }, { channel: 'web' });
+    const stop: Step = async () => void (await prisma.run.update({ where: { id: q.runId! }, data: { cancelRequested: true } }));
+    expect(await wStop.runnerWith(scriptedAi([[typeUser, typePassword, lookAround, stop, lookAround, finish]]).ai).advance(q.runId!, oStop.userId, null)).toBe('cancelled');
+    expect(wStop.fabric.saves).toEqual([]);
+    expect(await prisma.question.count({ where: { runId: q.runId!, input: 'save_login' } })).toBe(0);
+    expect(await prisma.runStep.findMany({ where: { runId: q.runId!, action: 'save_sign_in' } })).toEqual([expect.objectContaining({ ok: false, summary: 'Did not save the sign-in for login.example.com: the run was stopped before the sign-in was seen to work' })]);
+
+    // A run that ends "succeeded" while the page still shows the password field saves nothing either.
+    const w2 = world({ provider: 'builtin' });
+    w2.fabric.page.passwordShown = true;
+    const second = await answeredAndRan(await plainOwner('card-failed2'), w2, { tick: true });
+    expect(second.status).toBe('succeeded');
+    expect(w2.fabric.saves).toEqual([]);
+    expect((await prisma.runStep.findFirstOrThrow({ where: { runId: second.run.id, action: 'save_sign_in' } })).summary).toBe('Did not save the sign-in for login.example.com: the page still asks for a password, so the sign-in did not work');
+  });
+
+  it('unticked: nothing is saved, the model may not offer it, and no card is made at the end', async () => {
+    const o = await plainOwner('card-unticked');
+    const w = world({ provider: 'builtin' });
+    const { run, q, status, second } = await answeredAndRan(o, w, { calls: [lookAround, propose(), finish] });
+    expect(status).toBe('succeeded');
+    expect(second.outputs).toContain('The owner chose on the sign-in card not to save it. Do not offer it.');
+    expect(w.fabric.saves).toEqual([]);
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(0);
+    expect(await prisma.runStep.count({ where: { runId: run.id, action: { in: ['save_sign_in', 'propose_saving_login'] }, ok: true } })).toBe(0);
+    expect((await w.questions.get(o.userId, q.id)).response).toMatchObject({ saveRequested: false });
+  });
+
+  it('a hosted app, a webhook, a notification action, MCP, the CLI and the REST API cannot tick it; a card that did not offer it refuses it', async () => {
+    const o = await plainOwner('card-channels');
+    const w = world({ provider: 'builtin' });
+    const { q } = await asked(o, w);
+    for (const channel of ['mcp-oauth', 'mcp-oauth.claude', 'mcp-app', 'mcp-elicitation', 'mcp', 'webhook', 'notification', 'cli', 'tui', 'api', 'unknown']) {
+      const e = await rejected(w.questions.answer({ id: o.userId }, q.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD, saveLogin: true }, { channel }));
+      expect({ channel, ...e }).toMatchObject({ status: 403, code: 'CHANNEL_NOT_ALLOWED' });
+    }
+    expect(await prisma.question.findFirstOrThrow({ where: { id: q.id } })).toMatchObject({ status: 'pending', response: null });
+    // The webhook's public route never takes a sign-in at all.
+    const hook = await app.inject({ method: 'POST', url: `/api/questions/${q.id}/answer-by-token`, headers: { 'x-question-token': 'not-a-token' }, payload: { outcome: 'completed', value: USERNAME, secret: PASSWORD, saveLogin: true } });
+    expect(hook.statusCode).toBe(401);
+    // A sign-in card that offered nothing (the provider cannot save) refuses the tick.
+    const w2 = world({ supported: false });
+    const other = await asked(await plainOwner('card-none'), w2);
+    expect(other.q.proposal).toBeNull();
+    expect(await rejected(w2.questions.answer({ id: other.q.ownerUserId }, other.q.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD, saveLogin: true }, { channel: 'web' }))).toMatchObject({ status: 400, code: 'INVALID_ANSWER' });
+    expect(w.fabric.saves).toEqual([]);
+  });
+
+  it('answered on a client that cannot show the box (the CLI): the separate "Save this login?" card is still offered at the end', async () => {
+    const o = await plainOwner('card-cli');
+    const w = world({ provider: 'builtin' });
+    const { run, status } = await answeredAndRan(o, w, { channel: 'cli' });
+    expect(status).toBe('succeeded');
+    expect(await prisma.question.count({ where: { runId: run.id, input: 'save_login' } })).toBe(1);
+    expect(w.fabric.saves).toEqual([]);
+  });
+
+  it('too late (the fabric no longer holds the password): nothing is saved, a step says so and the owner is told once', async () => {
+    const o = await plainOwner('card-late');
+    const w = world({ provider: 'builtin' });
+    const { q } = await asked(o, w);
+    await w.questions.answer({ id: o.userId }, q.id, { outcome: 'completed', value: USERNAME, secret: PASSWORD, saveLogin: true }, { channel: 'web' });
+    // The fabric lost the copy (a restart) between the typing and the save.
+    const lose: Step = () => {
+      const h = w.fabric.handoffs.get(q.handoffId!)!;
+      if (h.offer) h.offer.expiresAt = Date.now() - 1;
+    };
+    const events = app.get(SecretsEvents, { strict: false });
+    const told = jest.spyOn(events, 'signInNotSaved');
+    expect(await w.runnerWith(scriptedAi([[typeUser, typePassword, lose, lookAround, finish]]).ai).advance(q.runId!, o.userId, null)).toBe('succeeded');
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledWith(o.userId, 'login.example.com');
+    told.mockRestore();
+    const step = await prisma.runStep.findFirstOrThrow({ where: { runId: q.runId!, action: 'save_sign_in' } });
+    expect(step).toMatchObject({ ok: false, summary: expect.stringMatching(/^Could not save the sign-in for login\.example\.com to the built-in store .*offered at the next sign-in$/) });
+    expect(await prisma.question.count({ where: { runId: q.runId!, input: 'save_login' } })).toBe(0);
   });
 });
 

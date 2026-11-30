@@ -104,7 +104,26 @@ export interface SaveLoginMemory {
   /** The `credentials` handoffs opened with `offer_save`: the fabric keeps their password for the provider (the newest five). */
   offerable?: string[];
   /** The sign-in the agent typed from one of them: its handoff and the page's origin as the fabric reported it when the password was typed. */
-  signIn?: { handoffId: string; origin: string; offered: boolean } | null;
+  signIn?: SignInMemory | null;
+}
+
+/** The sign-in the agent typed from a `credentials` card the fabric keeps the password of (E37.4b, E37.16). Ids, an origin and a name; never a value. */
+export interface SignInMemory {
+  handoffId: string;
+  origin: string;
+  /** No separate "Save this login?" card may be offered for it: offered already, or decided on the sign-in card itself (E37.16). */
+  offered: boolean;
+  /** The sign-in card that asked for it. */
+  questionId?: string;
+  /**
+   * What the owner chose on the sign-in card's "Save this sign-in" (E37.16), read from their answer (never the model's words): `ticked` is
+   * saved as soon as the sign-in works, `unticked` never. Absent: the card offered no choice, or it was answered where none is shown.
+   */
+  card?: 'ticked' | 'unticked';
+  /** The name the owner chose for a ticked sign-in; null: the site's. */
+  name?: string | null;
+  /** A ticked sign-in was saved, or tried once and given up on: never tried again. */
+  settled?: boolean;
 }
 
 export type { RunOutcome } from '@marinoscar/hexactra-agent';

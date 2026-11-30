@@ -1,5 +1,6 @@
 // The tools that offer something to the owner without the run waiting: a memory (#553) and saving the sign-in they typed (E37.4b), also
-// at the end of a run that succeeded without the agent offering it (#1179).
+// at the end of a run that succeeded without the agent offering it (#1179). A sign-in whose card showed "Save this sign-in" (E37.16) was
+// decided there: no card is offered for it here (save-sign-in.ts saves a ticked one).
 import { z } from 'zod';
 
 import { defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
@@ -69,7 +70,7 @@ export const proposeMemory = defineRunnerTool({
  * sign-in the agent just typed has not succeeded. One evaluate, outside `act`, so it is not an action. True when the page cannot be asked
  * (nothing is offered on a doubt).
  */
-async function passwordFieldShown(ctx: HostContext): Promise<boolean> {
+export async function passwordFieldShown(ctx: HostContext): Promise<boolean> {
   try {
     const script = "/* hexactra:password-shown */(()=>{try{return [...document.querySelectorAll('input[type=password]')].some(e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'})}catch(_){return true}})()";
     const op = await ctx.ext.browser.act({ type: 'evaluate', script, await_promise: false }, ACTION_TIMEOUT_MS);
@@ -90,6 +91,9 @@ export const proposeSavingLogin = defineRunnerTool({
   execute: async (ctx: HostContext, { name }) => {
     const sign = ctx.memory.saveLogin?.signIn;
     if (!sign) return 'Nothing to offer: you did not type a sign-in the owner gave you through request_human (kind login, input credentials).';
+    // Decided on the sign-in card itself (E37.16): never a second card for it.
+    if (sign.card === 'ticked') return 'The owner chose on the sign-in card to save it: it is saved as soon as the sign-in works. Do not offer it again.';
+    if (sign.card === 'unticked') return 'The owner chose on the sign-in card not to save it. Do not offer it.';
     if (sign.offered) return 'Already offered for this sign-in.';
     // The page must have left the sign-in form: a visible password field means the sign-in has not succeeded (or failed).
     if (await passwordFieldShown(ctx)) return 'The page still shows a password field, so the sign-in has not succeeded yet. Check the page; if it failed, do not offer to save it.';
