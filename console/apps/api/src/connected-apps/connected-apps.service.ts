@@ -89,6 +89,7 @@ export function limitsOf(row: SettingsRow | null): AppLimits {
     allowSavedCards: row.allowSavedCards,
     allowConnections: row.allowConnections,
     allowWebSearch: row.allowWebSearch,
+    allowFiles: row.allowFiles,
     paused: row.paused,
   };
 }
@@ -328,6 +329,7 @@ export class ConnectedAppsService {
       allowSavedCards: next.allowSavedCards,
       allowConnections: next.allowConnections,
       allowWebSearch: next.allowWebSearch,
+      allowFiles: next.allowFiles,
       paused: next.paused,
     };
     const saved = row
@@ -341,7 +343,7 @@ export class ConnectedAppsService {
       credentialKind: 'jwt',
       clientId,
       outcome: 'ok',
-      detail: { changed: Object.keys(patch).sort(), ...(patch.paused !== undefined ? { paused: patch.paused } : {}), ...(patch.confirmSensitiveActions !== undefined ? { confirmSensitiveActions: patch.confirmSensitiveActions } : {}), ...(patch.allowSavedLogins !== undefined ? { allowSavedLogins: patch.allowSavedLogins } : {}), ...(patch.allowSavedIdentity !== undefined ? { allowSavedIdentity: patch.allowSavedIdentity } : {}), ...(patch.allowSavedCards !== undefined ? { allowSavedCards: patch.allowSavedCards } : {}), ...(patch.allowConnections !== undefined ? { allowConnections: patch.allowConnections } : {}), ...(patch.allowWebSearch !== undefined ? { allowWebSearch: patch.allowWebSearch } : {}) },
+      detail: { changed: Object.keys(patch).sort(), ...(patch.paused !== undefined ? { paused: patch.paused } : {}), ...(patch.confirmSensitiveActions !== undefined ? { confirmSensitiveActions: patch.confirmSensitiveActions } : {}), ...(patch.allowSavedLogins !== undefined ? { allowSavedLogins: patch.allowSavedLogins } : {}), ...(patch.allowSavedIdentity !== undefined ? { allowSavedIdentity: patch.allowSavedIdentity } : {}), ...(patch.allowSavedCards !== undefined ? { allowSavedCards: patch.allowSavedCards } : {}), ...(patch.allowConnections !== undefined ? { allowConnections: patch.allowConnections } : {}), ...(patch.allowWebSearch !== undefined ? { allowWebSearch: patch.allowWebSearch } : {}), ...(patch.allowFiles !== undefined ? { allowFiles: patch.allowFiles } : {}) },
     });
     return clampLimits(limitsOf(saved), ceilings);
   }

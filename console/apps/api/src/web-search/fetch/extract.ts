@@ -15,6 +15,7 @@
 import { WebToolError } from '@marinoscar/hexactra-web-agent';
 import { parseDocument } from 'htmlparser2';
 import { Worker } from 'node:worker_threads';
+import { watchWorkerMemory } from '../../agent-files/extract/worker-memory';
 
 /** The title's cap, in characters. */
 export const TITLE_MAX = 200;
@@ -269,7 +270,8 @@ export function extractHtml(html: string, baseUrl: string): Extracted {
 // ---- PDF ----
 
 // pdf.js parses an untrusted file: it runs in a worker thread with a memory limit, terminated on the run's Stop or the deadline (so a
-// file that keeps the parser busy never holds the API's event loop). unpdf is ESM-only and the API is CommonJS: the worker loads it
+// file that keeps the parser busy never holds the API's event loop). The memory limit is the watch `file_read` uses (`worker-memory.ts`,
+// E57.24 #1158): Node 24 does not bind a thread to `resourceLimits`, which stays set but is not relied on. Past it the read is `TOO_LARGE`. unpdf is ESM-only and the API is CommonJS: the worker loads it
 // with Node's own `require` (require of an ES module, Node 22.12+; the image runs Node 24).
 const PDF_WORKER = `
 const { parentPort, workerData } = require('node:worker_threads');
@@ -303,8 +305,9 @@ const { createRequire } = require('node:module');
 })();
 `;
 
-/** The memory a PDF worker may use, in MB. */
-const PDF_WORKER_HEAP_MB = 256;
+/** The memory a PDF worker may use, in MB: its heap, and its heap and buffers together. */
+export const PDF_WORKER_HEAP_MB = 256;
+export const PDF_WORKER_MEMORY_MB = 512;
 
 interface PdfWorkerAnswer {
   ok: boolean;
@@ -325,14 +328,16 @@ export async function extractPdf(bytes: Buffer, signal: AbortSignal): Promise<Ex
     stdout: true,
     stderr: true,
   });
-  const answer = await new Promise<PdfWorkerAnswer | 'aborted'>((resolve) => {
+  const answer = await new Promise<PdfWorkerAnswer | 'aborted' | 'too_large'>((resolve) => {
     let settled = false;
-    const done = (a: PdfWorkerAnswer | 'aborted') => {
+    const done = (a: PdfWorkerAnswer | 'aborted' | 'too_large') => {
       if (settled) return;
       settled = true;
+      stopWatch();
       signal.removeEventListener('abort', onAbort);
       resolve(a);
     };
+    const stopWatch = watchWorkerMemory(worker, { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB }, () => done('too_large'));
     const onAbort = () => done('aborted');
     signal.addEventListener('abort', onAbort, { once: true });
     worker.once('message', (m: PdfWorkerAnswer) => done(m));
@@ -342,6 +347,7 @@ export async function extractPdf(bytes: Buffer, signal: AbortSignal): Promise<Ex
   });
   void worker.terminate();
   if (answer === 'aborted') throw new WebToolError('ABORTED');
+  if (answer === 'too_large') throw new WebToolError('TOO_LARGE');
   if (!answer.ok || !answer.pages) throw new WebToolError('UNSUPPORTED_TYPE');
   const total = answer.total ?? answer.pages.length;
   const cut = total > answer.pages.length ? `\n\n(Only the first ${answer.pages.length} of ${total} pages were read.)` : '';

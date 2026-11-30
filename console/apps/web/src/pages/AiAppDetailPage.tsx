@@ -285,6 +285,15 @@ export function AiAppDetailPage() {
           </Box>
           <Box>
             <FormControlLabel
+              control={<Switch checked={draft.allowFiles} disabled={disabled} onChange={(e) => set({ allowFiles: e.target.checked })} />}
+              label="Let its runs use my agent files"
+            />
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ ml: { xs: 0, sm: 6 } }} data-testid="app-files-help">
+              On by default, like every task and chat: this app&apos;s runs can download files into agent storage, and list, read, upload and delete the files kept there, including files your other runs stored. Turn it off to keep this app&apos;s runs away from your stored files. The app itself can only list and delete files, never read one.
+            </Typography>
+          </Box>
+          <Box>
+            <FormControlLabel
               control={<Switch checked={draft.allowSavedCards} disabled={disabled || !draft.allowSavedLogins} onChange={(e) => set({ allowSavedCards: e.target.checked })} />}
               label="Let it pay with my saved cards"
             />
