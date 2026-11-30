@@ -1089,6 +1089,52 @@ pub enum RemoteAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tab_id: Option<i64>,
     },
+    /// Save what the tab shows as a PDF (E57.14, #1148;
+    /// `docs/decisions/agent-files.md`, section 13). Answered by the
+    /// extension: `Page.printToPDF` through the debugger (a plain command,
+    /// no CDP domain is enabled), and the PDF is then saved as a download of
+    /// this session (`agent_started`), so it lands in the session's download
+    /// directory and leaves the node like any download (`downloads_poll`,
+    /// `download_pull`). The PDF is never returned inline. Result:
+    /// `{ "download_id": n }`. It is a picture of the page: refused while a
+    /// secret handoff is pending and while a provider's secret is typed.
+    PrintPdf {
+        /// Landscape pages. Absent: portrait.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        landscape: Option<bool>,
+        /// Print background colours and images. Absent: yes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab_id: Option<i64>,
+    },
+    /// Accept the native Save dialog of the session's browser (E57.14,
+    /// #1148; `docs/decisions/agent-files.md`, section 8). Run by the
+    /// **host agent** on the node's desktop, under the desktop mutex, with
+    /// `xdotool` and an argument vector. It names nothing: no path, no file
+    /// name. Two dialogs exist:
+    ///
+    /// - a download's own dialog ("Ask where to save each file"; the
+    ///   download is `awaiting_save_dialog`): Enter is pressed and nothing
+    ///   is typed, because the dialog already points at the routed path.
+    ///   Result [`SaveDialogResult`] with `kind: "download"`; the download
+    ///   then completes and is pulled as usual;
+    /// - the dialog of a page's `showSaveFilePicker`: the agent types a
+    ///   path **it built** inside the session's own directory on the node
+    ///   and presses Enter. Result `kind: "file"` with a `save_id`; the
+    ///   page then writes the file, and `save_pull` moves it off the node.
+    ///
+    /// Allowed in a session confined to allowed sites (unlike `desktop_*`):
+    /// it acts only on a dialog window of the session's own Chrome. With no
+    /// such dialog on screen it fails `NO_SAVE_DIALOG` and types nothing.
+    SaveDialogAccept {},
+    /// Move a file a page saved through its Save dialog off the node
+    /// (E57.14, #1148): `save_id` is the one `save_dialog_accept` returned
+    /// to this session. Run by the **host agent** like `download_pull`,
+    /// with the same result ([`crate::downloads::DownloadPullResult`]) and
+    /// the same resume after `TRANSFER_FAILED`. `SAVE_NOT_WRITTEN` while
+    /// the page has not finished writing the file: send it again.
+    SavePull { save_id: Uuid },
     /// Sign in with a Hexactra passkey (E47.4, #942). Answered by the control
     /// plane: it arms the tab, presses `selector`, reads the WebAuthn request
     /// the page made, checks its RP ID against the origin the browser reports,
@@ -1424,6 +1470,12 @@ pub const HOST_CAP_UPLOAD_FILE: &str = "upload_file";
 /// What a host agent that runs `download_pull` names in its poll (E57.11,
 /// #1145), as [`HOST_CAP_UPLOAD_FILE`] does for `upload_file`.
 pub const HOST_CAP_DOWNLOAD_PULL: &str = "download_pull";
+/// What a host agent whose extension saves a page as a PDF names in its
+/// poll (E57.14, #1148).
+pub const HOST_CAP_PRINT_PDF: &str = "print_pdf";
+/// What a host agent that answers a native Save dialog and pulls the saved
+/// file names in its poll (`save_dialog_accept`, `save_pull`; E57.14).
+pub const HOST_CAP_SAVE_DIALOG: &str = "save_dialog";
 /// Longest a `download_pull` action may take: up to 500 MiB leave the node
 /// over a home line.
 pub const MAX_DOWNLOAD_PULL_TIMEOUT_MS: u64 = 30 * 60 * 1000;
@@ -1672,6 +1724,9 @@ impl RemoteAction {
             RemoteAction::DownloadRelease { .. } => "download_release",
             RemoteAction::DownloadPull { .. } => "download_pull",
             RemoteAction::UploadFile { .. } => "upload_file",
+            RemoteAction::PrintPdf { .. } => "print_pdf",
+            RemoteAction::SaveDialogAccept {} => "save_dialog_accept",
+            RemoteAction::SavePull { .. } => "save_pull",
             RemoteAction::PasskeySignIn { .. } => "passkey_sign_in",
             RemoteAction::PasskeyCreate { .. } => "passkey_create",
             RemoteAction::WebauthnArm { .. } => "webauthn_arm",
@@ -1719,6 +1774,10 @@ impl RemoteAction {
         match self {
             RemoteAction::UploadFile { .. } => Some(HOST_CAP_UPLOAD_FILE),
             RemoteAction::DownloadPull { .. } => Some(HOST_CAP_DOWNLOAD_PULL),
+            RemoteAction::PrintPdf { .. } => Some(HOST_CAP_PRINT_PDF),
+            RemoteAction::SaveDialogAccept {} | RemoteAction::SavePull { .. } => {
+                Some(HOST_CAP_SAVE_DIALOG)
+            }
             _ => None,
         }
     }
@@ -1728,7 +1787,9 @@ impl RemoteAction {
     pub fn max_timeout_ms(&self) -> Option<u64> {
         match self {
             RemoteAction::UploadFile { .. } => Some(MAX_UPLOAD_TIMEOUT_MS),
-            RemoteAction::DownloadPull { .. } => Some(MAX_DOWNLOAD_PULL_TIMEOUT_MS),
+            RemoteAction::DownloadPull { .. } | RemoteAction::SavePull { .. } => {
+                Some(MAX_DOWNLOAD_PULL_TIMEOUT_MS)
+            }
             _ => None,
         }
     }
@@ -1777,6 +1838,27 @@ impl RemoteAction {
             RemoteAction::DownloadPull { download_id } => Some(*download_id),
             _ => None,
         }
+    }
+
+    /// `save_dialog_accept` and `save_pull` (E57.14, #1148): run by the
+    /// host agent itself, on the node's desktop and its disk.
+    pub fn is_save_dialog(&self) -> bool {
+        matches!(
+            self,
+            RemoteAction::SaveDialogAccept {} | RemoteAction::SavePull { .. }
+        )
+    }
+
+    /// Whether the result is a picture of the page that is not masked: a
+    /// screenshot, or the page as a PDF (#1148). Never taken while a secret
+    /// a provider released is being typed.
+    pub fn pictures_page(&self) -> bool {
+        matches!(
+            self,
+            RemoteAction::Screenshot { .. }
+                | RemoteAction::DesktopScreenshot
+                | RemoteAction::PrintPdf { .. }
+        )
     }
 
     /// The download actions (E57.10, #1144): answered by the browser
@@ -2020,6 +2102,9 @@ impl RemoteAction {
             | RemoteAction::DownloadRelease { download_id }
             | RemoteAction::DownloadPull { download_id } => check_download_id(*download_id),
             RemoteAction::UploadFile { target, files, .. } => check_upload(target, files),
+            RemoteAction::PrintPdf { .. }
+            | RemoteAction::SaveDialogAccept {}
+            | RemoteAction::SavePull { .. } => Ok(()),
             RemoteAction::DesktopClick {
                 x, y, click_count, ..
             } => {
@@ -3872,6 +3957,87 @@ mod tests {
             json!({"type": "download_pull", "path": "/etc/passwd"})
         )
         .is_err());
+    }
+
+    // #1148: the page as a PDF, and the native Save dialog.
+    #[test]
+    fn print_pdf_and_the_save_dialog_actions_round_trip() {
+        let a: RemoteAction = serde_json::from_value(json!({"type": "print_pdf"})).unwrap();
+        assert_eq!(
+            a,
+            RemoteAction::PrintPdf {
+                landscape: None,
+                background: None,
+                tab_id: None
+            }
+        );
+        assert_eq!(a.kind(), "print_pdf");
+        assert_eq!(
+            serde_json::to_value(&a).unwrap(),
+            json!({"type": "print_pdf"})
+        );
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_PRINT_PDF));
+        assert!(a.validate().is_ok());
+        // A picture of the page, like a screenshot; not a desktop action.
+        assert!(a.pictures_page() && !a.is_desktop() && !a.returns_artifact());
+        assert!(RemoteAction::DesktopScreenshot.pictures_page());
+        assert!(!RemoteAction::Tabs.pictures_page());
+        let a: RemoteAction = serde_json::from_value(
+            json!({"type": "print_pdf", "landscape": true, "background": false, "tab_id": 4}),
+        )
+        .unwrap();
+        assert_eq!(
+            a,
+            RemoteAction::PrintPdf {
+                landscape: Some(true),
+                background: Some(false),
+                tab_id: Some(4)
+            }
+        );
+
+        let a: RemoteAction =
+            serde_json::from_value(json!({"type": "save_dialog_accept"})).unwrap();
+        assert_eq!(a, RemoteAction::SaveDialogAccept {});
+        assert_eq!(a.kind(), "save_dialog_accept");
+        assert_eq!(
+            serde_json::to_value(&a).unwrap(),
+            json!({"type": "save_dialog_accept"})
+        );
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_SAVE_DIALOG));
+        // The agent's own typed step: not one of the model's desktop
+        // actions, which a session with allowed sites refuses.
+        assert!(a.is_save_dialog() && !a.is_desktop() && !a.is_download());
+        assert!(a.validate().is_ok());
+        // No path and no name can be given: the action has no field, so
+        // whatever a caller adds is dropped and the agent builds the path.
+        for extra in [
+            json!({"type": "save_dialog_accept", "path": "/etc/cron.d/x"}),
+            json!({"type": "save_dialog_accept", "name": "../../x"}),
+        ] {
+            let a: RemoteAction = serde_json::from_value(extra).unwrap();
+            assert_eq!(
+                serde_json::to_value(&a).unwrap(),
+                json!({"type": "save_dialog_accept"})
+            );
+        }
+
+        let id = Uuid::new_v4();
+        let a: RemoteAction =
+            serde_json::from_value(json!({"type": "save_pull", "save_id": id})).unwrap();
+        assert_eq!(a, RemoteAction::SavePull { save_id: id });
+        assert_eq!(a.kind(), "save_pull");
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_SAVE_DIALOG));
+        assert_eq!(a.max_timeout_ms(), Some(MAX_DOWNLOAD_PULL_TIMEOUT_MS));
+        assert!(a.is_save_dialog() && a.download_pull_id().is_none());
+        for bad in [
+            json!({"type": "save_pull", "save_id": "../x"}),
+            json!({"type": "save_pull", "path": "/etc/passwd"}),
+        ] {
+            assert!(
+                serde_json::from_value::<RemoteAction>(bad.clone()).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     // #1144: the four download actions.

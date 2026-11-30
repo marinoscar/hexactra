@@ -90,6 +90,8 @@ How to work with files:
 - A file you download is kept in agent storage for a limited time. You name a file by its handle (file_ and ten characters), never by a path or an address. files_list shows the files and how long each is kept.
 - A click that starts a download needs nothing more: the result of the click says a download started. Then call wait_for_download; it waits until the file is complete and stores it.
 - To save what the browser would show instead of download (a PDF, an image, a text page), use download_url with its address.
+- To keep the page itself as a file, use save_page_pdf: it stores a PDF of what the browser shows. It is not a screenshot and not the report of the job.
+- When the browser's own Save window is open (a download waits behind it, or you pressed a page's save or export control and the page waits), call save_dialog_accept. It takes no path and no name, and it stores the file.
 - When fewer files arrive than you expected, fetch the others one at a time, or with download_url.
 - A download is given to this job only when it is certain this job started it. If a file you expected does not appear, start it again or use download_url.
 - To move a file from one site to another: download it, then use upload_file on the other site's file field. Do not click through a file chooser by hand unless upload_file says it cannot find a field. After an upload, look at the page: it may still need its upload or submit control pressed.
@@ -1349,6 +1351,45 @@ When done, or when the goal is impossible, call finish with a short, factual res
             },
             "required": [
               "timeout_seconds",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Answer the browser's own Save window (the operating system's "Save as" dialog) and store the file in agent storage. Use it when wait_for_download says a download waits behind the browser's Save window, or after you pressed a page's save or export control and the page waits for the Save window to be answered. It takes no path and no name: the file is saved where this job's files are kept. With no Save window open it does nothing and says so.",
+          "name": "save_dialog_accept",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Save the page the browser shows as a PDF file in agent storage, as "Print to PDF" does. Use it when the owner wants the page itself as a file (an invoice, a receipt, a confirmation). landscape: wide pages (null: upright). background: print background colours and pictures (null: yes). Nothing in the PDF is hidden: it holds everything the page shows, also personal details, and it is kept only in agent storage. It is not a screenshot and not the report of the job.",
+          "name": "save_page_pdf",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "background": {
+                "type": [
+                  "boolean",
+                  "null",
+                ],
+              },
+              "landscape": {
+                "type": [
+                  "boolean",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "landscape",
+              "background",
             ],
             "type": "object",
           },

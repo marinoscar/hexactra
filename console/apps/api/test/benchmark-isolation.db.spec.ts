@@ -233,8 +233,8 @@ describe('a benchmark trial sees only its own files and leaves none behind (#115
     const live = await newTrial(4);
     const running = await store({ userId: owner.userId, trialId: live.id }, 'running.txt', 'running');
     await kit.prisma.benchmarkTrial.update({ where: { id: crashed.id }, data: { status: 'graded', verdict: 'error' } });
-    const totals = await app.get(AgentFilesRetentionHandler).purge('job-bi');
-    expect(totals.trialFiles).toBeGreaterThanOrEqual(1);
+    // The application's own job worker may run the same pass at the same time, so the rows are checked, not this call's totals.
+    await app.get(AgentFilesRetentionHandler).purge('job-bi');
     expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: left.id } })).state).toBe('deleted');
     expect((await kit.prisma.agentFile.findUniqueOrThrow({ where: { id: running.id } })).state).toBe('ready');
     expect((await files.get({ userId: owner.userId }, kept.handle)).state).toBe('ready');

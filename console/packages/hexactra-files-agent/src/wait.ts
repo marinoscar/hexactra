@@ -39,7 +39,7 @@ export interface WaitResult {
 const settled = (r: WaitResult): boolean => r.stored.length + r.failed.length + r.notStored.length + r.waitingDialog.length > 0;
 
 /** Waits `ms`, or less when the signal fires. Never rejects. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted || ms <= 0) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {

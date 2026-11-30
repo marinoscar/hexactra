@@ -182,7 +182,7 @@ describe('bindFiles', () => {
   it('the hook is the toolset\'s fixed sentence, and the file tools\' span attributes are allowed', () => {
     expect(downloadsStartedHook([{ name: 'statement.pdf' }])).toBe('A download started: "statement.pdf". Use wait_for_download to get it.');
     for (const name of ['hexactra.files.outcome', 'hexactra.files.count', 'hexactra.files.size_bucket']) expect(TOOL_ATTRIBUTES).toContain(name);
-    expect(FILE_ACTIONS).toEqual(expect.arrayContaining(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_get', 'file_read']));
+    expect(FILE_ACTIONS).toEqual(expect.arrayContaining(['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'file_get', 'file_read', 'save_dialog_accept', 'save_page_pdf']));
   });
 });
 

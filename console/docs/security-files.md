@@ -49,6 +49,14 @@ Decisions it rests on: [decisions/agent-files.md](decisions/agent-files.md) (con
 19. **One CDP domain during an upload.** `Page.enable` is held on one tab for one action when a site opens its file chooser from script. What a page could learn from it, and that a page calling `showOpenFilePicker` meanwhile sees an error that names the interception.
 20. **Preferences written into a profile** (unattended only): the download directory, automatic downloads allowed for every site in that profile, file access for the extension. What a page gains from automatic downloads when nobody sits at that Chrome, and why attended mode writes none.
 
+### Added by #1148 (the page as a PDF, the Save window)
+
+21. **A saved page is not masked.** `save_page_pdf` stores everything the page shows. It is a file the owner asked for, kept in agent storage only (24 hours by default, the owner's signed link, never the trace, an export, a delivery or MCP). The fabric refuses `print_pdf` wherever it refuses a screenshot for a secret's sake: while a handoff is pending and while a provider's secret is typed.
+22. **The Save window step types on the node's desktop.** What bounds it: the window must be a dialog of the session's own Chrome process (type, process id, parent window; never a title); the path is built by the node from ids and typed as one `xdotool` argument, never through a shell; the action and the tool have no path and no name parameter; with no such window nothing is typed.
+23. **A page chooses the suggested file name.** It is read from the dialog, cut to its last component, stripped of control characters and a leading dot, and the file is opened one level inside a directory the node made, without following a link. A name is data in every step and sentence, as any file name.
+24. **Whose Save window it is.** A window that waits for a download that is not the session's is never answered. Residual: a Save window a person opened themselves from a page of their own, in attended mode, at the moment a job calls the tool, cannot be told from the job's; their file would be stored as the job's.
+25. **The proposed name is read from the X PRIMARY selection.** Only when the toolkit that drew that dialog owns it; a selection a page or another program owns (text a person selected) is never read, and the clipboard is never touched.
+
 ## Not covered yet
 
 - A real node: #1162.

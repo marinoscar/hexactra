@@ -182,7 +182,10 @@ pub fn picker_refuses_in(cmdline: &[u8], environ: &[u8], path: &Path) -> bool {
 #[cfg(target_os = "linux")]
 mod x {
     use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt, MapState, Window};
+    use x11rb::protocol::xproto::{
+        Atom, AtomEnum, ConnectionExt, CreateWindowAux, MapState, Window, WindowClass,
+    };
+    use x11rb::protocol::Event;
     use x11rb::rust_connection::RustConnection;
 
     /// Most windows looked at in one search.
@@ -199,6 +202,8 @@ mod x {
         dialog: Atom,
         net_supported: Atom,
         net_active_window: Atom,
+        utf8_string: Atom,
+        selection_prop: Atom,
     }
 
     fn err(e: impl std::fmt::Display) -> String {
@@ -223,6 +228,8 @@ mod x {
                 dialog: atom("_NET_WM_WINDOW_TYPE_DIALOG")?,
                 net_supported: atom("_NET_SUPPORTED")?,
                 net_active_window: atom("_NET_ACTIVE_WINDOW")?,
+                utf8_string: atom("UTF8_STRING")?,
+                selection_prop: atom("HEXACTRA_SELECTION")?,
                 root,
                 conn,
             })
@@ -312,15 +319,15 @@ mod x {
 
         /// Whether the keyboard focus is on `dialog` or a window inside it.
         pub fn focus_in(&self, dialog: Window) -> bool {
-            let Some(mut w) = self
-                .conn
+            self.conn
                 .get_input_focus()
                 .ok()
                 .and_then(|c| c.reply().ok())
-                .map(|r| r.focus)
-            else {
-                return false;
-            };
+                .is_some_and(|r| self.inside(r.focus, dialog))
+        }
+
+        /// Whether `w` is `dialog` or a window inside it.
+        fn inside(&self, mut w: Window, dialog: Window) -> bool {
             for _ in 0..16 {
                 if w == dialog {
                     return true;
@@ -334,6 +341,111 @@ mod x {
                 }
             }
             false
+        }
+
+        /// Whether `a` and `b` were created by the same X client: the
+        /// server gives every connection its own range of ids.
+        fn same_client(&self, a: Window, b: Window) -> bool {
+            let mask = self.conn.setup().resource_id_mask;
+            a & !mask == b & !mask
+        }
+
+        /// The text selected in `dialog` (the X PRIMARY selection): what
+        /// Ctrl+A in a Save dialog's name field selects. Read only when the
+        /// selection's owner is a window of the toolkit that drew this
+        /// dialog (the same X client; seen on real Chrome: the owner is
+        /// that toolkit's own hidden window, a child of the root) and of
+        /// the same process. A selection anything else owns (text a person
+        /// selected in a page or in another program) is never read. At
+        /// most `max` bytes.
+        pub fn selected_in(&self, dialog: Window, max: usize) -> Option<String> {
+            let primary: Atom = AtomEnum::PRIMARY.into();
+            let owner = self
+                .conn
+                .get_selection_owner(primary)
+                .ok()?
+                .reply()
+                .ok()?
+                .owner;
+            if owner == 0 {
+                return None;
+            }
+            let ours = self.inside(owner, dialog)
+                || (self.same_client(owner, dialog)
+                    && self.pid(dialog).is_some()
+                    && self.pid(owner) == self.pid(dialog));
+            if !ours {
+                return None;
+            }
+            let win = self.conn.generate_id().ok()?;
+            self.conn
+                .create_window(
+                    x11rb::COPY_DEPTH_FROM_PARENT,
+                    win,
+                    self.root,
+                    -10,
+                    -10,
+                    1,
+                    1,
+                    0,
+                    WindowClass::INPUT_ONLY,
+                    x11rb::COPY_FROM_PARENT,
+                    &CreateWindowAux::new(),
+                )
+                .ok()?;
+            let text = self.convert(win, primary, max);
+            let _ = self.conn.destroy_window(win);
+            let _ = self.conn.flush();
+            text
+        }
+
+        fn convert(&self, win: Window, selection: Atom, max: usize) -> Option<String> {
+            self.conn
+                .convert_selection(
+                    win,
+                    selection,
+                    self.utf8_string,
+                    self.selection_prop,
+                    x11rb::CURRENT_TIME,
+                )
+                .ok()?;
+            self.conn.flush().ok()?;
+            let end = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+            loop {
+                match self.conn.poll_for_event().ok()? {
+                    Some(Event::SelectionNotify(n)) if n.requestor == win => {
+                        if n.property == 0 {
+                            return None; // the owner has no text
+                        }
+                        break;
+                    }
+                    Some(_) => {}
+                    None => {
+                        if std::time::Instant::now() >= end {
+                            return None;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                    }
+                }
+            }
+            let reply = self
+                .conn
+                .get_property(
+                    true,
+                    win,
+                    self.selection_prop,
+                    AtomEnum::ANY,
+                    0,
+                    (max as u32).div_ceil(4),
+                )
+                .ok()?
+                .reply()
+                .ok()?;
+            // An INCR transfer (a very long selection) is not a file name.
+            if reply.type_ != self.utf8_string || reply.format != 8 {
+                return None;
+            }
+            Some(String::from_utf8_lossy(&reply.value).into_owned())
         }
 
         /// Whether a window manager that can activate windows is running.
@@ -532,6 +644,142 @@ pub async fn answer_open_dialog(
     Err(DialogError::NotAccepted)
 }
 
+/// The longest name read from a Save dialog's name field, in bytes.
+pub const MAX_DIALOG_NAME_BYTES: usize = 1024;
+
+/// The one open file dialog of Chrome process `chrome_pid`.
+/// [`DialogError::NotFound`] when there is none, and also when there are
+/// several: which of them is the caller's cannot be told.
+pub async fn only_dialog(chrome_pid: u32) -> Result<u32, DialogError> {
+    match dialogs_of(chrome_pid).await?.as_slice() {
+        [one] => Ok(*one),
+        _ => Err(DialogError::NotFound),
+    }
+}
+
+/// The `xdotool` arguments that accept a dialog as it stands: Enter and
+/// nothing else. For the Save dialog of a download ("Ask where to save each
+/// file"), which already points at the path the download was routed to.
+pub fn accept_dialog_keys() -> Vec<String> {
+    ["key", "--clearmodifiers", "--", "Return"]
+        .map(String::from)
+        .to_vec()
+}
+
+/// The `xdotool` arguments that answer a Save dialog (`showSaveFilePicker`)
+/// with `path`: Ctrl+A selects the whole name field, the path follows as
+/// one argument after `--` (never interpreted) and replaces it, Enter
+/// accepts.
+pub fn save_dialog_keys(path: &str) -> [Vec<String>; 3] {
+    let s = |v: &str| v.to_string();
+    [
+        vec![s("key"), s("--clearmodifiers"), s("--"), s("ctrl+a")],
+        vec![
+            s("type"),
+            s("--clearmodifiers"),
+            s("--delay"),
+            s(TYPE_DELAY_MS),
+            s("--"),
+            path.to_string(),
+        ],
+        accept_dialog_keys(),
+    ]
+}
+
+#[cfg(target_os = "linux")]
+async fn selected_in(dialog: u32) -> Option<String> {
+    with_display(move |d| d.selected_in(dialog, MAX_DIALOG_NAME_BYTES))
+        .await
+        .ok()
+        .flatten()
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn selected_in(_dialog: u32) -> Option<String> {
+    None
+}
+
+/// Accept `dialog` (a file dialog of Chrome process `chrome_pid`, from
+/// [`only_dialog`]) as it stands: give it the focus and press Enter.
+/// Nothing is typed. A dialog that does not close is left open and
+/// reported as [`DialogError::NotAccepted`]: it is a download's own
+/// dialog, and closing it would cancel the download.
+pub async fn accept_dialog(chrome_pid: u32, dialog: u32) -> Result<(), DialogError> {
+    if !focus(dialog).await {
+        return Err(DialogError::NotFound);
+    }
+    run("xdotool", &accept_dialog_keys(), TOOL_TIMEOUT)
+        .await
+        .map_err(DialogError::Unavailable)?;
+    if wait_closed(chrome_pid, dialog, DIALOG_CLOSE).await {
+        return Ok(());
+    }
+    Err(DialogError::NotAccepted)
+}
+
+/// Give `dialog` the focus, select its whole name field (Ctrl+A) and read
+/// the name it proposes. `Ok(None)`: the field is empty, or the dialog has
+/// no name field this agent can read (the name is then the caller's own).
+/// The name is text a page controls: the caller sanitises it.
+///
+/// The name is read from the X PRIMARY selection, and only when a window of
+/// this dialog owns it; the clipboard is never touched.
+pub async fn select_save_name(dialog: u32) -> Result<Option<String>, DialogError> {
+    if !focus(dialog).await {
+        return Err(DialogError::NotFound);
+    }
+    let [select_name, _, _] = save_dialog_keys("");
+    run("xdotool", &select_name, TOOL_TIMEOUT)
+        .await
+        .map_err(DialogError::Unavailable)?;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    if !focus_in(dialog).await {
+        return Err(DialogError::NotFound);
+    }
+    Ok(selected_in(dialog).await.filter(|n| !n.trim().is_empty()))
+}
+
+/// Answer the Save dialog `dialog` of Chrome process `chrome_pid` with
+/// `path`, after [`select_save_name`] selected its name field: type the
+/// path over the selection and press Enter. A dialog that does not close is
+/// closed with Escape and reported as [`DialogError::NotAccepted`].
+///
+/// `path` is the caller's own (inside its staging directory); it is passed
+/// to `xdotool` as one argument and never appears in an error.
+pub async fn answer_save_dialog(
+    chrome_pid: u32,
+    dialog: u32,
+    path: &Path,
+) -> Result<(), DialogError> {
+    let Some(text) = path.to_str() else {
+        return Err(DialogError::Unavailable(
+            "the save path is not valid UTF-8".into(),
+        ));
+    };
+    // Keys go to whatever holds the focus: only to this dialog.
+    if !focus_in(dialog).await {
+        dismiss_dialogs(chrome_pid).await;
+        return Err(DialogError::NotFound);
+    }
+    let [_, type_path, accept] = save_dialog_keys(text);
+    let typed = run("xdotool", &type_path, Duration::from_secs(60)).await;
+    if typed.is_err() || !focus_in(dialog).await {
+        dismiss_dialogs(chrome_pid).await;
+        return Err(DialogError::Unavailable(
+            "xdotool could not type into the file dialog".into(),
+        ));
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    run("xdotool", &accept, TOOL_TIMEOUT)
+        .await
+        .map_err(DialogError::Unavailable)?;
+    if wait_closed(chrome_pid, dialog, DIALOG_CLOSE).await {
+        return Ok(());
+    }
+    dismiss_dialogs(chrome_pid).await;
+    Err(DialogError::NotAccepted)
+}
+
 /// [`dismiss_dialogs`] for a dialog a click is known to have just opened:
 /// wait up to `appear` for it first, so it is not left behind.
 pub async fn dismiss_expected_dialog(chrome_pid: u32, appear: Duration) -> usize {
@@ -664,6 +912,34 @@ mod tests {
             picker_refused_dirs(None, Some(Path::new("/c")), Some(Path::new("/p"))),
             vec![PathBuf::from("/p"), PathBuf::from("/c")]
         );
+    }
+
+    #[test]
+    fn a_save_path_is_one_argument_after_a_double_dash() {
+        let path = "/staging/s/native-1/$(rm -rf ~); `id` 'a' \"b\".txt";
+        let [select, typed, accept] = save_dialog_keys(path);
+        assert_eq!(select, ["key", "--clearmodifiers", "--", "ctrl+a"]);
+        assert_eq!(typed.len(), 6);
+        assert_eq!(
+            &typed[..5],
+            ["type", "--clearmodifiers", "--delay", "8", "--"]
+        );
+        assert_eq!(typed[5], path);
+        assert_eq!(accept, ["key", "--clearmodifiers", "--", "Return"]);
+        // A download's own dialog is accepted with Enter and nothing else.
+        assert_eq!(accept_dialog_keys(), accept);
+        // No element is a shell or carries a shell's flag.
+        for argv in [&select, &typed, &accept] {
+            assert!(argv.iter().all(|a| a != "sh" && a != "-c" && a != "bash"));
+        }
+        let [_, typed, _] = save_dialog_keys("--window 0");
+        assert_eq!(&typed[4..], ["--", "--window 0"]);
+    }
+
+    #[tokio::test]
+    async fn a_process_with_no_window_has_no_dialog_to_answer() {
+        // Whatever DISPLAY is here: no dialog, or no display to read.
+        assert!(only_dialog(u32::MAX).await.is_err());
     }
 
     #[tokio::test]
