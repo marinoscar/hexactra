@@ -10,7 +10,7 @@ import type { BrowserHooks, BrowserState } from '@marinoscar/hexactra-browser-ag
 import { ScreenshotWindow } from '@marinoscar/hexactra-browser-agent/context-settings';
 import { siteGate } from '@marinoscar/hexactra-browser-agent/gates';
 import { riskGate } from '@marinoscar/hexactra-browser-agent/gates';
-import { currentUrl, currentUrlOf } from '@marinoscar/hexactra-browser-agent/page';
+import { currentUrlOf } from '@marinoscar/hexactra-browser-agent/page';
 import { domainAllowed } from '@marinoscar/hexactra-browser-agent/policy';
 import { instructionsWithOutputs, outputsHandle, outputsNudge, outputsWrapUpNote } from '../outputs';
 import { readOutputs } from '../../tasks/task-outputs.schemas';
@@ -48,12 +48,12 @@ import { benchmarkIsolated, benchmarkReadsLearned, runLimits } from './run-limit
 import { priceTable } from './policy-snapshot';
 import { controlPort } from './control-port';
 import type { RunStart } from './start';
-import { originOf } from './tools/secrets-support';
 import { buildSavedCardTools } from './tools/saved-card-tools';
 import { savedIdentityTools } from './tools/saved-identity';
 import { savedLoginTools } from './tools/saved-logins';
 import { passkeyTools } from './tools/passkeys';
 import { offerSavingLoginAtEnd, proposeMemory, proposeSavingLogin } from './tools/propose';
+import { settleSignInAtEnd, signInTyped, withSignInWatch } from './save-sign-in';
 import { kgraphObserverFor } from './kgraph/kgraph-observer';
 import { surfaceCapture } from './kgraph/surface';
 import { subProcedures } from './kgraph/sub-procedure';
@@ -129,7 +129,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const ensureSession = (): Promise<void> => {
     if (sessionRef.id) return Promise.resolve();
     opening ??= (async () => {
-      const opened = await openFabricSession(d, session, run, flags.savedLogins ? { ownerId: userId } : {});
+      const opened = await openFabricSession(d, session, run, flags.savedLogins || flags.saveLogin ? { ownerId: userId } : {});
       if (opened.kind === 'fail') throw new BrowserError(opened.error);
       sessionRef.id = opened.sessionId;
       if (opened.note) memory.log.push(opened.note);
@@ -150,11 +150,14 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const observer = isolated ? undefined : await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
   // Set once the context exists (#1179): the run's last offers, made while its browser is still open.
   let beforeFinish: ((to: 'succeeded' | 'failed' | 'cancelled') => Promise<void>) | null = null;
+  // "Save this sign-in" ticked on the sign-in card (E37.16): the steps after the typed password are watched for the sign-in to work.
+  const watchSignIn = flags.saveLogin && !isolated;
+  const observerPort = watchSignIn ? withSignInWatch(() => ctx, observer) : observer;
   const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, beforeFinish: async (to) => beforeFinish?.(to), ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
     store,
-    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin, savedLoginsOff: run.task && !run.task.useSavedLogins ? { taskId: run.task.id, goal: run.goal } : null, ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
+    questions: questionPort({ d, userId, runId: run.id, run, session, sessionId, memory, saveLoginOn: flags.saveLogin && !isolated, currentUrl: () => currentUrlOf(browser), savedLoginsOff: run.task && !run.task.useSavedLogins ? { taskId: run.task.id, goal: run.goal } : null, ...(s.connections.lazyBrowser ? { ensureSession } : {}) }),
     control: controlPort(stop, db, run.id),
     policy,
     events: eventsPort(d.tasks, d.notifier, userId, run),
@@ -163,7 +166,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ids: { uuid: () => randomUUID() },
     approvals: approvalPort({ d, userId, orgId, run, currentUrl: () => currentUrlOf(browser), hasBrowser: () => Boolean(sessionRef.id) }),
     pictures: picturesPort({ d, userId, runId: run.id, memory, browser, masking, hasBrowser: () => Boolean(sessionRef.id) }),
-    ...(observer ? { observer } : {}),
+    ...(observerPort ? { observer: observerPort } : {}),
   };
   const browserState: BrowserState = { labels: new Map(), marks: new Map(), view: null };
   const identityParams = readRunInputs(run.inputs)?.identity ?? [];
@@ -223,8 +226,14 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ext,
   });
   const ctx: HostContext = loop.context;
-  // "Save this login?" when the agent did not offer it (#1179): only for a run that succeeded and may save sign-ins.
-  if (flags.saveLogin && !isolated) beforeFinish = async (to) => (to === 'succeeded' ? offerSavingLoginAtEnd(ctx) : undefined);
+  // At the end of a run that may save sign-ins: a sign-in ticked on its card and not saved yet is saved, or a step says why not (E37.16);
+  // then, for a sign-in answered where the card could not show the choice, "Save this login?" when the agent did not offer it (#1179).
+  if (watchSignIn) {
+    beforeFinish = async (to) => {
+      await settleSignInAtEnd(ctx, to);
+      if (to === 'succeeded') await offerSavingLoginAtEnd(ctx);
+    };
+  }
 
   // The saved cards' own context: the rules of a card are in saved-card-tools; this hands them the run's helpers.
   const cardCtx: SavedCardToolsContext = buildSavedCardContext(ctx);
@@ -233,14 +242,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     payBegin: (target) => beginCardPay(cardCtx, target as never),
     payEnd: (ok) => endCardPay(cardCtx, ok),
     savedApprovalBlocked: () => app?.confirmPurchases === true || Boolean(memory.savedCards?.paymentUnknown),
-    secretTyped: async ({ handoffId }) => {
-      // The owner's own sign-in was typed (E37.4b): remember which one and the page it was typed on, as the browser host reports it (never
-      // the model's words), so `propose_saving_login` can offer to save exactly it.
-      if (memory.saveLogin?.offerable?.includes(handoffId)) {
-        const origin = originOf(await currentUrl(ctx));
-        if (origin) memory.saveLogin.signIn = { handoffId, origin, offered: false };
-      }
-    },
+    // The owner's own sign-in was typed (E37.4b, E37.16): remember which one, the page it was typed on as the browser host reports it (never
+    // the model's words) and what the owner chose for it on the card, so a ticked sign-in is saved once it works and an unticked one is not.
+    secretTyped: ({ handoffId }) => signInTyped(ctx, handoffId),
   } satisfies BrowserHooks);
 
   // The owner's learned procedures as tools (E46.22): only when the run's Knowledge Graph mode is reuse; otherwise not even constructed.
@@ -270,7 +274,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const registry = registerRunTools<HostContext>({
     needsBrowser: s.connections.needsBrowser,
     proposeMemory: d.proposals && !isolated ? proposeMemory : null,
-    proposeSavingLogin: flags.saveLogin ? proposeSavingLogin : null,
+    proposeSavingLogin: flags.saveLogin && !isolated ? proposeSavingLogin : null,
     savedLogins: flags.savedLogins ? savedLoginTools : null,
     savedIdentity: flags.savedIdentity ? savedIdentityTools : null,
     savedCards: flags.savedCards ? buildSavedCardTools(cardCtx) : null,
