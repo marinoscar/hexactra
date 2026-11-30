@@ -153,6 +153,8 @@ export function draftDefinitions(goal: string, proposed: readonly DraftParameter
     const wanted = p.memory?.toLowerCase();
     const m = wanted ? memories.find((x) => x.label.toLowerCase() === wanted || (x.aliases ?? []).some((a) => a.toLowerCase() === wanted)) : undefined;
     const attribute = m?.attributes.find((a) => a.toLowerCase() === p.attribute?.toLowerCase());
+    // A file (E57.6) is given each time the task runs: it never has a saved value.
+    if (p.type === 'file') return def;
     if (m && attribute) def.default = { memory: { id: m.id, attribute } };
     else if (p.default) def.default = { value: p.default };
     return def;

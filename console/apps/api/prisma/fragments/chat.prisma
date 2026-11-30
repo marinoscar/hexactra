@@ -118,10 +118,26 @@ model ChatMessage {
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   run          Run?         @relation(fields: [runId], references: [id], onDelete: SetNull)
+  /// The files the owner attached to the message (E57.6): rows of `chat_message_files`. No column of this table holds them.
+  files        ChatMessageFile[]
 
   @@unique([conversationId, seq])
   @@index([runId])
   @@map("chat_messages")
+}
+
+/// A file the owner attached to a chat message (E57.6, #1140): the message and the agent file (`agent_files.id`), nothing else. The file
+/// stays owner-wide: attaching it hides it from no other chat or run. `file_id` carries no foreign key: a file is deleted after its
+/// keep time (24 hours by default) and the message then shows that it is gone. Deleted with its message.
+model ChatMessageFile {
+  messageId String @map("message_id") @db.Uuid
+  fileId    String @map("file_id") @db.Uuid
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, fileId])
+  @@index([fileId])
+  @@map("chat_message_files")
 }
 
 extend model User {

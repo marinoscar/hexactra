@@ -47,6 +47,10 @@
       "types": "./dist/context.d.ts",
       "default": "./dist/context.js"
     },
+    "./given": {
+      "types": "./dist/given.d.ts",
+      "default": "./dist/given.js"
+    },
     "./gates": {
       "types": "./dist/gates/index.d.ts",
       "default": "./dist/gates/index.js"

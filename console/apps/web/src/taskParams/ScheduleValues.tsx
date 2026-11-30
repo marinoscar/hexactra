@@ -1,11 +1,12 @@
-import { Box, Stack, Typography } from '@mui/material';
+import { Alert, Box, Stack, Typography } from '@mui/material';
 
 import { ParameterField } from './ParameterField';
-import { valueError, type TaskParameter } from './model';
+import { requiredFileParameters, scheduleFileMessage, valueError, type TaskParameter } from './model';
 
 /** The parameters a schedule gives its own value for: those without a saved value, never a sensitive one. */
 export function scheduleParameters(params: readonly TaskParameter[] | null | undefined): TaskParameter[] {
-  return (params ?? []).filter((p) => !p.sensitive && !p.default);
+  // A file (E57.6) is never preset: it is deleted after a day.
+  return (params ?? []).filter((p) => !p.sensitive && !p.default && p.type !== 'file');
 }
 
 /** The required values an active schedule would lack (the server answers `SCHEDULE_INPUTS_MISSING`). */
@@ -16,6 +17,8 @@ export function missingScheduleValues(params: readonly TaskParameter[] | null | 
 /** Whether every preset value is valid and nothing required is missing while the schedule is active. */
 export function scheduleValuesOk(params: readonly TaskParameter[] | null | undefined, inputs: Record<string, string> | undefined, enabled: boolean): boolean {
   const own = scheduleParameters(params);
+  // An active schedule can never supply a required file (the server answers `SCHEDULE_FILE_PARAMETER`).
+  if (enabled && requiredFileParameters(params).length) return false;
   if (enabled && missingScheduleValues(params, inputs).length) return false;
   return own.every((p) => !(inputs?.[p.key] ?? '').trim() || valueError({ ...p, required: false }, inputs![p.key]!) === null);
 }
@@ -36,7 +39,8 @@ export interface ScheduleValuesProps {
 export function ScheduleValues({ parameters, inputs, onChange, enabled, disabled }: ScheduleValuesProps) {
   const own = scheduleParameters(parameters);
   const sensitive = parameters.filter((p) => p.sensitive);
-  if (own.length === 0 && sensitive.length === 0) return null;
+  const files = requiredFileParameters(parameters);
+  if (own.length === 0 && sensitive.length === 0 && files.length === 0) return null;
   const set = (key: string, v: string) => {
     const next = { ...(inputs ?? {}) };
     if (v === '') delete next[key];
@@ -54,6 +58,11 @@ export function ScheduleValues({ parameters, inputs, onChange, enabled, disabled
           const err = v.trim() ? valueError({ ...p, required: false }, v) : enabled && p.required !== false ? 'Needed while this schedule is active' : null;
           return <ParameterField key={p.key} def={p} value={v} onChange={(x) => set(p.key, x)} error={err} disabled={disabled} />;
         })}
+        {files.length > 0 && (
+          <Alert severity={enabled ? 'error' : 'info'} role={enabled ? 'alert' : undefined} data-testid="schedule-file-note">
+            {scheduleFileMessage(files)}
+          </Alert>
+        )}
         {sensitive.map((p) => (
           <Typography key={p.key} variant="body2" color="text.secondary">
             This task asks for {p.label} every time, so a schedule will wait for you.

@@ -24,8 +24,8 @@ export interface ChatState {
   question: unknown;
   /** Owner messages passed to a run as guidance, and what became of each (#490). */
   guidance: ChatGuidance[];
-  /** Send a message. Rejects with the API's error. */
-  send: (text: string) => Promise<void>;
+  /** Send a message, with the stored files to attach to it (E57.6). Rejects with the API's error. */
+  send: (text: string, fileIds?: readonly string[]) => Promise<void>;
   /** Merge a change the page made itself (a rename, an archive, new settings). */
   patch: (chat: Chat) => void;
 }
@@ -118,9 +118,9 @@ export function useChat(id: string | null): ChatState {
   }, [awaiting]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, fileIds: readonly string[] = []) => {
       if (id === null) throw new Error('No chat to send to');
-      const sent = await api.post<ChatMessage>(`/chats/${id}/messages`, { text });
+      const sent = await api.post<ChatMessage>(`/chats/${id}/messages`, { text, ...(fileIds.length ? { fileIds } : {}) });
       setMessages((prev) => mergeMessages(prev, [sent]));
       setAwaiting(sent.seq);
     },

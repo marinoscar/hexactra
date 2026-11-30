@@ -1,6 +1,7 @@
 import { Autocomplete, Box, Button, MenuItem, Stack, TextField } from '@mui/material';
 import { useId } from 'react';
 
+import { FileParameterField } from './FileParameterField';
 import { inputModeOf, type TaskParameter } from './model';
 
 /** What a field needs of a parameter (a task parameter, or a field of a `form` question). */
@@ -46,6 +47,9 @@ export function ParameterField({ def, value, onChange, error, disabled, suggesti
     helperText: helper,
     'data-param': def.key,
   } as const;
+
+  // A file (E57.6): chosen and uploaded here; the value is the stored file's id.
+  if (def.type === 'file') return <FileParameterField def={def} value={value} onChange={onChange} error={error} disabled={disabled} />;
 
   if (def.type === 'choice') {
     return (
