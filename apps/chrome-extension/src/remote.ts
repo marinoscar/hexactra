@@ -303,23 +303,27 @@ export async function webauthnPending(tabId: number, waitMs: number): Promise<{ 
  * Where a real mouse click on the element a selector names should land (E52.1, #1016): it scrolls the element into view and reads,
  * never acts. The centre first, then a point a quarter in from each corner, the first one where the page's own hit test finds the
  * element (or something inside it, or a label of it). `point: null` with a reason when there is none: the caller clicks by script.
+ *
+ * E58.14 (#1236): an element the mouse reaches through another box is aimed at through that box. A checkbox or radio styled through its
+ * label (the input itself has no size, or sits off screen) is clicked on its label, as a person does; an element with no box of its own (a
+ * custom element with `display: contents`) is clicked on the first child that has one. A failure says what was on top (`top`) and how many
+ * elements the selector matches (`matches`), so a step tells why the mouse could not be used.
  */
 export function pageClickPoint(selector: string, keepScroll = false) {
   // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
-  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const deep = selector.includes('>>>');
+  const hxq = (s: string) => (deep ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   const el = hxq(selector) as HTMLElement | null;
   if (!el) return { __error: `no element matches ${selector}` };
-  // After `pageUncover` scrolled the element clear of a banner (E58.9), centring it again would put it back under the banner.
-  if (!keepScroll) {
+  let matches = 1;
+  if (!deep) {
     try {
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
+      matches = document.querySelectorAll(selector).length;
     } catch {
-      el.scrollIntoView();
+      matches = 1;
     }
   }
   const disabled = Boolean((el as HTMLButtonElement).disabled) || el.getAttribute('aria-disabled') === 'true';
-  const r = el.getBoundingClientRect();
-  if (!(r.width > 0) || !(r.height > 0)) return { point: null, why: 'zero_size', disabled };
   // An element of a same-origin frame (E55.1): its box is in the frame's viewport; the point clicked is in the tab's.
   const win = (el.ownerDocument.defaultView ?? window) as Window;
   let ox = 0;
@@ -335,33 +339,75 @@ export function pageClickPoint(selector: string, keepScroll = false) {
   const at = (x: number, y: number) => (root !== document && typeof (root as Document).elementFromPoint === 'function' ? (root as Document).elementFromPoint(x, y) : el.ownerDocument.elementFromPoint(x, y));
   const vw = win.innerWidth || el.ownerDocument.documentElement.clientWidth;
   const vh = win.innerHeight || el.ownerDocument.documentElement.clientHeight;
-  if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) return { point: null, why: 'offscreen', disabled };
-  const clamp = (v: number, max: number) => Math.min(Math.max(Math.round(v), 0), Math.max(max - 1, 0));
-  const candidates = [
-    [r.left + r.width / 2, r.top + r.height / 2],
-    [r.left + r.width / 4, r.top + r.height / 4],
-    [r.right - r.width / 4, r.top + r.height / 4],
-    [r.left + r.width / 4, r.bottom - r.height / 4],
-    [r.right - r.width / 4, r.bottom - r.height / 4],
-  ];
+  const sized = (r: DOMRect) => r.width > 0 && r.height > 0;
+  const onScreen = (r: DOMRect) => !(r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh);
+  // The boxes a real click can reach the element through: its own, then its labels' (a styled checkbox), then, when it has no box of
+  // its own, its first child with one.
+  const boxes = (): HTMLElement[] => {
+    const out: HTMLElement[] = [el];
+    const labels = (el as HTMLInputElement).labels;
+    if (labels) for (const l of Array.from(labels)) if (!out.includes(l)) out.push(l);
+    if (!sized(el.getBoundingClientRect())) {
+      const kids = Array.from(el.querySelectorAll('*')) as HTMLElement[];
+      const kid = kids.find((k) => sized(k.getBoundingClientRect()));
+      if (kid) out.push(kid);
+    }
+    return out;
+  };
   const hits = (hit: Element | null): boolean => {
     if (!hit) return false;
     if (hit === el || el.contains(hit)) return true;
     const label = hit.closest('label') as HTMLLabelElement | null;
     return Boolean(label && (label.control === el || label.contains(el)));
   };
-  for (const [cx, cy] of candidates) {
-    const x = clamp(cx, vw);
-    const y = clamp(cy, vh);
-    let hit: Element | null = null;
-    try {
-      hit = at(x, y);
-    } catch {
-      hit = null;
+  const clamp = (v: number, max: number) => Math.min(Math.max(Math.round(v), 0), Math.max(max - 1, 0));
+  const describe = (n: Element | null): string => {
+    if (!n) return '';
+    const id = n.id ? `#${n.id}` : '';
+    const cls = typeof n.className === 'string' && n.className.trim() ? `.${n.className.trim().split(/\s+/).slice(0, 2).join('.')}` : '';
+    return `${n.tagName.toLowerCase()}${id}${cls}`.slice(0, 80);
+  };
+  let why: 'zero_size' | 'offscreen' | 'covered' = 'zero_size';
+  let top = '';
+  const tried = boxes();
+  for (let i = 0; i < tried.length; i += 1) {
+    const box = tried[i]!;
+    // The element's own box is centred as before; a label or a child only when the element's own box could not be used.
+    if (!keepScroll && (i === 0 || !sized(el.getBoundingClientRect()) || !onScreen(el.getBoundingClientRect()))) {
+      try {
+        box.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
+      } catch {
+        box.scrollIntoView();
+      }
     }
-    if (hits(hit)) return { point: { x: Math.round(x + ox), y: Math.round(y + oy) }, disabled };
+    const r = box.getBoundingClientRect();
+    if (!sized(r)) continue;
+    if (!onScreen(r)) {
+      if (why === 'zero_size') why = 'offscreen';
+      continue;
+    }
+    const candidates = [
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.left + r.width / 4, r.top + r.height / 4],
+      [r.right - r.width / 4, r.top + r.height / 4],
+      [r.left + r.width / 4, r.bottom - r.height / 4],
+      [r.right - r.width / 4, r.bottom - r.height / 4],
+    ];
+    for (const [cx, cy] of candidates) {
+      const x = clamp(cx, vw);
+      const y = clamp(cy, vh);
+      let hit: Element | null = null;
+      try {
+        hit = at(x, y);
+      } catch {
+        hit = null;
+      }
+      if (hits(hit)) return { point: { x: Math.round(x + ox), y: Math.round(y + oy) }, disabled, ...(box !== el ? { via: box.tagName === 'LABEL' ? 'label' : 'child' } : {}) };
+      if (!top) top = describe(hit);
+    }
+    why = 'covered';
   }
-  return { point: null, why: 'covered', disabled };
+  return { point: null, why, disabled, matches, ...(top ? { top } : {}) };
 }
 
 /**
@@ -1326,7 +1372,7 @@ async function fileAccess(): Promise<boolean> {
 async function uploadClickPoint(tabId: number, target: UploadTarget): Promise<{ x: number; y: number } | null> {
   if ('selector' in target) {
     try {
-      return (await inPage(tabId, pageClickPoint, [target.selector])).point ?? null;
+      return ((await inPage(tabId, pageClickPoint, [target.selector])) as { point?: { x: number; y: number } | null }).point ?? null;
     } catch {
       return null;
     }
@@ -1493,6 +1539,42 @@ function refuseOutsideAllowed(url: string): void {
   throw new ActionError(`navigation_blocked: ${host} is not in this session's allowed sites (${allowed.join(', ')})`);
 }
 
+/** How long a click waits before looking again at an element that was covered (E58.14): a card sliding in, a page laying out. */
+export const CLICK_RELOOK_MS = 250;
+
+let extVersion: Promise<string | undefined> | null = null;
+
+/**
+ * This extension's version as a run export shows it (E58.14, #1236): the manifest's version (a node's signed build carries the release
+ * build number) and the commit it was built from (`build-info.json`, written by build.js). Undefined outside an extension.
+ */
+export function extensionVersion(): Promise<string | undefined> {
+  if (!extVersion) {
+    extVersion = (async () => {
+      let version: string | undefined;
+      try {
+        version = chrome.runtime.getManifest().version;
+      } catch {
+        return undefined;
+      }
+      if (!version) return undefined;
+      try {
+        const info = (await (await fetch(chrome.runtime.getURL('build-info.json'))).json()) as { commit?: unknown };
+        if (typeof info.commit === 'string' && /^[0-9a-f]{7,40}$/i.test(info.commit)) return `${version}+${info.commit.slice(0, 7)}`;
+      } catch {
+        // An unpacked build without build-info.json: the manifest's version alone.
+      }
+      return version;
+    })();
+  }
+  return extVersion;
+}
+
+/** Forget the cached version (tests). */
+export function resetExtensionVersion() {
+  extVersion = null;
+}
+
 /** Execute one remote action. Throws ActionError on failure. */
 export async function executeAction(action: RemoteAction, deadline: number, session?: string): Promise<unknown> {
   switch (action.type) {
@@ -1508,7 +1590,16 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     case 'click': {
       // A real, trusted mouse click at the element (E52.1, #1016); the script click only when the mouse cannot reach it.
       const tab = await resolveTab(action.tab_id);
-      let where = await inPage(tab.id!, pageClickPoint, [action.selector, false]);
+      // E58.14: which extension ran the click, so a run export tells (the console records it once per run).
+      const ext = await extensionVersion();
+      const extOf = ext ? { ext } : {};
+      type Where = { point: { x: number; y: number } | null; why?: string; disabled: boolean; via?: string; top?: string; matches?: number };
+      let where = (await inPage(tab.id!, pageClickPoint, [action.selector, false])) as Where;
+      // Covered for a moment (E58.14): a card still sliding in, a page still laying out. Look again shortly before treating it as covered.
+      for (let i = 0; i < 2 && !where.point && where.why === 'covered'; i += 1) {
+        await new Promise((r) => setTimeout(r, CLICK_RELOOK_MS));
+        where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
+      }
       // A banner covers the element (E58.9, #1223): close it with its own close control (a real click), or scroll the element clear of
       // it, and look again, before any script click. Twice at most: a cookie bar and an app bar can both be there.
       let cleared: 'closed' | 'scrolled' | undefined;
@@ -1524,20 +1615,31 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
           await new Promise((r) => setTimeout(r, 300));
         } else if (u.scrolled) cleared = cleared ?? 'scrolled';
         else break;
-        where = await inPage(tab.id!, pageClickPoint, [action.selector, true]);
+        where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
       }
+      let debuggerError: string | undefined;
       if (where.point) {
         const { x, y } = where.point;
         try {
           await cdp.clickAt(tab.id!, x, y);
-          return { method: 'pointer', x, y, disabled: where.disabled, ...(cleared ? { cleared } : {}) };
-        } catch {
-          // No debugger on this tab (a DevTools window, a restricted page): fall through to the script click.
+          return { method: 'pointer', x, y, disabled: where.disabled, ...(where.via ? { via: where.via } : {}), ...(cleared ? { cleared } : {}), ...extOf };
+        } catch (e) {
+          // No debugger on this tab (a DevTools window, a restricted page): fall through to the script click, and say why.
+          debuggerError = (e instanceof Error ? e.message : String(e)).slice(0, 200);
         }
       }
-      // The last resort: a script click, which a page may ignore. The result says so, and what was tried first.
+      // The last resort: a script click, which a page may ignore. The result says so, why, and what was tried first.
       await inPage(tab.id!, pageClick, [action.selector]);
-      return { method: 'synthetic', why: where.point ? 'no_debugger' : where.why, disabled: where.disabled, ...(cleared ? { cleared } : {}) };
+      return {
+        method: 'synthetic',
+        why: where.point ? 'no_debugger' : where.why,
+        disabled: where.disabled,
+        ...(cleared ? { cleared } : {}),
+        ...(!where.point && where.top ? { top: where.top } : {}),
+        ...(where.matches && where.matches > 1 ? { matches: where.matches } : {}),
+        ...(debuggerError ? { debugger_error: debuggerError } : {}),
+        ...extOf,
+      };
     }
     case 'type': {
       const tab = await resolveTab(action.tab_id);

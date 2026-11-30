@@ -74,6 +74,43 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
   });
 });
 
+describe('click: why the mouse was not used, and which extension ran (E58.14, #1236)', () => {
+  it('says what was on top, that the element had no size or was off screen, and how many elements the selector matched', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('click', { method: 'synthetic', why: 'covered', top: 'div#veil.veil', disabled: false });
+    expect(await call(run, click, { selector: '#signin', reason: 'sign in' })).toBe(
+      'ok (clicked by script as the last resort, because div#veil.veil is on top of it; the page may ignore that. If nothing changed, use click_mark or click_at.)',
+    );
+    run.browser.results.set('click', { method: 'synthetic', why: 'offscreen', matches: 143, disabled: false });
+    expect(await call(run, click, { selector: 'a', reason: 'open billing' })).toBe(
+      'ok (clicked by script as the last resort, because it is off screen; the selector matches 143 elements and the first one was used; the page may ignore that. If nothing changed, use a selector that names only the element you mean, or click_mark or click_at.)',
+    );
+    run.browser.results.set('click', { method: 'synthetic', why: 'zero_size', disabled: false });
+    await call(run, click, { selector: '#x', reason: 'x' });
+    run.browser.results.set('click', { method: 'synthetic', why: 'no_debugger', disabled: false });
+    await call(run, click, { selector: '#y', reason: 'y' });
+    expect(run.store.rows().map((r) => r.summary)).toEqual([
+      'done (clicked by script as the last resort: the element could not be reached with the mouse: div#veil.veil is on top of it)',
+      'done (clicked by script as the last resort: the element could not be reached with the mouse: it is off screen; the selector matches 143 elements and the first one was used)',
+      'done (clicked by script as the last resort: the element could not be reached with the mouse: it has no size on the page)',
+      'done (clicked by script as the last resort: the element could not be reached with the mouse: the debugger could not drive this tab)',
+    ]);
+  });
+
+  it('notes the extension version once per run, again only when it changes, and never a value that is not a version', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, ext: '0.2.0.812+abc1234' });
+    await call(run, click, { selector: '#a', reason: 'a' });
+    await call(run, click, { selector: '#a', reason: 'a' });
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, ext: '<b>page</b>' });
+    await call(run, click, { selector: '#a', reason: 'a' });
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, ext: '0.2.0.813' });
+    await call(run, click, { selector: '#a', reason: 'a' });
+    const notes = run.store.rows().filter((r) => r.action === 'extension');
+    expect(notes.map((r) => r.summary)).toEqual(['Browser extension 0.2.0.812+abc1234.', 'Browser extension 0.2.0.813.']);
+  });
+});
+
 describe('press_key: how the extension pressed (E52.12, #1030)', () => {
   it('reads a real key press and an older result as before, and says when the key was pressed by script', async () => {
     const run = fakeBrowserRun();

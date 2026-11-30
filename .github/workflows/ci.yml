@@ -153,6 +153,14 @@ jobs:
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/banner-real-chrome.test.ts 2>&1 | tee /tmp/banner.log
           grep -q "2 passed" /tmp/banner.log
+      # Ordinary controls att.com-like pages have (a checkbox styled through its label, a display: contents button, zoom, an iframe banner,
+      # a card sliding in) get a real, trusted click; a covered one says what covered it (E58.14, #1236). Real, headful Chromium.
+      - name: Run the trusted click hit-test test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/hit-test-real-chrome.test.ts 2>&1 | tee /tmp/hit-test.log
+          grep -q "10 passed" /tmp/hit-test.log
       # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
       - name: Run the upload e2e
         run: |
