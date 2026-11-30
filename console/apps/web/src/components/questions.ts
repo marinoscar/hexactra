@@ -41,6 +41,22 @@ export interface SaveOffer {
   provider: 'vault' | 'builtin';
 }
 
+/** A fix a sign-in card links to (E58.15): a console page (relative) or the owner's Vault (https). */
+export interface SignInFix {
+  label: string;
+  href: string;
+}
+
+/**
+ * What a sign-in card says on its own (E58.15), built by the server: why no saved login was used, why "Save this sign-in" is not offered,
+ * and a login saved for another address of this site the owner may allow here with one tick.
+ */
+export interface SignInFacts {
+  why: { code: string; text: string; fix?: SignInFix | null } | null;
+  saveUnavailable: { code: string; text: string; fix?: SignInFix | null } | null;
+  nearMatch: { name: string; savedFor: string; site: string; origin: string } | null;
+}
+
 export interface SaveLoginCard {
   /** The host of the sign-in page. */
   site: string;
@@ -97,6 +113,8 @@ export interface AskedQuestion {
   saveLogin?: SaveLoginCard | null;
   /** credentials (E37.16): "Save this sign-in for <site>" offered on the card itself, and where it goes. Set by the server. */
   saveOffer?: SaveOffer | null;
+  /** credentials (E58.15): why you're asked, why no save is offered, and a near match to allow here. Set by the server only. */
+  signIn?: SignInFacts | null;
   /** scan (#924): the picture's source and the site, set by the server. */
   scan?: QuestionScan | null;
   /** False for a memory proposal (#553) and a "Save this login?" card (E37.4b): no run waits on it. */
@@ -234,6 +252,8 @@ export interface AnswerBody {
   saveLogin?: { name: string } | true;
   /** save_login: "Never for this site", sent with a declined answer. */
   neverForSite?: true;
+  /** credentials (E58.15): "Use '<login>' here and remember this address for it", sent alone instead of a sign-in. */
+  useNearMatch?: true;
 }
 
 export const KIND_LABEL: Record<string, string> = {

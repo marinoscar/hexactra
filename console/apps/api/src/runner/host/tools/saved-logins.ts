@@ -27,6 +27,7 @@ import {
   type SavedLoginFailure,
   type SavedLoginLookup,
 } from '../../saved-logins';
+import { reasonLine, reasonOfFailure, reasonOfLookup, type SignInReasonCode } from '../../sign-in-reason';
 import type { HostContext } from '../context';
 import { definitiveRefusal, loginOpts, noteFilledInput, originOf, persistSavedSecrets, refuseSaved, sl } from './secrets-support';
 
@@ -51,6 +52,9 @@ async function savedLoginFailure(ctx: HostContext, action: string, args: Record<
   else if (e instanceof FabricError) f = failureOf('unavailable');
   else throw e;
   if (f.outcome) await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: false, code: f.outcome });
+  // E58.15: the card says why no saved login was used (a provider down, switched off, ...), from this code.
+  if (action === 'saved_logins' && e instanceof SecretsProviderError) sl(ctx).lookupFailed = reasonOfFailure(e.code);
+  else if (action === 'saved_logins') sl(ctx).lookupFailed = 'provider_unavailable';
   await ctx.record('action', action, args, false, f.summary, started, undefined, { secret: true });
   if (f.askOwner) {
     // The password went nowhere: the owner is asked to sign in, and the login stays usable for a field that is one.
@@ -108,16 +112,21 @@ export const savedLoginTools = [
       await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
       const previous = sl(ctx).lookup;
       const lookup = lookupOf(sl(ctx), found);
+      delete sl(ctx).lookupFailed;
+      // E58.15: why nothing usable was found, on the server: several exact, none (and whether any login is open to the agent at all).
+      const openCount = lookup.logins.length === 0 ? ((await ctx.ext.d.secrets?.openLoginCount?.(ctx.run.userId).catch(() => null)) ?? null) : null;
+      const reason = reasonOfLookup(lookup, openCount);
+      if (reason) lookup.reason = reason;
       // The owner's choice between several logins stands for this page for the rest of the run.
       if (previous?.chosen && previous.origin === lookup.origin && lookup.logins.some((l) => l.exact && l.ref === previous.chosen)) lookup.chosen = previous.chosen;
       // The model reads the lookup now; the run keeps it with the usernames masked (a username is not secret, but nothing needs it again).
-      const text = lookupText(lookup);
+      const text = `${lookupText(lookup)}${reasonLine(lookup.reason as SignInReasonCode | null)}`;
       sl(ctx).lookup = { ...lookup, logins: lookup.logins.map((l) => ({ ...l, username: l.username === null ? null : maskUsername(l.username) })) };
       // A new page, a new attempt; but a sign-in cut off on this very page (a crash, a retried job) keeps what it typed.
       if (!(previous && previous.origin === lookup.origin && sl(ctx).attempt && sl(ctx).attempt!.password !== 'typed')) sl(ctx).attempt = null;
       const exact = lookup.logins.filter((l) => l.exact).length;
       const n = lookup.logins.length;
-      await ctx.record('action', 'saved_logins', {}, true, `looked up saved logins: ${n === 0 ? 'no match' : `${n} match${n === 1 ? '' : 'es'}${exact === n ? '' : `, ${exact} exact`}`}`, started);
+      await ctx.record('action', 'saved_logins', {}, true, `looked up saved logins: ${n === 0 ? 'no match' : `${n} match${n === 1 ? '' : 'es'}${exact === n ? '' : `, ${exact} exact`}`}${lookup.reason ? ` (${lookup.reason.replace(/_/g, ' ')})` : ''}`, started);
       await persistSavedSecrets(ctx);
       return text;
     },

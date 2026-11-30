@@ -23,9 +23,10 @@
 // the per-item opt-in, 120 a minute per owner and service, an audit row `agent.service_key.read` with the label
 // `hexactra-console`), and writes one only when the owner moves their key here (Settings → Secrets). `lookup` lists logins only, so a
 // service key is never offered to the agent as a login, and the fabric's routes cannot name one.
-import { HttpException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { AGENT_RELEASE_PORT, AgentCredentialsService, SERVICE_KEY_RELEASE_PORT, type AgentReleasePort, type ServiceKeyReleasePort } from '@marinoscar/vault-api/agent';
 import { SecretsService } from '@marinoscar/vault-api/secrets';
+import { registrableDomainOfOrigin } from '@marinoscar/vault-contract/secrets';
 import { SERVICE_KEY_NAME_FIELD, SERVICE_KEY_SERVICE_FIELD, SERVICE_KEY_TYPE_NAME, SERVICE_KEY_VALUE_FIELD } from '@marinoscar/vault-contract/secret-types';
 
 import { PrismaService } from '../../prisma/prisma.service';
@@ -45,6 +46,7 @@ import {
 } from '../secrets-provider.port';
 import { SecretsServiceKeys, type BuiltinServiceKeyStore } from '../service-keys';
 import { SecretsStoreKeys } from './store.data-keys';
+import { SaveLoginService, type BuiltinLoginOrigins } from '../save-login.service';
 
 /** What the owner sees as the app in Vault's agent trail. Stable: a new label is a new app. */
 export const STORE_CLIENT_LABEL = 'hexactra-agent';
@@ -84,7 +86,7 @@ export function mapStoreError(e: unknown): SecretsProviderError {
 }
 
 @Injectable()
-export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServiceKeyStore, OnModuleInit {
+export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServiceKeyStore, BuiltinLoginOrigins, OnModuleInit {
   readonly id = 'builtin';
   private readonly log = new Logger(BuiltinSecretsProvider.name);
 
@@ -97,11 +99,42 @@ export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServi
     private readonly secrets: SecretsService,
     private readonly prisma: PrismaService,
     private readonly serviceKeyHost: SecretsServiceKeys,
+    @Optional() private readonly saveLogins?: SaveLoginService,
   ) {}
 
-  /** Offers the store's service keys to the service credentials port (E50.3). */
+  /** Offers the store's service keys to the service credentials port (E50.3), and the near match of a sign-in card (E58.15). */
   onModuleInit(): void {
     this.serviceKeyHost.attachBuiltin(this);
+    this.saveLogins?.attachBuiltinLogins(this);
+  }
+
+  // ---- the near match of a sign-in card (E58.15) ----
+
+  /** How many logins the owner has open to the agent. Never decrypted. */
+  async openLoginCount(ownerId: string): Promise<number> {
+    return this.prisma.secret.count({ where: { createdById: ownerId, agentAccess: 'fill', type: { name: 'Credential', isSystem: true } } });
+  }
+
+  /**
+   * Adds `origin` to the owner's login `itemId` (its `additional_urls`), only when the login is open to the agent and already saved for an
+   * address of `domain` (the same registrable domain). The owner's tick on a sign-in card is the only caller. Vault's own update runs it
+   * (a new version, the `secret.update` audit row); the values are read and written back inside the store, never leaving it. False when
+   * the login is not open to the agent or not saved for that site.
+   */
+  async addOrigin(ownerId: string, itemId: string, origin: string, _domain: string | null): Promise<boolean> {
+    // The store's own reading of the site (the one its lookup matches with), not the caller's.
+    const domain = registrableDomainOfOrigin(origin);
+    if (!domain) return false;
+    return this.run(ownerId, async () => {
+      const item = await this.secrets.findAgentAccessibleSecret(ownerId, itemId);
+      if (!item || item.type.name !== 'Credential' || !item.type.isSystem) return false;
+      if (item.origins.includes(origin)) return true;
+      if (!item.origins.some((o) => registrableDomainOfOrigin(o) === domain)) return false;
+      const values = await this.secrets.readCurrentValues(itemId);
+      const extra = typeof values.additional_urls === 'string' ? values.additional_urls.trim() : '';
+      await this.secrets.update(itemId, { data: { ...values, additional_urls: extra ? `${extra} ${origin}` : origin } } as never, ownerId, []);
+      return true;
+    });
   }
 
   /** The console's own gate: both switches on and the built-in store chosen. A failure is `disabled`, with no detail. */

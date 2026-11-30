@@ -60,6 +60,8 @@ export interface LookedUpLogin {
   username: string | null;
   exact: boolean;
   hasCode: boolean;
+  /** E58.15: the hosts this login is saved for (from the provider's origins), for the card's "Why you're asked" line. Never shown to the model. */
+  savedFor?: string[];
 }
 
 /** The lookup of the page the model is on. */
@@ -72,6 +74,8 @@ export interface SavedLoginLookup {
   ambiguous: boolean;
   /** The reference the owner picked from an ambiguous lookup. */
   chosen?: string | null;
+  /** E58.15: why nothing usable was found (`reasonOfLookup`), computed by the server; null when exactly one login is saved for this address. */
+  reason?: string | null;
 }
 
 /** The field-level phases of one sign-in attempt (crash safety): a field is `typing` before the call and `typed` after it. */
@@ -90,6 +94,8 @@ export interface SavedLoginsMemory {
   codes?: Record<string, number>;
   /** A page refused a login as the wrong site: saved logins are off for the rest of the run. */
   stopped?: boolean;
+  /** E58.15: the last lookup failed: its reason (`reasonOfFailure`), cleared by a lookup that worked. */
+  lookupFailed?: string | null;
 }
 
 /** A one-time code is typed at most this many times per login and site in a run. */
@@ -104,11 +110,28 @@ export function refFor(memory: SavedLoginsMemory, itemId: string): string {
   return ref;
 }
 
+/** The hosts of a login's saved origins, at most five: names of addresses, never a value. */
+export function hostsOf(origins: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const o of origins) {
+    try {
+      const h = new URL(o).host;
+      if (h && !out.includes(h)) out.push(h);
+    } catch {
+      // not an address: skipped
+    }
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 /** A provider's items for a page as the lookup the model reads and the runner remembers. Exact matches first. */
 export function lookupOf(memory: SavedLoginsMemory, result: { origin: string; provider: string; items: ItemSummary[] }): SavedLoginLookup {
+  const anyExact = result.items.some((i) => i.matchKind === 'exact');
   const logins: LookedUpLogin[] = result.items
     .filter((i) => i.matchKind === 'exact' || i.matchKind === 'site')
-    .map((i) => ({ ref: refFor(memory, i.id), itemId: i.id, name: i.name, username: i.username ?? null, exact: i.matchKind === 'exact', hasCode: i.hasCode }))
+    // E58.15: where a login of another address is saved, kept only when none is saved for this exact address (the card's near match).
+    .map((i) => ({ ref: refFor(memory, i.id), itemId: i.id, name: i.name, username: i.username ?? null, exact: i.matchKind === 'exact', hasCode: i.hasCode, ...(i.matchKind === 'site' && !anyExact ? { savedFor: hostsOf(i.origins ?? []) } : {}) }))
     .sort((a, b) => Number(b.exact) - Number(a.exact));
   const exact = logins.filter((l) => l.exact);
   return { origin: result.origin, provider: result.provider, logins, ambiguous: exact.length > 1, chosen: null };
