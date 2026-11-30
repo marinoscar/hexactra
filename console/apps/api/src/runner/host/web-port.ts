@@ -6,7 +6,7 @@
 // from the run's earlier web steps): one search or one page read is one call, and the call over the limit is answered `LIMIT_REACHED` without
 // reaching a provider. Reaching it does NOT stop the run: the tool says so and the agent goes on with the browser. The harness's
 // `BudgetTracker` stops runs; this budget refuses a tool, so it is kept apart from it (decision recorded in docs/runner.md, "Web search").
-import { DEFAULT_WEB_LIMITS, WebToolError, type WebExt, type WebFetchPort, type WebSearchPort, type WebSites } from '@marinoscar/hexactra-web-agent';
+import { DEFAULT_WEB_LIMITS, WebToolError, type WebExt, type WebFetchPort, type WebSavePort, type WebSearchPort, type WebSites } from '@marinoscar/hexactra-web-agent';
 
 import type { HostDeps } from './deps';
 import type { SnapshotWeb } from './web-availability';
@@ -64,7 +64,16 @@ export async function earlierWebCalls(prisma: Pick<HostDeps['prisma'], 'runStep'
  */
 export async function bindWeb(
   d: Pick<HostDeps, 'webSearch' | 'webFetch' | 'log'>,
-  s: { userId: string; orgId: string | null; runId: string; web: SnapshotWeb | null; sites: WebSites | null; earlierCalls: () => Promise<number> },
+  s: {
+    userId: string;
+    orgId: string | null;
+    runId: string;
+    web: SnapshotWeb | null;
+    sites: WebSites | null;
+    earlierCalls: () => Promise<number>;
+    /** Where `web_fetch` keeps a body as a file (E57.22, `web-save-port.ts`). Absent or null: `web_fetch` has no `save` parameter. */
+    save?: WebSavePort | null;
+  },
 ): Promise<WebExt | null> {
   if (!s.web?.search || !d.webSearch) return null;
   try {
@@ -74,7 +83,8 @@ export async function bindWeb(
     // With allowed sites, an answer-type provider (it writes from pages nobody here can filter) is skipped for every call (E50.9).
     const search = (await d.webSearch.forUser(s.userId, s.orgId, { resultsOnly: s.sites !== null })) ?? NOT_CONFIGURED_SEARCH;
     const fetch = s.web.fetch && d.webFetch ? ((await d.webFetch.forRun({ userId: s.userId, sites: s.sites })) ?? NOT_CONFIGURED_FETCH) : null;
-    return { search: limitSearch(search, counter), fetch: fetch ? limitFetch(fetch, counter) : null, sites: s.sites, limits: { ...DEFAULT_WEB_LIMITS } };
+    // The sink is offered only with `web_fetch` itself. Without it the object has no `save` key at all, as before E57.22.
+    return { search: limitSearch(search, counter), fetch: fetch ? limitFetch(fetch, counter) : null, ...(fetch && s.save ? { save: s.save } : {}), sites: s.sites, limits: { ...DEFAULT_WEB_LIMITS } };
   } catch (e) {
     d.log.warn(`run ${s.runId}: the web tools could not be bound (${e instanceof Error ? e.name : 'error'}): not offered in this job`);
     return null;
