@@ -10,7 +10,9 @@
 //     answer larger than `maxBytes` (`too_large`, as the real transport). An unknown URL is 404.
 import type { HostResolver, ResolvedAddress } from '@marinoscar/platform-api/core';
 
-import { checkOutboundUrl, OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse } from '../../oauth-client/outbound-http';
+import { Readable } from 'node:stream';
+
+import { checkOutboundUrl, OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStream } from '../../oauth-client/outbound-http';
 
 export interface FakePage {
   status?: number;
@@ -18,6 +20,23 @@ export interface FakePage {
   body?: string | Buffer;
   /** Answer after this many ms (a slow server). */
   delayMs?: number;
+  /** A streamed body (`open`, E57.22) arrives in chunks of this many bytes (default 16 KiB). */
+  chunkBytes?: number;
+  /** A streamed body waits this long before each chunk (a slow download). */
+  chunkDelayMs?: number;
+  /** A streamed body's connection breaks after this many bytes. */
+  breakAfterBytes?: number;
+}
+
+/** One body served as a stream: how far it was read, and whether the reader ended the connection before its end. */
+export interface FakeWebBody {
+  url: string;
+  /** Bytes handed to the reader. */
+  sent: number;
+  /** The whole body was read. */
+  ended: boolean;
+  /** The reader (or a Stop) destroyed the connection before the end. */
+  destroyed: boolean;
 }
 
 export interface FakeWebRequest {
@@ -35,6 +54,8 @@ export const FAKE_PUBLIC_ADDRESS = '93.184.215.14';
 export class FakeWeb extends OutboundHttp {
   /** Every request that passed the address check, oldest first. */
   readonly requests: FakeWebRequest[] = [];
+  /** Every body served as a stream (`open`), oldest first. */
+  readonly bodies: FakeWebBody[] = [];
   /** Every name looked up, in order (a rebinding test counts them). */
   readonly lookups: string[] = [];
   private readonly pages = new Map<string, FakePage>();
@@ -98,6 +119,42 @@ export class FakeWeb extends OutboundHttp {
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(page.headers ?? {})) headers[k.toLowerCase()] = v;
     return { status: page.status ?? 200, headers, body: bytes.toString('utf8'), bytes };
+  }
+
+  /**
+   * The same answer as `send`, after the same address check, with the body as a stream in chunks (E57.22): a reader that stops early
+   * leaves `destroyed` on the body's record, and `signal` ends it mid-body as the real transport does. No `maxBytes`: the reader counts.
+   */
+  override async open(req: OutboundRequest): Promise<OutboundStream> {
+    if (req.signal?.aborted) throw new OutboundHttpError('aborted', 'The request was cancelled.');
+    const target = await checkOutboundUrl(req.url, this.resolver, req.allowedHosts ?? [], false, req.allowInsecureHttp ?? false);
+    this.requests.push({ url: target.url.href, address: target.address, headers: { ...(req.headers ?? {}) }, timeoutMs: req.timeoutMs, maxBytes: req.maxBytes });
+    const page = this.pages.get(target.url.href) ?? { status: 404, headers: { 'content-type': 'text/plain' }, body: 'Not found' };
+    if (page.delayMs) await this.wait(page.delayMs, req);
+    const bytes = Buffer.isBuffer(page.body) ? page.body : Buffer.from(page.body ?? '', 'utf8');
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(page.headers ?? {})) headers[k.toLowerCase()] = v;
+    const record: FakeWebBody = { url: target.url.href, sent: 0, ended: false, destroyed: false };
+    this.bodies.push(record);
+    const size = page.chunkBytes ?? 16 * 1024;
+    const chunks = async function* (): AsyncGenerator<Buffer> {
+      for (let at = 0; at < bytes.length; at += size) {
+        if (page.chunkDelayMs) await new Promise((r) => setTimeout(r, page.chunkDelayMs));
+        if (page.breakAfterBytes !== undefined && at >= page.breakAfterBytes) throw new Error('ECONNRESET');
+        const chunk = bytes.subarray(at, at + size);
+        record.sent += chunk.length;
+        yield chunk;
+      }
+      record.ended = true;
+    };
+    const body = Readable.from(chunks());
+    const onAbort = () => body.destroy(new Error('aborted'));
+    req.signal?.addEventListener('abort', onAbort, { once: true });
+    body.once('close', () => {
+      req.signal?.removeEventListener('abort', onAbort);
+      if (!record.ended) record.destroyed = true;
+    });
+    return { status: page.status ?? 200, headers, body };
   }
 
   private wait(ms: number, req: OutboundRequest): Promise<void> {

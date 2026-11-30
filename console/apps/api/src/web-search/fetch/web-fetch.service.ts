@@ -14,31 +14,46 @@
 //   * `robots.txt` is not read: one page read because the owner's agent asked for it is a user-initiated read, like the browser's; there
 //     is no crawling (decision record docs/decisions/web-search.md, "Implementation notes (E50.6)").
 //
+// Keeping a file (E57.22, #1156): a request with `save` may end with the body in the agent file store instead of text. Every rule above
+// holds unchanged, because it is the same loop: the hop checks run before any byte is asked for, the body is asked for only from the
+// final hop, and no cookie or credential is sent. What differs: the body is read as a stream and handed to the request's sink (the
+// file store, bound by the runner host), which counts the bytes against the save limit and stops at the first byte over it; the
+// 15 s deadline covers the redirects and the headers, and the body then has `saveDeadlineMs` (10 minutes); a saved body is never
+// cached and never parsed here. A body that is read as text (a page, text, JSON, a PDF without `save: true`) keeps the 5 MB cap.
+//
 // The text is data for the model, read only inside the tool's wrapper. Nothing fetched is kept beyond the 10-minute in-process cache
 // (`fetch-cache.ts`); the step records the host and path, never the text. The span carries the content class and the size class and
 // the host, never the path or the query.
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { cleanPageText, DEFAULT_WEB_LIMITS, WebToolError, isWebToolError, type WebFetchPort, type WebFetchRequest, type WebPage, type WebSites, type WebToolErrorCode } from '@marinoscar/hexactra-web-agent';
+import { cleanPageText, DEFAULT_WEB_LIMITS, WebToolError, isWebToolError, type WebFetchPort, type WebFetchRequest, type WebPage, type WebSavedFile, type WebSites, type WebToolErrorCode } from '@marinoscar/hexactra-web-agent';
 import { isBlockedAddress } from '@marinoscar/platform-api/core';
 import { AppMetricsService, resolveApiVersion } from '@marinoscar/platform-api/host';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { isIP } from 'node:net';
+import type { Readable } from 'node:stream';
 
 import { hostMatches } from '../../connections/mcp/mcp-url';
-import { OutboundHttp, OutboundHttpError, type OutboundResponse } from '../../oauth-client/outbound-http';
+import { OutboundHttp, OutboundHttpError, type OutboundResponse, type OutboundStream } from '../../oauth-client/outbound-http';
 import { WebSearchService } from '../web-search.service';
 import type { ResolvedWebSearchSystemSettings } from '../web-search.settings';
 import { challengeOf } from './challenge';
 import { classify, decode, extractHtml, extractPdf, mediaTypeOf, type ContentClass, type Extracted } from './extract';
 import { FetchCache, type CachedPage } from './fetch-cache';
+import { announcedSize, saveName } from './save-name';
 import { fetchOutcomeOf, sizeClassOf } from './web-fetch.metrics';
 import './web-fetch.metrics';
 
 export const WEB_FETCH_DEADLINE_MS = 15_000;
 export const WEB_FETCH_MAX_BYTES = 5 * 1024 * 1024;
 export const WEB_FETCH_MAX_REDIRECTS = 5;
+/** How long the body of a file being kept may take, after the headers (E57.22). */
+export const WEB_SAVE_DEADLINE_MS = 10 * 60_000;
+/** The first bytes read before deciding what a streamed body is (its class, a bot-check page). */
+export const WEB_SAVE_HEAD_BYTES = 64 * 1024;
 export const WEB_FETCH_PORTS: ReadonlySet<string> = new Set(['', '443', '8443']);
 export const WEB_FETCH_ACCEPT = 'text/html, text/plain, application/pdf, application/json';
+/** What a request that may keep the body as a file accepts: the readable types first, then anything. */
+export const WEB_SAVE_ACCEPT = `${WEB_FETCH_ACCEPT}, */*;q=0.8`;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const REFUSED_STATUSES = new Set([401, 403, 429]);
 /** The longest text kept (and cached): the most a caller may ask for. */
@@ -115,6 +130,8 @@ export interface WebFetchRunOptions {
 
 interface Outcome {
   page: CachedPage;
+  /** The body was kept as a file: `page.text` is empty and nothing was cached. */
+  file?: WebSavedFile;
   contentClass: ContentClass;
   bytes: number;
   redirects: number;
@@ -127,6 +144,8 @@ export class WebFetchService {
   readonly cache = new FetchCache();
   /** The whole call's deadline; a test shortens it. */
   deadlineMs = WEB_FETCH_DEADLINE_MS;
+  /** The deadline of a kept file's body, after the headers; a test shortens it. */
+  saveDeadlineMs = WEB_SAVE_DEADLINE_MS;
 
   constructor(
     private readonly http: OutboundHttp,
@@ -166,6 +185,8 @@ export class WebFetchService {
         span.setAttribute('web_fetch.size_class', sizeClassOf(out.bytes));
         span.setAttribute('web_fetch.redirects', out.redirects);
         span.setAttribute('web_fetch.cache_hit', out.cacheHit);
+        span.setAttribute('web_fetch.saved', out.file !== undefined);
+        if (out.file) return { finalUrl: out.page.finalUrl, title: null, text: '', truncated: false, contentType: out.page.contentType, file: out.file };
         const max = Math.max(1, Math.min(req.maxChars, TEXT_KEEP));
         const cut = out.page.text.length > max;
         return { finalUrl: out.page.finalUrl, title: out.page.title, text: cut ? out.page.text.slice(0, max) : out.page.text, truncated: cut || out.page.cut, contentType: out.page.contentType };
@@ -193,7 +214,8 @@ export class WebFetchService {
     if (first) throw new WebToolError(first);
     const href = new URL(req.url).href;
 
-    const hit = this.cache.get(userId, href);
+    // A request that keeps the body whatever it is never answers from the cache of texts.
+    const hit = req.save?.when === 'always' ? undefined : this.cache.get(userId, href);
     if (hit) {
       // Checked again as a fresh read would be: this run's sites and the blocked hosts, at every hop that led to it.
       for (const hop of hit.hops) {
@@ -205,7 +227,7 @@ export class WebFetchService {
 
     // One deadline for the whole call; the run's Stop cancels it too.
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), this.deadlineMs);
+    let timer = setTimeout(() => deadline.abort(), this.deadlineMs);
     timer.unref?.();
     const signal = AbortSignal.any([req.signal, deadline.signal]);
     const endsAt = Date.now() + this.deadlineMs;
@@ -216,9 +238,15 @@ export class WebFetchService {
       const hops: string[] = [href];
       let url = href;
       for (;;) {
-        const res = await this.send(url, signal, Math.max(1, endsAt - Date.now()), () => req.signal.aborted);
-        if (signal.aborted) fail();
+        // With `save`, the answer is opened as a stream: its body is asked for only once this hop is known to be the last.
+        const opened = req.save ? await this.open(url, signal, Math.max(1, endsAt - Date.now()), () => req.signal.aborted) : null;
+        const res = opened ?? (await this.send(url, signal, Math.max(1, endsAt - Date.now()), () => req.signal.aborted));
+        if (signal.aborted) {
+          opened?.body.destroy();
+          fail();
+        }
         if (REDIRECTS.has(res.status)) {
+          opened?.body.destroy();
           const location = res.headers.location;
           if (!location) throw new WebToolError('UNAVAILABLE');
           if (hops.length > WEB_FETCH_MAX_REDIRECTS) throw new WebToolError('BLOCKED');
@@ -234,8 +262,39 @@ export class WebFetchService {
           url = next;
           continue;
         }
-        const bytes = res.bytes ?? Buffer.from(res.body, 'utf8');
         const mediaType = mediaTypeOf(res.headers['content-type']);
+        let bytes: Buffer;
+        if (opened && req.save) {
+          const stream = new BodyReader(opened.body, signal, () => new WebToolError(req.signal.aborted ? 'ABORTED' : 'UNAVAILABLE'));
+          try {
+            if (REFUSED_STATUSES.has(res.status)) throw new WebToolError('BLOCKED');
+            const head = await stream.head(WEB_SAVE_HEAD_BYTES);
+            const headClass = classify(mediaType, head);
+            const ok = res.status >= 200 && res.status <= 299;
+            if (ok && (req.save.when === 'always' || headClass === 'other')) {
+              // A bot-check page is not the file that was asked for.
+              if (headClass === 'html' && challengeOf(decode(head, res.headers['content-type'], true))) throw new WebToolError('BLOCKED');
+              // The headers arrived within the call's deadline; the body has its own.
+              clearTimeout(timer);
+              timer = setTimeout(() => deadline.abort(), this.saveDeadlineMs);
+              timer.unref?.();
+              const file = await req.save.to.save({ name: saveName(res.headers['content-disposition'], url), url, expectedSize: announcedSize(res.headers['content-length']), body: stream.all(), signal });
+              if (signal.aborted) {
+                await req.save.to.discard(file.id).catch(() => undefined);
+                fail();
+              }
+              const page: CachedPage = { hops, finalUrl: url, title: null, text: '', cut: false, contentType: file.contentType };
+              return { page, file, contentClass: headClass, bytes: file.size, redirects: hops.length - 1, cacheHit: false };
+            }
+            // Read as text, as a request without `save`: the same 5 MB cap.
+            bytes = await stream.collect(WEB_FETCH_MAX_BYTES);
+          } finally {
+            stream.close();
+          }
+        } else {
+          const buffered = res as OutboundResponse;
+          bytes = buffered.bytes ?? Buffer.from(buffered.body, 'utf8');
+        }
         const contentClass = classify(mediaType, bytes);
         if (REFUSED_STATUSES.has(res.status)) throw new WebToolError('BLOCKED');
         if (res.status < 200 || res.status > 299) {
@@ -255,15 +314,27 @@ export class WebFetchService {
   }
 
   /** One request, no redirect followed: no cookie, no Authorization, no referrer. Rejects with `WebToolError` only. */
-  private async send(url: string, signal: AbortSignal, timeoutMs: number, stopped: () => boolean): Promise<OutboundResponse> {
-    const request = this.http.send({
-      method: 'GET',
-      url,
-      headers: { 'user-agent': webFetchUserAgent(apiVersion()), accept: WEB_FETCH_ACCEPT, 'accept-encoding': 'identity' },
-      timeoutMs,
-      maxBytes: WEB_FETCH_MAX_BYTES,
+  private send(url: string, signal: AbortSignal, timeoutMs: number, stopped: () => boolean): Promise<OutboundResponse> {
+    return this.exchange(
+      this.http.send({ method: 'GET', url, headers: { 'user-agent': webFetchUserAgent(apiVersion()), accept: WEB_FETCH_ACCEPT, 'accept-encoding': 'identity' }, timeoutMs, maxBytes: WEB_FETCH_MAX_BYTES, signal }),
       signal,
+      stopped,
+    );
+  }
+
+  /**
+   * As `send`, with the body as a stream (a request that may keep it as a file): the same headers, and `Accept` says any type. A body
+   * that arrives after the caller gave up is destroyed.
+   */
+  private open(url: string, signal: AbortSignal, timeoutMs: number, stopped: () => boolean): Promise<OutboundStream> {
+    const request = this.http.open({ method: 'GET', url, headers: { 'user-agent': webFetchUserAgent(apiVersion()), accept: WEB_SAVE_ACCEPT, 'accept-encoding': 'identity' }, timeoutMs, signal });
+    return this.exchange(request, signal, stopped).catch((e: unknown) => {
+      void request.then((late) => late.body.destroy()).catch(() => undefined);
+      throw e;
     });
+  }
+
+  private async exchange<T>(request: Promise<T>, signal: AbortSignal, stopped: () => boolean): Promise<T> {
     // The name's lookup is not cancellable: the race makes a Stop take effect at once all the same.
     const aborted = new Promise<never>((_, reject) => {
       const onAbort = () => reject(new OutboundHttpError('aborted', 'The request was cancelled.'));
@@ -309,5 +380,83 @@ function hostOf(raw: string): string {
     return new URL(raw).host;
   } catch {
     return 'invalid';
+  }
+}
+
+/**
+ * The body of a streamed answer, read in two steps: `head` (the first bytes, to decide what it is), then either `all` (every byte in
+ * order, the head included, for the file store) or `collect` (the whole body in memory, up to a cap, for the text path). Any error of the
+ * stream becomes the `WebToolError` the owner gives.
+ */
+class BodyReader {
+  private readonly iterator: AsyncIterator<Buffer>;
+  private readonly held: Buffer[] = [];
+  private done = false;
+
+  constructor(
+    private readonly body: Readable,
+    /** The owner's Stop and the call's deadline: checked before every chunk, whatever the transport does with it. */
+    private readonly signal: AbortSignal,
+    private readonly failure: () => WebToolError,
+  ) {
+    this.iterator = body[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  }
+
+  private async next(): Promise<Buffer | null> {
+    if (this.done) return null;
+    if (this.signal.aborted) {
+      this.close();
+      throw this.failure();
+    }
+    try {
+      const r = await this.iterator.next();
+      if (r.done) {
+        this.done = true;
+        return null;
+      }
+      return Buffer.isBuffer(r.value) ? r.value : Buffer.from(r.value as Uint8Array);
+    } catch {
+      this.done = true;
+      throw this.failure();
+    }
+  }
+
+  /** The first bytes, at most `max` of them looked at (the chunks read stay whole and are replayed by `all` and `collect`). */
+  async head(max: number): Promise<Buffer> {
+    let size = 0;
+    while (size < max) {
+      const chunk = await this.next();
+      if (!chunk) break;
+      this.held.push(chunk);
+      size += chunk.length;
+    }
+    return Buffer.concat(this.held).subarray(0, max);
+  }
+
+  async *all(): AsyncGenerator<Buffer> {
+    while (this.held.length > 0) yield this.held.shift()!;
+    for (;;) {
+      const chunk = await this.next();
+      if (!chunk) return;
+      yield chunk;
+    }
+  }
+
+  /** The whole body; `TOO_LARGE` at the first byte over `maxBytes`. */
+  async collect(maxBytes: number): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of this.all()) {
+      size += chunk.length;
+      if (size > maxBytes) throw new WebToolError('TOO_LARGE');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  /** Ends the connection: a no-op once the body was read to its end. */
+  close(): void {
+    this.done = true;
+    if (!this.body.destroyed) this.body.destroy();
   }
 }
