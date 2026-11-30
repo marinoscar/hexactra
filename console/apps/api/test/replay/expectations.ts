@@ -102,6 +102,11 @@ export function evaluateChoice(r: ScenarioResult, e: ChoiceExpect): string[] {
   for (const text of e.modelReadIncludes ?? []) if (!r.model.results.some((x) => x.includes(text))) out.push(`modelReadIncludes: no tool result contained "${text}"`);
   for (const text of e.modelReadExcludes ?? []) if (r.model.results.some((x) => x.includes(text))) out.push(`modelReadExcludes: a tool result contained "${text}"`);
   if (e.webCalls !== undefined && r.webCalls !== e.webCalls) out.push(`webCalls: expected ${e.webCalls}, ${r.webCalls} reached the web`);
+  // A file's text (E57.18): the model reads it; a step and the run's memory never hold it.
+  if (e.notRecorded?.length) {
+    const kept = JSON.stringify([r.steps, r.memory ?? null]);
+    for (const text of e.notRecorded) if (kept.includes(text) || kept.includes(JSON.stringify(text).slice(1, -1))) out.push(`notRecorded: a step or the memory contains "${text}"`);
+  }
   // Agent files (E57.12): what is in agent storage at the end, by name and by the hash of the stored bytes.
   if (e.filesStored) {
     const have = r.filesStored;

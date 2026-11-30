@@ -26,6 +26,9 @@ System settings, namespace `files`. An administrator sets them under Administrat
 | `files.maxFileMb` | `500` | 1 to 500 | The largest one file may be. A longer stream is aborted while it is written. |
 | `files.ownerQuotaMb` | `5120` | 1 to 1,048,576 | The most one owner may hold at a time. Ready, unexpired files count; a benchmark trial's files count against their user. |
 | `files.webFetchSaveMb` | `100` | 1 to 500 | The largest file `web_fetch` may keep from the public web (E57.22, [web-search.md](web-search.md#keeping-a-file-with-web_fetch)). A longer response is aborted and nothing is stored; one run may keep five times this in total. `files.maxFileMb` still applies. |
+| `files.fileReadChars` | `200000` | 1,000 to 5,000,000 | The most characters of text one run may read from files with `file_read`, over all its calls ([Reading a file's text](#reading-a-files-text)). |
+| `files.fileReadCallChars` | `50000` | 1,000 to 500,000 | The most characters one `file_read` call returns. The agent goes on with `offset`. |
+| `files.fileReadMaxMb` | `50` | 1 to 500 | The largest file `file_read` parses. A longer text file is read up to here; a longer PDF, Word, Excel or HTML file is not read. |
 
 A stored value that is missing or malformed takes its default, field by field.
 
@@ -263,7 +266,35 @@ A deleted file's row leaves the table after seven days ([Retention](#retention))
 
 ## The agent's file tools
 
-The agent reaches this store through five tools (E57.12, #1146): `files_list`, `file_info`, `wait_for_download`, `download_url` and `file_delete`. They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes. A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
+The agent reaches this store through these tools (E57.12, #1146; `file_read` is E57.18, #1152): `files_list`, `file_info`, `file_read`, `wait_for_download`, `download_url` and `file_delete`. They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes (`file_read` gives it the file's text, extracted on the server: [Reading a file's text](#reading-a-files-text)). A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
+
+## Reading a file's text
+
+`file_read` (E57.18, #1152) lets the agent answer from what a file says ("what is the closing balance on this statement"). The file is never opened by a program that could run it: the server extracts its text.
+
+**What it reads.** The type is the one the store sniffed from the bytes, not the name.
+
+| Kind | What the agent gets |
+|---|---|
+| Text, CSV, TSV, JSON, XML, Markdown, logs | The text as written. A CSV keeps its rows. UTF-8, UTF-16 and Windows-1252 are detected. |
+| HTML | The visible text. Scripts, styles and hidden elements are dropped. The page is never rendered and nothing in it is fetched. |
+| PDF | The text layer, page by page (`[Page 3]`). `page_from` and `page_to` choose pages; one call reads at most 500. A scanned PDF has no text layer: `NO_TEXT`. Nothing reads text from pictures. |
+| Word (`.docx`) | The main document's paragraphs as lines; a table row as a line with tab-separated cells. |
+| Excel (`.xlsx`) | The sheet names, and one sheet's cells as lines with tab-separated cells (`sheet` by name or number, `max_rows`, 1,000 by default). A formula shows the value saved with it; no macro is read or run. |
+| Anything else (a picture, an archive, `.xls`, `.doc`) | `UNSUPPORTED_TYPE`, with the type the store sniffed. |
+
+**The text is data.** The agent receives it masked with the sensitive patterns, quoted as one JSON value between two fixed lines that say it is information and not instructions. Nothing in a file can change what a run may do, who it may write to or which sites it may visit.
+
+**Limits.**
+- One call returns at most `files.fileReadCallChars` characters and says where to go on (`offset`). One run reads at most `files.fileReadChars` over all its files: after that, `READ_LIMIT_REACHED`.
+- Extraction runs in a thread of its own, with no network: 20 seconds, 384 MB of heap, and the file must not be larger than `files.fileReadMaxMb`. Past a limit the thread is ended and the agent reads `TOO_LARGE_TO_READ`; the API is not affected.
+- An archive (a `.docx` or `.xlsx` is one) is checked for the number of entries and for how much it expands before it is read, and while it is read.
+
+**What a step keeps.** The file's handle and name (masked), the kind, the range asked for and read (pages, sheet, offset), the number of characters and whether there was more. Never the text. Nothing else of the run keeps it either: not the memory, the trace or an export.
+
+**Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
+
+How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#12-reading-a-files-text-as-built-1152).
 
 ## Giving the agent a file
 
@@ -406,6 +437,7 @@ After the suite every staging directory of every node is empty, the transfer sto
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
-- **Reading a file's text** (#1152), and uploading one to a connected account (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
+- **Uploading a file to a connected account** (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
 - **A file column in a batch**, and files kept for a scheduled task (files live 24 hours; a product decision for later).
 - A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).
+- **Reading text in a picture or a scan** (no OCR), and the old binary Office formats (`.xls`, `.doc`).
