@@ -62,6 +62,7 @@ describe('the built-in store switch (#711)', () => {
     // The owner chose the store earlier: while it is off, their provider is the Vault path (nothing goes through the store).
     expect((await call('PATCH', '/user-settings', owner.token, { secrets: { provider: 'builtin' } })).statusCode).toBeLessThan(300);
     expect(await policy.activeProvider(owner.userId)).toBe('vault');
+    expect((await call('GET', '/secrets/status', owner.token)).json<{ data: { active: { provider: string } } }>().data.active.provider).toBe('vault');
 
     // On in the admin panel: offered at once.
     await setSwitch(admin.token, true);
@@ -70,10 +71,17 @@ describe('the built-in store switch (#711)', () => {
     expect(status.statusCode).toBe(200);
     expect(status.json<{ data: { provider: string } }>().data.provider).toBe('builtin');
     expect(await policy.activeProvider(owner.userId)).toBe('builtin');
+    // The status the web reads (E58.7, #1218): the built-in store is the active provider and ready with no Vault configured, and it
+    // holds logins only (no identity, no cards), so the task form's saved-logins switch is enabled.
+    const secrets = (await call('GET', '/secrets/status', owner.token)).json<{ data: { active: unknown; providers: { vault: { status: string } } } }>().data;
+    expect(secrets.active).toEqual({ provider: 'builtin', ready: true, identity: false, cards: false });
+    expect(secrets.providers.vault.status).toBe('not_configured');
 
     // Off again: the owner's choice is kept, the store is not used.
     await setSwitch(admin.token, false);
     expect((await call('GET', '/secrets/store/status', owner.token)).statusCode).toBe(404);
     expect(await policy.activeProvider(owner.userId)).toBe('vault');
+    // The Vault path again, not connected: not ready, so the switch says "Connect a secrets provider first."
+    expect((await call('GET', '/secrets/status', owner.token)).json<{ data: { active: unknown } }>().data.active).toEqual({ provider: 'vault', ready: false, identity: false, cards: false });
   });
 });

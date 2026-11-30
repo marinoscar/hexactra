@@ -1,10 +1,23 @@
 // Whether "use my saved logins" can work for this viewer right now, and why not (E37.4, #593): what the task form and
-// the chat settings show next to the switch. Four things must hold: the viewer may read their secrets settings, a
-// provider is connected, and both the deployment's and the owner's switches are on.
+// the chat settings show next to the switch. Four things must hold: the viewer may read their secrets settings, the
+// owner's ACTIVE provider is ready (their Vault connected, or the built-in store chosen: E58.7, #1218), and both the
+// deployment's and the owner's switches are on.
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useEffect, useState } from 'react';
 
-import { getDefaultUseSavedLogins, getStatus, type SecretsStatus } from './api';
+import { getDefaultUseSavedLogins, getStatus, type ActiveSecretsProvider, type SecretsStatus } from './api';
+
+/** The owner's active provider, read from the status; an older server without `active` means the Vault. Pure. */
+export function activeProvider(status: SecretsStatus): ActiveSecretsProvider {
+  if (status.active) return status.active;
+  const vault = status.providers.vault;
+  const connected = vault.status === 'connected';
+  return { provider: 'vault', ready: connected, identity: connected && hasIdentityScopes(vault.scopes), cards: connected && hasCardScopes(vault.scopes) };
+}
+
+/** What the sub-switches say while the built-in store is the provider: it holds logins only. */
+export const BUILTIN_IDENTITY_REASON = 'The built-in store keeps logins only. Choose your Vault on the Secrets page to fill identity details.';
+export const BUILTIN_CARDS_REASON = 'The built-in store keeps logins only. Choose your Vault on the Secrets page to pay with a saved card.';
 
 export interface SavedLoginsAvailability {
   /** The status has been read (or could not be, or is not allowed). */
@@ -32,7 +45,7 @@ export function unavailableReason(status: SecretsStatus | null, canRead: boolean
   if (!canRead) return { reason: 'Saved logins are not available to your account.', fixTo: null };
   if (!status) return { reason: 'Saved logins could not be checked.', fixTo: null };
   if (!status.agentUse.deployment) return { reason: 'An administrator has turned off saved logins for this deployment.', fixTo: null };
-  if (status.providers.vault.status !== 'connected') return { reason: 'Connect a secrets provider first.', fixTo: '/settings/secrets' };
+  if (!activeProvider(status).ready) return { reason: 'Connect a secrets provider first.', fixTo: '/settings/secrets' };
   if (!status.agentUse.user) return { reason: 'Turn on “Let the agent use saved logins” first.', fixTo: '/settings/secrets' };
   return null;
 }
@@ -43,7 +56,9 @@ export const hasIdentityScopes = (scopes: readonly string[] | undefined): boolea
 /** Why the identity sub-switch cannot be used, given that saved logins can. Pure. */
 export function identityReason(status: SecretsStatus | null): string | null {
   if (!status) return 'Saved details could not be checked.';
-  return hasIdentityScopes(status.providers.vault.scopes) ? null : 'Allow “Let the agent fill identity details” on the Secrets page first.';
+  const active = activeProvider(status);
+  if (active.identity) return null;
+  return active.provider === 'builtin' ? BUILTIN_IDENTITY_REASON : 'Allow “Let the agent fill identity details” on the Secrets page first.';
 }
 
 /** Whether a grant's scopes let the agent pay with saved cards (E37.7). */
@@ -52,7 +67,9 @@ export const hasCardScopes = (scopes: readonly string[] | undefined): boolean =>
 /** Why the card sub-switch cannot be used, given that saved logins can. Pure. */
 export function cardsReason(status: SecretsStatus | null): string | null {
   if (!status) return 'Saved cards could not be checked.';
-  return hasCardScopes(status.providers.vault.scopes) ? null : 'Allow “Let the agent pay with a saved card” on the Secrets page first.';
+  const active = activeProvider(status);
+  if (active.cards) return null;
+  return active.provider === 'builtin' ? BUILTIN_CARDS_REASON : 'Allow “Let the agent pay with a saved card” on the Secrets page first.';
 }
 
 export function useSavedLoginsAvailability(): SavedLoginsAvailability {

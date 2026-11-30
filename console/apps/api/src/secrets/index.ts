@@ -4,7 +4,7 @@ export { FABRIC_SECRETS_REGISTRY, FabricSecretsUnavailable, FabricSessionSecrets
 export { SecretsModule } from './secrets.module';
 export { SecretsPolicyService, type AgentUseState } from './secrets-policy.service';
 export { SecretsProviderRegistrar, type RegistrationResult } from './secrets-provider.registrar';
-export { VaultConnectionService, type ProviderOutcome, type SecretsStatusView, type VaultStatusView } from './vault-connection.service';
+export { VaultConnectionService, type ActiveSecretsProviderView, type ProviderOutcome, type SecretsStatusView, type VaultStatusView } from './vault-connection.service';
 export { VaultAccessError, VaultTokenService, type VaultAccess } from './vault-token.service';
 export { SecretsActivityService, ACTIVITY_PAGE_SIZE, type ActivityItem, type ReachItem, type SecretsAdminSummary } from './secrets-activity.service';
 export { SECRETS_ACTIVITY_INGEST_JOB } from './secrets-activity.jobs';
