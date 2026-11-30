@@ -41,4 +41,10 @@ export interface DownloadPort {
   startUrl(req: { url: string; signal: AbortSignal }): Promise<{ downloadId: number }>;
   cancel(req: { downloadId: number }): Promise<void>;
   release(req: { downloadId: number }): Promise<void>;
+  /**
+   * Optional (E57.23, #1157): how many downloads the browser gave to nobody that may have been this job's (it had a page or address open
+   * that the evidence pointed at, among others), counted from the session's start, as of the last `poll`. Never a name. A host that cannot
+   * tell leaves it out, and the tools behave as before.
+   */
+  unmatched?(): number;
 }

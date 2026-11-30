@@ -77,9 +77,9 @@ impl From<TransferError> for AppError {
             TransferError::TooLarge { .. } | TransferError::SizeExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
-            TransferError::BudgetExceeded { .. } | TransferError::StoreFull => {
-                StatusCode::INSUFFICIENT_STORAGE
-            }
+            TransferError::BudgetExceeded { .. }
+            | TransferError::SessionBudgetExceeded { .. }
+            | TransferError::StoreFull => StatusCode::INSUFFICIENT_STORAGE,
             TransferError::WrongDirection { .. }
             | TransferError::PartConflict(_)
             | TransferError::PartInProgress(_)
@@ -218,7 +218,7 @@ async fn receive_part(
     tag = "transfers",
     params(("id" = Uuid, Path, description = "The session")),
     request_body = CreateTransferRequest,
-    description = "Create a transfer for a session: `down` (the client then sends the parts and the session's host reads the content) or `up` (the session's host sends the parts and the client reads the content). `owner_id` must equal the session's owner. Refused with `transfer_too_large` (413) when `size` is over the limit for one transfer and `transfer_budget_exceeded` (507) when the live transfers together would be over the store's budget; nothing is stored in either case.",
+    description = "Create a transfer for a session: `down` (the client then sends the parts and the session's host reads the content) or `up` (the session's host sends the parts and the client reads the content). `owner_id` must equal the session's owner. Refused with `transfer_too_large` (413) when `size` is over the limit for one transfer and `transfer_budget_exceeded` (507) when the live transfers together would be over the store's budget, or this session's would be over one session's share of it (half the store by default, #1157); nothing is stored in either case.",
     responses((status = 201, body = TransferView), (status = 400, description = "Invalid sha256"), (status = 403, description = "`owner_id` is not the session's owner, or the token is not allowed here"), (status = 404, description = "Unknown session"), (status = 409, description = "Session ended"), (status = 413, description = "`transfer_too_large`"), (status = 507, description = "`transfer_budget_exceeded`"), (status = 401, description = "Missing or invalid token"))
 )]
 async fn create(

@@ -54,6 +54,11 @@ pub struct TransferConfig {
     pub max_bytes: u64,
     /// `transfer_total_bytes`: most declared bytes across live transfers.
     pub total_bytes: u64,
+    /// Most declared bytes the live transfers of ONE session may hold
+    /// (#1157): one session's files never take the whole store from the
+    /// others. `None`: half of `total_bytes`, and never less than one
+    /// transfer of `max_bytes` ([`Self::session_share`]).
+    pub session_bytes: Option<u64>,
     /// `transfer_ttl`: lifetime of a transfer, from its creation.
     pub ttl: Duration,
     /// Size of every part but the last. 8 MiB; only tests change it.
@@ -67,9 +72,19 @@ impl TransferConfig {
             dir: dir.into(),
             max_bytes: TRANSFER_MAX_BYTES,
             total_bytes: TRANSFER_TOTAL_BYTES,
+            session_bytes: None,
             ttl: Duration::from_secs(TRANSFER_TTL_SECS),
             part_size: TRANSFER_PART_SIZE,
         }
+    }
+
+    /// The most one session's live transfers may hold together: what
+    /// `session_bytes` says, else half of the store, and always room for
+    /// one transfer of the largest size (never more than the whole store).
+    pub fn session_share(&self) -> u64 {
+        self.session_bytes
+            .unwrap_or((self.total_bytes / 2).max(self.max_bytes))
+            .min(self.total_bytes)
     }
 }
 
@@ -89,6 +104,10 @@ pub enum TransferError {
     TooLarge { size: u64, max: u64 },
     #[error("the transfer store is full: live transfers already hold {held} of {total} bytes")]
     BudgetExceeded { held: u64, total: u64 },
+    /// One session's share of the store is taken (#1157); other sessions
+    /// can still create transfers. Same API code as the store being full.
+    #[error("this session's live transfers already hold {held} of the {share} bytes one session may use; delete the transfers whose bytes are stored")]
+    SessionBudgetExceeded { held: u64, share: u64 },
     #[error("more bytes than the transfer's declared size; the transfer was aborted")]
     SizeExceeded,
     #[error("{0}")]
@@ -121,7 +140,9 @@ impl TransferError {
             TransferError::Invalid(_) => "invalid_request",
             TransferError::WrongDirection { .. } => "transfer_wrong_direction",
             TransferError::TooLarge { .. } => "transfer_too_large",
-            TransferError::BudgetExceeded { .. } => "transfer_budget_exceeded",
+            TransferError::BudgetExceeded { .. } | TransferError::SessionBudgetExceeded { .. } => {
+                "transfer_budget_exceeded"
+            }
             TransferError::SizeExceeded => "transfer_size_exceeded",
             TransferError::PartInvalid(_) => "transfer_part_invalid",
             TransferError::PartConflict(_) => "transfer_part_conflict",
@@ -395,15 +416,26 @@ impl TransferStore {
         let id = Uuid::new_v4();
         let path = cfg.dir.join(format!("{id}.{SPOOL_EXT}"));
         let mut map = self.map();
-        let held: u64 = map
-            .values()
-            .filter(|e| e.expires_at > now && e.st().state != TransferState::Aborted)
-            .map(|e| e.size)
-            .sum();
+        let live = || {
+            map.values()
+                .filter(|e| e.expires_at > now && e.st().state != TransferState::Aborted)
+        };
+        let held: u64 = live().map(|e| e.size).sum();
         if held.saturating_add(size) > cfg.total_bytes {
             return Err(TransferError::BudgetExceeded {
                 held,
                 total: cfg.total_bytes,
+            });
+        }
+        let share = cfg.session_share();
+        let session_held: u64 = live()
+            .filter(|e| e.session_id == session_id)
+            .map(|e| e.size)
+            .sum();
+        if session_held.saturating_add(size) > share {
+            return Err(TransferError::SessionBudgetExceeded {
+                held: session_held,
+                share,
             });
         }
         let file = create_spool(&path).map_err(io_error)?;
@@ -1129,6 +1161,8 @@ mod tests {
         c.part_size = PART;
         c.max_bytes = 100;
         c.total_bytes = 150;
+        // One session may use the whole store here; the share has its own test.
+        c.session_bytes = Some(150);
         TransferStore::open(c).unwrap()
     }
 
@@ -1372,6 +1406,72 @@ mod tests {
         s.abort(b, &i.client).unwrap();
         create(&s, &i, TransferDirection::Up, 50);
         assert_eq!(s.stats().held_bytes, 150);
+    }
+
+    // #1157: one session's transfers never take the whole store from the
+    // others; each session's share is counted on its own.
+    #[tokio::test]
+    async fn one_session_cannot_take_the_whole_store_from_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = TransferConfig::new(dir.path());
+        c.part_size = PART;
+        c.max_bytes = 100;
+        c.total_bytes = 300;
+        let s = TransferStore::open(c).unwrap();
+        assert_eq!(s.config().session_share(), 150);
+        let i = ids();
+        let greedy = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let mk = |session: Uuid, size: u64| {
+            s.create(
+                session,
+                i.host_id,
+                Some("owner-a".into()),
+                TransferDirection::Up,
+                size,
+                None,
+            )
+        };
+        let first = mk(greedy, 100).unwrap().transfer_id;
+        mk(greedy, 50).unwrap();
+        // Its share is full: refused with the store's code, and no file.
+        let refused = mk(greedy, 1).err().unwrap();
+        assert_eq!(
+            refused,
+            TransferError::SessionBudgetExceeded {
+                held: 150,
+                share: 150
+            }
+        );
+        assert_eq!(refused.code(), "transfer_budget_exceeded");
+        assert_eq!(files(dir.path()), 2);
+        // Another session still has its own share of what is left.
+        mk(other, 100).unwrap();
+        mk(other, 50).unwrap();
+        // The store as a whole is now full for everyone.
+        assert!(matches!(
+            mk(Uuid::new_v4(), 1).err(),
+            Some(TransferError::BudgetExceeded {
+                held: 300,
+                total: 300
+            })
+        ));
+        // Deleting what is stored frees the session's share again.
+        s.remove(first, &i.client).unwrap();
+        mk(greedy, 100).unwrap();
+    }
+
+    #[test]
+    fn the_session_share_is_half_the_store_and_always_fits_one_file() {
+        let mut c = TransferConfig::new("/nowhere");
+        assert_eq!(c.session_share(), TRANSFER_TOTAL_BYTES / 2);
+        assert!(c.session_share() >= TRANSFER_MAX_BYTES);
+        c.total_bytes = TRANSFER_MAX_BYTES + 10;
+        assert_eq!(c.session_share(), TRANSFER_MAX_BYTES);
+        c.total_bytes = 10;
+        assert_eq!(c.session_share(), 10);
+        c.session_bytes = Some(5);
+        assert_eq!(c.session_share(), 5);
     }
 
     #[tokio::test]
@@ -1675,6 +1775,10 @@ mod tests {
         );
         assert_eq!(
             TransferError::BudgetExceeded { held: 0, total: 0 }.code(),
+            "transfer_budget_exceeded"
+        );
+        assert_eq!(
+            TransferError::SessionBudgetExceeded { held: 0, share: 0 }.code(),
             "transfer_budget_exceeded"
         );
         assert_eq!(

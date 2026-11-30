@@ -40,6 +40,26 @@ pub use roots::{AttendedEnv, FileRoots, FilesMode};
 /// Default for `files_keep_hours`.
 pub const DEFAULT_KEEP_HOURS: u64 = 24;
 
+/// The file, in an unattended profile's `hexactra-files` directory, that
+/// counts the downloads its browser gave to no session (#1157): the
+/// extension's `downloads_unattributed_total` starts again with the
+/// browser, this one does not. A count and a time, never a name.
+pub const UNATTRIBUTED_FILE: &str = "unattributed.json";
+
+/// How long after the latest unattributed download `hexactra-agent files`
+/// still warns about them.
+pub const UNATTRIBUTED_WARN_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// What [`UNATTRIBUTED_FILE`] holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct UnattributedRecord {
+    /// Downloads this profile's browser gave to no session, since the file
+    /// was made.
+    pub total: u64,
+    /// When the latest one was counted.
+    pub last_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 /// How often the janitor runs after its first pass at agent start.
 pub const JANITOR_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -321,10 +341,74 @@ impl NodeFiles {
         })
     }
 
+    /// Where an unattended profile keeps [`UnattributedRecord`]. `None` in
+    /// attended mode: the person's Chrome gives a download no session
+    /// owns to the person, so nothing is counted there.
+    fn unattributed_path(&self, profile: &str) -> Option<PathBuf> {
+        if self.mode() != FilesMode::Unattended {
+            return None;
+        }
+        let roots = self.roots(profile)?;
+        Some(
+            roots
+                .chrome_download_dir()
+                .parent()?
+                .join(UNATTRIBUTED_FILE),
+        )
+    }
+
+    /// The profile's count of downloads given to no session (#1157).
+    pub fn unattributed(&self, profile: &str) -> Option<UnattributedRecord> {
+        let bytes = std::fs::read(self.unattributed_path(profile)?).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Add `grew` downloads the profile's browser gave to no session.
+    /// Best effort: a file that cannot be written is logged, never an error
+    /// of the action that noticed it.
+    pub fn count_unattributed(&self, profile: &str, grew: u64, now: chrono::DateTime<chrono::Utc>) {
+        if grew == 0 {
+            return;
+        }
+        let Some(path) = self.unattributed_path(profile) else {
+            return;
+        };
+        let mut record = self.unattributed(profile).unwrap_or_default();
+        record.total = record.total.saturating_add(grew);
+        record.last_at = Some(now);
+        let write = || -> std::io::Result<()> {
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            let dir = path
+                .parent()
+                .ok_or_else(|| std::io::Error::other("no directory"))?;
+            std::fs::create_dir_all(dir)?;
+            let tmp = dir.join(format!(".{UNATTRIBUTED_FILE}.{}", Uuid::new_v4()));
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&tmp)?;
+            f.write_all(&serde_json::to_vec(&record).unwrap_or_default())?;
+            drop(f);
+            std::fs::rename(&tmp, &path).inspect_err(|_| {
+                let _ = std::fs::remove_file(&tmp);
+            })
+        };
+        if let Err(e) = write() {
+            tracing::warn!(%profile, error = %e, "could not record an unattributed download");
+        }
+    }
+
     /// `hexactra-agent files`: one line per browser with what its
     /// directories hold, for `hexactra agent doctor`. Counts and sizes
-    /// only: never a file's name.
+    /// only: never a file's name. An unattended profile whose browser
+    /// gave downloads to no session lately has a second, `warn` line.
     pub fn status_lines(&self) -> Vec<String> {
+        self.status_lines_at(chrono::Utc::now())
+    }
+
+    fn status_lines_at(&self, now: chrono::DateTime<chrono::Utc>) -> Vec<String> {
         let mut lines = Vec::new();
         for (profile, roots) in self.all_roots() {
             let (df, db) = janitor::usage(&match self.mode() {
@@ -359,6 +443,20 @@ impl NodeFiles {
                 at.display(),
                 roots.staging_root().display()
             ));
+            if let Some(r) = self.unattributed(&profile) {
+                let recent = r.last_at.is_some_and(|at| {
+                    (now - at).to_std().unwrap_or_default() < UNATTRIBUTED_WARN_FOR
+                });
+                if r.total > 0 && recent {
+                    lines.push(format!(
+                        "warn files {profile}: {} {} could not be matched to one session and {} not kept (the latest {}); give each automation that downloads at the same time its own profile",
+                        r.total,
+                        if r.total == 1 { "download" } else { "downloads" },
+                        if r.total == 1 { "was" } else { "were" },
+                        r.last_at.map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default(),
+                    ));
+                }
+            }
         }
         lines
     }
@@ -763,6 +861,68 @@ mod tests {
         let line = &full.status_lines()[0];
         assert!(line.starts_with("warn files default: "), "{line}");
         assert!(line.contains("downloads and uploads are refused"));
+    }
+
+    // #1157: downloads the browser gave to no session are counted per
+    // profile, survive a browser restart, and are a Doctor warning while
+    // recent; attended mode counts nothing (they are the person's).
+    #[test]
+    fn unattributed_downloads_are_counted_per_profile_and_warned_about_while_recent() {
+        let dir = tempfile::tempdir().unwrap();
+        let profiles = dir.path().join("profiles");
+        let files = NodeFiles::per_profile(
+            &profiles,
+            FilesConfig {
+                files_min_free_bytes: 0,
+                ..Default::default()
+            },
+        );
+        for p in ["default", "work"] {
+            std::fs::create_dir_all(FileRoots::unattended(&profiles.join(p)).chrome_download_dir())
+                .unwrap();
+        }
+        let t0 = chrono::DateTime::parse_from_rfc3339("2026-11-30T10:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        assert_eq!(files.unattributed("default"), None);
+        assert_eq!(files.status_lines_at(t0).len(), 2);
+        files.count_unattributed("default", 2, t0);
+        files.count_unattributed("default", 0, t0 + chrono::Duration::hours(1));
+        files.count_unattributed("default", 1, t0 + chrono::Duration::hours(2));
+        let r = files.unattributed("default").unwrap();
+        assert_eq!(
+            (r.total, r.last_at),
+            (3, Some(t0 + chrono::Duration::hours(2)))
+        );
+        let path = profiles
+            .join("default/hexactra-files")
+            .join(UNATTRIBUTED_FILE);
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(files.unattributed("work"), None);
+        let lines = files.status_lines_at(t0 + chrono::Duration::days(1));
+        let warn: Vec<_> = lines.iter().filter(|l| l.starts_with("warn")).collect();
+        assert_eq!(warn.len(), 1, "{lines:?}");
+        assert_eq!(
+            warn[0],
+            "warn files default: 3 downloads could not be matched to one session and were not kept (the latest 2026-11-30 12:00 UTC); give each automation that downloads at the same time its own profile"
+        );
+        // A week later it is history: no warning.
+        assert!(!files
+            .status_lines_at(t0 + chrono::Duration::days(8))
+            .iter()
+            .any(|l| l.starts_with("warn")));
+        // The janitor never removes it (it is not under a cleaned root).
+        files.sweep(SystemTime::now() + 30 * 24 * HOUR);
+        assert!(path.exists());
+        // Attended mode: nothing is counted or written.
+        let home = dir.path().join("home");
+        let attended = attended(&home);
+        attended.count_unattributed("default", 5, t0);
+        assert_eq!(attended.unattributed("default"), None);
     }
 
     #[test]

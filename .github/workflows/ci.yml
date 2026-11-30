@@ -184,6 +184,13 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload-matrix.e2e.mjs
+      # Automations at the same time (E57.23, #1157): sessions on one profile and on two never get, lose, overwrite or block
+      # each other's files. Every file is checked by sha256 against what the site served to THAT session; a file given to
+      # the wrong session fails its row. A row that cannot be produced here is printed as "not verified here".
+      - name: Run the concurrency e2e
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-concurrency.e2e.mjs
 
   container:
     name: Container stack e2e (Docker)
