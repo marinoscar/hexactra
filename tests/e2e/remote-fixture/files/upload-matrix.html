@@ -1,0 +1,166 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Upload matrix (E57.17)</title>
+<style>
+  body { margin: 0; font: 13px sans-serif; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 2px 4px; min-height: 30px; }
+  .row > * { width: 300px; box-sizing: border-box; }
+  .zone { height: 28px; background: #efe; border: 1px dashed #484; }
+  .btn { display: inline-block; padding: 4px; background: #ddf; border: 1px solid #66a; cursor: pointer; }
+  iframe { height: 30px; border: 1px solid #888; }
+  #sink { width: 10px; height: 10px; }
+</style>
+<!-- One row per way a site takes a file (#1151's matrix). Every file a row receives is sent to /up/... with the row's case
+     name; the test's server records name, size and sha256 of what arrived. `?who=` names the session (case 17). -->
+
+<!-- 1: a visible input in a real form, sent by its submit button (multipart, into a hidden frame). -->
+<form class="row" id="form1" method="post" enctype="multipart/form-data" target="sink">
+  <input type="file" id="visible" name="document" />
+  <button type="submit" id="submit1">Send</button>
+</form>
+<!-- 2: a hidden input behind a styled label, and one behind a styled button that clicks it. -->
+<div class="row">
+  <label class="btn" id="label2" for="hidden2">Choose a file (label)</label>
+  <input type="file" id="hidden2" style="display: none" />
+  <span class="btn" id="button2" role="button">Choose a file (button)</span>
+  <input type="file" id="hidden2b" style="display: none" />
+</div>
+<!-- 3: multiple. 4: single. 5: accept=".pdf". -->
+<div class="row">
+  <input type="file" id="multi" multiple />
+  <input type="file" id="single" />
+  <input type="file" id="pdfonly" accept=".pdf" />
+</div>
+<!-- 6: an input in a same-origin frame, and one in a frame of another site. 7: open and closed shadow roots. -->
+<div class="row">
+  <iframe id="frame6" src="/files/upload-frame-matrix.html?case=framed"></iframe>
+  <iframe id="frame6x" src="__OTHER__/files/upload-frame-matrix.html?case=framed-other"></iframe>
+</div>
+<div class="row">
+  <div id="shadow7"></div>
+  <div id="closed7"></div>
+</div>
+<!-- 8: the input exists only once the button is clicked. 9: the site sends the file the moment it is chosen. -->
+<div class="row">
+  <button id="later8">Attach (input made on click)</button>
+  <input type="file" id="instant9" />
+  <span id="status9">nothing sent</span>
+</div>
+<!-- 10: a drop zone with its hidden input inside (what upload libraries render). 11: a drop zone with no input at all. -->
+<div class="row">
+  <div class="zone" id="zone10">Drop files or click<input type="file" id="zone10input" multiple style="display: none" /></div>
+  <div class="zone" id="zone11">Drop files here (no input)</div>
+</div>
+<!-- 12: showOpenFilePicker. 13: the page reads the file and posts JSON. 14: the page sends the file in slices. -->
+<div class="row">
+  <button id="picker12">Open (File System Access)</button>
+  <input type="file" id="reader13" />
+  <input type="file" id="chunked14" />
+</div>
+<!-- 15: a large file, sent by fetch(FormData). 16: names. 18: disabled. -->
+<div class="row">
+  <input type="file" id="large15" />
+  <input type="file" id="names16" />
+  <input type="file" id="disabled18" disabled />
+</div>
+<iframe name="sink" id="sink"></iframe>
+<script>
+  const who = new URLSearchParams(location.search).get('who') ?? '';
+  const q = (which, extra = {}) => new URLSearchParams({ case: which, who, ...extra });
+  /** What most sites do: a multipart POST of the files with fetch. */
+  window.send = async function (which, files, e) {
+    const fd = new FormData();
+    fd.append('trusted', String(e && e.isTrusted));
+    for (const f of files) fd.append('file', f, f.name);
+    const r = await fetch(`/up/form?${q(which)}`, { method: 'POST', body: fd });
+    return r.text();
+  };
+  const onChange = (id, which = id) => document.getElementById(id).addEventListener('change', (e) => send(which, e.target.files, e));
+
+  // 1: the form's own submit; the input carries the case in the form's action.
+  document.getElementById('form1').action = `/up/form?${q('visible')}`;
+  // 2
+  onChange('hidden2');
+  document.getElementById('button2').onclick = () => document.getElementById('hidden2b').click();
+  onChange('hidden2b');
+  // 3, 4, 5
+  onChange('multi');
+  onChange('single');
+  onChange('pdfonly');
+  // 7: an open shadow root with its input, and a closed one whose button clicks a hidden input.
+  const open = document.getElementById('shadow7').attachShadow({ mode: 'open' });
+  open.innerHTML = '<input type="file" id="inner">';
+  open.getElementById('inner').addEventListener('change', (e) => send('shadowed', e.target.files, e));
+  const closed = document.getElementById('closed7').attachShadow({ mode: 'closed' });
+  closed.innerHTML = '<button id="pick" style="width:290px">Upload (closed shadow root)</button><input type="file" id="hid" style="display:none">';
+  closed.getElementById('pick').onclick = () => closed.getElementById('hid').click();
+  closed.getElementById('hid').addEventListener('change', (e) => send('closed', e.target.files, e));
+  // 8: no input until the click.
+  document.getElementById('later8').onclick = () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.onchange = (e) => send('later', i.files, e);
+    i.click();
+  };
+  // 9: sent on choose, once; the page says so.
+  window.__sent9 = 0;
+  document.getElementById('instant9').addEventListener('change', async (e) => {
+    window.__sent9 += 1;
+    document.getElementById('status9').textContent = 'uploading';
+    await send('instant', e.target.files, e);
+    document.getElementById('status9').textContent = 'uploaded';
+  });
+  // 10: the zone opens its input on click, and takes a drop too.
+  const zone10 = document.getElementById('zone10');
+  const input10 = document.getElementById('zone10input');
+  zone10.addEventListener('click', (e) => e.target === zone10 && input10.click());
+  input10.addEventListener('change', (e) => send('zone-input', e.target.files, e));
+  zone10.addEventListener('dragover', (e) => e.preventDefault());
+  zone10.addEventListener('drop', (e) => {
+    e.preventDefault();
+    send('zone-input-drop', e.dataTransfer.files, e);
+  });
+  // 11: only a drop.
+  const zone11 = document.getElementById('zone11');
+  zone11.addEventListener('dragover', (e) => e.preventDefault());
+  zone11.addEventListener('drop', (e) => {
+    e.preventDefault();
+    send('zone-drop', e.dataTransfer.files, e);
+  });
+  // 12
+  document.getElementById('picker12').onclick = () =>
+    window
+      .showOpenFilePicker()
+      .then(async (hs) => {
+        await send('picker', [await hs[0].getFile()], { isTrusted: 'picker' });
+        window.__picker = 'resolved';
+      })
+      .catch((e) => (window.__picker = String(e)));
+  // 13: FileReader, then JSON.
+  document.getElementById('reader13').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    const r = new FileReader();
+    r.onload = async () => {
+      const base64 = String(r.result).split(',')[1] ?? '';
+      await fetch(`/up/json?${q('reader')}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: f.name, type: f.type, size: f.size, base64 }) });
+      window.__read13 = 'posted';
+    };
+    r.readAsDataURL(f);
+  });
+  // 14: slices of 1 MiB, one request each, in order.
+  document.getElementById('chunked14').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    const size = 1024 * 1024;
+    const count = Math.max(1, Math.ceil(f.size / size));
+    const id = Math.random().toString(16).slice(2);
+    for (let index = 0; index < count; index++) {
+      const r = await fetch(`/up/chunk?${q('chunked', { id, index, count, name: f.name })}`, { method: 'POST', body: f.slice(index * size, (index + 1) * size) });
+      if (!r.ok) throw new Error(await r.text());
+    }
+    window.__chunks14 = count;
+  });
+  // 15, 16, 18
+  onChange('large15', 'large');
+  onChange('names16', 'names');
+  onChange('disabled18', 'disabled');
+</script>
