@@ -197,7 +197,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     appConfirmsPurchases: app?.confirmPurchases === true,
     used,
     // The connections the run may use (E39.7), fixed at its start, and what it may read through them (the policy's context section).
-    connections: { list: s.connections.list, needsBrowser: s.connections.needsBrowser, lazyBrowser: s.connections.lazyBrowser, limits: { messages: context.connectionReadMessages ?? DEFAULT_CONNECTION_READ_LIMITS.messages, chars: context.connectionReadChars ?? DEFAULT_CONNECTION_READ_LIMITS.chars } },
+    connections: { list: s.connections.list, needsBrowser: s.connections.needsBrowser, lazyBrowser: s.connections.lazyBrowser, limits: { messages: context.connectionReadMessages ?? DEFAULT_CONNECTION_READ_LIMITS.messages, chars: context.connectionReadChars ?? DEFAULT_CONNECTION_READ_LIMITS.chars, ...(context.connectionFileBytes !== undefined ? { connectionFileBytes: context.connectionFileBytes } : {}) } },
     flags,
     ...(web ? { web } : {}),
     ...(files ? { files } : {}),

@@ -9,6 +9,8 @@
 // unless it carries the apostrophe, an `If-Match` that is not the current eTag is a 412, and a refresh token rotates.
 //
 // Failures are scripted per request (`throttle`, `fail`, `failAfter`, `drop`), so retry, backoff and ambiguity are tested without a clock.
+import { Readable } from 'node:stream';
+
 import { randomUUID } from 'node:crypto';
 
 import { codeChallengeS256 } from '../../../oauth-client/pkce';
@@ -77,6 +79,10 @@ export interface FakeDriveItem {
   mimeType: string;
   version: number;
   modified: string;
+  /** E57.19: a file whose content is produced on demand (a large file, a stream that breaks): the download serves it instead of `bytes`. */
+  body?: () => Readable;
+  /** The size the item declares when `body` is set (null: none declared). */
+  declaredSize?: number | null;
 }
 
 export interface FakeSheet {
@@ -497,6 +503,7 @@ export class FakeGraph {
     const id = url.pathname.split('/').pop() ?? '';
     for (const a of this.accounts) {
       const item = a.drive.get(id);
+      if (item?.body) return new Response(Readable.toWeb(item.body()) as unknown as BodyInit, { status: 200, headers: { 'content-type': item.mimeType || 'application/octet-stream' } });
       if (item) return new Response(new Uint8Array(item.bytes), { status: 200, headers: { 'content-type': item.mimeType || 'application/octet-stream' } });
     }
     return err(404, 'itemNotFound');
@@ -534,7 +541,7 @@ const safeJson = (s: string): unknown => {
 export const driveItemJson = (i: FakeDriveItem): G => ({
   id: i.id,
   name: i.name,
-  size: i.bytes.length,
+  ...(i.body ? (typeof i.declaredSize === 'number' ? { size: i.declaredSize } : {}) : { size: i.bytes.length }),
   webUrl: `https://files.example.test/${i.id}`,
   lastModifiedDateTime: i.modified,
   eTag: `"etag-${i.id}-${i.version}"`,

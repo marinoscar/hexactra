@@ -18118,6 +18118,8 @@ export interface components {
                     connectionReadMessages?: number;
                     /** @description Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000. */
                     connectionReadChars?: number;
+                    /** @description Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB). */
+                    connectionFileBytes?: number;
                 };
             };
             /** @description True for the user's default policy. */
@@ -18354,6 +18356,8 @@ export interface components {
                         connectionReadMessages?: number;
                         /** @description Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000. */
                         connectionReadChars?: number;
+                        /** @description Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB). */
+                        connectionFileBytes?: number;
                     };
                 };
             }[];
@@ -18514,6 +18518,8 @@ export interface components {
                     connectionReadMessages?: number;
                     /** @description Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000. */
                     connectionReadChars?: number;
+                    /** @description Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB). */
+                    connectionFileBytes?: number;
                 };
             };
         };
@@ -18622,6 +18628,8 @@ export interface components {
                     connectionReadMessages?: number;
                     /** @description Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000. */
                     connectionReadChars?: number;
+                    /** @description Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB). */
+                    connectionFileBytes?: number;
                 };
             };
         };
@@ -22672,6 +22680,8 @@ export interface components {
                         connectionReadMessages?: number;
                         /** @description Most characters of content a run may read through the owner's connections: mail bodies, documents, sheets, events (E39.7). Default 200000. */
                         connectionReadChars?: number;
+                        /** @description Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB). */
+                        connectionFileBytes?: number;
                     };
                 };
             } | null;

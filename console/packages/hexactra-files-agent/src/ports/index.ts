@@ -8,4 +8,4 @@ export * from './upload';
 
 export * from './reader';
 
-// ports:export E57.19 (#1153) `export * from './connection-files';`
+export * from './connection-files';

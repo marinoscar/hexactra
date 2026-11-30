@@ -294,7 +294,7 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 
 **Codes.** `NO_TEXT`, `UNSUPPORTED_TYPE`, `TOO_LARGE_TO_READ`, `PASSWORD_PROTECTED` (the agent is told to ask the owner for a copy without a password), `PARSE_FAILED`, `READ_LIMIT_REACHED`, and the store's own (`FILE_NOT_FOUND`, `FILE_EXPIRED`, `FILES_OFF`, `STORAGE_UNAVAILABLE`). Each is one fixed sentence; no text of a file or of a parser is in one.
 
-How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#11-reading-a-files-text-as-built-1152).
+How it is built and which parsers it uses: [decisions/agent-files.md](decisions/agent-files.md#12-reading-a-files-text-as-built-1152).
 
 ## Giving the agent a file
 
@@ -400,4 +400,5 @@ Every way Chrome hands the agent a file is proven case by case on real, headful 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
 - **Uploading a file to a connected account** (#1154). Uploading a stored file to a website is done: `upload_file` ([runner.md](runner.md#uploading-a-stored-file-to-a-website-e5716)).
 - **A file column in a batch**, and files kept for a scheduled task (files live 24 hours; a product decision for later).
+- A file from a connected account is already there: `file_get` ([connections.md](connections.md#files-between-an-account-and-agent-storage-e5719), #1153).
 - **Reading text in a picture or a scan** (no OCR), and the old binary Office formats (`.xls`, `.doc`).

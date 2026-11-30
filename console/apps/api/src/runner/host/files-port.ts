@@ -10,13 +10,14 @@ import { DEFAULT_FILES_LIMITS, downloadStartedNote, type FilesExt, type FileSite
 import type { FileOwner } from '../../agent-files/agent-files.service';
 import type { HostDeps } from './deps';
 import type { SnapshotFiles } from './files-availability';
+import { connectionFilesPort } from './files/connection-files';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
 import { readerPort } from './files/reader-port';
 import { storePort } from './files/store-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_read'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -48,7 +49,7 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
 
       reader: readerPort(d.agentFiles, s.owner),
 
-      // files:port E57.19 (#1153) `connectionFiles: ...,`
+      connectionFiles: connectionFilesPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId }),
 
       sites: s.sites,
       limits: { ...DEFAULT_FILES_LIMITS },
