@@ -68,6 +68,8 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
   const reason = reasonWords(c);
   const switchable = c.status === 'active' || c.status === 'paused';
   const testable = canWrite && c.status === 'active';
+  const signInRefused = !c.mcp && switchable && health?.needsReconnect === true;
+  const reconnectFirst = !c.mcp && (c.status === 'needs_reconnect' || c.status === 'revoked' || signInRefused || c.drive?.scope === 'narrow');
   return (
     <ListItem aria-label={`Connection ${c.label}`} divider sx={{ alignItems: 'flex-start', py: 1.5, gap: 1, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
       <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
@@ -98,7 +100,13 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
           {c.lastUsedAt ? <RelativeTime iso={c.lastUsedAt} prefix="Last used " /> : 'Not used yet'}
         </Typography>
         <ConnectionDetails connectionId={c.id} canReadRuns={canReadRuns} />
-        {c.drive?.reconnectForFull && c.status === 'active' && (
+        {/* E58.8: the last test found the sign-in refused (a 401 even after a fresh token): Reconnect (next to Test) is the fix. */}
+        {signInRefused && (
+          <Typography variant="body2" color="warning.main" sx={{ mt: 0.75 }}>
+            The service refused this account's sign-in. Reconnect it to use it again.
+          </Typography>
+        )}
+        {c.drive?.reconnectForFull && c.status === 'active' && !signInRefused && (
           <Box sx={{ mt: 1 }}>
             <Typography variant="body2" color="text.secondary">
               Hexactra sees only the Drive files it created or you picked.
@@ -110,9 +118,9 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
             )}
           </Box>
         )}
-        {c.status === 'needs_reconnect' && canWrite && (
+        {c.status === 'needs_reconnect' && canWrite && c.mcp && (
           <Button variant="contained" color="warning" size="small" onClick={onReconnect} disabled={busy} sx={{ mt: 1, ...TOUCH }}>
-            {c.mcp ? 'Update sign-in' : 'Reconnect'}
+            Update sign-in
           </Button>
         )}
       </Box>
@@ -136,6 +144,20 @@ export function ConnectionRow({ connection: c, health, canWrite, canReadRuns, bu
               Test
             </Button>
           ))}
+        {/* E58.8: every Google and Microsoft account has Reconnect next to Test, whatever its status; filled when it is the fix. */}
+        {canWrite && !c.mcp && (
+          <Button
+            variant={reconnectFirst ? 'contained' : 'outlined'}
+            color={reconnectFirst ? 'warning' : 'primary'}
+            size="small"
+            onClick={onReconnect}
+            disabled={busy}
+            data-primary={reconnectFirst ? 'true' : 'false'}
+            sx={{ minHeight: { xs: 44, sm: 36 } }}
+          >
+            Reconnect
+          </Button>
+        )}
         {canWrite && (
           <IconButton aria-label={`Actions for ${c.label}`} onClick={(e) => setAnchor(e.currentTarget)} sx={{ minWidth: 44, minHeight: 44 }}>
             <MoreVertIcon />

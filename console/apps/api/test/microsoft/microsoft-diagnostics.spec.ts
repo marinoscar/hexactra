@@ -71,7 +71,8 @@ describe("a Microsoft connection's stages", () => {
     [400, 'BadRequest', 'FAILED'],
   ])('a Graph %s %s on Documents is %s', async (status, code, expected) => {
     const { fake, adapter, token } = setup();
-    fake.fail((r) => r.path === '/me/drive', status, code);
+    // Twice: a 401 is read again once with a refreshed token (E58.8).
+    fake.fail((r) => r.path === '/me/drive', status, code, 2);
     const stages = await adapter.diagnose(input(token, ['docs_read', 'mail_read']));
     expect(stage(stages, 'capability:docs_read')).toMatchObject({ status: 'fail', code: expected });
     expect(stage(stages, 'capability:mail_read').status).toBe('pass');
@@ -90,6 +91,25 @@ describe("a Microsoft connection's stages", () => {
     const consent = await adapter.diagnose(input(() => Promise.reject(new ConnectionError('CONNECTION_UNAVAILABLE', 'x', { reason: 'admin_consent_required' })), ['mail_read']));
     expect(shape(consent).slice(1, 2)).toEqual([['sign_in', 'fail', 'ADMIN_CONSENT_REQUIRED']]);
     expect(stage(consent, 'capability:mail_read').status).toBe('skipped');
+  });
+
+  it('E58.8: a 401 refreshes the token once and reads again: a valid refresh heals it; a second 401 marks the connection', async () => {
+    const { fake, adapter, account, token } = setup();
+    fake.expireAllTokens();
+    const asked: unknown[] = [];
+    const rejected = jest.fn(() => Promise.resolve(true));
+    const healing: ConnectionDiagnoseInput = { ...input(token, ['mail_read', 'calendar_read']), accessToken: (o) => (asked.push(o), Promise.resolve(o?.rejected ? fake.issue(account) : token)), tokenRejected: rejected };
+    const healed = await adapter.diagnose(healing);
+    expect(stage(healed, 'capability:mail_read')).toMatchObject({ status: 'pass', data: { forced_refresh: true } });
+    expect(stage(healed, 'capability:calendar_read')).toMatchObject({ status: 'pass', data: { forced_refresh: true } });
+    expect(asked.filter((o) => (o as { rejected?: boolean } | undefined)?.rejected)).toHaveLength(1); // one refresh for the whole report
+    expect(rejected).not.toHaveBeenCalled();
+
+    fake.expireAllTokens();
+    const stale: ConnectionDiagnoseInput = { ...input(token, ['mail_read', 'calendar_read']), accessToken: () => Promise.resolve(token), tokenRejected: rejected };
+    const refused = await adapter.diagnose(stale);
+    expect(stage(refused, 'capability:mail_read')).toMatchObject({ status: 'fail', code: 'UNAUTHORIZED', data: { forced_refresh: true } });
+    expect(rejected).toHaveBeenCalledTimes(1);
   });
 
   it("clock warns when Microsoft's Date is more than two minutes off", async () => {

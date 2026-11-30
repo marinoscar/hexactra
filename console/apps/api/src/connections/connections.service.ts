@@ -25,6 +25,7 @@ import { ConnectionTokenStore } from './connection-token.store';
 import { ConnectionTokensService } from './connection-tokens.service';
 import { ConnectionUsageRegistry, type ConnectionUsage } from './connection-usage.registry';
 import { capabilitiesOf, toView, type ConnectionView } from './connection-view';
+import { probeWithRefresh } from './oauth-diagnostics';
 import type { DriveScope } from './drive-scope';
 import { McpCatalogService } from './mcp/mcp-catalog.service';
 import { McpConnectionsService } from './mcp/mcp-connections.service';
@@ -227,13 +228,16 @@ export class ConnectionsService {
     }
     const adapter = isProviderId(row.provider) ? this.registry.get(row.provider) : undefined;
     if (!adapter) throw new ConnectionError('CONNECTION_PROVIDER_UNAVAILABLE', 'This provider is not installed on this deployment.', { reason: 'not_installed' });
-    const accessToken = await this.tokens.getAccessToken(id, userId);
+    let accessToken = await this.tokens.getAccessToken(id, userId);
     const results: TestResult['results'] = [];
     for (const capability of capabilitiesOf(row)) {
       let r: { ok: boolean; code?: string; api?: string };
       try {
-        r = await adapter.probe({ capability, accessToken });
+        // E58.8: a 401 refreshes the token now and probes once more; a second 401 marks the connection `needs_reconnect`.
+        r = await probeWithRefresh(adapter, capability, async (o) => (o?.rejected ? (accessToken = await this.tokens.getAccessToken(id, userId, { rejected: true })) : accessToken), () => this.tokens.tokenRejected(id, userId));
       } catch (e) {
+        // A refused refresh after a 401 (E58.8): the account cannot be used at all, as when the first sign-in fails.
+        if (e instanceof ConnectionError) throw e;
         this.log.warn(`connection probe failed (${e instanceof Error ? e.name : 'error'})`);
         r = { ok: false, code: 'UNAVAILABLE' };
       }

@@ -31,6 +31,8 @@ export interface DiagnosticSummary {
   targetId: string;
   overall: StageStatus;
   at: string;
+  /** E58.8: the last report failed because the provider refused the sign-in: Reconnect fixes it. */
+  needsReconnect?: boolean;
 }
 
 /** What the panel checks. `name` is shown in the panel's title only: it never goes into a copied report. */

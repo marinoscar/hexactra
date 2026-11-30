@@ -810,6 +810,21 @@ describe('the token service', () => {
     expect((await rowOf(id)).statusReason).toBeNull();
   });
 
+  it('E58.8: after a 401 (`rejected`), a refused app or grant marks needs_reconnect; tokenRejected marks it once', async () => {
+    const { s, id } = await connected('conn-tok-rejected');
+    google.failRefresh = { kind: 'invalid_client', times: 1 };
+    await expect(tokens.getAccessToken(id, s.userId, { rejected: true })).rejects.toMatchObject({ code: 'CONNECTION_NEEDS_RECONNECT', details: { reason: 'TOKEN_REJECTED' } });
+    expect(await rowOf(id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'TOKEN_REJECTED', accessExpiresAt: null });
+    const other = await connected('conn-tok-rejected-b');
+    // A token that is not due is refreshed anyway after a 401.
+    const calls = google.refreshCalls.length;
+    await expect(tokens.getAccessToken(other.id, other.s.userId, { rejected: true })).resolves.toContain('MARKER-google-access');
+    expect(google.refreshCalls.length).toBe(calls + 1);
+    expect(await tokens.tokenRejected(other.id, other.s.userId)).toBe(true);
+    expect(await tokens.tokenRejected(other.id, other.s.userId)).toBe(false);
+    expect(await rowOf(other.id)).toMatchObject({ status: 'needs_reconnect', statusReason: 'TOKEN_REJECTED' });
+  });
+
   it('another user\'s connection is not found', async () => {
     const { id } = await connected('conn-tok-owner');
     const other = await login('conn-tok-other');
