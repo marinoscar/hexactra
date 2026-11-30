@@ -12,6 +12,7 @@
 // defaults, idempotency keys, the abort signal) and can be told to fail (`failNext`). The gates (capability off, permission
 // missing, validation, limits) are the hub's, not the fake's, so they behave the same here as with a real adapter.
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
 import {
   CapabilityError,
@@ -56,6 +57,7 @@ import {
   type DocumentText,
 } from '../capabilities';
 import type { ConnectionProviderId } from '../connections.constants';
+import { connectionFileName, exportNotAvailable, fileTooLarge, guardFileStream, notAFile, notSharedWithApp, EXPORT_CONTENT_TYPE, type ConnectionFilePort, type FileExportFormat } from '../files/connection-file-port';
 
 export interface FakeAttachment {
   id: string;
@@ -110,6 +112,8 @@ export class FakeAccount {
   /** Spreadsheet id to tab name to rows, exactly as written: a cell `=SUM(A1)` stays that text. */
   readonly sheets = new Map<string, Map<string, Cell[][]>>();
   readonly uploads = new Map<string, Buffer>();
+  /** E57.19: what the file port streams for a file id, produced on demand (a large file, a stream that breaks). Without an entry: the uploaded bytes. */
+  readonly bodies = new Map<string, () => Readable>();
   readonly writes: FakeWrite[] = [];
   readonly eventKeys = new Map<string, string>();
   /** Files the owner "picked" (`registerPickedFile` fails for any other id when `restrictToPicked` is on). */
@@ -166,7 +170,7 @@ export class FakeAccount {
 }
 
 export interface FakeCall {
-  service: 'mail' | 'calendar' | 'documents';
+  service: 'mail' | 'calendar' | 'documents' | 'files';
   method: string;
   connectionId: string;
   args: unknown[];
@@ -190,7 +194,7 @@ export class FakeCapabilityProvider implements CapabilityProvider {
   private readonly accounts = new Map<string, FakeAccount>();
   private readonly failures: { key: string; error: Error; times: number }[] = [];
   /** Services this provider does not offer (the hub answers NOT_SUPPORTED). */
-  readonly without = new Set<'mail' | 'calendar' | 'documents'>();
+  readonly without = new Set<'mail' | 'calendar' | 'documents' | 'files'>();
 
   constructor(readonly provider: ConnectionProviderId = 'google') {}
 
@@ -436,6 +440,39 @@ export class FakeCapabilityProvider implements CapabilityProvider {
         const folder = a.addFile({ id: newId('created-folder'), name: f.name, kind: 'folder', mimeType: 'application/vnd.google-apps.folder', parentId: f.parentId ?? null });
         a.writes.push({ method: 'documents.createFolder', id: folder.id });
         return folder;
+      },
+    };
+  }
+
+  /**
+   * The connection file port (E57.19): a file of the account as a guarded stream. A native document (`application/vnd.google-apps.*`)
+   * is "exported" (PDF unless asked otherwise); with `restrictToPicked`, a file that was not picked is NOT_SHARED_WITH_APP.
+   */
+  files(ctx: CapabilityContext): ConnectionFilePort | undefined {
+    if (this.without.has('files')) return undefined;
+    const limits = () => ({ maxGetBytes: ctx.limits.fileGetBytes, maxPutBytes: 0, resumable: false });
+    return {
+      limits,
+      getFile: async (ref, opts = {}) => {
+        const a = await this.enter(ctx, 'files', 'getFile', [ref, opts]);
+        const f = a.files.find((x) => x.id === ref.id);
+        if (!f || (a.restrictToPicked && !a.picked.has(f.id) && !f.id.startsWith('created-'))) throw notSharedWithApp();
+        if (f.kind === 'folder') throw notAFile();
+        const native = f.mimeType.startsWith('application/vnd.google-apps.');
+        const format = (opts.exportAs ?? (native ? 'pdf' : undefined)) as FileExportFormat | undefined;
+        if (!native && format !== undefined) throw exportNotAvailable();
+        if (!native && f.size !== null && f.size > limits().maxGetBytes) throw fileTooLarge();
+        const bytes = a.uploads.get(f.id) ?? Buffer.from(native ? `EXPORT(${format})\n${a.docs.get(f.id) ?? ''}` : '');
+        const source = a.bodies.get(f.id)?.() ?? Readable.from([bytes]);
+        return {
+          name: connectionFileName(f.name, native ? format : undefined),
+          contentType: native ? EXPORT_CONTENT_TYPE[format!] : f.mimeType,
+          ...(!native && f.size !== null ? { size: f.size } : {}),
+          stream: guardFileStream(source, { maxBytes: limits().maxGetBytes, signal: ctx.signal }),
+        };
+      },
+      putFile: async () => {
+        throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
       },
     };
   }

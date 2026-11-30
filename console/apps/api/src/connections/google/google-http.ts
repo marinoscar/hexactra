@@ -14,6 +14,8 @@
 //     the very subject, address or file name the owner trusted us with);
 //   * privacy in telemetry: the span and the metrics carry the service, the operation name, the connection id, sizes, attempts and
 //     the status code. No URL (ids and search text sit in it), no subject, address, body, file name, query or cell.
+import type { Readable } from 'node:stream';
+
 import { AppMetricsService } from '@marinoscar/platform-api/host';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 
@@ -54,6 +56,34 @@ export interface GoogleResponse<T = unknown> {
   data: T | null;
   headers: Record<string, string>;
   bytes: number;
+}
+
+/** A streamed answer (E57.19): the headers and the body as it arrives. Only a 2xx is ever returned; anything else was thrown as a typed error. */
+export interface GoogleStream {
+  status: number;
+  headers: Record<string, string>;
+  stream: Readable;
+}
+
+/** The most of an error body that is read to find Google's reason codes. */
+const ERROR_BODY_BYTES = 64 * 1024;
+
+async function readSome(stream: Readable, max: number): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of stream) {
+      const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      size += b.length;
+      if (size > max) break;
+      chunks.push(b);
+    }
+  } catch {
+    // an error body that broke off: the status alone decides
+  } finally {
+    stream.destroy();
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 export interface GoogleHttpOptions {
@@ -122,6 +152,7 @@ export const GOOGLE_REASONS = {
   quota: ['dailylimitexceeded', 'quotaexceeded', 'storagequotaexceeded', 'quota_exceeded', 'dailylimitexceededunreg'],
   disabled: ['accessnotconfigured', 'service_disabled'],
   notPicked: ['appnotauthorizedtofile'],
+  exportTooLarge: ['exportsizelimitexceeded'],
 } as const;
 
 /** The reason codes and the status word of a Google error body: a closed reading, never the message. */
@@ -153,6 +184,7 @@ export function mapGoogleError(status: number, body: unknown, retryAfterMs?: num
     if (anyOf(reasons, GOOGLE_REASONS.rate)) return new CapabilityError('RATE_LIMITED', { retryAfterMs });
     if (anyOf(reasons, GOOGLE_REASONS.quota)) return new CapabilityError('QUOTA_EXCEEDED');
     if (anyOf(reasons, GOOGLE_REASONS.disabled)) return new CapabilityError('PROVIDER_ERROR', { status, reason: 'API_DISABLED' });
+    if (anyOf(reasons, GOOGLE_REASONS.exportTooLarge)) return new CapabilityError('TOO_LARGE', { reason: 'EXPORT_LIMIT' });
     if (anyOf(reasons, GOOGLE_REASONS.notPicked)) return new CapabilityError('PERMISSION_MISSING', { reason: 'NOT_PICKED', status });
     return new CapabilityError('PERMISSION_MISSING', { reason: 'FORBIDDEN', status });
   }
@@ -214,6 +246,106 @@ export class GoogleHttp {
         span.end();
       }
     });
+  }
+
+  /**
+   * One GET whose body is a file (E57.19, `alt=media` and `files.export`): the same token, 401 refresh, backoff and typed errors as
+   * `call`, up to the moment Google's headers arrive. The body is then handed over unread; the caller caps and guards it
+   * (`guardFileStream`). The span covers the wait for the headers and carries no size of the body. A concurrency slot is held for
+   * the headers only: a long download does not block the connection's other calls.
+   */
+  async stream(tokens: TokenSource, ctx: ConnectionContext, call: Omit<GoogleCall, 'method' | 'json' | 'raw' | 'idempotent' | 'accept' | 'maxBytes'>): Promise<GoogleStream> {
+    return tracer().startActiveSpan(`google ${call.service}.${call.op}`, async (span) => {
+      const started = Date.now();
+      span.setAttribute('connection.id', ctx.connectionId);
+      span.setAttribute('google.service', call.service);
+      span.setAttribute('google.operation', call.op);
+      try {
+        const res = await this.streamAttempts(tokens, ctx, { ...call, method: 'GET', idempotent: true }, span);
+        span.setAttribute('http.response.status_code', res.status);
+        return res;
+      } catch (e) {
+        const err = toCapabilityError(e, ctx);
+        span.setAttribute('error.code', err.code);
+        if (err.details.status !== undefined) span.setAttribute('http.response.status_code', err.details.status);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw err;
+      } finally {
+        this.metrics?.record('googleRequestDuration', Date.now() - started, { service: call.service });
+        span.end();
+      }
+    });
+  }
+
+  private async streamAttempts(tokens: TokenSource, ctx: ConnectionContext, call: GoogleCall, span: { setAttribute(k: string, v: number): void }): Promise<GoogleStream> {
+    let refreshed = false;
+    // Only the try right after a 401 asks for a new token; a later retry (a rate limit, a 5xx) reuses it.
+    let force = false;
+    for (let attempt = 1; ; attempt++) {
+      span.setAttribute('attempts', attempt);
+      if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
+      let accessToken = await tokens.getAccessToken(ctx.connectionId, ctx.userId, force ? { forceRefresh: true } : undefined);
+      force = false;
+      let res;
+      try {
+        res = await this.limiter(ctx.connectionId).run(async () => {
+          if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
+          // `OutboundHttp.open` (E57.22): the checked and pinned address, no redirect followed, the body unread. Any type is accepted: a file.
+          const opened = await this.http.open({ method: 'GET', url: this.url(call), headers: { authorization: `Bearer ${accessToken}`, accept: '*/*' }, timeoutMs: call.timeoutMs ?? 30_000, signal: ctx.signal });
+          return { status: opened.status, headers: opened.headers, stream: opened.body };
+        }, ctx.signal);
+      } catch (e) {
+        accessToken = '';
+        if (e instanceof CapabilityError) {
+          if (e.code === 'ABORTED') this.count(call.service, 'aborted');
+          throw e;
+        }
+        if (!(e instanceof OutboundHttpError)) throw e;
+        if (e.code === 'aborted') {
+          this.count(call.service, 'aborted');
+          throw new CapabilityError('ABORTED');
+        }
+        this.count(call.service, 'network');
+        const transient = e.code === 'timeout' || e.code === 'network' || e.code === 'unresolvable';
+        if (transient && attempt < this.maxTries) {
+          await this.sleep(this.backoff(attempt), ctx.signal);
+          continue;
+        }
+        throw new CapabilityError('PROVIDER_ERROR', { status: 0 });
+      }
+      accessToken = '';
+      this.count(call.service, outcomeOf(res.status));
+      if (res.status >= 200 && res.status < 300) return res;
+      // Not a file: the (small) error body is read for its reason codes and the connection is closed.
+      const data = parseJson<unknown>(await readSome(res.stream, ERROR_BODY_BYTES));
+      if (res.status === 401) {
+        if (!refreshed) {
+          refreshed = true;
+          force = true;
+          continue;
+        }
+        throw new CapabilityError('CONNECTION_NEEDS_RECONNECT', { reason: 'UNAUTHORIZED' });
+      }
+      const retryAfterMs = parseRetryAfter(res.headers['retry-after']);
+      const error = mapGoogleError(res.status, data, retryAfterMs);
+      if (error.code === 'RATE_LIMITED') {
+        const wait = retryAfterMs ?? this.backoff(attempt);
+        if (attempt < this.maxTries && wait <= GOOGLE_MAX_WAIT_MS) {
+          await this.sleep(wait, ctx.signal);
+          continue;
+        }
+        throw new CapabilityError('RATE_LIMITED', { retryAfterMs: wait });
+      }
+      if (res.status >= 500) {
+        if (attempt < this.maxTries) {
+          await this.sleep(retryAfterMs !== undefined && retryAfterMs <= GOOGLE_MAX_WAIT_MS ? retryAfterMs : this.backoff(attempt), ctx.signal);
+          continue;
+        }
+        throw new CapabilityError('PROVIDER_ERROR', { status: res.status });
+      }
+      // A redirect is never followed (the transport does not, and a file is served from the address that was asked).
+      throw res.status >= 300 && res.status < 400 ? new CapabilityError('PROVIDER_ERROR', { status: 502, reason: 'BAD_RESPONSE' }) : error;
+    }
   }
 
   private limiter(connectionId: string): Semaphore {

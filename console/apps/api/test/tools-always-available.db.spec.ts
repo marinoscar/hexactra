@@ -353,6 +353,32 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
       expect(model.outputs[0]).toBe('Agent files are switched off. Tell the owner.');
     });
 
+    it.each<Kind>(['task run', 'one-off run', "chat's run"])("E57.19: a %s is offered file_get while files are on and an account's Documents read switch is on; either switch off removes exactly it", async (kind) => {
+      const grant = (capabilities: string[]) => kit.prisma.connection.update({ where: { id: o.google.id }, data: { capabilities, grantedScopes: capabilities } });
+      const DOCS = ['docs_search', 'docs_read', 'sheet_read', 'file_get'];
+      try {
+        // The owner has no Documents switch on: the tool is not there, whatever else is.
+        const before = (await offered(o, kind)).names;
+        expect(before).not.toContain('file_get');
+        await grant(['mail_read', 'mail_send', 'docs_read']);
+        const on = (await offered(o, kind)).names;
+        expect(on.filter((n) => !before.includes(n))).toEqual(DOCS);
+        // With the document reads, before the MCP tools and the file tools.
+        expect(on.indexOf('file_get')).toBeGreaterThan(on.indexOf('sheet_read'));
+        expect(on.indexOf('file_get')).toBeLessThan(on.indexOf('files_list'));
+        // Files off: the document reads stay, `file_get` goes with the file tools.
+        enabled = false;
+        const filesOff = (await offered(o, kind)).names;
+        expect(on.filter((n) => !filesOff.includes(n))).toEqual(['file_get', ...FILES]);
+        enabled = true;
+        // The Documents switch off again: back to where it started.
+        await grant(['mail_read', 'mail_send']);
+        expect((await offered(o, kind)).names).toEqual(before);
+      } finally {
+        await grant(['mail_read', 'mail_send']);
+      }
+    });
+
     it("never offers another owner's file: the store is scoped to the run's owner", async () => {
       const { Readable } = require('node:stream') as typeof import('node:stream');
       const stranger = await login(app, `taa-files-stranger-${stamp}@example.test`);

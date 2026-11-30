@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { CapabilityError, isCapabilityError, type CalendarCapability, type DocumentsCapability, type MailCapability } from '../../../../connections/capabilities';
 import { groupOf, isCapability, type Capability } from '../../../../connections/connections.constants';
+import type { ConnectionFilePort } from '../../../../connections/files/connection-file-port';
 import type { QuestionAction } from '../../../../questions/questions.contract';
 import type { SnapshotConnection } from '../../../../policies/policy-snapshot';
 import { clip, digest, LEASE_LOST_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
@@ -130,7 +131,7 @@ export async function pickConnection(ctx: HostContext, ref: string | null | unde
 // ---------------------------------------------------------------------------------------------------------------------------
 // Calling the capability
 
-export type Cap = { mail: MailCapability; calendar: CalendarCapability; documents: DocumentsCapability };
+export type Cap = { mail: MailCapability; calendar: CalendarCapability; documents: DocumentsCapability; files: ConnectionFilePort };
 
 /** Plain instructions for a typed failure (`CapabilityError`): what happened to the owner's account, never a provider's own text. */
 export function errorText(e: unknown, label: string): string {
@@ -177,11 +178,10 @@ export type Called<T> = { ok: true; value: T } | { ok: false; error: CapabilityE
 
 /**
  * Calls one capability of one connection. A rate limit is waited out once (the provider's `Retry-After`, at most ten seconds); every other
- * typed failure is returned as an instruction. A failure that is not a `CapabilityError` is a bug: it is rethrown, the tool wrapper records it.
+ * typed failure is returned as an instruction. `signal` defaults to the owner's Stop; a call with a deadline of its own passes both. A failure that is not a `CapabilityError` is a bug: it is rethrown, the tool wrapper records it.
  */
-export async function callConnection<S extends Service, T>(ctx: HostContext, target: { id: string; label: string }, service: S, fn: (cap: Cap[S]) => Promise<T>): Promise<Called<T>> {
+export async function callConnection<S extends keyof Cap, T>(ctx: HostContext, target: { id: string; label: string }, service: S, fn: (cap: Cap[S]) => Promise<T>, signal: AbortSignal = ctx.ports.control.abortSignal): Promise<Called<T>> {
   const hub = ctx.ext.d.connections!;
-  const signal = ctx.ports.control.abortSignal;
   const cap = (): Cap[S] => hub[service]({ connectionId: target.id, userId: ctx.run.userId, signal }) as Cap[S];
   for (let attempt = 0; ; attempt += 1) {
     try {

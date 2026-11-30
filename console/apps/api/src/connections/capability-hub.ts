@@ -16,6 +16,9 @@
 //   7. any failure becomes a `CapabilityError`: the token service's `ConnectionError` is translated, an unknown exception is a
 //      PROVIDER_ERROR with no message copied.
 //
+// A file's bytes take the same steps through `hub.files(ctx)` (E57.19, the connection file port): the result is a stream, so step 6 is
+// the port's guard (size cap, closed codes) instead of a result schema.
+//
 // It has no Nest or Prisma dependency: `ConnectionCapabilities` (connection-capabilities.service.ts) wires the database lookup,
 // and tests build one over `InMemoryConnections` (connections/testing/).
 import type { z } from 'zod';
@@ -40,6 +43,7 @@ import {
 import type { CapabilityProviderRegistry } from './capability-provider.registry';
 import type { Capability, ConnectionProviderId } from './connections.constants';
 import { ConnectionError } from './connections.errors';
+import { FILE_EXPORT_FORMATS, type ConnectionFileContent, type ConnectionFilePort, type FileRef, type GetFileOptions, type PutFileInput, type PutFileResult } from './files/connection-file-port';
 
 /** The connection as the hub needs it: what the owner switched on and what the provider granted. */
 export interface CapabilityConnection {
@@ -110,6 +114,60 @@ export class CapabilityHub {
     return this.bind<DocumentsCapability>('documents', ctx);
   }
 
+  /**
+   * The connection file port of one connection (E57.19): a file's bytes as a stream. The same steps as every other call, in the same
+   * order (signal, the connection as it is now, the switch and the grant before any request, the arguments); the result is a stream,
+   * so it is not validated against a schema: the port guards it (size cap, closed codes) and the hub maps whatever the call threw.
+   * `getFile` is a read (`docs_read`), `putFile` a write (`docs_write`).
+   */
+  files(ctx: ConnectionContext): ConnectionFilePort {
+    return {
+      getFile: (ref: FileRef, opts?: GetFileOptions): Promise<ConnectionFileContent> =>
+        this.transfer(ctx, 'docs_read', 'getFile', (port) => {
+          if (!ref || typeof ref.id !== 'string' || ref.id.length < 1 || ref.id.length > 2048 || (ref.parent !== undefined && (typeof ref.parent !== 'string' || ref.parent.length < 1 || ref.parent.length > 2048))) throw new CapabilityError('INVALID_INPUT', { issues: ['ref'] });
+          if (opts?.exportAs !== undefined && !(FILE_EXPORT_FORMATS as readonly string[]).includes(opts.exportAs)) throw new CapabilityError('INVALID_INPUT', { issues: ['exportAs'] });
+          return port.getFile({ id: ref.id, ...(ref.parent !== undefined ? { parent: ref.parent } : {}) }, opts?.exportAs !== undefined ? { exportAs: opts.exportAs } : {});
+        }),
+      putFile: (input: PutFileInput): Promise<PutFileResult> =>
+        this.transfer(ctx, 'docs_write', 'putFile', (port) => {
+          const bad = !input || typeof input.name !== 'string' || input.name.length < 1 || input.name.length > 255 || typeof input.contentType !== 'string' || !Number.isSafeInteger(input.size) || input.size < 0 || !input.stream;
+          if (bad) throw new CapabilityError('INVALID_INPUT', { issues: ['input'] });
+          if (port.limits().maxPutBytes <= 0) throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+          if (input.size > port.limits().maxPutBytes) throw new CapabilityError('TOO_LARGE', { reason: 'FILE_BYTES' });
+          return port.putFile(input);
+        }),
+      // The limits of the hub: a caller can read them without a connection. An adapter may be stricter in what it streams.
+      limits: () => ({ maxGetBytes: this.limits.fileGetBytes, maxPutBytes: 0, resumable: false }),
+    };
+  }
+
+  private async transfer<T>(ctx: ConnectionContext, capability: Capability, method: 'getFile' | 'putFile', run: (port: ConnectionFilePort) => Promise<T>): Promise<T> {
+    try {
+      const { conn, cctx, provider } = await this.gate(ctx, [capability]);
+      const port = provider?.files?.(cctx);
+      if (!port || typeof port[method] !== 'function') throw new CapabilityError('NOT_SUPPORTED', { reason: provider ? 'OPERATION' : 'PROVIDER' });
+      const result = await run(port);
+      await this.deps.markUsed?.(ctx.userId, conn.id).catch(() => undefined);
+      return result;
+    } catch (e) {
+      throw toCapabilityError(e, ctx);
+    }
+  }
+
+  /** Steps 1 to 3: the signal, the connection as it is now, the switches and the grants. Before any network request. */
+  private async gate(ctx: ConnectionContext, needed: readonly Capability[]): Promise<{ conn: CapabilityConnection; cctx: CapabilityContext; provider: CapabilityProvider | undefined }> {
+    if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
+    const conn = await this.deps.lookup(ctx);
+    if (!conn) throw new CapabilityError('CONNECTION_NOT_FOUND');
+    if (conn.status === 'paused') throw new CapabilityError('CONNECTION_PAUSED', { label: conn.label });
+    if (conn.status !== 'active') throw new CapabilityError('CONNECTION_NEEDS_RECONNECT', { label: conn.label, reason: conn.statusReason ?? 'NEEDS_RECONNECT' });
+    // The gate, before any request: the switches first (the owner's decision), then the grants (the provider's).
+    for (const capability of needed) if (!conn.capabilities.includes(capability)) throw new CapabilityError('CAPABILITY_OFF', { capability, label: conn.label });
+    for (const capability of needed) if (!conn.granted.includes(capability)) throw new CapabilityError('PERMISSION_MISSING', { capability, label: conn.label, reason: 'SCOPE' });
+    const cctx: CapabilityContext = { ...ctx, limits: this.limits, connection: { provider: conn.provider, label: conn.label, accountEmail: conn.accountEmail, capabilities: conn.capabilities, accountId: conn.accountId } };
+    return { conn, cctx, provider: this.deps.providers.get(conn.provider) };
+  }
+
   private bind<T>(service: CapabilityService, ctx: ConnectionContext): T {
     const out: Record<string, unknown> = {};
     for (const [name, spec] of Object.entries(CAPABILITY_METHODS[service] as Record<string, MethodSpec>)) {
@@ -120,23 +178,12 @@ export class CapabilityHub {
 
   private async call(service: CapabilityService, method: string, spec: MethodSpec, ctx: ConnectionContext, args: unknown[]): Promise<unknown> {
     try {
-      if (ctx.signal?.aborted) throw new CapabilityError('ABORTED');
-      const conn = await this.deps.lookup(ctx);
-      if (!conn) throw new CapabilityError('CONNECTION_NOT_FOUND');
-      if (conn.status === 'paused') throw new CapabilityError('CONNECTION_PAUSED', { label: conn.label });
-      if (conn.status !== 'active') throw new CapabilityError('CONNECTION_NEEDS_RECONNECT', { label: conn.label, reason: conn.statusReason ?? 'NEEDS_RECONNECT' });
-
-      // The gate, before any request: the switches first (the owner's decision), then the grants (the provider's).
-      const needed = capabilitiesNeeded(spec, args);
-      for (const capability of needed) if (!conn.capabilities.includes(capability)) throw new CapabilityError('CAPABILITY_OFF', { capability, label: conn.label });
-      for (const capability of needed) if (!conn.granted.includes(capability)) throw new CapabilityError('PERMISSION_MISSING', { capability, label: conn.label, reason: 'SCOPE' });
+      const { cctx, provider } = await this.gate(ctx, capabilitiesNeeded(spec, args));
 
       const parsed = spec.args.safeParse(args);
       if (!parsed.success) throw new CapabilityError('INVALID_INPUT', { issues: issuePaths(parsed.error) });
       checkInputLimits(service, method, parsed.data, this.limits);
 
-      const provider: CapabilityProvider | undefined = this.deps.providers.get(conn.provider);
-      const cctx: CapabilityContext = { ...ctx, limits: this.limits, connection: { provider: conn.provider, label: conn.label, accountEmail: conn.accountEmail, capabilities: conn.capabilities, accountId: conn.accountId } };
       const impl = provider?.[service]?.(cctx) as Record<string, (...a: unknown[]) => Promise<unknown>> | undefined;
       const fn = impl?.[method];
       if (!fn) throw new CapabilityError('NOT_SUPPORTED', { reason: provider ? 'OPERATION' : 'PROVIDER' });

@@ -963,6 +963,12 @@
                       "type": "integer",
                       "minimum": 1000,
                       "maximum": 2000000
+                    },
+                    "connectionFileBytes": {
+                      "description": "Most bytes of files a run may bring from the owner's connected accounts into agent storage (E57.19). Default 1073741824 (1 GB).",
+                      "type": "integer",
+                      "minimum": 1048576,
+                      "maximum": 53687091200
                     }
                   },
                   "required": [

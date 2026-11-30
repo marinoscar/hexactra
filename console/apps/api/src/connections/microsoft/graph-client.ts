@@ -12,6 +12,9 @@
 //   * errors are mapped to `CapabilityError` with a closed code and the HTTP status; Graph's message text is NEVER copied or logged
 //     because it can carry a subject, an address or a file name (its `error.code` is a stable identifier and is kept);
 //   * telemetry carries the operation name, the connection id, the status, sizes, counts and durations, never content.
+import { Readable } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+
 import { Logger } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 
@@ -68,7 +71,11 @@ export interface GraphRequest {
   body?: Buffer;
   contentType?: string;
   /** What to read from the answer. */
-  accept?: 'json' | 'buffer' | 'none';
+  /**
+   * `stream` (E57.19): a successful answer's body is handed over unread as `GraphResponse.stream` (a file's bytes); the timeout
+   * then covers the wait for the headers only, and the caller caps and guards the body (`guardFileStream`).
+   */
+  accept?: 'json' | 'buffer' | 'none' | 'stream';
   /** Statuses that are an answer and not an error (a 404 where "not there" is expected). */
   okStatuses?: readonly number[];
   /** A request that may be repeated after a 5xx or a dropped connection (default: GET, PUT and DELETE). */
@@ -86,6 +93,8 @@ export interface GraphResponse {
   headers: Headers;
   json: unknown;
   buffer: Buffer | null;
+  /** `accept: 'stream'` and a 2xx: the body, unread. */
+  stream?: Readable | null;
 }
 
 export interface GraphClientOptions {
@@ -240,6 +249,10 @@ export class GraphClient {
       }
       forceRefresh = false;
       const status = res?.status ?? 0;
+      if (res && req.accept === 'stream' && status >= 200 && status < 300 && res.body) {
+        this.telemetry.record({ op: req.op, connectionId: ctx.connectionId, status, attempt, durationMs: Date.now() - started, requestBytes: 0, responseBytes: 0 });
+        return { status, headers: res.headers, json: null, buffer: null, stream: Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>) };
+      }
       const buffer = res && req.accept !== 'none' && status !== 204 ? Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
       this.telemetry.record({ op: req.op, connectionId: ctx.connectionId, status, attempt, durationMs: Date.now() - started, requestBytes: req.body?.length ?? (req.json === undefined ? 0 : JSON.stringify(req.json).length), responseBytes: buffer?.length ?? 0 });
 
@@ -278,6 +291,16 @@ export class GraphClient {
     } else if (req.body) {
       headers['content-type'] = req.contentType ?? 'application/octet-stream';
       body = req.body;
+    }
+    if (req.accept === 'stream') {
+      // The deadline is for the headers: once they arrived it is cleared, so a long body is cut only by the caller's signal.
+      const deadline = new AbortController();
+      const timer = setTimeout(() => deadline.abort(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), this.timeoutMs);
+      try {
+        return await this.doFetch(this.url(req), { method: req.method, headers, signal: ctx.signal ? AbortSignal.any([ctx.signal, deadline.signal]) : deadline.signal, redirect: 'manual' });
+      } finally {
+        clearTimeout(timer);
+      }
     }
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
