@@ -513,6 +513,80 @@ impl BrowserPool {
         crate::download_pull::run(ctx, &browser, &self.files, &req).await
     }
 
+    /// Run a `save_dialog_accept` action (E57.14, #1148): accept the native
+    /// Save dialog of the profile's Chrome. A browser is never started for
+    /// it: with none running there is no dialog.
+    ///
+    /// Unlike a model's `desktop_*` action, this is allowed in a session
+    /// confined to allowed sites: the agent acts only on a dialog it
+    /// checked is this profile's Chrome's, and types only a path it built
+    /// (`docs/decisions/agent-files.md`, section 8).
+    pub async fn save_dialog_accept(
+        &self,
+        ctx: &crate::download_pull::PullCtx,
+        session_id: Uuid,
+        profile: &str,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
+        if !valid_profile_name(profile) {
+            return failure(format!("invalid profile name {profile:?}"));
+        }
+        let (launcher, bridge, busy) = match self.entry(profile).await {
+            Ok(e) => e,
+            Err(e) => return failure(format!("profile {profile}: {e:#}")),
+        };
+        let _busy = busy.lock().await; // per-profile ordering
+        if Utc::now() >= deadline {
+            return failure(
+                "expired while an earlier action on this browser was still running; it did not run",
+            );
+        }
+        let browser = crate::save_dialog::BridgeSaveBrowser {
+            bridge: &bridge,
+            allowed_domains,
+        };
+        let req = crate::save_dialog::AcceptRequest {
+            profile,
+            session: session_id,
+            deadline,
+        };
+        let r = crate::save_dialog::accept(
+            ctx,
+            &crate::save_dialog::XdotoolSaveDialogs,
+            &browser,
+            &self.desktop,
+            &self.files,
+            &req,
+        )
+        .await;
+        launcher.touch().await;
+        r
+    }
+
+    /// Run a `save_pull` action (E57.14, #1148): stream a file a page saved
+    /// through its Save dialog to the transfer store, then delete it. No
+    /// browser lock is held.
+    pub async fn save_pull(
+        &self,
+        ctx: &crate::download_pull::PullCtx,
+        session_id: Uuid,
+        profile: &str,
+        save_id: Uuid,
+        deadline: DateTime<Utc>,
+    ) -> OperationResult {
+        if !valid_profile_name(profile) {
+            return failure(format!("invalid profile name {profile:?}"));
+        }
+        let req = crate::save_dialog::SavePullRequest {
+            profile,
+            session: session_id,
+            save_id,
+            deadline,
+        };
+        crate::save_dialog::pull(ctx, &self.files, &req).await
+    }
+
     /// A session on `profile` ended (#1142): tell its browser, if one is
     /// running, to forget the session's tabs. Never starts a browser, and
     /// does not wait for an action in flight. Returns whether it was told.

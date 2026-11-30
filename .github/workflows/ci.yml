@@ -135,7 +135,8 @@ jobs:
       # Chromium (not branded Chrome) honours --load-extension.
       - name: Install Chromium and Xvfb
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool imagemagick
+          # poppler-utils: the save e2e reads a PDF's text with pdftotext (E57.14, #1148).
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool imagemagick poppler-utils
           npx -y playwright@1.49.1 install --with-deps chromium
           # Ubuntu 24.04 restricts unprivileged user namespaces, which the
           # Chromium sandbox needs; allow them instead of disabling the sandbox.
@@ -159,6 +160,13 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-download.e2e.mjs
+      # The page as a PDF and the native Save dialog on real, headful Chromium (E57.14, #1148): print_pdf stores a PDF whose
+      # text is the page's; a page's showSaveFilePicker dialog and a download's own Save dialog are answered by the node agent
+      # with xdotool (an argument vector); with no dialog nothing is typed. A failing row fails the step.
+      - name: Run the save e2e (PDF and the native Save dialog)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-save.e2e.mjs
       # The upload matrix (E57.17, #1151): every way a site takes a file, on real, headful Chromium, from the fabric's
       # upload_file to what the site's own server received (name, size, sha256). Its console rows run the console's
       # upload_file tool (the real host upload port and fabric client) against the same stack, so the console is installed

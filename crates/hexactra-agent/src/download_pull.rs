@@ -59,6 +59,9 @@ use crate::browser_bridge::BrowserBridge;
 use crate::files::confine::Root;
 use crate::files::{ConfineError, ConfinedFile, FileRoots, NodeFiles};
 
+/// Where the slot numbers of natively saved files start (#1148): above any
+/// download id, which is at most `i32::MAX`.
+const SAVE_SLOT_BASE: u64 = 1 << 40;
 /// How often one part is sent before the pull gives up (and can be resumed).
 const PART_ATTEMPTS: u32 = 3;
 /// Kept back from the action's deadline for step 6 and the report.
@@ -75,7 +78,7 @@ pub struct PullFailure {
 }
 
 impl PullFailure {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             message: message.into(),
@@ -221,6 +224,11 @@ struct Stats {
 #[derive(Default)]
 pub struct PullTracker {
     slots: Mutex<HashMap<(Uuid, u64), Slot>>,
+    /// Files saved through a native Save dialog and not pulled yet (#1148):
+    /// `(session, save id)` to the slot number its pull uses and the name
+    /// the file is reported under.
+    saves: Mutex<HashMap<(Uuid, Uuid), (u64, String)>>,
+    next_save: AtomicU64,
     /// The extension's `unattributed_total` as last seen, per profile.
     unattributed_seen: Mutex<HashMap<String, u64>>,
     stats: Stats,
@@ -235,7 +243,39 @@ impl PullTracker {
         self.slots.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn gate(&self, key: (Uuid, u64)) -> Arc<tokio::sync::Mutex<()>> {
+    fn saves(&self) -> std::sync::MutexGuard<'_, HashMap<(Uuid, Uuid), (u64, String)>> {
+        self.saves.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Remember a file `session` saved through a native Save dialog
+    /// (#1148). Its pull shares the slots of the downloads' pulls, under a
+    /// number no download id can have (Chrome's ids are 32-bit). `name` is
+    /// the name the file is reported under (sanitised by the caller): it
+    /// need not be the name on the node's disk.
+    pub fn add_save(&self, session: Uuid, save_id: Uuid, name: &str) -> u64 {
+        let seq = SAVE_SLOT_BASE + self.next_save.fetch_add(1, Ordering::Relaxed);
+        self.saves()
+            .insert((session, save_id), (seq, name.to_string()));
+        seq
+    }
+
+    /// The slot number and the name of one of `session`'s saved files;
+    /// `None` for an unknown id, another session's, or one already pulled.
+    pub fn save(&self, session: Uuid, save_id: Uuid) -> Option<(u64, String)> {
+        self.saves().get(&(session, save_id)).cloned()
+    }
+
+    /// The saved file left the node (or its directory is gone).
+    pub fn forget_save(&self, session: Uuid, save_id: Uuid) {
+        self.saves().remove(&(session, save_id));
+    }
+
+    /// Saved files not pulled yet.
+    pub fn open_saves(&self) -> usize {
+        self.saves().len()
+    }
+
+    pub(crate) fn gate(&self, key: (Uuid, u64)) -> Arc<tokio::sync::Mutex<()>> {
         self.slots()
             .entry(key)
             .or_insert_with(|| Slot {
@@ -275,7 +315,7 @@ impl PullTracker {
 
     /// A pull ended: drop its slot unless it holds a transfer to resume or
     /// another pull of the same download waits on it.
-    fn settle(&self, key: (Uuid, u64), gate: &Arc<tokio::sync::Mutex<()>>) {
+    pub(crate) fn settle(&self, key: (Uuid, u64), gate: &Arc<tokio::sync::Mutex<()>>) {
         let mut slots = self.slots();
         if let Some(s) = slots.get(&key) {
             // The map's copy and the caller's.
@@ -287,6 +327,7 @@ impl PullTracker {
 
     /// The session's slots, removed: the open transfers to abort.
     fn take_session(&self, session: Uuid) -> Vec<Uuid> {
+        self.saves().retain(|k, _| k.0 != session);
         let mut slots = self.slots();
         let keys: Vec<(Uuid, u64)> = slots.keys().filter(|k| k.0 == session).copied().collect();
         keys.into_iter()
@@ -810,6 +851,37 @@ async fn send(
     }
 }
 
+/// Steps 4 and 5 for a file that is not a Chrome download (a natively
+/// saved file, #1148), inside the action's time: the same stream, the same
+/// resume. Returns the complete transfer and the file's sha256.
+pub(crate) async fn send_file(
+    ctx: &PullCtx,
+    key: (Uuid, u64),
+    file: std::fs::File,
+    size: u64,
+    deadline: DateTime<Utc>,
+) -> Result<(Uuid, String), PullFailure> {
+    let mut resumed = false;
+    let budget = left(deadline).saturating_sub(PULL_MARGIN);
+    let sent = match tokio::time::timeout(budget, send(ctx, key, file, size, &mut resumed)).await {
+        Ok(r) => r,
+        Err(_) => Err(transfer_failed(
+            "the file did not reach the transfer store in time; send the action again to resume",
+        )),
+    };
+    match sent {
+        Ok(done) => {
+            ctx.tracker.forget_transfer(key);
+            ctx.tracker.count_bytes(size);
+            Ok(done)
+        }
+        Err(f) => {
+            ctx.tracker.count_failure(f.code);
+            Err(f)
+        }
+    }
+}
+
 /// What the extension's own failure becomes: an extension older than the
 /// downloads actions is `unsupported`; anything else is its sentence (a
 /// fixed sentence of the fabric's: "browser did not reply ...", a download
@@ -1145,5 +1217,25 @@ mod tests {
         // The browser restarted: its counter began again.
         t.see_unattributed("default", 1);
         assert_eq!(t.unattributed_total(), 3 + 2 + 2 + 1);
+    }
+
+    #[test]
+    fn a_saved_file_is_its_sessions_until_pulled_or_the_session_ends() {
+        let t = PullTracker::default();
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let (s1, s2) = (Uuid::new_v4(), Uuid::new_v4());
+        let n1 = t.add_save(a, s1, "a.csv");
+        let n2 = t.add_save(b, s2, "b.csv");
+        // Slot numbers no download id can have, and never the same twice.
+        assert!(n1 > hexactra_core::downloads::MAX_DOWNLOAD_ID && n2 > n1);
+        assert_eq!(t.save(a, s1), Some((n1, "a.csv".to_string())));
+        // Another session cannot name it.
+        assert_eq!(t.save(b, s1), None);
+        assert_eq!(t.save(a, Uuid::new_v4()), None);
+        t.forget_save(a, s1);
+        assert_eq!(t.save(a, s1), None);
+        // The session's end forgets its saved files.
+        assert!(t.take_session(b).is_empty());
+        assert_eq!(t.open_saves(), 0);
     }
 }
