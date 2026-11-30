@@ -55,4 +55,9 @@ export interface FileStorePort {
   /** Deletes the file and answers what it was. */
   remove(file: string): Promise<FileView>;
   usage(): Promise<FileUsage>;
+  /**
+   * The SHA-256 of a stored file's bytes, hex (E58.13, #1235), or null when not known. Only compared, to tell the model that a new download
+   * is a file this run already holds; never part of a view, and never shown to the model, a step or a span. Absent: no comparison is made.
+   */
+  contentDigest?(file: string): Promise<string | null>;
 }
