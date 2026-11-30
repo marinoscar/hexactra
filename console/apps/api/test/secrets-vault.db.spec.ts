@@ -254,6 +254,8 @@ describe('connecting', () => {
     expect(v).toMatchObject({ status: 'connected', scopes: ['vault:items_read', 'vault:items_fill', 'offline_access'], agentAccess: 'on', vaultUserId: vault.userId, connecting: false, lastErrorCode: null });
     expect(v.connectedAt).toEqual(expect.any(String));
     expect(v.lastSuccessAt).toEqual(expect.any(String));
+    // The active provider (E58.7): the Vault, connected, logins only (no identity or card scopes granted).
+    expect((await call<{ active: unknown }>(s, 'GET', '/api/secrets/status')).data.active).toEqual({ provider: 'vault', ready: true, identity: false, cards: false });
 
     // The grant is encrypted: the store hands back the plaintext the Vault issued; the database never holds it.
     const refresh = (await store.refreshToken(s.userId))!;
@@ -295,6 +297,7 @@ describe('connecting', () => {
     expect(new URL(start.data.authorizeUrl).searchParams.get('scope')).toBe('vault:items_read vault:items_fill vault:identity_read vault:identity_fill offline_access');
     expect(res.headers.location).toBe('/settings/secrets?vault=connected');
     expect((await rowOf(s.userId)).scopes).toEqual(expect.arrayContaining(['vault:identity_read', 'vault:identity_fill']));
+    expect((await call<{ active: unknown }>(s, 'GET', '/api/secrets/status')).data.active).toEqual({ provider: 'vault', ready: true, identity: true, cards: false });
     // Both extras at once.
     const both = await connect(s, { allowWrite: true, allowIdentity: true });
     expect(new URL(both.start.data.authorizeUrl).searchParams.get('scope')).toBe('vault:items_read vault:items_fill vault:items_write vault:identity_read vault:identity_fill offline_access');

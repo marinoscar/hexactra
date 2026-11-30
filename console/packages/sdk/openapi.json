@@ -93070,6 +93070,38 @@
               "effective"
             ]
           },
+          "active": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "vault",
+                  "builtin"
+                ],
+                "description": "The provider the agent uses: the one you chose (`vault` while the built-in store is not offered)."
+              },
+              "ready": {
+                "type": "boolean",
+                "description": "It can be used now: your Vault is connected, or the built-in store is chosen (it needs no connection)."
+              },
+              "identity": {
+                "type": "boolean",
+                "description": "It can fill identity details: your Vault with both identity scopes granted. The built-in store holds logins only."
+              },
+              "cards": {
+                "type": "boolean",
+                "description": "It can pay with a saved card: your Vault with both card scopes granted. The built-in store holds logins only."
+              }
+            },
+            "required": [
+              "provider",
+              "ready",
+              "identity",
+              "cards"
+            ],
+            "description": "Your active provider (E58.7)."
+          },
           "providers": {
             "type": "object",
             "properties": {
@@ -93218,6 +93250,7 @@
         },
         "required": [
           "agentUse",
+          "active",
           "providers"
         ]
       },
@@ -93324,6 +93357,38 @@
                   "user",
                   "effective"
                 ]
+              },
+              "active": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "vault",
+                      "builtin"
+                    ],
+                    "description": "The provider the agent uses: the one you chose (`vault` while the built-in store is not offered)."
+                  },
+                  "ready": {
+                    "type": "boolean",
+                    "description": "It can be used now: your Vault is connected, or the built-in store is chosen (it needs no connection)."
+                  },
+                  "identity": {
+                    "type": "boolean",
+                    "description": "It can fill identity details: your Vault with both identity scopes granted. The built-in store holds logins only."
+                  },
+                  "cards": {
+                    "type": "boolean",
+                    "description": "It can pay with a saved card: your Vault with both card scopes granted. The built-in store holds logins only."
+                  }
+                },
+                "required": [
+                  "provider",
+                  "ready",
+                  "identity",
+                  "cards"
+                ],
+                "description": "Your active provider (E58.7)."
               },
               "providers": {
                 "type": "object",
@@ -93473,6 +93538,7 @@
             },
             "required": [
               "agentUse",
+              "active",
               "providers"
             ]
           }

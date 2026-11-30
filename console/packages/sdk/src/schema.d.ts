@@ -19654,6 +19654,20 @@ export interface components {
                 /** @description Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows. */
                 effective: boolean;
             };
+            /** @description Your active provider (E58.7). */
+            active: {
+                /**
+                 * @description The provider the agent uses: the one you chose (`vault` while the built-in store is not offered).
+                 * @enum {string}
+                 */
+                provider: "vault" | "builtin";
+                /** @description It can be used now: your Vault is connected, or the built-in store is chosen (it needs no connection). */
+                ready: boolean;
+                /** @description It can fill identity details: your Vault with both identity scopes granted. The built-in store holds logins only. */
+                identity: boolean;
+                /** @description It can pay with a saved card: your Vault with both card scopes granted. The built-in store holds logins only. */
+                cards: boolean;
+            };
             providers: {
                 vault: {
                     /** @constant */
@@ -19732,6 +19746,20 @@ export interface components {
                     user: boolean;
                     /** @description Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows. */
                     effective: boolean;
+                };
+                /** @description Your active provider (E58.7). */
+                active: {
+                    /**
+                     * @description The provider the agent uses: the one you chose (`vault` while the built-in store is not offered).
+                     * @enum {string}
+                     */
+                    provider: "vault" | "builtin";
+                    /** @description It can be used now: your Vault is connected, or the built-in store is chosen (it needs no connection). */
+                    ready: boolean;
+                    /** @description It can fill identity details: your Vault with both identity scopes granted. The built-in store holds logins only. */
+                    identity: boolean;
+                    /** @description It can pay with a saved card: your Vault with both card scopes granted. The built-in store holds logins only. */
+                    cards: boolean;
                 };
                 providers: {
                     vault: {

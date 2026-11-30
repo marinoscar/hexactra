@@ -23,8 +23,21 @@ export interface VaultStatus {
   connecting: boolean;
 }
 
+/** The owner's active provider (E58.7, #1218): the one the agent uses, and what it can do now. */
+export interface ActiveSecretsProvider {
+  provider: 'vault' | 'builtin';
+  /** Usable now: the Vault connected, or the built-in store chosen (it needs no connection). */
+  ready: boolean;
+  /** It can fill identity details (the Vault with both identity scopes; the built-in store holds logins only). */
+  identity: boolean;
+  /** It can pay with a saved card (the Vault with both card scopes; the built-in store holds logins only). */
+  cards: boolean;
+}
+
 export interface SecretsStatus {
   agentUse: { deployment: boolean; user: boolean; effective: boolean };
+  /** Absent from an older server: then the Vault is the provider. */
+  active?: ActiveSecretsProvider;
   providers: { vault: VaultStatus };
 }
 
