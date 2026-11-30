@@ -63,6 +63,7 @@ import { runCandidateSites, SITE_FACT_MODES, siteFactsBinding, siteFactsReadOnly
 import { webFamily, webSiteGate, webTools } from '@marinoscar/hexactra-web-agent';
 import { readSnapshotWeb } from './web-availability';
 import { bindWeb, earlierWebCalls, webSites } from './web-port';
+import { bindWebSave } from './web-save-port';
 import { skillsBinding } from './skills';
 import { filesFamily, filesGates, filesTools } from '@marinoscar/hexactra-files-agent';
 import { fileOwnerOf, readSnapshotFiles } from './files-availability';
@@ -108,7 +109,18 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     text: [allowedDomains.join(', ') || null, appDomains.length ? `the app's: ${appDomains.join(', ')}` : null].filter(Boolean).join('; '),
   };
   // Web search (E50.7): bound only when the snapshot says it is on; the allowed sites bind web_fetch and filter web_search, never remove them.
-  const web = await bindWeb(d, { userId, orgId, runId: run.id, web: readSnapshotWeb(snapshot), sites: webSites(sites.allowed, allowedDomains, appDomains), earlierCalls: () => earlierWebCalls(d.prisma, run.id) });
+  // With agent files on as well, `web_fetch` can keep a body as a stored file (E57.22): the sink is bound here, where the two toolsets meet.
+  const fileOwner = fileOwnerOf({ userId, trigger: run.trigger, context: run.context });
+  const snapshotFiles = readSnapshotFiles(snapshot);
+  const web = await bindWeb(d, {
+    userId,
+    orgId,
+    runId: run.id,
+    web: readSnapshotWeb(snapshot),
+    sites: webSites(sites.allowed, allowedDomains, appDomains),
+    earlierCalls: () => earlierWebCalls(d.prisma, run.id),
+    save: bindWebSave(d, { runId: run.id, chatId: run.conversationId ?? null, files: snapshotFiles, owner: fileOwner }),
+  });
   const used = { logins: readUsedSavedLogins(run.usedSavedLogins), identity: readUsedSavedIdentity(run.usedSavedIdentity), cards: readUsedSavedCards(run.usedSavedCards) };
 
   // A run with connections opens its browser at the first call that needs one (E39.7); a run without any opened it at its start.
@@ -129,7 +141,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const browser = new FabricBrowser(session, d.fabric, sessionId, s.connections.lazyBrowser ? ensureSession : undefined);
   const masking = readMasking(memory, browser, () => currentUrlOf(browser));
   // Agent files (E57.12): bound only when the snapshot says they are on. A run that never opens a browser gets the store tools, not the download ones.
-  const files = bindFiles(d, { userId, runId: run.id, chatId: run.conversationId ?? null, files: readSnapshotFiles(snapshot), owner: fileOwnerOf({ userId, trigger: run.trigger, context: run.context }), browser: s.connections.needsBrowser === 'never' ? null : browser, sites: webSites(sites.allowed, allowedDomains, appDomains) });
+  const files = bindFiles(d, { userId, runId: run.id, chatId: run.conversationId ?? null, files: snapshotFiles, owner: fileOwner, browser: s.connections.needsBrowser === 'never' ? null : browser, sites: webSites(sites.allowed, allowedDomains, appDomains) });
   // The Knowledge Graph's capture (E46.5): bound only when the run's mode is learn or reuse; otherwise no observer at all. Its writes are
   // queued off the run's path and flushed by the store before the run pauses or finishes (#922).
   // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.

@@ -9,12 +9,16 @@ import { wholeNumberError } from './RequestHistorySettingsPage';
 export const FILES_MAX_KEEP_HOURS = 720;
 export const FILES_MAX_FILE_MB = 500;
 export const FILES_MAX_OWNER_QUOTA_MB = 1_048_576;
+/** One run may keep this many times the web limit in total (`WEB_FETCH_SAVE_RUN_FACTOR` of the API). */
+export const WEB_FETCH_SAVE_RUN_FACTOR = 5;
 
 interface FilesSettings {
   enabled: boolean;
   keepHours: number;
   maxFileMb: number;
   ownerQuotaMb: number;
+  /** The largest file `web_fetch` may keep from the public web (E57.22). */
+  webFetchSaveMb: number;
 }
 /** `GET /api/admin/files/settings`: the settings and what is stored right now, over every owner. */
 interface FilesAdminSettings extends FilesSettings {
@@ -25,10 +29,11 @@ interface Draft {
   hours: string;
   fileMb: string;
   quotaMb: string;
+  webMb: string;
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const toDraft = (s: FilesSettings): Draft => ({ enabled: s.enabled, hours: String(s.keepHours), fileMb: String(s.maxFileMb), quotaMb: String(s.ownerQuotaMb) });
+const toDraft = (s: FilesSettings): Draft => ({ enabled: s.enabled, hours: String(s.keepHours), fileMb: String(s.maxFileMb), quotaMb: String(s.ownerQuotaMb), webMb: String(s.webFetchSaveMb) });
 
 /**
  * `/admin/settings/agent-files` (E57.3, #1136): whether the agent may hold files, how many hours a file is kept (24 by default),
@@ -61,8 +66,11 @@ export function AgentFilesSettingsPage() {
   const hoursError = draft ? wholeNumberError(draft.hours, FILES_MAX_KEEP_HOURS) : null;
   const fileError = draft ? wholeNumberError(draft.fileMb, FILES_MAX_FILE_MB) : null;
   const quotaError = draft ? wholeNumberError(draft.quotaMb, FILES_MAX_OWNER_QUOTA_MB) : null;
+  const webError = draft ? wholeNumberError(draft.webMb, FILES_MAX_FILE_MB) : null;
   const next: FilesSettings | null =
-    draft && !hoursError && !fileError && !quotaError ? { enabled: draft.enabled, keepHours: Number(draft.hours), maxFileMb: Number(draft.fileMb), ownerQuotaMb: Number(draft.quotaMb) } : null;
+    draft && !hoursError && !fileError && !quotaError && !webError
+      ? { enabled: draft.enabled, keepHours: Number(draft.hours), maxFileMb: Number(draft.fileMb), ownerQuotaMb: Number(draft.quotaMb), webFetchSaveMb: Number(draft.webMb) }
+      : null;
   const changed = next && stored ? (Object.keys(next) as (keyof FilesSettings)[]).filter((k) => next[k] !== stored[k]) : [];
   const shorter = Boolean(next && stored && next.keepHours < stored.keepHours);
 
@@ -159,6 +167,20 @@ export function AgentFilesSettingsPage() {
                 helperText={quotaError ?? `The most one person's files may take together${next ? ` (${formatBytes(next.ownerQuotaMb * 1024 * 1024)})` : ''}. A file that does not fit is refused.`}
                 onChange={(e) => edit({ quotaMb: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: FILES_MAX_OWNER_QUOTA_MB, inputMode: 'numeric', 'aria-label': 'Storage per owner in MB' } }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Largest file kept from the web (MB)"
+                value={draft.webMb}
+                disabled={!canWrite}
+                error={Boolean(webError)}
+                helperText={
+                  webError ??
+                  `When web search is on, the agent can keep a public file (a PDF, a spreadsheet) it reads without the browser. A larger file is not kept. One run may keep ${WEB_FETCH_SAVE_RUN_FACTOR} times this in total. 100 by default.`
+                }
+                onChange={(e) => edit({ webMb: e.target.value })}
+                slotProps={{ htmlInput: { min: 1, max: FILES_MAX_FILE_MB, inputMode: 'numeric', 'aria-label': 'Largest file kept from the web in MB' } }}
               />
               {saved && <Alert severity="success">Saved. Files stored from now on use the new settings.</Alert>}
               {canWrite && (

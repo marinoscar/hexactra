@@ -37,6 +37,56 @@ export interface WebFetchRequest {
   url: string;
   maxChars: number;
   signal: AbortSignal;
+  /** Absent or null: the answer is read as text, as before E57.22. Set: the answer may be kept as a file instead (see {@link WebSaveRequest}). */
+  save?: WebSaveRequest | null;
+}
+
+/**
+ * Keeping the answer of a read as a file (E57.22, #1156). `always`: the body is kept whatever it is. `not_text`: only a body that cannot
+ * be read as text is kept; a page, a text file, JSON and a PDF are read as before. The reader streams the body into `to` after it ran
+ * every one of its own checks (https, the address of every hop, the run's allowed sites): the sink never fetches anything.
+ */
+export interface WebSaveRequest {
+  when: 'always' | 'not_text';
+  to: WebSavePort;
+}
+
+/** One body on its way into storage. */
+export interface WebSaveBody {
+  /** The name the server gave (`Content-Disposition`) or the last part of the path. Third-party text: the sink sanitises it. */
+  name: string;
+  /** The address the body came from, after redirects: the file's origin. */
+  url: string;
+  /** The length the server announced; null when it announced none. */
+  expectedSize: number | null;
+  /** The bytes, in order. It throws a `WebToolError` when the connection breaks or the owner's Stop cancels the read. */
+  body: AsyncIterable<Uint8Array>;
+  signal: AbortSignal;
+}
+
+/** A stored file as the tool reports it: a handle, never a byte, a hash or a storage key. */
+export interface WebSavedFile {
+  id: string;
+  /** What the model calls the file by in the file tools. */
+  handle: string;
+  /** The stored (sanitised) name. */
+  name: string;
+  size: number;
+  /** The type the store sniffed from the content. */
+  contentType: string;
+  /** The one line that describes the file to the model, in the words every file tool uses (name, type, size, time left, origin). */
+  line: string;
+}
+
+/**
+ * Where a saved body goes (E57.22): the host binds it to its file store. This package does not import the files toolset. `save` throws a
+ * `WebToolError`: `SAVE_TOO_LARGE`, `SAVE_NO_ROOM`, `SAVE_LIMIT_REACHED` or `SAVE_UNAVAILABLE` (nothing is stored then), or the error the
+ * body itself threw.
+ */
+export interface WebSavePort {
+  save(file: WebSaveBody): Promise<WebSavedFile>;
+  /** Removes a file `save` stored in this run. Never throws. */
+  discard(id: string): Promise<void>;
 }
 
 export interface WebPage {
@@ -47,6 +97,8 @@ export interface WebPage {
   /** The text was cut at `maxChars`. */
   truncated: boolean;
   contentType: string;
+  /** The body was kept as a file (`save` of the request) instead of being read: `text` is then empty. */
+  file?: WebSavedFile | null;
 }
 
 /** Reads one public page as text, on the server: no sign-in, no scripts. Throws `WebToolError`. */
@@ -66,6 +118,11 @@ export const WEB_TOOL_ERROR_CODES = [
   'TOO_LARGE',
   'LIMIT_REACHED',
   'ABORTED',
+  // Keeping a body as a file (E57.22). Nothing is stored when one of these is thrown.
+  'SAVE_TOO_LARGE',
+  'SAVE_NO_ROOM',
+  'SAVE_LIMIT_REACHED',
+  'SAVE_UNAVAILABLE',
 ] as const;
 
 export type WebToolErrorCode = (typeof WEB_TOOL_ERROR_CODES)[number];
