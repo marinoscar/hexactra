@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hexactra Fixture Download Matrix</title>
+<script>
+  // `?noref=1`: a page that sends no referrer (case 4b: a data: download then names no page).
+  if (new URLSearchParams(location.search).get('noref')) document.write('<meta name="referrer" content="no-referrer">');
+</script>
+<style>
+  body { margin: 8px; font: 13px sans-serif; }
+  a, button { display: inline-block; margin: 3px; padding: 4px 6px; border: 1px solid #888; background: #f4f4f4; color: #000; text-decoration: none; font: inherit; }
+  form { display: inline; }
+  iframe { display: block; width: 300px; height: 50px; border: 1px solid #888; margin: 3px; }
+</style>
+</head>
+<body>
+  <h1>Download matrix</h1>
+  <!-- 1: the response says it is a file -->
+  <a id="attachment" href="/dl/attachment">Statement (CSV)</a>
+  <!-- 2: the page says it is a file, and names it -->
+  <a id="adownload" download="named.csv" href="/dl/plain">Named by the page</a>
+  <!-- 3: a blob made and clicked by script -->
+  <button id="blob" type="button">Export</button>
+  <!-- 4: a data: URL -->
+  <a id="data" download="data.txt" href="data:text/plain;base64,aGVsbG8gZnJvbSBhIGRhdGEgdXJsCg==">Data URL</a>
+  <!-- 5: the answer to a form POST -->
+  <form method="post" action="/dl/post"><input type="hidden" name="month" value="2026-11"><button id="post">Monthly export</button></form>
+  <!-- 6: a redirect chain that ends on another host -->
+  <a id="redirect" href="/dl/redir1">Signed link</a>
+  <!-- 7: a new tab that becomes a download; a popup that downloads and closes itself -->
+  <a id="blank" target="_blank" href="/dl/attachment?name=blank.csv">In a new tab</a>
+  <button id="popup" type="button">In a popup</button>
+  <!-- 9: one click, three files -->
+  <button id="multi" type="button">All three reports</button>
+  <!-- 12, 13, 14 -->
+  <a id="zip" href="/dl/zip">Archive</a>
+  <!-- 15, 16 -->
+  <a id="dropped" href="/dl/drop">Cut off</a>
+  <a id="gone" download href="/dl/status?code=404">Missing file</a>
+  <a id="broken" download href="/dl/status?code=500">Broken server</a>
+  <!-- 17 -->
+  <a id="danger" href="/dl/danger.crx">Helper</a>
+  <!-- 20 -->
+  <a id="private" href="/dl/private">Private statement</a>
+  <!-- 21 -->
+  <a id="name-separators" href="/dl/named?case=separators">Name with a path</a>
+  <a id="name-bidi" href="/dl/named?case=bidi">Name written backwards</a>
+  <a id="name-long" href="/dl/named?case=long">A very long name</a>
+  <a id="name-unicode" href="/dl/named?case=unicode">A name that is not ASCII</a>
+  <!-- 22, 23 -->
+  <a id="noname" download href="/dl/noname/">No name</a>
+  <a id="wrongtype" href="/dl/wrongtype">Report (PDF)</a>
+  <!-- 24: the download starts 20 seconds after the click -->
+  <button id="delayed" type="button">Prepare my export</button>
+  <!-- 25, 26: files that take a while -->
+  <a id="slow-nav" href="/dl/slow?name=slow-nav.bin">Slow file (navigate away)</a>
+  <a id="slow-close" href="/dl/slow?name=slow-close.bin">Slow file (close the tab)</a>
+  <!-- 8: a download started inside a frame of another site -->
+  <iframe id="frame" src="__OTHER__/files/frame.html"></iframe>
+  <p id="state">idle</p>
+  <script>
+    const say = (t) => (document.getElementById('state').textContent = t);
+    function save(href, name) {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    const blobOf = (text) => URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    document.getElementById('blob').onclick = () => (save(blobOf('made,by,script\n'), 'blob.csv'), say('exported'));
+    document.getElementById('popup').onclick = () => window.open('/files/popup.html');
+    document.getElementById('multi').onclick = () => {
+      for (const n of [1, 2, 3]) save(`/dl/plain?key=multi-${n}.csv`, `multi-${n}.csv`);
+      say('three started');
+    };
+    document.getElementById('delayed').onclick = () => {
+      say('preparing');
+      const wait = Number(new URLSearchParams(location.search).get('delay')) || 20000;
+      setTimeout(() => {
+        // One the page makes itself, one from the network: neither is tied to the click any more.
+        save(blobOf('made,after,a,while\n'), 'delayed-blob.csv');
+        save('/dl/attachment?name=delayed-net.csv', '');
+        say('delayed started');
+      }, wait);
+    };
+  </script>
+</body>
+</html>

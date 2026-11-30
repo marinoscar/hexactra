@@ -264,6 +264,50 @@ A deleted file's row leaves the table after seven days ([Retention](#retention))
 
 The agent reaches this store through five tools (E57.12, #1146): `files_list`, `file_info`, `wait_for_download`, `download_url` and `file_delete`. They are offered to every run and chat's run of an owner while `files.enabled` is on and the deployment has storage, and to no run otherwise. The agent names a file by its handle and reads its name, type, size and the time left; it never reads the bytes. A file the agent downloads is stored with `source: download`, the run that stored it and the site it came from. A download the run finished but did not wait for is stored when the run ends; one still running then is cancelled, and the run's steps say so. How it is built: [runner.md](runner.md#agent-files-in-runs-e5712).
 
+## The download matrix
+
+Every way Chrome hands the agent a file is proven case by case on real, headful Chromium (E57.13, #1147): `tests/e2e/files-download.e2e.mjs`, run by CI in the job "Remote control e2e (real Chromium)". Each row starts a download as a website does, waits for the extension to report it to the session, moves it off the node (`download_pull`) and compares the size and SHA-256 of what reached the transfer store with what the site sent. The same rows run against the extension's state machine in `apps/chrome-extension/tests/downloads.test.ts`. The store's half (the sniffed type, the mismatch note, the words the agent reads) is in `apps/api/test/agent-files-type.spec.ts` and `packages/hexactra-files-agent/test/`.
+
+| # | Case | What happens | Proven |
+|---|---|---|---|
+| 1 | Link, response `Content-Disposition: attachment` | stored | yes |
+| 2 | `<a download="name.csv">`, same origin | stored under the attribute's name | yes |
+| 3 | Blob URL made by script, clicked by script | stored, rule `page_origin` | yes |
+| 4 | `data:` URL | stored. From a page that sends no referrer: unattributed, cancelled, nothing stored (limit 1) | yes |
+| 5 | Form POST whose response is a file | stored | yes |
+| 6 | Redirect chain ending on another host (a signed link) | stored; the site shown is the page's, not the file store's | yes |
+| 7 | Link that opens a new tab which downloads and closes (`target=_blank`, and a popup that closes itself) | stored | yes |
+| 8 | Download started inside a frame of another site | stored; the site shown is the frame's | yes |
+| 9 | One click starts three files | unattended node: all three stored. A person's own Chrome: the first only (limit 2) | yes |
+| 10 | Same file name twice in a row | two files, both stored, both keep the name | yes |
+| 11 | Two sessions download the same name at the same time | each gets its own, on two profiles and on one. The very same address at the very same moment: limit 3 | yes |
+| 12 | Zip archive, 50 MB | stored as it came; never unpacked | yes |
+| 13 | 500 MB file (exactly the cap) | stored; the node agent's and the fabric's memory stay flat | yes |
+| 14 | 501 MB file | `too_large`, nothing stored, nothing left on the node, with a declared size and without one | yes |
+| 15 | Connection dropped mid-way | `interrupted`, reason `network`; nothing stored | yes |
+| 16 | Server answers 404 or 500 | `interrupted`, reason `server` | yes |
+| 17 | File Chrome flags as dangerous | `blocked_dangerous`, nothing stored; the agent is told to tell the owner | by Chrome's own file-type rule (`.crx`). A Safe Browsing verdict: limit 4 |
+| 18 | PDF shown inline in a tab | `download_url` on the tab's address stores it | yes |
+| 19 | Image shown inline | the same | yes |
+| 20 | Download that needs the session's cookies | stored; the cookie is sent, also an `HttpOnly`, `SameSite=Strict` one | yes |
+| 21 | Name with path separators, bidirectional characters, 300 characters | stored under one safe name of at most 200 characters; a name that is not ASCII is kept | yes |
+| 22 | No name and no extension in the response | stored as `file`; the type is read from the bytes (limit 5) | yes |
+| 23 | Wrong `Content-Type` (HTML served as PDF) | stored; the type is read from the bytes and the mismatch is recorded | yes |
+| 24 | Download started 20 seconds after the click | attributed and stored (one made by the page, one from the network) | yes |
+| 25 | Agent navigates away while downloading | the download goes on and is stored | yes |
+| 26 | Tab closed while downloading | Chrome finishes it: stored. (Had it failed: `interrupted`. It is never lost silently.) | yes |
+| 27 | The person's own download in their own Chrome during a run | untouched in their Downloads, not reported, not stored | yes |
+
+**How long a 500 MB file may take.** The row fails when the file takes more than **10 minutes** from the click to the transfer store, or when the node agent's or the fabric's memory grows by more than 150 MB while it passes. On one machine (the fixture site, the node and the fabric together) it takes a few seconds. A real node adds its uplink: 500 MB at 20 Mbit/s is about three and a half minutes ([nodes](../../docs/nodes.md), #1162).
+
+**Known limits** (each is tested as what it is, not hidden):
+
+1. **A `data:` download from a page that sends no referrer** names no page, so it cannot be given to a job with certainty. Unattended: cancelled. A person's Chrome: left alone. The agent can fetch the file another way (`download_url`). Follow-up: #1157.
+2. **Several files from one click in a person's own Chrome.** Chrome asks the person before the second file and tells the extension nothing, so the job gets the first file only. Hexactra does not change that setting in a person's Chrome. An unattended node allows it before launch. Follow-up: #1162.
+3. **Two jobs on one profile fetching the very same address at the same moment.** The extension cannot tell whose each file is; neither is given to the wrong job, and a file it cannot place is cancelled and counted. Asked for again, each job gets its own. Follow-up: #1157.
+4. **Safe Browsing verdicts are not verified in CI.** Chromium and Chrome for Testing have no Safe Browsing key, so only Chrome's built-in file-type rule can be produced there. The extension treats every verdict other than "safe" and "accepted" the same way (a unit test replays each one). A real node checks it: #1162.
+5. **The word for a nameless file in a person's Chrome in another language.** Chrome calls a file nothing names `download`, in the browser's language. A node's own Chrome runs in English and the file is stored as `file`; in a person's Chrome set to another language the word is theirs and is kept.
+
 ## What is not here yet
 
 - **A range read in storage.** `open` returns the whole object; a range request skips to its start (see [Download](#download)).
