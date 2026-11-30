@@ -25,7 +25,7 @@ import { SecretsPolicyService, type AgentUseState } from './secrets-policy.servi
 import { SECRETS_AUDIT, SecretsEvents, hostOf } from './secrets.events';
 import { VaultApiClient } from './vault-api.client';
 import { VaultClientConfigs, type VaultClientSummary } from './vault-client.config';
-import { VAULT_OAUTH_PATHS, vaultConnectScopes, vaultResource } from './vault-contract';
+import { hasCardScopes, hasIdentityScopes, VAULT_OAUTH_PATHS, vaultConnectScopes, vaultResource } from './vault-contract';
 import { VaultGrantStore, type PendingVaultFlow } from './vault-grant.store';
 import { VaultTokenService } from './vault-token.service';
 import { VAULT_CALLBACK_PATH } from './secrets.paths';
@@ -61,8 +61,21 @@ export interface VaultStatusView extends VaultClientSummary {
   connecting: boolean;
 }
 
+/**
+ * The owner's ACTIVE provider (E58.7, #1218): the one the agent uses, what the web reads to enable the saved-logins switches.
+ * `ready`: it can be used now (the Vault connected; the built-in store needs nothing more). `identity`/`cards`: it can fill
+ * identity details / pay with a saved card (the Vault with both scopes granted; the built-in store holds logins only).
+ */
+export interface ActiveSecretsProviderView {
+  provider: 'vault' | 'builtin';
+  ready: boolean;
+  identity: boolean;
+  cards: boolean;
+}
+
 export interface SecretsStatusView {
   agentUse: AgentUseState;
+  active: ActiveSecretsProviderView;
   providers: { vault: VaultStatusView };
 }
 
@@ -120,19 +133,27 @@ export class VaultConnectionService {
   /** `GET /api/secrets/status`: what the owner may read; never a token, a secret or a message from Vault. */
   async status(userId: string): Promise<SecretsStatusView> {
     const row = await this.row(userId);
-    const [agentUse, client] = await Promise.all([this.policy.agentUse(userId), this.configs.summary(userId, row)]);
+    const [agentUse, client, provider] = await Promise.all([this.policy.agentUse(userId), this.configs.summary(userId, row), this.policy.activeProvider(userId)]);
     const status: ConnectionStatus = row && row.status !== 'disconnected' ? row.status : client.configured ? 'disconnected' : 'not_configured';
     const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
     const agentAccess = row?.agentAccess === 'on' || row?.agentAccess === 'off' ? row.agentAccess : 'unknown';
+    const scopes = row?.status === 'connected' || row?.status === 'needs_reconnect' ? (row.scopes ?? []) : [];
+    // The built-in store is `activeProvider` only while the administrator offers it, so chosen means ready. It holds logins only
+    // (identity details and cards are the Vault's: `RunSecretsService.identitySupported`/`cardsSupported` say the same).
+    const active: ActiveSecretsProviderView =
+      provider === 'builtin'
+        ? { provider: 'builtin', ready: true, identity: false, cards: false }
+        : { provider: 'vault', ready: status === 'connected', identity: status === 'connected' && hasIdentityScopes(scopes), cards: status === 'connected' && hasCardScopes(scopes) };
     return {
       agentUse,
+      active,
       providers: {
         vault: {
           provider: 'vault',
           ...client,
           status,
           redirectUri: this.redirectUri(),
-          scopes: row?.status === 'connected' || row?.status === 'needs_reconnect' ? (row.scopes ?? []) : [],
+          scopes,
           vaultUserId: row?.status === 'connected' ? row.providerUserId : null,
           agentAccess: row?.status === 'connected' ? agentAccess : 'unknown',
           connectedAt: iso(row?.connectedAt),

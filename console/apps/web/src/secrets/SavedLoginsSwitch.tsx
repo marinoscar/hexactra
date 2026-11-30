@@ -21,6 +21,9 @@ export function SavedLoginsToggle(props: { checked: boolean; onChange: (on: bool
   );
 }
 
+/** Where a blocked sub-switch is fixed: the saved-logins reason's place, or the Secrets page for a provider or permission reason. */
+const subFixTo = (a: SavedLoginsAvailability): string | null => (a.available ? '/settings/secrets' : a.fixTo);
+
 /**
  * "Also pay with my saved cards" (E37.7, #596): the second sub-switch of the saved-logins one, off by default. Disabled, with the
  * reason as its description, while saved logins are off or the provider's card permissions were not granted.
@@ -40,10 +43,10 @@ export function SavedCardsSwitch({ checked, onChange, disabled, parentOn, availa
         {blocked ? (
           <>
             {blockedReason}
-            {availability.fixTo && parentOn && (
+            {subFixTo(availability) && parentOn && (
               <>
                 {' '}
-                <Link component={RouterLink} to={availability.fixTo}>
+                <Link component={RouterLink} to={subFixTo(availability)!}>
                   Open Secrets
                 </Link>
               </>
@@ -76,10 +79,10 @@ export function SavedIdentitySwitch({ checked, onChange, disabled, parentOn, ava
         {blocked ? (
           <>
             {blockedReason}
-            {availability.fixTo && parentOn && (
+            {subFixTo(availability) && parentOn && (
               <>
                 {' '}
-                <Link component={RouterLink} to={availability.fixTo}>
+                <Link component={RouterLink} to={subFixTo(availability)!}>
                   Open Secrets
                 </Link>
               </>

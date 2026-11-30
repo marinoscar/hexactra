@@ -73,6 +73,14 @@ export const secretsStatusSchema = z.object({
     user: z.boolean().describe('Your own switch (off by default).'),
     effective: z.boolean().describe('Both are on: the agent may look up and use your saved secrets. With either off, nothing is released, whatever Vault allows.'),
   }),
+  active: z
+    .object({
+      provider: z.enum(['vault', 'builtin']).describe('The provider the agent uses: the one you chose (`vault` while the built-in store is not offered).'),
+      ready: z.boolean().describe('It can be used now: your Vault is connected, or the built-in store is chosen (it needs no connection).'),
+      identity: z.boolean().describe('It can fill identity details: your Vault with both identity scopes granted. The built-in store holds logins only.'),
+      cards: z.boolean().describe('It can pay with a saved card: your Vault with both card scopes granted. The built-in store holds logins only.'),
+    })
+    .describe('Your active provider (E58.7).'),
   providers: z.object({ vault: vaultStatusSchema }),
 });
 export class SecretsStatusResponseDto extends createZodDto(secretsStatusSchema) {}
