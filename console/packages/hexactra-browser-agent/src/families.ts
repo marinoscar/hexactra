@@ -15,6 +15,7 @@ export const HOW_TO_ACT = `How to act (choose what works, as a person would):
 - By position, with real mouse and keyboard events: click_at, hover_at, drag, scroll_at, type_keys, key. Use them for canvas, custom widgets, hover menus, sliders, drag and drop, and whenever a selector click does nothing.
 - run_javascript runs any JavaScript in the page and returns its value: read state, fill complex forms, call the page's own functions, or get past a stubborn widget.
 - Tabs: tabs, switch_tab, new_tab. navigate opens any URL.
+- A list of similar items (bills, statements, orders): after you open item N, act only on controls inside item N. Scope the selector to that item, or take the control from a fresh observe_elements list: a selector copied from item 1 still acts on item 1. After each download, check that the file's name or date is the item you meant.
 - Check the result of each action before the next one. If something does not work, try another way before giving up.`;
 
 /** The last line of HOW_TO_ACT, word for word: one action per reply (the default). */

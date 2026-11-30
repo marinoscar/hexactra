@@ -31,6 +31,15 @@ export const FILE_SENTENCES = {
     "A download finished but could not be matched to this job, so it was not kept: another job using the same browser had the same page or address open at that moment. If you started a download, get it with download_url and the file's address; if the page made the file itself, start it again.",
 } as const;
 
+/**
+ * A new download whose bytes are those of a file this run already stored (E58.13, #1235): the agent most likely clicked the control of the
+ * item it had already downloaded (a selector that still pointed at the first of several similar items). `step` is null when the earlier
+ * file came in the same wait.
+ */
+export function duplicateText(handle: string, earlier: string, step: number | null): string {
+  return `${handle} is the same file as ${earlier} (downloaded ${step === null ? 'in this same wait' : `at step ${step}`}): you probably opened the same item again. If you wanted another item, act on the control inside that item (scope the selector to it, or use a fresh elements list), download it again, and check its name or date.`;
+}
+
 /** Why a download that ended without a file did, in fixed words (the outcome codes of #1144; decision record §5). */
 export function downloadOutcomeText(view: Pick<DownloadView, 'state' | 'reason'>): string {
   switch (view.state) {

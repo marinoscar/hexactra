@@ -7,7 +7,7 @@ import { maskedName, spanOutcome, stepFile } from './call';
 import type { FilesContext } from './context';
 import { fileErrorCode, fileErrorText, type FileToolErrorCode } from './errors';
 import type { DownloadPort, DownloadView, FileView } from './ports';
-import { cleanName, DOWNLOADS_OPEN, downloadOutcomeText, FILE_SENTENCES, fileLine, FILES_CLOSE, formatBytes, progressText, sizeBucket } from './results';
+import { cleanName, DOWNLOADS_OPEN, downloadOutcomeText, duplicateText, FILE_SENTENCES, fileLine, FILES_CLOSE, formatBytes, progressText, sizeBucket } from './results';
 
 /** After these codes a later pull of the same download can work, so the download is left on the node; after any other it is let go. */
 const KEEP_ON_NODE: ReadonlySet<FileToolErrorCode> = new Set<FileToolErrorCode>(['TRANSFER_FAILED', 'STORAGE_UNAVAILABLE', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'ABORTED', 'NODE_OUTDATED']);
@@ -180,8 +180,53 @@ export interface WaitReport {
 
 const named = (view: DownloadView): string => (view.name ? `"${cleanName(view.name)}"` : 'a file not named yet');
 
+/** A file this run stored, as the run remembers it to spot a second download of the same bytes (E58.13): never shown to the model. */
+interface SeenFile {
+  /** The first 32 hex digits of the file's SHA-256. */
+  h: string;
+  handle: string;
+  /** The step that stored it. */
+  step: number;
+}
+
+/** The most stored files a run remembers. */
+const SEEN_MAX = 100;
+
+const seenOf = (ctx: FilesContext): SeenFile[] => {
+  const m = ctx.memory as { filesSeen?: SeenFile[] };
+  return Array.isArray(m.filesSeen) ? m.filesSeen : [];
+};
+
+const hashKey = (f: FileView): string | null => (typeof f.sha256 === 'string' && f.sha256.length >= 32 ? f.sha256.slice(0, 32).toLowerCase() : null);
+
+/** The earlier file of this run each newly stored one duplicates (same bytes): handle → the earlier handle and the step that stored it. */
+export function duplicatesOf(ctx: FilesContext, stored: readonly FileView[]): Map<string, { handle: string; step: number | null }> {
+  const out = new Map<string, { handle: string; step: number | null }>();
+  const seen = seenOf(ctx);
+  const thisWait = new Map<string, string>();
+  for (const f of stored) {
+    const h = hashKey(f);
+    if (!h) continue;
+    const before = seen.find((s) => s.h === h && s.handle !== f.handle);
+    if (before) out.set(f.handle, { handle: before.handle, step: before.step });
+    else if (thisWait.has(h)) out.set(f.handle, { handle: thisWait.get(h)!, step: null });
+    if (!thisWait.has(h)) thisWait.set(h, f.handle);
+  }
+  return out;
+}
+
+/** Remembers the files a step stored (the run's memory, saved with it): the next wait can say when a download repeats one. */
+export function rememberStored(ctx: FilesContext, stored: readonly FileView[], step: number): void {
+  const add = stored.flatMap((f) => {
+    const h = hashKey(f);
+    return h ? [{ h, handle: f.handle, step }] : [];
+  });
+  if (add.length === 0) return;
+  (ctx.memory as { filesSeen?: SeenFile[] }).filesSeen = [...seenOf(ctx), ...add].slice(-SEEN_MAX);
+}
+
 /** Turns a wait's result into the text, the step and the span attributes. Call it once per tool call. */
-export function reportWait(ctx: FilesContext, r: WaitResult): WaitReport {
+export function reportWait(ctx: FilesContext, r: WaitResult, duplicates: ReadonlyMap<string, { handle: string; step: number | null }> = new Map()): WaitReport {
   const now = ctx.ports.clock.now();
   const lines: string[] = [];
   for (const f of r.stored) lines.push(`- Stored: ${fileLine(f, now)}`);
@@ -214,6 +259,7 @@ export function reportWait(ctx: FilesContext, r: WaitResult): WaitReport {
   }
 
   const tail: string[] = [];
+  for (const [handle, dup] of duplicates) tail.push(duplicateText(handle, dup.handle, dup.step));
   if (r.unmatched > 0) tail.push(FILE_SENTENCES.unmatched);
   if (r.waitingDialog.length) tail.push(FILE_SENTENCES.saveDialog);
   if (r.running.length) tail.push(FILE_SENTENCES.waitAgain);
@@ -226,6 +272,7 @@ export function reportWait(ctx: FilesContext, r: WaitResult): WaitReport {
   if (r.waitingDialog.length) parts.push(`${r.waitingDialog.length} behind the Save window`);
   if (r.running.length) parts.push(`${r.running.length} still downloading`);
   if (r.unmatched) parts.push(`${r.unmatched} could not be matched to this job`);
+  if (duplicates.size) parts.push(`${duplicates.size} the same as a file already downloaded in this run`);
   const outdated = r.notStored.some((n) => n.code === 'NODE_OUTDATED');
   const summary = `${outdated ? 'node_outdated: the machine that runs the browser needs an update (hexactra agent update); ' : ''}${parts.join('; ')}`;
 
@@ -247,7 +294,10 @@ export async function runWait(ctx: FilesContext, tool: string, port: DownloadPor
     spanOutcome(ctx, 'stopped');
     return STOPPED_TEXT;
   }
-  const report = reportWait(ctx, r);
+  const duplicates = duplicatesOf(ctx, r.stored);
+  const report = reportWait(ctx, r, duplicates);
+  if (duplicates.size) report.args.duplicates = [...duplicates.keys()];
   await ctx.record('action', tool, { ...argsBase, ...report.args }, report.ok, r.stopped ? `${report.summary}; stopped by the owner` : report.summary, started, undefined, { contentHash: report.contentHash });
+  rememberStored(ctx, r.stored, ctx.state.seq);
   return r.stopped ? `${report.text}\n${STOPPED_TEXT}` : report.text;
 }

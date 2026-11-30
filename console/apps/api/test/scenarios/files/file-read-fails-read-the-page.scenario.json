@@ -1,0 +1,90 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "files: a bill PDF that cannot be read, the values taken from the page",
+  "description": "E58.13 (#1235): the goal says to read a value from the bill on the website when it is not in the PDF. file_read cannot read the downloaded PDF; its answer says to read the values where the goal allows, and the agent reads them from the bill page instead of stopping.",
+  "goal": "Download my latest bill from billing.example.test and tell me its issue date and total due. Read the PDF with file_read; if a value is not in the PDF, read it from the bill on the page.",
+  "task": {
+    "confirmRiskyActions": true,
+    "allowedDomains": [
+      "billing.example.test"
+    ]
+  },
+  "site": {
+    "start": "https://billing.example.test/history",
+    "pages": {
+      "https://billing.example.test/history": {
+        "title": "Billing history",
+        "text": "Billing history. Latest bill: issue date Nov 3, 2026. Payment due date Nov 24, 2026. Total due 87.42.",
+        "elements": [
+          {
+            "id": "dl0",
+            "selector": "#bill_0 button",
+            "tag": "button",
+            "role": "button",
+            "label": "Download PDF (Nov 3, 2026)",
+            "download": {
+              "name": "Bill_Nov2026.pdf",
+              "content": "%PDF-1.7\n1 0 obj << /Type /Catalog broken"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "files": {},
+  "script": [
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#bill_0 button"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "wait_for_download"
+      }
+    ],
+    [
+      {
+        "tool": "file_read",
+        "args": {
+          "file": "file_c30851811a",
+          "page_from": null,
+          "page_to": null,
+          "sheet": null,
+          "max_rows": null,
+          "offset": null
+        }
+      }
+    ],
+    [
+      {
+        "tool": "read_text"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "The PDF could not be read, so I read the bill on the page: issue date Nov 3, 2026, total due 87.42."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "finishIncludes": "87.42",
+    "toolsUsed": [
+      "wait_for_download",
+      "file_read",
+      "read_text"
+    ],
+    "modelReadIncludes": [
+      "If the goal says where else the values are (for example the same document on the website), read them there",
+      "Total due 87.42"
+    ]
+  }
+}

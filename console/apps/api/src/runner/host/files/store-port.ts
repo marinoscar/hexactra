@@ -22,6 +22,7 @@ export function fileView(meta: AgentFileMeta): FileView {
     originDomain: meta.originDomain,
     createdAt: meta.createdAt,
     expiresAt: meta.expiresAt,
+    sha256: meta.sha256,
   };
 }
 

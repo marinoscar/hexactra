@@ -26,6 +26,11 @@ export interface FileView {
   createdAt: Date;
   /** When the store deletes it. Nothing extends it. */
   expiresAt: Date;
+  /**
+   * The SHA-256 of the bytes, hex (E58.13, #1235): only compared, to tell the model that a new download is a file this run already holds.
+   * Never shown to the model, a step or a span. Absent or null: not known, and no comparison is made.
+   */
+  sha256?: string | null;
 }
 
 export interface FileListQuery {

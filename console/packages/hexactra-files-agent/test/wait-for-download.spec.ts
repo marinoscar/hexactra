@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { PAUSED_TEXT, STOPPED_TEXT } from '@marinoscar/hexactra-agent';
 import { FILE_ERROR_SENTENCES, FILE_ERROR_TABLES, type FileToolErrorCode } from '../src/errors';
 import { DOWNLOAD_INTERRUPT_REASONS } from '../src/ports';
-import { DOWNLOADS_OPEN, downloadOutcomeText, FILE_SENTENCES, FILES_CLOSE } from '../src/results';
+import { DOWNLOADS_OPEN, downloadOutcomeText, duplicateText, FILE_SENTENCES, FILES_CLOSE } from '../src/results';
 import { fakeFilesRun } from '../src/testing';
 import { waitForDownload } from '../src/tools/wait-for-download';
 import { call, spanAttrs, tick } from './support';
@@ -66,6 +66,52 @@ describe('wait_for_download: a file arrives', () => {
     expect(rows).toContain('export [masked].csv');
     expect(JSON.stringify(run.ctx.memory)).not.toContain('BYTES-OF-THE-FILE');
     expect(run.telemetry.calls.join()).not.toContain('export');
+  });
+});
+
+describe('wait_for_download: the same file twice (E58.13, #1235)', () => {
+  it('says when a new download has the bytes of a file this run already stored, naming it and its step; the model never sees a hash', async () => {
+    const run = fakeFilesRun();
+    run.downloads.start({ name: 'ATTBill_8452_Nov2026.pdf', content: '%PDF-1.7 the November bill' });
+    const first = await wait(run);
+    expect(first).not.toContain('same file');
+    const firstStep = run.ctx.state.seq;
+    const [a] = run.fileStore.files;
+    // The second accordion was opened, but the click went to the first bill's button again: the same bytes arrive.
+    run.downloads.start({ name: 'ATTBill_8452_Nov2026.pdf', content: '%PDF-1.7 the November bill' });
+    const second = await wait(run);
+    const [b] = run.fileStore.files;
+    expect(b!.handle).not.toBe(a!.handle);
+    expect(second.split('\n').at(-1)).toBe(duplicateText(b!.handle, a!.handle, firstStep));
+    expect(second).toContain(`${b!.handle} is the same file as ${a!.handle} (downloaded at step ${firstStep}): you probably opened the same item again.`);
+    expect(second).not.toContain(a!.sha256);
+    expect(second).not.toContain(a!.sha256.slice(0, 32));
+    const row = run.store.rows().at(-1)!;
+    expect(row.summary).toBe('stored 1 file (26 B): "ATTBill_8452_Nov2026.pdf"; 1 the same as a file already downloaded in this run');
+    expect(row.args).toMatchObject({ duplicates: [b!.handle] });
+    expect(JSON.stringify(run.store.rows())).not.toContain(a!.sha256.slice(0, 32));
+    // A different bill is not a duplicate.
+    run.downloads.start({ name: 'ATTBill_8452_Oct2026.pdf', content: '%PDF-1.7 the October bill' });
+    expect(await wait(run)).not.toContain('same file');
+  });
+
+  it('two identical files in one wait: the second is named as the same as the first', async () => {
+    const run = fakeFilesRun();
+    run.downloads.start({ name: 'a.pdf', content: 'same' });
+    run.downloads.start({ name: 'b.pdf', content: 'same' });
+    const text = await wait(run);
+    expect(text).toContain('is the same file as file_');
+    expect(text).toContain('(downloaded in this same wait)');
+  });
+
+  it('a file without a known hash is never called a duplicate', async () => {
+    const run = fakeFilesRun();
+    run.downloads.start({ name: 'a.pdf', content: 'same' });
+    await wait(run);
+    const real = run.fileStore.put.bind(run.fileStore);
+    run.fileStore.put = (input) => Object.assign(real(input), { sha256: undefined as unknown as string });
+    run.downloads.start({ name: 'a.pdf', content: 'same' });
+    expect(await wait(run)).not.toContain('same file');
   });
 });
 
