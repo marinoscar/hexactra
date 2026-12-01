@@ -21,9 +21,10 @@ export interface RunPolicy {
    */
   actionResults?: 'delta';
   /**
-   * E58.27 (#1278). Absent: as before (nothing changes). `true` (the policy's `planActions`, on unless the policy switches it off): an action that
-   * changed the page says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), and typing
-   * that submits is checked like a click, so the model needs fewer separate reads.
+   * E58.27 (#1278). Absent: as before (nothing changes). `true` (the policy's `planActions`, on unless the policy switches it off): the model is
+   * offered `browser_plan`, a short plan of browser actions run in order without a model call in between, each through `executeTool`; an action
+   * that changed the page says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), and
+   * typing that submits is checked like a click.
    */
   planActions?: true;
   /**

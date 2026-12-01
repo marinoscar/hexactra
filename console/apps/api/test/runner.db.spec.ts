@@ -27,6 +27,7 @@ import { AiError } from '@marinoscar/platform-api/ai';
 import { lastValueFrom, toArray } from 'rxjs';
 import { RunLiveController } from '../src/runner/run-live.controller';
 import { z } from 'zod';
+import { browserTools } from '@marinoscar/hexactra-browser-agent/tools';
 import type { TaskOutput } from '@app/shared/task-fields';
 import { fakeFabric as kitFakeFabric, scriptedAi as kitScriptedAi, type ScriptedCall } from './replay/fake-fabric';
 
@@ -1761,7 +1762,8 @@ describe('task outputs (E39.5, #600)', () => {
     const { ai, runTools } = recordingAi([[['finish', { success: true, result: 'Done.' }]]]);
     expect(await runnerOf(prisma, ai, fakeFabric()).advance(run.id, userId, null)).toBe('succeeded');
     const [first] = reqs(runTools);
-    expect(first!.instructions).toBe(INSTRUCTIONS);
+    // The default policy has plans of actions on (E58.27): its one tool note follows the instructions, as for any run.
+    expect(first!.instructions).toBe(`${INSTRUCTIONS}\n\nTool notes:\n- ${browserTools.core.find((t) => t.name === 'browser_plan')!.usage}`);
     expect(z.toJSONSchema(first!.tools.find((t) => t.tool.name === 'finish')!.tool.parameters)).toEqual(z.toJSONSchema(z.object({ success: z.boolean(), result: z.string().min(1).max(4000) })));
     expect(await db.run.findFirstOrThrow({ where: { id: run.id } })).toMatchObject({ outputs: null, outputsComplete: null });
   });

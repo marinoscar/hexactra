@@ -56,6 +56,11 @@ export interface RunnerTool<C extends AnyContext = AnyContext, P extends z.ZodTy
    * Absent: the tool may change the page, and ends the reply's batch.
    */
   batch?: 'fill' | ((args: z.output<P>) => boolean);
+  /**
+   * The tool only runs other tools of the run, each through `executeTool` (E58.27, `browser_plan`): the observer (E46.5) sees those calls, not
+   * this one, so a procedure captured from it holds the real actions. Absent: an ordinary tool.
+   */
+  runsTools?: true;
   /** Which gates apply, and what each looks at. */
   gated?: Readonly<Record<string, GateRequestFn<C, P>>>;
   /** Hides the tool when it cannot be used (vision off, no desktop, a connection not enabled for this run). */
@@ -69,4 +74,25 @@ export interface RunnerTool<C extends AnyContext = AnyContext, P extends z.ZodTy
 /** Identity function that fixes the generics of a tool definition. */
 export function defineRunnerTool<C extends AnyContext, P extends z.ZodTypeAny>(def: RunnerTool<C, P>): RunnerTool<C, P> {
   return def;
+}
+
+/** What running one tool of the run by name answered (E58.27, `RunContext.tools`): its text and what the run's own records say about it. */
+export interface ToolRun {
+  text: string;
+  /** The tool recorded a failed step (it did not work, or a gate refused it). */
+  failed: boolean;
+  /** The tool leaves the page where it is (`batch`), as a reply that carries several actions reads it. */
+  fill: boolean;
+  /** An intent row was opened before an action of it was sent (E38.3), and whether a gate named the target (a confirmed or risky click). */
+  intent: boolean;
+  gatedIntent: boolean;
+  /** The call ended the turn: Stop, Pause, a question to a person, finish, a budget, a stall or a lost lease. */
+  ended: boolean;
+}
+
+/** Runs the run's own tools by name (E58.27): bound by the loop for a model round, each call through `executeTool`. */
+export interface ToolRunner {
+  /** Why the call cannot run (no such tool offered to this run, or arguments its schema refuses), or null. Runs nothing. */
+  check(name: string, args: unknown): string | null;
+  run(name: string, args: unknown): Promise<ToolRun>;
 }

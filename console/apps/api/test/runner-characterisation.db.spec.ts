@@ -17,6 +17,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { QuestionEvents } from '../src/questions/question-events';
 import { QuestionsService } from '../src/questions/questions.service';
 import { GoalRunnerService } from '../src/runner/goal-runner.service';
+import { PolicyResolver } from '../src/policies/policy.resolver';
 import { RunSecretsService } from '../src/secrets/run-secrets.service';
 import { TasksService } from '../src/tasks/tasks.service';
 import { fakeSecretsFabric, FIXTURE, type SecretsFabric } from './support/fake-secrets-fabric';
@@ -88,9 +89,26 @@ function seamOf(opts: { identity?: boolean; cards?: boolean; saveLogin?: boolean
   } as unknown as RunSecretsService;
 }
 
-function runnerOf(fabric: SecretsFabric, ai: AiService, extra: { secrets?: RunSecretsService; proposals?: unknown } = {}) {
+/**
+ * The snapshots pin the runner as it was before plans of actions (E58.27, #1278): the policy's `planActions` is on by default, so every run here
+ * resolves its policy as before (the system default, Balanced) with that one field set to false. That a run with it off is byte-identical is
+ * what these snapshots prove; `plans: true` runs the policy as it is (the plans case below).
+ */
+function plansOff(): PolicyResolver {
+  const real = app.get(PolicyResolver);
+  return {
+    forRun: async (input: Parameters<PolicyResolver['forRun']>[0]) => {
+      const resolved = await real.forRun(input);
+      return { ...resolved, policy: { ...resolved.policy, spec: { ...resolved.policy.spec, context: { ...resolved.policy.spec.context, planActions: false } } } };
+    },
+    snapshot: (resolved: Parameters<PolicyResolver['snapshot']>[0]) => real.snapshot(resolved),
+  } as unknown as PolicyResolver;
+}
+
+function runnerOf(fabric: SecretsFabric, ai: AiService, extra: { secrets?: RunSecretsService; proposals?: unknown; plans?: boolean } = {}) {
   const questions = new QuestionsService(prisma, fabric.client, { enqueue: async () => undefined } as never, new QuestionEvents());
   const r = new GoalRunnerService(prisma, app.get(TasksService), fabric.client, ai, notifier as never, questions);
+  (r as unknown as { policies: PolicyResolver }).policies = extra.plans ? app.get(PolicyResolver) : plansOff();
   if (extra.secrets) r.secrets = extra.secrets;
   if (extra.proposals) (r as unknown as { proposals: unknown }).proposals = extra.proposals;
   return r;
@@ -349,7 +367,7 @@ describe('goal runner characterisation (E38.5)', () => {
     const fabric = fakeSecretsFabric('https://shop.example.test/start');
     // The default policy allows far more than this; the snapshot's budget is lowered to two actions.
     const spec = balancedSpec();
-    const snapshot = { schemaVersion: 1, ref: 'char', name: 'Char', version: 1, builtin: false, source: 'system_default', spec: { ...spec, budget: { ...spec.budget, maxActions: 2 } }, tiers: null, takenAt: '2026-11-19T00:00:00.000Z' };
+    const snapshot = { schemaVersion: 1, ref: 'char', name: 'Char', version: 1, builtin: false, source: 'system_default', spec: { ...spec, budget: { ...spec.budget, maxActions: 2 }, context: { ...spec.context, planActions: false } }, tiers: null, takenAt: '2026-11-19T00:00:00.000Z' };
     await db.run.update({ where: { id: run.id }, data: { policySnapshot: snapshot as never } });
     const s = scriptedAi([
       [
@@ -360,6 +378,35 @@ describe('goal runner characterisation (E38.5)', () => {
       [finish('Stopped at the limit.', false)],
     ]);
     const outcomes = [await runnerOf(fabric, s.ai).advance(run.id, userId, null)];
+    expect(await record(run.id, s.rounds, fabric, outcomes)).toMatchSnapshot();
+  });
+
+  // E58.27 (#1278): plans of actions on, as the policy has them by default. A new snapshot; every case above runs with them off and is unchanged.
+  it('pins plans of actions: browser_plan offered with its note, a plan that types and clicks, each step its own row', async () => {
+    const userId = await login(`char-plan-${stamp}@example.test`);
+    const db = prisma.forUser({ userId });
+    const run = await db.run.create({ data: { userId, goal: 'Sign in to the shop' } });
+    const fabric = fakeSecretsFabric('https://shop.example.test/start');
+    const s = scriptedAi([
+      [
+        [
+          'browser_plan',
+          {
+            steps: [
+              { tool: 'type_text', args: { selector: '#email', text: 'person-a@example.test', submit: false } },
+              { tool: 'click', args: { selector: '#remember', reason: 'stay signed in' } },
+              { tool: 'click', args: { selector: '#sign-in', reason: 'sign in' } },
+            ],
+            reason: 'sign in',
+          },
+        ],
+        ['browser_plan', { steps: [{ tool: 'request_human', args: {} }, { tool: 'click', args: { selector: '#x', reason: 'x' } }], reason: 'not a plan' }],
+        finish('Signed in.'),
+      ],
+    ]);
+    const outcomes = [await runnerOf(fabric, s.ai, { plans: true }).advance(run.id, userId, null)];
+    const offered = (s.rounds[0]?.tools ?? []) as { name: string }[];
+    expect(offered.map((t) => t.name)).toContain('browser_plan');
     expect(await record(run.id, s.rounds, fabric, outcomes)).toMatchSnapshot();
   });
 

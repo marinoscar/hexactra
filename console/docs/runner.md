@@ -515,3 +515,26 @@ Checked on every scenario, in both modes, from what happened at the fake site an
 ### From a real run to a scenario
 
 `hexactra dev scenario-from-trace <trace.json>` turns a run exported with `hexactra runs export` (the `hexactra.run-trace` file, [runs.md](runs.md)) into the skeleton of a scripted scenario: the goal, the policy, the owner's answers and the action sequence as the script, with a fake site guessed from the steps. It is a starting point a person finishes, not a recording: a trace holds what the agent did, not the page content or the model's messages. Every host becomes `site-N.example.test`, every path `/page-N`, a typed value is `TODO` (the trace keeps only its length), a withheld answer is a placeholder, and nothing is unmasked. The command lists what is left to finish; a TODO is a thing to decide before the file joins the folder.
+
+## Plans of browser actions (E58.27, #1278)
+
+The browser waited on the model between every action: one model call per action, 2-5 s each on a hosted model and about 17 s on a local one. With the
+policy's `planActions` (on unless the policy sets it to `false`) the model is also offered `browser_plan`, which carries 2-8 steps
+(`{ tool, args }`, each one of the plannable tools with exactly that tool's arguments) and runs them in order without a model call in between.
+
+- **Every step is an ordinary call.** `browser_plan` is a tool that runs other tools (`runsTools: true`): it reaches them through `ctx.tools`, a
+  `ToolRunner` that `offerTools` binds only when such a tool is offered. Each step goes through `executeTool`: Stop and Pause first, the gates
+  (a refusal is a failed step), intent recording for a commit-class action, the span, the step row, the stall feed and the budget. The observer
+  (the Knowledge Graph's capture) sees each step, never the plan, so a captured procedure holds the real actions.
+- **All or nothing to start.** Every step is checked first (a plannable tool offered to this run, arguments its schema accepts); one bad step and
+  nothing runs.
+- **It stops early** after a step that failed, ended the turn (a question, Stop, Pause, finish, a budget), may have committed something (an intent
+  under a gate target, or an intent for anything that does not type with `submit: false`: typing a secret into a field sends nothing and the plan
+  goes on), or moved the page (`pageMoved`: a new address or title, a dialog opened or closed, a new announcement, or the page could not be
+  checked). Fill steps (typing without submitting) are not checked. The result lists each step's own text, then why the plan stopped and which
+  steps were not run.
+- **Not combined with `actionsPerReply` above 1** (E54.1): that policy batches by reply instead, and the plan tool is not offered.
+- **Off is byte-identical.** Without `planActions` the tool is not offered, no runner is bound, and every text is as before;
+  `runner-characterisation.db.spec.ts` runs its cases with it off, unchanged, plus one case with it on.
+- **Proof on replays.** `test/scenarios/plans/` replays the owner's Marriott and AT&T sign-ins one action per call and as plans:
+  same end state and site actions, 8 to 5 and 9 to 7 model calls (`test/scenarios-plans.spec.ts`).
