@@ -49,8 +49,8 @@ afterAll(async () => {
 
 const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
 const READ = ['mail_read', 'calendar_read', 'docs_read'];
-const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload'];
-const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload'];
+const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
+const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
 const SEND = (to: string[], subject = 'Hello', body = 'Plain body.', connection: string | null = 'Work'): Call => ['mail_send', { connection, draft_id: null, to, cc: null, bcc: null, subject, body, reply_to_message_id: null, attachments: null }];
 const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
 
@@ -795,6 +795,23 @@ describe('the tools one by one', () => {
     expect(a.files.filter((f) => f.kind === 'folder' && f.name === 'Statements 2026')).toHaveLength(1);
     expect(a.writes.filter((w) => w.method === 'documents.createFolder')).toHaveLength(1);
     expect(a.files.find((f) => f.name === 'Log')?.parentId).toBe(made.id);
+  });
+
+  it('E58.23: sheet_read of a header-only sheet says so in words; the same read again in the turn answers a note; after a write it reads again', async () => {
+    const r = await setup('sheet-header', [['Work', ALL, 'read_write']]);
+    const a = kit.fake.account(r.conns[0]!.id);
+    a.files.push({ id: 'sh3', name: 'Marriott-Folios', kind: 'spreadsheet', mimeType: 'x', size: 1, modifiedAt: null, webUrl: null, parentId: null });
+    a.sheets.set('sh3', new Map([['Sheet1', [['Hotel', 'City', 'Total']]]]));
+    const read: Call = ['sheet_read', { connection: null, file_id: 'sh3', sheet: null, range: null }];
+    const add: Call = ['sheet_append_rows', { connection: null, file_id: 'sh3', sheet: null, rows: [['Residence Inn', 'Pigeon Forge', '948.53']] }];
+    const model = scriptedModel([[read, read, add, read, FINISH]]);
+    // Four reads of one sheet with no browser action trip the "no action" stall in this script; the outputs are what is asserted.
+    await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
+    expect(model.outputs[0]).toMatch(/The sheet has only its header row: no data rows yet\.$/);
+    expect(model.outputs[1]).toMatch(/^You already read these cells at step \d+, in this same turn of work/);
+    expect(model.outputs[3]).toContain('Residence Inn');
+    expect(model.outputs[3]).not.toContain('only its header row');
+    expect(kit.fake.callsOf('documents.readSheet').filter((c) => c.connectionId === r.conns[0]!.id)).toHaveLength(2);
   });
 
   it('E58.20: sheet_update fixes cells without asking: text stays text, null leaves a cell, the step holds no value', async () => {

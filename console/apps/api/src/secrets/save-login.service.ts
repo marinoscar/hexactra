@@ -240,7 +240,8 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
   }
 
   /**
-   * Saves the sign-in the owner ticked "Save this sign-in" for on its `credentials` card (E37.16), once the runner saw it succeed: the
+   * Saves the sign-in the owner left "Save this login" ticked for on its `credentials` card, on entry (E58.23: as soon as it is typed; a
+   * login of that origin and username is updated by the store): the
    * fabric sends the password it still holds to the provider, as a Save on a "Save this login?" card does, with no second card. The name
    * is the owner's, else the site; a name already taken is tried once as "<name> (2)", then offered on a card the owner can rename. Any
    * other failure is not retried (never with another password) and tells the owner once. Never throws.
@@ -251,6 +252,7 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
     let provider: 'vault' | 'builtin' = 'vault';
     const failed = async (reason: string): Promise<SaveSignInResult> => {
       await this.events.signInNotSaved(userId, site);
+      await this.noteOnAnswer(userId, args.questionId, { saveFailed: reason.slice(0, 40) });
       return { outcome: 'failed', site, provider, reason };
     };
     try {
@@ -294,12 +296,17 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
 
   /** The sign-in's own answer records the name it was saved under (as a "Save this login?" card's does): a name, never a value. */
   private async noteSaved(userId: string, questionId: string, name: string): Promise<void> {
+    await this.noteOnAnswer(userId, questionId, { savedAs: name });
+  }
+
+  /** Adds facts to the sign-in's answer (E58.23: `savedAs`, or `saveFailed` with a closed code): never a value. Never throws. */
+  private async noteOnAnswer(userId: string, questionId: string, facts: Record<string, string>): Promise<void> {
     try {
       const db = this.prisma.forUser({ userId });
       const row = await db.question.findFirst({ where: { id: questionId }, select: { response: true } });
-      if (row?.response && typeof row.response === 'object') await db.question.updateMany({ where: { id: questionId }, data: { response: { ...(row.response as Record<string, unknown>), savedAs: name } as Prisma.InputJsonValue } });
+      if (row?.response && typeof row.response === 'object') await db.question.updateMany({ where: { id: questionId }, data: { response: { ...(row.response as Record<string, unknown>), ...facts } as Prisma.InputJsonValue } });
     } catch {
-      // The login is saved either way.
+      // The sign-in goes on either way.
     }
   }
 

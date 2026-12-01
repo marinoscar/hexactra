@@ -85,6 +85,10 @@ interface DriveFile {
   body?: () => Readable;
   /** E57.19: Google refuses to export this native document (larger than its export limit). */
   exportTooLarge?: boolean;
+  /** E58.23: the content's SHA-256, as Drive's `sha256Checksum` reports it (uploaded files only). */
+  sha256?: string;
+  /** E58.23: moved to the trash: no longer listed or found. */
+  trashed?: boolean;
 }
 
 /** E57.20: one resumable upload session at the fake Drive. */
@@ -671,11 +675,12 @@ export class FakeGoogle extends OutboundHttp {
   // ---- Drive -----------------------------------------------------------------------------------------------------------------
 
   private canSee(a: FakeGoogleAccount, f: DriveFile): boolean {
+    if (f.trashed) return false;
     return a.hasScope(DRIVE_FULL_SCOPE) || (f.visible && a.hasScope(SCOPE.driveFile));
   }
 
   private fileOut(f: DriveFile) {
-    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: f.modifiedTime, webViewLink: `https://drive.example.test/${f.id}`, ...(f.size !== undefined ? { size: String(f.size) } : {}) };
+    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: f.modifiedTime, webViewLink: `https://drive.example.test/${f.id}`, ...(f.size !== undefined ? { size: String(f.size) } : {}), ...(f.sha256 ? { sha256Checksum: f.sha256 } : {}) };
   }
 
   private drive(rec: RecordedRequest, a: FakeGoogleAccount, path: string): FakeResponse {
@@ -739,6 +744,14 @@ export class FakeGoogle extends OutboundHttp {
       const text = a.docs.get(f.id) ?? JSON.stringify([...(a.sheets.get(f.id)?.values() ?? [])]);
       const exported = Buffer.from(`EXPORT(${mime})\n${text}`);
       return { status: 200, headers: { 'content-type': mime }, body: '', media: f.body ?? (() => Readable.from([exported])) };
+    }
+    if (rec.method === 'PATCH' && m) {
+      const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
+      if (denied) return denied;
+      const f = a.files.find((x) => x.id === decodeURIComponent(m[1]!));
+      if (!f || !this.canSee(a, f)) return gerr(404, 'NOT_FOUND', 'notFound', `File not found: ${m[1]}.`);
+      if ((rec.json as { trashed?: boolean } | undefined)?.trashed === true) f.trashed = true;
+      return json(200, { id: f.id });
     }
     if (rec.method === 'POST' && path === '/files') {
       const denied = this.needs(a, SCOPE.driveFile, DRIVE_FULL_SCOPE);
@@ -807,10 +820,11 @@ export class FakeGoogle extends OutboundHttp {
 
   private finishUpload(a: FakeGoogleAccount, uploadId: string, s: ResumableSession, total: number): OutboundResponse {
     a.uploadSessions.delete(uploadId);
-    const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: s.name, mimeType: s.mimeType, parents: s.parents, modifiedTime: isoNow(), size: total, visible: true };
+    const sha256 = s.hash.digest('hex');
+    const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: s.name, mimeType: s.mimeType, parents: s.parents, modifiedTime: isoNow(), size: total, visible: true, sha256 };
     a.files.push(f);
     if (s.held) a.uploads.set(f.id, Buffer.concat(s.held));
-    a.uploadDigests.set(f.id, { size: total, sha256: s.hash.digest('hex') });
+    a.uploadDigests.set(f.id, { size: total, sha256 });
     return json(200, this.fileOut(f));
   }
 

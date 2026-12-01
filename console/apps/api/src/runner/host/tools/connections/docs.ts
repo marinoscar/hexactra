@@ -9,6 +9,7 @@ import { clip, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-ag
 import type { HostContext } from '../../context';
 import { loadRunArtifact, noteArtifact } from './artifacts';
 import { commitCall } from './commit';
+import { createdFile, forgetCreated, noteCreated, SHEET_READ_SENTENCES, sheetReadsOf } from './created-files';
 import { storedUpload, storedUploadGate } from './stored-upload';
 import { CONNECTION_GATE, callConnection, hashArgs, isNarrowDrive, narrowDriveText, noteCall, offers, pickConnection, recordStep, refusal, shortHash, takeRead, wrapContent, type ConnectionDecision, type ConnectionGateRequest } from './support';
 
@@ -135,6 +136,13 @@ export const sheetRead = tool({
     noteCall(ctx, picked.live.provider, 'docs_read', 'read');
     const range = { ...(a.sheet ? { sheet: a.sheet } : {}), ...(a.range ? { range: a.range } : {}) };
     const stepArgs = { connection: picked.live.label, file_id: a.file_id, ...range };
+    // E58.23: the same cells again in this turn of work, with nothing written since, answers a note (the cells are in the earlier result).
+    const part = JSON.stringify([picked.live.id, a.file_id, a.sheet ?? null, a.range ?? null]);
+    const earlier = sheetReadsOf(ctx).get(part);
+    if (earlier !== undefined) {
+      await recordStep(ctx, 'sheet_read', started, stepArgs, true, `already read at step ${earlier} in this turn; not read again`);
+      return SHEET_READ_SENTENCES.readAlready(earlier);
+    }
     const got = await callConnection(ctx, picked.live, 'documents', (d) => d.readSheet(a.file_id, range));
     if (!got.ok) {
       await recordStep(ctx, 'sheet_read', started, stepArgs, false, got.text);
@@ -148,8 +156,12 @@ export const sheetRead = tool({
     }
     let rows = got.value.values;
     if (taken.cut) rows = rows.slice(0, Math.max(1, Math.floor(rows.length * (taken.chars / text.length))));
-    await recordStep(ctx, 'sheet_read', started, stepArgs, true, `read ${rows.length} row${rows.length === 1 ? '' : 's'}${got.value.truncated || taken.cut ? ' (cut)' : ''}`, { content: text.slice(0, taken.chars) });
-    return wrapContent('documents', { id: a.file_id, rows, truncated: got.value.truncated || taken.cut });
+    // A whole sheet of one row is its header: say so in words, so the model does not read it again looking for rows (E58.23).
+    const headerOnly = !a.range && rows.length === 1 && !got.value.truncated;
+    await recordStep(ctx, 'sheet_read', started, stepArgs, true, `read ${rows.length} row${rows.length === 1 ? '' : 's'}${headerOnly ? ' (only the header row)' : ''}${got.value.truncated || taken.cut ? ' (cut)' : ''}`, { content: text.slice(0, taken.chars) });
+    sheetReadsOf(ctx).set(part, ctx.state.seq);
+    const out = wrapContent('documents', { id: a.file_id, rows, truncated: got.value.truncated || taken.cut });
+    return headerOnly ? `${out}\n${SHEET_READ_SENTENCES.headerOnly}` : out;
   },
 });
 
@@ -194,7 +206,10 @@ export const docsCreate = tool({
       what: `create the document "${clip(a.title, 80)}" in ${conn.label}`,
       check: 'look for it with docs_search',
       call: (d) => d.createDocument({ title: a.title, text: a.text, ...(a.folder_id ? { folderId: a.folder_id } : {}) }),
-      done: (f) => ({ summary: `created the document "${clip(a.title, 80)}" in ${conn.label}`, text: `Created (file_id ${f.id}).` }),
+      done: (f) => {
+        noteCreated(ctx, { connectionId: conn.id, id: f.id, name: f.name });
+        return { summary: `created the document "${clip(a.title, 80)}" in ${conn.label}`, text: `Created (file_id ${f.id}).` };
+      },
     });
   },
 });
@@ -358,7 +373,10 @@ export const sheetCreate = tool({
       what: `create the spreadsheet "${clip(a.title, 80)}" in ${conn.label}`,
       check: 'look for it with docs_search',
       call: (d) => d.createSpreadsheet({ title: a.title, ...(a.headers?.length ? { headers: a.headers } : {}), ...(a.folder_id ? { folderId: a.folder_id } : {}) }),
-      done: (f) => ({ summary: `created the spreadsheet "${clip(a.title, 80)}" in ${conn.label}`, text: `Created (file_id ${f.id}).` }),
+      done: (f) => {
+        noteCreated(ctx, { connectionId: conn.id, id: f.id, name: f.name });
+        return { summary: `created the spreadsheet "${clip(a.title, 80)}" in ${conn.label}`, text: `Created (file_id ${f.id}).` };
+      },
     });
   },
 });
@@ -399,10 +417,13 @@ export const folderCreate = tool({
         if (same) return { folder: same, existed: true };
         return { folder: await d.createFolder({ name: a.name, ...(a.parent_id ? { parentId: a.parent_id } : {}) }), existed: false };
       },
-      done: ({ folder, existed }) => ({
+      done: ({ folder, existed }) => {
+        if (!existed) noteCreated(ctx, { connectionId: conn.id, id: folder.id, name: folder.name });
+        return {
         summary: `${existed ? 'found the folder' : 'created the folder'} "${clip(a.name, 80)}" in ${conn.label}`,
         text: JSON.stringify({ id: folder.id, name: clip(folder.name, 200), url: folder.webUrl, ...(existed ? { existed: true } : {}) }),
-      }),
+        };
+      },
     });
   },
 });
@@ -445,9 +466,58 @@ export const fileUpload = tool({
       what: `save the file "${clip(name, 80)}" to ${conn.label}`,
       check: 'look for it with docs_search',
       call: (d) => d.uploadFile({ name, contentType: art.contentType, bytes: art.bytes, ...(a.folder_id ? { folderId: a.folder_id } : {}) }),
-      done: (f) => ({ summary: `saved the file "${clip(name, 80)}" to ${conn.label}`, text: `Saved (file_id ${f.id}).` }),
+      done: (f) => {
+        noteCreated(ctx, { connectionId: conn.id, id: f.id, name: f.name, size: art.bytes.length });
+        return { summary: `saved the file "${clip(name, 80)}" to ${conn.label}`, text: `Saved (file_id ${f.id}).` };
+      },
     });
   },
 });
 
-export const docsTools: RunnerTool<HostContext>[] = [docsSearch, docsRead, sheetRead, docsCreate, docsAppend, sheetAppendRows, sheetUpdate, sheetCreate, folderCreate, fileUpload];
+/** What `file_trash` answers for a file this run did not create (E58.23). */
+export const TRASH_NOT_MINE_TEXT =
+  'Not moved to the trash: file_trash only removes a file this run created in this account (an upload, a document, a spreadsheet or a folder it made). Leave this file as it is, and tell the owner in your answer if something should be removed.';
+
+// E58.23: the agent's own mistake, undone: a file this run created goes to the provider's trash (recoverable by the owner). Nothing else.
+export const fileTrash = tool({
+  name: 'file_trash',
+  group: 'connection',
+  family: 'accounts',
+  description:
+    "Move a file that THIS run created in the owner's files (Google Drive, OneDrive) to the trash, where the owner can restore it: for example a file uploaded twice by mistake. Any other file is refused. file_id: the id file_upload, docs_create, sheet_create or folder_create answered (or its link).",
+  parameters: z.object({ connection, file_id: fileId }),
+  commits: true,
+  gated: {
+    [CONNECTION_GATE]: async (ctx, a): Promise<ConnectionGateRequest> => {
+      const picked = await pickConnection(ctx, a.connection, 'docs_write', true);
+      if (!picked.ok) return refusal('file_trash', picked.text);
+      const mine = createdFile(ctx, picked.live.id, a.file_id);
+      if (!mine) return refusal('file_trash', TRASH_NOT_MINE_TEXT);
+      const action: QuestionAction = { connectionId: picked.live.id, connectionLabel: picked.live.label, tool: 'file_trash', summary: `move "${clip(mine.name, 80)}" to the trash in ${picked.live.label}`, lines: [{ label: 'File', value: clip(mine.name, 300) }], hash: hashArgs({ tool: 'file_trash', connection: picked.live.id, id: mine.id }) };
+      return target(picked.live, 'file_trash', 'docs_write', `Remove files this run created with ${picked.live.label}`, action);
+    },
+  },
+  available: (ctx) => offers(ctx, 'docs_write', true),
+  execute: async (ctx, a, gate) => {
+    const decision = gate[CONNECTION_GATE] as ConnectionDecision;
+    const conn = decision.request.connection!;
+    const mine = createdFile(ctx, conn.id, a.file_id);
+    if (!mine) return TRASH_NOT_MINE_TEXT;
+    return commitCall(ctx, {
+      tool: 'file_trash',
+      service: 'documents',
+      decision,
+      capability: 'docs_write',
+      stepArgs: { connection: conn.label, file_id: mine.id, name: clip(mine.name, 200) },
+      what: `move "${clip(mine.name, 80)}" to the trash in ${conn.label}`,
+      check: 'look for it with docs_search',
+      call: (d) => d.trashFile(mine.id),
+      done: () => {
+        forgetCreated(ctx, conn.id, mine.id);
+        return { summary: `moved "${clip(mine.name, 80)}" to the trash in ${conn.label}`, text: 'Moved to the trash (the owner can restore it).' };
+      },
+    });
+  },
+});
+
+export const docsTools: RunnerTool<HostContext>[] = [docsSearch, docsRead, sheetRead, docsCreate, docsAppend, sheetAppendRows, sheetUpdate, sheetCreate, folderCreate, fileUpload, fileTrash];

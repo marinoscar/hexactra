@@ -117,6 +117,54 @@ describe('file_upload with a stored file', () => {
     expect(spans).not.toContain('THE-STATEMENT-BYTES');
   });
 
+  it('E58.23: the same name and the same content already in the folder answers that file (existed), never a second copy; other content is uploaded and said', async () => {
+    const r = await setup('idem');
+    r.account.addFile({ id: 'fold-idem', name: 'Marriott', kind: 'folder', mimeType: 'application/vnd.google-apps.folder' });
+    const f = await r.store('HotelBill_93143.pdf');
+    const NAME = 'Marriott-2026-11-22-Residence-Inn-Pigeon-Forge.pdf';
+    // The owner's run 594e8ec7: the same handle uploaded under the same name twice in one run.
+    const model = scriptedModel([[UP(f.handle, 'fold-idem', NAME), UP(f.handle, 'fold-idem', NAME), FINISH]]);
+    expect(await r.runner(model).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(putsOf(r.conn.id)).toHaveLength(1);
+    expect(r.account.files.filter((x) => x.name === NAME)).toHaveLength(1);
+    const first = r.account.files.find((x) => x.name === NAME)!;
+    expect(JSON.parse(model.outputs[1]!)).toMatchObject({ id: first.id, existed: true });
+    const steps = (await stepsOf(r.run.id)).filter((x) => x.action === 'file_upload' && x.ok);
+    expect(steps.map((x) => x.summary)[1]).toMatch(/already in the folder in Work, with the same content: not saved again$/);
+
+    // A later run, a file the provider reports a hash for (another run uploaded it): found by size and SHA-256.
+    const run2 = await r.newRun();
+    const m2 = scriptedModel([[UP(f.handle, 'fold-idem', NAME), FINISH]]);
+    expect(await r.runner(m2).advance(run2.id, r.userId, null)).toBe('succeeded');
+    expect(putsOf(r.conn.id)).toHaveLength(1);
+
+    // The same name with other content: uploaded, and the model is told a second file of that name now exists.
+    const other = await r.store('HotelBill_other.pdf', 'https://statements.bankco.com/march', '%PDF-1.7 OTHER-BYTES');
+    const run3 = await r.newRun();
+    const m3 = scriptedModel([[UP(other.handle, 'fold-idem', NAME), FINISH]]);
+    expect(await r.runner(m3).advance(run3.id, r.userId, null)).toBe('succeeded');
+    expect(putsOf(r.conn.id)).toHaveLength(2);
+    expect(m3.outputs[0]).toMatch(/^Saved \(file_id .*\)\. A file of the same name with different content was already in the folder/);
+  });
+
+  it('E58.23: file_trash moves this run\'s own upload to the trash; a file the run did not create is refused', async () => {
+    const r = await setup('trash');
+    r.account.addFile({ id: 'fold-t', name: 'Bills', kind: 'folder', mimeType: 'application/vnd.google-apps.folder' });
+    r.account.addFile({ id: 'owners-file', name: 'Owner.pdf', kind: 'pdf', mimeType: 'application/pdf', parentId: 'fold-t' });
+    const f = await r.store('mistake.pdf');
+    const TRASH = (file_id: string): Call => ['file_trash', { connection: null, file_id }];
+    // Its own upload, by the id file_upload answered (read when the call is made).
+    const own: Call = ['file_trash', { connection: null, get file_id() { return /file_id (\S+)\)/.exec(model.outputs[0]!)![1]!; } }];
+    const model = scriptedModel([[UP(f.handle, 'fold-t'), TRASH('owners-file'), own, FINISH]]);
+    expect(await r.runner(model).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(model.outputs[1]).toMatch(/^Not moved to the trash: file_trash only removes a file this run created/);
+    expect(model.outputs[2]).toBe('Moved to the trash (the owner can restore it).');
+    expect(r.account.files.map((x) => x.id)).toContain('owners-file');
+    expect(r.account.files.some((x) => x.name === 'mistake.pdf')).toBe(false);
+    expect(kit.fake.callsOf('documents.trashFile').filter((c) => c.connectionId === r.conn.id)).toHaveLength(1);
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
+  });
+
   it('a bad handle and an expired file are refused before anything is sent, and nothing is asked', async () => {
     const r = await setup('decline');
     const model = scriptedModel([[UP('file_0000000000'), UP('not-a-handle'), FINISH]]);

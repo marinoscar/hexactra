@@ -7,6 +7,7 @@ import type { CapabilityError } from '../../../../connections/capabilities';
 import type { HostContext } from '../../context';
 import { callConnection, errorText, intentTarget, type Cap, LEASE_LOST_TEXT, noteCall, openCallIntent, outcomeUnknown, recordStep, type ConnectionDecision } from './support';
 import type { Capability } from '../../../../connections/connections.constants';
+import { forgetSheetReads } from './created-files';
 
 export interface WriteSpec<S extends keyof Cap, T> {
   tool: string;
@@ -69,6 +70,8 @@ export async function commitCall<S extends keyof Cap, T>(ctx: HostContext, spec:
   const intent = await openCallIntent(ctx, spec.tool, conn.id, spec.stepArgs, `${spec.what}; before anything else, ${spec.check}`);
   if (intent === null) return LEASE_LOST_TEXT;
   noteCall(ctx, conn.provider, spec.capability, 'write');
+  // E58.23: a write may change a sheet the run read: a read after it is a read again, whatever the outcome.
+  forgetSheetReads(ctx);
   try {
     let called;
     try {

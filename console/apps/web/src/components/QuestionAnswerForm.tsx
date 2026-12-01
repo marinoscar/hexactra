@@ -58,12 +58,17 @@ export const SECRET_AUTO_HIDE_MS = 30_000;
 export const OPTIONS_SCROLL_ABOVE = 8;
 
 const SECRET_HELP = "Sent straight to the agent's browser. Never stored or shown again.";
-/** A sign-in card that offers "Save this sign-in" (E37.16): the password is stored only while the box is ticked (ticked by default, E58.19). */
+/** A sign-in card that offers "Save this login" (E58.23): the password is stored only while the box is ticked (ticked by default). */
 export const SIGN_IN_SAVE_HELP = "Sent straight to the agent's browser; never shown again. Stored only while Save is ticked.";
 
-/** Where a ticked sign-in goes, in the card's words (E37.16). */
-export function saveOfferHelp(provider: 'vault' | 'builtin'): string {
-  return `Saved to ${provider === 'builtin' ? 'your built-in store' : 'your Vault'} once the sign-in works; untick to not save. The agent never sees the password.`;
+/** The box's label (E58.23): the site and the owner's store. */
+export function saveOfferLabel(site: string, provider: 'vault' | 'builtin'): string {
+  return `Save this login for ${site} in ${provider === 'builtin' ? 'your saved logins' : 'your Vault'}`;
+}
+
+/** What ticking it does (E58.23: saved on entry, updated on re-entry). */
+export function saveOfferHelp(): string {
+  return "Saved as soon as you press Sign in, and updated if you type a new one later. The agent never sees it. Untick if you don't want it saved.";
 }
 
 /** One action button: full width and 44 px tall on a phone, its own width from `sm` up. */
@@ -522,10 +527,10 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
               <FormControlLabel
                 sx={{ m: 0, alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.5 } }}
                 control={<Checkbox checked={saveSignIn} onChange={(e) => setSaveSignIn(e.target.checked)} disabled={disabled} slotProps={{ input: { 'aria-describedby': 'save-sign-in-help' } }} />}
-                label={<Typography variant="body2" sx={{ pt: 0.75, overflowWrap: 'anywhere' }}>Save this sign-in for {saveOffer.site}</Typography>}
+                label={<Typography variant="body2" sx={{ pt: 0.75, overflowWrap: 'anywhere' }}>{saveOfferLabel(saveOffer.site, saveOffer.provider)}</Typography>}
               />
               <FormHelperText id="save-sign-in-help" sx={{ mx: 0, pl: '42px', overflowWrap: 'anywhere' }}>
-                {saveOfferHelp(saveOffer.provider)}
+                {saveOfferHelp()}
               </FormHelperText>
             </Box>
           )}

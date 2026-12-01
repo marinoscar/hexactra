@@ -29,6 +29,7 @@ export const CONNECTION_TOOL_NAMES = [
   'sheet_create',
   'folder_create',
   'file_upload',
+  'file_trash',
 ] as const;
 
 export interface ConnectionActivityItem {

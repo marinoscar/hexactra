@@ -496,6 +496,11 @@ export class GraphRouter {
       const i = this.a.drive.get(x[1]!);
       return i ? respond(200, driveItemJson(i)) : err(404, 'itemNotFound');
     }
+    if (m === 'DELETE' && (x = /^\/me\/drive\/items\/([^/]+)$/.exec(p))) {
+      // E58.23: to the recycle bin; gone from the drive's listings.
+      if (!this.a.drive.delete(x[1]!)) return err(404, 'itemNotFound');
+      return respond(204);
+    }
     if (m === 'GET' && (x = /^\/me\/drive\/items\/([^/]+)\/content$/.exec(p))) {
       const i = this.a.drive.get(x[1]!);
       return i && !i.folder ? new Response(null, { status: 302, headers: { location: `https://${FAKE_HOSTS.download}/dl/${i.id}` } }) : err(404, 'itemNotFound');

@@ -41,7 +41,7 @@ const MIME = {
   pdf: 'application/pdf',
 } as const;
 
-const FILE_FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,parents';
+const FILE_FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,parents,sha256Checksum';
 
 interface GFile {
   id: string;
@@ -51,13 +51,14 @@ interface GFile {
   modifiedTime?: string;
   webViewLink?: string;
   parents?: string[];
+  sha256Checksum?: string;
 }
 
 export function toFileInfo(f: GFile): FileInfo {
   const mimeType = f.mimeType ?? 'application/octet-stream';
   const kind = mimeType === MIME.document ? 'document' : mimeType === MIME.spreadsheet ? 'spreadsheet' : mimeType === MIME.folder ? 'folder' : mimeType === MIME.pdf ? 'pdf' : 'other';
   const size = f.size !== undefined ? Number(f.size) : NaN;
-  return { id: f.id, name: f.name ?? '', kind, mimeType, size: Number.isFinite(size) ? size : null, modifiedAt: f.modifiedTime ?? null, webUrl: f.webViewLink ?? null, parentId: f.parents?.[0] ?? null };
+  return { id: f.id, name: f.name ?? '', kind, mimeType, size: Number.isFinite(size) ? size : null, modifiedAt: f.modifiedTime ?? null, webUrl: f.webViewLink ?? null, parentId: f.parents?.[0] ?? null, ...(f.sha256Checksum ? { sha256: f.sha256Checksum.toLowerCase() } : {}) };
 }
 
 /**
@@ -316,5 +317,18 @@ export class GoogleDocuments implements DocumentsCapability {
     });
     if (!res.data) throw new CapabilityError('PROVIDER_ERROR', { status: res.status, reason: 'EMPTY', outcomeUnknown: true });
     return toFileInfo(res.data);
+  }
+
+  async trashFile(id: string): Promise<void> {
+    // To the trash, never a delete: the owner can restore it for 30 days. Trashing a trashed file again ends the same.
+    await this.http.call<GFile>(this.tokens, this.ctx, {
+      service: 'drive',
+      op: 'files.trash',
+      method: 'PATCH',
+      url: `${GOOGLE.drive}/files/${encodeURIComponent(googleFileId(id))}`,
+      query: { supportsAllDrives: true, fields: 'id' },
+      json: { trashed: true },
+      idempotent: true,
+    });
   }
 }

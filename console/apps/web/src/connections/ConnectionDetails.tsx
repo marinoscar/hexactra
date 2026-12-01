@@ -33,6 +33,7 @@ const OPERATION_WORDS: Record<string, string> = {
   sheet_update: 'Changed cells of a spreadsheet',
   sheet_create: 'Created a spreadsheet',
   folder_create: 'Created a folder',
+  file_trash: 'Moved a file it created to the trash',
   file_upload: 'Saved a file',
   email: 'Sent a report by email',
   sheet_row: 'Added a row after a run',

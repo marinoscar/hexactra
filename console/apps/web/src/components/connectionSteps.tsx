@@ -29,6 +29,7 @@ export const CONNECTION_TOOLS = [
   'sheet_create',
   'folder_create',
   'file_upload',
+  'file_trash',
 ] as const;
 
 interface StepLike {
@@ -98,7 +99,9 @@ export function connectionStepLine(s: StepLike): string {
     case 'folder_create':
       return `Created or found the folder${quote(a.name)} in ${label}`;
     case 'file_upload':
-      return `Saved a file${quote(a.name)} in ${label}`;
+      return a.existed === true ? `Found the file${quote(a.name)} already saved in ${label}` : `Saved a file${quote(a.name)} in ${label}`;
+    case 'file_trash':
+      return `Moved the file${quote(a.name)} it had created to the trash in ${label}`;
     default:
       return `${s.action ?? 'Used'} with ${label}`;
   }

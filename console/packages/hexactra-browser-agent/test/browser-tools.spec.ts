@@ -77,6 +77,20 @@ describe('navigate: the owner\'s own account sites (E58.20, #1254)', () => {
     expect(goalAsksForBrowser('Open docs.google.com/spreadsheets/d/1 and check row 2', SHEET)).toBe(true);
     expect(goalAsksForBrowser('Log the bills in the ATT-Payments sheet', SHEET)).toBe(false);
   });
+
+  it('a Drive link the goal gives for the account tools is not a request to browse, nor is a sentence that refuses the browser (E58.23)', () => {
+    const FOLDER = 'https://drive.google.com/drive/folders/16i2hG6nlLYJqqERZBTy4hRoj0mhCK0lc';
+    // The owner's Marriott goal (run 594e8ec7): the folder's link for every Drive tool call, and "Don't open Google Sheets in the browser."
+    const goal =
+      'File the folios in my Drive folder.\n- Folder link: ' + FOLDER + '\n- Pass this link as folder_id in every Drive tool call.\n' +
+      "If a cell needs fixing, use sheet_update. Don't open Google Sheets in the browser.";
+    expect(goalAsksForBrowser(goal, FOLDER)).toBe(false);
+    expect(goalAsksForBrowser(goal, SHEET)).toBe(false);
+    expect(goalAsksForBrowser('Never use the browser for Drive. Folder: ' + FOLDER, FOLDER)).toBe(false);
+    // Asked in so many words, it still opens.
+    expect(goalAsksForBrowser('Open ' + FOLDER + ' and check the files are there.', FOLDER)).toBe(true);
+    expect(goalAsksForBrowser('Check the folder in the browser. Folder: ' + FOLDER, FOLDER)).toBe(true);
+  });
 });
 
 describe('click: how the extension clicked (E52.1, #1016)', () => {

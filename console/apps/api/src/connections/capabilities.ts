@@ -432,6 +432,8 @@ export const fileInfo = z.object({
   modifiedAt: instant.nullable(),
   webUrl: z.string().nullable(),
   parentId: z.string().nullable(),
+  /** E58.23: the SHA-256 of the content (hex, lowercase) when the provider reports one; compared on the server only, never shown. */
+  sha256: z.string().nullable().optional(),
 });
 export type FileInfo = z.infer<typeof fileInfo>;
 
@@ -535,6 +537,8 @@ export interface DocumentsCapability {
   createSpreadsheet(s: NewSpreadsheet): Promise<FileInfo>;
   uploadFile(f: UploadInput): Promise<FileInfo>;
   createFolder(f: NewFolder): Promise<FileInfo>;
+  /** Moves a file to the provider's trash, where the owner can restore it (E58.23): Google `trashed: true`, Microsoft the recycle bin. */
+  trashFile(id: string): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -609,6 +613,7 @@ export const DOCUMENT_METHODS = {
   createSpreadsheet: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([newSpreadsheet]), result: fileInfo }),
   uploadFile: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([uploadInput]), result: fileInfo }),
   createFolder: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([newFolder]), result: fileInfo }),
+  trashFile: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([id]), result: voidResult }),
 } as const satisfies Record<keyof DocumentsCapability, MethodSpec>;
 
 export const CAPABILITY_METHODS = { mail: MAIL_METHODS, calendar: CALENDAR_METHODS, documents: DOCUMENT_METHODS } as const;

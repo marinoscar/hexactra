@@ -56,17 +56,33 @@ export function accountHostsVisited(urls: readonly string[]): AccountHost[] {
 const ACCOUNT_TOOLS: Record<AccountService, string> = {
   mail: 'mail_search, mail_read, mail_draft and mail_send',
   calendar: 'calendar_list, calendar_create_event and calendar_update_event',
-  files: 'docs_search, docs_read, sheet_read, sheet_append_rows, sheet_update, folder_create and file_upload',
+  files: 'docs_search, docs_read, sheet_read, sheet_append_rows, sheet_update, folder_create, file_upload and file_trash',
 };
 
-/** Whether the goal itself asks for the browser ("in the browser", "with the web browser", or the site's own address). */
+/** A sentence that refuses something ("Don't open Google Sheets in the browser") asks for nothing. */
+const NEGATED = /\b(?:don['\u2019]?t|do not|never|not|no)\b/i;
+const IN_BROWSER = /\b(?:in|with|using|through|via|from)\s+(?:the\s+|a\s+|my\s+)?(?:web\s+)?browser\b/i;
+const OPEN_VERB = /\b(?:open|go to|visit|browse|navigate to|load)\b/i;
+
+/**
+ * Whether the goal itself asks for the browser (E58.20, narrowed in E58.23): a sentence that says "in the browser" (or "with the web
+ * browser"), or one that asks to open, visit or go to the site's address. A link the goal only gives (a Drive folder "for every Drive tool
+ * call") is not a request to browse, and a sentence that refuses ("Don't open Google Sheets in the browser") asks for nothing.
+ */
 export function goalAsksForBrowser(goal: string, url: string): boolean {
-  if (/\b(?:in|with|using|through|via|from)\s+(?:the\s+|a\s+|my\s+)?(?:web\s+)?browser\b/i.test(goal)) return true;
+  let host: string;
   try {
-    return goal.toLowerCase().includes(new URL(url).hostname.toLowerCase());
+    host = new URL(url).hostname.toLowerCase();
   } catch {
     return false;
   }
+  for (const sentence of goal.split(/(?<=[.!?])\s+|\n+/)) {
+    if (NEGATED.test(sentence)) continue;
+    if (IN_BROWSER.test(sentence)) return true;
+    const at = sentence.toLowerCase().indexOf(host);
+    if (at >= 0 && OPEN_VERB.test(sentence.slice(0, at))) return true;
+  }
+  return false;
 }
 
 /** What `navigate` answers instead of opening an account site a connected account covers. */
