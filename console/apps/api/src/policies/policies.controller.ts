@@ -12,10 +12,12 @@ import {
   DuplicatePolicyDto,
   EffectiveTiersQueryDto,
   EffectiveTiersResponseDto,
+  ModelSpeedResponseDto,
   SetDefaultPolicyDto,
   UpdatePolicyDto,
 } from './policies.schemas';
 import { ModelTiersService } from './model-tiers.service';
+import { ModelSpeedService } from './model-speed.service';
 import { PoliciesService } from './policies.service';
 import { ExportPoliciesQueryDto, ImportPoliciesDto, ImportPoliciesResponseDto, PolicyFileDto } from './policy-transfer.schemas';
 import { PolicyTransferService } from './policy-transfer.service';
@@ -34,6 +36,7 @@ export class PoliciesController {
     private readonly policies: PoliciesService,
     private readonly modelTiers: ModelTiersService,
     private readonly transfer: PolicyTransferService,
+    private readonly speed: ModelSpeedService,
   ) {}
 
   @Get()
@@ -68,6 +71,15 @@ export class PoliciesController {
   @ApiOperation({ summary: 'Read the model each tier resolves to', description: 'The Fast, Standard and Frontier models a new run of your default policy would use (`policyId` resolves for another policy), with where each value came from (`pin`, `user`, `deployment`, `fill_down` or `ai_default`) and whether the model supports tools and images.' })
   effectiveTiers(@CurrentUser('id') userId: string, @Query() q: EffectiveTiersQueryDto) {
     return this.modelTiers.effective(userId, q.policyId);
+  }
+
+  // Declared before `:id`, which would otherwise take "model-speed".
+  @Get('model-speed')
+  @ApiDataResponse(ModelSpeedResponseDto)
+  @Auth({ permissions: ['agent_policies:read'] })
+  @ApiOperation({ summary: 'Read how fast each model answered in your recent runs', description: "E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. Numbers only." })
+  modelSpeed(@CurrentUser('id') userId: string) {
+    return this.speed.recent(userId);
   }
 
   // `export` and `import` are declared before every `:id` route (Fastify prefers a static path anyway).

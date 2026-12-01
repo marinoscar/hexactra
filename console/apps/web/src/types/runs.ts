@@ -133,6 +133,8 @@ export interface Run {
   stopReason?: RunStopReason | null;
   /** The run's model tier, from its policy snapshot (#408): start, max, current, escalations and model. */
   tier?: RunTier | null;
+  /** Where the run's time went (E58.27): on `GET /runs/{id}` only. */
+  timing?: RunTiming | null;
   /** The tier the run is on now (also `tier.current`); null before it starts. */
   currentTier?: Tier | null;
   /** The OpenTelemetry trace id of the run's latest job (E38.4), to find it in the deployment's trace collector; null with telemetry off. */
@@ -234,4 +236,20 @@ export interface UsedSavedCardEntry {
   confirmedAmount: string | null;
   mismatch: boolean;
   at: string;
+}
+
+/** One model's speed in a run (E58.27). */
+export interface RunModelTime {
+  model: string;
+  tiers: Tier[];
+  calls: number;
+  avgMs: number;
+}
+
+/** Where a run's time went (E58.27, `GET /runs/{id}` `timing`). */
+export interface RunTiming {
+  totalMs: number;
+  parts: { modelMs: number | null; toolsMs: number; siteMs: number; ownerMs: number; otherMs: number };
+  models: RunModelTime[];
+  slowest: (RunModelTime & { slow: boolean }) | null;
 }

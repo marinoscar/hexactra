@@ -25,6 +25,8 @@ import { TaskSchedulesService } from './task-schedules.service';
 import { prepareParameters, requiredFileParameters, scheduleFileMessage } from './task-params';
 import { readParameters } from './task-params.schemas';
 import { prepareOutputs } from './task-outputs';
+import { runTiming, tiersByModel } from './run-timing';
+import { readSnapshot } from '../policies/policy-snapshot';
 
 /** Fields a status change may set. */
 export interface RunPatch {
@@ -219,7 +221,10 @@ export class TasksService {
     // The skills it read (#1008), by name: the ones that still exist. Never their text.
     const skills = r.skillIds.length ? (await this.db(userId).skill.findMany({ where: { id: { in: r.skillIds } }, select: { id: true, name: true, archivedAt: true }, orderBy: { name: 'asc' } })).map((k) => ({ id: k.id, name: k.name, archived: k.archivedAt !== null })) : [];
     // Steps carry the masked question and whether they have a trace picture, never its object key (#541).
-    return withCost({ ...r, steps: r.steps.map(stepView), confirmedActions: readConfirmedActions(r.confirmedActions), memories, skills });
+    // Where the run's time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model it used.
+    const { modelTime, ...row } = r;
+    const timing = runTiming({ ...r, modelTime }, r.steps, tiersByModel(readSnapshot(r.policySnapshot)));
+    return withCost({ ...row, steps: r.steps.map(stepView), confirmedActions: readConfirmedActions(r.confirmedActions), memories, skills, timing });
   }
 
   /** The owner's unlisted accounts a finished run could have used instead of the browser (E41.5): information only. */

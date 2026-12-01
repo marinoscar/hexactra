@@ -329,6 +329,23 @@ The console shows the trace on the run's page (#544; README, "A run's page"): ea
 |---|
 | ![The Export menu opened from the run page's sticky bar on a phone: PDF report, JSON trace, Include screenshots and the note](images/run-export-phone.png) |
 
+## Where the time went (E58.27, #1278)
+
+The run page and the export file (`timing`) split a run's time, from facts the server recorded (no model judges it):
+
+| Part | From |
+|---|---|
+| Model thinking | `runs.model_ms`: the sum of each model call's latency (E54.0); "not measured" for a run from before it |
+| Browser and tools | each action step's own `duration_ms` |
+| Waiting for the site | the run's waits for a page to finish loading (`busy_wait` notes, E58.9) and the agent's `wait_for` and `wait_for_download`; two waits reported side by side count once |
+| Waiting for you | the time the run was not running: a question, a takeover, a pause (`total - active_ms`) |
+| Other | the rest of the running time: starting up, screenshots, saving |
+
+The owner watching a still browser sees that it was waiting, mostly for the model. The page also names the slowest model the run used, the tier it
+served and its seconds per call, from `runs.model_time` (calls and milliseconds per `provider:model`, added at each checkpoint; a run from before
+it that used one model reads its totals). Above 8 s per call the model is called slow, and the policy editor warns under each tier whose model
+averaged more than that in the owner's runs of the last 30 days (`GET /api/agent-policies/model-speed`): "runs with this policy will feel slow".
+
 ## What happened: run findings (E52.6, #1021)
 
 `GET /api/runs/{id}/diagnostics` answers where a run spent effort it did not need, computed on read from its own step rows: no table, no cache and **no model** (`apps/api/src/run-insights/run-diagnostics.ts`, pure). The run page shows them under the outcome as **What happened**, once the run has ended, each with a link that scrolls the timeline to its steps. Permission `runs:read`; another user's run is a 404. At most 2,000 steps are read (`truncated: true` beyond).

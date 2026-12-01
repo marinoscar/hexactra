@@ -3,6 +3,7 @@
 // (run-trace.schema.json, checked by test/run-trace-export.spec.ts) and the
 // MCP tool `run_export`'s output. One shape for the JSON file here and the
 // PDF report of #543, both built by `RunTraceService.build`.
+import { runTimingSchema } from './run-timing.schemas';
 import { SENSITIVE_PATTERN_IDS } from '@app/shared/sensitive-patterns';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
@@ -168,6 +169,7 @@ export const runTraceSchema = z
     models: z
       .array(z.object({ tier: z.enum(TIERS), model: z.string().nullable(), calls: z.number().int().nullable().describe('Model calls on this tier; null when the run used several tiers (calls are counted per run)') }))
       .describe('The tiers the run used, in order, with their models'),
+    timing: runTimingSchema.optional().describe("Where the run's time went (E58.27); absent in a file written before it"),
     steps: z.array(runTraceStepSchema),
     findings: z
       .array(runFindingSchema)

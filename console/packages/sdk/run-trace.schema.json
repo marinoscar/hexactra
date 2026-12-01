@@ -930,6 +930,10 @@
                         "delta"
                       ]
                     },
+                    "planActions": {
+                      "description": "E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before.",
+                      "type": "boolean"
+                    },
                     "screenshotWhen": {
                       "description": "E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.",
                       "type": "string",
@@ -1248,6 +1252,173 @@
         "additionalProperties": false
       },
       "description": "The tiers the run used, in order, with their models"
+    },
+    "timing": {
+      "description": "Where the run's time went (E58.27); absent in a file written before it",
+      "type": "object",
+      "properties": {
+        "totalMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "From the start of the run to its end (or now, while it runs); 0 before it started"
+        },
+        "parts": {
+          "type": "object",
+          "properties": {
+            "modelMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Waiting for the model (the sum of each call's latency)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Waiting for the model; null for a run from before it was measured"
+            },
+            "toolsMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The browser and the tools acting: each action step's own time"
+            },
+            "siteMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Waiting for the site: waits for a page to finish loading, and for an element or a download"
+            },
+            "ownerMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Waiting for the owner: a question, a takeover or a pause"
+            },
+            "otherMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The rest of the running time: starting up, screenshots, saving, the run's own checks"
+            }
+          },
+          "required": [
+            "modelMs",
+            "toolsMs",
+            "siteMs",
+            "ownerMs",
+            "otherMs"
+          ],
+          "additionalProperties": false
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "description": "The model, as provider:model"
+              },
+              "tiers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "fast",
+                    "standard",
+                    "frontier"
+                  ]
+                },
+                "description": "The policy tiers this model served in the run, from its policy snapshot; empty when not known"
+              },
+              "calls": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Model calls it served"
+              },
+              "avgMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Average milliseconds per call"
+              }
+            },
+            "required": [
+              "model",
+              "tiers",
+              "calls",
+              "avgMs"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Per model, slowest first; empty when no call was measured"
+        },
+        "slowest": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "The model, as provider:model"
+                },
+                "tiers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "fast",
+                      "standard",
+                      "frontier"
+                    ]
+                  },
+                  "description": "The policy tiers this model served in the run, from its policy snapshot; empty when not known"
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Model calls it served"
+                },
+                "avgMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Average milliseconds per call"
+                },
+                "slow": {
+                  "type": "boolean",
+                  "description": "Averaged more than 8 seconds per call: runs on this model feel slow"
+                }
+              },
+              "required": [
+                "model",
+                "tiers",
+                "calls",
+                "avgMs",
+                "slow"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The slowest model the run used, with the tier it served"
+        }
+      },
+      "required": [
+        "totalMs",
+        "parts",
+        "models",
+        "slowest"
+      ],
+      "additionalProperties": false
     },
     "steps": {
       "type": "array",

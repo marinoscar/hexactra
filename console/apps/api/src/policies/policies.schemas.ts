@@ -87,3 +87,23 @@ export const effectiveTiersResponseSchema = z.object({
   tiers: resolvedTiersSchema.describe('Per tier: the model and where it came from (pin, user, deployment, fill-down or the platform default), effort, output cap, fallback and capability flags.'),
 });
 export class EffectiveTiersResponseDto extends createZodDto(effectiveTiersResponseSchema) {}
+
+/** `GET /api/agent-policies/model-speed` (E58.27). */
+export const modelSpeedResponseSchema = z
+  .object({
+    thresholdMs: z.number().int().describe('Above this average per call a model is called slow (8000)'),
+    days: z.number().int().describe('How many days of runs were read (30)'),
+    models: z
+      .array(
+        z.object({
+          model: z.string().describe('The model, as provider:model'),
+          calls: z.number().int().describe('Measured calls'),
+          runs: z.number().int().describe('Runs that used it'),
+          avgMs: z.number().int().describe('Average milliseconds per call'),
+          slow: z.boolean().describe('Averaged more than thresholdMs per call'),
+        }),
+      )
+      .describe('Per model, slowest first; empty when no recent run measured its calls'),
+  })
+  .describe("How fast each model answered in your recent runs: the policy editor warns when a tier's model is slow");
+export class ModelSpeedResponseDto extends createZodDto(modelSpeedResponseSchema) {}

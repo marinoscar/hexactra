@@ -6,7 +6,7 @@ import type { BrowserContext } from './context';
 import { noteSignInTyping } from './sign-in-typing';
 import { waitWhileBusy } from './busy';
 import { codeBoxesNote } from './fill-report';
-import { placeNote, unchangedAfter } from './page';
+import { changeNote, deltaResults, placeNote, unchangedAfter } from './page';
 import { hitText, missedSelectorHint } from './inspect-text';
 
 /** What the stall detector learns from a result beyond its arguments (#405): where the page is, and whether new content came back. */
@@ -179,7 +179,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   }
   // A click or key press that left the page exactly as it was (E52.3): the model is told before it repeats it. Still ok: a report.
   // E54.2: only the checks after this action may say where the page is now.
-  const delta = ctx.ports.policy.policy.actionResults === 'delta';
+  const delta = deltaResults(ctx);
+  // E58.27: the page as the check before the action saw it, to say what changed.
+  const prior = page.place ?? null;
   if (delta) page.place = null;
   if (settle && !blockedNote && (await unchangedAfter(ctx, settle.before))) {
     summary = NO_CHANGE_SUMMARY;
@@ -188,7 +190,7 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     ctx.ports.telemetry.toolAttributes({ 'hexactra.page.unchanged': true });
   } else if (delta && settle && !blockedNote && page.place) {
     // The page changed: say where it is now, so the model does not spend a turn reading it (E54.2, #1083).
-    forModel = `${forModel}${placeNote(page.place)}`;
+    forModel = `${forModel}${ctx.ports.policy.policy.planActions === true ? changeNote(prior, page.place) : placeNote(page.place)}`;
   }
   if (hitNote) {
     forModel = `${forModel}${hitNote}`;

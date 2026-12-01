@@ -22,6 +22,7 @@ import type {
   EffectiveTiers,
   ImportResult,
   ModelTiers,
+  ModelSpeeds,
   ModelTiersOverride,
 } from './types';
 
@@ -91,6 +92,13 @@ export async function exportPolicies(api: PlatformApiClient, ids: 'all' | readon
 /** Atomic: an invalid file answers 400 `POLICY_IMPORT_INVALID` and nothing is created. */
 export function importPolicies(api: PlatformApiClient, file: unknown, onConflict: ConflictMode): Promise<ImportResult> {
   return api.post<ImportResult>('/agent-policies/import', { file, onConflict });
+}
+
+// ---- Model speed (E58.27) ----
+
+/** How fast each model answered in the caller's recent runs, slowest first. */
+export async function getModelSpeed(api: PlatformApiClient): Promise<ModelSpeeds> {
+  return api.get<ModelSpeeds>('/agent-policies/model-speed');
 }
 
 // ---- Model tiers (#403) ----

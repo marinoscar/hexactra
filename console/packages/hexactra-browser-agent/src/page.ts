@@ -1,7 +1,7 @@
 // What the server asks the page itself, outside `act`: not actions, so no step, no budget and no stall. Never the model's words.
 import { clip } from '@marinoscar/hexactra-agent';
 import { ACTION_TIMEOUT_MS, type BrowserPort } from './browser-port';
-import type { BrowserContext } from './context';
+import type { BrowserContext, PagePlace } from './context';
 import { hostOf, type TargetFacts } from './policy';
 
 /**
@@ -74,11 +74,15 @@ export async function lastStepOk(ctx: BrowserContext, seqBefore: number): Promis
  * elements, what has the focus, the open dialogs, and the length (never the value) of each field. One 32-bit FNV-1a hash, 8 hex
  * characters: no page text and no field value leaves the page. The marker comment lets a test fabric recognise it.
  */
-export function digestScript(withPlace = false): string {
+export function digestScript(withPlace = false, withNews = false): string {
   // E54.2: with `withPlace`, the same check also says where the page is (address, title, open dialogs): no second call. Without it the script
   // is byte-identical to before, so a run under a policy without `delta` sends exactly what it sent.
+  // E58.27: with `withNews` (plans of actions), also the open dialog's name and what the page announced, each cut to 200 characters.
+  const news = withNews
+    ? `, n: (() => { const v = (e) => e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length); const s = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 200); const dl = [...document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]')].find(v); const h = dl && (dl.getAttribute('aria-label') || (dl.querySelector('h1,h2,h3,[role=heading]') || {}).innerText || ''); const al = [...document.querySelectorAll('[role=alert], [aria-live=assertive]')].find((e) => v(e) && s(e.innerText)); return { dl: s(h), al: al ? s(al.innerText) : '' }; })()`
+    : '';
   const place = withPlace
-    ? `, u: location.href.slice(0, 2000), t: String(document.title || '').slice(0, 300), d: document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]').length`
+    ? `, u: location.href.slice(0, 2000), t: String(document.title || '').slice(0, 300), d: document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]').length${news}`
     : '';
   return `/* hexactra:page-digest */(() => {
   let h = 0x811c9dc5;
@@ -98,12 +102,20 @@ export function digestScript(withPlace = false): string {
 
 /** The page digest (E52.3): one evaluate outside `act`, so no step, no budget and no stall feed. Null when the page cannot be asked. */
 export async function pageDigest(ctx: BrowserContext): Promise<string | null> {
-  const delta = ctx.ports.policy.policy.actionResults === 'delta';
+  const delta = deltaResults(ctx);
+  const news = ctx.ports.policy.policy.planActions === true;
   try {
-    const op = await ctx.ext.browser.act({ type: 'evaluate', script: digestScript(delta), await_promise: false }, ACTION_TIMEOUT_MS);
-    const v = op.state === 'succeeded' ? (op.result?.value as { h?: unknown; u?: unknown; t?: unknown; d?: unknown } | null | undefined) : null;
+    const op = await ctx.ext.browser.act({ type: 'evaluate', script: digestScript(delta, news), await_promise: false }, ACTION_TIMEOUT_MS);
+    const v = op.state === 'succeeded' ? (op.result?.value as { h?: unknown; u?: unknown; t?: unknown; d?: unknown; n?: { dl?: unknown; al?: unknown } } | null | undefined) : null;
     const ok = v && typeof v.h === 'string' && /^[0-9a-f]{8}$/.test(v.h);
-    if (delta && ok && typeof v.u === 'string') ctx.ext.state.place = { url: v.u, title: typeof v.t === 'string' ? v.t : '', dialogs: typeof v.d === 'number' ? v.d : 0 };
+    if (delta && ok && typeof v.u === 'string') {
+      const place: PagePlace = { url: v.u, title: typeof v.t === 'string' ? v.t : '', dialogs: typeof v.d === 'number' ? v.d : 0 };
+      if (news && v.n && typeof v.n === 'object') {
+        if (typeof v.n.dl === 'string' && v.n.dl) place.dialog = clip(v.n.dl, 200);
+        if (typeof v.n.al === 'string' && v.n.al) place.alert = clip(v.n.al, 200);
+      }
+      ctx.ext.state.place = place;
+    }
     return ok ? (v.h as string) : null;
   } catch {
     return null;
@@ -138,6 +150,29 @@ export async function unchangedAfter(ctx: BrowserContext, before: string | null)
 export function placeNote(place: { url: string; title: string; dialogs: number }): string {
   const title = place.title ? ` — "${clip(place.title, 120)}"` : '';
   return ` Now at ${clip(place.url, 300)}${title}${place.dialogs > 0 ? '; a dialog is open' : ''}.`;
+}
+
+/** Whether an action's result says where the page went (E54.2 `delta`, or plans of actions E58.27, which include it). */
+export function deltaResults(ctx: BrowserContext): boolean {
+  return ctx.ports.policy.policy.actionResults === 'delta' || ctx.ports.policy.policy.planActions === true;
+}
+
+/**
+ * How an action changed the page (E58.27, #1278): the compact delta a plan of actions reads, from the page checks before and after it, so the
+ * model does not spend a turn reading the page. The address (and whether it is new), the title, a dialog that opened or closed, and what the
+ * page announced: the site's words, quoted as data. `before` is null when the page could not be checked before the action.
+ */
+export function changeNote(before: PagePlace | null, now: PagePlace): string {
+  const parts: string[] = [];
+  const moved = before !== null && before.url !== now.url;
+  const title = now.title ? ` — "${clip(now.title, 120)}"` : '';
+  parts.push(`The page changed${moved ? ' to a new address' : ''}: now at ${clip(now.url, 300)}${title}`);
+  const opened = now.dialogs > (before?.dialogs ?? 0);
+  if (opened) parts.push(`a dialog opened${now.dialog ? `: "${now.dialog}"` : ''}`);
+  else if (before && now.dialogs < before.dialogs) parts.push(now.dialogs > 0 ? 'a dialog closed; another is still open' : 'the dialog closed');
+  else if (now.dialogs > 0) parts.push(`a dialog is open${now.dialog ? `: "${now.dialog}"` : ''}`);
+  if (now.alert && now.alert !== before?.alert) parts.push(`the page says: "${now.alert}"`);
+  return ` ${parts.join('; ')}.`;
 }
 
 /**

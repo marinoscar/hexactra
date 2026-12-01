@@ -37,6 +37,7 @@ import { UsedSavedLogins } from '../components/UsedSavedLogins';
 import { UsedSavedIdentity } from '../components/UsedSavedIdentity';
 import { UsedSavedCards } from '../components/UsedSavedCards';
 import { RunTimeline } from '../components/RunTimeline';
+import { RunTimeBreakdown } from '../components/RunTimeBreakdown';
 import { RunRecording } from '../components/RunRecording';
 import { RunFiles } from '../files/RunFiles';
 import { RunKgraphPanel } from '../kgraph/RunKgraphPanel';
@@ -431,6 +432,8 @@ export function RunDetailPage() {
     );
   // What the run returned (E39.5): once it has ended; a live run has nothing to show yet.
   const outputs = !isLive && <RunOutputs outputs={run.outputs} complete={run.outputsComplete} />;
+  // Where the time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model.
+  const timing = <RunTimeBreakdown timing={run.timing} live={isLive} />;
   // Where the run spent effort it did not need (E52.6): findings from its steps, once it has ended. Information only.
   const findings = viewer.hasPermission('runs:read') ? (
     <>
@@ -592,6 +595,7 @@ export function RunDetailPage() {
               {meter}
               {outcome}
               {findings}
+              {timing}
               {outputs}
               {deliveries}
               {files}
@@ -613,6 +617,7 @@ export function RunDetailPage() {
       {chips}
       {outcome}
       {findings}
+      {timing}
       {outputs}
       {deliveries}
       {files}

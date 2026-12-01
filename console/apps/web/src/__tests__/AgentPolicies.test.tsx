@@ -203,6 +203,29 @@ describe('AgentPolicyEditorPage', () => {
       responses: { ...POLICY_READS, [`GET /agent-policies/${OWN_ID}`]: OWN, [`PATCH /agent-policies/${OWN_ID}`]: { ...OWN, version: 4 }, ...extra },
     });
 
+  it('warns under a tier whose model averaged more than 8 s per call in recent runs (E58.27), and only then', async () => {
+    const slow = { thresholdMs: 8000, days: 30, models: [{ model: 'provider-a:model-big', calls: 40, runs: 3, avgMs: 16_900, slow: true }] };
+    renderAt(`/settings/agent-policies/${OWN_ID}`, ownHost({ 'GET /agent-policies/model-speed': slow }));
+    expect(await screen.findByTestId('slow-frontier')).toHaveTextContent("The Frontier tier's model averaged 16.9 s per call in your recent runs: runs with this policy will feel slow.");
+    const fast = { thresholdMs: 8000, days: 30, models: [{ model: 'provider-a:model-big', calls: 40, runs: 3, avgMs: 2_200, slow: false }] };
+    renderAt(`/settings/agent-policies/${OWN_ID}`, ownHost({ 'GET /agent-policies/model-speed': fast }));
+    await screen.findAllByLabelText('Browser actions');
+    expect(screen.getAllByTestId('slow-frontier')).toHaveLength(1);
+  });
+
+  it('plans browser actions by default and writes false only when switched off (E58.27)', async () => {
+    const host = ownHost();
+    renderAt(`/settings/agent-policies/${OWN_ID}`, host);
+    await screen.findByLabelText('Browser actions');
+    fireEvent.click(screen.getByRole('button', { name: /Advanced: context/ }));
+    const plan = await screen.findByRole('switch', { name: /Plan browser actions/ });
+    expect(plan).toBeChecked();
+    fireEvent.click(plan);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/Saved\./);
+    expect((lastRequest(host, 'PATCH')!.body as { spec: AgentPolicySpec }).spec.context.planActions).toBe(false);
+  });
+
   it('sends null for a budget whose "No limit" switch is on, and disables its field', async () => {
     const host = ownHost();
     renderAt(`/settings/agent-policies/${OWN_ID}`, host);

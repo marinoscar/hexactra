@@ -12,7 +12,7 @@
       "openWorldHint": true
     },
     "inputSchema": "598c2026b404ec09",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "run_status",
@@ -27,7 +27,7 @@
       "openWorldHint": false
     },
     "inputSchema": "ccc45f61684b506f",
-    "outputSchema": "c3e9d92bded05305"
+    "outputSchema": "ae55a6ef9150d546"
   },
   {
     "name": "run_wait",
@@ -57,7 +57,7 @@
       "openWorldHint": false
     },
     "inputSchema": "ac6591144e58419a",
-    "outputSchema": "a952aea961265f37"
+    "outputSchema": "4b25fb7f64deb229"
   },
   {
     "name": "run_cancel",
@@ -72,7 +72,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "run_pause",
@@ -87,7 +87,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "run_resume",
@@ -102,7 +102,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "run_export",
@@ -117,7 +117,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "c02496a667e5dad3"
+    "outputSchema": "5ee8209858e5d003"
   },
   {
     "name": "run_diagnostics",
@@ -252,7 +252,7 @@
       "openWorldHint": true
     },
     "inputSchema": "c1aba3cd46e48851",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "task_run_batch",
@@ -462,7 +462,7 @@
       "openWorldHint": false
     },
     "inputSchema": "137c4def79c3d9a2",
-    "outputSchema": "5091837d85dd1a2e"
+    "outputSchema": "7ca69a9224e90800"
   },
   {
     "name": "policy_create",
@@ -476,8 +476,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "a79e934269da4d7f",
-    "outputSchema": "5091837d85dd1a2e"
+    "inputSchema": "e2989807b3981aa2",
+    "outputSchema": "7ca69a9224e90800"
   },
   {
     "name": "policy_update",
@@ -491,8 +491,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "24c13ccbfa7d555b",
-    "outputSchema": "5091837d85dd1a2e"
+    "inputSchema": "a09a05054be268db",
+    "outputSchema": "7ca69a9224e90800"
   },
   {
     "name": "policy_set_default",
@@ -1122,7 +1122,7 @@
       "openWorldHint": false
     },
     "inputSchema": "5b0d5bd2f2456d07",
-    "outputSchema": "d4f52175197b213d"
+    "outputSchema": "d1a242e5ee010e92"
   },
   {
     "name": "question_card_answer",

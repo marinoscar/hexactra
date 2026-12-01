@@ -32,6 +32,11 @@ export class FakeBrowser implements BrowserPort {
   digestReads = 0;
   /** Open dialogs the page check reports (E54.2). */
   dialogs = 0;
+  /** The open dialog's name and what the page announced, as the page check reports them with plans of actions (E58.27). */
+  dialogName = '';
+  alert = '';
+  /** The page as each page check reads it (E58.27), oldest first; the last one repeats. Empty: the fields above. */
+  places: Array<{ url?: string; title?: string; dialogs?: number; dialogName?: string; alert?: string }> = [];
   /** The next `act` fails with this state instead of succeeding. */
   failNext: { state: ActionOp['state']; error: string } | null = null;
   /** Downloads the next action starts (#1144): announced once, on that action's answer, whether it succeeds or fails. */
@@ -62,7 +67,10 @@ export class FakeBrowser implements BrowserPort {
       this.digestReads += 1;
       const h = this.digests.length > 1 ? this.digests.shift()! : (this.digests[0] ?? null);
       // With the place (E54.2) when the script asks for it.
-      const place = String(action.script).includes('location.href.slice') ? { u: this.url, t: this.snapshot.title ?? 'Page', d: this.dialogs } : {};
+      // E58.27: a test may script the page read by read (`places`, the last one repeats); otherwise the fields below.
+      const at = this.places.length > 1 ? this.places.shift()! : (this.places[0] ?? {});
+      const news = String(action.script).includes(', n: (() =>') ? { n: { dl: at.dialogName ?? this.dialogName, al: at.alert ?? this.alert } } : {};
+      const place = String(action.script).includes('location.href.slice') ? { u: at.url ?? this.url, t: at.title ?? this.snapshot.title ?? 'Page', d: at.dialogs ?? this.dialogs, ...news } : {};
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: h === null ? null : { h, ...place } } };
     }
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:surface-elements */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.surface } };

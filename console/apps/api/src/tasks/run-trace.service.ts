@@ -22,6 +22,7 @@ import { FabricClient } from '../fabric/fabric.client';
 import { MCP_RATE_LIMITER, type McpRateLimiter } from '../mcp/mcp.rate-limit';
 import { TIERS, type Tier } from '../policies/agent-policy.schema';
 import { readSnapshot, snapshotBudgetView } from '../policies/policy-snapshot';
+import { runTiming, tiersByModel } from './run-timing';
 import { runWebUsage } from './run-web-usage';
 import { diagnoseRun } from '../run-insights/run-diagnostics';
 import { maskFinding } from '../run-insights/run-insights.service';
@@ -148,6 +149,7 @@ export class RunTraceService {
         stepCount: true,
         modelCalls: true,
         modelMs: true,
+        modelTime: true,
         models: true,
         markCoverage: true,
         inputTokens: true,
@@ -273,6 +275,8 @@ export class RunTraceService {
       policy: snapshot ? { id: snapshot.ref, name: snapshot.name, version: snapshot.version, builtin: snapshot.builtin, source: run.policySource ?? snapshot.source ?? null, spec: snapshot.spec } : null,
       budget: snapshotBudgetView(snapshot, run, now.getTime()),
       models: used.map((tier) => ({ tier, model: modelOf(tier), calls: used.length === 1 ? run.modelCalls : null })),
+      // Where the run's time went (E58.27): the same figures as the run page.
+      timing: runTiming(run, run.steps, tiersByModel(snapshot), now.getTime()),
       steps,
       findings: this.findings(run, snapshot, now),
       chat: (run.conversation?.messages ?? [])

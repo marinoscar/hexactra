@@ -115,6 +115,13 @@ const liveRun = run(IDS.liveRun, 'running', {
 const finishedRun = run(IDS.finishedRun, 'failed', {
   stopReason: 'budget_cost', result: 'Compared 3 of 5 fares; the cheapest so far is 120 on the 9:00 departure.', error: 'Cost budget exhausted',
   finishedAt: iso(-60_000), budget: { ...budget, used: { ...budget.used, cost: 2.01 }, percent: { ...budget.percent, cost: 100.5 } },
+  // Where its time went (E58.27): the run page draws the parts and names the slowest model.
+  timing: {
+    totalMs: 2_313_000,
+    parts: { modelMs: 1_780_000, toolsMs: 44_000, siteMs: 221_000, ownerMs: 268_000, otherMs: 0 },
+    models: [{ model: 'provider-a:model-large-2026', tiers: ['standard', 'frontier'], calls: 105, avgMs: 16_948 }],
+    slowest: { model: 'provider-a:model-large-2026', tiers: ['standard', 'frontier'], calls: 105, avgMs: 16_948, slow: true },
+  },
   // The memories its goal used (#553): the run page says "Used: …".
   memoryIds: ['aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
   memories: [{ id: 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaaa', label: 'My partner', status: 'active' }, { id: 'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaaa', label: 'Checking account', status: 'active' }],
@@ -779,6 +786,8 @@ export const RESPONSES = {
   'GET /agent-policies': policies,
   [`GET /agent-policies/${IDS.policy}`]: policies[2],
   'GET /agent-policies/default': { policyId: 'builtin:balanced' },
+  // E58.27: the frontier tier's model was slow in recent runs, so the policy editor warns under it.
+  'GET /agent-policies/model-speed': { thresholdMs: 8000, days: 30, models: [{ model: 'provider-a:model-large-2026', calls: 105, runs: 2, avgMs: 16_948, slow: true }] },
   'GET /agent-policies/model-tiers/effective': { policy: null, tiers: { fast: effectiveTier('provider-a:model-small'), standard: effectiveTier('provider-a:model-mid'), frontier: effectiveTier('provider-a:model-large-2026') } },
   'GET /fabric/connection': { url: 'http://fabric-control:8787', tokenSet: true, source: 'settings', updatedAt: iso(-86_400_000) },
   'GET /connected-apps': connectedApps,
