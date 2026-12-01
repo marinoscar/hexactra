@@ -333,6 +333,23 @@
       }
     },
     {
+      "id": "policies.model_speed",
+      "description": "Read how fast each model answered in your recent runs (E58.27): the policy editor warns when a tier's model averaged more than 8 s per call",
+      "rest": [
+        "GET /api/agent-policies/model-speed"
+      ],
+      "cli": {
+        "none": "A warning in the policy editor; the run page and the run export carry each run's own timing"
+      },
+      "mcp": {
+        "none": "A warning in the policy editor; run_export carries each run's own timing"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; this is a warning in the policy editor"
+      },
+      "web": "/settings/agent-policies"
+    },
+    {
       "id": "policies.export",
       "description": "Export agent policies as a portable JSON file",
       "rest": [
