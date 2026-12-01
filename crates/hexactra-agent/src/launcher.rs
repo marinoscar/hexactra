@@ -322,9 +322,18 @@ impl BrowserLauncher {
     }
 
     async fn stop(st: &mut State, bridge: &BrowserBridge) {
-        let Some(mut child) = st.child.take() else {
+        let Some(child) = st.child.take() else {
             return;
         };
+        Self::stop_child(child, bridge).await;
+        // The browser is gone: its native host's connection is too, even if
+        // the socket's end has not been read yet. Without this, a start right
+        // after could take the old connection for the new extension's
+        // (#1255: the pool restarts a browser to install an update).
+        bridge.drop_connection();
+    }
+
+    async fn stop_child(mut child: Child, bridge: &BrowserBridge) {
         // Preferred: ask the extension to close every window, so Chromium
         // shuts down normally and flushes cookies and site storage (which it
         // writes lazily).
@@ -410,12 +419,27 @@ def recv():
     n = struct.unpack('>I', h)[0]; d = b''
     while len(d) < n: d += s.recv(n - len(d))
     return json.loads(d)
-send({'type': 'hello', 'version': 'fake'})
+# Like Chrome: the newest extension version on disk is installed at start
+# (an update that waited for the restart included), else 'fake' (#1255).
+ext = os.path.join(profile, 'Default', 'Extensions', 'ahpjoclfeibdmlnbaednepiihpamklcl')
+def num(v): return [int(p) for p in v.split('.')]
+on_disk = sorted((d.rsplit('_', 1)[0] for d in (os.listdir(ext) if os.path.isdir(ext) else [])), key=num)
+send({'type': 'hello', 'version': on_disk[-1] if on_disk else 'fake'})
 left = ([int(a.split('=', 1)[1]) for a in args if a.startswith('--fake-exit-after=')] or [None])[0]
 while True:
     m = recv()
     if m.get('type') == 'shutdown':
         sys.exit(0)
+    if m.get('type') == 'check_update':
+        # Chrome fetches the update named in `fake-update` and keeps it on
+        # disk until the browser starts again (an extension that cannot
+        # reload itself).
+        open(os.path.join(profile, 'fake-asked'), 'a').write('check_update\n')
+        try:
+            v = open(os.path.join(profile, 'fake-update')).read().strip()
+            os.makedirs(os.path.join(ext, v + '_0'), exist_ok=True)
+        except FileNotFoundError:
+            pass
     if m.get('type') == 'request':
         launches = len(open(os.path.join(profile, 'launched')).read())
         kind = (m.get('action') or {}).get('type')

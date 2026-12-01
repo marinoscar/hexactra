@@ -16,6 +16,8 @@
 //   agent <-> extension: { "type": "ping" } / { "type": "pong" }
 //   agent -> extension: { "type": "check_signin" }  (every 10 minutes, E48)
 //   extension -> agent: { "type": "profile_status", "signin": SigninState, "accounts": [{ "provider", "email", "state" }] }
+//   agent -> extension: { "type": "check_update" }  (right after the agent started the browser, before any request, #1255)
+//   extension -> agent: { "type": "update_check", "result": { "status": string }, "version"?: string }
 
 import { applyAllowedDomains, currentAllowed, recordBlocked, takeBlocked, urlAllowed, urlHost, type BlockedNavigation } from './site-policy.js';
 import * as cdp from './cdp.js';
@@ -38,6 +40,7 @@ import {
   type DownloadStarted,
 } from './downloads.js';
 import { PRINT_PDF_TIMEOUT_MS, printPdf } from './print-pdf.js';
+import { checkUpdate, disarmUpdate, startUpdateWatch } from './update-check.js';
 import { UploadError, uploadCheck, uploadSet, type UploadCheckAction, type UploadSetAction, type UploadTarget } from './upload.js';
 
 export const NATIVE_HOST_NAME = 'com.hexactra.nativehost';
@@ -1996,6 +1999,8 @@ function connect() {
     retryMs = 1_000;
     const m = msg as { type?: string };
     if (m?.type === 'request') {
+      // A run has begun: an extension update waits for the next browser start (#1255).
+      disarmUpdate();
       void handleRequest(msg as BridgeRequest).then((resp) => {
         try {
           p.postMessage(resp);
@@ -2014,6 +2019,8 @@ function connect() {
       const session = readSessionId((msg as { session_id?: unknown }).session_id);
       // Its downloads are cancelled, removed and forgotten (#1144).
       if (session !== undefined) void downloadsSessionClosed(session).then(() => sessionClosed(session));
+    } else if (m?.type === 'check_update') {
+      void checkUpdate((u) => p.postMessage(u));
     } else if (m?.type === 'check_signin') {
       void reportSignin((s) => p.postMessage(s));
     } else if (m?.type === 'agent_connected') {
@@ -2056,6 +2063,8 @@ export function startRemoteBridge() {
   startSessionTabs();
   // Download capture (#1144): the same, for a download that wakes the worker.
   startDownloads();
+  // An extension update right after the agent started the browser (#1255).
+  startUpdateWatch();
   // A page on accounts.google.com finished loading: the person may have
   // just signed in or out, so check at once (E48.4's success detection).
   try {

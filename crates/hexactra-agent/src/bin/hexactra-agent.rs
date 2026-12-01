@@ -249,6 +249,9 @@ async fn main() -> Result<()> {
             for line in hexactra_agent::signin::doctor_lines(&dir) {
                 println!("{line}");
             }
+            for line in hexactra_agent::extension_update::doctor_lines(&dir) {
+                println!("{line}");
+            }
             Ok(())
         }
         Commands::Files {
@@ -334,6 +337,18 @@ async fn main() -> Result<()> {
                         socket_dir,
                         max_browsers: max_browsers.max(1),
                         files: files.clone(),
+                        // Google Chrome installs the extension by policy; an
+                        // unpacked one (`--extension-dir`) is what it is (#1255).
+                        extension_update: hexactra_agent::extension_update::ExtensionUpdateConfig {
+                            source: if extension_dir.is_none() {
+                                hexactra_agent::extension_update::ReleasedSource::Policy(
+                                    hexactra_agent::extension_update::DEFAULT_POLICY_FILE.into(),
+                                )
+                            } else {
+                                hexactra_agent::extension_update::ReleasedSource::None
+                            },
+                            ..Default::default()
+                        },
                         launch: LaunchConfig {
                             browser,
                             profile_dir: PathBuf::new(),

@@ -28,7 +28,7 @@ import {
   type UnattendedState,
 } from './unattended.js';
 import { agentEnv, unitFile, type AgentConfig } from './service.js';
-import { bundleVersions, connectedExtension, releasedExtension, type NodeVersions } from './versions.js';
+import { bundleVersions, connectedByProfile, connectedExtension, releasedExtension, versionAtLeast, type NodeVersions } from './versions.js';
 
 /** What `hexactra agent install` recorded (no secret: the credential is its own 0600 file). */
 export interface AgentState extends AgentConfig {
@@ -522,7 +522,9 @@ export async function agentDoctor(d: AgentDeps, layout: NodeLayout = DEFAULT_LAY
     });
     // The node's profiles belong to its own user (#991): read them with the
     // node's agent binary, as that user when this user cannot.
-    checks.push(...profileSigninChecks(d, `${layout.home}/profiles`, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER }));
+    // Each profile's extension against the released one (#1255).
+    const extension = { released: await releasedExtension(d.paths.chromePolicyFile, d.fetch), connected: connectedByProfile(d.exec, UNITS.agent, 'system') };
+    checks.push(...profileSigninChecks(d, `${layout.home}/profiles`, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER, extension }));
     checks.push(...nodeFilesChecks(d, { profilesDir: `${layout.home}/profiles` }, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER }));
   }
   if (!s) {
@@ -571,7 +573,7 @@ export function nodeFilesChecks(d: AgentDeps, where: { profilesDir: string } | {
  * needs sign-in is a warning, never a failure: it does not stop the node.
  * The email is printed on this terminal only (the owner's own node).
  */
-export function profileSigninChecks(d: AgentDeps, profilesDir: string, opts: { bin?: string; runAs?: string } = {}): DoctorCheck[] {
+export function profileSigninChecks(d: AgentDeps, profilesDir: string, opts: { bin?: string; runAs?: string; extension?: ProfileExtensions } = {}): DoctorCheck[] {
   const bin = opts.bin ?? join(d.paths.current, 'bin', 'hexactra-agent');
   if (!existsSync(bin)) return [];
   const argv = [bin, 'doctor', '--profiles-dir', profilesDir];
@@ -592,11 +594,41 @@ export function profileSigninChecks(d: AgentDeps, profilesDir: string, opts: { b
       out.push({ name: 'sign-in reports', ok: true, warning: rep[1] === 'warn', detail: rep[2]! });
       continue;
     }
+    const ext = /^info\s+extension ([^:]+): (\S+)$/.exec(line.trim());
+    if (ext) {
+      if (opts.extension) out.push(profileExtensionCheck(ext[1]!, ext[2] === 'none' ? null : ext[2]!, opts.extension));
+      continue;
+    }
     const m = /^(ok|warn)\s+profile ([^:]+): (\S+) \((.*)\)$/.exec(line.trim());
     if (!m) continue;
     out.push({ name: `profile ${m[2]}`, ok: true, warning: m[1] === 'warn', detail: m[4]! });
   }
   return out;
+}
+
+/** The released extension and the one each profile last connected with (#1255). */
+export interface ProfileExtensions {
+  released: string | null;
+  connected: Record<string, string>;
+}
+
+/**
+ * A profile's extension (#1255): the version it last connected with and the newest Chrome has on disk for it, against the released one.
+ * Older is a warning: the agent installs the new one when it next starts that browser.
+ */
+export function profileExtensionCheck(profile: string, onDisk: string | null, e: ProfileExtensions): DoctorCheck {
+  const connected = e.connected[profile] ?? null;
+  const parts = [connected ? `connected ${connected}` : 'not connected since the agent started', `on disk ${onDisk ?? 'none'}`];
+  if (!e.released) return { name: `extension ${profile}`, ok: true, detail: `${parts.join(', ')} (released version unknown)` };
+  const have = connected ?? onDisk;
+  const older = !!have && !versionAtLeast(have, e.released);
+  const pendingHere = !!onDisk && versionAtLeast(onDisk, e.released);
+  const why = !older
+    ? ''
+    : pendingHere
+      ? ': Chrome has the new one; the agent installs it when it next starts this browser (or `hexactra agent update --force` now)'
+      : ': the agent has Chrome fetch it when it next starts this browser, before the run\'s first action (or `hexactra agent update --force` now)';
+  return { name: `extension ${profile}`, ok: true, warning: older, detail: `${parts.join(', ')}, released ${e.released}${why}` };
 }
 
 function readableDir(dir: string): boolean {

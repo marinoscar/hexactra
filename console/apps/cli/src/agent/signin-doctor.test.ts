@@ -7,7 +7,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { profileSigninChecks, type AgentDeps } from './agent.js';
+import { profileExtensionCheck, profileSigninChecks, type AgentDeps } from './agent.js';
+import { connectedByProfile } from './versions.js';
 
 function deps(stdout: string, code = 0) {
   const current = mkdtempSync(join(tmpdir(), 'hx-signin-'));
@@ -79,5 +80,43 @@ describe('profile sign-in checks', () => {
       warning: true,
       detail: 'the control plane does not accept sign-in reports (HTTP 404, since 2026-11-26 18:12 UTC): update the server (hexactra deploy update)',
     });
+  });
+});
+
+describe('profile extension checks (#1255)', () => {
+  const lines = ['profiles in /p', 'ok   profile default: signed_in (signed in to Google as owner@example.com)', 'info extension default: 0.2.0.201', 'info extension work: 0.2.0.210', 'info extension new: none'].join('\n');
+
+  it('shows each profile\'s extension against the released one, warning when older', () => {
+    const { d } = deps(lines);
+    const checks = profileSigninChecks(d, '/p', { extension: { released: '0.2.0.210', connected: { default: '0.2.0.201', work: '0.2.0.201' } } });
+    expect(checks.filter((c) => c.name.startsWith('extension'))).toEqual([
+      { name: 'extension default', ok: true, warning: true, detail: "connected 0.2.0.201, on disk 0.2.0.201, released 0.2.0.210: the agent has Chrome fetch it when it next starts this browser, before the run's first action (or `hexactra agent update --force` now)" },
+      { name: 'extension work', ok: true, warning: true, detail: 'connected 0.2.0.201, on disk 0.2.0.210, released 0.2.0.210: Chrome has the new one; the agent installs it when it next starts this browser (or `hexactra agent update --force` now)' },
+      { name: 'extension new', ok: true, warning: false, detail: 'not connected since the agent started, on disk none, released 0.2.0.210' },
+    ]);
+  });
+
+  it('a current profile is ok; without the released version, or without the option, nothing warns', () => {
+    expect(profileExtensionCheck('work', '0.2.0.210', { released: '0.2.0.210', connected: { work: '0.2.0.210' } })).toEqual({
+      name: 'extension work',
+      ok: true,
+      warning: false,
+      detail: 'connected 0.2.0.210, on disk 0.2.0.210, released 0.2.0.210',
+    });
+    expect(profileExtensionCheck('work', '0.2.0.201', { released: null, connected: {} }).warning).toBeUndefined();
+    expect(profileSigninChecks(deps(lines).d, '/p').map((c) => c.name)).toEqual(['profile default']);
+  });
+
+  it('reads the version each profile connected with from the agent log', () => {
+    const journal = [
+      'INFO hexactra_agent::browser_bridge: browser extension connected version=Some("0.2.0.190")',
+      'INFO hexactra_agent::browser_bridge: browser extension connected version=Some("0.2.0.201") profile=default',
+      'INFO hexactra_agent::browser_bridge: browser extension connected version=Some("0.2.0.201") profile=work',
+      'INFO hexactra_agent::browser_bridge: browser extension connected version=Some("0.2.0.210") profile=work',
+    ].join('\n');
+    const calls: string[][] = [];
+    const exec = (argv: string[]) => (calls.push(argv), argv[0] === 'sudo' ? { code: 0, stdout: journal, stderr: '' } : { code: 1, stdout: '', stderr: 'no access' });
+    expect(connectedByProfile(exec, 'hexactra-node-agent.service', 'system')).toEqual({ default: '0.2.0.201', work: '0.2.0.210' });
+    expect(calls[1]![0]).toBe('sudo');
   });
 });
