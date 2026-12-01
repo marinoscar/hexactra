@@ -18,19 +18,22 @@ const TOO_LATE_MS = 1 * MIN;
 /** A reminder sent with this little time left says so ("expires in N min"). */
 export const FINAL_WINDOW_MS = 6 * MIN;
 
+/** The first reminder comes at most this long after the request (E58.26): one missed notification does not cost 15 minutes. */
+export const FIRST_REMINDER_MAX_MS = 5 * MIN;
+
 /**
  * The reminder times of one request, ascending. With a known expiry: a nudge at
- * 25 % of the window (3 to 15 min in), a midpoint for windows of 2 h or more,
- * and a final one 5 min (20 % of a short window) before expiry. Without one:
- * 10 and 60 min in.
+ * 25 % of the window (3 to 5 min in, E58.26), a midpoint for windows of 2 h or
+ * more, and a final one 5 min (20 % of a short window) before expiry. Without
+ * one: 5 and 60 min in.
  */
 export function reminderPoints(waitingSince: Date, expiresAt: Date | null): Date[] {
   const start = waitingSince.getTime();
-  if (!expiresAt) return [start + 10 * MIN, start + 60 * MIN].map((t) => new Date(t));
+  if (!expiresAt) return [start + FIRST_REMINDER_MAX_MS, start + 60 * MIN].map((t) => new Date(t));
   const end = expiresAt.getTime();
   const w = end - start;
   if (w <= 0) return [];
-  const nudge = start + Math.min(15 * MIN, Math.max(MIN_GAP_MS, w * 0.25));
+  const nudge = start + Math.min(FIRST_REMINDER_MAX_MS, Math.max(MIN_GAP_MS, w * 0.25));
   const final = end - Math.min(5 * MIN, w * 0.2);
   const candidates = [nudge, ...(w >= 120 * MIN ? [start + w / 2] : []), final].sort((a, b) => a - b);
   const out: number[] = [];

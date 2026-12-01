@@ -22943,6 +22943,22 @@ export interface components {
                 /** @description The model's own words, masked */
                 reasoning: string | null;
                 durationMs: number | null;
+                /** @description What the owner's notification of this request did (E58.26), on a `handoff` step: per channel `sent`, `throttled`, `failed` or `off` (not attempted: switched off, or no device or address). Absent on other steps and before the dispatch settled. */
+                notified?: {
+                    /** @description ISO 8601 timestamp */
+                    at: string;
+                    channels: {
+                        /** @enum {string} */
+                        browser: "sent" | "throttled" | "failed" | "off";
+                        /**
+                         * @description Web Push and the Android app
+                         * @enum {string}
+                         */
+                        push: "sent" | "throttled" | "failed" | "off";
+                        /** @enum {string} */
+                        email: "sent" | "throttled" | "failed" | "off";
+                    };
+                };
                 /** @description The question this step asked or answered, masked (#541); null for any other step */
                 question: {
                     /** Format: uuid */

@@ -1314,6 +1314,60 @@
               }
             ]
           },
+          "notified": {
+            "description": "What the owner's notification of this request did (E58.26), on a `handoff` step: per channel `sent`, `throttled`, `failed` or `off` (not attempted: switched off, or no device or address). Absent on other steps and before the dispatch settled.",
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 timestamp"
+              },
+              "channels": {
+                "type": "object",
+                "properties": {
+                  "browser": {
+                    "type": "string",
+                    "enum": [
+                      "sent",
+                      "throttled",
+                      "failed",
+                      "off"
+                    ]
+                  },
+                  "push": {
+                    "type": "string",
+                    "enum": [
+                      "sent",
+                      "throttled",
+                      "failed",
+                      "off"
+                    ],
+                    "description": "Web Push and the Android app"
+                  },
+                  "email": {
+                    "type": "string",
+                    "enum": [
+                      "sent",
+                      "throttled",
+                      "failed",
+                      "off"
+                    ]
+                  }
+                },
+                "required": [
+                  "browser",
+                  "push",
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "at",
+              "channels"
+            ],
+            "additionalProperties": false
+          },
           "question": {
             "anyOf": [
               {

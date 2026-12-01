@@ -72,6 +72,17 @@ export const runTraceStepSchema = z.object({
   summary: z.string().describe('Masked'),
   reasoning: z.string().nullable().describe("The model's own words, masked"),
   durationMs: z.number().int().nullable(),
+  notified: z
+    .object({
+      at: iso,
+      channels: z.object({
+        browser: z.enum(['sent', 'throttled', 'failed', 'off']),
+        push: z.enum(['sent', 'throttled', 'failed', 'off']).describe('Web Push and the Android app'),
+        email: z.enum(['sent', 'throttled', 'failed', 'off']),
+      }),
+    })
+    .optional()
+    .describe("What the owner's notification of this request did (E58.26), on a `handoff` step: per channel `sent`, `throttled`, `failed` or `off` (not attempted: switched off, or no device or address). Absent on other steps and before the dispatch settled."),
   question: runStepResponseSchema.shape.question,
   screenshot: screenshotSchema.nullable(),
 });

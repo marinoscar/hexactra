@@ -2,12 +2,15 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NotificationsService } from '@marinoscar/platform-api/notifications';
 import { WebhooksService } from '@marinoscar/platform-api/webhooks';
+import { Prisma } from '@prisma/client';
 
 import { RUN_FINISHED_EVENT, RUN_NEEDS_YOU_EVENT, RUN_OVER_BUDGET_EVENT, RUN_REMINDER_EVENT, RUN_STILL_PAUSED_EVENT, RUN_CARD_AMOUNT_MISMATCH_EVENT, RUN_CARD_USED_EVENT, RUN_SAVED_APPROVALS_EVENT, RUN_SAVED_LOGIN_EVENT, SCHEDULE_FAILING_EVENT, KGRAPH_SUSPENDED_EVENT, failingScheduleLink } from '../platform/notifications/hexactra.notifications';
 import { RunActionTokens } from './run-action-token';
 import { RunReportLinks } from './run-report-link';
 import { outputsView } from './task-outputs';
 import { FINAL_WINDOW_MS, canSnooze } from './reminder-schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { RunMetrics } from './run-metrics';
 import { RUN_FINISHED_WEBHOOK, RUN_STARTED_WEBHOOK, RUN_WAITING_WEBHOOK, SCHEDULE_FAILING_WEBHOOK } from '../platform/webhooks/hexactra.webhook-events';
 
 /** A run as the events describe it. */
@@ -25,6 +28,53 @@ export interface RunRef {
   outputsComplete?: boolean | null;
 }
 
+/** What became of one channel of a request's notification (E58.26): codes only, never an address, a message or an error text. */
+export const NOTIFIED_CHANNEL_STATUSES = ['sent', 'throttled', 'failed', 'off'] as const;
+export type NotifiedChannelStatus = (typeof NOTIFIED_CHANNEL_STATUSES)[number];
+/** The channels a request's notification is reported on: `push` covers Web Push and the Android app. */
+export const NOTIFIED_CHANNELS = ['browser', 'push', 'email'] as const;
+export type NotifiedChannel = (typeof NOTIFIED_CHANNELS)[number];
+
+/** What `runs.needs_you` did for one request (E58.26), kept on the handoff step (`run_step_notifications`) and shown in the run export. */
+export interface RunNotified {
+  /** When the notification was raised. */
+  at: string;
+  channels: Record<NotifiedChannel, NotifiedChannelStatus>;
+}
+
+/** One `notification_deliveries` row, as the result reads it. */
+interface DeliveryRow {
+  channel: string;
+  status: string;
+  error: string | null;
+}
+
+const RANK: Record<NotifiedChannelStatus, number> = { off: 0, failed: 1, throttled: 2, sent: 3 };
+const THROTTLED = /rate.?limit|throttl|too many|\b429\b/i;
+const NO_DEVICE = /^No push subscriptions/i;
+
+/**
+ * The channels' results of one dispatch, from its delivery rows (pure). A channel with no row was not attempted (`off`: switched off
+ * in the owner's preferences or by policy, or no device or address, as the push channel's "No push subscriptions" row); a row still `queued` after the dispatch settled is `failed`. A
+ * failure the provider named a rate limit, or a dispatch the platform reported throttled, is `throttled`. The Android app counts as
+ * `push`; the best result of a channel's rows wins (one device that got it is enough).
+ */
+export function notifiedFrom(rows: readonly DeliveryRow[], at: Date, rateLimited = false): RunNotified {
+  const channels: Record<NotifiedChannel, NotifiedChannelStatus> = { browser: 'off', push: 'off', email: 'off' };
+  for (const r of rows) {
+    const channel: NotifiedChannel | null = r.channel === 'browser' ? 'browser' : r.channel === 'push' || r.channel === 'android_app' ? 'push' : r.channel === 'email' ? 'email' : null;
+    if (!channel) continue;
+    // The platform's push channel writes a failed row for a user with no device: nothing was attempted, so it is `off`.
+    if (r.status === 'failed' && NO_DEVICE.test(r.error ?? '')) continue;
+    const status: NotifiedChannelStatus = r.status === 'sent' ? 'sent' : r.status === 'failed' && (THROTTLED.test(r.error ?? '') || rateLimited) ? 'throttled' : 'failed';
+    if (RANK[status] > RANK[channels[channel]]) channels[channel] = status;
+  }
+  return { at: at.toISOString(), channels };
+}
+
+/** Whether a result has a channel that failed or was throttled. */
+export const notifiedFailed = (n: RunNotified): boolean => NOTIFIED_CHANNELS.some((c) => n.channels[c] === 'failed' || n.channels[c] === 'throttled');
+
 /** The triggers whose runs never notify their owner (#883): a benchmark's trial runs. */
 export const QUIET_RUN_TRIGGERS: readonly string[] = ['benchmark'];
 /** Whether a run sends no notification: one a benchmark started. */
@@ -39,6 +89,8 @@ export const isQuietRun = (run: { trigger?: string | null } | null | undefined):
 @Injectable()
 export class RunNotifier {
   private readonly log = new Logger(RunNotifier.name);
+  /** Results of requests' notifications still being recorded (E58.26); `settled()` awaits them. */
+  private readonly recording = new Set<Promise<void>>();
 
   constructor(
     private readonly config: ConfigService,
@@ -46,7 +98,14 @@ export class RunNotifier {
     @Optional() private readonly webhooks?: WebhooksService,
     @Optional() private readonly actions?: RunActionTokens,
     @Optional() private readonly reportLinks?: RunReportLinks,
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly metrics?: RunMetrics,
   ) {}
+
+  /** Waits for the results of the notifications sent so far to be recorded (tests, shutdown). */
+  async settled(): Promise<void> {
+    while (this.recording.size) await Promise.allSettled([...this.recording]);
+  }
 
   private async hook(event: string, userId: string, data: Record<string, unknown>): Promise<void> {
     if (!this.webhooks) return;
@@ -93,8 +152,48 @@ export class RunNotifier {
     try {
       await this.notifications.notify(event, userId, data);
     } catch (e) {
+      this.failed(event, 'all');
       this.log.warn(`notify ${event} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
+  }
+
+  /** Counts a notification that failed (never silent, E58.26): by event and channel, never a run or a user. */
+  private failed(event: string, channel: NotifiedChannel | 'all'): void {
+    this.metrics?.notificationFailed(event, channel);
+  }
+
+  /**
+   * A request's notification whose result is kept (E58.26): the dispatch is awaited in the background (the run is not held up by a
+   * slow mail server), its delivery rows are read, and the channels' results are written on the run's handoff step as codes. A
+   * channel that failed or was throttled is counted and logged with the run id; nothing here ever fails the run. Without the
+   * platform's awaited dispatch or the database (unit tests), a plain notification.
+   */
+  private async sendRecorded(run: RunRef, event: string, userId: string, data: Record<string, unknown>): Promise<void> {
+    const notifications = this.notifications;
+    const prisma = this.prisma;
+    if (!notifications) return;
+    if (typeof notifications.notifyNow !== 'function' || !prisma) return this.send(event, userId, data);
+    const at = new Date();
+    const work = (async () => {
+      let rateLimited = false;
+      try {
+        rateLimited = (await notifications.notifyNow(event, userId, data))?.rateLimited === true;
+      } catch (e) {
+        this.failed(event, 'all');
+        this.log.warn(`run ${run.id}: notify ${event} failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const rows = await prisma.notificationDelivery.findMany({ where: { userId, eventKey: event, createdAt: { gte: at } }, select: { channel: true, status: true, error: true } });
+      const notified = notifiedFrom(rows, at, rateLimited);
+      for (const c of NOTIFIED_CHANNELS) if (notified.channels[c] === 'failed' || notified.channels[c] === 'throttled') this.failed(event, c);
+      if (notifiedFailed(notified)) this.log.warn(`run ${run.id}: ${event} not delivered on every channel: ${NOTIFIED_CHANNELS.map((c) => `${c}=${notified.channels[c]}`).join(' ')}`);
+      const step = await prisma.runStep.findFirst({ where: { runId: run.id, kind: 'handoff', action: null, ok: true, notifiedRecord: { is: null } }, orderBy: { seq: 'desc' }, select: { id: true } });
+      if (step) await prisma.runStepNotified.create({ data: { stepId: step.id, notified: notified as unknown as Prisma.InputJsonValue } });
+    })().catch((e: unknown) => {
+      this.failed(event, 'all');
+      this.log.warn(`run ${run.id}: could not record the result of ${event}: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    this.recording.add(work);
+    void work.finally(() => this.recording.delete(work));
   }
 
   /** The buttons' token and flags: Approve for a plain confirmation; Remind me in 15 min while there is time for it. */
@@ -105,7 +204,7 @@ export class RunNotifier {
   }
 
   async needsYou(userId: string, run: RunRef & { handoffId?: string | null }, prompt: string, kind: string, input = 'none', expiresAt: Date | null = null): Promise<void> {
-    await this.sendFor(run, RUN_NEEDS_YOU_EVENT, userId, {
+    if (!isQuietRun(run)) await this.sendRecorded(run, RUN_NEEDS_YOU_EVENT, userId, {
       runId: run.id,
       goal: run.goal.slice(0, 300),
       prompt: prompt.slice(0, 1000),

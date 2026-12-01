@@ -352,10 +352,24 @@ model RunStep {
 
   run      Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
   question Question? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  /// What the owner's notification of this step's request did (E58.26); only on a `handoff` step.
+  notifiedRecord RunStepNotified?
 
   @@unique([runId, seq])
   @@index([questionId])
   @@map("run_steps")
+}
+
+/// What the owner's notification of a `handoff` step's request did (E58.26), codes only, written once its dispatch settled:
+/// `{ at, channels: { browser, push, email: sent | throttled | failed | off } }`. A table of its own, so a run's steps are unchanged.
+model RunStepNotified {
+  stepId    String   @id @map("step_id") @db.Uuid
+  notified  Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  step RunStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@map("run_step_notifications")
 }
 
 /// The video recording of one run (epic #755, docs/recordings.md). NOT masked: owner-only, never in an export, a delivery, run files,

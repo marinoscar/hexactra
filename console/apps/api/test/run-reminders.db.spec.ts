@@ -84,8 +84,8 @@ describe('reminders while a run waits (browser.runs.remind)', () => {
     await tasks.transition(uid, run.id, 'waiting_human', { handoffId: hid(1), handoffExpiresAt: new Date(before + 30 * MIN) });
     const w = await runOf(run.id);
     expect(w.waitingSince!.getTime()).toBeGreaterThanOrEqual(before);
-    // 25 % of a 30 min window.
-    expect(Math.abs(w.remindAt!.getTime() - w.waitingSince!.getTime() - 7.5 * MIN)).toBeLessThan(1000);
+    // 5 min in (E58.26).
+    expect(Math.abs(w.remindAt!.getTime() - w.waitingSince!.getTime() - 5 * MIN)).toBeLessThan(1000);
     expect(w).toMatchObject({ reminderCount: 0, remindedAt: null, snoozedUntil: null });
     await tasks.transition(uid, run.id, 'running', { handoffId: null });
     expect(await runOf(run.id)).toMatchObject({ remindAt: null, snoozedUntil: null });
