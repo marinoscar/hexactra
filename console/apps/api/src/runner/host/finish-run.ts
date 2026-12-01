@@ -68,7 +68,33 @@ export async function saveMemoryRaw(d: HostDeps, userId: string, runId: string, 
       d.log.warn(`run ${runId}: could not record the models used: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  // Calls and milliseconds per model (E58.27): added to what earlier chunks wrote, in one statement. Best effort, like the models above.
+  const time = modelTimeDelta(usage);
+  if (count > 0 && time) {
+    try {
+      await d.prisma.$executeRaw`UPDATE runs SET model_time = (
+        SELECT jsonb_object_agg(k, jsonb_build_object('calls', c, 'ms', m)) FROM (
+          SELECT k, SUM((v->>'calls')::bigint) AS c, SUM((v->>'ms')::bigint) AS m FROM (
+            SELECT key AS k, value AS v FROM jsonb_each(COALESCE(runs.model_time, '{}'::jsonb))
+            UNION ALL SELECT key, value FROM jsonb_each(${JSON.stringify(time)}::jsonb)
+          ) x GROUP BY k
+        ) y
+      ) WHERE id = ${runId}::uuid AND user_id = ${userId}::uuid`;
+    } catch (e) {
+      d.log.warn(`run ${runId}: could not record the model time: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   return count > 0;
+}
+
+/** This chunk's calls and milliseconds per model served (E58.27), or null without one. `unknown` (no model named) is left out. */
+export function modelTimeDelta(usage: UsageDelta): Record<string, { calls: number; ms: number }> | null {
+  const out: Record<string, { calls: number; ms: number }> = {};
+  for (const [k, v] of Object.entries(usage.byModel ?? {})) {
+    if (k === 'unknown' || !(v.calls > 0)) continue;
+    out[k.slice(0, 160)] = { calls: v.calls, ms: Math.max(0, Math.round(v.ms ?? 0)) };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**

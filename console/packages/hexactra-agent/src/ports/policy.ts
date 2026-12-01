@@ -21,6 +21,12 @@ export interface RunPolicy {
    */
   actionResults?: 'delta';
   /**
+   * E58.27 (#1278). Absent: as before (nothing changes). `true` (the policy's `planActions`, on unless the policy switches it off): an action that
+   * changed the page says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), and typing
+   * that submits is checked like a click, so the model needs fewer separate reads.
+   */
+  planActions?: true;
+  /**
    * When a round takes a new screenshot (E54.3, #1084). Absent: every round, as before. `on_change`: only when the page check differs from
    * the one taken with the last picture (or the model asked to look); an unchanged page sends no new image.
    */

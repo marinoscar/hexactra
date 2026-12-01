@@ -22,6 +22,14 @@ export const SECTION_HELP = {
 /** E54.2: the `context.actionResults` choice. */
 export const ACTION_RESULTS_HELP = 'E54.2: what an action\'s result tells the model. Absent or plain: as before. delta: a click or key press that changed the page also says where the page is now (address, title, an open dialog), and each round names the open tabs, so the model spends fewer turns reading the page.';
 
+/** E58.27: the `context.planActions` choice. */
+export const PLAN_ACTIONS_HELP = 'E58.27: on by default. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model does not spend a turn reading the page. Off: the plain results, exactly as before.';
+
+/** E58.27: the warning under a tier whose model is slow. */
+export function slowModelWarning(tierLabel: string, avgMs: number): string {
+  return `The ${tierLabel} tier's model averaged ${(avgMs / 1000).toFixed(1)} s per call in your recent runs: runs with this policy will feel slow. Choose a faster model for this tier, or a start tier with one.`;
+}
+
 /** E54.3: the `context.screenshotWhen` choice. */
 export const SCREENSHOT_WHEN_HELP = 'E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.';
 

@@ -200,6 +200,9 @@ model Run {
   modelMs         Int        @default(0) @map("model_ms")
   /// The models that served the run's calls, as `provider:model` (E54.0), each once, in no order.
   models          String[]   @default([]) @db.VarChar(160)
+  /// Calls and milliseconds per model that served the run (E58.27, #1278): `{ "provider:model": { "calls": n, "ms": n } }`, added per chunk.
+  /// Null for a run from before it was measured. Numbers only: no prompt, no answer.
+  modelTime       Json?      @map("model_time")
   /// What the numbered marks covered over the run's page screenshots (E55.5, #1109): counts only (`shots`, `marks`, `unnamed`, `capped`,
   /// `deep`, `crossFrames`, `namedByChrome`), never a label or a selector. Null for a run from before it was counted.
   markCoverage    Json?      @map("mark_coverage")

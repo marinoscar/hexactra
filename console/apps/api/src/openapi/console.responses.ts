@@ -2,6 +2,7 @@
 // so for the generated SDK in packages/sdk). `@ApiDataResponse` wraps each in
 // the platform's `{ data }` envelope. They describe what the services return;
 // the tests in test/sdk.db.spec.ts exercise them through the SDK.
+import { runTimingSchema } from '../tasks/run-timing.schemas';
 import { runClientSchema, runOriginSchema } from '../connected-apps/connected-apps.schemas';
 import { connectionSelectionViewSchema } from '../connections/agent-connections';
 import { createZodDto } from 'nestjs-zod';
@@ -222,6 +223,7 @@ export const runResponseSchema = z.object({
   modelCalls: z.number().int().describe('Model calls (provider round trips) made so far'),
   modelMs: z.number().int().optional().describe('Milliseconds spent waiting for the model so far, measured per call (E54.0); 0 for a run from before it was measured'),
   models: z.array(z.string()).optional().describe('The models that served the calls, as provider:model (E54.0)'),
+  timing: runTimingSchema.optional().describe("Where the run's time went (E58.27): one run's page only, not in lists"),
   costUsd: z.number().describe('USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false'),
   costKnown: z.boolean().describe('False once a call could not be priced because its model has no price: show costUsd as "at least"'),
   confirmedActions: z

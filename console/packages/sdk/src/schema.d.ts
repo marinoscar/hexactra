@@ -5647,6 +5647,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent-policies/model-speed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read how fast each model answered in your recent runs
+         * @description E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. Numbers only.
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:read`.
+         */
+        get: operations["policies_modelSpeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent-policies/export": {
         parameters: {
             query?: never;
@@ -18178,6 +18200,8 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
+                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
                      * @enum {string}
@@ -18321,6 +18345,26 @@ export interface components {
                 };
             };
         };
+        /** @description How fast each model answered in your recent runs: the policy editor warns when a tier's model is slow */
+        ModelSpeedResponseDto: {
+            /** @description Above this average per call a model is called slow (8000) */
+            thresholdMs: number;
+            /** @description How many days of runs were read (30) */
+            days: number;
+            /** @description Per model, slowest first; empty when no recent run measured its calls */
+            models: {
+                /** @description The model, as provider:model */
+                model: string;
+                /** @description Measured calls */
+                calls: number;
+                /** @description Runs that used it */
+                runs: number;
+                /** @description Average milliseconds per call */
+                avgMs: number;
+                /** @description Averaged more than thresholdMs per call */
+                slow: boolean;
+            }[];
+        };
         /** @description A portable set of agent policies: no ids, no user, no versions, no task usage, nothing secret. */
         PolicyFileDto: {
             /** @constant */
@@ -18416,6 +18460,8 @@ export interface components {
                          * @enum {string}
                          */
                         actionResults?: "plain" | "delta";
+                        /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                        planActions?: boolean;
                         /**
                          * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
                          * @enum {string}
@@ -18578,6 +18624,8 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
+                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
                      * @enum {string}
@@ -18688,6 +18736,8 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
+                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
                      * @enum {string}
@@ -22268,6 +22318,47 @@ export interface components {
             modelMs?: number;
             /** @description The models that served the calls, as provider:model (E54.0) */
             models?: string[];
+            /** @description Where the run's time went (E58.27): one run's page only, not in lists */
+            timing?: {
+                /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                totalMs: number;
+                parts: {
+                    /** @description Waiting for the model; null for a run from before it was measured */
+                    modelMs: number | null;
+                    /** @description The browser and the tools acting: each action step's own time */
+                    toolsMs: number;
+                    /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                    siteMs: number;
+                    /** @description Waiting for the owner: a question, a takeover or a pause */
+                    ownerMs: number;
+                    /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                    otherMs: number;
+                };
+                /** @description Per model, slowest first; empty when no call was measured */
+                models: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                }[];
+                /** @description The slowest model the run used, with the tier it served */
+                slowest: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                    /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                    slow: boolean;
+                } | null;
+            };
             /** @description USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false */
             costUsd: number;
             /** @description False once a call could not be priced because its model has no price: show costUsd as "at least" */
@@ -22521,6 +22612,47 @@ export interface components {
                 modelMs?: number;
                 /** @description The models that served the calls, as provider:model (E54.0) */
                 models?: string[];
+                /** @description Where the run's time went (E58.27): one run's page only, not in lists */
+                timing?: {
+                    /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                    totalMs: number;
+                    parts: {
+                        /** @description Waiting for the model; null for a run from before it was measured */
+                        modelMs: number | null;
+                        /** @description The browser and the tools acting: each action step's own time */
+                        toolsMs: number;
+                        /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                        siteMs: number;
+                        /** @description Waiting for the owner: a question, a takeover or a pause */
+                        ownerMs: number;
+                        /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                        otherMs: number;
+                    };
+                    /** @description Per model, slowest first; empty when no call was measured */
+                    models: {
+                        /** @description The model, as provider:model */
+                        model: string;
+                        /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                        tiers: ("fast" | "standard" | "frontier")[];
+                        /** @description Model calls it served */
+                        calls: number;
+                        /** @description Average milliseconds per call */
+                        avgMs: number;
+                    }[];
+                    /** @description The slowest model the run used, with the tier it served */
+                    slowest: {
+                        /** @description The model, as provider:model */
+                        model: string;
+                        /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                        tiers: ("fast" | "standard" | "frontier")[];
+                        /** @description Model calls it served */
+                        calls: number;
+                        /** @description Average milliseconds per call */
+                        avgMs: number;
+                        /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                        slow: boolean;
+                    } | null;
+                };
                 /** @description USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false */
                 costUsd: number;
                 /** @description False once a call could not be priced because its model has no price: show costUsd as "at least" */
@@ -22864,6 +22996,8 @@ export interface components {
                          * @enum {string}
                          */
                         actionResults?: "plain" | "delta";
+                        /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                        planActions?: boolean;
                         /**
                          * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
                          * @enum {string}
@@ -22926,6 +23060,47 @@ export interface components {
                 /** @description Model calls on this tier; null when the run used several tiers (calls are counted per run) */
                 calls: number | null;
             }[];
+            /** @description Where the run's time went (E58.27); absent in a file written before it */
+            timing?: {
+                /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                totalMs: number;
+                parts: {
+                    /** @description Waiting for the model; null for a run from before it was measured */
+                    modelMs: number | null;
+                    /** @description The browser and the tools acting: each action step's own time */
+                    toolsMs: number;
+                    /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                    siteMs: number;
+                    /** @description Waiting for the owner: a question, a takeover or a pause */
+                    ownerMs: number;
+                    /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                    otherMs: number;
+                };
+                /** @description Per model, slowest first; empty when no call was measured */
+                models: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                }[];
+                /** @description The slowest model the run used, with the tier it served */
+                slowest: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                    /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                    slow: boolean;
+                } | null;
+            };
             steps: {
                 seq: number;
                 /** @description ISO 8601 timestamp */
@@ -23195,6 +23370,47 @@ export interface components {
             modelMs?: number;
             /** @description The models that served the calls, as provider:model (E54.0) */
             models?: string[];
+            /** @description Where the run's time went (E58.27): one run's page only, not in lists */
+            timing?: {
+                /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                totalMs: number;
+                parts: {
+                    /** @description Waiting for the model; null for a run from before it was measured */
+                    modelMs: number | null;
+                    /** @description The browser and the tools acting: each action step's own time */
+                    toolsMs: number;
+                    /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                    siteMs: number;
+                    /** @description Waiting for the owner: a question, a takeover or a pause */
+                    ownerMs: number;
+                    /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                    otherMs: number;
+                };
+                /** @description Per model, slowest first; empty when no call was measured */
+                models: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                }[];
+                /** @description The slowest model the run used, with the tier it served */
+                slowest: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                    /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                    slow: boolean;
+                } | null;
+            };
             /** @description USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false */
             costUsd: number;
             /** @description False once a call could not be priced because its model has no price: show costUsd as "at least" */
@@ -23546,6 +23762,47 @@ export interface components {
             modelMs?: number;
             /** @description The models that served the calls, as provider:model (E54.0) */
             models?: string[];
+            /** @description Where the run's time went (E58.27): one run's page only, not in lists */
+            timing?: {
+                /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                totalMs: number;
+                parts: {
+                    /** @description Waiting for the model; null for a run from before it was measured */
+                    modelMs: number | null;
+                    /** @description The browser and the tools acting: each action step's own time */
+                    toolsMs: number;
+                    /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                    siteMs: number;
+                    /** @description Waiting for the owner: a question, a takeover or a pause */
+                    ownerMs: number;
+                    /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                    otherMs: number;
+                };
+                /** @description Per model, slowest first; empty when no call was measured */
+                models: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                }[];
+                /** @description The slowest model the run used, with the tier it served */
+                slowest: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                    /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                    slow: boolean;
+                } | null;
+            };
             /** @description USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false */
             costUsd: number;
             /** @description False once a call could not be priced because its model has no price: show costUsd as "at least" */
@@ -25904,6 +26161,47 @@ export interface components {
             modelMs?: number;
             /** @description The models that served the calls, as provider:model (E54.0) */
             models?: string[];
+            /** @description Where the run's time went (E58.27): one run's page only, not in lists */
+            timing?: {
+                /** @description From the start of the run to its end (or now, while it runs); 0 before it started */
+                totalMs: number;
+                parts: {
+                    /** @description Waiting for the model; null for a run from before it was measured */
+                    modelMs: number | null;
+                    /** @description The browser and the tools acting: each action step's own time */
+                    toolsMs: number;
+                    /** @description Waiting for the site: waits for a page to finish loading, and for an element or a download */
+                    siteMs: number;
+                    /** @description Waiting for the owner: a question, a takeover or a pause */
+                    ownerMs: number;
+                    /** @description The rest of the running time: starting up, screenshots, saving, the run's own checks */
+                    otherMs: number;
+                };
+                /** @description Per model, slowest first; empty when no call was measured */
+                models: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                }[];
+                /** @description The slowest model the run used, with the tier it served */
+                slowest: {
+                    /** @description The model, as provider:model */
+                    model: string;
+                    /** @description The policy tiers this model served in the run, from its policy snapshot; empty when not known */
+                    tiers: ("fast" | "standard" | "frontier")[];
+                    /** @description Model calls it served */
+                    calls: number;
+                    /** @description Average milliseconds per call */
+                    avgMs: number;
+                    /** @description Averaged more than 8 seconds per call: runs on this model feel slow */
+                    slow: boolean;
+                } | null;
+            };
             /** @description USD spent on model calls, from the admin price table (agentPricing); a lower bound while costKnown is false */
             costUsd: number;
             /** @description False once a call could not be priced because its model has no price: show costUsd as "at least" */
@@ -48272,6 +48570,54 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["EffectiveTiersResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policies_modelSpeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModelSpeedResponseDto"];
                     };
                 };
             };

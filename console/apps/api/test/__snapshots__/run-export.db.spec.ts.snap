@@ -318,6 +318,18 @@ exports[`GET /runs/{id}/export sends a JSON attachment (no data envelope) that v
       "summary": "Final screen",
     },
   ],
+  "timing": {
+    "models": [],
+    "parts": {
+      "modelMs": null,
+      "otherMs": 0,
+      "ownerMs": 239000,
+      "siteMs": 0,
+      "toolsMs": 800,
+    },
+    "slowest": null,
+    "totalMs": 239000,
+  },
   "type": "hexactra.run-trace",
 }
 `;

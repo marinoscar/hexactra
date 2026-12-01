@@ -12,6 +12,18 @@ import type { SignInTypingMemory } from './sign-in-typing';
 import type { Screen, ScreenMark, ScreenView } from './vision';
 
 /** What the browser toolset keeps in `runs.transcript`, beside the harness's fields. Never secrets. */
+/**
+ * Where the page is, from the page check after an action (E54.2). With plans of actions (E58.27) also the open dialog's name and what the page
+ * announced (`[role=alert]`, an assertive live region): the site's words, quoted to the model as data.
+ */
+export interface PagePlace {
+  url: string;
+  title: string;
+  dialogs: number;
+  dialog?: string;
+  alert?: string;
+}
+
 export interface BrowserMemory extends HarnessMemory {
   /** A secret handoff whose value `type_handoff_secret` may type (once). */
   secretHandoffId?: string | null;
@@ -40,7 +52,7 @@ export interface BrowserState {
   /** The last screen the model was shown. */
   view: ScreenView | null;
   /** E54.2: where the page was at the last page check, when the policy asks for `delta` results. */
-  place?: { url: string; title: string; dialogs: number } | null;
+  place?: PagePlace | null;
   /** E54.3: the page check taken just before the last page screenshot, and what that round told the stall detector. */
   shotDigest?: string | null;
   shotPage?: Observation['page'];

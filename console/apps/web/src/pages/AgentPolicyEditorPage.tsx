@@ -25,9 +25,9 @@ import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/co
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { createPolicy, duplicatePolicy, getCeilings, getPolicy, updatePolicy } from '../policies/api';
+import { createPolicy, duplicatePolicy, getCeilings, getModelSpeed, getPolicy, updatePolicy } from '../policies/api';
 import { BUDGET_LABEL, NO_HARD_STOP_WARNING, STALL_LABEL, ceilingText, copyName, sourceText, tierRank } from '../policies/format';
-import { ACTION_RESULTS_HELP, BUDGET_HELP, ELEMENTS_HELP, SCREENSHOT_WHEN_HELP, CONTEXT_HELP, MODELS_HELP, SECTION_HELP, STALL_HELP, budgetHelp, plain, type FieldHelp } from '../policies/help';
+import { ACTION_RESULTS_HELP, PLAN_ACTIONS_HELP, slowModelWarning, BUDGET_HELP, ELEMENTS_HELP, SCREENSHOT_WHEN_HELP, CONTEXT_HELP, MODELS_HELP, SECTION_HELP, STALL_HELP, budgetHelp, plain, type FieldHelp } from '../policies/help';
 import { ModelPicker, modelName } from '../policies/ModelPicker';
 import {
   BUDGET_LIMIT_KEYS,
@@ -38,6 +38,7 @@ import {
   type AgentPolicySpec,
   type BudgetCeilings,
   type BudgetLimitKey,
+  type ModelSpeeds,
   type StallAction,
   type Tier,
 } from '../policies/types';
@@ -187,6 +188,17 @@ export function AgentPolicyEditorPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  // E58.27: how fast each model answered in the owner's recent runs; a slow tier gets a warning. Best effort: nothing on a failure.
+  const [speeds, setSpeeds] = useState<ModelSpeeds | null>(null);
+  useEffect(() => {
+    let live = true;
+    getModelSpeed(api)
+      .then((s) => live && setSpeeds(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api]);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -301,6 +313,8 @@ export function AgentPolicyEditorPage() {
   }
 
   const spec = base;
+  // E58.27: a model the owner's recent runs measured above the threshold (`provider:model`, or a bare id matched on its model part).
+  const slowFor = (model: string | null) => (model ? (speeds?.models.find((m) => m.slow && (m.model === model || m.model.endsWith(`:${model}`))) ?? null) : null);
   const tierEffective = (t: Tier) => {
     const pin = spec.models.pins?.[t];
     if (pin) return { model: pin, source: sourceText('pin') };
@@ -420,6 +434,11 @@ export function AgentPolicyEditorPage() {
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <ModelPicker label={`Pin for ${TIER_LABEL[t]} (optional)`} value={spec.models.pins?.[t] ?? null} onChange={(v) => setPin(t, v)} models={models} requireVision disabled={readOnly} placeholder="Use the tier's model" />
+                  {inRange && slowFor(eff?.model ?? null) && (
+                    <Alert severity="warning" sx={{ mt: 1 }} data-testid={`slow-${t}`}>
+                      {slowModelWarning(TIER_LABEL[t], slowFor(eff?.model ?? null)!.avgMs)}
+                    </Alert>
+                  )}
                 </Box>
               </Stack>
             );
@@ -504,6 +523,29 @@ export function AgentPolicyEditorPage() {
               {CONTEXT_NUMBERS.map((k) => (
                 <Box key={k}>{numberField(`context.${k}`, CONTEXT_FIELD_LABEL[k], CONTEXT_HELP[k])}</Box>
               ))}
+              <FormControlLabel
+                sx={{ gridColumn: '1 / -1' }}
+                control={
+                  <Switch
+                    checked={base?.context.planActions !== false}
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      if (!base) return;
+                      // On is written as absent (the default, E58.27); off is written as false.
+                      const { planActions: _was, ...rest } = base.context;
+                      setBase({ ...base, context: e.target.checked ? rest : { ...rest, planActions: false } });
+                    }}
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body2">Plan browser actions</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {plain(PLAN_ACTIONS_HELP)}
+                    </Typography>
+                  </Box>
+                }
+              />
               <FormControlLabel
                 sx={{ gridColumn: '1 / -1' }}
                 control={

@@ -47,6 +47,8 @@ export interface AgentPolicySpec {
     screenshotWhen?: 'every_round' | 'on_change';
     /** E55: absent or basic = the marks as before. */
     elements?: 'basic' | 'inspector';
+    /** E58.27: absent or true = plans of browser actions and the compact page delta (on by default); false = as before. */
+    planActions?: boolean;
   };
 }
 
@@ -163,4 +165,18 @@ export interface AgentSystemSettings {
   agentPricing?: AgentPricing;
   browserAgentTiers?: ModelTiers;
   browserAgentCeilings?: BudgetCeilings;
+}
+
+/** One model of `GET /api/agent-policies/model-speed` (E58.27). */
+export interface ModelSpeed {
+  model: string;
+  calls: number;
+  runs: number;
+  avgMs: number;
+  slow: boolean;
+}
+export interface ModelSpeeds {
+  thresholdMs: number;
+  days: number;
+  models: ModelSpeed[];
 }
