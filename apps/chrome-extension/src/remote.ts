@@ -256,10 +256,37 @@ async function inPage<A extends unknown[], R>(
   if (!first) throw new ActionError('script returned no result');
   if (first.error) throw new ActionError(String((first.error as { message?: string }).message ?? first.error));
   const value = first.result as Awaited<R> & { __error?: string };
-  if (value && typeof value === 'object' && '__error' in value && value.__error) {
+  // Every page function answers with an object. Chrome reports a page function that threw (an invalid selector: `#\\:r9\\:-email`)
+  // as a null result, never as an error (E58.25, #1272): a reader of `.group` or `.found` would crash, so it is an error here.
+  if (value === null || value === undefined) throw new ActionError(PAGE_SCRIPT_FAILED);
+  if (typeof value === 'object' && '__error' in value && value.__error) {
     throw new ActionError(value.__error);
   }
   return value;
+}
+
+/** What a page function that threw reads as (E58.25): it threw before it changed the page. */
+export const PAGE_SCRIPT_FAILED = 'the page script failed before it changed anything (the selector may not be valid CSS, or the page changed while it ran): nothing was typed or clicked';
+
+/**
+ * A selector escaped twice (`#\\:r9\\:-email` for React's `:r9:` ids, E58.25): when it is not valid CSS, or matches nothing, and the
+ * once-escaped form matches, that one is used. Self-contained: Chrome serialises it into the page.
+ */
+export function pageSelector(selector: string) {
+  const count = (s: string): number | null => {
+    try {
+      return document.querySelectorAll(s).length;
+    } catch {
+      return null;
+    }
+  };
+  const once = selector.replace(/\\\\/g, '\\');
+  const here = count(selector);
+  if (once === selector || (here !== null && here > 0)) return { selector };
+  const there = count(once);
+  if (there !== null && (there > 0 || here === null)) return { selector: once };
+  if (here === null) return { __error: `${selector} is not a valid CSS selector; nothing was typed` };
+  return { selector };
 }
 
 /** Run a page function in the page's own JavaScript world (WebAuthn, E47.4): the top frame of the tab only. */
@@ -509,6 +536,10 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
     else el.value = next;
     el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    // A sign-in field (E58.25, #1272): the caller checks what it holds once it settled. Only flags leave the page.
+    const hint = `${el.getAttribute('autocomplete') ?? ''} ${el.name} ${el.id}`.toLowerCase();
+    const login = text !== '' && el instanceof w.HTMLInputElement && (el.type === 'password' || el.type === 'email' || /user|email|login|member|account|current-password/.test(hint));
+    if (login && !submit) return { landed: el.value === next, login: true };
   } else if (el.isContentEditable) {
     if (clear) {
       const range = el.ownerDocument.createRange();
@@ -1383,6 +1414,56 @@ async function uploadClickPoint(tabId: number, target: UploadTarget): Promise<{ 
   return { x: target.x, y: target.y };
 }
 
+/** How long a sign-in field is left to settle before what it holds is checked (E58.25): a site's own script may rewrite it. */
+export const TYPE_SETTLE_MS = 150;
+
+/**
+ * Type into a field and, for a sign-in field (a username, an email, a password), check what it holds once it settled (E58.25, #1272):
+ * the username must equal what was meant, the password must have the secret's length. Both are compared in the page; only a flag
+ * leaves it, never the value or its length. On a mismatch the field is cleared and typed once more with real keys; when it still does
+ * not hold it, it is cleared and nothing is submitted.
+ */
+async function typeChecked(tab: chrome.tabs.Tab, action: { selector: string; text: string; clear?: boolean; expect_origin?: string }) {
+  const expect = action.expect_origin ?? null;
+  const typed = (await inPage(tab.id!, pageType, [action.selector, action.text, !!action.clear, false, expect])) as { landed?: boolean; login?: boolean };
+  const { login, ...result } = typed;
+  if (!login || !action.clear) return result;
+  const holds = async () => {
+    await new Promise((r) => setTimeout(r, TYPE_SETTLE_MS));
+    return (await inPage(tab.id!, pageFieldHolds, [action.selector, action.text]).catch(() => ({ holds: null }))).holds;
+  };
+  if ((await holds()) !== false) return result;
+  // Once more, cleared first, with real keys (what a person does); the script setter when the debugger cannot type.
+  await inPage(tab.id!, pageType, [action.selector, '', true, false, expect]);
+  const guard = action.expect_origin === undefined ? undefined : async () => assertTabOrigin(await resolveTab(tab.id), action.expect_origin);
+  try {
+    await viaCdp(() => cdp.typeText(tab.id!, action.text, guard));
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith('origin_mismatch')) throw e;
+    await inPage(tab.id!, pageType, [action.selector, action.text, true, false, expect]);
+  }
+  if ((await holds()) !== false) return { ...result, landed: true, retyped: true };
+  await inPage(tab.id!, pageType, [action.selector, '', true, false, expect]).catch(() => undefined);
+  throw new ActionError(FIELD_DID_NOT_KEEP);
+}
+
+/** A sign-in field that did not keep what was typed, twice (E58.25): it was cleared, so "nothing was typed" also returns a secret. */
+export const FIELD_DID_NOT_KEEP = 'the field did not keep what was typed (checked in the page, typed twice): it was cleared and nothing was submitted; nothing was typed';
+
+/**
+ * Whether a field holds what was typed (E58.25): a password field by length, any other by value (case, spaces and punctuation aside, so
+ * a site's own formatting still matches). Compared in the page; only the flag leaves it. Null: not a field that can be checked.
+ */
+export function pageFieldHolds(selector: string, text: string) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLInputElement | null;
+  if (!el || typeof (el as { value?: unknown }).value !== 'string') return { holds: null };
+  const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}@]/gu, '');
+  const holds = el.type === 'password' ? [...el.value].length === [...text].length : el.value === text || norm(el.value) === norm(text);
+  return { holds };
+}
+
 /**
  * Type into a segmented code field `pageCodeBoxes` prepared (E49.1): real keys
  * first, so the site's own auto-advance moves focus as for a person; then
@@ -1580,6 +1661,12 @@ export function resetExtensionVersion() {
 
 /** Execute one remote action. Throws ActionError on failure. */
 export async function executeAction(action: RemoteAction, deadline: number, session?: string): Promise<unknown> {
+  // A selector escaped twice (E58.25, #1272): the once-escaped form, checked in the page. Only a selector with a doubled backslash.
+  if ((action.type === 'type' || action.type === 'click' || action.type === 'wait_for' || action.type === 'press') && typeof action.selector === 'string' && action.selector.includes('\\\\') && !action.selector.includes('>>>')) {
+    const tab = await resolveTab(action.tab_id);
+    const fixed = await inPage(tab.id!, pageSelector, [action.selector]);
+    action = { ...action, selector: fixed.selector } as RemoteAction;
+  }
   switch (action.type) {
     case 'navigate': {
       if (!isNavigableUrl(action.url)) throw new ActionError('not an openable URL (javascript: URLs are refused: use evaluate)');
@@ -1648,17 +1735,21 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       const tab = await resolveTab(action.tab_id);
       assertTabOrigin(tab, action.expect_origin);
       if ([...action.text].length > 1) {
-        const prep = await inPage(tab.id!, pageCodeBoxes, ['prepare', action.selector, action.text, action.expect_origin ?? null, false]);
-        if (prep.group) return typeCodeBoxes(tab, action);
+        // No answer (a page script that threw) is "not a code-box group": the field is typed as any other (E58.25, #1272).
+        const prep = await inPage(tab.id!, pageCodeBoxes, ['prepare', action.selector, action.text, action.expect_origin ?? null, false]).catch((e) => {
+          if (e instanceof Error && e.message.startsWith('origin_mismatch')) throw e;
+          return null;
+        });
+        if (prep?.group) return typeCodeBoxes(tab, action);
       }
-      if (!action.submit) return inPage(tab.id!, pageType, [action.selector, action.text, !!action.clear, false, action.expect_origin ?? null]);
+      const typed = await typeChecked(tab, action);
+      if (!action.submit) return typed;
       // Type, then submit (E52.12, #1030; E52.13, #1046): a field in a form submits its form (`requestSubmit`, which does not depend on
       // the window's keyboard focus); a composer outside a form gets a real, trusted Enter, which a script Enter is not. The tab's origin
       // is checked again before either; without the debugger, the script Enter as before.
-      const typed = await inPage(tab.id!, pageType, [action.selector, action.text, !!action.clear, false, action.expect_origin ?? null]);
       assertTabOrigin(await resolveTab(tab.id), action.expect_origin, ORIGIN_MISMATCH_AFTER_TYPING);
       const viaForm = await inPage(tab.id!, pageSubmitForm, [action.selector, action.expect_origin ?? null]);
-      if (viaForm.submitted) return { ...(typed ?? {}), submitted: 'form' };
+      if (viaForm?.submitted) return { ...(typed ?? {}), submitted: 'form' };
       try {
         await cdp.pressKey(tab.id!, 'Enter');
         return { ...(typed ?? {}), submitted: 'keys' };

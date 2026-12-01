@@ -4,6 +4,7 @@ import { clip, defineRunnerTool } from '@marinoscar/hexactra-agent';
 import type { BrowserContext } from '../context';
 import { currentUrl } from '../page';
 import { requestHumanSpec } from '../request-human-spec';
+import { refuseSignInCard, signInCardAsked } from '../sign-in-typing';
 
 /** A rememberable question with the scopes this run offers: always everywhere; this task or this chat when it has one. */
 function withScopes<T extends object>(ctx: BrowserContext, r: T | null): (T & { scopes: ('everywhere' | 'this_task' | 'this_chat')[] }) | null {
@@ -88,6 +89,13 @@ export const requestHuman = defineRunnerTool({
         }
         spec.rememberable = withScopes(ctx, (approvals.rememberableAsk(topic, url) as object | null) ?? null);
       }
+    }
+    // A sign-in asked again (E58.25, #1272): when the last one was not typed with the page's check, it is typed again first, once a run.
+    const signIn = spec.input === 'credentials' || (args.kind === 'login' && spec.input === 'secret');
+    if (signIn) {
+      const retype = await refuseSignInCard(ctx);
+      if (retype) return retype;
+      signInCardAsked(ctx);
     }
     if (!(await ctx.askPerson(spec, started))) return 'Could not reach a person right now.';
     return 'Waiting for the person.';

@@ -3,6 +3,7 @@
 import { actionTarget, clip, digest, inCommitTool, LEASE_LOST_TEXT, mutatingAction, redactUrl, STOPPED_TEXT, type GateTarget } from '@marinoscar/hexactra-agent';
 import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError, type DownloadStarted } from './browser-port';
 import type { BrowserContext } from './context';
+import { noteSignInTyping } from './sign-in-typing';
 import { waitWhileBusy } from './busy';
 import { codeBoxesNote } from './fill-report';
 import { placeNote, unchangedAfter } from './page';
@@ -55,6 +56,7 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
       return STOPPED_TEXT;
     }
     const msg = e instanceof BrowserError ? e.message : String(e);
+    noteSignInTyping(ctx, type, action, false, {});
     await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
     return `Error: ${msg}`;
   }
@@ -63,12 +65,16 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   const blockedNote = `${await recordBlocked(ctx, op.navigation_blocked)}${await startedNote(ctx, op.downloads_started)}`;
   if (op.state !== 'succeeded') {
     const msg = op.error ?? op.state;
+    noteSignInTyping(ctx, type, action, false, {});
     await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
     // E55.4: in the inspector mode, a selector that matched nothing points to the marks that may be what was meant.
     const hint = ctx.ports.policy.policy.elements === 'inspector' && /no element matches/i.test(msg) ? missedSelectorHint(String(action.selector ?? ''), ctx.ext.state.marks) : '';
     return `Failed (${op.state}): ${msg}${hint}${blockedNote}`;
   }
   const result = op.result ?? {};
+  noteSignInTyping(ctx, type, action, true, result);
+  // E58.25: the selectors clicked in this job, so a wait for one that is gone returns early (`wait_for`).
+  if (type === 'click' && typeof action.selector === 'string') page.clicked = [...(page.clicked ?? []).filter((s) => s !== action.selector), action.selector].slice(-20);
   let summary = 'done';
   let forModel = 'ok';
   let extra: StallExtra = {};
@@ -168,6 +174,8 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     // A code split into boxes (E49.1, #958): how many were filled, or that the page moved on. A plain field keeps "ok".
     const note = codeBoxesNote(result);
     if (note) summary = forModel = note.startsWith('into') ? `typed ${note}` : `typed; ${note}`;
+    // A sign-in field checked in the page (E58.25): it did not keep the first typing and was typed again with real keys.
+    else if (result.retyped === true) summary = forModel = 'typed (the field did not keep the first typing; typed again with real keys, and it now holds it)';
   }
   // A click or key press that left the page exactly as it was (E52.3): the model is told before it repeats it. Still ok: a report.
   // E54.2: only the checks after this action may say where the page is now.
