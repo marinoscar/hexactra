@@ -67,6 +67,7 @@ export const CAPABILITY_MATRIX: Record<MatrixMethod, Record<MatrixColumn, Matrix
   'documents.createSpreadsheet': row(limited(PICKED_FOLDER), limited('Creates an Excel (.xlsx) file with the header row as text.')),
   'documents.uploadFile': row(limited(PICKED_FOLDER), ok),
   'documents.createFolder': row(limited(PICKED_FOLDER), ok),
+  'documents.trashFile': row(ok, limited('Moves the file to the recycle bin, where the owner can restore it.')),
 };
 
 /**

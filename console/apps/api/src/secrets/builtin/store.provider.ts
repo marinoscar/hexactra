@@ -172,7 +172,7 @@ export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServi
   }
 
   /**
-   * "Save this login?" (#712): the owner's sign-in, typed by hand for the agent, created in the store as a Credential bound to the
+   * "Save this login?" (#712) and save on entry (E58.23): the owner's sign-in, typed by hand for the agent, created (or updated) in the store as a Credential bound to the
    * page's exact origin and open to the agent (the owner pressed Save on a card that says so). Vault's own create runs it: its
    * kill switch, rate limit and audit row. The password arrives from the fabric and is handed to Vault's service at once; the
    * caller wipes its buffer. A taken name is `name_taken`.
@@ -182,7 +182,15 @@ export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServi
     try {
       // `create: true`: the owner's first saved login creates their data key.
       return await this.keys.scope(req.ownerId, { create: true }, async () => {
-        const r = await this.credentials.create({ userId: req.ownerId, clientLabel: req.clientLabel || STORE_CLIENT_LABEL }, { name: req.name, username: req.username, origin: req.origin, password: req.password.toString('utf8'), purpose: 'login' });
+        const caller = { userId: req.ownerId, clientLabel: req.clientLabel || STORE_CLIENT_LABEL };
+        // E58.23: a login of this exact origin and username is updated (a new version of its password), not saved a second time: the
+        // owner typed a new one on a later card. Any other is created.
+        const same = (await this.credentials.lookup(caller, req.origin)).find((m) => m.matchKind === 'exact' && (m.username ?? '').trim().toLowerCase() === req.username.trim().toLowerCase());
+        if (same) {
+          await this.credentials.rotate(caller, same.id, { origin: req.origin, password: req.password.toString('utf8'), purpose: 'save_login' });
+          return { id: same.id };
+        }
+        const r = await this.credentials.create(caller, { name: req.name, username: req.username, origin: req.origin, password: req.password.toString('utf8'), purpose: 'login' });
         return { id: r.id };
       });
     } catch (e) {

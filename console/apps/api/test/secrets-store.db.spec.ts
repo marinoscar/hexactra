@@ -413,6 +413,25 @@ describe('the agent path: the provider and Vault’s rules', () => {
       expect(rows[0]!.t).not.toContain(typed);
     });
 
+    it('E58.23: a save for an origin and username already saved updates that login (a new version), whatever the name; another username is a new login', async () => {
+      const origin = 'https://update-login.test';
+      const first = `MARKER-first-${randomUUID()}`;
+      const r1 = await internal(token, 'save', { owner_id: owner.userId, name: `Update ${stamp}`, username: 'person-a@example.test', origin, password: first, purpose: 'save_login', client_label: 'Hexactra' });
+      expect(r1.statusCode).toBe(201);
+      const id = (JSON.parse(r1.text) as { id: string }).id;
+      // The owner typed a new password on a later card for the same site (and the same username, in another case).
+      const second = `MARKER-second-${randomUUID()}`;
+      const r2 = await internal(token, 'save', { owner_id: owner.userId, name: 'www.update-login.test', username: 'Person-A@example.test', origin, password: second, purpose: 'save_login', client_label: 'Hexactra' });
+      expect(r2.statusCode).toBe(201);
+      expect((JSON.parse(r2.text) as { id: string }).id).toBe(id);
+      expect(text(await provider.release({ ownerId: owner.userId, itemId: id, field: 'password', origin, purpose: 'login' }))).toBe(second);
+      expect((await provider.lookup(owner.userId, origin, 'login')).filter((f) => f.matchKind === 'exact').map((f) => f.id)).toEqual([id]);
+      // Another username on the same site is another login.
+      const r3 = await internal(token, 'save', { owner_id: owner.userId, name: `Update other ${stamp}`, username: 'person-b@example.test', origin, password: 'p-b', purpose: 'save_login' });
+      expect(r3.statusCode).toBe(201);
+      expect((JSON.parse(r3.text) as { id: string }).id).not.toBe(id);
+    });
+
     it('releases one field as raw bytes, no-store, and nothing else', async () => {
       const r = await internal(token, 'release', { owner_id: owner.userId, item_id: openId, field: 'password', origin: ORIGIN, purpose: 'login', run_id: run.id });
       expect(r.statusCode).toBe(200);

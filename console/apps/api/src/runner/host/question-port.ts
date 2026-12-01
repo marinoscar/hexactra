@@ -148,6 +148,9 @@ export function questionPort(c: QuestionContext): QuestionPort {
         return { handoffId: null, expiresAt: new Date(q.expiresAt), questionId: q.id };
       }
       if (!c.sessionId() && c.ensureSession) await c.ensureSession();
+      // The sign-in page is read BEFORE the handoff opens (E58.23): while a handoff is pending the fabric refuses every action on the session
+      // (409 handoff_pending), `tabs` included, so a read after it answered null and the card lost "Save this sign-in" (run 594e8ec7).
+      const pageBefore = spec.input === 'credentials' ? ((await c.currentUrl?.().catch(() => null)) ?? null) : null;
       // The fabric's handoff lives as long as the question waits (E40.4): the agent's own time, or the administrator's default.
       const timeoutMs = c.d.questions ? await c.d.questions.resolveTimeoutMs(spec) : spec.timeoutMs;
       const created = await c.session.openHandoff(c.sessionId(), {
@@ -165,7 +168,7 @@ export function questionPort(c: QuestionContext): QuestionPort {
         ...(spec.input === 'credentials' && c.saveLoginOn ? { offerSave: true } : {}),
       });
       let mirrored: BrokerSpec = spec;
-      const pageUrl = spec.input === 'credentials' ? (created.pageUrl ?? (await c.currentUrl?.().catch(() => null)) ?? null) : null;
+      const pageUrl = spec.input === 'credentials' ? (created.pageUrl ?? pageBefore) : null;
       if (spec.input === 'credentials' && c.saveLoginOn) {
         const sv = (c.memory.saveLogin ??= {});
         sv.offerable = [...(sv.offerable ?? []), created.id].slice(-5);

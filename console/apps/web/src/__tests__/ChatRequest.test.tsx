@@ -232,12 +232,12 @@ describe('a code or a password', () => {
   });
 
   // E37.16: "Save this sign-in" on the sign-in card itself, ticked by default (E58.19, #1251).
-  it('offers "Save this sign-in for <site>" on a sign-in card the server marked, ticked by default; the answer carries saveLogin: true', async () => {
+  it('offers "Save this login for <site> in <store>" on a sign-in card the server marked, ticked by default; the answer carries saveLogin: true', async () => {
     const host = mount();
     const card = await ask(question({ kind: 'login', input: 'credentials', prompt: 'Sign in to Example Bank', confirmLabel: null, denyLabel: null, risk: null, rememberLabel: null, saveOffer: { site: 'bank.example.test', provider: 'builtin' } }));
-    const save = await within(card).findByRole('checkbox', { name: 'Save this sign-in for bank.example.test' });
+    const save = await within(card).findByRole('checkbox', { name: 'Save this login for bank.example.test in your saved logins' });
     expect(save).toBeChecked();
-    expect(within(card).getByText('Saved to your built-in store once the sign-in works; untick to not save. The agent never sees the password.')).toBeInTheDocument();
+    expect(within(card).getByText("Saved as soon as you press Sign in, and updated if you type a new one later. The agent never sees it. Untick if you don't want it saved.")).toBeInTheDocument();
     // The password's help does not say "never stored" next to a box that stores it.
     expect(within(card).getByText("Sent straight to the agent's browser; never shown again. Stored only while Save is ticked.")).toBeInTheDocument();
     expect(within(card).queryByText(/Never stored or shown again/)).not.toBeInTheDocument();
@@ -245,15 +245,14 @@ describe('a code or a password', () => {
     fireEvent.change(within(card).getByLabelText(/^Password/), { target: { value: SECRET } });
     fireEvent.click(within(card).getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(sent(host, `/questions/${Q_ID}/answer`)[0]?.body).toEqual({ outcome: 'completed', value: 'oscar', secret: SECRET, saveLogin: true, channel: 'web' }));
-    expect(await screen.findByText('Provided · Saved once the sign-in works')).toBeInTheDocument();
+    expect(await screen.findByText('Provided · Saved to your logins')).toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
 
   it('a sign-in card answered with "Save this sign-in" unticked sends no saveLogin; a card the server did not mark has no such box', async () => {
     const host = mount();
     let card = await ask(question({ kind: 'login', input: 'credentials', prompt: 'Sign in to Example Bank', confirmLabel: null, denyLabel: null, risk: null, rememberLabel: null, saveOffer: { site: 'bank.example.test', provider: 'vault' } }));
-    expect(await within(card).findByText('Saved to your Vault once the sign-in works; untick to not save. The agent never sees the password.')).toBeInTheDocument();
-    const save = within(card).getByRole('checkbox', { name: 'Save this sign-in for bank.example.test' });
+    const save = await within(card).findByRole('checkbox', { name: 'Save this login for bank.example.test in your Vault' });
     fireEvent.click(save);
     expect(save).not.toBeChecked();
     fireEvent.change(within(card).getByLabelText('Username or email'), { target: { value: 'oscar' } });
