@@ -1,5 +1,6 @@
 import AddIcon from '@mui/icons-material/Add';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import ClearIcon from '@mui/icons-material/Clear';
 import SearchIcon from '@mui/icons-material/Search';
 import SortIcon from '@mui/icons-material/Sort';
@@ -32,6 +33,7 @@ import { usePolicyCatalog } from '../policies/usePolicyCatalog';
 import type { FleetHost } from '../types/fleet';
 import type { TaskListSort, TaskScheduleState, TaskWithSummary } from '../types/tasks';
 import { TaskChips } from '../taskConnections/TaskChips';
+import { useTaskImport } from '../taskTransfer/TaskImport';
 import { TASK_BUILDER_ENABLED, useStartTaskBuilder } from '../components/useStartTaskBuilder';
 import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, ResponsiveList, aboveBottomBar, useBreakpoint, type Column } from '../ui';
 
@@ -65,6 +67,7 @@ export function TasksPage() {
   const catalog = usePolicyCatalog();
   const policiesShown = canReadPolicies && !catalog.error;
   const [error, setError] = useState<string | null>(null);
+  const importer = useTaskImport({ onImported: () => list.reload(), onError: setError });
   const [notice, setNotice] = useState<{ text: string; runId?: string } | null>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
@@ -215,8 +218,12 @@ export function TasksPage() {
         subtitle="What your agents do, and when."
         // On a phone the primary action is the floating button below.
         primary={{ key: 'new', label: 'New task', Icon: AddIcon, to: taskPaths.create, hidden: !canWrite || isPhone }}
-        actions={[{ key: 'builder', label: builder.starting ? 'Starting…' : 'Build with AI', Icon: AutoAwesomeIcon, onClick: () => void builder.start(), disabled: builder.starting, hidden: !canWrite || !TASK_BUILDER_ENABLED }]}
+        actions={[
+          { key: 'builder', label: builder.starting ? 'Starting…' : 'Build with AI', Icon: AutoAwesomeIcon, onClick: () => void builder.start(), disabled: builder.starting, hidden: !canWrite || !TASK_BUILDER_ENABLED },
+          { key: 'import', label: importer.busy ? 'Importing…' : 'Import', Icon: UploadFileIcon, onClick: importer.pick, disabled: importer.busy, hidden: !canWrite || !importer.canImport },
+        ]}
       />
+      {importer.element}
       <ErrorBanner error={error} onClose={() => setError(null)} />
       <ErrorBanner error={list.error} onRetry={list.reload} />
 

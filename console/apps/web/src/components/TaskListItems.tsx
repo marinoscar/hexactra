@@ -13,7 +13,11 @@ import { taskPolicyChips } from '../policies/format';
 import { RunWithButton } from '../policies/RunWithButton';
 import type { PolicyCatalog } from '../policies/usePolicyCatalog';
 import type { TaskWithSummary } from '../types/tasks';
-import { RelativeTime, StatusChip } from '../ui';
+import { RelativeTime, StatusChip, toast } from '../ui';
+import { saveFile } from '../policies/api';
+import { errorText } from '../policies/usePolicyCatalog';
+import { exportTask } from '../taskTransfer/api';
+import { useOptionalPlatformHost } from '@marinoscar/platform-web/core';
 
 /** What the Scheduled switch means, as its tooltip. */
 export const SCHEDULED_HELP = 'On: runs on its schedule. Off: only runs when you start it.';
@@ -94,15 +98,27 @@ export interface TaskOverflowMenuProps {
   /** `runs:read`: "View runs". */
   canReadRuns: boolean;
   onDelete: () => void;
-  /** On the task's own page: only Duplicate and Delete (Open, Edit and the runs are on the page itself). */
+  /** On the task's own page: only Duplicate, Export and Delete (Open, Edit and the runs are on the page itself). */
   onTaskPage?: boolean;
 }
 
-/** A row's other actions: Open, Edit, Duplicate, View runs, Delete. */
+/** A row's other actions: Open, Edit, Duplicate, View runs, Export (#1257), Delete. */
 export function TaskOverflowMenu({ task, canWrite, canReadRuns, onDelete, onTaskPage = false }: TaskOverflowMenuProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
   const close = () => setAnchor(null);
+  const host = useOptionalPlatformHost();
+  const client = host?.api ?? null;
+  const canExport = Boolean(client?.getBlob);
+  const doExport = async () => {
+    close();
+    if (!client) return;
+    try {
+      saveFile(await exportTask(client, task.id, task.name));
+    } catch (e) {
+      toast(errorText(e, 'Could not export the task'), 'error');
+    }
+  };
   const link = (to: string, label: string) => (
     <MenuItem component={RouterLink} to={to} onClick={close} sx={{ minHeight: 44 }}>
       <ListItemText>{label}</ListItemText>
@@ -125,6 +141,11 @@ export function TaskOverflowMenu({ task, canWrite, canReadRuns, onDelete, onTask
         {!onTaskPage && canWrite && link(taskPaths.edit(task.id), 'Edit')}
         {canWrite && link(taskPaths.duplicate(task.id), 'Duplicate')}
         {!onTaskPage && canReadRuns && link(taskPaths.runs(task.id), 'View runs')}
+        {canExport && (
+          <MenuItem onClick={() => void doExport()} sx={{ minHeight: 44 }}>
+            <ListItemText primary="Export" secondary="A JSON file to import elsewhere" />
+          </MenuItem>
+        )}
         {canWrite && <Divider />}
         {canWrite && (
           <MenuItem

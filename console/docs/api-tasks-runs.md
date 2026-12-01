@@ -37,6 +37,8 @@ The per-endpoint reference is the OpenAPI document the API serves (`/api/docs`, 
 | `POST /batches/:id/cancel` | Cancel a batch: its live run is stopped through the run's own cancel, the rows not started are skipped | `runs:write` | `200`, the batch | `404 BATCH_NOT_FOUND` |
 | `GET /mail-triggers/:id/events` | What the trigger did with each message it saw | `runs:read` | `200` | `404 MAIL_TRIGGER_NOT_FOUND` |
 | `GET /tasks/:id/outputs` | What the task's finished runs returned, newest first, keyset paged (`limit` 1 to 100, default 20; `cursor`): `{ columns, items: [{ runId, status, createdAt, finishedAt, outputsComplete, values }], nextCursor }` ([Task outputs](#task-outputs)) | `runs:read` | `200` | `400 INVALID_CURSOR`, `404 TASK_NOT_FOUND` |
+| `GET /tasks/:id/export` | The task as a `hexactra.task` JSON file (version 1), sent as an attachment named after the task, not in the `data` envelope ([below](#export-and-import-a-task-1257)) | `tasks:read` | `200`, the file | `404 TASK_NOT_FOUND` |
+| `POST /tasks/import` | A task file as a new task: a taken name gets " (imported)", schedules and deliveries come in switched off | `tasks:write` | `201 { taskId, name, notes, deliveries }` | `400 TASK_FILE_INVALID` (with `details.path`), `TASK_FILE_VERSION`, and the task form's codes |
 | `GET /tasks/:id/deliveries` | What the task sends when a run ends (E39.6), in order: email with the PDF report, signed webhook, spreadsheet row, files in a folder. Email recipients show where each stands (`own`, `confirmed`, `unconfirmed`, `unsubscribed`). Never a secret ([deliveries.md](deliveries.md)) | `runs:read` | `200`, an array | `404 TASK_NOT_FOUND` |
 | `POST /tasks/:id/deliveries` | Add one (at most 10): `{ kind, config, enabled?, when?, position? }`. A webhook answers its `signingSecret` once | `runs:write` | `201` | `400 INVALID_DELIVERY` (`details.issues`), `409 RECIPIENT_NOT_CONFIRMED` (`details.addresses`), `422 RECIPIENT_LIMIT`, `422 TOO_MANY_DELIVERIES` |
 | `PATCH /tasks/:id/deliveries/:deliveryId`, `DELETE ...` | Change one (the kind never changes; `config` is the whole new one) or remove it | `runs:write` | `200`, the delivery; `204` | as above, `404 DELIVERY_NOT_FOUND` |
@@ -219,6 +221,25 @@ A value is data. Nothing downstream reads it as an instruction, and it cannot na
 A `sensitive` output is stored whole (the owner may configure a delivery to carry it, E39.6) and reads `[hidden]` in the run view, the history table, the chat message, the webhook payload, the MCP results, the JSON trace and the PDF report. It is never in a step, a log or a span. Any other text value passes the same masking as the rest of a trace ([runs.md, "What is masked"](runs.md)): a long digit run that looks like a card number is masked, so a confirmation number that long should be a `sensitive` output only if it must not be seen. A hosted AI app sees what the REST view returns: never an unmasked sensitive value.
 
 **Clients.** Web: the task form's **Outputs** section (rows of label, type, required, what to look for and sensitive; add, remove, reorder; the key under **More**; a hint for a scheduled task with none), an **Outputs** block under a finished run's result and in the chat's result card, an **Outputs** table on the task page, and a chat draft that proposes outputs from what the finished run reported. CLI: `hexactra runs show <id>` prints them; `hexactra tasks outputs <task> [--limit n] [--csv|--json]` prints the history as a table or a CSV (one column per output; money as an amount and a currency column; a cell that would read as a formula is prefixed). SDK: `hx.tasks.outputs(taskId, { limit, cursor })` and `src/examples/task-outputs.ts`. MCP: no new tool.
+
+### Export and import a task (#1257)
+
+A task can be saved as a JSON file and loaded again, on this console or another one.
+
+- **Export.** `GET /api/tasks/{id}/export` (web: a task's **⋮** menu → **Export**, on the Tasks list and the task page; CLI: `hexactra tasks export <task> [-o file]`). The file holds `format: "hexactra.task"`, `formatVersion: 1`, `exportedAt` and `task`: the name, goal, profile, allowed sites, run settings, policy, parameters, outputs, schedules and deliveries.
+  - A parameter's saved value is written as a value; one that comes from a memory is written by the memory's label; an identity default by its field. A sensitive value is never written.
+  - The policy is written as a built-in's ref (`builtin:balanced`) or your own policy's name.
+  - A delivery's account is written as its provider and label. A webhook's signing secret is never written.
+  - Never in the file: an id of this console, a secret, a token, a run or its results.
+- **Import.** `POST /api/tasks/import` with the file as the body (web: **Import** on the Tasks page; CLI: `hexactra tasks import <file> [--json]`). It always creates a **new** task; nothing existing is changed.
+  - A name you already use gets ` (imported)` (then ` (imported 2)`, …).
+  - The task is checked like the task form. A refused file creates nothing: `400 TASK_FILE_INVALID` names the field in `details.path`; a file from a newer console answers `400 TASK_FILE_VERSION`.
+  - Schedules and deliveries are created **switched off**: you check them and turn them on.
+  - Your policy, a memory and a delivery's account are matched by name among your own. One that is not found is left out (the task follows your default policy; the parameter has no saved value; an email delivery is sent from the console) and a note says so.
+  - A webhook delivery gets a **new signing secret**, returned once in `deliveries[].signingSecret` and shown once in the web app's summary.
+  - The answer is `{ taskId, name, notes: [{ code, message }], deliveries: [{ id, kind, signingSecret }] }`. Note codes: `renamed`, `schedules_off`, `deliveries_off`, `policy_missing`, `memory_missing`, `account_missing`, `delivery_skipped`, `webhook_secret`.
+- A task file is data. It cannot grant anything: an account, a memory or a policy is used only when it is already yours, and every switch the file carries is the task form's own.
+- MCP: not offered. An agent reads a task with `tasks_list` and creates one with `task_create`; a file is for a person.
 
 ### Deliveries after a run (E39.6)
 

@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import type { CliCommandRegistration } from '@marinoscar/platform-cli/core';
 
@@ -294,6 +295,35 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       if (sensitive.length) out(`${sensitive.map((p) => p.label).join(', ')}: asked for in the console when the run starts (${webUrl()}/inbox), never here`);
       if (o.watch) await show(r.id, true, false);
     });
+  // A task as a JSON file and back (#1257).
+  tasks
+    .command('export <task>')
+    .description('Write a task as a JSON file (stdout, or -o file): its goal, parameters, outputs, settings, schedules and deliveries; never a secret or an id of this console')
+    .option('-o, --output <file>', 'write to this file instead of stdout')
+    .action(async (ref: string, o: { output?: string }) => {
+      const found = await findTask(ref);
+      const res = await consoleApi().send<unknown>('GET', `/tasks/${found.id}/export`);
+      const text = `${JSON.stringify(res.body, null, 2)}\n`;
+      if (o.output) {
+        writeFileSync(o.output, text);
+        out(`wrote ${o.output}`);
+      } else process.stdout.write(text);
+    });
+  tasks
+    .command('import <file>')
+    .description('Create a new task from a file made by `tasks export` ("-" reads stdin). Its schedules and deliveries arrive switched off.')
+    .option('--json', 'print JSON')
+    .action(async (path: string, o: { json?: boolean }) => {
+      let file: unknown;
+      try {
+        file = JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
+      } catch (e) {
+        throw new Error(`Cannot read ${path} as JSON: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const r = await consoleApi().post<TaskImportResult>('/tasks/import', file);
+      if (o.json) return json(r);
+      for (const l of importLines(r)) out(l);
+    });
   const triggers = tasks.command('triggers').description('Email triggers: start a task when a matching email arrives (make one in the web app: the task page, "Runs automatically")');
   triggers
     .command('list <task>')
@@ -536,3 +566,19 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     out('deleted');
   });
 };
+
+/** `POST /tasks/import` (#1257). */
+export interface TaskImportResult {
+  taskId: string;
+  name: string;
+  notes: { code: string; message: string }[];
+  deliveries: { id: string; kind: string; signingSecret: string | null }[];
+}
+
+/** What an import prints: the new task, each note, and a webhook's new signing secret (shown once). */
+export function importLines(r: TaskImportResult): string[] {
+  const lines = [`created  ${r.name}  ${r.taskId}`];
+  for (const n of r.notes) lines.push(`note     ${n.message}`);
+  for (const d of r.deliveries) if (d.signingSecret) lines.push(`secret   webhook ${d.id}: ${d.signingSecret} (shown once)`);
+  return lines;
+}

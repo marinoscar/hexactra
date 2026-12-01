@@ -10398,6 +10398,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a task as a JSON file
+         * @description A `hexactra.task` file (`formatVersion` 1), as an attachment: the task's name, goal, parameters (a saved value as a value, a memory by its label), outputs, allowed sites, run settings, policy (a built-in by its ref, your own by its name), schedules and deliveries (an account by provider and label). Never a secret, a sensitive value, a token, a webhook signing secret or an id of this console. 404 `TASK_NOT_FOUND` for a task that is not yours.
+         *
+         *     **Requires:** authentication, plus permission `tasks:read`.
+         */
+        get: operations["taskTransfer_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a task from a JSON file
+         * @description The body is the file a task export wrote. It always creates a new task (a taken name gets " (imported)"), checked like the task form; its schedules and deliveries are created switched off. An account, a memory or your own policy is matched by name; one that is not found here is left out, and `notes` says so. A webhook delivery gets a new signing secret, returned once in `deliveries`. 400 `TASK_FILE_INVALID` (with `details.path`) or `TASK_FILE_VERSION`; nothing is created then.
+         *
+         *     **Requires:** authentication, plus permission `tasks:write`.
+         */
+        post: operations["taskTransfer_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}/deliveries": {
         parameters: {
             query?: never;
@@ -11390,6 +11434,8 @@ export interface components {
              * @example DELIVERY_TEST_RATE_LIMITED
              * @example RECIPIENT_NOT_CONFIRMED
              * @example RECIPIENT_LIMIT
+             * @example TASK_FILE_INVALID
+             * @example TASK_FILE_VERSION
              * @example MAIL_TRIGGER_NOT_FOUND
              * @example MAIL_TRIGGER_LIMIT
              * @example MAIL_TRIGGER_CONNECTION_INVALID
@@ -27619,6 +27665,28 @@ export interface components {
                 info: number;
             };
             lastEvaluatedAt: string | null;
+        };
+        TaskImportResponseDto: {
+            /**
+             * Format: uuid
+             * @description The new task.
+             */
+            taskId: string;
+            /** @description Its name: the file's, or with " (imported)" when that name was taken. */
+            name: string;
+            /** @description What came in switched off or was left out: `schedules_off`, `deliveries_off`, `policy_missing`, `memory_missing`, `account_missing`, `delivery_skipped`, `webhook_secret`, `renamed`. */
+            notes: {
+                code: string;
+                message: string;
+            }[];
+            /** @description The deliveries created, all switched off. */
+            deliveries: {
+                /** Format: uuid */
+                id: string;
+                kind: string;
+                /** @description `webhook` only: its new signing secret, shown this once. */
+                signingSecret: string | null;
+            }[];
         };
         DeliveryResponseDto: {
             /** Format: uuid */
@@ -62394,6 +62462,98 @@ export interface operations {
              *
              *     Forbidden - Insufficient permissions
              */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskTransfer_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskTransfer_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskImportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
             403: {
                 headers: {
                     [name: string]: unknown;

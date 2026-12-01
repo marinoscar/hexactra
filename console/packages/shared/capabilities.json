@@ -168,6 +168,39 @@
       ]
     },
     {
+      "id": "tasks.export",
+      "description": "Export a task as a portable JSON file (#1257): its goal, parameters, outputs, allowed sites, settings, policy, schedules and deliveries, never a secret, a token or an id of this console",
+      "rest": [
+        "GET /api/tasks/{id}/export"
+      ],
+      "cli": "tasks export",
+      "mcp": {
+        "none": "A task file is for a person to keep or move to another console; an agent reads a task with tasks_list"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; this downloads a file, so use the CLI or the web app"
+      },
+      "web": [
+        "/tasks",
+        "/tasks/:id"
+      ]
+    },
+    {
+      "id": "tasks.import",
+      "description": "Import a task from a JSON file as a new task (#1257), with its schedules and deliveries switched off; accounts, memories and policies are matched by name",
+      "rest": [
+        "POST /api/tasks/import"
+      ],
+      "cli": "tasks import",
+      "mcp": {
+        "none": "An agent creates a task with task_create; importing a file is for a person"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; this needs a file, so use the CLI or the web app"
+      },
+      "web": "/tasks"
+    },
+    {
       "id": "deliveries.manage",
       "description": "Choose what is sent when a task's run ends (an email with the PDF report, a signed webhook, a spreadsheet row, files in a folder), send a test, and confirm the email addresses that are not yours",
       "rest": [
