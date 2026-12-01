@@ -245,6 +245,27 @@ describe('the built-in store beside Vault (E37.5)', () => {
   });
 });
 
+describe('the headline: where your logins are kept (E58.19)', () => {
+  it('with the built-in store by default: says so, how many, and offers Add a login', async () => {
+    renderPage({ 'GET /secrets/status': status(VAULT), 'GET /secrets/store/status': { enabled: true, provider: 'builtin', byDefault: true, logins: 0, openToAgent: 0 } });
+    const line = await screen.findByTestId('secrets-headline');
+    expect(line).toHaveTextContent('Your logins are kept in Hexactra’s built-in store (the default, as you have no Vault connected): 0 saved logins, 0 open to the agent.');
+    expect(within(line).getByRole('link', { name: 'Add a login' })).toHaveAttribute('href', '/secrets/new');
+  });
+
+  it('with a connected Vault: names its host', async () => {
+    renderPage({ 'GET /secrets/status': status(CONNECTED) });
+    const line = await screen.findByTestId('secrets-headline');
+    expect(line).toHaveTextContent('Your logins are kept in your Vault at vault.example.test.');
+    expect(within(line).getByRole('link', { name: 'Add a login' })).toHaveAttribute('href', 'https://vault.example.test');
+  });
+
+  it('with no store at all: says every sign-in asks for the password', async () => {
+    renderPage({ 'GET /secrets/status': status(VAULT) });
+    expect(await screen.findByTestId('secrets-headline')).toHaveTextContent('You have no secrets store yet, so every sign-in asks you for the password.');
+  });
+});
+
 describe('the switches', () => {
   it('has no switch for using saved logins or for new tasks (E58.10): it says they are always used, and writes no user setting', async () => {
     const host = renderPage({ 'GET /secrets/status': status(CONNECTED) });

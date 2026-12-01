@@ -8,7 +8,7 @@ import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 import { PrismaService } from '../prisma/prisma.service';
 import { secretsStoreMounted } from './builtin/secrets-store.loader';
 import { StoreKeyRing, secretsStoreEnabled, secretsStoreKeyConfigured } from './builtin/store.keys';
-import { resolveSecretsSystemSettings, secretsDefaultUseSavedLoginsOf, secretsProviderOf, type ResolvedSecretsSystemSettings, type SecretsProviderId } from './secrets.settings';
+import { resolveSecretsSystemSettings, secretsDefaultUseSavedLoginsOf, secretsProviderChosenOf, type ResolvedSecretsSystemSettings, type SecretsProviderId } from './secrets.settings';
 
 /** How stale the cached system settings may be: a switch takes effect within a few seconds. */
 export const SECRETS_SETTINGS_CACHE_MS = 5_000;
@@ -63,14 +63,27 @@ export class SecretsPolicyService {
     return true;
   }
 
-  /** Which provider the owner chose (`vault` unless they picked the built-in store). One is active at a time. */
+  /** Which provider is the owner's: the one they chose, else the default (E58.19, `providerOf`). One is active at a time. */
   async activeProvider(userId: string): Promise<SecretsProviderId> {
+    return (await this.providerOf(userId)).provider;
+  }
+
+  /**
+   * The owner's provider and whether it is theirs by default (E58.19, #1251, "simple by default"). An owner who chose keeps their
+   * choice. An owner who never chose gets the built-in store while the administrator offers it and they have no Vault connection
+   * (connected or waiting to be reconnected): no choice is needed for the first sign-in to be saved. Otherwise their Vault. No data
+   * moves either way; connecting a Vault, or choosing one, is the owner's act.
+   */
+  async providerOf(userId: string): Promise<{ provider: SecretsProviderId; byDefault: boolean }> {
     const row = await this.prisma.userSettings.findUnique({ where: { userId }, select: { value: true } });
-    const chosen = secretsProviderOf(row?.value);
+    const chosen = secretsProviderChosenOf(row?.value);
+    if (chosen === 'vault') return { provider: 'vault', byDefault: false };
     // The built-in store switched off by the administrator (#711): the owner's choice is kept (no data moves) but nothing is
     // looked up or released through it until the store is on again.
-    if (chosen === 'builtin' && !(await this.storeEnabled())) return 'vault';
-    return chosen;
+    if (!(await this.storeEnabled())) return { provider: 'vault', byDefault: chosen === null };
+    if (chosen === 'builtin') return { provider: 'builtin', byDefault: false };
+    const vault = await this.prisma.secretsConnection.count({ where: { userId, provider: 'vault', status: { in: ['connected', 'needs_reconnect'] } } });
+    return { provider: vault > 0 ? 'vault' : 'builtin', byDefault: true };
   }
 
   /**
