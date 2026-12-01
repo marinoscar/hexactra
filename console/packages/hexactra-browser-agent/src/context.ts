@@ -8,6 +8,7 @@ import type { AccountHost } from './account-hosts';
 import type { BrowserPort, DownloadStarted } from './browser-port';
 import type { ScreenshotWindow } from './context-settings';
 import type { TargetFacts } from './policy';
+import type { SignInTypingMemory } from './sign-in-typing';
 import type { Screen, ScreenMark, ScreenView } from './vision';
 
 /** What the browser toolset keeps in `runs.transcript`, beside the harness's fields. Never secrets. */
@@ -26,6 +27,8 @@ export interface BrowserMemory extends HarnessMemory {
   busy?: BusyMemory | null;
   /** The browser extension version the trace last noted (E58.14). */
   extension?: string;
+  /** E58.25: whether the sign-in the owner last gave was typed with the page's check (absent until a sign-in card). */
+  signInTyping?: SignInTypingMemory;
 }
 
 /** What the browser tools learned about the page, for the length of one job. */
@@ -41,6 +44,8 @@ export interface BrowserState {
   /** E54.3: the page check taken just before the last page screenshot, and what that round told the stall detector. */
   shotDigest?: string | null;
   shotPage?: Observation['page'];
+  /** E58.25: the selectors clicked in this job, newest last (a wait for one of them that is gone returns early). */
+  clicked?: string[];
 }
 
 /** The sites the run may open: the task's list and the AI app's list. A URL must pass both. */

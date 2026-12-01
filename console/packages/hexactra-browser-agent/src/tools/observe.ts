@@ -33,8 +33,21 @@ export const waitFor = defineRunnerTool({
   family: 'browser',
   description: 'Wait until an element matching a selector appears (up to 15 s).',
   parameters: z.object({ selector: z.string().max(2000) }),
-  execute: (ctx: BrowserContext, { selector }) => act(ctx, { type: 'wait_for', selector, timeout_ms: 15_000 }),
+  execute: async (ctx: BrowserContext, { selector }) => {
+    // E58.25 (#1272): a control this run already clicked (a Sign in button) that is not on the page is gone, not late: the page moved on.
+    if (!ctx.ext.state.clicked?.includes(selector)) return act(ctx, { type: 'wait_for', selector, timeout_ms: 15_000 });
+    const out = await act(ctx, { type: 'wait_for', selector, timeout_ms: GONE_WAIT_MS });
+    return out.includes(`timed out waiting for ${selector}`) ? goneText(selector) : out;
+  },
 });
+
+/** How long `wait_for` waits for a control the run already clicked (E58.25): it existed, so a page without it has moved on. */
+export const GONE_WAIT_MS = 2_000;
+
+/** What the model reads when that control is gone (E58.25). */
+export function goneText(selector: string): string {
+  return `Gone: ${selector} was clicked earlier and is no longer on the page, so the page has moved on (not waited the full 15 s). Read or look at the page now instead of waiting for it.`;
+}
 
 export const runJavascript = defineRunnerTool({
   name: 'run_javascript',
