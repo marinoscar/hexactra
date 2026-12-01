@@ -63,8 +63,8 @@ describe('the first sign-in card of a run (E58.26)', () => {
     for (const channel of new Set(rows.map((r) => r.channel))) expect(rows.filter((r) => r.channel === channel)).toHaveLength(1);
     expect(await prisma.notification.count({ where: { userId: uid, eventKey: RUN_NEEDS_YOU_EVENT } })).toBe(1);
 
-    const step = await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 2 } } });
-    const notified = step.notified as { at: string; channels: Record<string, string> };
+    const step = await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 2 } }, include: { notifiedRecord: true } });
+    const notified = step.notifiedRecord!.notified as { at: string; channels: Record<string, string> };
     expect(notified.channels.browser).toBe('sent');
     // No device: the push channel's "No push subscriptions" row is not a failure.
     expect(notified.channels.push).toBe('off');
@@ -74,7 +74,7 @@ describe('the first sign-in card of a run (E58.26)', () => {
     // Codes only: no address, message or error text.
     expect(JSON.stringify(notified)).not.toMatch(/@|subscriptions|Please/);
     // The other steps are untouched.
-    expect((await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 1 } } })).notified).toBeNull();
+    expect((await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 1 } }, include: { notifiedRecord: true } })).notifiedRecord).toBeNull();
   });
 
   it('the run export shows it on the handoff step only', async () => {
@@ -91,8 +91,8 @@ describe('the first sign-in card of a run (E58.26)', () => {
     // A device whose push cannot be sent here (no VAPID keys in the test deployment, or an unreachable endpoint).
     await prisma.pushSubscription.create({ data: { userId: uid, endpoint: `https://push.invalid/e58-26/${uid}`, p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } });
     const run = await firstSignInCard(uid);
-    const step = await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 2 } } });
-    expect((step.notified as { channels: Record<string, string> }).channels.push).toBe('failed');
+    const step = await prisma.runStep.findUniqueOrThrow({ where: { runId_seq: { runId: run.id, seq: 2 } }, include: { notifiedRecord: true } });
+    expect((step.notifiedRecord!.notified as { channels: Record<string, string> }).channels.push).toBe('failed');
     // One push attempt, and the inbox rows are the browser channel's and the push channel's: two rows, one notification.
     expect(await prisma.notificationDelivery.count({ where: { userId: uid, eventKey: RUN_NEEDS_YOU_EVENT, channel: 'push' } })).toBe(1);
     expect(await prisma.notification.count({ where: { userId: uid, eventKey: RUN_NEEDS_YOU_EVENT } })).toBe(2);

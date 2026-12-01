@@ -32,7 +32,8 @@ describe('RunNotifier: a request notification is never silent', () => {
     const counted: [string, string][] = [];
     const prisma = {
       notificationDelivery: { findMany: async () => opts.rows ?? [] },
-      runStep: { findFirst: async () => ({ id: 'step-5' }), update: async (a: unknown) => void updates.push(a) },
+      runStep: { findFirst: async () => ({ id: 'step-5' }) },
+      runStepNotified: { create: async (a: unknown) => void updates.push(a) },
     };
     const metrics = { notificationFailed: (e: string, c: string) => void counted.push([e, c]) };
     const notifier = new RunNotifier(config, { notify: async () => undefined, notifyNow: opts.notifyNow } as never, undefined, undefined, undefined, prisma as never, metrics as never);
@@ -43,7 +44,7 @@ describe('RunNotifier: a request notification is never silent', () => {
     const f = fakes({ notifyNow: async () => ({ rateLimited: false, retryAfterMs: null }), rows: [row('browser', 'sent'), row('push', 'failed', 'Push failed for all 1 subscription(s)')] });
     await f.notifier.needsYou('u1', run, 'Please sign in', 'login', 'credentials', null);
     await f.notifier.settled();
-    expect(f.updates).toEqual([{ where: { id: 'step-5' }, data: { notified: expect.objectContaining({ channels: { browser: 'sent', push: 'failed', email: 'off' } }) } }]);
+    expect(f.updates).toEqual([{ data: { stepId: 'step-5', notified: expect.objectContaining({ channels: { browser: 'sent', push: 'failed', email: 'off' } }) } }]);
     expect(f.counted).toEqual([['runs.needs_you', 'push']]);
   });
 

@@ -35,7 +35,7 @@ export type NotifiedChannelStatus = (typeof NOTIFIED_CHANNEL_STATUSES)[number];
 export const NOTIFIED_CHANNELS = ['browser', 'push', 'email'] as const;
 export type NotifiedChannel = (typeof NOTIFIED_CHANNELS)[number];
 
-/** What `runs.needs_you` did for one request (E58.26), kept on the handoff step (`run_steps.notified`) and shown in the run export. */
+/** What `runs.needs_you` did for one request (E58.26), kept on the handoff step (`run_step_notifications`) and shown in the run export. */
 export interface RunNotified {
   /** When the notification was raised. */
   at: string;
@@ -186,8 +186,8 @@ export class RunNotifier {
       const notified = notifiedFrom(rows, at, rateLimited);
       for (const c of NOTIFIED_CHANNELS) if (notified.channels[c] === 'failed' || notified.channels[c] === 'throttled') this.failed(event, c);
       if (notifiedFailed(notified)) this.log.warn(`run ${run.id}: ${event} not delivered on every channel: ${NOTIFIED_CHANNELS.map((c) => `${c}=${notified.channels[c]}`).join(' ')}`);
-      const step = await prisma.runStep.findFirst({ where: { runId: run.id, kind: 'handoff', action: null, ok: true, notified: { equals: Prisma.DbNull } }, orderBy: { seq: 'desc' }, select: { id: true } });
-      if (step) await prisma.runStep.update({ where: { id: step.id }, data: { notified: notified as unknown as Prisma.InputJsonValue } });
+      const step = await prisma.runStep.findFirst({ where: { runId: run.id, kind: 'handoff', action: null, ok: true, notifiedRecord: { is: null } }, orderBy: { seq: 'desc' }, select: { id: true } });
+      if (step) await prisma.runStepNotified.create({ data: { stepId: step.id, notified: notified as unknown as Prisma.InputJsonValue } });
     })().catch((e: unknown) => {
       this.failed(event, 'all');
       this.log.warn(`run ${run.id}: could not record the result of ${event}: ${e instanceof Error ? e.message : String(e)}`);
