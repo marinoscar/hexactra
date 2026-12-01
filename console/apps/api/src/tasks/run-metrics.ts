@@ -21,6 +21,9 @@ const RUN_EXPORT_FORMAT_LABELS = ['json', 'pdf'] as const;
 /** The outcomes of a saved-card use (E37.7): `typed` (every field went in), a refusal code of the fabric, or a gate of the server. */
 export const CARD_USE_OUTCOMES = ['typed', 'asked', 'approved', 'declined', 'refused_amount', 'refused_shop', 'refused_limit', 'refused_other', 'unattended_waits', 'mismatch'] as const;
 
+/** The run events whose notification failures are counted (E58.26); any other is `other`. */
+const NOTIFIED_EVENTS = ['runs.needs_you', 'runs.needs_you_reminder', 'other'] as const;
+
 /** Names are permanent once dashboards read them. */
 /** The outcomes of a tool call in `app.runs.tool_calls` (E41.1). */
 export const TOOL_CALL_OUTCOMES = ['ok', 'error', 'refused'] as const;
@@ -51,6 +54,14 @@ export const RUN_METRICS: readonly AppMetricDef[] = [
     unit: '{step}',
     description: 'Recorded run steps, by kind and success.',
     attributes: { kind: { kind: 'enum', values: STEP_KINDS }, ok: { kind: 'enum', values: ['true', 'false'] } },
+  },
+  {
+    key: 'runNotificationsFailed',
+    name: 'app.runs.notifications.failed',
+    kind: 'counter',
+    unit: '{notification}',
+    description: "A run's notification to its owner that failed or was throttled on a channel (E58.26); `all` when the dispatch itself failed.",
+    attributes: { event: { kind: 'enum', values: NOTIFIED_EVENTS }, channel: { kind: 'enum', values: ['browser', 'push', 'email', 'all'] } },
   },
   { key: 'runHandoffs', name: 'app.runs.handoffs', kind: 'counter', unit: '{handoff}', description: 'Times a run waited for a person (CAPTCHA, code, sign-in, confirmation).' },
   {
@@ -213,6 +224,11 @@ export class RunMetrics {
   /** A batch error (E51.1), by stage. */
   batchError(stage: 'start_next' | 'run_end' | 'reconcile'): void {
     this.metrics?.add('runBatchErrors' as never, 1, { stage });
+  }
+
+  /** A run's notification failed or was throttled on a channel (E58.26); never a run or user id. */
+  notificationFailed(event: string, channel: 'browser' | 'push' | 'email' | 'all'): void {
+    this.metrics?.add('runNotificationsFailed' as never, 1, { event: (NOTIFIED_EVENTS as readonly string[]).includes(event) ? event : 'other', channel });
   }
 
   handoff(): void {

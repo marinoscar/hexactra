@@ -82,15 +82,17 @@ Why each step matters:
   - An expired, used or stale button opens the run instead.
   - Stopping a run that waits for a person cancels it at once: its request is withdrawn and its browser session ends.
 - **Reminders before a request expires** (`apps/api/src/tasks/reminder-schedule.ts`). The schedule comes from the request's own window, from when the agent asked to when the fabric expires the request (10 min by default, at most 24 h):
-  - **Nudge:** at 25 % of the window, between 3 and 15 min after the request.
+  - **Nudge:** at 25 % of the window, between 3 and 5 min after the request (E58.26: one missed notification does not cost 15 minutes).
   - **Midpoint:** only for windows of 2 h or more.
   - **Final:** 5 min before expiry (20 % of a short window), titled "Expires in N min".
-  - Points closer than 3 min to the request or to each other are dropped. At most 5 reminders per request, snoozes included. With no known expiry: 10 and 60 min.
-  - Example: a 10 min request reminds at 3 and 8 min; a 30 min request at 7.5 and 25 min.
+  - Points closer than 3 min to the request or to each other are dropped. At most 5 reminders per request, snoozes included. With no known expiry: 5 and 60 min.
+  - Example: a 10 min request reminds at 3 and 8 min; a 30 min request at 5 and 25 min.
   - **Remind me in 15 min** closes the notification quietly. The reminder comes back after 15 min, and no nudge fires in between.
   - A reminder replaces the request's notification (tag `run-<id>`) and makes sound again. The service worker adds `renotify` to pushed run notifications, because the platform's push extras have no such field yet.
   - **How it runs.** A 30 s cron only enqueues `browser.runs.remind` when a run's `remind_at` has passed. The job re-reads the request on the fabric, so an answered, cancelled or expired request is never reminded about. An unreachable fabric is tried again a minute later.
   - **Turning them off.** Settings → Notifications → **Reminders while an agent waits**. The first "needs you" notification still arrives.
+- **What each request's notification did** (E58.26). The "needs you" notification of a request is dispatched in the background and awaited; its delivery rows are read, and the result is kept on the request's handoff step as codes: `notified: { at, channels: { browser, push, email } }`, each `sent`, `throttled`, `failed` or `off` (not attempted: switched off in Settings → Notifications or by policy, or no device or address; `push` covers Web Push and the Android app). The run export (`GET /api/runs/:id/export`) shows it on each handoff step. A channel that failed or was throttled is logged with the run id and counted (`app.runs.notifications.failed`, by event and channel); nothing about a notification ever fails a run.
+- **Doctor: Run notifications** (`runs.notifications`). For the last 24 h: "needs you" notifications over push sent, failed and throttled, and the number of push subscriptions of each notified user (counts only: no user, address or endpoint). It warns on a failed or throttled push, or a notified user with no device. It sends nothing.
 - **How a tap reaches the app.** A notification's link is a URL on the console. The app holds a verified `https://<console>` app link (the `autoVerify` intent filter that `aapt2` checks in CI), so Android opens the link inside the app rather than in the browser.
 - **Payloads carry no secrets.** A request names what is asked, never an answer: codes typed into the Inbox go straight to the fabric.
 - **Tests.** `apps/api/test/push-payload.spec.ts` covers the payloads, links and buttons. `apps/api/test/run-reminders.spec.ts` covers the schedule. `apps/api/test/run-reminders.db.spec.ts` covers sending, snooze and replay. `apps/web/src/__tests__/notificationActions.test.ts` covers the buttons and `renotify`. `apps/web/src/__tests__/InboxPage.test.tsx` covers the deep link.

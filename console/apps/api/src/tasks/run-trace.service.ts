@@ -174,6 +174,7 @@ export class RunTraceService {
             summary: true,
             reasoning: true,
             durationMs: true,
+            notified: true,
             phase: true,
             screenshotKey: true,
             screenshotMoment: true,
@@ -206,6 +207,8 @@ export class RunTraceService {
       summary: s.summary,
       reasoning: s.reasoning,
       durationMs: s.durationMs,
+      // What the owner's notification of a request did (E58.26): codes only, on a handoff step whose dispatch settled.
+      ...(s.notified ? { notified: s.notified as unknown as RunTraceStep['notified'] } : {}),
       // Unmasked here: the whole trace is masked below, so the hits count the question too.
       question: s.question ? stepQuestionView(s.question, (t) => t) : null,
       screenshot:

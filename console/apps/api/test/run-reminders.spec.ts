@@ -28,30 +28,30 @@ describe('reminderPoints', () => {
   it('10 min (the fabric default): a nudge at 3 min and a final one at 8 min', () => {
     expect(offsets(reminderPoints(T0, at(10)))).toEqual([3, 8]);
   });
-  it('30 min: a nudge at 7.5 min and a final one 5 min before expiry', () => {
-    expect(offsets(reminderPoints(T0, at(30)))).toEqual([7.5, 25]);
+  it('30 min: a nudge at 5 min (E58.26) and a final one 5 min before expiry', () => {
+    expect(offsets(reminderPoints(T0, at(30)))).toEqual([5, 25]);
   });
-  it('4 h: nudge at 15 min, midpoint, final', () => {
-    expect(offsets(reminderPoints(T0, at(240)))).toEqual([15, 120, 235]);
+  it('4 h: nudge at 5 min, midpoint, final', () => {
+    expect(offsets(reminderPoints(T0, at(240)))).toEqual([5, 120, 235]);
   });
-  it('24 h (the maximum): nudge at 15 min, midpoint at 12 h, final 5 min before', () => {
-    expect(offsets(reminderPoints(T0, at(1440)))).toEqual([15, 720, 1435]);
+  it('24 h (the maximum): nudge at 5 min, midpoint at 12 h, final 5 min before', () => {
+    expect(offsets(reminderPoints(T0, at(1440)))).toEqual([5, 720, 1435]);
   });
   it('a crowded short window keeps the final reminder only, a tiny one none', () => {
     expect(offsets(reminderPoints(T0, at(5)))).toEqual([4]);
     expect(reminderPoints(T0, at(2))).toEqual([]);
     expect(reminderPoints(T0, at(-1))).toEqual([]);
   });
-  it('no known expiry: 10 and 60 min', () => {
-    expect(offsets(reminderPoints(T0, null))).toEqual([10, 60]);
+  it('no known expiry: 5 and 60 min', () => {
+    expect(offsets(reminderPoints(T0, null))).toEqual([5, 60]);
   });
 });
 
 describe('reminderDue and nextReminderAt', () => {
   it('starts with the first point and is due once it passes', () => {
-    expect(startWaiting(T0, at(30)).remindAt).toEqual(at(7.5));
-    expect(reminderDue(state(30), at(7))).toBe(false);
-    expect(reminderDue(state(30), at(8))).toBe(true);
+    expect(startWaiting(T0, at(30)).remindAt).toEqual(at(5));
+    expect(reminderDue(state(30), at(4.9))).toBe(false);
+    expect(reminderDue(state(30), at(5))).toBe(true);
   });
   it('after a reminder, the next point; overdue points collapse into one reminder', () => {
     const s = state(30, { remindedAt: at(26), reminderCount: 1 });
@@ -69,6 +69,12 @@ describe('reminderDue and nextReminderAt', () => {
     expect(reminderDue(state(10, { snoozedUntil: at(9.5) }), at(9.5))).toBe(false);
     expect(reminderDue(state(240, { reminderCount: MAX_REMINDERS }), at(16))).toBe(false);
     expect(nextReminderAt(state(240, { reminderCount: MAX_REMINDERS }), at(16))).toBeNull();
+  });
+});
+
+describe('the first reminder (E58.26)', () => {
+  it('comes 5 min after any request that has 20 min or more, so one missed notification does not cost 15 minutes', () => {
+    for (const w of [20, 30, 60, 240, 1440, null]) expect(offsets(reminderPoints(T0, w === null ? null : at(w)))[0]).toBe(5);
   });
 });
 

@@ -348,6 +348,9 @@ model RunStep {
   /// was about to be sent; no result yet) or `unknown` (the job died while it was `intent`: it may or may not have happened).
   phase         String   @default("done") @db.VarChar(10)
   durationMs    Int?     @map("duration_ms")
+  /// What the owner's notification of a `handoff` step's request did (E58.26), codes only:
+  /// `{ at, channels: { browser, push, email: sent | throttled | failed | off } }`. Null for any other step, and until the dispatch settled.
+  notified      Json?
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   run      Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
