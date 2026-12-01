@@ -18200,7 +18200,7 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
-                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    /** @description E58.27: on unless false. Absent or true (the default): one model reply may carry a short plan of browser actions (`browser_plan`) run in order without a model call in between; it stops early when a step fails, asks a person, commits something or moves the page, and every step goes through the same checks and is its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). false: one action per model call and the plain results, exactly as before. */
                     planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
@@ -18460,7 +18460,7 @@ export interface components {
                          * @enum {string}
                          */
                         actionResults?: "plain" | "delta";
-                        /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                        /** @description E58.27: on unless false. Absent or true (the default): one model reply may carry a short plan of browser actions (`browser_plan`) run in order without a model call in between; it stops early when a step fails, asks a person, commits something or moves the page, and every step goes through the same checks and is its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). false: one action per model call and the plain results, exactly as before. */
                         planActions?: boolean;
                         /**
                          * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
@@ -18624,7 +18624,7 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
-                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    /** @description E58.27: on unless false. Absent or true (the default): one model reply may carry a short plan of browser actions (`browser_plan`) run in order without a model call in between; it stops early when a step fails, asks a person, commits something or moves the page, and every step goes through the same checks and is its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). false: one action per model call and the plain results, exactly as before. */
                     planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
@@ -18736,7 +18736,7 @@ export interface components {
                      * @enum {string}
                      */
                     actionResults?: "plain" | "delta";
-                    /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                    /** @description E58.27: on unless false. Absent or true (the default): one model reply may carry a short plan of browser actions (`browser_plan`) run in order without a model call in between; it stops early when a step fails, asks a person, commits something or moves the page, and every step goes through the same checks and is its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). false: one action per model call and the plain results, exactly as before. */
                     planActions?: boolean;
                     /**
                      * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
@@ -22996,7 +22996,7 @@ export interface components {
                          * @enum {string}
                          */
                         actionResults?: "plain" | "delta";
-                        /** @description E58.27: on unless false. Absent or true (the default): an action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model spends fewer turns reading the page. false: the plain results, exactly as before. */
+                        /** @description E58.27: on unless false. Absent or true (the default): one model reply may carry a short plan of browser actions (`browser_plan`) run in order without a model call in between; it stops early when a step fails, asks a person, commits something or moves the page, and every step goes through the same checks and is its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). false: one action per model call and the plain results, exactly as before. */
                         planActions?: boolean;
                         /**
                          * @description E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.
