@@ -39,17 +39,20 @@ export interface GoalMarkdownProps {
   params?: boolean;
   /** Smaller type, as body2 (the run page's Goal section). */
   dense?: boolean;
+  /** Keep a single line break inside a paragraph as a break (a run's result, written as plain text by the agent, #1267). */
+  breaks?: boolean;
   'data-testid'?: string;
 }
 
 /**
- * A goal rendered from Markdown (#1256): the editor's Preview, the task page and the run page's Goal section use this one renderer.
+ * A goal or a run's result rendered from Markdown (#1256, #1267): the editor's Preview, the task page, the run page's Goal section,
+ * the run page's outcome and the chat's result card use this one renderer.
  *
  * Safe by construction: raw HTML in the goal is shown as text (never parsed), a link opens in a new tab with `noopener noreferrer`,
  * and an image is drawn as a link to it (nothing remote is loaded). GitHub-flavoured extras (lists with checkboxes, tables,
  * strikethrough) are on.
  */
-export function GoalMarkdown({ children, params = false, dense = false, ...rest }: GoalMarkdownProps) {
+export function GoalMarkdown({ children, params = false, dense = false, breaks = false, ...rest }: GoalMarkdownProps) {
   const components: Components = {
     a: ({ href, children: text }) => (
       <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover" sx={{ overflowWrap: 'anywhere' }}>
@@ -83,7 +86,7 @@ export function GoalMarkdown({ children, params = false, dense = false, ...rest 
         overflowWrap: 'anywhere',
         '& > :first-of-type': { mt: 0 },
         '& > :last-child': { mb: 0 },
-        '& p': { my: 1 },
+        '& p': { my: 1, ...(breaks ? { whiteSpace: 'pre-line' } : {}) },
         '& h1, & h2, & h3, & h4, & h5, & h6': { fontSize: dense ? '1rem' : '1.1rem', fontWeight: 700, mt: 1.5, mb: 0.75, lineHeight: 1.35 },
         '& ul, & ol': { my: 1, pl: 3 },
         '& li + li': { mt: 0.25 },
@@ -91,8 +94,10 @@ export function GoalMarkdown({ children, params = false, dense = false, ...rest 
         '& pre': { p: 1.5, borderRadius: 1, bgcolor: 'action.hover', overflowX: 'auto' },
         '& pre code': { px: 0, bgcolor: 'transparent' },
         '& blockquote': { m: 0, my: 1, pl: 1.5, borderLeft: 3, borderColor: 'divider', color: 'text.secondary' },
-        '& table': { borderCollapse: 'collapse', display: 'block', overflowX: 'auto', my: 1 },
-        '& th, & td': { border: 1, borderColor: 'divider', px: 1, py: 0.5 },
+        '& table': { borderCollapse: 'collapse', display: 'block', maxWidth: '100%', overflowX: 'auto', my: 1 },
+        // A cell keeps whole words (a narrow screen scrolls the table in its own box instead of breaking "Amount" into letters).
+        '& th, & td': { border: 1, borderColor: 'divider', px: 1, py: 0.5, overflowWrap: 'normal', wordBreak: 'normal', minWidth: '8ch', verticalAlign: 'top' },
+        '& th': { textAlign: 'left', fontWeight: 600, whiteSpace: 'nowrap' },
         '& hr': { border: 0, borderTop: 1, borderColor: 'divider', my: 1.5 },
       }}
     >

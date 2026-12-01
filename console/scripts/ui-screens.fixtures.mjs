@@ -169,7 +169,7 @@ const traceSteps = [
 ];
 const traceRun = run(IDS.traceRun, 'succeeded', {
   trigger: 'chat', taskId: null, goal: 'Pay the electricity bill from the checking account', title: 'Pay the electricity bill', profile: 'default',
-  stopReason: 'finished', result: 'Paid $42.00 to Example Utilities; the confirmation number is on the final screen.', finishedAt: iso(-480_000),
+  stopReason: 'finished', result: 'Paid **$42.00** to Example Utilities.\n\n| Bill | Period | Amount | Status |\n|---|---|---:|---|\n| Electricity, Example Utilities Residential Service | 2026-10-01 to 2026-10-31 | 42.00 USD | paid |\n| Water | 2026-10-01 to 2026-10-31 | — | no bill available |\n\nThe confirmation number is on the final screen.', finishedAt: iso(-480_000),
   stepCount: 7, steps: traceSteps, budget: null, costUsd: 0.38,
   confirmedActions: [{ seq: 8, prompt: 'Pay $42.00 to Example Utilities from the checking account ending 0659?', action: 'click', at: iso(-530_000) }],
 });
