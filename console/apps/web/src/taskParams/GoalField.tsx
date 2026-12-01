@@ -1,9 +1,35 @@
 import AddIcon from '@mui/icons-material/Add';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormHelperText, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { GoalMarkdown } from '../markdown/GoalMarkdown';
+import { MarkdownToolbar, type ToolbarAction } from '../markdown/MarkdownToolbar';
+import type { FormattedEditorHandle } from '../markdown/GoalFormattedEditor';
+import { formatText } from '../markdown/textFormat';
 import { paramKey, parseGoal } from './model';
+
+/** The formatted editor is loaded only when it is opened: the task form is the one page that pays for it (#1256). */
+const GoalFormattedEditor = lazy(() => import('../markdown/GoalFormattedEditor'));
+
+/** The three ways to see the goal (#1256). */
+export type GoalView = 'text' | 'formatted' | 'preview';
+const VIEW_KEY = 'hexactra.goalView';
+const readView = (): GoalView => {
+  try {
+    const v = window.localStorage.getItem(VIEW_KEY);
+    return v === 'formatted' || v === 'preview' ? v : 'text';
+  } catch {
+    return 'text';
+  }
+};
+const saveView = (v: GoalView) => {
+  try {
+    window.localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    // Private windows and blocked storage: the view is only a convenience.
+  }
+};
 
 /** A stretch of the goal as the overlay draws it. */
 export type GoalPiece = { text: string; kind: 'plain' | 'token' | 'error' };
@@ -61,11 +87,15 @@ export interface GoalFieldProps {
 }
 
 /**
- * The task goal (#556): one plain, labelled text area whose `{{Name}}`
- * placeholders are drawn as tokens by an overlay behind its text, so a screen
- * reader still reads a single field with the goal as its value. A malformed
- * placeholder is underlined and the parser's message is the field's error.
- * "Insert parameter" asks for a name and puts `{{Name}}` at the caret.
+ * The task goal (#556), written in Markdown (#1256), in one of three views of the same text:
+ *
+ * - **Text**: one plain, labelled text area whose `{{Name}}` placeholders are drawn as tokens by an overlay behind its text, so a
+ *   screen reader still reads a single field with the goal as its value; a formatting toolbar writes Markdown around the selection.
+ * - **Formatted**: a rich editor over the same Markdown (lazy-loaded), where a placeholder is an atomic token.
+ * - **Preview**: the goal rendered, each placeholder a chip.
+ *
+ * A malformed placeholder is underlined and the parser's message is the field's error. "Insert parameter" asks for a name and puts
+ * `{{Name}}` at the caret (Text and Formatted). The chosen view is remembered in this browser.
  */
 export function GoalField({ value, onChange, label = 'Goal', required, disabled, error, helperText, maxLength, canInsert = true }: GoalFieldProps) {
   const uid = useId();
@@ -77,6 +107,36 @@ export function GoalField({ value, onChange, label = 'Goal', required, disabled,
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const problem = nameProblem(name);
+  const [view, setView] = useState<GoalView>(readView);
+  const [formatted, setFormatted] = useState<FormattedEditorHandle | null>(null);
+  const onHandle = useCallback((h: FormattedEditorHandle) => setFormatted(h), []);
+
+  const chooseView = (_: unknown, next: GoalView | null) => {
+    if (!next) return;
+    setView(next);
+    saveView(next);
+  };
+
+  /** A Text view toolbar action: Markdown around the selection, then the selection back. */
+  const formatSelection = (action: ToolbarAction) => {
+    const el = input.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    let link: string | undefined;
+    if (action === 'link') {
+      const typed = window.prompt('Link address', 'https://');
+      if (typed === null) return;
+      if (!/^(https?:|mailto:)/i.test(typed.trim())) return;
+      link = typed.trim();
+    }
+    const next = formatText(value, start, end, action, link);
+    if (next.text.length > maxLength) return;
+    onChange(next.text);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange?.(next.start, next.end);
+    });
+  };
 
   const remember = () => {
     const el = input.current;
@@ -85,6 +145,13 @@ export function GoalField({ value, onChange, label = 'Goal', required, disabled,
   const insert = () => {
     if (problem) return setNameTouched(true);
     const token = `{{${name.trim()}}}`;
+    if (view === 'formatted' && formatted) {
+      formatted.insert(token);
+      setNaming(false);
+      setName('');
+      setNameTouched(false);
+      return;
+    }
     const at = caret.current ?? { start: value.length, end: value.length };
     const next = `${value.slice(0, at.start)}${token}${value.slice(at.end)}`.slice(0, maxLength);
     onChange(next);
@@ -102,7 +169,71 @@ export function GoalField({ value, onChange, label = 'Goal', required, disabled,
   const hasMarks = pieces.some((p) => p.kind !== 'plain');
   return (
     <Box>
-      <Box sx={{ position: 'relative' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1, flexWrap: 'wrap' }}>
+        <Typography variant="body2" color="text.secondary" component="span">
+          Markdown is supported.
+        </Typography>
+        <ToggleButtonGroup size="small" exclusive value={view} onChange={chooseView} aria-label="Show the goal as">
+          <ToggleButton value="text" sx={{ px: 1.5, minHeight: { xs: 40, sm: 32 } }}>
+            Text
+          </ToggleButton>
+          <ToggleButton value="formatted" sx={{ px: 1.5, minHeight: { xs: 40, sm: 32 } }}>
+            Formatted
+          </ToggleButton>
+          <ToggleButton value="preview" sx={{ px: 1.5, minHeight: { xs: 40, sm: 32 } }}>
+            Preview
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </Box>
+      {view === 'formatted' && (
+        <Box>
+          {/* The frame and the toolbar are drawn here: the lazy editor chunk holds no MUI component. */}
+          <Box
+            sx={(t) => ({
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              '&:focus-within': { borderColor: 'primary.main', boxShadow: `0 0 0 1px ${t.palette.primary.main}` },
+              '& .tiptap': { minHeight: 120, maxHeight: 480, overflowY: 'auto', px: 1.75, py: 1.25, outline: 'none', typography: 'body1', overflowWrap: 'anywhere' },
+              '& .tiptap > :first-of-type': { mt: 0 },
+              '& .tiptap p': { my: 0.75 },
+              '& .tiptap h1, & .tiptap h2, & .tiptap h3': { fontSize: '1.1rem', fontWeight: 700, mt: 1.5, mb: 0.5 },
+              '& .tiptap ul, & .tiptap ol': { pl: 3, my: 0.75 },
+              '& .tiptap a': { color: 'primary.main' },
+              '& .tiptap code': { fontFamily: 'monospace', fontSize: '0.9em', px: 0.5, borderRadius: 0.5, bgcolor: 'action.hover' },
+              '& .tiptap blockquote': { m: 0, pl: 1.5, borderLeft: 3, borderColor: 'divider', color: 'text.secondary' },
+              '& .goal-param-token': { px: 0.5, borderRadius: 1, bgcolor: alpha(t.palette.primary.main, 0.14), color: 'primary.main', fontWeight: 600 },
+              ...(disabled ? { opacity: 0.6 } : {}),
+            })}
+          >
+            <MarkdownToolbar disabled={disabled || !formatted} onAction={(a) => formatted?.run(a)} active={(a) => Boolean(formatted?.isActive(a))} />
+            <Suspense fallback={<CircularProgress size={20} aria-label="Loading the editor" sx={{ m: 2 }} />}>
+              <GoalFormattedEditor value={value} onChange={(md) => onChange(md.slice(0, maxLength))} disabled={disabled} label={label} onHandle={onHandle} />
+            </Suspense>
+          </Box>
+          <FormHelperText error={Boolean(shownError)} sx={{ mx: 1.75 }}>
+            {shownError ? <span>{shownError}</span> : helperText}
+          </FormHelperText>
+        </Box>
+      )}
+      {view === 'preview' && (
+        <Box>
+          <Box role="region" aria-label={`Formatted ${label.toLowerCase()}`} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.75, py: 1.25, minHeight: 120 }}>
+            {value.trim() ? (
+              <GoalMarkdown params data-testid="goal-markdown-preview">
+                {value}
+              </GoalMarkdown>
+            ) : (
+              <Typography color="text.secondary">Nothing to preview yet.</Typography>
+            )}
+          </Box>
+          <FormHelperText error={Boolean(shownError)} sx={{ mx: 1.75 }}>
+            {shownError ? <span>{shownError}</span> : helperText}
+          </FormHelperText>
+        </Box>
+      )}
+      <Box sx={{ position: 'relative', display: view === 'text' ? 'block' : 'none' }}>
+        <MarkdownToolbar disabled={disabled} onAction={formatSelection} />
         <TextField
           label={label}
           value={value}
@@ -173,7 +304,7 @@ export function GoalField({ value, onChange, label = 'Goal', required, disabled,
           </Box>
         )}
       </Box>
-      {canInsert && (
+      {canInsert && view !== 'preview' && (
         <Button size="small" startIcon={<AddIcon />} disabled={disabled} onMouseDown={remember} onClick={() => setNaming(true)} sx={{ mt: 0.5, minHeight: { xs: 44, sm: 'auto' } }}>
           Insert parameter
         </Button>
