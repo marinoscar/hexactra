@@ -119,7 +119,7 @@ export const SECRETS_PROVIDER_IDS = ['vault', 'builtin'] as const;
 export type SecretsProviderId = (typeof SECRETS_PROVIDER_IDS)[number];
 
 export const secretsUserSettingsSchema = z.object({
-  provider: z.enum(SECRETS_PROVIDER_IDS).optional().describe('Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.'),
+  provider: z.enum(SECRETS_PROVIDER_IDS).optional().describe('Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.'),
   agentUse: z
     .object({ enabled: z.boolean().describe('Deprecated (E58.10, #1227): accepted, stored and ignored. With your provider ready the agent uses your saved logins and one-time codes (it never sees them).') })
     .meta({ deprecated: true }),
@@ -150,8 +150,13 @@ export function secretsAgentUseOf(doc: unknown): boolean {
 
 /** The owner's chosen provider as stored (`vault` when never set). */
 export function secretsProviderOf(doc: unknown): SecretsProviderId {
+  return secretsProviderChosenOf(doc) ?? 'vault';
+}
+
+/** The provider the owner chose themselves, or null when they never chose (E58.19: the default then depends on the deployment). */
+export function secretsProviderChosenOf(doc: unknown): SecretsProviderId | null {
   const v = (doc as { secrets?: { provider?: unknown } } | null | undefined)?.secrets?.provider;
-  return v === 'builtin' ? 'builtin' : 'vault';
+  return v === 'builtin' || v === 'vault' ? v : null;
 }
 
 /** Whether new tasks and chats start with saved logins on, as stored in the owner's settings document (off when never set). */
@@ -196,9 +201,10 @@ export const SECRETS_USER_SETTINGS = {
     const useByDefault = patch.defaultUseSavedLogins ?? current?.defaultUseSavedLogins ?? false;
     const provider = patch.provider ?? current?.provider;
     const never = [...new Set(patch.neverSaveLoginSites ?? current?.neverSaveLoginSites ?? [])];
-    // Defaults are never stored: `vault`, "off", "off" and no site.
-    if (!enabled && !useByDefault && provider !== 'builtin' && never.length === 0) return undefined;
-    return { agentUse: { enabled }, ...(useByDefault ? { defaultUseSavedLogins: true } : {}), ...(provider === 'builtin' ? { provider } : {}), ...(never.length > 0 ? { neverSaveLoginSites: never } : {}) };
+    // Defaults are never stored: "off", "off" and no site. The provider is stored once the owner chose one, `vault` included (E58.19):
+    // an owner who never chose gets the built-in store where it is offered and they have no Vault, so an explicit Vault must stay.
+    if (!enabled && !useByDefault && provider === undefined && never.length === 0) return undefined;
+    return { agentUse: { enabled }, ...(useByDefault ? { defaultUseSavedLogins: true } : {}), ...(provider ? { provider } : {}), ...(never.length > 0 ? { neverSaveLoginSites: never } : {}) };
   },
   // The owner's provider and their agent-use switch are audited (#1180), in the write's own transaction: which provider a past run saw can be
   // dated. Names and booleans only; the "Never for this site" list and the default for new tasks write nothing.
