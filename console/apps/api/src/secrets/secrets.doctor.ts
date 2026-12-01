@@ -3,6 +3,8 @@
 //
 //   secrets.vault_connections   warn: connections need reconnecting (the owner is notified once; this is the
 //                               administrator's line); pass: how many are connected and whether agent use is on.
+//   secrets.owner_store         warn (E58.19, #1251): users with no ready store (no built-in store as their provider and no connected
+//                               Vault) while saved logins are on: every sign-in of theirs asks for the password. Counts only.
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DoctorCheckRegistry, EgressRegistry, egressDependency, type DoctorCheck, type DoctorCheckOutcome, type EgressContributor, type EgressDependency } from '@marinoscar/platform-api/doctor';
 
@@ -47,6 +49,55 @@ export class VaultConnectionsCheck implements DoctorCheck, OnModuleInit {
         };
       }
       return { status: 'pass', detail: `${connected} Vault connection${connected === 1 ? '' : 's'} connected; agent use of stored secrets is ${system.agentUse.enabled ? 'on' : 'off'} for the deployment.`, data };
+    } catch {
+      return { status: 'fail', detail: 'The check could not run.' };
+    }
+  }
+}
+
+/** Users who have no ready store while the deployment lets the agent use saved logins (E58.19, #1251). Counts only, never who. */
+@Injectable()
+export class OwnerStoreCheck implements DoctorCheck, OnModuleInit {
+  readonly id = 'secrets.owner_store';
+  readonly label = 'Where users keep their logins';
+  readonly category = 'secrets';
+  readonly settingsPath = SECRETS_SETTINGS_PATH;
+
+  constructor(
+    private readonly registry: DoctorCheckRegistry,
+    private readonly prisma: PrismaService,
+    private readonly policy: SecretsPolicyService,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  async run(): Promise<DoctorCheckOutcome> {
+    try {
+      this.policy.invalidate();
+      const [system, storeOffered, users] = await Promise.all([this.policy.system(), this.policy.storeEnabled(), this.prisma.user.count({ where: { isActive: true } })]);
+      if (!system.agentUse.enabled) return { status: 'pass', detail: 'Saved logins are off for the deployment: no user needs a store.', data: { users, withoutStore: 0, storeOffered, agentUseEnabled: false } };
+      const connected = new Set(
+        (await this.prisma.secretsConnection.findMany({ where: { provider: 'vault', status: 'connected', user: { isActive: true } }, select: { userId: true } })).map((r) => r.userId),
+      );
+      let withoutStore: number;
+      if (!storeOffered) withoutStore = users - connected.size;
+      else {
+        // With the store offered, an owner who never chose has it by default; one who chose Vault and has no connected Vault has no store.
+        const choseVault = await this.prisma.userSettings.findMany({ where: { value: { path: ['secrets', 'provider'], equals: 'vault' }, user: { isActive: true } }, select: { userId: true } });
+        withoutStore = choseVault.filter((r) => !connected.has(r.userId)).length;
+      }
+      const data = { users, withoutStore, storeOffered, agentUseEnabled: true };
+      if (withoutStore > 0) {
+        return {
+          status: 'warn',
+          detail: `${withoutStore} user${withoutStore === 1 ? ' has' : 's have'} no ready store for saved logins: every sign-in asks them for the password.`,
+          remedy: storeOffered ? 'Each user connects their Vault, or chooses "Store in Hexactra", in Settings → Secrets.' : 'Offer the built-in store in Administration → Secrets, or each user connects a Vault in Settings → Secrets.',
+          data,
+        };
+      }
+      return { status: 'pass', detail: `Every user has a ready store for saved logins${storeOffered ? ' (the built-in store by default)' : ''}.`, data };
     } catch {
       return { status: 'fail', detail: 'The check could not run.' };
     }

@@ -103,6 +103,8 @@ struct Inner {
     signin_sink: Option<SigninSink>,
     /// What every request frame tells the extension about downloads (#1144).
     downloads: Option<DownloadPolicy>,
+    /// The profile this bridge serves, for the log (#1255).
+    profile: Option<String>,
 }
 
 /// Where a bridge hands the extension's live sign-in checks.
@@ -328,7 +330,15 @@ impl BrowserBridge {
                     c.hello = true;
                 }
                 inner.extension_version = msg.version;
-                tracing::info!(version = ?inner.extension_version, "browser extension connected");
+                // `hexactra agent doctor` reads the version per profile from this line.
+                match inner.profile.as_deref() {
+                    Some(p) => {
+                        tracing::info!(version = ?inner.extension_version, profile = %p, "browser extension connected")
+                    }
+                    None => {
+                        tracing::info!(version = ?inner.extension_version, "browser extension connected")
+                    }
+                }
             }
             "response" => {
                 let Some(id) = msg.id else { return };
@@ -362,7 +372,30 @@ impl BrowserBridge {
                 }
             }
             "pong" => {}
+            // The answer to `check_update` (#1255): Chrome's word, logged.
+            "update_check" => {
+                let status = msg
+                    .result
+                    .as_ref()
+                    .and_then(|r| r.get("status"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown")
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(40)
+                    .collect::<String>();
+                tracing::info!(status = %status, version = ?msg.version, "extension update check");
+            }
             other => tracing::debug!(kind = other, "ignoring frame"),
+        }
+    }
+
+    /// Forget the current connection: its browser was stopped. Requests
+    /// still waiting on it fail; its late end-of-stream changes nothing.
+    pub fn drop_connection(&self) {
+        let id = self.lock().conn.as_ref().map(|c| c.id);
+        if let Some(id) = id {
+            self.detach(id);
         }
     }
 
@@ -402,6 +435,30 @@ impl BrowserBridge {
     /// Hand the extension's live sign-in checks to `sink`.
     pub fn on_signin(&self, sink: SigninSink) {
         self.lock().signin_sink = Some(sink);
+    }
+
+    /// Name the profile this bridge serves, for the log (#1255).
+    pub fn set_profile(&self, profile: &str) {
+        self.lock().profile = Some(profile.to_string());
+    }
+
+    /// Ask the extension to have Chrome check for an extension update now,
+    /// and to reload itself into one that arrives before the next request
+    /// (#1255). An extension older than that ignores it. Returns false if
+    /// the request could not be sent.
+    pub async fn request_update_check(&self) -> bool {
+        self.send_bare(br#"{"type":"check_update"}"#).await
+    }
+
+    async fn send_bare(&self, frame: &[u8]) -> bool {
+        let sender = {
+            let inner = self.lock();
+            match inner.conn.as_ref().filter(|c| c.hello) {
+                Some(c) => c.tx.clone(),
+                None => return false,
+            }
+        };
+        sender.send(frame.to_vec()).await.is_ok()
     }
 
     /// Ask the extension to check the Google sign-in now (E48). Returns

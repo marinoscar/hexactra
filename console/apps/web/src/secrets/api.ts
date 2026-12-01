@@ -111,6 +111,8 @@ export interface Reach {
 export interface StoreStatus {
   enabled: true;
   provider: 'vault' | 'builtin';
+  /** The owner never chose: this is their provider by default (E58.19, the built-in store when they have no Vault). Absent on an older server. */
+  byDefault?: boolean;
   logins: number;
   openToAgent: number;
 }

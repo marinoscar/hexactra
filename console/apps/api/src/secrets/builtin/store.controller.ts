@@ -15,8 +15,10 @@ import { SecretsStoreMaintainTask } from './store.maintenance';
 
 const storeStatusSchema = z.object({
   enabled: z.literal(true),
-  /** The provider the owner chose: `builtin` or `vault`. */
+  /** The owner's provider: `builtin` or `vault`. */
   provider: z.enum(['vault', 'builtin']),
+  /** True when the owner never chose and this is their provider by default (E58.19: the built-in store when they have no Vault connection). */
+  byDefault: z.boolean(),
   /** How many saved logins the owner has, and how many of them are open to the agent. */
   logins: z.number().int(),
   openToAgent: z.number().int(),
@@ -39,16 +41,16 @@ export class SecretsStoreController {
   @Get('secrets/store/status')
   @ApiDataResponse(StoreStatusResponseDto)
   @Auth({ permissions: ['secrets:read'] })
-  @ApiOperation({ summary: 'Status of your built-in secrets store', description: 'Only present when the administrator switched the built-in store on (Administration → Secrets); otherwise 404. Which provider you chose, how many saved logins you have and how many are open to the agent. Never a value or a key.' })
+  @ApiOperation({ summary: 'Status of your built-in secrets store', description: 'Only present when the administrator switched the built-in store on (Administration → Secrets); otherwise 404. Which provider is yours (`byDefault`: you never chose, E58.19), how many saved logins you have and how many are open to the agent. Never a value or a key.' })
   async status(@CurrentUser('id') userId: string) {
     // Switched off in Administration → Secrets (#711): the deployment does not offer the store, as if it were not mounted.
     if (!(await this.policy.storeEnabled())) throw new NotFoundException({ code: 'SECRETS_STORE_OFF', message: 'The built-in store is not switched on for this deployment.' });
-    const [provider, logins, openToAgent] = await Promise.all([
-      this.policy.activeProvider(userId),
+    const [{ provider, byDefault }, logins, openToAgent] = await Promise.all([
+      this.policy.providerOf(userId),
       this.prisma.secret.count({ where: { createdById: userId } }),
       this.prisma.secret.count({ where: { createdById: userId, agentAccess: 'fill' } }),
     ]);
-    return { enabled: true as const, provider, logins, openToAgent };
+    return { enabled: true as const, provider, byDefault, logins, openToAgent };
   }
 
   @Post('admin/secrets-store/rewrap')

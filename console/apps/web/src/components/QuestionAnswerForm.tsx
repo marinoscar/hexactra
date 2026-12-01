@@ -58,12 +58,12 @@ export const SECRET_AUTO_HIDE_MS = 30_000;
 export const OPTIONS_SCROLL_ABOVE = 8;
 
 const SECRET_HELP = "Sent straight to the agent's browser. Never stored or shown again.";
-/** A sign-in card that offers "Save this sign-in" (E37.16): the password is stored only when the owner ticks it. */
-export const SIGN_IN_SAVE_HELP = "Sent straight to the agent's browser; never shown again. Stored only if you tick Save.";
+/** A sign-in card that offers "Save this sign-in" (E37.16): the password is stored only while the box is ticked (ticked by default, E58.19). */
+export const SIGN_IN_SAVE_HELP = "Sent straight to the agent's browser; never shown again. Stored only while Save is ticked.";
 
 /** Where a ticked sign-in goes, in the card's words (E37.16). */
 export function saveOfferHelp(provider: 'vault' | 'builtin'): string {
-  return `Saved to ${provider === 'builtin' ? 'your built-in store' : 'your Vault'} once the sign-in works; the agent never sees the password.`;
+  return `Saved to ${provider === 'builtin' ? 'your built-in store' : 'your Vault'} once the sign-in works; untick to not save. The agent never sees the password.`;
 }
 
 /** One action button: full width and 44 px tall on a phone, its own width from `sm` up. */
@@ -148,9 +148,10 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
   const [opened, setOpened] = useState(false);
   // The site's "remember me" option (#527): ticked by default, the person unticks it.
   const [remember, setRemember] = useState(true);
-  // "Save this sign-in" (E37.16): unticked by default; saving is the owner's tick. Only on a sign-in card the server offered it on.
+  // "Save this sign-in" (E37.16): ticked by default (owner's decision, E58.19 #1251), so a sign-in that works is saved; the owner unticks
+  // it to not save. The tick sent with the answer is still the owner's own answer on the card. Only on a sign-in card the server offered it on.
   const saveOffer = q.input === 'credentials' ? (q.saveOffer ?? null) : null;
-  const [saveSignIn, setSaveSignIn] = useState(false);
+  const [saveSignIn, setSaveSignIn] = useState(true);
   // E58.15: a login saved for another address of this site; ticked, the sign-in is not typed: the login is allowed here (the owner's act).
   const nearMatch = q.input === 'credentials' ? (q.signIn?.nearMatch ?? null) : null;
   const saveUnavailable = q.input === 'credentials' && !saveOffer ? (q.signIn?.saveUnavailable ?? null) : null;

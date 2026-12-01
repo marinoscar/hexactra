@@ -21,6 +21,14 @@ export interface FreshStartRun {
 interface CommandView {
   state: string;
   error?: string;
+  /** The node's answer: since #1255, the extension that runs after the restart (`extension`). */
+  result?: { extension?: unknown } | null;
+}
+
+/** A dotted extension version from the node, or null (never free text in a step). */
+function extensionOf(cmd: CommandView): string | null {
+  const v = cmd.result?.extension;
+  return typeof v === 'string' && /^[0-9][0-9.]{0,39}(\+[0-9a-f]{1,12})?$/.test(v) ? v : null;
 }
 
 /** Records the outcome as a step of the run (not an action). Never throws. */
@@ -69,7 +77,9 @@ export async function freshStart(d: HostDeps, session: FabricSession, run: Fresh
         if (r?.state === 'succeeded') closed += 1;
       }
     }
-    const summary = freshStartSummary({ restarted: true, closedTabs: closed });
+    // The extension the browser runs now (#1255): the node brings it up to the released one when it starts the browser.
+    const extension = extensionOf(cmd);
+    const summary = freshStartSummary({ restarted: true, closedTabs: closed }) + (extension ? `; browser extension ${extension}` : '');
     await recordStep(d, run.id, summary, true);
     d.log.log(`run ${run.id}: ${summary}`);
     return 'The browser was restarted for this run and is on a blank tab; sign-ins of the profile are kept.';

@@ -14,6 +14,7 @@ import { typeHandoffSecret } from '../src/tools/type-secret';
 import { observeElements } from '../src/tools/observe';
 import { pressKey, typeText } from '../src/tools/type';
 import { digestScript } from '../src/page';
+import { goalAsksForBrowser } from '../src/account-hosts';
 
 type Run = ReturnType<typeof fakeBrowserRun>;
 const call = (run: Run, tool: unknown, args: unknown) => executeTool(run.ctx, tool as never, args, new GatePipeline(run.gates as never) as never);
@@ -36,6 +37,45 @@ describe('navigate and new_tab: the site gate', () => {
     expect(run.store.rows()).toMatchObject([{ action: 'navigate', ok: true, summary: 'at https://shop.example.test/item (query removed) — Item', args: { url: 'https://shop.example.test/item (query removed)' } }]);
     // A new tab with no URL is not gated.
     expect(await call(run, newTab, { url: null })).toBe('opened tab ?');
+  });
+});
+
+describe('navigate: the owner\'s own account sites (E58.20, #1254)', () => {
+  const SHEET = 'https://docs.google.com/spreadsheets/d/1J6D7/edit?gid=0';
+
+  it('does not open a Google Sheet when a Google account does files: it names the account tools and records a step', async () => {
+    const run = fakeBrowserRun();
+    run.ctx.ext.hooks.accountFor = (site) => (site.provider === 'google' && site.service === 'files' ? 'Marin' : null);
+    const text = await call(run, navigate, { url: SHEET, reason: 'fix the due dates' });
+    expect(text).toContain('Not opened: Google Docs is the owner\'s own account, and it is connected as "Marin"');
+    expect(text).toContain('sheet_update');
+    expect(await call(run, newTab, { url: 'https://drive.google.com/drive/folders/1wuWa' })).toContain('Google Drive');
+    expect(run.browser.actions).toEqual([]);
+    expect(run.store.rows().map((r) => `${r.action}:${r.ok}`)).toEqual(['navigate:false', 'new_tab:false']);
+    expect(run.store.rows()[0]!.summary).toBe('not opened: Google Docs is connected as "Marin"; the account tools do this');
+  });
+
+  it('opens it when no connected account covers it, without the hook, or when the goal asks for the browser', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('navigate', { url: SHEET, title: 'Sheet' });
+    // Mail is connected, files are not: a Sheet opens.
+    run.ctx.ext.hooks.accountFor = (site) => (site.service === 'mail' ? 'Marin' : null);
+    expect(await call(run, navigate, { url: SHEET, reason: 'look' })).toContain('at https://docs.google.com');
+    // Not an account site at all.
+    run.ctx.ext.hooks.accountFor = () => 'Marin';
+    run.browser.results.set('navigate', { url: 'https://www.att.com/', title: 'AT&T' });
+    expect(await call(run, navigate, { url: 'https://www.att.com/', reason: 'bills' })).toContain('at https://www.att.com/');
+    // The goal says "in the browser".
+    (run.ctx.run as { goal: string }).goal = 'Open my ATT-Payments sheet in the browser and check it.';
+    run.browser.results.set('navigate', { url: SHEET, title: 'Sheet' });
+    expect(await call(run, navigate, { url: SHEET, reason: 'as asked' })).toContain('at https://docs.google.com');
+    expect(run.browser.actions).toHaveLength(3);
+  });
+
+  it('reads an explicit request for the browser in the goal, and nothing else', () => {
+    expect(goalAsksForBrowser('Update the sheet using the web browser', SHEET)).toBe(true);
+    expect(goalAsksForBrowser('Open docs.google.com/spreadsheets/d/1 and check row 2', SHEET)).toBe(true);
+    expect(goalAsksForBrowser('Log the bills in the ATT-Payments sheet', SHEET)).toBe(false);
   });
 });
 
