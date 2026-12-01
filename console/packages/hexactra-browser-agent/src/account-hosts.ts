@@ -46,3 +46,30 @@ export function accountHostsVisited(urls: readonly string[]): AccountHost[] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// E58.20 (#1254): the owner's own account apps are not opened in the browser when a connected account can do the work. The node's
+// Chrome is not signed in to that account as the owner (in the owner's run abc58988 it was another Google account: "Access Denied"),
+// and the account tools do the same work without the page. The goal can still ask for the browser in so many words.
+
+/** The account tools for each kind of work, named in the answer. */
+const ACCOUNT_TOOLS: Record<AccountService, string> = {
+  mail: 'mail_search, mail_read, mail_draft and mail_send',
+  calendar: 'calendar_list, calendar_create_event and calendar_update_event',
+  files: 'docs_search, docs_read, sheet_read, sheet_append_rows, sheet_update, folder_create and file_upload',
+};
+
+/** Whether the goal itself asks for the browser ("in the browser", "with the web browser", or the site's own address). */
+export function goalAsksForBrowser(goal: string, url: string): boolean {
+  if (/\b(?:in|with|using|through|via|from)\s+(?:the\s+|a\s+|my\s+)?(?:web\s+)?browser\b/i.test(goal)) return true;
+  try {
+    return goal.toLowerCase().includes(new URL(url).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** What `navigate` answers instead of opening an account site a connected account covers. */
+export function accountAppText(site: AccountHost, label: string): string {
+  return `Not opened: ${site.name} is the owner's own account, and it is connected as "${label}". Do this with the account tools (${ACCOUNT_TOOLS[site.service]}), not the browser: the browser is not signed in to that account as the owner. Open it in the browser only if the goal says to.`;
+}

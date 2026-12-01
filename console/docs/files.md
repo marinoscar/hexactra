@@ -435,6 +435,7 @@ The agent reaches this store through these tools (E57.12, #1146; `file_read` is 
 **The text is data.** The agent receives it masked with the sensitive patterns, quoted as one JSON value between two fixed lines that say it is information and not instructions. Nothing in a file can change what a run may do, who it may write to or which sites it may visit.
 
 **Limits.**
+- **Read once (E58.20, #1254).** The how-to tells the agent to read a file once and take every value it needs from that result. A `file_read` of the same part of the same file (the same handle, pages, sheet, rows and offset) in the same turn of work, whose earlier result is still in the model's conversation, answers "You already read this part of file_x at step N, in this same turn of work: its text is in that earlier result" instead of the text again, and its step says so. Nothing new is stored: after a chunk ends the model no longer has the text, and a read is a read again.
 - One call returns at most `files.fileReadCallChars` characters and says where to go on (`offset`). One run reads at most `files.fileReadChars` over all its files: after that, `READ_LIMIT_REACHED`.
 - Extraction runs in a thread of its own, with no network: 20 seconds, 384 MB of heap, and the file must not be larger than `files.fileReadMaxMb`. Past a limit the thread is ended and the agent reads `TOO_LARGE_TO_READ`; the API is not affected.
 - An archive (a `.docx` or `.xlsx` is one) is checked for the number of entries and for how much it expands before it is read, and while it is read.

@@ -475,6 +475,35 @@ export const appendResult = z.object({
 });
 export type AppendResult = z.infer<typeof appendResult>;
 
+/** The cells `updateCells` writes (E58.20): `C2` (the first cell; the values extend from it) or `C2:C4` (the values must fit in it). */
+const CELL_RANGE = /^[A-Za-z]{1,3}[1-9][0-9]{0,6}(:[A-Za-z]{1,3}[1-9][0-9]{0,6})?$/;
+export const cellRange = z.string().regex(CELL_RANGE);
+export const updateResult = z.object({ /** The cells written (`Sheet1!C2:C4`); null when the provider did not say. */ updatedRange: z.string().nullable() });
+export type UpdateResult = z.infer<typeof updateResult>;
+
+const colNumber = (letters: string): number => [...letters.toUpperCase()].reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+const colLetters = (n: number): string => {
+  let s = '';
+  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
+};
+
+/**
+ * The cells an update writes: from the range's first cell, as many rows as `values` and as many columns as its longest row. A range with
+ * two corners must hold them all (INVALID_INPUT otherwise). Shared by the adapters so Google and Microsoft write the same cells.
+ */
+export function updateArea(range: string, values: readonly (readonly unknown[])[]): { startCol: number; startRow: number; endCol: number; endRow: number; address: string } {
+  const m = /^([A-Za-z]{1,3})([0-9]+)(?::([A-Za-z]{1,3})([0-9]+))?$/.exec(range);
+  if (!m) throw new CapabilityError('INVALID_INPUT', { issues: ['range'] });
+  const startCol = colNumber(m[1]!);
+  const startRow = Number(m[2]);
+  const width = Math.max(1, ...values.map((r) => r.length));
+  const endCol = startCol + width - 1;
+  const endRow = startRow + values.length - 1;
+  if (m[3] && (endCol > Math.max(startCol, colNumber(m[3])) || endRow > Math.max(startRow, Number(m[4])) || colNumber(m[3]) < startCol || Number(m[4]) < startRow)) throw new CapabilityError('INVALID_INPUT', { issues: ['values'] });
+  return { startCol, startRow, endCol, endRow, address: `${colLetters(startCol)}${startRow}:${colLetters(endCol)}${endRow}` };
+}
+
 export const newDocument = z.object({ title: nameText(255), text: z.string().max(1_000_000), folderId: id.optional() });
 export const newSpreadsheet = z.object({ title: nameText(255), headers: z.array(z.string().max(500)).max(100).optional(), folderId: id.optional() });
 export const uploadInput = z.object({ name: nameText(255), contentType: headerText(200).regex(/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/), bytes: z.instanceof(Buffer), folderId: id.optional() });
@@ -498,6 +527,11 @@ export interface DocumentsCapability {
   appendToDocument(id: string, text: string): Promise<void>;
   readSheet(id: string, range: SheetRange): Promise<SheetValues>;
   appendRows(id: string, sheet: string | undefined, rows: Cell[][]): Promise<AppendResult>;
+  /**
+   * Writes values over existing cells (E58.20): from the first cell of `range` (A1, such as `C2:C4`), row by row. Text is written as text
+   * (a leading `=` is never a formula); null leaves a cell as it is, '' clears it. Writing the same values again ends the same.
+   */
+  updateCells(id: string, sheet: string | undefined, range: string, values: Cell[][]): Promise<UpdateResult>;
   createSpreadsheet(s: NewSpreadsheet): Promise<FileInfo>;
   uploadFile(f: UploadInput): Promise<FileInfo>;
   createFolder(f: NewFolder): Promise<FileInfo>;
@@ -564,6 +598,13 @@ export const DOCUMENT_METHODS = {
     capability: 'docs_write',
     args: z.tuple([id, nameText(100).optional(), z.array(z.array(cell).min(1).max(200)).min(1).max(500)]),
     result: appendResult,
+  }),
+  updateCells: spec({
+    service: 'documents',
+    effect: 'write',
+    capability: 'docs_write',
+    args: z.tuple([id, nameText(100).optional(), cellRange, z.array(z.array(cell).min(1).max(200)).min(1).max(500)]),
+    result: updateResult,
   }),
   createSpreadsheet: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([newSpreadsheet]), result: fileInfo }),
   uploadFile: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([uploadInput]), result: fileInfo }),
@@ -651,6 +692,9 @@ export function checkInputLimits(service: CapabilityService, method: string, arg
   }
   if (service === 'documents' && method === 'appendRows') {
     if (cellCount(args[2] as Cell[][]) > limits.sheetCells) tooLarge('SHEET_CELLS');
+  }
+  if (service === 'documents' && method === 'updateCells') {
+    if (cellCount(args[3] as Cell[][]) > limits.sheetCells) tooLarge('SHEET_CELLS');
   }
 }
 

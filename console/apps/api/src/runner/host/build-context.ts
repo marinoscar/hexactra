@@ -7,6 +7,8 @@ import { readAppLimits } from '../../policies/policy-snapshot';
 import { readRunInputs } from '../../tasks/task-params.schemas';
 import { VISION_NOTES } from '@marinoscar/hexactra-browser-agent/round';
 import type { BrowserHooks, BrowserState } from '@marinoscar/hexactra-browser-agent/context';
+import type { AccountHost } from '@marinoscar/hexactra-browser-agent/account-hosts';
+import type { SnapshotConnection } from '../../policies/policy-snapshot';
 import { ScreenshotWindow } from '@marinoscar/hexactra-browser-agent/context-settings';
 import { siteGate } from '@marinoscar/hexactra-browser-agent/gates';
 import { riskGate } from '@marinoscar/hexactra-browser-agent/gates';
@@ -173,6 +175,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const identityParams = readRunInputs(run.inputs)?.identity ?? [];
   // With the file tools, an action that started a download says so after its result (`downloads_started`, #1144).
   const hooks: BrowserHooks = files ? { downloadsStarted: downloadsStartedHook } : {};
+  // E58.20: an account site a connected account of the run covers is not opened in the browser (navigate answers the account tools).
+  if (s.connections.list.length > 0) hooks.accountFor = (site) => accountFor(s.connections.list, site);
   const ext: HostExt = {
     browser,
     sites,
@@ -324,4 +328,10 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     canTakeOver: (c) => !isolated && offersBrowser(registry, c) && c.ext.browser.hasSession?.() !== false,
   };
   return { loop, ctx, profile };
+}
+
+/** E58.20 (#1254): the run's connected account that does this kind of work at this provider (its read switch is on), or null. */
+const SERVICE_READ: Record<AccountHost['service'], string> = { mail: 'mail_read', calendar: 'calendar_read', files: 'docs_read' };
+export function accountFor(list: readonly SnapshotConnection[], site: AccountHost): string | null {
+  return list.find((c) => c.provider === site.provider && c.capabilities.includes(SERVICE_READ[site.service]))?.label ?? null;
 }

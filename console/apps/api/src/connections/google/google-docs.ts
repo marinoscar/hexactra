@@ -28,6 +28,8 @@ import {
   type SheetRange,
   type SheetValues,
   type UploadInput,
+  type UpdateResult,
+  updateArea,
 } from '../capabilities';
 import { GOOGLE } from './google.constants';
 import { GoogleHttp, type TokenSource } from './google-http';
@@ -238,6 +240,21 @@ export class GoogleDocuments implements DocumentsCapability {
       if (e instanceof CapabilityError && e.details.outcomeUnknown) return { updatedRange: null, ambiguous: true };
       throw e;
     }
+  }
+
+  async updateCells(id: string, sheet: string | undefined, range: string, values: Cell[][]): Promise<UpdateResult> {
+    const area = updateArea(range, values);
+    const res = await this.http.call<{ updatedRange?: string }>(this.tokens, this.ctx, {
+      service: 'sheets',
+      op: 'values.update',
+      method: 'PUT',
+      url: `${GOOGLE.sheets}/${encodeURIComponent(googleFileId(id))}/values/${encodeURIComponent(a1(sheet, area.address))}`,
+      // RAW, as appendRows: a value starting with = stays text. A null cell is skipped by Google (left as it is).
+      query: { valueInputOption: 'RAW', includeValuesInResponse: false },
+      json: { majorDimension: 'ROWS', values },
+      idempotent: true, // the same cells set to the same values
+    });
+    return { updatedRange: res.data?.updatedRange ?? null };
   }
 
   async createSpreadsheet(s: NewSpreadsheet): Promise<FileInfo> {

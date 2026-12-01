@@ -581,7 +581,8 @@ export class GraphRouter {
       if (m === 'PATCH') {
         const values = body.values as unknown[][];
         if (!Array.isArray(values) || values.length !== r.r2 - r.r1 + 1 || values.some((row) => row.length !== r.c2 - r.c1 + 1)) return err(400, 'InvalidArgument');
-        values.forEach((row, i) => row.forEach((v, j) => setCell(sheet, r.r1 + i, r.c1 + j, v)));
+        // Graph leaves a cell whose value is null as it is.
+        values.forEach((row, i) => row.forEach((v, j) => (v === null ? undefined : setCell(sheet, r.r1 + i, r.c1 + j, v))));
         return respond(200, { address: `${name}!${x[1]}` });
       }
     }

@@ -26,6 +26,8 @@ import {
   type SheetRange,
   type SheetValues,
   type UploadInput,
+  type UpdateResult,
+  updateArea,
 } from '../capabilities';
 import { GraphClient, decodePageToken, encodePageToken } from './graph-client';
 import { DOCX_MIME, SIMPLE_UPLOAD_BYTES, UPLOAD_CHUNK_BYTES, XLSX_MIME } from './microsoft.constants';
@@ -301,6 +303,20 @@ export class MicrosoftDocuments implements DocumentsCapability {
       throw e;
     }
     return { updatedRange: `${sheetRef(sheetName)}!${address}`, ambiguous: false };
+  }
+
+  async updateCells(id: string, sheet: string | undefined, range: string, values: Cell[][]): Promise<UpdateResult> {
+    assertSupported(this.ctx, 'documents.updateCells');
+    const area = updateArea(range, values);
+    id = await this.ref(id);
+    const sheetName = sheet ?? (await this.firstSheet(id));
+    const ws = `${this.item(id)}/workbook/worksheets/${seg(sheetName)}`;
+    const width = area.endCol - area.startCol + 1;
+    // A rectangle, as the workbook API needs: a short row is filled with null, which leaves those cells as they are.
+    const rect = values.map((r) => [...r.map((c) => (c === null ? null : protectCell(c))), ...Array.from({ length: width - r.length }, () => null)]);
+    // The same cells written twice end the same: this one may be repeated.
+    await this.g.request(this.ctx, { op: 'sheet.write', method: 'PATCH', path: `${ws}/range(address='${area.address}')`, json: { values: rect }, accept: 'json', repeatable: true, capability: 'docs_write' });
+    return { updatedRange: `${sheetRef(sheetName)}!${area.address}` };
   }
 
   createSpreadsheet(s: NewSpreadsheet): Promise<FileInfo> {

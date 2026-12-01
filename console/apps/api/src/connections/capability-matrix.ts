@@ -63,6 +63,7 @@ export const CAPABILITY_MATRIX: Record<MatrixMethod, Record<MatrixColumn, Matrix
   'documents.appendToDocument': row(ok, limited('Rewrites the whole .docx file as a new version; a concurrent edit is detected and refused (conflict).')),
   'documents.readSheet': row(ok, ok, no(WORKBOOK_PERSONAL)),
   'documents.appendRows': row(ok, limited('Rows go into the first table of the sheet, or below the used range when there is none. A failure that leaves it unknown is reported, not retried.'), no(WORKBOOK_PERSONAL)),
+  'documents.updateCells': row(ok, limited('Writes the values over the cells from the first cell of the range; null leaves a cell as it is. A failure that leaves it unknown is reported, not retried.'), no(WORKBOOK_PERSONAL)),
   'documents.createSpreadsheet': row(limited(PICKED_FOLDER), limited('Creates an Excel (.xlsx) file with the header row as text.')),
   'documents.uploadFile': row(limited(PICKED_FOLDER), ok),
   'documents.createFolder': row(limited(PICKED_FOLDER), ok),

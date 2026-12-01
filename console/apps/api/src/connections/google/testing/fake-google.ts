@@ -888,7 +888,19 @@ export class FakeGoogle extends OutboundHttp {
       rows.push(...body.values.map((r) => [...r]));
       return json(200, { spreadsheetId: id, updates: { updatedRange: `${tabName}!A${first}:${colName(Math.max(...body.values.map((r) => r.length)))}${rows.length}`, updatedRows: body.values.length, updatedCells: body.values.reduce((n, r) => n + r.length, 0) } });
     }
-    rows.splice(0, rows.length, ...body.values.map((r) => [...r]));
+    // values.update: the values over the cells from the range's first cell; a null is skipped (the cell stays as it is), as at Google.
+    const start = /^([A-Za-z]+)(\d+)/.exec(a1 || 'A1');
+    const c0 = start ? [...start[1]!.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : 0;
+    const r0 = start ? Number(start[2]) - 1 : 0;
+    body.values.forEach((row, i) => {
+      while (rows.length <= r0 + i) rows.push([]);
+      const target = rows[r0 + i]!;
+      row.forEach((v, j) => {
+        if (v === null) return;
+        while (target.length <= c0 + j) target.push(null);
+        target[c0 + j] = v;
+      });
+    });
     return json(200, { spreadsheetId: id, updatedRange: range });
   }
 }
