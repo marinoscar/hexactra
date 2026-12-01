@@ -71,5 +71,7 @@ export interface HostDeps {
   agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'open' | 'list' | 'usage' | 'remove' | 'settings'>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
+  /** How a busy page's wait sleeps (E58.9); a timer when absent. Tests pass one that moves the clock. */
+  busySleep?: (ms: number) => Promise<void>;
   log: Logger;
 }

@@ -209,6 +209,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     flags,
     ...(web ? { web } : {}),
     ...(files ? { files } : {}),
+    ...(d.busySleep ? { busySleep: d.busySleep } : {}),
   };
   // Routing steps (#405) take a `seq` but are not actions: the sequence runs ahead of `stepCount` by their number.
   const newest = await store.newestSeq();

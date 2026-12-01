@@ -64,16 +64,57 @@ export function busyHandoffPrompt(host: string | null): string {
 }
 
 /**
+ * The harness's own retry of a stuck sign-in (E58.22, #1264): reload the page, type the details again, tick "keep me signed in" again and
+ * submit with a real click. `submitted` says whether it got as far as the submit; `text` is what the model reads of it. The retry's own
+ * click waits again (through `act`), so `text` already says how that ended. Never throws.
+ */
+export type BusyRetry = () => Promise<{ submitted: boolean; text: string }>;
+
+/** The memories with a wait running now: a second wait on the same run never starts beside it (one note per wait). Not persisted. */
+const waiting = new WeakSet<object>();
+
+/**
  * After an action that may submit (a click, a key press, a submit): while the page is busy, wait (Stop and Pause are checked before every
  * check). Returns '' when the page was not busy, a sentence for the model when it waited, or the retry text when it is still busy after the
- * total wait. A page still busy after the retry asks the owner to take over (the handoff ends the chunk). Never throws.
+ * total wait. With `retry` (a sign-in the harness can type again, E58.22) the harness retries itself instead of asking the model to, and
+ * the retry's own wait follows. A page still busy after the retry asks the owner to take over (the handoff ends the chunk). Never throws.
  */
-export async function waitWhileBusy(ctx: BrowserContext): Promise<string> {
-  const first = await pageBusy(ctx);
-  if (!first) {
-    delete ctx.memory.busy;
-    return '';
+export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRetry } = {}): Promise<string> {
+  // A wait already running for this run (a call the model port gave up on, a second reply): this one adds nothing beside it.
+  if (waiting.has(ctx.memory)) return '';
+  waiting.add(ctx.memory);
+  let stuck: { host: string | null; why: string; seconds: number };
+  try {
+    const first = await pageBusy(ctx);
+    if (!first) {
+      delete ctx.memory.busy;
+      return '';
+    }
+    const out = await waitFor(ctx, first);
+    if (typeof out === 'string') return out;
+    stuck = out;
+  } finally {
+    waiting.delete(ctx.memory);
   }
+  const { host } = stuck;
+  if (!ctx.memory.busy?.retried) {
+    // The one retry: the page's own wait starts again after it.
+    ctx.memory.busy = { host, waitedMs: 0, retried: true };
+    if (!opts.retry) return ` ${BUSY_RETRY_TEXT}`;
+    let done: { submitted: boolean; text: string };
+    try {
+      done = await opts.retry();
+    } catch {
+      done = { submitted: false, text: '' };
+    }
+    if (done.submitted) return ` The page was still loading after ${stuck.seconds} s, so the run reloaded it and signed in again itself. ${done.text}`.trimEnd();
+    // The retry could not get as far as the submit: the owner takes over now.
+  }
+  return takeOver(ctx, host);
+}
+
+/** The wait itself: '' (stopped), the model's sentence when the page finished, or what is known of a page still busy after the whole wait. */
+async function waitFor(ctx: BrowserContext, first: string): Promise<string | { host: string | null; why: string; seconds: number }> {
   const clock = ctx.ports.clock;
   const host = hostOf(await currentUrl(ctx));
   const mem: BusyMemory = ctx.memory.busy && ctx.memory.busy.host === host ? ctx.memory.busy : { host, waitedMs: 0 };
@@ -98,12 +139,11 @@ export async function waitWhileBusy(ctx: BrowserContext): Promise<string> {
   }
   ctx.memory.stuckOnPage = true;
   await ctx.note('note', 'busy_wait', `The page is still loading after ${Math.round(mem.waitedMs / 1000)} s (${why}).`, { ok: false });
-  if (!mem.retried) {
-    // The one retry: the page's own wait starts again after it.
-    ctx.memory.busy = { host, waitedMs: 0, retried: true };
-    return ` ${BUSY_RETRY_TEXT}`;
-  }
-  // Waited and retried: the owner takes over, the last resort. The question is the harness's own, never the model's.
+  return { host, why, seconds: Math.round(mem.waitedMs / 1000) };
+}
+
+/** Waited and retried: the owner takes over, the last resort. The question is the harness's own, never the model's. */
+async function takeOver(ctx: BrowserContext, host: string | null): Promise<string> {
   const parsed = ctx.ports.questions.parse({ kind: 'other', input: 'takeover', prompt: busyHandoffPrompt(host) });
   delete ctx.memory.busy;
   if (parsed.ok && (await ctx.askPerson({ ...parsed.spec, source: 'stall' }, Date.now()))) return ' The page is still loading after a retry: the owner was asked to take over. Wait for them.';

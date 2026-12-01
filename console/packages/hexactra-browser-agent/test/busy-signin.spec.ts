@@ -3,8 +3,9 @@
 import { GatePipeline } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 
-import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, busyHandoffPrompt, busyScript } from '../src/busy';
-import { STAY_SIGNED_IN, stayScript, tickStaySignedIn } from '../src/stay-signed-in';
+import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, busyHandoffPrompt, busyScript, waitWhileBusy } from '../src/busy';
+import { fieldEmptyScript, signInRetry, submitControlScript, SUBMIT_SELECTOR } from '../src/sign-in-retry';
+import { STAY_CONFIRM, STAY_NEVER, STAY_SIGNED_IN, stayConfirmScript, stayScript, tickStaySignedIn } from '../src/stay-signed-in';
 import { fakeBrowserRun } from '../src/testing';
 import { click } from '../src/tools/click';
 import type { BrowserContext } from '../src/context';
@@ -103,5 +104,117 @@ describe('stay signed in (E58.9)', () => {
     for (const w of ['Keep me signed in', 'Stay signed in', 'Remember me', 'Remember this device', 'Trust this device', "Don't ask again on this computer", 'keep me logged in']) expect(STAY_SIGNED_IN.test(w)).toBe(true);
     for (const w of ['Sign in', 'I agree to the terms', 'Send me offers']) expect(STAY_SIGNED_IN.test(w)).toBe(false);
     expect(stayScript()).toMatch(/if \(ticked \|\| box\.disabled\) continue;/);
+  });
+});
+
+describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
+  /** A sign-in whose first submit spins forever and whose second works (`works`), or that spins forever both times. */
+  function stuckSignIn(works: boolean) {
+    const h = signInRun('forever');
+    const { run } = h;
+    let submits = 0;
+    let spinning = false;
+    run.browser.busy = () => (spinning ? 'spinner' : null);
+    const typed: string[] = [];
+    const retry = signInRetry(run.ctx as BrowserContext, {
+      passwordSelector: '#password',
+      retype: async () => {
+        typed.push('password');
+        return null;
+      },
+    });
+    // The page: the first submit (the tool's own) spins; the reload clears it; the retry's click spins again unless `works`.
+    const act = run.browser.act.bind(run.browser);
+    run.browser.act = async (action: Record<string, unknown>, ...rest: unknown[]) => {
+      if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:field-empty */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { empty: true } } };
+      if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:submit-control */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: true } } };
+      if (action.type === 'navigate') spinning = false;
+      if (action.type === 'click' && action.selector === SUBMIT_SELECTOR) {
+        submits += 1;
+        spinning = !works;
+      }
+      return (act as (...a: unknown[]) => Promise<never>)(action, ...rest);
+    };
+    return { ...h, retry, typed, submits: () => submits, spin: () => (spinning = true) };
+  }
+
+  it('spins forever on the first submit and works on the second: reload, retype, real click; one failure note; no question', async () => {
+    const s = stuckSignIn(true);
+    s.spin();
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    expect(out).toMatch(/the run reloaded it and signed in again itself/);
+    expect(out).toMatch(/clicked the sign-in button/);
+    expect(s.typed).toEqual(['password']);
+    expect(s.submits()).toBe(1);
+    expect(s.run.browser.actions.filter((a) => a.type !== 'tabs')).toEqual([
+      { type: 'navigate', url: 'https://www.att.example/signin' },
+      { type: 'click', selector: SUBMIT_SELECTOR },
+    ]);
+    const notes = s.run.store.rows().filter((r) => r.action === 'busy_wait');
+    expect(notes.map((r) => [r.summary, r.ok])).toEqual([['The page is still loading after 180 s (spinner).', false]]);
+    expect(s.run.questions.opened).toEqual([]);
+    expect(s.run.ctx.state.stop).toBeNull();
+  });
+
+  it('spins forever both times: one note per wait (two), then the takeover', async () => {
+    const s = stuckSignIn(false);
+    s.spin();
+    const t0 = s.at();
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    expect(s.at() - t0).toBe(2 * BUSY_WAIT_MS);
+    expect(out).toMatch(/the owner was asked to take over/);
+    expect(s.run.store.rows().filter((r) => r.action === 'busy_wait' && r.ok === false)).toHaveLength(2);
+    expect(s.run.questions.opened).toEqual([{ kind: 'other', input: 'takeover', prompt: busyHandoffPrompt('www.att.example'), source: 'stall' }]);
+    expect(s.run.ctx.state.stop).toBe('pause');
+  });
+
+  it('a retype that is refused asks the owner at once', async () => {
+    const s = stuckSignIn(true);
+    s.spin();
+    const retry = signInRetry(s.run.ctx as BrowserContext, { passwordSelector: '#password', retype: async () => 'refused: the password was already typed 3 times in this run' });
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry });
+    expect(out).toMatch(/the owner was asked to take over/);
+    expect(s.submits()).toBe(0);
+  });
+
+  it('a second wait never starts beside a running one (one note per wait, not three)', async () => {
+    const { run } = signInRun(40_000);
+    const [a, b] = await Promise.all([waitWhileBusy(run.ctx as BrowserContext), waitWhileBusy(run.ctx as BrowserContext)]);
+    expect([a, b].filter((t) => t !== '')).toHaveLength(1);
+    expect(run.store.rows().filter((r) => r.action === 'busy_wait')).toHaveLength(1);
+  });
+
+  it('the page scripts read no value out: the field check compares a length, the submit finder marks a control', () => {
+    expect(fieldEmptyScript('#password')).toMatch(/el\.value\.length === 0/);
+    expect(fieldEmptyScript('#password')).not.toMatch(/return \{ empty: el\.value \}/);
+    expect(submitControlScript('#password').startsWith('/* hexactra:submit-control */')).toBe(true);
+  });
+});
+
+describe('the "keep me signed in" confirmation dialog (E58.22)', () => {
+  it('after the tick, a "Got it" in the dialog that opened gets a real click', async () => {
+    const run = fakeBrowserRun();
+    run.browser.stayBox = true;
+    run.browser.stayConfirm = [false, true];
+    (run.ctx.ext as { busySleep?: (ms: number) => Promise<void> }).busySleep = async () => undefined;
+    expect(await tickStaySignedIn(run.ctx as BrowserContext)).toBe(true);
+    expect(run.browser.actions).toEqual([
+      { type: 'click', selector: '[data-hexactra-stay="1"]' },
+      { type: 'click', selector: '[data-hexactra-stay-ok="1"]' },
+    ]);
+  });
+
+  it('no dialog: nothing more is clicked', async () => {
+    const run = fakeBrowserRun();
+    run.browser.stayBox = true;
+    (run.ctx.ext as { busySleep?: (ms: number) => Promise<void> }).busySleep = async () => undefined;
+    expect(await tickStaySignedIn(run.ctx as BrowserContext)).toBe(true);
+    expect(run.browser.actions).toEqual([{ type: 'click', selector: '[data-hexactra-stay="1"]' }]);
+  });
+
+  it('confirms with "Got it", "OK", "Continue"; never "Cancel"', () => {
+    for (const w of ['Got it', 'OK', 'Okay', 'Continue', 'Got it!', 'I understand']) expect(STAY_CONFIRM.test(w) && !STAY_NEVER.test(w)).toBe(true);
+    for (const w of ['Cancel', 'Close', 'No', 'No thanks', 'Back']) expect(STAY_CONFIRM.test(w) && !STAY_NEVER.test(w)).toBe(false);
+    expect(stayConfirmScript().startsWith('/* hexactra:stay-confirm */')).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import { SecretsProviderError } from '../../../secrets/secrets-provider.port';
 import { actionTarget, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { hostOf } from '@marinoscar/hexactra-browser-agent/policy';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
-import { tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
+import { fieldEmpty, signInRetry, tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
 import {
   appendUsedSavedLogin,
   failureOf,
@@ -23,6 +23,9 @@ import {
   mismatchPrompt,
   notPasswordPrompt,
   PASSWORD_ALREADY_TYPED,
+  PASSWORD_FIELD_NOT_EMPTY,
+  PASSWORD_OTHER_ORIGIN,
+  passwordTyping,
   type LookedUpLogin,
   type SavedLoginFailure,
   type SavedLoginLookup,
@@ -90,6 +93,100 @@ async function usableLogin(ctx: HostContext, action: string, args: Record<string
   return { login, lookup };
 }
 
+/**
+ * Why the password may not be typed now, or null (E58.22, #1264). A typing cut off midway may have gone through: never again. Typed before:
+ * only on the same origin, only into an empty field (the page reloaded, the site cleared it), at most `MAX_PASSWORD_TYPINGS` times a run.
+ */
+async function passwordRefusal(ctx: HostContext, attempt: NonNullable<ReturnType<typeof sl>['attempt']>, itemId: string, origin: string, selector: string): Promise<{ text: string; summary: string } | null> {
+  if (attempt.password === 'typing') {
+    return {
+      text: "A previous attempt was cut off while typing this login's password, so it may already be typed. Look at the page: if you are signed in, carry on. If not, do not type it again: ask the owner to sign in with request_human, kind \"login\", input \"credentials\".",
+      summary: 'refused: the password may already have been typed',
+    };
+  }
+  const may = passwordTyping(sl(ctx), itemId, origin);
+  if (may === 'limit') return { text: PASSWORD_ALREADY_TYPED, summary: 'refused: the password was already typed 3 times in this run' };
+  if (may === 'other_origin') return { text: PASSWORD_OTHER_ORIGIN, summary: 'refused: the password was typed on another address in this run' };
+  if (may === 'again' && (await fieldEmpty(ctx as never, selector)) !== true) return { text: PASSWORD_FIELD_NOT_EMPTY, summary: 'refused: the password field is not empty' };
+  return null;
+}
+
+/** Types the fields of a saved login through the browser host, each with its crash-safe phase. The fields typed, or the failure text. */
+async function typeLogin(
+  ctx: HostContext,
+  args: Record<string, unknown>,
+  started: number,
+  login: LookedUpLogin,
+  lookup: SavedLoginLookup,
+  todo: ReadonlyArray<readonly ['username' | 'password', string | null]>,
+  submit: boolean,
+): Promise<string[] | string> {
+  const mem = sl(ctx);
+  const key = loginKey(login.itemId, lookup.origin);
+  const attempt = mem.attempt && mem.attempt.itemId === login.itemId ? mem.attempt : (mem.attempt = { ref: login.ref, itemId: login.itemId });
+  const label = loginLabel(login.name, login.username);
+  const done: string[] = [];
+  for (const [i, [field, selector]] of todo.entries()) {
+    // The phase is written before the keystrokes and the field is `typed` only after the fabric says so.
+    attempt[field] = 'typing';
+    await persistSavedSecrets(ctx);
+    await ctx.note('note', 'saved_login_phase', `typing the ${field} of the saved login ${label}`);
+    await ctx.setActivity('acting', { action: { type: 'type', selector, secret: '', submit }, target: actionTarget({ selector: selector! }, ctx.ext.state.marks.values()) });
+    try {
+      await ctx.ext.fabric.session.typeFromProvider(ctx.ext.fabric.sessionId(), { itemId: login.itemId, field, selector: selector!, purpose: 'login', clear: true, submit: submit && i === todo.length - 1, ...loginOpts(ctx) });
+    } catch (e) {
+      // A refusal is definitive: nothing was typed. A crash, a lost connection or a timeout is not: the field may be typed.
+      if (definitiveRefusal(e)) attempt[field] = undefined;
+      await persistSavedSecrets(ctx);
+      return await savedLoginFailure(ctx, 'sign_in_with_saved_login', args, e, started, { name: login.name, origin: lookup.origin });
+    } finally {
+      await ctx.setActivity('thinking');
+    }
+    attempt[field] = 'typed';
+    await noteFilledInput(ctx, selector!, field === 'password' ? 'Password' : 'Username');
+    if (field === 'password') mem.passwordTyped = [...(mem.passwordTyped ?? []), key];
+    await markUsed(ctx, login, lookup);
+    await persistSavedSecrets(ctx);
+    done.push(field);
+  }
+  return done;
+}
+
+/**
+ * The harness's retype after it reloaded a sign-in that kept loading (E58.22): the same login, on the same exact origin (the page's origin
+ * now, read from the browser), into the empty fields, without submitting (the retry clicks). The same rules as the model's call, and a step
+ * of the trace. Null when typed, or the reason it was not (then the owner takes over).
+ */
+async function retypeLogin(ctx: HostContext, login: LookedUpLogin, lookup: SavedLoginLookup, usernameSelector: string | null, passwordSelector: string): Promise<string | null> {
+  const started = Date.now();
+  const args = { ref: login.ref, username_selector: usernameSelector, password_selector: passwordSelector, submit: false, retry: true };
+  if (sl(ctx).stopped) return 'saved logins are off for this run';
+  if (originOf(await currentUrl(ctx)) !== lookup.origin) {
+    await refuseSaved(ctx, 'sign_in_with_saved_login', args, started, '', 'refused: the page is on another address after the reload');
+    return 'the page is on another address after the reload';
+  }
+  const mem = sl(ctx);
+  const attempt = mem.attempt && mem.attempt.itemId === login.itemId ? mem.attempt : (mem.attempt = { ref: login.ref, itemId: login.itemId });
+  // A new attempt on the reloaded page: the username is typed again when it was typed by the call being retried.
+  attempt.username = undefined;
+  const refused = await passwordRefusal(ctx, attempt, login.itemId, lookup.origin, passwordSelector);
+  if (refused) {
+    await refuseSaved(ctx, 'sign_in_with_saved_login', args, started, refused.text, refused.summary);
+    return refused.summary;
+  }
+  const todo = (
+    [
+      ['username', usernameSelector],
+      ['password', passwordSelector],
+    ] as const
+  ).filter(([, selector]) => selector);
+  const done = await typeLogin(ctx, args, started, login, lookup, todo, false);
+  if (typeof done === 'string') return 'the saved login could not be typed again';
+  await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
+  await ctx.record('action', 'sign_in_with_saved_login', args, true, `typed the saved login ${loginLabel(login.name, login.username)} again, after reloading the page that kept loading`, started, undefined, { secret: true });
+  return null;
+}
+
 export const savedLoginTools = [
   defineRunnerTool({
     group: 'secrets',
@@ -136,7 +233,7 @@ export const savedLoginTools = [
     family: 'secrets',
     name: 'sign_in_with_saved_login',
     description:
-      "Sign in with a login the owner saved, on the page now on screen: types its username and password into the fields you name with real keystrokes. You never see either. `ref` comes from saved_logins and must be marked exact. When the site asks for the username and the password on separate pages, pass one selector per call and null for the other. `submit` presses Enter after the last field typed. `password_selector` must name the password field itself (an input of type password): a saved password is not typed into any other field. A password is typed at most once per run: if the site rejects it, ask the owner.",
+      "Sign in with a login the owner saved, on the page now on screen: types its username and password into the fields you name with real keystrokes. You never see either. `ref` comes from saved_logins and must be marked exact. When the site asks for the username and the password on separate pages, pass one selector per call and null for the other. `submit` presses Enter after the last field typed. `password_selector` must name the password field itself (an input of type password): a saved password is not typed into any other field. A password is typed again only on the same address and only into an empty password field (the page reloaded, or the site cleared it), at most 3 times per run; if the site rejects it, ask the owner.",
     parameters: z.object({ ref: z.string().min(1).max(40), username_selector: z.string().max(2000).nullable(), password_selector: z.string().max(2000).nullable(), submit: z.boolean() }),
     execute: async (ctx: HostContext, { ref, username_selector, password_selector, submit }) => {
       const started = Date.now();
@@ -146,13 +243,14 @@ export const savedLoginTools = [
       if (typeof pre === 'string') return pre;
       const { login, lookup } = pre;
       const mem = sl(ctx);
-      const key = loginKey(login.itemId, lookup.origin);
       const attempt = mem.attempt && mem.attempt.itemId === login.itemId ? mem.attempt : (mem.attempt = { ref: login.ref, itemId: login.itemId });
-      // A password is typed once per login and site in a run, whatever happened: repeated wrong passwords lock accounts.
-      if (password_selector && attempt.password === 'typing') {
-        return refuseSaved(ctx, 'sign_in_with_saved_login', args, started, "A previous attempt was cut off while typing this login's password, so it may already be typed. Look at the page: if you are signed in, carry on. If not, do not type it again: ask the owner to sign in with request_human, kind \"login\", input \"credentials\".", 'refused: the password may already have been typed');
+      if (password_selector) {
+        const again = passwordTyping(mem, login.itemId, lookup.origin) === 'again';
+        const refused = await passwordRefusal(ctx, attempt, login.itemId, lookup.origin, password_selector);
+        if (refused) return refuseSaved(ctx, 'sign_in_with_saved_login', args, started, refused.text, refused.summary);
+        // E58.22: typing the password again (a reloaded page) types the username again too, when the model names its field.
+        if (again) attempt.username = undefined;
       }
-      if (password_selector && mem.passwordTyped?.includes(key)) return refuseSaved(ctx, 'sign_in_with_saved_login', args, started, PASSWORD_ALREADY_TYPED, 'refused: the password was already typed in this run');
       const todo = (
         [
           ['username', username_selector],
@@ -161,37 +259,20 @@ export const savedLoginTools = [
       ).filter(([field, selector]) => selector && !(field === 'username' && attempt.username === 'typed'));
       if (todo.length === 0) return 'The username was already typed on this page. Pass the password_selector to type the password.';
       const label = loginLabel(login.name, login.username);
-      const done: string[] = [];
       // E58.9: keep the owner signed in on this profile (the page's own "Keep me signed in" box), before the password is typed and submitted.
       const stayed = todo.some(([field]) => field === 'password') ? await tickStaySignedIn(ctx as never) : false;
-      for (const [i, [field, selector]] of todo.entries()) {
-        // The phase is written before the keystrokes and the field is `typed` only after the fabric says so.
-        attempt[field] = 'typing';
-        await persistSavedSecrets(ctx);
-        await ctx.note('note', 'saved_login_phase', `typing the ${field} of the saved login ${label}`);
-        await ctx.setActivity('acting', { action: { type: 'type', selector, secret: '', submit }, target: actionTarget({ selector: selector! }, ctx.ext.state.marks.values()) });
-        try {
-          await ctx.ext.fabric.session.typeFromProvider(ctx.ext.fabric.sessionId(), { itemId: login.itemId, field, selector: selector!, purpose: 'login', clear: true, submit: submit && i === todo.length - 1, ...loginOpts(ctx) });
-        } catch (e) {
-          // A refusal is definitive: nothing was typed. A crash, a lost connection or a timeout is not: the field may be typed.
-          if (definitiveRefusal(e)) attempt[field] = undefined;
-          await persistSavedSecrets(ctx);
-          return await savedLoginFailure(ctx, 'sign_in_with_saved_login', args, e, started, { name: login.name, origin: lookup.origin });
-        } finally {
-          await ctx.setActivity('thinking');
-        }
-        attempt[field] = 'typed';
-        await noteFilledInput(ctx, selector!, field === 'password' ? 'Password' : 'Username');
-        if (field === 'password') mem.passwordTyped = [...(mem.passwordTyped ?? []), key];
-        await markUsed(ctx, login, lookup);
-        await persistSavedSecrets(ctx);
-        done.push(field);
-      }
+      const done = await typeLogin(ctx, args, started, login, lookup, todo, submit);
+      if (typeof done === 'string') return done;
       await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
       const typedPassword = done.includes('password');
       await ctx.record('action', 'sign_in_with_saved_login', args, true, typedPassword ? `signed in with the saved login ${label}` : `typed the username of the saved login ${label}`, started, undefined, { secret: true });
-      // E58.9: a sign-in still loading after the submit is waited for here, not re-read by the model.
-      const waited = submit ? await waitWhileBusy(ctx as never) : '';
+      // E58.9: a sign-in still loading after the submit is waited for here, not re-read by the model. E58.22: still loading after the wait,
+      // the harness itself reloads, types the saved login again, ticks "keep me signed in" and clicks the sign-in button; then the owner.
+      const retry =
+        typedPassword && password_selector
+          ? signInRetry(ctx as never, { passwordSelector: password_selector, retype: () => retypeLogin(ctx, login, lookup, done.includes('username') ? username_selector : null, password_selector) })
+          : undefined;
+      const waited = submit ? await waitWhileBusy(ctx as never, retry ? { retry } : {}) : '';
       const kept = stayed ? ' Ticked the page\'s "keep me signed in" box.' : '';
       return typedPassword
         ? `Typed ${done.join(' and ')} of the saved login ${ref}${submit ? ' and submitted' : ''}.${kept} Check the page.${waited}`

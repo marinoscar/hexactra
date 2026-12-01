@@ -524,17 +524,80 @@ describe('saved logins: the authenticator code', () => {
   });
 });
 
-describe('saved logins: a rejected password is not retried', () => {
-  it('types the password once per login and site in a run: the second request is refused and sends the model to the owner', async () => {
+describe('saved logins: a password is typed again only into an empty field, on the same address, at most 3 times (E58.22)', () => {
+  it('a second request while the field still holds the password is refused and sends the model to the owner', async () => {
     const o = await owner('rejected');
     const fabric = fakeSecretsFabric(LOGIN_PAGE);
     const a = scriptedAi([[lookup, signIn(), lookup, signIn(), credentials()]]);
     const run = await o.newRun();
     expect(await runnerOf(fabric, a.ai, secretsSeam().seam).advance(run.id, o.userId, null)).toBe('waiting_human');
-    expect(a.outputs[3]).toContain("That login's password was already typed in this run");
-    expect(a.outputs[3]).toContain('do not try it again');
+    expect(a.outputs[3]).toContain('The password field is not empty');
     expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(1);
-    expect(await prisma.runStep.count({ where: { runId: run.id, ok: false, summary: 'refused: the password was already typed in this run' } })).toBe(1);
+    expect(await prisma.runStep.count({ where: { runId: run.id, ok: false, summary: 'refused: the password field is not empty' } })).toBe(1);
+  });
+
+  it('after a reload empties the field it is typed again, up to 3 times in a run; the fourth is refused', async () => {
+    const o = await owner('retype');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    // Each call a little different, as a model's would be (the stall detector counts identical calls).
+    const reloadAs = (reason: string): Call => ['navigate', { url: LOGIN_PAGE, reason }];
+    const a = scriptedAi([[lookup, signIn(), reloadAs('reload')], [signIn({ submit: false }), reloadAs('reload again')], [signIn({ username_selector: null }), reloadAs('one more reload')], [signIn({ username_selector: null, submit: false }), credentials()]]);
+    const run = await o.newRun();
+    expect(await runnerOf(fabric, a.ai, secretsSeam().seam).advance(run.id, o.userId, null)).toBe('waiting_human');
+    expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(3);
+    // The username field was emptied by the reload too: typed again with the password when the model names it.
+    expect(fabric.typed().filter((c) => c.field === 'username')).toHaveLength(2);
+    expect(a.outputs[7]).toContain('already typed 3 times in this run');
+    expect(await prisma.runStep.count({ where: { runId: run.id, ok: true, action: 'sign_in_with_saved_login' } })).toBe(3);
+    expect(await prisma.runStep.count({ where: { runId: run.id, ok: false, summary: 'refused: the password was already typed 3 times in this run' } })).toBe(1);
+    const seen = await everythingAbout(run.id);
+    for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
+  });
+
+  it('a sign-in that spins forever on the first submit and works on the second: the harness reloads, retypes and clicks, with one note', async () => {
+    const o = await owner('busyretry');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    // The site: the first submit (Enter after the password) spins forever; the retry's real click on the sign-in button works.
+    fabric.page.busy = () => (fabric.actions.some((x) => x.type === 'click' && x.selector === '[data-hexactra-submit="1"]') ? null : 'spinner');
+    const a = scriptedAi([[lookup, signIn(), finish('Signed in.')]]);
+    const run = await o.newRun();
+    const runner = runnerOf(fabric, a.ai, secretsSeam().seam);
+    let now = Date.now();
+    runner.clock = () => now;
+    runner.busySleep = async (ms) => {
+      now += ms;
+    };
+    expect(await runner.advance(run.id, o.userId, null)).toBe('succeeded');
+    expect(a.outputs[1]).toContain('the run reloaded it and signed in again itself');
+    expect(a.outputs[1]).toContain('clicked the sign-in button');
+    // Typed twice, by the fabric; the model never saw it. The reload and the real click are actions of the trace.
+    expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
+    expect(fabric.actions.filter((x) => x.type === 'navigate' || (x.type === 'click' && x.selector === '[data-hexactra-submit="1"]')).map((x) => x.type)).toEqual(['navigate', 'click']);
+    const notes = await prisma.runStep.findMany({ where: { runId: run.id, action: 'busy_wait' }, orderBy: { seq: 'asc' } });
+    expect(notes.map((n) => [n.summary, n.ok])).toEqual([['The page is still loading after 180 s (spinner).', false]]);
+    expect(await prisma.runStep.count({ where: { runId: run.id, ok: true, summary: { contains: 'again, after reloading the page that kept loading' } } })).toBe(1);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+    const seen = await everythingAbout(run.id);
+    for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
+  });
+
+  it('spinning forever after the retry too: the owner is asked to take over, one failure note per wait', async () => {
+    const o = await owner('busytakeover');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.page.busy = () => 'spinner';
+    const a = scriptedAi([[lookup, signIn()]]);
+    const run = await o.newRun();
+    const runner = runnerOf(fabric, a.ai, secretsSeam().seam);
+    let now = Date.now();
+    runner.clock = () => now;
+    runner.busySleep = async (ms) => {
+      now += ms;
+    };
+    expect(await runner.advance(run.id, o.userId, null)).toBe('waiting_human');
+    expect(a.outputs[1]).toContain('the owner was asked to take over');
+    expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
+    expect(await prisma.runStep.count({ where: { runId: run.id, action: 'busy_wait', ok: false } })).toBe(2);
+    expect([...fabric.handoffs.values()]).toEqual([expect.objectContaining({ input: 'takeover', kind: 'other' })]);
   });
 });
 

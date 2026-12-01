@@ -4,39 +4,9 @@
 import { ACTION_TIMEOUT_MS } from './browser-port';
 import { act } from './act';
 import type { BrowserContext } from './context';
+import { STAY_CONFIRM_SELECTOR, STAY_SELECTOR, stayConfirmScript, stayScript } from './stay-script';
 
-/** The words of a box that keeps a sign-in (any case). */
-export const STAY_SIGNED_IN = /keep me (signed|logged) ?in|stay (signed|logged) ?in|remember me|remember (this|my) (device|computer|browser)|trust this (device|computer|browser)|don.t ask (again )?on this (device|computer|browser)/i;
-
-/**
- * The page script that finds an unticked box with those words (its label, its `aria-label`, or the text around it) and marks the element a
- * click should land on (the box, or its label when the box itself is hidden, as styled boxes are) with `data-hexactra-stay`. Returns
- * `{ found: true }` or `{ found: false }`; no page text leaves the page. The marker comment lets a test fabric recognise it.
- */
-export function stayScript(): string {
-  return `/* hexactra:stay-signed-in */(() => {
-  const words = ${STAY_SIGNED_IN.toString()};
-  for (const old of document.querySelectorAll('[data-hexactra-stay]')) old.removeAttribute('data-hexactra-stay');
-  const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  const textOf = (el) => (el ? (el.innerText || el.textContent || '') : '').replace(/\\s+/g, ' ').trim().slice(0, 200);
-  const boxes = [...document.querySelectorAll('input[type=checkbox]'), ...document.querySelectorAll('[role=checkbox]')];
-  for (const box of boxes) {
-    const ticked = box.tagName === 'INPUT' ? box.checked : box.getAttribute('aria-checked') === 'true';
-    if (ticked || box.disabled) continue;
-    const label = (box.id && document.querySelector('label[for="' + CSS.escape(box.id) + '"]')) || box.closest('label');
-    const named = [box.getAttribute('aria-label') || '', textOf(label), textOf(box.parentElement), textOf(box.parentElement && box.parentElement.parentElement)];
-    if (!named.some((t) => t.length <= 200 && words.test(t))) continue;
-    const target = shown(box) ? box : shown(label) ? label : null;
-    if (!target) continue;
-    target.setAttribute('data-hexactra-stay', '1');
-    return { found: true };
-  }
-  return { found: false };
-})()`;
-}
-
-/** The selector `stayScript` marks. */
-export const STAY_SELECTOR = '[data-hexactra-stay="1"]';
+export * from './stay-script';
 
 /** Tick the page's "keep me signed in" box when it has an unticked one (E58.9). Returns whether it clicked. Never throws. */
 export async function tickStaySignedIn(ctx: BrowserContext): Promise<boolean> {
@@ -45,8 +15,38 @@ export async function tickStaySignedIn(ctx: BrowserContext): Promise<boolean> {
     const v = op.state === 'succeeded' ? (op.result?.value as { found?: unknown } | null | undefined) : null;
     if (!v || v.found !== true) return false;
     const out = await act(ctx, { type: 'click', selector: STAY_SELECTOR }, 'keep the owner signed in on this browser');
-    return out.startsWith('ok');
+    if (!out.startsWith('ok')) return false;
+    await confirmStaySignedIn(ctx);
+    return true;
   } catch {
     return false;
   }
+}
+
+/** How long a "keep me signed in" confirmation dialog is looked for after the tick, and how often (E58.22). */
+export const STAY_CONFIRM_WAIT_MS = 2_000;
+export const STAY_CONFIRM_POLL_MS = 250;
+
+/**
+ * The dialog some sites open after the box is ticked ("Heads up... Cancel / Got it", E58.22, #1264): its confirming button gets a real
+ * click (a step of the trace), never "Cancel". Looked for for two seconds after the tick; nothing happens when no such dialog opens.
+ * Returns whether it confirmed one. Never throws.
+ */
+export async function confirmStaySignedIn(ctx: BrowserContext): Promise<boolean> {
+  const sleep = (ms: number) => (ctx.ext.busySleep ? ctx.ext.busySleep(ms) : new Promise<void>((r) => setTimeout(r, ms)));
+  try {
+    for (let waited = 0; waited <= STAY_CONFIRM_WAIT_MS; waited += STAY_CONFIRM_POLL_MS) {
+      const op = await ctx.ext.browser.act({ type: 'evaluate', script: stayConfirmScript(), await_promise: false }, ACTION_TIMEOUT_MS);
+      const v = op.state === 'succeeded' ? (op.result?.value as { found?: unknown } | null | undefined) : null;
+      if (v && v.found === true) {
+        const out = await act(ctx, { type: 'click', selector: STAY_CONFIRM_SELECTOR }, 'confirm "keep me signed in" in the dialog it opened');
+        return out.startsWith('ok');
+      }
+      if (op.state !== 'succeeded' || ctx.ports.control.requested || ctx.ports.control.pauseRequested) return false;
+      await sleep(STAY_CONFIRM_POLL_MS);
+    }
+  } catch {
+    // Nothing to confirm.
+  }
+  return false;
 }

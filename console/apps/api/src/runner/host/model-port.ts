@@ -5,6 +5,14 @@ import { AiError, defineTool, type AiService } from '@marinoscar/platform-api/ai
 import { ModelUnavailable, type ModelPort, type ModelRequest, type ModelResult } from '@marinoscar/hexactra-agent';
 import { BROWSER_AGENT_FEATURE_ID } from '../browser-agent.feature';
 
+/**
+ * How long one tool call may run before the platform's tool loop gives up on it (E58.22, #1264). The platform's default is 30 s, which cut off
+ * the busy wait of a sign-in (3 minutes, then the harness's own retry and a second wait): the model was told "timed out" and went on while
+ * the wait kept running unseen, so the retry's result never reached anyone and several waits ran at once. A tool that waits (the busy wait,
+ * `wait_for`, a download) now finishes within the call; Stop and Pause are still checked by the wait itself every couple of seconds.
+ */
+export const AGENT_TOOL_TIMEOUT_MS = 10 * 60_000;
+
 /** AI error codes that send a chunk to the tier's fallback model (#405). */
 const FALLBACK_CODES: ReadonlySet<string> = new Set(['AI_PROVIDER_UNAVAILABLE', 'AI_RATE_LIMITED', 'AI_MODEL_NOT_REACHABLE']);
 
@@ -30,6 +38,7 @@ export class AiModelPort implements ModelPort {
           input: req.input as never,
           tools,
           maxSteps: req.maxSteps,
+          toolTimeoutMs: AGENT_TOOL_TIMEOUT_MS,
           ...(req.maxOutputTokens !== undefined ? { maxOutputTokens: req.maxOutputTokens } : {}),
           onStep: (step) => {
             const now = Date.now();

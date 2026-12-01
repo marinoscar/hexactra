@@ -103,6 +103,8 @@ export class GoalRunnerService {
 
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number = Date.now;
+  /** How a busy page's wait sleeps between checks (E58.9); a timer when absent. Tests replace it with one that moves `clock`. */
+  busySleep?: (ms: number) => Promise<void>;
 
   /** The collaborators the host layer binds, as they are now (a test may replace `artifacts`, `approvals`, `secrets` or `clock`). */
   private deps(): HostDeps {
@@ -134,6 +136,7 @@ export class GoalRunnerService {
       skills: this.skills,
       agentFiles: this.agentFiles,
       clock: () => this.clock(),
+      ...(this.busySleep ? { busySleep: this.busySleep } : {}),
       log: this.log,
     };
   }

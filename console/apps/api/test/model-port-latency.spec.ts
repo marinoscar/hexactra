@@ -2,7 +2,7 @@
 // less the tools that step ran, as the platform's tool loop calls `onStep` after a step's tools and asks the model again at once.
 import type { AiService } from '@marinoscar/platform-api/ai';
 
-import { AiModelPort } from '../src/runner/host/model-port';
+import { AGENT_TOOL_TIMEOUT_MS, AiModelPort } from '../src/runner/host/model-port';
 
 describe('AiModelPort latency', () => {
   afterEach(() => jest.useRealTimers());
@@ -39,5 +39,16 @@ describe('AiModelPort latency', () => {
     const seen: number[] = [];
     await new AiModelPort({ forUser: () => ({ runTools }) } as unknown as AiService, 'u', null).runTools({ route: { params: {} }, instructions: 'i', input: [], tools: [], maxSteps: 1, signal: new AbortController().signal, onStep: (s: { latencyMs?: number }) => seen.push(s.latencyMs ?? -1) } as never);
     expect(seen).toEqual([0]);
+  });
+
+  it("gives every tool call ten minutes, not the platform's 30 s: a sign-in's busy wait and its retry finish inside the call (E58.22)", async () => {
+    let seen: unknown;
+    const runTools = jest.fn(async (req: { toolTimeoutMs?: number }) => {
+      seen = req.toolTimeoutMs;
+      return { final: { outputText: '' }, steps: [], stopReason: 'completed' };
+    });
+    await new AiModelPort({ forUser: () => ({ runTools }) } as unknown as AiService, 'u', null).runTools({ route: { params: {} }, instructions: 'i', input: [], tools: [], maxSteps: 1, signal: new AbortController().signal, onStep: () => undefined } as never);
+    expect(seen).toBe(AGENT_TOOL_TIMEOUT_MS);
+    expect(AGENT_TOOL_TIMEOUT_MS).toBeGreaterThan(2 * 180_000);
   });
 });
