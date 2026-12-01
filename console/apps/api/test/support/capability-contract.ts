@@ -157,6 +157,16 @@ export function describeCapabilityContract(name: string, make: () => ContractWor
         expect(missing.ok ? 'ok' : missing.code).toBe('NOT_FOUND');
       });
 
+      it('moves a file to the trash (E58.23): it is no longer found or listed', async () => {
+        const docs = w.hub.documents(w.a.ctx());
+        const folder = await docs.createFolder({ name: 'trash folder' });
+        const f = await docs.uploadFile({ name: 'mistake.txt', contentType: 'text/plain', bytes: Buffer.from('uploaded twice'), folderId: folder.id });
+        await docs.trashFile(f.id);
+        const gone = await outcome(docs.getFile(f.id));
+        expect(gone.ok ? 'ok' : gone.code).toBe('NOT_FOUND');
+        expect((await docs.searchFiles({ folderId: folder.id })).items.map((x) => x.id)).not.toContain(f.id);
+      });
+
       it('creates a document, reads its text back, and appends', async () => {
         const docs = w.hub.documents(w.a.ctx());
         const d = await docs.createDocument({ title: 'contract document', text: 'first paragraph' });

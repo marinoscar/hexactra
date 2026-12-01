@@ -11,7 +11,7 @@
 // It is a double, not a model of any provider: it checks what the neutral contract promises (paging, raw sheet values, notify
 // defaults, idempotency keys, the abort signal) and can be told to fail (`failNext`). The gates (capability off, permission
 // missing, validation, limits) are the hub's, not the fake's, so they behave the same here as with a real adapter.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 import {
@@ -146,7 +146,7 @@ export class FakeAccount {
   }
 
   addFile(f: Partial<FileInfo> & { name: string }): FileInfo {
-    const file: FileInfo = { id: f.id ?? newId('file'), name: f.name, kind: f.kind ?? 'other', mimeType: f.mimeType ?? 'application/octet-stream', size: f.size ?? null, modifiedAt: f.modifiedAt ?? new Date().toISOString(), webUrl: f.webUrl ?? null, parentId: f.parentId ?? null };
+    const file: FileInfo = { id: f.id ?? newId('file'), name: f.name, kind: f.kind ?? 'other', mimeType: f.mimeType ?? 'application/octet-stream', size: f.size ?? null, modifiedAt: f.modifiedAt ?? new Date().toISOString(), webUrl: f.webUrl ?? null, parentId: f.parentId ?? null, ...(f.sha256 ? { sha256: f.sha256 } : {}) };
     this.files.push(file);
     return file;
   }
@@ -492,6 +492,13 @@ export class FakeCapabilityProvider implements CapabilityProvider {
         a.writes.push({ method: 'documents.createFolder', id: folder.id });
         return folder;
       },
+      trashFile: async (id: string) => {
+        const a = await this.enter(ctx, 'documents', 'trashFile', [id]);
+        const i = a.files.findIndex((x) => x.id === id);
+        if (i < 0) throw new CapabilityError('NOT_FOUND');
+        a.files.splice(i, 1);
+        a.writes.push({ method: 'documents.trashFile', id });
+      },
     };
   }
 
@@ -541,8 +548,9 @@ export class FakeCapabilityProvider implements CapabilityProvider {
           input.stream.destroy();
         }
         if (got !== input.size) throw new CapabilityError('PROVIDER_ERROR', { status: 0, reason: 'INTERRUPTED' });
-        const f = a.addFile({ id: newId('created-file'), name: input.name, kind: input.contentType === 'application/pdf' ? 'pdf' : 'other', mimeType: input.contentType, size: got, parentId: input.folderId ?? null });
-        a.uploads.set(f.id, Buffer.concat(chunks));
+        const all = Buffer.concat(chunks);
+        const f = a.addFile({ id: newId('created-file'), name: input.name, kind: input.contentType === 'application/pdf' ? 'pdf' : 'other', mimeType: input.contentType, size: got, parentId: input.folderId ?? null, sha256: createHash('sha256').update(all).digest('hex') });
+        a.uploads.set(f.id, all);
         a.writes.push({ method: 'files.putFile', id: f.id });
         return { id: f.id, name: f.name, ...(f.webUrl ? { webUrl: f.webUrl } : {}) };
       },

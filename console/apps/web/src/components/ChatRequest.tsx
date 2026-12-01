@@ -48,8 +48,8 @@ export function settledText(q: Pick<Question, 'input'>, answer: AnswerBody): str
   // Never the value; whether the site was asked to remember it, when that was offered.
   // The near match allowed here (E58.15): nothing was typed.
   if (q.input === 'credentials' && answer.useNearMatch) return 'Saved login allowed here';
-  // "Save this sign-in" ticked (E37.16): saved once the sign-in works.
-  if (q.input === 'credentials' && answer.saveLogin === true) return answer.remember ? 'Provided · Remembered on this device · Saved once the sign-in works' : 'Provided · Saved once the sign-in works';
+  // "Save this login" ticked (E58.23): saved on entry.
+  if (q.input === 'credentials' && answer.saveLogin === true) return answer.remember ? 'Provided · Remembered on this device · Saved to your logins' : 'Provided · Saved to your logins';
   if (q.input === 'secret' || q.input === 'credentials') return answer.remember ? 'Provided · Remembered on this device' : 'Provided';
   // "Don't ask again" was ticked (#555): the approval is remembered.
   if (answer.rememberRule && (q.input === 'none' || answer.value === 'approve')) return "Allowed · won't ask again";

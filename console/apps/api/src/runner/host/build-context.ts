@@ -55,8 +55,8 @@ import { buildSavedCardTools } from './tools/saved-card-tools';
 import { savedIdentityTools } from './tools/saved-identity';
 import { savedLoginTools } from './tools/saved-logins';
 import { passkeyTools } from './tools/passkeys';
-import { offerSavingLoginAtEnd, proposeMemory, proposeSavingLogin } from './tools/propose';
-import { settleSignInAtEnd, signInTyped, withSignInWatch } from './save-sign-in';
+import { proposeMemory, proposeSavingLogin } from './tools/propose';
+import { signInTyped } from './save-sign-in';
 import { kgraphObserverFor } from './kgraph/kgraph-observer';
 import { surfaceCapture } from './kgraph/surface';
 import { subProcedures } from './kgraph/sub-procedure';
@@ -151,12 +151,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.
   const isolated = benchmarkIsolated(run);
   const observer = isolated ? undefined : await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
-  // Set once the context exists (#1179): the run's last offers, made while its browser is still open.
-  let beforeFinish: ((to: 'succeeded' | 'failed' | 'cancelled') => Promise<void>) | null = null;
-  // "Save this sign-in" ticked on the sign-in card (E37.16): the steps after the typed password are watched for the sign-in to work.
-  const watchSignIn = flags.saveLogin && !isolated;
-  const observerPort = watchSignIn ? withSignInWatch(() => ctx, observer) : observer;
-  const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, beforeFinish: async (to) => beforeFinish?.(to), ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
+  // E58.23: a sign-in the owner gives on a card is saved as it is typed (save on entry): no watch for the sign-in to work, no end-of-run card.
+  const observerPort = observer;
+  const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
     store,
@@ -232,14 +229,6 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ext,
   });
   const ctx: HostContext = loop.context;
-  // At the end of a run that may save sign-ins: a sign-in ticked on its card and not saved yet is saved, or a step says why not (E37.16);
-  // then, for a sign-in answered where the card could not show the choice, "Save this login?" when the agent did not offer it (#1179).
-  if (watchSignIn) {
-    beforeFinish = async (to) => {
-      await settleSignInAtEnd(ctx, to);
-      if (to === 'succeeded') await offerSavingLoginAtEnd(ctx);
-    };
-  }
 
   // The saved cards' own context: the rules of a card are in saved-card-tools; this hands them the run's helpers.
   const cardCtx: SavedCardToolsContext = buildSavedCardContext(ctx);

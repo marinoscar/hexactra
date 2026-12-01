@@ -631,8 +631,8 @@ export function validateAnswer(
   }
   if (a.saveLogin !== undefined && q.input !== 'save_login') {
     if (q.input !== 'credentials') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card or a sign-in that offers it');
-    if (!q.saveOffer) throw new AnswerInvalidError('This sign-in offered no "Save this sign-in" option');
-    if (a.outcome === 'cancelled') throw new AnswerInvalidError('"Save this sign-in" goes with the sign-in, not with a decline');
+    if (!q.saveOffer) throw new AnswerInvalidError('This sign-in offered no "Save this login" option');
+    if (a.outcome === 'cancelled') throw new AnswerInvalidError('"Save this login" goes with the sign-in, not with a decline');
   }
   if (a.neverForSite !== undefined) {
     if (q.input !== 'save_login') throw new AnswerInvalidError('neverForSite is only for a "Save this login?" card');
@@ -680,7 +680,8 @@ export function validateAnswer(
       if (user.length === 0) fail('The username is empty');
       if (/[\r\n]/.test(user)) fail('The username must be one line');
       if (!a.secret) fail('The password is empty');
-      // "Save this sign-in" (E37.16): recorded only on a card that offered it, ticked or not.
+      // "Save this login" (E58.23: saved on entry when ticked, the default in the app): recorded on a card that offered it, ticked or not.
+      // The decline is recorded as `saveRequested: false`, never a value.
       const saving = a.saveLogin;
       const saveSignIn = q.saveOffer ? { saveSignIn: { requested: saving !== undefined, name: saving !== undefined && saving !== true && typeof saving.name === 'string' ? saving.name : null } } : {};
       return { outcome: 'completed', value: user, secret: a.secret, ...remember, ...saveSignIn };

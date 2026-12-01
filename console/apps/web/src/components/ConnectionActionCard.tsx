@@ -19,6 +19,7 @@ const TOOL_WORDS: Record<string, string> = {
   sheet_update: 'change cells of a spreadsheet',
   sheet_create: 'create a spreadsheet',
   folder_create: 'create a folder',
+  file_trash: 'move a file it created to the trash',
   file_upload: 'save a file',
 };
 

@@ -652,7 +652,7 @@ export class QuestionsService {
         message: `${q.input === 'credentials' ? 'A sign-in' : q.input === 'secret' ? 'A code or password' : 'A high-risk confirmation'} cannot be answered from ${where}: answer it in the Hexactra inbox, signed in`,
       });
     }
-    // "Save this sign-in" (E37.16) is the owner's tick on the card, in the signed-in web or Android app only (the channels of "Save this login?").
+    // "Save this login" (E37.16, saved on entry since E58.23) is the owner's tick on the card, in the signed-in web or Android app only.
     if (q.input === 'credentials' && input.saveLogin !== undefined && !maySaveSignInOn(channel)) {
       const where = CHANNEL_RULES[channelId(channel)]?.label ?? channel;
       throw new ForbiddenException({ code: 'CHANNEL_NOT_ALLOWED', message: `Saving a sign-in is ticked only in Hexactra, signed in (the web app or the Android app), not from ${where}. Answer without it from here.` });

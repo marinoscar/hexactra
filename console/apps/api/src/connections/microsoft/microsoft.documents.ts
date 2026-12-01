@@ -51,6 +51,12 @@ function kindOf(item: G): FileInfo['kind'] {
   return 'other';
 }
 
+/** The content's SHA-256 Graph reports (`file.hashes.sha256Hash`, business drives), lowercase; null when it reports none. */
+const sha256Of = (item: G): string | null => {
+  const h = ((item.file as G | undefined)?.hashes as G | undefined)?.sha256Hash;
+  return typeof h === 'string' && /^[0-9a-f]{64}$/i.test(h) ? h.toLowerCase() : null;
+};
+
 export function mapDriveItem(item: G): FileInfo {
   const isFolder = Boolean(item.folder);
   return {
@@ -62,6 +68,7 @@ export function mapDriveItem(item: G): FileInfo {
     modifiedAt: instantOf(item.lastModifiedDateTime),
     webUrl: str(item.webUrl) || null,
     parentId: str((item.parentReference as G | undefined)?.id) || null,
+    ...(sha256Of(item) ? { sha256: sha256Of(item) } : {}),
   };
 }
 
@@ -331,5 +338,10 @@ export class MicrosoftDocuments implements DocumentsCapability {
     const parent = f.parentId ? this.item(await this.ref(f.parentId)) : '/me/drive/root';
     const item = (await this.g.json<G>(this.ctx, { op: 'files.mkdir', method: 'POST', path: `${parent}/children`, json: { name: driveName(f.name), folder: {}, '@microsoft.graph.conflictBehavior': 'rename' }, repeatable: false, capability: 'docs_write' })) as G;
     return mapDriveItem(item);
+  }
+
+  async trashFile(id: string): Promise<void> {
+    // A DELETE in OneDrive moves the item to the recycle bin, where the owner can restore it.
+    await this.g.request(this.ctx, { op: 'files.trash', method: 'DELETE', path: this.item(await this.ref(id)), accept: 'none', capability: 'docs_write' });
   }
 }

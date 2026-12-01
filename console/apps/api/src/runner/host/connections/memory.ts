@@ -27,6 +27,21 @@ export interface ConnectionsMemory {
   fileBytes?: number;
   /** The MCP toolboxes this run opened with `open_toolbox` (E50.17): family ids (`mcp:<connectionId>`). Set only by the tool. */
   toolboxes?: string[];
+  /**
+   * E58.23: the files this run created in an account (uploaded or made), the newest 50: what `file_trash` may move to the trash, and the
+   * content hash of an upload so a second upload of the same bytes under the same name finds the first. Ids, names and hashes; never content.
+   */
+  created?: CreatedFile[];
+}
+
+/** A file this run created in an account (E58.23). */
+export interface CreatedFile {
+  connectionId: string;
+  id: string;
+  name: string;
+  /** The uploaded content's SHA-256 (hex), when the run knew it. */
+  sha256?: string;
+  size?: number;
 }
 
 /** The limits of what a run may read through connections: the agent policy's context section (E39.7). */

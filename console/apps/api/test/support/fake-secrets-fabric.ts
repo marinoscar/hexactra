@@ -263,6 +263,9 @@ export function fakeSecretsFabric(url: string) {
     }
     if (method === 'POST' && path.endsWith('/actions')) {
       const action = opts.body!.action as Record<string, unknown>;
+      // As the real fabric (store.rs, E58.23): while a handoff that asks for a secret or a sign-in is pending, every action on the session
+      // is refused (409 handoff_pending), `tabs` included. A console that reads the page after opening such a handoff reads nothing.
+      if ([...handoffs.values()].some((h) => h.status === 'pending' && (h.input === 'credentials' || h.input === 'secret'))) throw new FabricError('api', 'a handoff is pending', 409, 'handoff_pending');
       // The surface graph's page queries (E46.13) read the page like describe-target: not actions, answered from `surface`.
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:surface-snapshot */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { url: page.url, title: snapshot.title ?? '', text: snapshot.text ?? '', frames: snapshot.frames ?? [] } } };
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:surface-elements */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: surface } };

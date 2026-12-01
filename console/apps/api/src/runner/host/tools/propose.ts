@@ -103,30 +103,3 @@ export const proposeSavingLogin = defineRunnerTool({
   },
 }) as unknown as RunnerTool<HostContext>;
 
-/**
- * At the end of a run that succeeded (#1179): the owner's own sign-in was typed from a `credentials` card and the agent never offered to save
- * it. The host offers it itself, with the same checks as `propose_saving_login` (a sign-in this run typed, recorded from the browser's URL, not
- * offered yet, no password field on the page) and the same refusals in `proposeSaveLogin` (never for this site, too late, offered already).
- * The owner decides on the card. One step says so. Never throws: a failure leaves the run as it was.
- */
-export async function offerSavingLoginAtEnd(ctx: HostContext): Promise<void> {
-  const sign = ctx.memory.saveLogin?.signIn;
-  const secrets = ctx.ext.d.secrets;
-  if (!sign || sign.offered || !secrets) return;
-  const started = Date.now();
-  try {
-    if (await passwordFieldShown(ctx)) return;
-    sign.offered = true;
-    const out = await secrets.proposeSaveLogin(ctx.run.userId, { handoffId: sign.handoffId, origin: sign.origin, name: null, from: { runId: ctx.run.id, conversationId: ctx.run.conversationId } });
-    if (!out.proposed) return;
-    let site = sign.origin;
-    try {
-      site = new URL(sign.origin).host;
-    } catch {
-      // the origin as recorded
-    }
-    await ctx.record('action', proposeSavingLogin.name, { at: 'run_end' }, true, `offered to save the sign-in for ${site} (the run ended without offering it)`, started);
-  } catch (e) {
-    ctx.ext.d.log.warn(`run ${ctx.run.id}: could not offer to save the sign-in at the end of the run (${e instanceof Error ? e.name : 'error'})`);
-  }
-}
