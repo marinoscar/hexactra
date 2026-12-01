@@ -502,11 +502,11 @@ export const saveLoginAnswerSchema = z.object({ name: saveLoginName }).strict();
 export type SaveLoginAnswer = z.infer<typeof saveLoginAnswerSchema>;
 
 /**
- * `saveLogin` of an answer: on a "Save this login?" card `{ name }` (the name is required there); ticked on a `credentials` card (E37.16)
- * `true`, or `{ name }` to choose the name (the site by default), only on a card the server offered it on, only with the sign-in itself,
- * and only from the signed-in web and Android app.
+ * `saveLogin` of an answer: on a "Save this login?" card `{ name }` (the name is required there). On a `credentials` card (E37.16, E58.24)
+ * a sign-in is saved by default, on the server: `false` is the owner's untick (nothing is saved); `true`, `{ name }` (the name; the site's
+ * by default) or no field at all save it. Only with the sign-in itself, never with a decline.
  */
-export const saveSignInAnswerSchema = z.union([z.literal(true), z.object({ name: saveLoginName.optional() }).strict()]);
+export const saveSignInAnswerSchema = z.union([z.literal(true), z.literal(false), z.object({ name: saveLoginName.optional() }).strict()]);
 
 /** An answer as a person (or a channel on their behalf) sends it. */
 export const questionAnswerSchema = z
@@ -527,8 +527,8 @@ export const questionAnswerSchema = z
     /** memory (#553): the memory as the owner saves it, edited on the card; omitted, the proposal is saved as proposed. */
     memory: memoryProposalAnswerSchema.optional(),
     /**
-     * save_login (E37.4b): Save, with the name as the owner edited it. credentials (E37.16): "Save this sign-in" ticked on the card
-     * (`true`, or `{ name }`); signed-in web and Android app only, and only on a card that offered it.
+     * save_login (E37.4b): Save, with the name as the owner edited it. credentials (E58.24): saved by default; `false` when the owner
+     * unticked "Save this sign-in" on the card, `{ name }` to choose its name.
      */
     saveLogin: saveSignInAnswerSchema.optional(),
     /** save_login: "Never for this site", sent with a declined answer: the registrable domain is not offered again. */
@@ -630,8 +630,7 @@ export function validateAnswer(
     return { outcome: 'completed', nearMatch: true };
   }
   if (a.saveLogin !== undefined && q.input !== 'save_login') {
-    if (q.input !== 'credentials') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card or a sign-in that offers it');
-    if (!q.saveOffer) throw new AnswerInvalidError('This sign-in offered no "Save this login" option');
+    if (q.input !== 'credentials') throw new AnswerInvalidError('saveLogin is only for a "Save this login?" card or a sign-in');
     if (a.outcome === 'cancelled') throw new AnswerInvalidError('"Save this login" goes with the sign-in, not with a decline');
   }
   if (a.neverForSite !== undefined) {
@@ -662,7 +661,7 @@ export function validateAnswer(
     case 'save_login': {
       if (a.value !== undefined) fail('A "Save this login?" answer uses saveLogin, not value');
       const saving = a.saveLogin;
-      if (saving === undefined || saving === true || typeof saving.name !== 'string') return fail('Give the name to save the login under');
+      if (saving === undefined || typeof saving === 'boolean' || typeof saving.name !== 'string') return fail('Give the name to save the login under');
       return { outcome: 'completed', saveLogin: { name: saving.name } };
     }
     case 'none':
@@ -680,10 +679,10 @@ export function validateAnswer(
       if (user.length === 0) fail('The username is empty');
       if (/[\r\n]/.test(user)) fail('The username must be one line');
       if (!a.secret) fail('The password is empty');
-      // "Save this login" (E58.23: saved on entry when ticked, the default in the app): recorded on a card that offered it, ticked or not.
-      // The decline is recorded as `saveRequested: false`, never a value.
+      // "Save this login" (E58.24): saved by default, on the server, whatever the card showed. Only the owner's explicit untick (`false`)
+      // is recorded as `saveRequested: false`; a missing field (a client that shows no box, a lost flag) is a save. Never a value.
       const saving = a.saveLogin;
-      const saveSignIn = q.saveOffer ? { saveSignIn: { requested: saving !== undefined, name: saving !== undefined && saving !== true && typeof saving.name === 'string' ? saving.name : null } } : {};
+      const saveSignIn = { saveSignIn: { requested: saving !== false, name: typeof saving === 'object' && typeof saving.name === 'string' ? saving.name : null } };
       return { outcome: 'completed', value: user, secret: a.secret, ...remember, ...saveSignIn };
     }
     case 'text': {

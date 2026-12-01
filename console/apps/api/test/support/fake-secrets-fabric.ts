@@ -207,6 +207,11 @@ export function fakeSecretsFabric(url: string) {
     vault: null as null | { baseUrl: string; token: string },
     /** How long the fabric holds the password after the person answered (the real one: ten minutes). */
     offerTtlMs: 10 * 60_000,
+    /**
+     * E58.24: the built-in store's save route, as the real fabric calls it back (store.callback.controller.ts `save`): set, a `builtin` save
+     * hands the held password to it, so a spec can read the login back from the real store. Unset, the save is only recorded.
+     */
+    builtinSave: null as null | ((c: { owner: string; name: string; origin: string; username: string; password: string; clientLabel?: string }) => Promise<{ id: string }>),
     /** Fail the next save with this HTTP status and code (the fabric's `{ error }`). */
     failSave: null as null | { status: number; code: string },
   };
@@ -238,6 +243,11 @@ export function fakeSecretsFabric(url: string) {
       if (!h.offer || h.offer.expiresAt <= Date.now()) throw gone();
       const password = h.offer.password;
       // The built-in store (#712) is the console's own: its save route has its own test (secrets-store.db.spec.ts).
+      if (call.provider === 'builtin' && state.builtinSave) {
+        delete h.offer;
+        const saved = await state.builtinSave({ owner: call.owner, name: call.name, origin: call.origin, username: String(h.response?.value ?? ''), password, ...(call.clientLabel ? { clientLabel: call.clientLabel } : {}) });
+        return { saved: true, item_id: saved.id };
+      }
       if (!state.vault || call.provider === 'builtin') {
         delete h.offer;
         return { saved: true, item_id: 'saved-1' };

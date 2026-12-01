@@ -248,8 +248,8 @@ export interface AnswerBody {
   memory?: { kind?: MemoryProposal['kind']; label: string; aliases?: string[]; attributes: Record<string, string> };
   /** "Don't ask again" (#555): make a saved approval of this approval. */
   rememberRule?: RememberRuleBody;
-  /** save_login (E37.4b): Save, with the name as the owner edited it. credentials (E37.16): "Save this sign-in" ticked (`true`). */
-  saveLogin?: { name: string } | true;
+  /** save_login (E37.4b): Save, with the name as the owner edited it. credentials (E58.24): saved by default; `false` is the owner's untick. */
+  saveLogin?: { name: string } | boolean;
   /** save_login: "Never for this site", sent with a declined answer. */
   neverForSite?: true;
   /** credentials (E58.15): "Use '<login>' here and remember this address for it", sent alone instead of a sign-in. */

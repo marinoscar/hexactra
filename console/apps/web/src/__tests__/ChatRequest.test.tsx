@@ -249,7 +249,7 @@ describe('a code or a password', () => {
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
 
-  it('a sign-in card answered with "Save this sign-in" unticked sends no saveLogin; a card the server did not mark has no such box', async () => {
+  it('a sign-in card answered with "Save this sign-in" unticked sends saveLogin: false (E58.24: the server saves otherwise); a card the server did not mark has no such box', async () => {
     const host = mount();
     let card = await ask(question({ kind: 'login', input: 'credentials', prompt: 'Sign in to Example Bank', confirmLabel: null, denyLabel: null, risk: null, rememberLabel: null, saveOffer: { site: 'bank.example.test', provider: 'vault' } }));
     const save = await within(card).findByRole('checkbox', { name: 'Save this login for bank.example.test in your Vault' });
@@ -258,7 +258,7 @@ describe('a code or a password', () => {
     fireEvent.change(within(card).getByLabelText('Username or email'), { target: { value: 'oscar' } });
     fireEvent.change(within(card).getByLabelText(/^Password/), { target: { value: SECRET } });
     fireEvent.click(within(card).getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(sent(host, `/questions/${Q_ID}/answer`)[0]?.body).toEqual({ outcome: 'completed', value: 'oscar', secret: SECRET, channel: 'web' }));
+    await waitFor(() => expect(sent(host, `/questions/${Q_ID}/answer`)[0]?.body).toEqual({ outcome: 'completed', value: 'oscar', secret: SECRET, saveLogin: false, channel: 'web' }));
     expect(await screen.findByText('Provided')).toBeInTheDocument();
 
     emit({ type: 'question', data: { question: null } });

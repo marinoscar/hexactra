@@ -137,6 +137,14 @@ export class BuiltinSecretsProvider implements SecretsProviderPort, BuiltinServi
     });
   }
 
+  /** E58.24: whether a save of this origin and username updates a login (the same match `saveLogin` updates). Never a value. */
+  async hasLogin(ownerId: string, origin: string, username: string): Promise<boolean> {
+    return this.run(ownerId, async () => {
+      const caller = { userId: ownerId, clientLabel: STORE_CLIENT_LABEL };
+      return (await this.credentials.lookup(caller, origin)).some((m) => m.matchKind === 'exact' && (m.username ?? '').trim().toLowerCase() === username.trim().toLowerCase());
+    });
+  }
+
   /** The console's own gate: both switches on and the built-in store chosen. A failure is `disabled`, with no detail. */
   private async gate(ownerId: string): Promise<void> {
     const use = await this.policy.agentUse(ownerId);

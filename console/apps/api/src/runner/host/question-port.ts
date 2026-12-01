@@ -98,6 +98,18 @@ export async function signInFacts(c: QuestionContext, pageUrl: string | null, of
   return { why, saveUnavailable, nearMatch };
 }
 
+/** The box for an https page when the offer could not be built and nothing says why not (E58.24). Null: a reason line is shown instead. */
+async function fallbackOffer(c: QuestionContext, pageUrl: string | null): Promise<{ site: string; provider: 'vault' | 'builtin' } | null> {
+  const page = pageOf(pageUrl);
+  if (!page || !page.origin.startsWith('https://') || !c.d.secrets) return null;
+  try {
+    if (await c.d.secrets.offerWhyNot(c.userId, pageUrl)) return null;
+    return { site: page.site.slice(0, 255), provider: (await c.d.secrets.activeProvider(c.userId)) === 'vault' ? 'vault' : 'builtin' };
+  } catch {
+    return null;
+  }
+}
+
 /** A goal that asks for a saved login (E58.9). */
 const SAYS_SAVED_LOGIN = /\bsaved[ -]?log ?ins?\b|\bsaved (password|credentials)\b/i;
 
@@ -173,7 +185,9 @@ export function questionPort(c: QuestionContext): QuestionPort {
         const sv = (c.memory.saveLogin ??= {});
         sv.offerable = [...(sv.offerable ?? []), created.id].slice(-5);
         // "Save this sign-in for <site>" on the card itself (E37.16): the site is the page the browser reported, never the model's words.
-        const offer = await c.d.secrets?.saveOfferFor?.(c.userId, pageUrl);
+        // E58.24: whenever the server can save, the card shows the box. An offer that could not be built (a read that failed) while no
+        // reason says why not is still offered for the page's https site: the box never disappears without a line saying why.
+        const offer = (await c.d.secrets?.saveOfferFor?.(c.userId, pageUrl).catch(() => null)) ?? (await fallbackOffer(c, pageUrl));
         if (offer) mirrored = { ...spec, saveOffer: offer };
       }
       // Why the owner is asked, and why the card cannot offer to save (E58.15): server facts only. A failure leaves the card as it was.

@@ -253,6 +253,84 @@ jobs:
         env:
           AGENT_CLIENTS_SMOKE: '1'
 
+  # E58.24 (#1270): the owner's sign-in flow end to end in real, headful Chrome (never headless, AGENTS.md): the real API and database
+  # serve the built web app; the owner opens the Inbox question page, sees "Save this login" ticked, answers, and the login is in the
+  # built-in store for the exact origin. Chrome runs on a virtual display (xvfb-run).
+  sign-in-e2e:
+    name: Console sign-in save e2e (real Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: console
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hexactra_console_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hexactra_console_test
+      POSTGRES_SSL: 'false'
+      JWT_SECRET: ci-jwt-secret-not-a-real-secret-0000000000
+      COOKIE_SECRET: ci-cookie-secret-not-a-real-secret
+      GOOGLE_CLIENT_ID: ci-google-client-id
+      GOOGLE_CLIENT_SECRET: ci-google-client-secret
+      GOOGLE_CALLBACK_URL: http://127.0.0.1:3000/api/auth/google/callback
+      INITIAL_ADMIN_EMAIL: admin@example.test
+      OTEL_ENABLED: 'false'
+      HEXACTRA_E2E_SHOTS: ${{ github.workspace }}/console/sign-in-e2e-shots
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: console/package-lock.json
+
+      - name: Create the ordinary application role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE app LOGIN PASSWORD 'postgres' NOSUPERUSER NOBYPASSRLS CREATEDB CREATEROLE;
+          ALTER DATABASE "$POSTGRES_DB" OWNER TO app;
+          ALTER SCHEMA public OWNER TO app;
+          SQL
+
+      - run: npm ci
+      - run: npm run prisma:generate --workspace=api
+      - run: npm run build
+      - run: npm run prisma:migrate --workspace=api
+      - run: npm run prisma:seed --workspace=api
+      - name: Install Xvfb (Google Chrome is on the runner)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          test -x /usr/bin/google-chrome && /usr/bin/google-chrome --version
+      - name: Run the sign-in save e2e (headful Chrome under Xvfb)
+        run: |
+          LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME=/usr/bin/google-chrome xvfb-run -a npm run test:real-browser --workspace=api 2>&1 | tee /tmp/sign-in-e2e.log
+          grep -q "Tests:       1 passed, 1 total" /tmp/sign-in-e2e.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sign-in-e2e-shots
+          path: console/sign-in-e2e-shots
+          if-no-files-found: ignore
+
   stack:
     name: Console VPS stack (console + fabric + browser host)
     runs-on: ubuntu-latest
