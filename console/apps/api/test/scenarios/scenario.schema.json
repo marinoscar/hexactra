@@ -22,6 +22,11 @@
       "type": "string",
       "pattern": "^builtin:(economy|balanced|thorough|unlimited)$"
     },
+    "planActions": {
+      "default": false,
+      "description": "E58.27: plans of browser actions (`browser_plan`) and the compact page delta, as the policy's `planActions` turns them on. Default off: the run is as before.",
+      "type": "boolean"
+    },
     "trigger": {
       "default": "manual",
       "description": "`chat` makes the budgets soft (#537); anything else keeps them hard",

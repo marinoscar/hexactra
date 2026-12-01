@@ -251,6 +251,7 @@ export const scenarioSchema = z.strictObject({
   description: z.string().optional(),
   goal: z.string().min(1),
   policy: z.string().regex(/^builtin:(economy|balanced|thorough|unlimited)$/).default('builtin:balanced'),
+  planActions: z.boolean().default(false).describe('E58.27: plans of browser actions (`browser_plan`) and the compact page delta, as the policy\'s `planActions` turns them on. Default off: the run is as before.'),
   trigger: z.enum(['manual', 'chat', 'schedule']).default('manual').describe('`chat` makes the budgets soft (#537); anything else keeps them hard'),
   task: z.strictObject({ confirmRiskyActions: z.boolean().default(false), allowedDomains: z.array(z.string()).default([]) }).default({ confirmRiskyActions: false, allowedDomains: [] }),
   vision: z.boolean().default(false).describe('Synthetic screenshots with numbered marks; off by default'),

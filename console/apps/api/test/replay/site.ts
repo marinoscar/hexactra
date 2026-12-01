@@ -143,7 +143,10 @@ export class SiteBrowser implements BrowserPort {
     // The page digest after a click (E52.3): the server's own read, from what the site shows (address, page, state); not an action.
     if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-digest */')) {
       const h = createHash('sha256').update(JSON.stringify([this.url, this.page().title, this.fill(this.page().text ?? ''), this.state])).digest('hex').slice(0, 8);
-      return ok({ type: 'object', value: { h } });
+      // With the place (E54.2, E58.27) when the script asks for it: the address and the title; this site has no dialogs or announcements.
+      const script = String(action.script);
+      const place = script.includes('location.href.slice') ? { u: this.url, t: this.page().title, d: 0, ...(script.includes(', n: (() =>') ? { n: { dl: '', al: '' } } : {}) } : {};
+      return ok({ type: 'object', value: { h, ...place } });
     }
     if (type === 'tabs') return ok({ tabs: [{ id: 1, active: true, url: this.url, title: this.page().title }] });
     this.n += 1;

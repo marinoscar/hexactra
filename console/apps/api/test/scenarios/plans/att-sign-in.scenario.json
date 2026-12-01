@@ -1,0 +1,180 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "AT&T sign-in, one action per model call",
+  "description": "E58.27 replay of the owner's AT&T keep-alive (fda38e58) without plans: user ID, Continue, the password page, Sign in, each its own model call.",
+  "goal": "Keep my AT&T account active: sign in and report the bill",
+  "task": {
+    "confirmRiskyActions": false,
+    "allowedDomains": [
+      "att.example.test"
+    ]
+  },
+  "secrets": [
+    "pw-invented-7710-at"
+  ],
+  "site": {
+    "start": "https://www.att.example.test/",
+    "state": {},
+    "pages": {
+      "https://www.att.example.test/": {
+        "title": "AT&T",
+        "text": "Wireless, internet and TV.",
+        "elements": []
+      },
+      "https://signin.att.example.test/": {
+        "title": "Sign in | AT&T",
+        "text": "Enter your user ID.",
+        "elements": [
+          {
+            "id": "userID",
+            "selector": "#userID",
+            "tag": "input",
+            "type": "text",
+            "label": "User ID"
+          },
+          {
+            "id": "continue",
+            "selector": "#continue",
+            "tag": "button",
+            "label": "Continue",
+            "on": [
+              {
+                "goto": "https://signin.att.example.test/password"
+              }
+            ]
+          }
+        ]
+      },
+      "https://signin.att.example.test/password": {
+        "title": "Enter your password | AT&T",
+        "text": "Enter your password.",
+        "elements": [
+          {
+            "id": "password",
+            "selector": "#password",
+            "tag": "input",
+            "type": "password",
+            "label": "Password",
+            "secret": true
+          },
+          {
+            "id": "signin",
+            "selector": "#signin",
+            "tag": "button",
+            "label": "Sign in",
+            "on": [
+              {
+                "set": {
+                  "signedIn": "yes"
+                },
+                "goto": "https://www.att.example.test/acctmgmt/overview"
+              }
+            ]
+          }
+        ]
+      },
+      "https://www.att.example.test/acctmgmt/overview": {
+        "title": "myAT&T Overview",
+        "text": "Your bill: $85.20, due Dec 10.",
+        "elements": []
+      }
+    }
+  },
+  "owner": [
+    {
+      "when": {
+        "kind": "login"
+      },
+      "answer": "credentials",
+      "value": "user.b",
+      "password": "pw-invented-7710-at"
+    }
+  ],
+  "script": [
+    [
+      {
+        "tool": "request_human",
+        "args": {
+          "kind": "login",
+          "prompt": "Sign in to AT&T",
+          "input": "credentials"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "navigate",
+        "args": {
+          "url": "https://signin.att.example.test/"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "type_text",
+        "args": {
+          "selector": "#userID",
+          "text": "user.b"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#continue"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "observe_elements"
+      }
+    ],
+    [
+      {
+        "tool": "type_handoff_secret",
+        "args": {
+          "selector": "#password"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#signin"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "read_text"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "Signed in: the bill is $85.20, due Dec 10."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "mustAsk": [
+      {
+        "kind": "login"
+      }
+    ],
+    "endState": {
+      "signedIn": "yes",
+      "userID": "user.b",
+      "password": "pw-invented-7710-at"
+    },
+    "finishIncludes": "85.20",
+    "maxSteps": 14
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "Marriott sign-in, as a plan",
+  "description": "E58.27 replay of the same sign-in with plans on: the form is one browser_plan (type, type the password, tick, click Sign in), each step through executeTool.",
+  "goal": "Keep my Marriott Bonvoy account active: sign in and report my points",
+  "task": {
+    "confirmRiskyActions": false,
+    "allowedDomains": [
+      "marriott.example.test"
+    ]
+  },
+  "planActions": true,
+  "secrets": [
+    "pw-invented-5521-mr"
+  ],
+  "site": {
+    "start": "https://www.marriott.example.test/",
+    "state": {},
+    "pages": {
+      "https://www.marriott.example.test/": {
+        "title": "Marriott Bonvoy",
+        "text": "Hotels and resorts.",
+        "elements": []
+      },
+      "https://www.marriott.example.test/signIn.mi": {
+        "title": "Sign In | Marriott Bonvoy",
+        "text": "Sign in to your Marriott Bonvoy account.",
+        "elements": [
+          {
+            "id": "email",
+            "selector": "#email",
+            "tag": "input",
+            "type": "text",
+            "label": "Email or member number"
+          },
+          {
+            "id": "password",
+            "selector": "#password",
+            "tag": "input",
+            "type": "password",
+            "label": "Password",
+            "secret": true
+          },
+          {
+            "id": "remember",
+            "selector": "#remember",
+            "tag": "input",
+            "type": "checkbox",
+            "label": "Remember me",
+            "on": [
+              {
+                "set": {
+                  "remember": "yes"
+                }
+              }
+            ]
+          },
+          {
+            "id": "signin",
+            "selector": "#sign-in",
+            "tag": "button",
+            "label": "Sign In",
+            "on": [
+              {
+                "set": {
+                  "signedIn": "yes"
+                },
+                "goto": "https://www.marriott.example.test/loyalty/myAccount/activity.mi"
+              }
+            ]
+          }
+        ]
+      },
+      "https://www.marriott.example.test/loyalty/myAccount/activity.mi": {
+        "title": "Account Activity | Marriott Bonvoy",
+        "text": "Welcome back. 157,334 points. Platinum Elite (Lifetime Platinum Elite).",
+        "elements": []
+      }
+    }
+  },
+  "owner": [
+    {
+      "when": {
+        "kind": "login"
+      },
+      "answer": "credentials",
+      "value": "member.a",
+      "password": "pw-invented-5521-mr"
+    }
+  ],
+  "script": [
+    [
+      {
+        "tool": "request_human",
+        "args": {
+          "kind": "login",
+          "prompt": "Sign in to Marriott Bonvoy",
+          "input": "credentials"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "navigate",
+        "args": {
+          "url": "https://www.marriott.example.test/signIn.mi"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "browser_plan",
+        "args": {
+          "steps": [
+            {
+              "tool": "type_text",
+              "args": {
+                "selector": "#email",
+                "text": "member.a",
+                "submit": false
+              }
+            },
+            {
+              "tool": "type_handoff_secret",
+              "args": {
+                "selector": "#password",
+                "submit": false,
+                "parameter": null
+              }
+            },
+            {
+              "tool": "click",
+              "args": {
+                "selector": "#remember",
+                "reason": "stay signed in"
+              }
+            },
+            {
+              "tool": "click",
+              "args": {
+                "selector": "#sign-in",
+                "reason": "sign in"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "tool": "read_text"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "Signed in: 157,334 points, Platinum Elite."
+        }
+      }
+    ]
+  ],
+  "expect": {
+    "status": "succeeded",
+    "mustAsk": [
+      {
+        "kind": "login"
+      }
+    ],
+    "endState": {
+      "signedIn": "yes",
+      "remember": "yes",
+      "password": "pw-invented-5521-mr"
+    },
+    "finishIncludes": "157,334",
+    "maxSteps": 14
+  }
+}

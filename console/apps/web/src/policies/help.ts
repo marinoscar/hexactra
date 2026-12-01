@@ -23,7 +23,7 @@ export const SECTION_HELP = {
 export const ACTION_RESULTS_HELP = 'E54.2: what an action\'s result tells the model. Absent or plain: as before. delta: a click or key press that changed the page also says where the page is now (address, title, an open dialog), and each round names the open tabs, so the model spends fewer turns reading the page.';
 
 /** E58.27: the `context.planActions` choice. */
-export const PLAN_ACTIONS_HELP = 'E58.27: on by default. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced), so the model does not spend a turn reading the page. Off: the plain results, exactly as before.';
+export const PLAN_ACTIONS_HELP = 'E58.27: on by default. One model reply may carry a short plan of browser actions (fill the fields, tick a box, click Sign in) run in order without a model call in between; the plan stops early when a step fails, asks a person, commits something or moves the page, and every step still checks Stop, Pause and the gates and is recorded as its own step. An action that changed the page also says how (the address and whether it is new, the title, a dialog that opened or closed, what the page announced). Off: one action per model call and the plain results, exactly as before.';
 
 /** E58.27: the warning under a tier whose model is slow. */
 export function slowModelWarning(tierLabel: string, avgMs: number): string {

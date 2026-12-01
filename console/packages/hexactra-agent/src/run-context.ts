@@ -1,6 +1,7 @@
 // The object every part of a run receives (E38.5): ports and plain state, never a service. Tools, gates and the loop take what they
 // need from it; nothing in the harness closes over a framework object or a module-level singleton.
 import type { ActiveClock } from './active-time';
+import type { ToolRunner } from './tool-def';
 import type { BudgetTracker, BudgetKey } from './budget';
 import type { PriceTable, RunUsage } from './cost';
 import type { Picture, Ports, QuestionSpec } from './ports';
@@ -41,6 +42,11 @@ export interface RunContext<M extends HarnessMemory = HarnessMemory, X = unknown
   hopAfterMs: number;
   startedAt: number;
   ext: X;
+  /**
+   * The run's tools by name, each call through `executeTool` with Stop, Pause, the gates and intent recording (E58.27): what a tool that runs
+   * other tools (`browser_plan`) uses. Bound by the loop while the model works; absent outside a model round.
+   */
+  tools?: ToolRunner;
 
   /** What the run page shows as happening now. Best effort: never fails the run. */
   setActivity(phase: RunActivityPhase, options?: ActivityOptions): Promise<void>;

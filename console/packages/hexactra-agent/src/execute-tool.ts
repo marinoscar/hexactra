@@ -15,7 +15,7 @@ import { runAsCommit } from './intent';
 import type { ModelTool, ObservedStep, ToolCallMeta } from './ports';
 import type { AnyContext } from './run-context';
 import type { ToolRegistry } from './registry';
-import type { RunnerTool } from './tool-def';
+import type { RunnerTool, ToolRunner } from './tool-def';
 import { toolFamilyOf } from './tool-family-of';
 import { PAUSED_TEXT, STOPPED_TEXT } from './types';
 
@@ -84,7 +84,8 @@ function isFill<C extends AnyContext>(tool: RunnerTool<C>, args: unknown): boole
 async function traced<C extends AnyContext>(ctx: C, tool: RunnerTool<C>, args: unknown, pipeline: GatePipeline<C>): Promise<string> {
   const { telemetry } = ctx.ports;
   const meta: ToolCallMeta = { family: toolFamilyOf(tool) };
-  const observer = ctx.ports.observer;
+  // A tool that only runs other tools (E58.27): the observer sees each of those calls, not this one.
+  const observer = tool.runsTools ? undefined : ctx.ports.observer;
   if (!observer) return telemetry.toolCall(tool.name, () => runGated(ctx, tool, args, pipeline, meta), meta);
   // 6. An observer (E46.5) sees the call after it returned. It never changes the result: a throw is caught and counted.
   return telemetry.toolCall(tool.name, async () => {
@@ -136,9 +137,56 @@ async function runGated<C extends AnyContext>(ctx: C, tool: RunnerTool<C>, args:
   return tool.commits ? runAsCommit(run) : run();
 }
 
+/**
+ * The run's tools by name for a tool that runs others (E58.27): a tool this run is not offered, or arguments its schema refuses, are answered
+ * without running anything; a call goes through `executeTool` (Stop and Pause first, the gates, intent recording, the span), and the answer
+ * carries what the run's own records say: a failed step, an intent, the turn ended.
+ */
+export function toolRunner<C extends AnyContext>(ctx: C, registry: ToolRegistry<C>, pipeline: GatePipeline<C>): ToolRunner {
+  const find = (name: string) => registry.list(ctx).find((t) => t.name === name && !t.runsTools) ?? null;
+  const parse = (tool: RunnerTool<C>, args: unknown) => (tool.parameters as { safeParse(v: unknown): { success: boolean; data?: unknown; error?: { issues: { path: PropertyKey[]; message: string }[] } } }).safeParse(args);
+  return {
+    check: (name, args) => {
+      const tool = find(name);
+      if (!tool) return `${name} is not a tool of this run`;
+      const parsed = parse(tool, args);
+      return parsed.success ? null : `the arguments for ${name} do not fit it (${(parsed.error?.issues ?? []).map((i) => `${i.path.map(String).join('.') || 'args'}: ${i.message}`).join('; ')})`;
+    },
+    run: async (name, args) => {
+      const tool = find(name);
+      const parsed = tool ? parse(tool, args) : null;
+      if (!tool || !parsed?.success) return { text: `Not run: ${name} is not a tool of this run, or its arguments do not fit it.`, failed: true, fill: false, intent: false, gatedIntent: false, ended: false };
+      const out = { failed: false, intent: false, gatedIntent: false };
+      const record = ctx.record;
+      const openIntent = ctx.openIntent;
+      ctx.record = (kind, action, recArgs, ok, ...rest) => {
+        if (!ok && kind === 'action') out.failed = true;
+        return record(kind, action, recArgs, ok, ...rest);
+      };
+      ctx.openIntent = (action, intentArgs, gate, what) => {
+        out.intent = true;
+        if (gate) out.gatedIntent = true;
+        return openIntent(action, intentArgs, gate, what);
+      };
+      let text: string;
+      try {
+        text = await executeTool(ctx, tool, parsed.data, pipeline);
+      } finally {
+        ctx.record = record;
+        ctx.openIntent = openIntent;
+      }
+      const { state } = ctx;
+      const ended = Boolean(state.stop || state.finished || state.handoffId || state.handoffAsk || ctx.ports.control.requested || ctx.ports.control.pauseRequested);
+      return { text, ...out, fill: isFill(tool, parsed.data), ended };
+    },
+  };
+}
+
 /** The tools of this round as the model port takes them: each call goes through `executeTool`. */
 export function offerTools<C extends AnyContext>(ctx: C, registry: ToolRegistry<C>, pipeline: GatePipeline<C>): ModelTool[] {
   const tools = registry.list(ctx);
+  // E58.27: a tool that runs others reaches them here; bound only when the run offers one, so nothing changes for a run without it.
+  if (tools.some((t) => t.runsTools)) ctx.tools = toolRunner(ctx, registry, pipeline);
   ctx.ports.telemetry.familiesOffered?.([...new Set(tools.map(toolFamilyOf))].sort());
   return tools.map((tool) => ({
     name: tool.name,

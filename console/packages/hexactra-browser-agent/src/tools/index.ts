@@ -8,6 +8,7 @@ import { desktopClick, desktopDrag, desktopKey, desktopScroll, desktopType } fro
 import { finish } from './finish';
 import { inspectAt } from './inspect';
 import { look } from './look';
+import { browserPlan } from './plan';
 import { saveScreenshot } from './save-screenshot';
 import { goBack, navigate, newTab, switchTab, tabs } from './navigate';
 import { observeElements, readText, runJavascript, waitFor } from './observe';
@@ -40,6 +41,8 @@ export const browserTools = {
     scrollAt,
     typeKeys,
     key,
+    // E58.27: offered only with plans of actions on (the policy's planActions); without it the list is as before.
+    browserPlan,
     runJavascript,
     tabs,
     switchTab,

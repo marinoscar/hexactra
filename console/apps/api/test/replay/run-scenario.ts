@@ -201,7 +201,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
   const stall = { ...spec.stall, ...scenario.harness.stall };
   const startTier = options.tier ?? spec.models.startTier;
   const policy: PolicyPort = {
-    policy: { ref: scenario.policy, startTier, maxTier: spec.models.maxTier, allowProviderFallback: false, callsPerChunk: Math.min(spec.context.callsPerChunk, 10), stall, effectiveBudget },
+    policy: { ref: scenario.policy, startTier, maxTier: spec.models.maxTier, allowProviderFallback: false, callsPerChunk: Math.min(spec.context.callsPerChunk, 10), stall, effectiveBudget, ...(scenario.planActions ? { planActions: true as const } : {}) },
     routing: options.routing ?? {
       problem: () => null,
       route: (tier) => ({ label: tier, params: { tier } }),
