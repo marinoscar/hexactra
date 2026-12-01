@@ -36,6 +36,7 @@ import { ServiceCredentialsModule } from './service-credentials/service-credenti
 import { WebSearchModule } from './web-search/web-search.module';
 import { GoogleConnectionsModule } from './connections/google/google.module';
 import { DeliveriesModule } from './deliveries/deliveries.module';
+import { TaskTransferModule } from './task-transfer/task-transfer.module';
 import { MicrosoftConnectionsModule } from './connections/microsoft/microsoft.module';
 import { MailTriggersModule } from './mail-triggers/mail-triggers.module';
 import { loadSecretsStoreModule, secretsStoreMountable } from './secrets/builtin/secrets-store.loader';
@@ -116,6 +117,8 @@ import { BenchmarkModule } from './benchmark/benchmark.module';
     // Alerts (Administration → Alerts): the platform slice plus the console's rule kinds.
     ...(alertsMounted() ? [alertsModule, HexactraAlertsModule] : []),
     // Deliveries after a run (E39.6): an email with the report, a signed webhook, a spreadsheet row, files in a folder. Mounted with Connections; last, so its routes follow the others in the OpenAPI document.
+    // A task as a JSON file and back (#1257).
+    TaskTransferModule,
     ...(isSliceEnabled('credentials') && isSliceEnabled('notifications') ? [DeliveriesModule, McpConnectionsModule] : []),
     // Benchmarks (E44, #738): the same challenges under several agent policies, graded from the challenge site's state.
     BenchmarkModule,
