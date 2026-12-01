@@ -184,7 +184,11 @@ describe('agent update, end to end (#902)', () => {
     expect(await updateEverything(f.d, { interactive: false })).toContain('Node extension 0.2.0.138 connected (already current)');
     expect(f.node.restarts).toEqual([]);
     f.node.profiles = [{ name: 'default', running: false }];
-    expect(await updateEverything(f.d, { interactive: false, force: true })).toContain('No browser is running on the node: each starts with the new extension at its next run');
+    // #1255: Chrome does not fetch the new extension just because it starts; the command says when the agent installs it.
+    const lines = await updateEverything(f.d, { interactive: false, force: true });
+    expect(lines.find((l) => l.startsWith('No browser is running on the node'))).toMatch(
+      /when the agent next starts a profile's browser it checks the extension against 0\.2\.0\.138, has Chrome fetch the new one and restarts that browser before the run's first action \(up to 60 s\)/,
+    );
     expect(f.node.restarts).toEqual([]);
   });
 

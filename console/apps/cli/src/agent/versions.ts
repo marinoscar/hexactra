@@ -90,6 +90,30 @@ export function connectedExtension(exec: Exec, unit: string, scope: 'user' | 'sy
 }
 
 /**
+ * The extension that last connected for each profile of an agent unit (#1255): the agent's log line names the profile
+ * (`browser extension connected version=Some("…") profile=work`). Read like {@link connectedExtension}; an older agent's lines name no
+ * profile and are skipped. Unreadable: an empty map.
+ */
+export function connectedByProfile(exec: Exec, unit: string, scope: 'user' | 'system'): Record<string, string> {
+  const argv = ['journalctl', ...(scope === 'user' ? ['--user'] : []), '-u', unit, '--no-pager', '-o', 'cat', '--grep', 'browser extension connected', '-n', '500'];
+  for (const full of scope === 'system' ? [argv, ['sudo', '-n', ...argv]] : [argv]) {
+    let r: ExecResult;
+    try {
+      r = exec(full);
+    } catch {
+      continue;
+    }
+    const out: Record<string, string> = {};
+    for (const line of r.stdout.split('\n')) {
+      const m = /browser extension connected.*version=Some\("([^"]+)"\).*\bprofile=([A-Za-z0-9_-]+)/.exec(line);
+      if (m) out[m[2]!] = m[1]!;
+    }
+    if (Object.keys(out).length) return out;
+  }
+  return {};
+}
+
+/**
  * The extension version Google Chrome installs by policy (E49.5): the `version` of the `updates.xml` the policy's `update_url` names.
  * Read with a short timeout; any failure (no policy, offline, not the expected document) is `null`, never an error.
  */

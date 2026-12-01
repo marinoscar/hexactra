@@ -42,6 +42,8 @@ pub struct PoolConfig {
     pub launch: LaunchConfig,
     /// Agent files (E57.9, #1143): how long they are kept, the disk floor.
     pub files: crate::files::FilesConfig,
+    /// The extension is current at a browser's start (#1255).
+    pub extension_update: crate::extension_update::ExtensionUpdateConfig,
 }
 
 struct Entry {
@@ -70,6 +72,13 @@ pub struct BrowserPool {
     /// The pulls in flight and the transfers a failed one can resume
     /// (E57.11, #1145).
     pulls: Arc<crate::download_pull::PullTracker>,
+    /// The released extension version (#1255).
+    released: crate::extension_update::ReleasedCache,
+    /// Per profile, the released version a start already restarted the
+    /// browser for (one restart per version, never a loop), and the one a
+    /// start already waited for (later starts do not wait again).
+    update_restarts: std::sync::Mutex<HashMap<String, String>>,
+    update_waits: std::sync::Mutex<HashMap<String, String>>,
 }
 
 /// A profile's browser, as a `download_pull` asks it: each frame takes the
@@ -138,6 +147,9 @@ impl BrowserPool {
             desktop: Mutex::new(()),
             signin: Arc::new(SigninTracker::new()),
             pulls: crate::download_pull::PullTracker::new(),
+            released: Default::default(),
+            update_restarts: Default::default(),
+            update_waits: Default::default(),
         }))
     }
 
@@ -248,6 +260,7 @@ impl BrowserPool {
             let profile = name.to_string();
             bridge.on_signin(Arc::new(move |check| tracker.set_live(&profile, check)));
         }
+        bridge.set_profile(name);
         let mut launch = self.cfg.launch.clone();
         launch.profile_dir = self.profile_dir(name);
         launch.bridge_socket = socket;
@@ -271,8 +284,121 @@ impl BrowserPool {
     }
 
     /// Make room for `name` and start its browser, closing the least
-    /// recently used idle browser when the pool is full.
+    /// recently used idle browser when the pool is full. A browser this call
+    /// started runs the released extension before it returns, when Chrome
+    /// can have it in time (#1255).
     async fn ensure_started(
+        &self,
+        name: &str,
+        launcher: &Arc<BrowserLauncher>,
+        deadline: Instant,
+    ) -> Result<()> {
+        let was_running = launcher.is_running().await;
+        self.launch_or_reuse(name, launcher, deadline).await?;
+        if !was_running {
+            self.extension_current(name, launcher, deadline).await;
+        }
+        Ok(())
+    }
+
+    /// The extension version connected for a profile's running browser.
+    pub async fn extension_version(&self, name: &str) -> Option<String> {
+        self.entries
+            .lock()
+            .await
+            .get(name)
+            .and_then(|e| e.bridge.extension_version())
+    }
+
+    /// Right after the pool started `name`'s browser (#1255): when the
+    /// extension that connected is older than the released one, have Chrome
+    /// fetch the new one now and restart this browser once it is on disk.
+    /// Waits at most the configured time and never past `deadline`; never
+    /// fails the start (the run goes on with the extension it has).
+    async fn extension_current(
+        &self,
+        name: &str,
+        launcher: &Arc<BrowserLauncher>,
+        deadline: Instant,
+    ) {
+        use crate::extension_update::{at_least, newest_on_disk};
+        let Some(want) = self.released.get(&self.cfg.extension_update.source).await else {
+            return;
+        };
+        let bridge = match self.entries.lock().await.get(name) {
+            Some(e) => e.bridge.clone(),
+            None => return,
+        };
+        let Some(have) = bridge.extension_version() else {
+            return;
+        };
+        if at_least(&have, &want) {
+            return;
+        }
+        let dir = self.profile_dir(name);
+        let waited = self
+            .update_waits
+            .lock()
+            .map(|m| m.get(name) == Some(&want))
+            .unwrap_or(true);
+        // Room to restart the browser and still run the action; a start
+        // that already waited the full time for this version looks once.
+        let wait = if waited {
+            Duration::ZERO
+        } else {
+            self.cfg.extension_update.wait
+        };
+        let full = Instant::now() + wait;
+        let end = full.min(
+            deadline
+                .checked_sub(Duration::from_secs(5))
+                .unwrap_or(deadline),
+        );
+        tracing::info!(profile = %name, have = %have, want = %want, "the browser started with an older extension; updating it before the first action");
+        bridge.request_update_check().await;
+        loop {
+            if let Some(v) = bridge.extension_version() {
+                if bridge.is_connected() && at_least(&v, &want) {
+                    tracing::info!(profile = %name, version = %v, "the extension updated itself");
+                    return;
+                }
+            }
+            let on_disk = newest_on_disk(&dir).filter(|v| at_least(v, &want));
+            let tried = self
+                .update_restarts
+                .lock()
+                .map(|m| m.get(name) == Some(&want))
+                .unwrap_or(false);
+            if let (Some(v), false) = (on_disk, tried) {
+                if let Ok(mut m) = self.update_restarts.lock() {
+                    m.insert(name.to_string(), want.clone());
+                }
+                tracing::info!(profile = %name, version = %v, "Chrome has the new extension on disk; restarting the browser to install it");
+                launcher.shutdown().await;
+                match launcher.ensure_running().await {
+                    Ok(()) => {
+                        tracing::info!(profile = %name, version = ?bridge.extension_version(), "browser restarted for the extension update")
+                    }
+                    Err(e) => {
+                        tracing::warn!(profile = %name, error = %format!("{e:#}"), "the browser did not start again after the extension update")
+                    }
+                }
+                return;
+            }
+            if Instant::now() >= end {
+                if end == full && !waited {
+                    if let Ok(mut m) = self.update_waits.lock() {
+                        m.insert(name.to_string(), want.clone());
+                    }
+                }
+                tracing::warn!(profile = %name, have = %have, want = %want, "the new extension did not arrive in time; this run uses the one it has");
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    async fn launch_or_reuse(
         &self,
         name: &str,
         launcher: &Arc<BrowserLauncher>,
@@ -718,7 +844,11 @@ impl BrowserPool {
             .saturating_sub(start.elapsed())
             .max(Duration::from_secs(5));
         self.start(name, left).await?;
-        Ok(serde_json::json!({ "profile": name, "running": true }))
+        // The extension that runs now (#1255): the run's fresh start notes it.
+        Ok(match self.extension_version(name).await {
+            Some(v) => serde_json::json!({ "profile": name, "running": true, "extension": v }),
+            None => serde_json::json!({ "profile": name, "running": true }),
+        })
     }
 
     /// Close a profile's browser and delete its directory.
@@ -795,6 +925,7 @@ mod tests {
             socket_dir: dir.join("run"),
             max_browsers: max,
             files: Default::default(),
+            extension_update: Default::default(),
             launch: LaunchConfig {
                 browser: fake_browser(dir),
                 profile_dir: PathBuf::new(),
@@ -1082,6 +1213,106 @@ mod tests {
         assert!(!file.exists());
         assert!(!roots.download_dir(session, 7).exists());
         assert_eq!(asked(), "downloads_poll\ndownload_release\n");
+        p.shutdown().await;
+    }
+
+    fn update_pool(dir: &Path, released: &str, wait: Duration) -> Arc<BrowserPool> {
+        let mut cfg = pool(dir, 2).cfg.clone();
+        cfg.extension_update = crate::extension_update::ExtensionUpdateConfig {
+            source: crate::extension_update::ReleasedSource::Fixed(released.into()),
+            wait,
+        };
+        BrowserPool::new(cfg).unwrap()
+    }
+
+    fn installed(dir: &Path, profile: &str, version: &str) {
+        let ext = dir
+            .join("profiles")
+            .join(profile)
+            .join("Default/Extensions")
+            .join(hexactra_core::bridge::EXTENSION_ID)
+            .join(format!("{version}_0"));
+        std::fs::create_dir_all(ext).unwrap();
+    }
+
+    /// #1255: after `hexactra agent update` with no browser running, the
+    /// next run's browser starts with the old extension; the pool has
+    /// Chrome fetch the new one and restarts the browser before the run's
+    /// first action, without `--force`.
+    #[tokio::test]
+    async fn a_start_after_an_update_runs_the_new_extension() {
+        if !python_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        installed(dir.path(), "default", "0.2.0.201");
+        std::fs::write(dir.path().join("profiles/default/fake-update"), "0.2.0.210").unwrap();
+        let p = update_pool(dir.path(), "0.2.0.210", Duration::from_secs(20));
+        // The fresh start of a run: `restart_browser` with no browser running.
+        let r = p
+            .restart_browser("default", Duration::from_secs(60))
+            .await
+            .unwrap();
+        assert_eq!(r["extension"], "0.2.0.210", "{r}");
+        let asked =
+            std::fs::read_to_string(dir.path().join("profiles/default/fake-asked")).unwrap();
+        assert_eq!(asked, "check_update\n");
+        // The run's first action: same browser, the new extension.
+        let a = act(&p, "default").await;
+        assert_eq!(
+            a["launches"], 2,
+            "started, then restarted once to install it"
+        );
+        assert_eq!(
+            p.extension_version("default").await.as_deref(),
+            Some("0.2.0.210")
+        );
+        p.shutdown().await;
+    }
+
+    /// A current extension starts once; an update that does not arrive in
+    /// time leaves the run with the extension it has, and the next start
+    /// does not wait again.
+    #[tokio::test]
+    async fn a_current_or_late_extension_does_not_hold_the_start() {
+        if !python_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        installed(dir.path(), "current", "0.2.0.210");
+        installed(dir.path(), "late", "0.2.0.201");
+        let p = update_pool(dir.path(), "0.2.0.210", Duration::from_secs(2));
+
+        assert_eq!(act(&p, "current").await["launches"], 1);
+        assert!(!dir.path().join("profiles/current/fake-asked").exists());
+
+        let started = std::time::Instant::now();
+        assert_eq!(act(&p, "late").await["launches"], 1);
+        assert!(started.elapsed() >= Duration::from_secs(2));
+        assert_eq!(
+            p.extension_version("late").await.as_deref(),
+            Some("0.2.0.201")
+        );
+        p.close_browser("late", Duration::from_secs(5))
+            .await
+            .unwrap();
+        let again = std::time::Instant::now();
+        assert_eq!(act(&p, "late").await["launches"], 2);
+        assert!(
+            again.elapsed() < Duration::from_secs(2),
+            "waited once per version"
+        );
+
+        // Chrome got it meanwhile (on disk): the next start installs it.
+        installed(dir.path(), "late", "0.2.0.210");
+        p.close_browser("late", Duration::from_secs(5))
+            .await
+            .unwrap();
+        act(&p, "late").await;
+        assert_eq!(
+            p.extension_version("late").await.as_deref(),
+            Some("0.2.0.210")
+        );
         p.shutdown().await;
     }
 
