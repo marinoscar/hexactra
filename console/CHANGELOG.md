@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Write a task's goal in Markdown, in a formatted editor, with a preview** (#1256, console 1.210.0). The goal field has three views of the same text: **Text** (the plain field, now with a formatting bar), **Formatted** (bold, headings, lists and links as they look) and **Preview** (the goal rendered, each `{{Name}}` a chip). Switching views never changes a goal, and a `{{Name}}` placeholder always comes back exactly as typed. The task page and the run page's Goal show the goal formatted; HTML in a goal is shown as text, links open in a new tab, and no image loads. The agent reads the same text as before.
+
+### Added
+
 - **The agent sees PDFs and pictures, the way a chat assistant does** (#1247, console 1.208.0; E58.18, epic #1207). A new file tool, `file_view`, shows the model a stored PDF's pages or an image as pictures in its next turn, with each page's text beside it: it reads a bill's layout, tables and totals, a scanned document or a photo, with no OCR step. The agent uses it for bills, statements, invoices, receipts, forms and scans, and when `file_read` fails or finds little text (whose answer now says so). Pages are rendered on the server by PDFium compiled to WebAssembly, in a thread with no network: no native program and no browser. A PDF encrypted with an empty password (most bills from a website) opens as it is. Each page counts toward the run's tokens and cost like a screenshot; a run sees at most 20 pages by default, 10 a call (new admin setting **File pages a job may see**, `files.viewPagesPerRun`, Administration → Agent files). A model without vision gets the text only. The pictures are never stored in a step, the trace, a log or an export. Owner guide: [files.md](docs/files.md#seeing-a-file-read-or-view).
 
 ### Fixed

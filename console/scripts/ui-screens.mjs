@@ -67,6 +67,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CONSOLE = resolve(HERE, '..');
 
 /** A route action (#556): press the first button of that accessible name, then let the page settle. */
+/** A route action (#1256): show the task form's goal in one of its views, scrolled into view. */
+function goalView(name) {
+  return async (page) => {
+    await page.getByRole('group', { name: 'Show the goal as' }).getByRole('button', { name, exact: true }).click({ timeout: 5_000 });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      document.querySelector('[data-field="goal"]')?.scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -96);
+    });
+    await page.waitForTimeout(300);
+  };
+}
+
 function pressButton(name) {
   return async (page) => {
     await page.getByRole('button', { name, exact: true }).first().click({ timeout: 5_000 });
@@ -111,6 +124,9 @@ export const ROUTES = [
   ['task-builder', '/tasks/builder/{builder}'],
   ['task-detail', '/tasks/{task}'],
   ['task-edit', '/tasks/{task}/edit'],
+  // The goal's three views (#1256): the formatted editor and the preview, scrolled into view.
+  ['task-edit-goal-formatted', '/tasks/{task}/edit', { action: goalView('Formatted'), viewport: true }],
+  ['task-edit-goal-preview', '/tasks/{task}/edit', { action: goalView('Preview'), viewport: true }],
   ['task-improvement', '/tasks/{task}/improvements/{improvement}'],
   ['task-edit-improvement', '/tasks/{task}/edit?improvement={improvement}&facts=0'],
   ['runs', '/runs'],
