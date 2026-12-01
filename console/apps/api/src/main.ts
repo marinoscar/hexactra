@@ -27,6 +27,7 @@ import { MCP_RATE_LIMITER, McpUnauthenticatedLimit, type McpRateLimiter } from '
 import { McpMetrics } from './mcp/mcp.metrics';
 import { isSliceEnabled } from './platform/slices/manifest';
 import { PrismaService } from './prisma/prisma.service';
+import { TelemetryConsoleLogger } from './telemetry-logger';
 
 /** The app's identity in the OpenAPI document and on `/api/docs`. */
 export const APP_OPENAPI: PlatformOpenApiOptions = {
@@ -62,7 +63,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<NestFas
   // caller apart. An invalid value throws here, before anything is built.
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, // `maxParamLength`: the signed links of deliveries (the report link, the unsubscribe link) carry their claims in the path, longer than Fastify's default of 100.
-    new FastifyAdapter({ trustProxy, routerOptions: { maxParamLength: 1024 } }), { bufferLogs: false });
+    new FastifyAdapter({ trustProxy, routerOptions: { maxParamLength: 1024 } }),
+    // Logs go to stdout and, through the OTel logs API, to the telemetry store (#1250).
+    { bufferLogs: false, logger: new TelemetryConsoleLogger() });
   new Logger('Bootstrap').log(`Trusted proxies: ${describeTrustProxy(trustProxy)}`);
   // Route and caller attributes on the HTTP server span (`http.route`, `app.route.matched`),
   // first so it runs ahead of every other hook. Only when the SDK is installed.
