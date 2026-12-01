@@ -43,7 +43,7 @@ function port(pageUrlFromFabric: string | null = null) {
       return 'https://www.marriott.com/loyalty/earn.mi';
     },
   } as unknown as QuestionContext;
-  return { p: questionPort(c), mirrored, offers };
+  return { p: questionPort(c), mirrored, offers, c };
 }
 
 const ask = (input: string) => ({ kind: 'login', input, prompt: 'Sign in to Marriott.', options: null, constraints: null, confirmLabel: null, denyLabel: null, risk: null, rememberLabel: null, timeoutMs: 60_000 }) as never;
@@ -60,6 +60,13 @@ describe('the save offer on a sign-in card (E58.23)', () => {
     const { p, mirrored } = port('https://login.example.com/signin');
     await p.open(ask('credentials'));
     expect(mirrored[0]!.saveOffer).toEqual({ site: 'login.example.com', provider: 'builtin' });
+  });
+
+  it('E58.24: an offer that could not be built (a failed read) while nothing says why not still shows the box for the https page', async () => {
+    const { p, mirrored, c } = port();
+    Object.assign(c.d.secrets as object, { saveOfferFor: async () => { throw new Error('read failed'); }, offerWhyNot: async () => null, activeProvider: async () => 'builtin' });
+    await p.open(ask('credentials'));
+    expect(mirrored[0]!.saveOffer).toEqual({ site: 'www.marriott.com', provider: 'builtin' });
   });
 
   it('a question that is not a sign-in reads no page', async () => {

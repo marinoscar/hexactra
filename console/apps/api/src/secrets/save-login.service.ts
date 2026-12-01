@@ -46,6 +46,8 @@ export interface SaveLoginOffer {
  */
 export type SaveSignInResult =
   | { outcome: 'saved'; site: string; provider: 'vault' | 'builtin'; name: string }
+  /** E58.24: the store already had a login of this exact origin and username: its password was updated. */
+  | { outcome: 'updated'; site: string; provider: 'vault' | 'builtin'; name: string }
   | { outcome: 'card'; site: string; provider: 'vault' | 'builtin' }
   | { outcome: 'failed'; site: string; provider: 'vault' | 'builtin'; reason: string };
 
@@ -59,6 +61,8 @@ export interface BuiltinLoginOrigins {
   openLoginCount(ownerId: string): Promise<number>;
   /** Adds `origin` to the login `itemId` when it is open to the agent and saved for `domain`; false when it is not. */
   addOrigin(ownerId: string, itemId: string, origin: string, domain: string | null): Promise<boolean>;
+  /** E58.24: whether the owner already has a login of this exact origin and username (a save then updates it). Never a value. */
+  hasLogin?(ownerId: string, origin: string, username: string): Promise<boolean>;
 }
 
 export interface SaveLoginOrigin {
@@ -153,7 +157,8 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
     try {
       const domain = registrableDomain(origin) ?? hostOf(origin) ?? origin;
       return (await this.neverSites(userId)).includes(domain) ? 'never_for_site' : null;
-    } catch {
+    } catch (e) {
+      this.log.warn(`could not read the sites the owner never saves logins for (${e instanceof Error ? e.name : 'error'})`);
       return null;
     }
   }
@@ -261,8 +266,8 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
       const db = this.prisma.forUser({ userId });
       const asked = await db.question.findFirst({ where: { id: args.questionId, handoffId: args.handoffId, input: 'credentials', status: 'answered' }, select: { response: true } });
       const response = (asked?.response ?? null) as { value?: unknown; answeredAt?: unknown; saveRequested?: unknown } | null;
-      // The owner's tick, read from their own answer: never the model's, never a page's.
-      if (!asked || response?.saveRequested !== true) return { outcome: 'failed', site, provider, reason: 'not_requested' };
+      // E58.24: saved by default. Only the owner's explicit untick, read from their own answer (never the model's, never a page's), stops it.
+      if (!asked || !response || response.saveRequested === false) return { outcome: 'failed', site, provider, reason: 'not_requested' };
       const username = typeof response.value === 'string' ? response.value.trim() : '';
       const answeredAt = typeof response.answeredAt === 'string' ? new Date(response.answeredAt) : null;
       if (!username || !answeredAt || Number.isNaN(answeredAt.getTime())) return await failed('no_sign_in');
@@ -275,11 +280,13 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
       const name = offeredName(args.name, site).slice(0, 200);
       const proposal: SaveLoginProposal = { site, origin, domain, name, username: username.slice(0, 200), handoffId: args.handoffId, provider, valueExpiresAt: valueExpiresAt.toISOString() };
       const ctx = { questionId: args.questionId, runId: args.from.runId };
+      // The store updates a login of this exact origin and username (E58.23); the step says "Updated" then (E58.24).
+      const existed = provider === 'builtin' && this.builtinLogins?.hasLogin ? await this.builtinLogins.hasLogin(userId, origin, proposal.username).catch(() => false) : false;
       for (const attempt of [name, `${name.slice(0, 196)} (2)`]) {
         try {
           await this.save(userId, proposal, attempt, ctx);
           await this.noteSaved(userId, args.questionId, attempt);
-          return { outcome: 'saved', site, provider, name: attempt };
+          return { outcome: existed ? 'updated' : 'saved', site, provider, name: attempt };
         } catch (e) {
           if (!(e instanceof SaveLoginError)) throw e;
           if (e.code !== 'SAVE_NAME_TAKEN') return await failed(e.code);

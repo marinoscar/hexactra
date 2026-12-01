@@ -427,7 +427,7 @@ const saveOffer = z
     site: z.string().describe('The host of the sign-in page, as the browser reported it when the card opened (never the model\'s words)'),
     provider: z.enum(['vault', 'builtin']).describe('Where a ticked sign-in is saved: the owner\'s Vault or the built-in store'),
   })
-  .describe('credentials (E37.16): "Save this sign-in for <site>" is offered on the card itself. Set by the server only, when the owner\'s provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works.');
+  .describe('credentials (E37.16, E58.24): "Save this sign-in for <site>", ticked, on the card itself. Set by the server only, when the owner\'s provider can save a login. A sign-in is saved by default, on the server, as soon as it is typed, whatever the client shows: answer with `saveLogin: false` to not save it (`{ name }` names it).');
 const signInFix = z
   .object({ label: z.string(), href: z.string().describe('A console page (relative) or the owner\'s Vault address') })
   .nullable()

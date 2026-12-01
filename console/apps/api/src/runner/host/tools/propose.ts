@@ -91,8 +91,8 @@ export const proposeSavingLogin = defineRunnerTool({
   execute: async (ctx: HostContext, { name }) => {
     const sign = ctx.memory.saveLogin?.signIn;
     if (!sign) return 'Nothing to offer: you did not type a sign-in the owner gave you through request_human (kind login, input credentials).';
-    // Decided on the sign-in card itself (E37.16): never a second card for it.
-    if (sign.card === 'ticked') return 'The owner chose on the sign-in card to save it: it is saved as soon as the sign-in works. Do not offer it again.';
+    // E58.24: saved by default as it was typed; only a save that could not be made (the store down, too late) may be offered on a card.
+    if (sign.saved) return 'The sign-in was saved as soon as it was typed. Do not offer it again.';
     if (sign.card === 'unticked') return 'The owner chose on the sign-in card not to save it. Do not offer it.';
     if (sign.offered) return 'Already offered for this sign-in.';
     // The page must have left the sign-in form: a visible password field means the sign-in has not succeeded (or failed).

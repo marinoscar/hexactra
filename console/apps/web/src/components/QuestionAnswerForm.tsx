@@ -235,7 +235,8 @@ function TypedAnswerForm({ question: q, onSubmit, onOpenBrowser, disabled: off, 
         const v = secret;
         setSecret('');
         setShown(false);
-        send({ outcome: 'completed', value: value.trim(), secret: v, ...rememberAnswer, ...(saveOffer && saveSignIn ? { saveLogin: true as const } : {}) });
+        // E58.24: the server saves by default; an untick is sent as `saveLogin: false`, the only thing that stops it.
+        send({ outcome: 'completed', value: value.trim(), secret: v, ...rememberAnswer, ...(saveOffer ? { saveLogin: saveSignIn } : {}) });
         return;
       }
       default:

@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "1.216.2",
+  "version": "1.217.0",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --config ./test/jest.config.js --testPathIgnorePatterns='\\.db\\.spec\\.ts$'",
     "test:db": "jest --config ./test/jest.config.js --testRegex '\\.db\\.spec\\.ts$' --runInBand",
+    "test:real-browser": "jest --config ./test/real-browser/jest.config.js --runInBand",
     "prisma": "node scripts/prisma-env.js",
     "prisma:generate": "node scripts/prisma-env.js generate",
     "prisma:validate": "node scripts/prisma-env.js validate",

@@ -23971,7 +23971,7 @@ export interface components {
                     [key: string]: string;
                 };
             };
-            saveLogin?: true | {
+            saveLogin?: true | false | {
                 name?: string;
             };
             /** @constant */
@@ -24016,7 +24016,7 @@ export interface components {
                     [key: string]: string;
                 };
             };
-            saveLogin?: true | {
+            saveLogin?: true | false | {
                 name?: string;
             };
             /** @constant */

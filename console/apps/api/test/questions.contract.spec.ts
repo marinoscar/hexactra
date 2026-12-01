@@ -104,7 +104,10 @@ describe('a sign-in (credentials, #527)', () => {
 
   it('needs a username and a password; the remember choice only when offered', () => {
     const offered = spec({ rememberLabel: 'Remember me' });
-    expect(validateAnswer(offered, { outcome: 'completed', value: ' oscar ', secret: 'x9-424243', remember: true })).toEqual({ outcome: 'completed', value: 'oscar', secret: 'x9-424243', remember: true });
+    // E58.24: saved by default, so every sign-in records the save request (`false` only when the owner unticked it).
+    expect(validateAnswer(offered, { outcome: 'completed', value: ' oscar ', secret: 'x9-424243', remember: true })).toEqual({ outcome: 'completed', value: 'oscar', secret: 'x9-424243', remember: true, saveSignIn: { requested: true, name: null } });
+    expect(validateAnswer(offered, { outcome: 'completed', value: 'oscar', secret: 'x9-424243', saveLogin: false })).toMatchObject({ saveSignIn: { requested: false, name: null } });
+    expect(validateAnswer(offered, { outcome: 'completed', value: 'oscar', secret: 'x9-424243', saveLogin: { name: 'Bank' } })).toMatchObject({ saveSignIn: { requested: true, name: 'Bank' } });
     const bad = (q: QuestionSpec, a: Record<string, unknown>) => expect(() => validateAnswer(q, { outcome: 'completed', ...a })).toThrow(AnswerInvalidError);
     bad(offered, { value: 'oscar' });
     bad(offered, { value: 'oscar', secret: '' });
@@ -119,7 +122,7 @@ describe('a sign-in (credentials, #527)', () => {
   it('stores the username and the choice, never the password', () => {
     const a = validateAnswer(spec({ rememberLabel: 'Remember me' }), { outcome: 'completed', value: 'oscar', secret: 'x9-424243', remember: false });
     const r = toResponse('credentials', a, { channel: 'web', by: 'user:u', answeredAt: new Date('2026-11-18T00:00:00Z') });
-    expect(r).toEqual({ outcome: 'completed', value: 'oscar', valueWithheld: true, remember: false, channel: 'web', by: 'user:u', answeredAt: '2026-11-18T00:00:00.000Z' });
+    expect(r).toEqual({ outcome: 'completed', value: 'oscar', valueWithheld: true, remember: false, saveRequested: true, channel: 'web', by: 'user:u', answeredAt: '2026-11-18T00:00:00.000Z' });
     expect(JSON.stringify(r)).not.toContain('x9-424243');
   });
 });

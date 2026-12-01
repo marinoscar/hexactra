@@ -109375,7 +109375,7 @@
                   "site",
                   "provider"
                 ],
-                "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
+                "description": "credentials (E37.16, E58.24): \"Save this sign-in for <site>\", ticked, on the card itself. Set by the server only, when the owner's provider can save a login. A sign-in is saved by default, on the server, as soon as it is typed, whatever the client shows: answer with `saveLogin: false` to not save it (`{ name }` names it)."
               },
               {
                 "type": "null"
@@ -109979,6 +109979,10 @@
                 "const": true
               },
               {
+                "type": "boolean",
+                "const": false
+              },
+              {
                 "type": "object",
                 "properties": {
                   "name": {
@@ -110162,6 +110166,10 @@
               {
                 "type": "boolean",
                 "const": true
+              },
+              {
+                "type": "boolean",
+                "const": false
               },
               {
                 "type": "object",
@@ -115417,7 +115425,7 @@
                   "site",
                   "provider"
                 ],
-                "description": "credentials (E37.16): \"Save this sign-in for <site>\" is offered on the card itself. Set by the server only, when the owner's provider can save a login. Tick it with `saveLogin: true` (or `{ name }`) in the answer, from the signed-in web or Android app only; the login is saved as soon as the sign-in works."
+                "description": "credentials (E37.16, E58.24): \"Save this sign-in for <site>\", ticked, on the card itself. Set by the server only, when the owner's provider can save a login. A sign-in is saved by default, on the server, as soon as it is typed, whatever the client shows: answer with `saveLogin: false` to not save it (`{ name }` names it)."
               },
               {
                 "type": "null"

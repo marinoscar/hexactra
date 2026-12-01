@@ -124,6 +124,8 @@ export interface SignInMemory {
   name?: string | null;
   /** A ticked sign-in was saved, or tried once and given up on: never tried again. */
   settled?: boolean;
+  /** E58.24: the save on entry stored it (saved, updated, or offered on a card for a new name): never offered again. */
+  saved?: boolean;
 }
 
 export type { RunOutcome } from '@marinoscar/hexactra-agent';
