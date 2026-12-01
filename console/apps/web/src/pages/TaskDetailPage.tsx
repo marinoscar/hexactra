@@ -12,6 +12,7 @@ import { useFleetHosts } from '../components/MachinePicker';
 import { ProfileSigninWarning } from '../components/ProfileSigninWarning';
 import { describeActivity } from '../components/RunActivity';
 import { RunList } from '../components/RunList';
+import { GoalMarkdown } from '../markdown/GoalMarkdown';
 import { getTaskDetail, getTaskRun, goalIsLong, nextSchedule, TASK_DETAIL_LIVE_REFRESH_MS, TASK_DETAIL_REFRESH_MS } from '../components/taskDetail';
 import { ScheduledControl, TaskOverflowMenu, TaskRunButton } from '../components/TaskListItems';
 import { taskPaths } from '../components/taskList';
@@ -492,9 +493,10 @@ export function TaskDetailPage() {
             }
           >
             <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography data-testid="task-goal" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {/* The goal is Markdown (#1256): rendered safely, each {{Name}} a chip. */}
+              <GoalMarkdown params data-testid="task-goal">
                 {task.goal}
-              </Typography>
+              </GoalMarkdown>
             </Paper>
           </Section>
 

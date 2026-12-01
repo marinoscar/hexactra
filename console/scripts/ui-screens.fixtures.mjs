@@ -270,7 +270,7 @@ const tiers = { fast: tierDef('provider-a:model-small'), standard: tierDef('prov
 const effectiveTier = (model) => ({ model, provider: 'provider-a', modelSource: 'deployment', borrowedFrom: null, reasoningEffort: null, maxOutputTokens: null, fallbackModel: null, vision: true, tools: true, usable: true, problem: null });
 
 const task = (id, name, extra = {}) => ({
-  id, name, goal: 'Find the cheapest fare from the coast to the capital next Tuesday and hold it for me', profile: 'travel', hostId: IDS.host, hostFallback: false,
+  id, name, goal: 'Find the cheapest fare from the coast to the capital **next Tuesday** and hold it for me.\n\n## Steps\n\n1. Search *one way*, one adult.\n2. Sort by price and open the cheapest fare that leaves after 8 AM.\n3. Hold it **without paying**; if holding needs a card, stop and tell me.\n\nSee [the airline\'s fare rules](https://airline.example.test/rules) if a fare is unclear.', profile: 'travel', hostId: IDS.host, hostFallback: false,
   allowedDomains: ['flights.example.test', '*.rail.example.test'], confirmRiskyActions: true, policyId: null,
   spend30d: { runs: 12, succeeded: 9, costUsd: 14.2, costKnown: true, inputTokens: 3_100_000, outputTokens: 92_000 }, ...extra,
 });

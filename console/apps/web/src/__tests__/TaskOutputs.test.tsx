@@ -160,11 +160,11 @@ describe('the task form’s Outputs section', () => {
     // Reorder: move the second up, then back.
     fireEvent.click(within(groups[1]!).getByRole('button', { name: 'Move Amount paid up' }));
     expect(screen.getAllByLabelText(/^Label/).map((e) => (e as HTMLInputElement).value)).toEqual(['Amount paid', 'Confirmation number']);
-    fireEvent.click(within(screen.getAllByRole('group')[0]!).getByRole('button', { name: 'Move Amount paid down' }));
+    fireEvent.click(within(within(section).getAllByRole('group')[0]!).getByRole('button', { name: 'Move Amount paid down' }));
     // A row is removed.
     fireEvent.click(within(section).getByRole('button', { name: 'Add an output' }));
     expect(screen.getAllByLabelText(/^Label/)).toHaveLength(3);
-    fireEvent.click(within(screen.getAllByRole('group')[2]!).getByRole('button', { name: 'Remove Output 3' }));
+    fireEvent.click(within(within(section).getAllByRole('group')[2]!).getByRole('button', { name: 'Remove Output 3' }));
     expect(screen.getAllByLabelText(/^Label/)).toHaveLength(2);
 
     typeInto(/^Name/, 'Pay the rent');
