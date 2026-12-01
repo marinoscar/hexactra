@@ -25,6 +25,8 @@
 //   * no token is in a result or an error, and no token or file name is in a span, a log line or a metric.
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 import { Logger } from '@nestjs/common';
 
@@ -151,6 +153,23 @@ export async function drain(stream: Readable, onChunk?: (bytes: number) => void)
   return { bytes, sha256: hash.digest('hex') };
 }
 
+setFlagsFromString('--expose-gc');
+const collect = runInNewContext('gc') as () => void;
+/**
+ * What the process still holds after a full collection: the JavaScript heap and the bytes of every Buffer. Garbage the collector has
+ * not swept yet (the decoder's spent strings, other files' leftovers) is not counted, so the figure is what a stream keeps, not when
+ * the collector last ran (#1261).
+ */
+export const held = (): number => {
+  collect();
+  collect();
+  const m = process.memoryUsage();
+  return m.heapUsed + m.arrayBuffers;
+};
+
+/** The most a streamed file may keep at once: 256 chunks of 64 KB. Held whole, a 500 MB file keeps 500 MB. */
+export const STREAM_HELD_MAX = 256 * CHUNK;
+
 async function failure(p: Promise<unknown>): Promise<unknown> {
   try {
     await p;
@@ -199,21 +218,21 @@ export function runConnectionFileConformance(h: FileConformanceHarness): void {
       const w = h.world({ maxGetBytes: bigBytes });
       const src = patternSource(bigBytes);
       const ref = w.seed({ name: 'large.bin', declaredSize: bigBytes, open: src.open });
+      // Measured after a full collection before the file is asked for, once it is open and every 32 MB: what the port keeps, whatever
+      // the worker's other tests or the collector's timing do (#1261). Held whole, the file would keep its own size.
+      const before = held();
       const file = await w.port().getFile(ref);
-      const before = process.memoryUsage();
-      let peak = 0;
+      let peak = held() - before;
       let next = 0;
       const got = await drain(file.stream, (bytes) => {
         if (bytes < next) return;
-        next = bytes + 8 * MB;
-        const m = process.memoryUsage();
-        peak = Math.max(peak, m.heapUsed + m.arrayBuffers - (before.heapUsed + before.arrayBuffers));
+        next = bytes + 32 * MB;
+        peak = Math.max(peak, held() - before);
       });
       expect(got.bytes).toBe(bigBytes);
       expect(got.sha256).toBe(patternSha256(bigBytes));
-      // Held whole, the file would add its own size. A stream adds its buffers and what the collector has not swept yet: measured at
-      // 10 to 110 MB here whether the file is 100 MB or 2 GB (FILE_KIT_BIG_MB sets the size for such a measurement).
-      expect(peak).toBeLessThan(Math.min(256 * MB, bigBytes / 2));
+      if (process.env.FILE_KIT_REPORT) process.stdout.write(`${h.name}: get peak held ${(peak / MB).toFixed(2)} MB\n`);
+      expect(peak).toBeLessThan(Math.min(STREAM_HELD_MAX, bigBytes / 4));
     }, 180_000);
 
     it('refuses a file that declares more than the cap before asking for its content', async () => {
