@@ -231,9 +231,13 @@ describe('file_read over the real reader, as a run calls it', () => {
     expect(sizes[0]).toBeLessThanOrEqual(1_000);
     expect(sizes[0]! + sizes[1]! + sizes[2]!).toBeLessThanOrEqual(2_500);
     expect(lines.slice(0, offset)).toBe(lines.slice(0, sizes[0]) + lines.slice(sizes[0]!, sizes[0]! + sizes[1]!) + lines.slice(sizes[0]! + sizes[1]!, offset));
-    // What is left is less than a line: the next calls are refused once nothing is left.
+    // What is left is less than a line: the next calls are refused once nothing is left. Each is a new chunk (E58.20: the same part read
+    // again within one chunk answers a note instead).
     let last = '';
-    for (let i = 0; i < 40 && last !== FILE_ERROR_SENTENCES.READ_LIMIT_REACHED; i++) last = await call(run, { file: f.handle, offset: 0 });
+    for (let i = 0; i < 40 && last !== FILE_ERROR_SENTENCES.READ_LIMIT_REACHED; i++) {
+      run.ctx.memory.chunks = (run.ctx.memory.chunks ?? 0) + 1;
+      last = await call(run, { file: f.handle, offset: 0 });
+    }
     expect(last).toBe(FILE_ERROR_SENTENCES.READ_LIMIT_REACHED);
     expect((run.ctx.memory as { fileReads?: { chars: number } }).fileReads!.chars).toBe(2_500);
     expect(run.store.rows().at(-1)).toMatchObject({ ok: false, summary: 'failed (READ_LIMIT_REACHED)' });
