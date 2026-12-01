@@ -292,6 +292,43 @@ function ActivitySection({ activity }: { activity: ActivityList }) {
   );
 }
 
+/**
+ * The page's first line (E58.19, #1251): where the owner's logins are kept and how many, with Add a login. An owner with no store
+ * at all is told so plainly: every sign-in then asks for the password.
+ */
+function StoreHeadline({ store, vault, canWrite }: { store: StoreStatus | null; vault: VaultStatus; canWrite: boolean }) {
+  const builtin = store?.provider === 'builtin';
+  const vaultReady = !builtin && (vault.status === 'connected' || vault.status === 'needs_reconnect');
+  const n = (k: number) => `${k} saved login${k === 1 ? '' : 's'}`;
+  let text: string;
+  let add: ReactNode = null;
+  if (builtin) {
+    text = `Your logins are kept in Hexactra’s built-in store${store.byDefault ? ' (the default, as you have no Vault connected)' : ''}: ${n(store.logins)}, ${store.openToAgent} open to the agent. After you sign in yourself during a run, the agent offers to save that login here.`;
+    if (canWrite)
+      add = (
+        <Button component={RouterLink} to="/secrets/new" variant="contained" sx={{ ...TOUCH, alignSelf: 'flex-start' }} data-testid="add-login">
+          Add a login
+        </Button>
+      );
+  } else if (vaultReady) {
+    text = `Your logins are kept in your Vault at ${hostOf(vault.baseUrl)}.${vault.status === 'needs_reconnect' ? ' Connect it again below.' : ''}`;
+    if (vault.status === 'connected' && vault.baseUrl)
+      add = (
+        <Button href={vault.baseUrl} target="_blank" rel="noopener noreferrer" variant="contained" sx={{ ...TOUCH, alignSelf: 'flex-start' }} data-testid="add-login">
+          Add a login
+        </Button>
+      );
+  } else {
+    text = `You have no secrets store yet, so every sign-in asks you for the password. ${store ? 'Choose “Store in Hexactra” or connect your Vault below.' : 'Connect your Vault below.'}`;
+  }
+  return (
+    <Alert severity={builtin || vaultReady ? 'info' : 'warning'} data-testid="secrets-headline" sx={{ '& .MuiAlert-message': { display: 'flex', flexDirection: 'column', gap: 1, width: '100%' } }}>
+      <Typography variant="body2">{text}</Typography>
+      {add}
+    </Alert>
+  );
+}
+
 /** Where the logins are kept, when the deployment offers the built-in store too (E37.5): one is active at a time. */
 function StoreChoice({ store, vault, canWrite, busy, onChoose }: { store: StoreStatus; vault: VaultStatus; canWrite: boolean; busy: boolean; onChoose: (p: 'vault' | 'builtin') => void }) {
   const VAULT_WORDS = { not_configured: 'Not set up yet', disconnected: 'Not connected', connected: 'Connected', needs_reconnect: 'Needs to be connected again' } as const;
@@ -616,6 +653,7 @@ export function SecretsSettingsPage() {
   const [neverSites, setNeverSites] = useState<string[]>([]);
   // The built-in store (E37.5): null when this deployment does not offer it.
   const [store, setStore] = useState<StoreStatus | null>(null);
+  const [storeLoaded, setStoreLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ severity: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null);
   const action = useApiAction('Could not change this');
@@ -630,7 +668,10 @@ export function SecretsSettingsPage() {
       getIdentity(api).then(setIdentity, () => setIdentity({ available: false, reason: 'unavailable', items: [], manageUrl: null }));
       api.get<ApprovalRulesList>('/approval-rules').then((l) => setCardRules(l.rules.filter((r) => Boolean(r.cardRef))), () => setCardRules([]));
       getNeverSaveSites(api).then(setNeverSites, () => setNeverSites([]));
-      getStoreStatus(api).then(setStore);
+      getStoreStatus(api).then((s) => {
+        setStore(s);
+        setStoreLoaded(true);
+      });
     } catch (e) {
       setLoadError(e instanceof Error && e.message ? e.message : 'Could not load your secrets settings');
     }
@@ -757,6 +798,7 @@ export function SecretsSettingsPage() {
       )}
       {status && vault && (
         <Stack spacing={4}>
+          {storeLoaded && <StoreHeadline store={store} vault={vault} canWrite={canWrite} />}
           {store && <StoreChoice store={store} vault={vault} canWrite={canWrite} busy={action.busy === 'provider'} onChoose={(p) => void chooseProvider(p)} />}
           {store?.provider === 'builtin' ? <StoreCard store={store} /> : <ProviderCard vault={vault} canWrite={canWrite} busy={action.busy} onConnect={() => void startConnect(hasWriteScope(vault.scopes), hasIdentityScope(vault.scopes), hasCardsScope(vault.scopes))} onSaveAndConnect={(v) => void saveAndConnect(v)} onDisconnect={() => void doDisconnect()} />}
 

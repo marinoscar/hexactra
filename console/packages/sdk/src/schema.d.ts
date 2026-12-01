@@ -12415,7 +12415,7 @@ export interface components {
             };
             secrets?: {
                 /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @description Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.
                  * @enum {string}
                  */
                 provider?: "vault" | "builtin";
@@ -12578,7 +12578,7 @@ export interface components {
             };
             secrets?: {
                 /**
-                 * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                 * @description Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.
                  * @enum {string}
                  */
                 provider?: "vault" | "builtin";
@@ -14300,7 +14300,7 @@ export interface components {
                 };
                 secrets?: {
                     /**
-                     * @description Where the agent finds your saved logins: your Vault (the default) or the built-in store. Switching does not move data.
+                     * @description Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.
                      * @enum {string}
                      */
                     provider?: "vault" | "builtin";

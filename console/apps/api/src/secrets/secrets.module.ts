@@ -15,7 +15,7 @@ import { SecretsActivityService } from './secrets-activity.service';
 import { SecretsCardsService } from './secrets-cards.service';
 import { SecretsIdentityService } from './secrets-identity.service';
 import { SecretsController } from './secrets.controller';
-import { VaultConnectionsCheck, VaultEgressContributor } from './secrets.doctor';
+import { OwnerStoreCheck, VaultConnectionsCheck, VaultEgressContributor } from './secrets.doctor';
 import { SecretsEvents } from './secrets.events';
 import { SecretsServiceKeys } from './service-keys';
 import { VaultKeepFresh, VaultKeepFreshHandler, VaultKeepFreshTask } from './secrets.jobs';
@@ -62,6 +62,7 @@ import { VaultTokenService } from './vault-token.service';
     VaultKeepFreshHandler,
     VaultKeepFreshTask,
     VaultConnectionsCheck,
+    OwnerStoreCheck,
     VaultEgressContributor,
   ],
   exports: [FABRIC_SECRETS_REGISTRY, RunSecretsService, SaveLoginService, SecretsPolicyService, SecretsProviderRegistrar, VaultConnectionService, VaultTokenService, SecretsServiceKeys],
