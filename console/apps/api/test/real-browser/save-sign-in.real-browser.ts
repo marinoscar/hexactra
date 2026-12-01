@@ -68,12 +68,26 @@ let chrome: ChildProcess | null = null;
 let profile = '';
 let page: Cdp;
 
+/**
+ * A page of the web origin with none of the app's code, where the test signs the browser in (#1276). The app's own pages probe the session
+ * on start (`POST /api/auth/refresh`), and the refresh cookie is rotated on every use. Signed in from an app page, that page's probe can
+ * reach the server after the sign-in set the cookie and still be in flight when the test navigates away: the server rotates the cookie, the
+ * aborted response never stores the new one, the question page presents the old one, reuse detection revokes the session and the page
+ * shows the sign-in screen instead of the card. On this page nothing but the test touches the cookie.
+ */
+const SIGN_IN_PAGE = '/__e2e/sign-in';
+
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 
 /** The built web app, as the console's nginx serves it: its files, `index.html` for every app route, and `/api` passed to the API. */
 function webServer(apiPort: number): Server {
   return createServer((req, res) => {
     const url = req.url ?? '/';
+    if (url === SIGN_IN_PAGE) {
+      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
+      res.end('<!doctype html><meta charset="utf-8"><title>sign-in</title>');
+      return;
+    }
     if (url.startsWith('/api/')) {
       const up = httpRequest({ host: '127.0.0.1', port: apiPort, path: url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${apiPort}` } }, (r) => {
         res.writeHead(r.statusCode ?? 502, r.headers);
@@ -199,8 +213,9 @@ describe('the owner signs in on the Inbox question page in real Chrome, and the 
     const o = await login(app, email);
     const { run, q } = await askedToSignIn(w, o.userId, 'browser');
 
-    // Signed in as the owner, in the browser: the test sign-in sets the refresh cookie, and the app signs in from it.
-    await navigate('/');
+    // Signed in as the owner, in the browser: the test sign-in sets the refresh cookie, and the app signs in from it. From a page that runs
+    // no app code, so no probe of the app's can rotate the cookie behind the test's back (SIGN_IN_PAGE).
+    await navigate(SIGN_IN_PAGE);
     const status = await evaluate<number>(
       `fetch('/api/auth/test/login', { method: 'POST', credentials: 'include', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: ${JSON.stringify(email)}, role: 'contributor' }) }).then((r) => r.status)`,
     );
