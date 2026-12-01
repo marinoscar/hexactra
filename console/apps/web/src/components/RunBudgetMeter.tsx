@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, AlertTitle, Box, Button, Chip, LinearProgress, Paper, Stack, Tooltip, Typography } from '@mui/material';
 
+import { GoalMarkdown } from '../markdown/GoalMarkdown';
 import { meterRows, overLimitLine, SOFT_BUDGET_CAPTION, toneColor, type MeterRow, policyChipLabel, spendLine, stopLine, TIER_LABEL, tierChip, type RunBudget, type RunPolicy, type RunTier, type StopReasonRun, type TaskSpend } from './runBudget';
 
 /** `policy: Balanced v1 · default`, `tier: Standard → Frontier` (highlighted once escalated) and `model: …`. */
@@ -111,7 +112,7 @@ export function RunStopReason({ run }: { run: StopReasonRun }) {
   if (!line) return over ? <OverLimitNote text={over} /> : null;
   return (
     <>
-      <StopAlert line={line} />
+      <StopAlert line={line} result={run.result ?? null} />
       {over && <OverLimitNote text={over} />}
     </>
   );
@@ -125,13 +126,30 @@ function OverLimitNote({ text }: { text: string }) {
   );
 }
 
-function StopAlert({ line }: { line: NonNullable<ReturnType<typeof stopLine>> }) {
+function StopAlert({ line, result }: { line: NonNullable<ReturnType<typeof stopLine>>; result: string | null }) {
   return (
-    <Alert severity={line.severity} sx={{ my: 2 }} data-testid="stop-reason">
+    <Alert severity={line.severity} sx={{ my: 2, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-testid="stop-reason">
       <AlertTitle>{line.title}</AlertTitle>
-      {line.summary && <Box sx={{ whiteSpace: 'pre-wrap' }}>{line.summary}</Box>}
+      {/* The agent writes its summary in Markdown (a table of what it did, a list): drawn formatted, under its label (#1267). */}
+      {result && <RunResultText result={result} />}
       {line.detail && <Box sx={{ whiteSpace: 'pre-wrap' }}>{line.detail}</Box>}
     </Alert>
+  );
+}
+
+/** A run's result, rendered from Markdown under "The agent's summary" (#1267): the run page's outcome uses it. */
+export function RunResultText({ result, label = true }: { result: string; label?: boolean }) {
+  return (
+    <Box data-testid="run-result">
+      {label && (
+        <Box component="p" sx={{ m: 0, mb: 0.5, fontWeight: 600 }}>
+          {"The agent's summary: "}
+        </Box>
+      )}
+      <GoalMarkdown breaks dense>
+        {result}
+      </GoalMarkdown>
+    </Box>
   );
 }
 

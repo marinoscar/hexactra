@@ -28,7 +28,7 @@ import { runLabel } from '../components/runLabel';
 
 import { fetchRunScreenshot, subscribeRun } from '../live';
 import { ActionOverlay, frameCaption, RunActivityBar, useNow } from '../components/RunActivity';
-import { RunBudgetMeter, RunHeaderChips, RunStopReason } from '../components/RunBudgetMeter';
+import { RunBudgetMeter, RunHeaderChips, RunResultText, RunStopReason } from '../components/RunBudgetMeter';
 import { runCost } from '../components/runBudget';
 import { runAgain, runAgainQuestionFor } from '../components/runRow';
 import { RunExportButton, RunExportMenu, useRunExport } from '../components/RunExport';
@@ -421,7 +421,11 @@ export function RunDetailPage() {
       <RunStopReason run={run} />
     ) : (
       <>
-        {run.result && <Alert severity={run.status === 'succeeded' ? 'success' : 'info'} sx={{ my: 2 }}>{run.result}</Alert>}
+        {run.result && (
+          <Alert severity={run.status === 'succeeded' ? 'success' : 'info'} sx={{ my: 2, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
+            <RunResultText result={run.result} label={false} />
+          </Alert>
+        )}
         {run.error && <Alert severity="error" sx={{ my: 2 }}>{run.error}</Alert>}
       </>
     );

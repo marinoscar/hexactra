@@ -22,6 +22,7 @@ import { UsedSavedLogins } from './UsedSavedLogins';
 import { UsedSavedCards } from './UsedSavedCards';
 import { UsingTask } from './UsingTask';
 import { SuggestedConnections, type SuggestedConnection } from './SuggestedConnections';
+import { GoalMarkdown } from '../markdown/GoalMarkdown';
 import type { RunFrame } from './useRunFrame';
 
 const CARD_MAX = { xs: '100%', sm: 440 } as const;
@@ -384,9 +385,10 @@ export function ResultCard({ message, onRunAgain, onSaveAsTask, saving = false }
         </Typography>
         {status && <StatusChip status={status} size="small" />}
       </Stack>
-      <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+      {/* The result is Markdown the agent wrote (a table, a list): drawn formatted (#1267). */}
+      <GoalMarkdown breaks data-testid="result-text">
         {message.text}
-      </Typography>
+      </GoalMarkdown>
       <RunOutputs outputs={meta.outputs} complete={meta.outputsComplete} dense />
       {meta.savedApprovals && (
         <Typography variant="body2" color="text.secondary" data-testid="saved-approvals-line" sx={{ mt: 1, overflowWrap: 'anywhere' }}>
