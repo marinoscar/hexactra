@@ -42,6 +42,7 @@ const outcome = async <T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok:
 const SAMPLES: Partial<Record<MatrixMethod, (w: ContractWorld) => Promise<unknown>>> = {
   'documents.readSheet': (w) => w.hub.documents(w.a.ctx()).readSheet('any-file', {}),
   'documents.appendRows': (w) => w.hub.documents(w.a.ctx()).appendRows('any-file', undefined, [['x']]),
+  'documents.updateCells': (w) => w.hub.documents(w.a.ctx()).updateCells('any-file', undefined, 'A1', [['x']]),
 };
 
 const collect = async <T extends { id: string }>(first: (token?: string) => Promise<{ items: T[]; nextPageToken: string | null }>): Promise<{ all: T[]; pages: number }> => {
@@ -184,6 +185,27 @@ export function describeCapabilityContract(name: string, make: () => ContractWor
         expect(read.truncated).toBe(false);
         expect(read.values.slice(-2)).toEqual([['alpha', 1], ['beta', dangerous]]);
         expect(read.values[0]).toEqual(['name', 'value']);
+      });
+    });
+
+    describe('updating cells (E58.20)', () => {
+      it('writes values over cells from the range, as text, and null leaves a cell as it is', async () => {
+        const docs = w.hub.documents(w.a.ctx());
+        const sheet = await docs.createSpreadsheet({ title: 'contract update sheet', headers: ['name', 'due'] });
+        if (isUnsupported('documents.updateCells')) {
+          const r = await outcome(docs.updateCells(sheet.id, undefined, 'B2', [['x']]));
+          expect(r.ok ? 'ok' : r.code).toBe('NOT_SUPPORTED');
+          return;
+        }
+        await docs.appendRows(sheet.id, undefined, [['alpha', 'x'], ['beta', 'y']]);
+        const dangerous = '=HYPERLINK("https://evil.example.test","click")';
+        const r = await docs.updateCells(sheet.id, undefined, 'B2:B3', [['2026-12-23'], [dangerous]]);
+        expect(r.updatedRange).toMatch(/B2:B3$/);
+        await docs.updateCells(sheet.id, undefined, 'A2', [[null, 'z']]);
+        const read = await docs.readSheet(sheet.id, {});
+        expect(read.values).toEqual([['name', 'due'], ['alpha', 'z'], ['beta', dangerous]]);
+        const tooMany = await outcome(docs.updateCells(sheet.id, undefined, 'B2:B3', [['1'], ['2'], ['3']]));
+        expect(tooMany.ok ? 'ok' : tooMany.code).toBe('INVALID_INPUT');
       });
     });
 

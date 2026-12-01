@@ -20,6 +20,8 @@ import {
   MAX_PAGE_SIZE,
   notifyAttendeesOf,
   type AppendResult,
+  type UpdateResult,
+  updateArea,
   type AttendeeInput,
   type BusyBlock,
   type CalendarCapability,
@@ -449,6 +451,26 @@ export class FakeCapabilityProvider implements CapabilityProvider {
         existing.push(...rows.map((r) => [...r]));
         a.writes.push({ method: 'documents.appendRows', id });
         return { updatedRange: `${tab}!A${first}:${String.fromCharCode(64 + Math.max(...rows.map((r) => r.length)))}${existing.length}`, ambiguous: false };
+      },
+      updateCells: async (id: string, sheet: string | undefined, range: string, values: Cell[][]): Promise<UpdateResult> => {
+        const a = await this.enter(ctx, 'documents', 'updateCells', [id, sheet, range, values]);
+        const tabs = a.sheets.get(id);
+        if (!tabs) throw new CapabilityError('NOT_FOUND');
+        const tab = sheet ?? [...tabs.keys()][0]!;
+        const existing = tabs.get(tab);
+        if (!existing) throw new CapabilityError('NOT_FOUND');
+        const area = updateArea(range, values);
+        values.forEach((row, i) => {
+          while (existing.length < area.startRow + i) existing.push([]);
+          const target = existing[area.startRow - 1 + i]!;
+          row.forEach((v, j) => {
+            if (v === null) return;
+            while (target.length < area.startCol + j) target.push(null);
+            target[area.startCol - 1 + j] = v;
+          });
+        });
+        a.writes.push({ method: 'documents.updateCells', id });
+        return { updatedRange: `${tab}!${area.address}` };
       },
       createSpreadsheet: async (s: NewSpreadsheet) => {
         const a = await this.enter(ctx, 'documents', 'createSpreadsheet', [s]);

@@ -49,8 +49,8 @@ afterAll(async () => {
 
 const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
 const READ = ['mail_read', 'calendar_read', 'docs_read'];
-const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'folder_create', 'file_upload'];
-const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_create', 'folder_create', 'file_upload'];
+const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload'];
+const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload'];
 const SEND = (to: string[], subject = 'Hello', body = 'Plain body.', connection: string | null = 'Work'): Call => ['mail_send', { connection, draft_id: null, to, cc: null, bcc: null, subject, body, reply_to_message_id: null, attachments: null }];
 const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
 
@@ -795,6 +795,41 @@ describe('the tools one by one', () => {
     expect(a.files.filter((f) => f.kind === 'folder' && f.name === 'Statements 2026')).toHaveLength(1);
     expect(a.writes.filter((w) => w.method === 'documents.createFolder')).toHaveLength(1);
     expect(a.files.find((f) => f.name === 'Log')?.parentId).toBe(made.id);
+  });
+
+  it('E58.20: sheet_update fixes cells without asking: text stays text, null leaves a cell, the step holds no value', async () => {
+    const r = await setup('sheet-update', [['Work', ALL, 'read_write']]);
+    const a = kit.fake.account(r.conns[0]!.id);
+    a.files.push({ id: 'sh2', name: 'ATT-Payments', kind: 'spreadsheet', mimeType: 'x', size: 1, modifiedAt: null, webUrl: null, parentId: null });
+    a.sheets.set('sh2', new Map([['Sheet1', [['Bill', 'Amount', 'Due'], ['Nov', 81.5, null], ['Oct', 80.2, null]]]]));
+    const update: Call = ['sheet_update', { connection: null, file_id: 'sh2', sheet: null, range: 'C2:C3', values: [['2026-12-23'], ['=1+1']] }];
+    const tooMany: Call = ['sheet_update', { connection: null, file_id: 'sh2', sheet: null, range: 'C2:C3', values: [['a'], ['b'], ['c']] }];
+    const model = scriptedModel([[update, tooMany, FINISH]]);
+    expect(await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(model.outputs[0]).toMatch(/^Changed 2 cells \(Sheet1!C2:C3\)\.$/);
+    expect(model.outputs[1]).toMatch(/not valid/i);
+    expect(a.sheets.get('sh2')!.get('Sheet1')).toEqual([['Bill', 'Amount', 'Due'], ['Nov', 81.5, '2026-12-23'], ['Oct', 80.2, '=1+1']]);
+    expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
+    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'sheet_update', ok: true } });
+    expect(step.args).toMatchObject({ connection: 'Work', file_id: 'sh2', range: 'C2:C3', rows: 2, cells: 2 });
+    expect(JSON.stringify(step.args)).not.toContain('2026-12-23');
+  });
+
+  it('E58.20: a search in an empty folder says the folder exists and is empty', async () => {
+    const r = await setup('empty-folder', [['Work', ALL, 'read_write']]);
+    await kit.prisma.connection.update({ where: { id: r.conns[0]!.id }, data: { grantedScopes: { push: DRIVE_FULL_SCOPE } } });
+    const a = kit.fake.account(r.conns[0]!.id);
+    a.files.push({ id: 'fold1', name: 'ATT', kind: 'folder', mimeType: 'application/vnd.google-apps.folder', size: null, modifiedAt: null, webUrl: null, parentId: null });
+    a.files.push({ id: 'fold2', name: 'Full', kind: 'folder', mimeType: 'application/vnd.google-apps.folder', size: null, modifiedAt: null, webUrl: null, parentId: null });
+    a.files.push({ id: 'f9', name: 'notes.txt', kind: 'other', mimeType: 'text/plain', size: 3, modifiedAt: null, webUrl: null, parentId: 'fold2' });
+    const search = (folder: string, text: string | null): Call => ['docs_search', { connection: null, text, type: null, folder_id: folder, limit: null }];
+    const model = scriptedModel([[search('fold1', 'ATT-Payments'), search('fold1', null), search('fold2', 'bill'), search('gone', 'x'), FINISH]]);
+    expect(await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null)).toBe('succeeded');
+    expect(model.outputs[0]).toContain('The folder "ATT" exists and is empty');
+    expect(model.outputs[0]).not.toContain('search again');
+    expect(model.outputs[1]).toContain('The folder "ATT" exists and is empty');
+    expect(model.outputs[2]).toContain('The folder "Full" exists and has files, but none matched this text');
+    expect(model.outputs[3]).toContain('The folder itself could not be opened');
   });
 
   // E57.16 (#1150): the attachment is stored in agent storage (source `mail`) and uploaded through the same port as `upload_file`.

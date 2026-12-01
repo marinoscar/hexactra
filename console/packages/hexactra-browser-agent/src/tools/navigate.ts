@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { defineRunnerTool } from '@marinoscar/hexactra-agent';
+import { accountAppText, accountHostOf, goalAsksForBrowser } from '../account-hosts';
 import { act } from '../act';
 import type { BrowserContext } from '../context';
 import { SITE_GATE, type SiteRequest } from '../gates/site-gate';
@@ -20,8 +21,24 @@ export const navigate = defineRunnerTool({
       },
     }),
   },
-  execute: (ctx: BrowserContext, { url, reason }) => act(ctx, { type: 'navigate', url }, reason),
+  execute: async (ctx: BrowserContext, { url, reason }) => {
+    const instead = await accountInstead(ctx, 'navigate', url, reason);
+    return instead ?? act(ctx, { type: 'navigate', url }, reason);
+  },
 });
+
+/**
+ * E58.20 (#1254): an account site (Google Drive, Sheets, Gmail, Outlook, OneDrive...) that a connected account of the run covers is not
+ * opened: the answer names the account tools. A step records it. The goal can still ask for the browser.
+ */
+async function accountInstead(ctx: BrowserContext, action: 'navigate' | 'new_tab', url: string, reason?: string): Promise<string | null> {
+  const site = accountHostOf(url);
+  if (!site || !ctx.ext.hooks.accountFor) return null;
+  const label = ctx.ext.hooks.accountFor(site);
+  if (!label || goalAsksForBrowser(ctx.run.goal, url)) return null;
+  await ctx.record('action', action, { url }, false, `not opened: ${site.name} is connected as "${label}"; the account tools do this`, Date.now(), reason);
+  return accountAppText(site, label);
+}
 
 export const goBack = defineRunnerTool({
   name: 'go_back',
@@ -71,5 +88,5 @@ export const newTab = defineRunnerTool({
           }
         : null,
   },
-  execute: (ctx: BrowserContext, { url }) => act(ctx, { type: 'new_tab', ...(url ? { url } : {}) }),
+  execute: async (ctx: BrowserContext, { url }) => (url ? await accountInstead(ctx, 'new_tab', url) : null) ?? act(ctx, { type: 'new_tab', ...(url ? { url } : {}) }),
 });

@@ -124,7 +124,7 @@ describe('file_read', () => {
     const f = run.fileStore.put({ name: 'a.txt', contentType: 'text/plain', content: 'x' });
     run.files.reader = { limits: async () => run.reader.readLimits, extract: async () => ({ kind: 'text', text: 'y'.repeat(500), more: true, nextOffset: 500, pages: null, sheet: null, truncated: false }) };
     expect(parts(await call(run, fileRead, { ...ALL, file: f.handle })).payload.text).toBe('yyyyy');
-    expect(parts(await call(run, fileRead, { ...ALL, file: f.handle })).payload.text).toBe('yyy');
+    expect(parts(await call(run, fileRead, { ...ALL, file: f.handle, offset: 5 })).payload.text).toBe('yyy');
     expect(memoryChars(run)).toBe(8);
   });
 
@@ -224,6 +224,28 @@ describe('file_read', () => {
     run.stop.stop();
     expect(await pending).toBe(STOPPED_TEXT);
     expect(memoryChars(run) ?? 0).toBe(0);
+  });
+
+  it('E58.20: the same part read again in the same chunk answers a note, not the text; another part, or a new chunk, reads again', async () => {
+    const run = fakeFilesRun();
+    const f = run.fileStore.put({ name: 'bill.pdf', originDomain: 'att.example.test' });
+    run.reader.set(f.handle, { pages: ['Total due 81.50', 'AutoPay scheduled on Dec 23'] });
+    const first = await call(run, fileRead, { ...ALL, file: f.handle });
+    expect(parts(first).payload.text).toContain('AutoPay');
+    const step = run.ctx.state.seq;
+    const again = await call(run, fileRead, { ...ALL, file: f.handle });
+    expect(again).toBe(FILE_READ_SENTENCES.readAlready(f.handle, step));
+    expect(again).not.toContain('AutoPay');
+    expect(run.reader.calls).toHaveLength(1);
+    expect(run.store.rows().at(-1)).toMatchObject({ action: 'file_read', ok: true, summary: `"bill.pdf": already read at step ${step} in this turn; not read again` });
+    // Another part is read.
+    expect(parts(await call(run, fileRead, { ...ALL, file: f.handle, page_from: 2, page_to: 2 })).payload.text).toBe('AutoPay scheduled on Dec 23');
+    // A new chunk: the earlier text is no longer in the conversation, so the same part is read again.
+    run.ctx.memory.chunks = (run.ctx.memory.chunks ?? 0) + 1;
+    expect(parts(await call(run, fileRead, { ...ALL, file: f.handle })).payload.text).toContain('AutoPay');
+    expect(run.reader.calls).toHaveLength(3);
+    // Nothing about the reads is kept in the run's memory beyond the character count.
+    expect(Object.keys(run.ctx.memory).filter((k) => /read/i.test(k))).toEqual(['fileReads']);
   });
 
   it('is not offered without a reader', () => {

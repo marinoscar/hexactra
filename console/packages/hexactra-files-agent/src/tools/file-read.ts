@@ -33,7 +33,22 @@ export const FILE_READ_SENTENCES = {
   truncated: 'The file is longer than can be read: the text stops where reading stopped.',
   capCut: 'The text was cut short: this job has now read as much text from files as it may.',
   viewInstead: 'To see its pages as pictures instead, call file_view with this handle.',
+  readAlready: (handle: string, step: number) =>
+    `You already read this part of ${handle} at step ${step}, in this same turn of work: its text is in that earlier result. Take the values from there. Read it again only for a different part (another page_from, page_to, sheet or offset).`,
 } as const;
+
+/**
+ * E58.20 (#1254): the parts of files this job read, by chunk: a read of the same part in the same chunk (whose earlier result is still in
+ * the model's conversation) answers a note instead of the text again. Kept beside the job's state, never in the run's memory and never
+ * the text: after a chunk ends the model no longer has the text, and a read is a read again.
+ */
+const readThisChunk = new WeakMap<object, { chunk: number; parts: Map<string, number> }>();
+const partsRead = (ctx: FilesContext): Map<string, number> => {
+  const chunk = ctx.memory.chunks ?? 0;
+  let seen = readThisChunk.get(ctx.state);
+  if (!seen || seen.chunk !== chunk) readThisChunk.set(ctx.state, (seen = { chunk, parts: new Map() }));
+  return seen.parts;
+};
 
 /** The codes after which `file_read` points to `file_view` (when it is offered): the pages may still be seen. */
 const SEE_INSTEAD: ReadonlySet<string> = new Set(['NO_TEXT', 'PARSE_FAILED', 'PARSER_UNAVAILABLE']);
@@ -107,6 +122,13 @@ export const fileRead = defineRunnerTool({
     }
     const f = info.value;
     const stepBase = { handle: f.handle, name: maskedName(ctx, f.name), ...asked };
+    const part = JSON.stringify([f.handle, page_from, page_to, sheet, max_rows, offset ?? 0]);
+    const earlier = partsRead(ctx).get(part);
+    if (earlier !== undefined) {
+      spanOutcome(ctx, 'read_already');
+      await ctx.record('action', 'file_read', stepBase, true, `"${stepBase.name}": already read at step ${earlier} in this turn; not read again`, started, undefined, { contentHash: digest(`${part}:again`) });
+      return FILE_READ_SENTENCES.readAlready(f.handle, earlier);
+    }
 
     // The cap, before a byte is read: what this call may return is what the run has left.
     const limits = await callPort(ctx, 'file_read', () => reader.limits());
@@ -167,6 +189,7 @@ export const fileRead = defineRunnerTool({
       // The hash is of the text read, for the stall detector: reading the same part again is no progress. The text itself is not kept.
       { contentHash: digest(raw) },
     );
+    partsRead(ctx).set(part, ctx.state.seq);
 
     const payload = {
       file: f.handle,

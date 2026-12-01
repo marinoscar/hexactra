@@ -4,6 +4,7 @@ import type { BusyMemory } from './busy';
 import type { z } from 'zod';
 
 import type { GateTarget, HarnessMemory, Observation, ResultField, RunContext } from '@marinoscar/hexactra-agent';
+import type { AccountHost } from './account-hosts';
 import type { BrowserPort, DownloadStarted } from './browser-port';
 import type { ScreenshotWindow } from './context-settings';
 import type { TargetFacts } from './policy';
@@ -99,6 +100,11 @@ export interface BrowserHooks {
    * result ('' for none). Absent (a host without agent files): nothing is added, and an action's result is what it always was.
    */
   downloadsStarted?(started: readonly DownloadStarted[]): string | Promise<string>;
+  /**
+   * E58.20: the label of the run's connected account that does this kind of work at this provider (mail, calendar, files), or null.
+   * Absent (a host without connections): `navigate` opens account sites as it always did.
+   */
+  accountFor?(site: AccountHost): string | null;
 }
 
 /**

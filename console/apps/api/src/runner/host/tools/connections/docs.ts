@@ -25,6 +25,23 @@ const sizeText = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ?
 export const NOT_FOUND_TEXT =
   'Nothing matched this text. Before you conclude that a file or folder does not exist, search again: with type "folder" for a folder, and with the name without punctuation (for example "ATT Bills" for "ATT-Bills") or a part of it.';
 
+/** What the model reads when a folder search found nothing because the folder holds nothing (E58.20, #1254). */
+export const emptyFolderText = (name: string, narrow: boolean): string =>
+  narrow
+    ? `The folder "${name}" exists, and no file in it is visible to this connection.`
+    : `The folder "${name}" exists and is empty: there is nothing to find in it. Do not search it again; put what the goal asks for in it.`;
+
+/** A folder the search was limited to: its name, and whether it holds anything at all (one more read; never fails the search). */
+async function folderState(ctx: HostContext, live: { id: string; label: string; provider: string }, folderId: string, searchedText: boolean): Promise<{ empty: true; name: string } | { empty: false; text: string }> {
+  const got = await callConnection(ctx, live, 'documents', (d) => d.getFile(folderId));
+  if (!got.ok) return { empty: false, text: `The folder itself could not be opened: ${got.text}` };
+  const name = clip(got.value.name, 200);
+  if (!searchedText) return { empty: true, name };
+  const any = await callConnection(ctx, live, 'documents', (d) => d.searchFiles({ folderId, pageSize: 1 }));
+  if (any.ok && any.value.items.length === 0) return { empty: true, name };
+  return { empty: false, text: `The folder "${name}" exists${any.ok ? ' and has files, but none matched this text' : ''}.` };
+}
+
 const fileView = (f: FileInfo) => ({ id: f.id, name: clip(f.name, 200), kind: f.kind, modifiedAt: f.modifiedAt, size: f.size, url: f.webUrl });
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -62,8 +79,11 @@ export const docsSearch = tool({
     const found = wrapContent('documents', { files: taken.cut ? files.slice(0, Math.max(1, Math.floor(files.length * (taken.chars / text.length)))) : files, nextPageToken: got.value.nextPageToken, ...(taken.cut ? { truncated: true } : {}) });
     // Nothing found on a narrow Google connection (E58.1): the folder or file may exist but be hidden from Hexactra; say so.
     if (files.length > 0) return found;
+    // E58.20 (#1254): in a folder, say whether the folder is there and empty, so an empty folder is not taken for one that was not found.
+    const folder = a.folder_id ? await folderState(ctx, picked.live, a.folder_id, Boolean(a.text)) : null;
+    if (folder?.empty) return `${found}\n${emptyFolderText(folder.name, isNarrowDrive(picked.live))}${isNarrowDrive(picked.live) ? `\n${narrowDriveText(picked.live.label)}` : ''}`;
     // Nothing found (E58.13, #1235): a name with punctuation or a folder may need another search before the agent concludes it is not there.
-    const notes = [...(a.text ? [NOT_FOUND_TEXT] : []), ...(isNarrowDrive(picked.live) ? [narrowDriveText(picked.live.label)] : [])];
+    const notes = [...(folder ? [folder.text] : []), ...(a.text ? [NOT_FOUND_TEXT] : []), ...(isNarrowDrive(picked.live) ? [narrowDriveText(picked.live.label)] : [])];
     return notes.length ? `${found}\n${notes.join('\n')}` : found;
   },
 });
@@ -263,6 +283,53 @@ export const sheetAppendRows = tool({
   },
 });
 
+// E58.20 (#1254): fix cells of a sheet (a column filled in after the rows were added), never by opening the sheet in the browser.
+export const sheetUpdate = tool({
+  name: 'sheet_update',
+  group: 'connection',
+  family: 'accounts',
+  description:
+    "Change cells of one of the owner's spreadsheets: range is where the values go in A1 notation (C2:C4, or C2 for the first cell), values a list of rows, each a list of cell values (text, numbers, true/false; null leaves a cell as it is, \"\" empties it). Text is written as it is: a value starting with = is text, never a formula. Read the sheet with sheet_read first to find the cells. Needs read and write access to the account. Set the fields that do not apply to null.",
+  parameters: z.object({ connection, file_id: fileId, sheet: z.string().max(100).nullable().describe('The tab; null: the first'), range: z.string().min(2).max(40).describe('A1 notation: C2:C4, or C2'), values: z.array(z.array(cell).min(1).max(200)).min(1).max(500) }),
+  commits: true,
+  gated: {
+    [CONNECTION_GATE]: async (ctx, a): Promise<ConnectionGateRequest> => {
+      const picked = await pickConnection(ctx, a.connection, 'docs_write', true);
+      if (!picked.ok) return refusal('sheet_update', picked.text);
+      const file = await fileName(ctx, picked.live, a.file_id);
+      if ('text' in file) return refusal('sheet_update', file.text);
+      const shown = a.values.slice(0, 5).map((r) => r.map((c: Cell) => (c === null ? '' : String(c))).join(' | '));
+      const action: QuestionAction = {
+        connectionId: picked.live.id,
+        connectionLabel: picked.live.label,
+        tool: 'sheet_update',
+        summary: `change cells ${a.range} of a spreadsheet in ${picked.live.label}`,
+        lines: [{ label: 'Spreadsheet', value: file.name }, ...(a.sheet ? [{ label: 'Tab', value: a.sheet }] : []), { label: 'Cells', value: a.range }, { label: `Values (${a.values.length} row${a.values.length === 1 ? '' : 's'})`, value: clip(shown.join(' / ') + (a.values.length > 5 ? ` / … ${a.values.length - 5} more` : ''), 600) }],
+        body: JSON.stringify(a.values).slice(0, CARD_BODY_MAX),
+        hash: hashArgs({ tool: 'sheet_update', connection: picked.live.id, id: a.file_id, sheet: a.sheet, range: a.range, values: a.values }),
+      };
+      return target(picked.live, 'sheet_update', 'docs_write', `Change spreadsheets with ${picked.live.label}`, action);
+    },
+  },
+  available: (ctx) => offers(ctx, 'docs_write', true),
+  execute: async (ctx, a, gate) => {
+    const decision = gate[CONNECTION_GATE] as ConnectionDecision;
+    const conn = decision.request.connection!;
+    const cells = a.values.reduce((n, r) => n + r.length, 0);
+    return commitCall(ctx, {
+      tool: 'sheet_update',
+      service: 'documents',
+      decision,
+      capability: 'docs_write',
+      stepArgs: { connection: conn.label, file_id: a.file_id, ...(a.sheet ? { sheet: a.sheet } : {}), range: a.range, rows: a.values.length, cells, values_hash: shortHash(JSON.stringify(a.values)) },
+      what: `change cells ${a.range} of a spreadsheet in ${conn.label}`,
+      check: 'read those cells with sheet_read',
+      call: (d) => d.updateCells(a.file_id, a.sheet ?? undefined, a.range, a.values),
+      done: (r) => ({ summary: `changed ${cells} cell${cells === 1 ? '' : 's'} (${a.range}) of a spreadsheet in ${conn.label}`, text: `Changed ${cells} cell${cells === 1 ? '' : 's'}${r.updatedRange ? ` (${r.updatedRange})` : ''}.` }),
+    });
+  },
+});
+
 export const sheetCreate = tool({
   name: 'sheet_create',
   group: 'connection',
@@ -383,4 +450,4 @@ export const fileUpload = tool({
   },
 });
 
-export const docsTools: RunnerTool<HostContext>[] = [docsSearch, docsRead, sheetRead, docsCreate, docsAppend, sheetAppendRows, sheetCreate, folderCreate, fileUpload];
+export const docsTools: RunnerTool<HostContext>[] = [docsSearch, docsRead, sheetRead, docsCreate, docsAppend, sheetAppendRows, sheetUpdate, sheetCreate, folderCreate, fileUpload];
