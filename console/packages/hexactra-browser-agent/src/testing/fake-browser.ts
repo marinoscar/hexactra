@@ -43,6 +43,8 @@ export class FakeBrowser implements BrowserPort {
   busyReads = 0;
   /** Whether the page has an unticked "keep me signed in" box (E58.9). */
   stayBox = false;
+  /** Whether ticking that box opens a confirmation dialog ("Heads up... Got it", E58.22): the confirm reads that find none, then one. */
+  stayConfirm: boolean[] = [];
 
   async act(action: Record<string, unknown>): Promise<ActionOp> {
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) {
@@ -51,6 +53,7 @@ export class FakeBrowser implements BrowserPort {
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why } } };
     }
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayBox } } };
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-confirm */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayConfirm.shift() ?? false } } };
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
       const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.targets.get(where.selector ?? `${where.x},${where.y}`) ?? null } };

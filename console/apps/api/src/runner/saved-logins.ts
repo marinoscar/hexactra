@@ -88,7 +88,10 @@ export interface SavedLoginsMemory {
   lookup?: SavedLoginLookup | null;
   /** The sign-in attempt in progress: which fields were typed. Cleared by a new lookup or when the attempt is done. */
   attempt?: { ref: string; itemId: string; username?: FieldPhase; password?: FieldPhase; code?: FieldPhase } | null;
-  /** `<itemId>@<origin>` whose password was typed in this run: it is never typed twice. */
+  /**
+   * `<itemId>@<origin>`, once per typing of that login's password in this run (E58.22: an entry per typing). A password is typed again
+   * only on the same origin, into an empty field, and at most `MAX_PASSWORD_TYPINGS` times per login.
+   */
   passwordTyped?: string[];
   /** One-time codes typed per `<itemId>@<origin>`: a code is tried at most `MAX_CODE_TRIES` times. */
   codes?: Record<string, number>;
@@ -241,9 +244,32 @@ export function notPasswordPrompt(pageHost: string | null, loginName: string): s
 export const MISMATCH_LOG =
   'A saved login was refused on this page: it is not the site that login is saved for. Nothing was typed. Do not try another login, and do not use saved logins again in this run. The owner was asked to look.';
 
-/** What the run does when the site did not accept a typed password: it is never typed twice per run. */
+/** How many times one saved login's password may be typed in a run (E58.22, #1264: the owner's decision; it was once). */
+export const MAX_PASSWORD_TYPINGS = 3;
+
+/** What the run does when the password was typed as often as a run allows: the owner signs in. */
 export const PASSWORD_ALREADY_TYPED =
-  "That login's password was already typed in this run. If the site did not accept it, do not try it again (repeated failures lock accounts): ask the owner to sign in with request_human, kind \"login\", input \"credentials\".";
+  `That login's password was already typed ${MAX_PASSWORD_TYPINGS} times in this run. If the site did not accept it, do not try it again (repeated failures lock accounts): ask the owner to sign in with request_human, kind "login", input "credentials".`;
+
+/** A second typing on another address of the site than the first: refused (E58.22). */
+export const PASSWORD_OTHER_ORIGIN =
+  "That login's password was already typed on another address in this run, and it is typed again only on that same address. Ask the owner to sign in with request_human, kind \"login\", input \"credentials\".";
+
+/** A second typing while the field still holds the first (E58.22): nothing to retype. */
+export const PASSWORD_FIELD_NOT_EMPTY =
+  'The password field is not empty: the password typed before is still there (or the field could not be read). Submit it, or if the site did not accept it, ask the owner to sign in with request_human, kind "login", input "credentials".';
+
+/**
+ * Whether a saved login's password may be typed now (E58.22): the first time; again (only into an empty field, which the caller checks)
+ * on the same origin as before, up to `MAX_PASSWORD_TYPINGS` in all; never on another origin once typed.
+ */
+export function passwordTyping(mem: Pick<SavedLoginsMemory, 'passwordTyped'>, itemId: string, origin: string): 'first' | 'again' | 'limit' | 'other_origin' {
+  const key = loginKey(itemId, origin);
+  const mine = (mem.passwordTyped ?? []).filter((k) => k.startsWith(`${itemId}@`));
+  if (mine.length === 0) return 'first';
+  if (mine.some((k) => k !== key)) return 'other_origin';
+  return mine.length >= MAX_PASSWORD_TYPINGS ? 'limit' : 'again';
+}
 
 /** `<itemId>@<origin>`, the key of the once-per-run rules. */
 export const loginKey = (itemId: string, origin: string): string => `${itemId}@${origin}`;

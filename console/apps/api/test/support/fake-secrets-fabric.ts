@@ -168,6 +168,8 @@ export function fakeSecretsFabric(url: string) {
     frames: {} as Record<string, string | null>,
     /** Whether a visible password field is on the page (E37.4b): the sign-in form is still there. */
     passwordShown: false,
+    /** Whether the page is busy (a spinner) when asked (E58.22); absent: unknown, as before. */
+    busy: null as null | (() => string | null),
   };
   /** Every screenshot taken, with whether the cover was drawn and what the marks said. */
   const shots: { screen: string; covered: boolean; hasValues: boolean; markTexts: string[] }[] = [];
@@ -271,7 +273,19 @@ export function fakeSecretsFabric(url: string) {
       // The page digest after a click (E52.3) is the server's own read, not an action: unknown here, so clicks read as before.
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-digest */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
       // The busy check after a click and the stay-signed-in check of a sign-in (E58.9): the server's own reads, not actions. Unknown here.
+      if (action.type === 'evaluate' && page.busy && String(action.script).startsWith('/* hexactra:page-busy */')) {
+        const why = page.busy();
+        return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why } } };
+      }
       if (action.type === 'evaluate' && /^\/\* hexactra:(page-busy|stay-signed-in) \*\//.test(String(action.script))) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
+      // E58.22: whether a field is empty (a length, never the value), and the form's submit control: the server's own reads.
+      if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:field-empty */')) {
+        const sel = JSON.parse(/document\.querySelector\((".*?")\)/.exec(String(action.script))![1]!) as string;
+        return { id: 'op', state: 'succeeded', result: { type: 'object', value: { empty: !page.fields[sel] } } };
+      }
+      if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:submit-control */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: true } } };
+      // A reload (the same address again) empties the page's fields, as a browser does.
+      if (action.type === 'navigate' && action.url === page.url) page.fields = {};
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
         const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
         return { id: 'op', state: 'succeeded', result: { type: 'object', value: targets.get(where.selector ?? `${where.x},${where.y}`) ?? null } };

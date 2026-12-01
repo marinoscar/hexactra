@@ -4,6 +4,7 @@ export * from './account-hosts';
 export * from './browser-port';
 export * from './busy';
 export * from './stay-signed-in';
+export * from './sign-in-retry';
 export * from './context';
 export * from './context-settings';
 export * from './fresh-start';

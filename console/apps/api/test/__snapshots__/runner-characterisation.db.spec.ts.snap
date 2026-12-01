@@ -155,6 +155,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -1628,6 +1629,7 @@ Steps used: 7 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -2226,6 +2228,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -3359,6 +3362,7 @@ Steps used: 29 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -3437,6 +3441,7 @@ Steps used: 30 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -3513,6 +3518,7 @@ Steps used: 31 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -4345,6 +4351,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -5418,6 +5425,7 @@ The actions budget is used up. Call finish now: success only if the goal is full
         "instructions": "same instructions",
         "maxOutputTokens": 1500,
         "maxSteps": 1,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -5705,6 +5713,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -6880,6 +6889,7 @@ Steps used: 3 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -7242,6 +7252,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -8349,6 +8360,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8401,6 +8413,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8453,60 +8466,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
-      },
-      "tools": "same tools",
-    },
-    {
-      "input": [
-        {
-          "content": [
-            {
-              "text": "Goal: Buy the item
-
-Allowed sites: shop.example.test.
-
-Tools you have: The browser, The desktop.
-
-Progress so far (latest last):
-1. navigate {"url":"https://shop.example.test/item"} → ok: at [invalid url] — 
-2. navigate {"url":"https://elsewhere.example.test/"} → FAILED: refused by policy: site not allowed
-3. navigate {"url":"nullalert(1)"} → FAILED: refused by policy: site not allowed
-4. new_tab {"url":"https://elsewhere.example.test/"} → FAILED: refused by policy: site not allowed
-5. click {"selector":"#pay","category":"payment","label":"Pay now"} → FAILED: paused by policy: needs a person's confirmation (payment: a button labelled 'Pay now')
-Stalled: 4 actions failed in a row.
-Stalled: no action in 3 rounds in a row.
-Escalated to the Frontier tier (stuck: no action in 3 rounds in a row).
-
-Continue toward the goal.
-
-Screenshots follow, oldest first; the last one is the current screen.",
-              "type": "text",
-            },
-            {
-              "detail": "high",
-              "type": "image",
-              "url": "<image>",
-            },
-            {
-              "detail": "high",
-              "type": "image",
-              "url": "<image>",
-            },
-            {
-              "text": "Attached: a screenshot of the page (800×600) at https://shop.example.test/checkout — Form. Coordinates are CSS pixels of the viewport, as click_at takes them. Numbered boxes mark interactive elements (click_mark n).
-
-Steps used: 5 of 60.",
-              "type": "text",
-            },
-          ],
-          "role": "user",
-          "type": "message",
-        },
-      ],
-      "outputs": [],
-      "request": {
-        "instructions": "same instructions",
-        "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8561,6 +8521,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8615,6 +8576,62 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
+      },
+      "tools": "same tools",
+    },
+    {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Goal: Buy the item
+
+Allowed sites: shop.example.test.
+
+Tools you have: The browser, The desktop.
+
+Progress so far (latest last):
+1. navigate {"url":"https://shop.example.test/item"} → ok: at [invalid url] — 
+2. navigate {"url":"https://elsewhere.example.test/"} → FAILED: refused by policy: site not allowed
+3. navigate {"url":"nullalert(1)"} → FAILED: refused by policy: site not allowed
+4. new_tab {"url":"https://elsewhere.example.test/"} → FAILED: refused by policy: site not allowed
+5. click {"selector":"#pay","category":"payment","label":"Pay now"} → FAILED: paused by policy: needs a person's confirmation (payment: a button labelled 'Pay now')
+Stalled: 4 actions failed in a row.
+Stalled: no action in 3 rounds in a row.
+Escalated to the Frontier tier (stuck: no action in 3 rounds in a row).
+
+Continue toward the goal.
+
+Screenshots follow, oldest first; the last one is the current screen.",
+              "type": "text",
+            },
+            {
+              "detail": "high",
+              "type": "image",
+              "url": "<image>",
+            },
+            {
+              "detail": "high",
+              "type": "image",
+              "url": "<image>",
+            },
+            {
+              "text": "Attached: a screenshot of the page (800×600) at https://shop.example.test/checkout — Form. Coordinates are CSS pixels of the viewport, as click_at takes them. Numbered boxes mark interactive elements (click_mark n).
+
+Steps used: 5 of 60.",
+              "type": "text",
+            },
+          ],
+          "role": "user",
+          "type": "message",
+        },
+      ],
+      "outputs": [],
+      "request": {
+        "instructions": "same instructions",
+        "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8672,6 +8689,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8727,6 +8745,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8782,6 +8801,7 @@ Steps used: 5 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8836,6 +8856,7 @@ Steps used: 6 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -8894,6 +8915,7 @@ Steps used: 8 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
@@ -9559,6 +9581,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
 - If what the page showed differs from what the goal named (another name, another amount), say both.",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": [
         {
@@ -10705,7 +10728,7 @@ When done, or when the goal is impossible, call finish with a short, factual res
           "strict": true,
         },
         {
-          "description": "Sign in with a login the owner saved, on the page now on screen: types its username and password into the fields you name with real keystrokes. You never see either. \`ref\` comes from saved_logins and must be marked exact. When the site asks for the username and the password on separate pages, pass one selector per call and null for the other. \`submit\` presses Enter after the last field typed. \`password_selector\` must name the password field itself (an input of type password): a saved password is not typed into any other field. A password is typed at most once per run: if the site rejects it, ask the owner.",
+          "description": "Sign in with a login the owner saved, on the page now on screen: types its username and password into the fields you name with real keystrokes. You never see either. \`ref\` comes from saved_logins and must be marked exact. When the site asks for the username and the password on separate pages, pass one selector per call and null for the other. \`submit\` presses Enter after the last field typed. \`password_selector\` must name the password field itself (an input of type password): a saved password is not typed into any other field. A password is typed again only on the same address and only into an empty password field (the page reloaded, or the site cleared it), at most 3 times per run; if the site rejects it, ask the owner.",
           "name": "sign_in_with_saved_login",
           "parameters": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11417,6 +11440,7 @@ Steps used: 9 of 60.",
       "request": {
         "instructions": "same instructions",
         "maxSteps": 10,
+        "toolTimeoutMs": 600000,
       },
       "tools": "same tools",
     },
