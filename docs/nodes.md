@@ -81,11 +81,19 @@ Manage it with `hexactra agent status | logs | start | stop | restart | uninstal
 1. installs the latest agent and restarts the agent services (and the unattended node, with sudo);
 2. restarts the browsers, so Chrome fetches the new extension from its policy within seconds:
    - on an attended node, your Google Chrome, gracefully (`--restore-last-session`: your tabs come back);
-   - on an unattended node, each profile whose browser is running, through Fleet (the same call as `hexactra fleet profile restart <host> <profile>`). This happens whenever the connected extension is older than the released one, even if the agent was already current; `--force` restarts them anyway. A profile whose browser is not running starts with the new extension at its next run;
+   - on an unattended node, each profile whose browser is running, through Fleet (the same call as `hexactra fleet profile restart <host> <profile>`). This happens whenever the connected extension is older than the released one, even if the agent was already current; `--force` restarts them anyway. A profile whose browser is not running gets the new extension when the agent next starts it (below);
 3. waits for the extension to connect to the agent again and checks it against the released, build-stamped version (`0.2.0.138`, not just `0.2.0`);
 4. prints what runs now, for example `Agent 0.2.0 (c278006)` and `Extension 0.2.0.81 connected`, or says what is wrong and how to fix it.
 
 Restarting an unattended node's agent does not close its browsers, and a run does not restart a browser while another session holds its profile, so before #1130 a node could keep an old extension for days.
+
+**The extension at a browser's start** (#1255). Chrome does not fetch a newer extension just because it starts: it checks some minutes later, and an update that arrives while the extension is connected waits on disk until the browser starts again. So when the node's agent starts a profile's browser (a run's fresh start, or a run's first action) and the extension that connects is older than the released one (the `updates.xml` the Chrome policy names), the agent, before the run's first action:
+
+1. asks the extension to have Chrome check for an update now (an extension that knows this reloads itself into the new version before any action runs);
+2. watches the profile's extension directory, and once Chrome has the new version on disk, restarts that browser once, which installs it;
+3. waits at most 60 s (never past the action's deadline), then the run goes on with the extension it has. A browser another action is using is never restarted: this happens only right after the agent started the browser. A later start waits again only for a newer released version.
+
+The run's fresh-start step names the extension the browser runs (`…; browser extension 0.2.0.210`), and `hexactra agent doctor` prints one `extension <profile>` line per profile (the version it last connected with, the newest on disk, the released one), a warning when it is older.
 
 **A run says "Kept the browser as it was: another session is using the same profile".** An open browser session holds its profile, and a new run does not restart a browser another session uses. A finished run ends its session (#1132), and the console ends any session a finished run left open every 10 minutes. To look and fix it now (#1164):
 

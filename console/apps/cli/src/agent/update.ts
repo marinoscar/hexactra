@@ -149,7 +149,13 @@ export async function restartNodeBrowsers(d: AgentDeps, hostId: string, want: st
   const host = await waitForHost(d, hostId);
   if (!host) throw new Error('The node did not come back online in Fleet after its agent restarted. Run `hexactra agent doctor`.');
   const running = host.profiles.filter((p) => p.running).map((p) => p.name);
-  if (!running.length) return ["No browser is running on the node: each starts with the new extension at its next run"];
+  if (!running.length) {
+    // Chrome does not fetch the new extension just because it starts (#1255): the node's agent, when it starts a browser, has Chrome
+    // fetch it and restarts that browser once before the run's first action (up to 60 s).
+    return [
+      `No browser is running on the node: when the agent next starts a profile's browser it checks the extension${want ? ` against ${want}` : ''}, has Chrome fetch the new one and restarts that browser before the run's first action (up to 60 s). \`hexactra agent doctor\` shows each profile's extension.`,
+    ];
+  }
   const since = new Date(Date.now() - 1000);
   for (const name of running) {
     d.log(`Restarting the node's browser for profile ${name} so it loads the new extension…`);

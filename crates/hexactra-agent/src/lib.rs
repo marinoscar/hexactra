@@ -10,6 +10,7 @@ pub mod chrome;
 pub mod desktop;
 pub mod desktop_tunnel;
 pub mod download_pull;
+pub mod extension_update;
 pub mod files;
 pub mod launcher;
 pub mod platform;
