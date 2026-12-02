@@ -28,7 +28,9 @@
     "20261119150108_vault_attachments_composite_fk_media_rls",
     "20261119150109_vault_add_secret_agent_access",
     "20261119150110_vault_add_secret_origins",
-    "20261119150111_vault_add_agent_card_grants"
+    "20261119150111_vault_add_agent_card_grants",
+    "20270101060001_vault_add_secret_assistant_reveal",
+    "20270101060002_vault_add_credential_broker"
   ],
   "lockVersion": 1,
   "migrations": [
