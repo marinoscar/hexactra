@@ -30237,6 +30237,92 @@
         }
       }
     },
+    "/api/kgraph/procedures/forget": {
+      "post": {
+        "description": "`{ procedureIds: [...] }` or `{ procedureIds: 'all' }`: every version of each of your procedures named retires (kept for history); each task learns again from its next successful run. Site facts are kept. An id that is not yours is skipped. `409 KGRAPH_OFF` while a switch is off.\n\n**Requires:** authentication, plus permission `kgraph:write`.",
+        "operationId": "kgraph_forgetMany",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgetManyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ForgottenManyResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Forget several procedures, or all",
+        "tags": [
+          "Knowledge Graph"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "kgraph:write"
+          ]
+        }
+      }
+    },
     "/api/kgraph/procedures/{id}/forget": {
       "post": {
         "description": "Every version retires (kept for history); the task learns again from its next successful run.\n\n**Requires:** authentication, plus permission `kgraph:write`.",
@@ -90104,6 +90190,51 @@
         },
         "required": [
           "versionId"
+        ],
+        "additionalProperties": false
+      },
+      "ForgottenManyResponseDto": {
+        "type": "object",
+        "properties": {
+          "procedures": {
+            "type": "number",
+            "description": "Your procedures forgotten (an id that is not yours is skipped)."
+          },
+          "retired": {
+            "type": "number",
+            "description": "Versions retired in all: each task learns again from its next successful run. Site facts are kept."
+          }
+        },
+        "required": [
+          "procedures",
+          "retired"
+        ]
+      },
+      "ForgetManyDto": {
+        "type": "object",
+        "properties": {
+          "procedureIds": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 1000,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              {
+                "type": "string",
+                "const": "all"
+              }
+            ],
+            "description": "The procedures to forget, or `'all'` for every one of yours."
+          }
+        },
+        "required": [
+          "procedureIds"
         ],
         "additionalProperties": false
       },

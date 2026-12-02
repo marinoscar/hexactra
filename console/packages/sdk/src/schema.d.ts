@@ -6013,6 +6013,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kgraph/procedures/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget several procedures, or all
+         * @description `{ procedureIds: [...] }` or `{ procedureIds: 'all' }`: every version of each of your procedures named retires (kept for history); each task learns again from its next successful run. Site facts are kept. An id that is not yours is skipped. `409 KGRAPH_OFF` while a switch is off.
+         *
+         *     **Requires:** authentication, plus permission `kgraph:write`.
+         */
+        post: operations["kgraph_forgetMany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/kgraph/procedures/{id}/forget": {
         parameters: {
             query?: never;
@@ -18989,6 +19011,16 @@ export interface components {
         };
         RestoreVersionDto: {
             versionId: string;
+        };
+        ForgottenManyResponseDto: {
+            /** @description Your procedures forgotten (an id that is not yours is skipped). */
+            procedures: number;
+            /** @description Versions retired in all: each task learns again from its next successful run. Site facts are kept. */
+            retired: number;
+        };
+        ForgetManyDto: {
+            /** @description The procedures to forget, or `'all'` for every one of yours. */
+            procedureIds: string[] | "all";
         };
         ForgottenResponseDto: {
             procedureId: string;
@@ -49645,6 +49677,58 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["RestoredResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    kgraph_forgetMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgetManyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ForgottenManyResponseDto"];
                     };
                 };
             };

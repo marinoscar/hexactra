@@ -33,3 +33,13 @@ export const forgottenSchema = z.object({ procedureId: z.string(), retired: z.nu
 export class RestoreVersionDto extends createZodDto(restoreVersionSchema) {}
 export class RestoredResponseDto extends createZodDto(restoredSchema) {}
 export class ForgottenResponseDto extends createZodDto(forgottenSchema) {}
+
+export const forgetManySchema = z
+  .object({ procedureIds: z.union([z.array(z.string().min(1).max(200)).min(1).max(1000), z.literal('all')]).describe("The procedures to forget, or `'all'` for every one of yours.") })
+  .strict();
+export const forgottenManySchema = z.object({
+  procedures: z.number().describe('Your procedures forgotten (an id that is not yours is skipped).'),
+  retired: z.number().describe('Versions retired in all: each task learns again from its next successful run. Site facts are kept.'),
+});
+export class ForgetManyDto extends createZodDto(forgetManySchema) {}
+export class ForgottenManyResponseDto extends createZodDto(forgottenManySchema) {}

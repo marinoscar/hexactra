@@ -142,6 +142,15 @@ describe('hexactra kgraph', () => {
     await expect(run('kgraph', 'show', 'nothing')).rejects.toThrow(/No procedure matches/);
   });
 
+  it('forgets several procedures with --id, or all with --all, through the bulk route', async () => {
+    const calls = fakeApi({ 'POST /kgraph/procedures/forget': { procedures: 2, retired: 3 } });
+    expect(await run('kgraph', 'forget', '--id', 'kgp-1', 'kgp-2')).toContain('forgot 2 procedures: 3 versions retired; site facts kept');
+    expect(await run('kgraph', 'forget', '--all')).toContain('forgot 2 procedures');
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ procedureIds: ['kgp-1', 'kgp-2'] }, { procedureIds: 'all' }]);
+    await expect(run('kgraph', 'forget')).rejects.toThrow(/--all/);
+    await expect(run('kgraph', 'forget', 'kgp-1', '--all')).rejects.toThrow(/--all/);
+  });
+
   it('off and on change your own switch through the user settings', async () => {
     const calls = fakeApi({ 'PATCH /user-settings': {}, 'GET /kgraph/status': { deployment: true, user: true, available: true, everyday: false } });
     expect(await run('kgraph', 'on')).toContain('available');

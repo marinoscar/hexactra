@@ -228,6 +228,8 @@ export const answerReview = (api: PlatformApiClient, id: string, approve: boolea
 export const getKgGraph = (api: PlatformApiClient, cursor?: number) => api.get<KgGraph>(cursor ? `/kgraph/graph?cursor=${cursor}` : '/kgraph/graph');
 export const getKgSummary = (api: PlatformApiClient) => api.get<{ tasks: KgTaskSummary[] }>('/kgraph/summary');
 export const restoreVersion = (api: PlatformApiClient, procedureId: string, versionId: string) => api.post<{ procedureId: string; restoredFrom: string; versionId: string }>(`/kgraph/procedures/${encodeURIComponent(procedureId)}/restore`, { versionId });
+/** Forget selected / Forget all (#1283): the same retire path for each of your procedures named, or every one with `'all'`. Site facts are kept. */
+export const forgetProcedures = (api: PlatformApiClient, procedureIds: string[] | 'all') => api.post<{ procedures: number; retired: number }>('/kgraph/procedures/forget', { procedureIds });
 export const forgetProcedure = (api: PlatformApiClient, procedureId: string) => api.post<{ procedureId: string; retired: number }>(`/kgraph/procedures/${encodeURIComponent(procedureId)}/forget`, {});
 export const purgeKgraph = (api: PlatformApiClient) => api.delete<{ deleted: Record<string, number> }>('/kgraph');
 export const getKgAdminSettings = (api: PlatformApiClient) => api.get<KgAdminSettings>('/admin/kgraph/settings');

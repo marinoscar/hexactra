@@ -205,12 +205,20 @@ export const kgraphCommand: CliCommandRegistration = (program: Command) => {
       const r = await consoleApi().post<{ restoredFrom: string; versionId: string }>(`/kgraph/procedures/${encodeURIComponent(found.id)}/restore`, { versionId });
       out(`restored ${found.name}: ${r.versionId} (from ${r.restoredFrom}); its next run verifies it`);
     });
-  kg.command('forget <procedure>')
-    .description('Retire every version of a procedure (kept for history); the task learns again from its next successful run')
-    .action(async (ref: string) => {
-      const found = await findProcedure(ref);
-      const r = await consoleApi().post<{ retired: number }>(`/kgraph/procedures/${encodeURIComponent(found.id)}/forget`, {});
-      out(`forgot ${found.name}: ${r.retired} version${r.retired === 1 ? '' : 's'} retired`);
+  kg.command('forget [procedure]')
+    .description('Retire every version of a procedure, several (--id) or all of yours (--all), kept for history; each task learns again from its next successful run. Site facts are kept')
+    .option('--all', 'forget every procedure of yours')
+    .option('--id <ids...>', 'forget these procedures (ids)')
+    .action(async (ref: string | undefined, o: { all?: boolean; id?: string[] }) => {
+      const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      if ([ref !== undefined, !!o.all, !!o.id?.length].filter(Boolean).length !== 1) throw new Error('Name one procedure, or pass --id <ids...> or --all.');
+      if (ref !== undefined) {
+        const found = await findProcedure(ref);
+        const r = await consoleApi().post<{ retired: number }>(`/kgraph/procedures/${encodeURIComponent(found.id)}/forget`, {});
+        return out(`forgot ${found.name}: ${plural(r.retired, 'version')} retired`);
+      }
+      const r = await consoleApi().post<{ procedures: number; retired: number }>('/kgraph/procedures/forget', { procedureIds: o.all ? 'all' : o.id });
+      out(`forgot ${plural(r.procedures, 'procedure')}: ${plural(r.retired, 'version')} retired; site facts kept`);
     });
   kg.command('sites')
     .description('Your sites with facts: how many are active, proposed and archived')

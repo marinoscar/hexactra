@@ -2172,12 +2172,13 @@
     },
     {
       "id": "kgraph.manage",
-      "description": "Choose a task's Knowledge Graph mode (off, learn, reuse), restore an earlier version of a procedure or forget it, delete everything learned, and turn your own switch on or off (your user setting kgraph.enabled)",
+      "description": "Choose a task's Knowledge Graph mode (off, learn, reuse), restore an earlier version of a procedure or forget it (or several, or all), delete everything learned, and turn your own switch on or off (your user setting kgraph.enabled)",
       "rest": [
         "PUT /api/tasks/{id}/kgraph",
         "DELETE /api/kgraph",
         "POST /api/kgraph/procedures/{id}/restore",
-        "POST /api/kgraph/procedures/{id}/forget"
+        "POST /api/kgraph/procedures/{id}/forget",
+        "POST /api/kgraph/procedures/forget"
       ],
       "cli": [
         "kgraph restore",

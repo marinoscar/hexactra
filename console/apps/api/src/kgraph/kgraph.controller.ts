@@ -5,7 +5,7 @@ import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { ForgottenResponseDto, KgraphPurgeResponseDto, KgraphStatusResponseDto, PutTaskKgraphDto, RestoredResponseDto, RestoreVersionDto, TaskKgraphResponseDto } from './kgraph.schemas';
+import { ForgetManyDto, ForgottenManyResponseDto, ForgottenResponseDto, KgraphPurgeResponseDto, KgraphStatusResponseDto, PutTaskKgraphDto, RestoredResponseDto, RestoreVersionDto, TaskKgraphResponseDto } from './kgraph.schemas';
 import { KgraphService } from './kgraph.service';
 
 /**
@@ -59,6 +59,15 @@ export class KgraphController {
   @ApiOperation({ summary: 'Restore an earlier version of a procedure', description: 'A retired or suspended version comes back as a new candidate copy; the other usable versions retire. Its next run is a verification run (it asks before every step that sends or pays), then it is active. `409 KGRAPH_VERSION_NOT_RESTORABLE` otherwise.' })
   restore(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: RestoreVersionDto) {
     return this.kgraph.restore(userId, id, body.versionId);
+  }
+
+  @Post('kgraph/procedures/forget')
+  @HttpCode(200)
+  @ApiDataResponse(ForgottenManyResponseDto)
+  @Auth({ permissions: ['kgraph:write'] })
+  @ApiOperation({ summary: 'Forget several procedures, or all', description: "`{ procedureIds: [...] }` or `{ procedureIds: 'all' }`: every version of each of your procedures named retires (kept for history); each task learns again from its next successful run. Site facts are kept. An id that is not yours is skipped. `409 KGRAPH_OFF` while a switch is off." })
+  forgetMany(@CurrentUser('id') userId: string, @Body() body: ForgetManyDto) {
+    return this.kgraph.forgetMany(userId, body.procedureIds);
   }
 
   @Post('kgraph/procedures/:id/forget')

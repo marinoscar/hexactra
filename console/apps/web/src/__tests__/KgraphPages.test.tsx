@@ -106,6 +106,7 @@ const page = (status: unknown, procedures: KgProcedureItem[], reviews: KgReview[
     'GET /kgraph/reviews/site-facts': [],
     'GET /kgraph/procedures/kgp-1/versions': { enabled: true, procedureId: 'kgp-1', versions: [V2, V1] },
     'GET /kgraph/procedures/kgp-1/versions/2/diff': { enabled: true, procedureId: 'kgp-1', from: 1, to: 2, changes: [{ change: 'retargeted', before: null, after: null, args: [], text: 'Step 2 now finds the button by its label' }, { change: 'unchanged', before: null, after: null, args: [], text: 'same' }] },
+    'POST /kgraph/procedures/forget': (r: TestApiRequest) => ({ procedures: (r.body as { procedureIds: string[] | 'all' }).procedureIds === 'all' ? 2 : 1, retired: 1 }),
     [`POST /kgraph/reviews/${REVIEW}/answer`]: (r: TestApiRequest) => ({ ...REVIEW_ROW, status: (r.body as { approve: boolean }).approve ? 'approved' : 'declined' }),
   });
 
@@ -141,6 +142,45 @@ describe('the Knowledge Graph page', () => {
     expect(within(list).getAllByText('Healthy').length).toBeGreaterThan(0);
     expect(within(list).getAllByText(/8 runs, 83% replayed cleanly/).length).toBeGreaterThan(0);
     expect(within(list).getAllByText('11 fewer model calls and $0.42 less than AI only, per run').length).toBeGreaterThan(0);
+  });
+
+  it('Forget selected (#1283): checkboxes, one confirmation naming how many, then the bulk route with the chosen ids', async () => {
+    const PROC2: KgProcedureItem = { ...PROC, id: 'kgp-2', taskName: 'Book the table' };
+    const host = page(ON, [PROC, PROC2]);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Book the table' }));
+    const bar = await screen.findByRole('region', { name: 'Selection' });
+    expect(bar).toHaveTextContent('1 selected');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Forget selected' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Forget 1 procedure?');
+    expect(dialog).toHaveTextContent('Every version is retired and kept in the history. Each task learns again from its next successful run. Site facts are kept.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Forget' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'POST' && r.path === '/kgraph/procedures/forget')?.body).toEqual({ procedureIds: ['kgp-2'] }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Selection' })).not.toBeInTheDocument());
+  });
+
+  it('Forget all (#1283) and Select all: one confirmation naming every procedure; cancel sends nothing', async () => {
+    const PROC2: KgProcedureItem = { ...PROC, id: 'kgp-2', taskName: 'Book the table' };
+    const host = page(ON, [PROC, PROC2]);
+    fireEvent.click((await screen.findAllByRole('checkbox', { name: 'Select all' }))[0]!);
+    expect(await screen.findByRole('region', { name: 'Selection' })).toHaveTextContent('2 selected');
+    fireEvent.click(screen.getByRole('button', { name: 'Forget all' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Forget 2 procedures?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(host.requests.some((r) => r.path === '/kgraph/procedures/forget')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Forget all' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Forget' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'POST' && r.path === '/kgraph/procedures/forget')?.body).toEqual({ procedureIds: 'all' }));
+  });
+
+  it('Forget all and the checkboxes are not offered while a switch is off or without kgraph:write (#1283)', async () => {
+    page(USER_OFF, [PROC]);
+    expect(await screen.findAllByText('Download the <b>invoices</b>')).not.toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Forget all' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('pending review: the Reviews tab counts it, shows the change as text and approves it', async () => {

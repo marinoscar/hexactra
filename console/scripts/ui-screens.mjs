@@ -87,6 +87,12 @@ function pressButton(name) {
   };
 }
 
+/** A route action (#1283): tick the first item's checkbox of a list, so its selection bar shows. */
+async function tickFirst(page) {
+  await page.getByRole('checkbox', { name: /^Select (?!all)/ }).first().check({ timeout: 5_000 });
+  await page.waitForTimeout(500);
+}
+
 /** A route action (#1232): bring the run page's Files block into view, inside the side pane when there is one. */
 async function showFiles(page) {
   const block = page.locator('#files');
@@ -409,6 +415,8 @@ export const ROUTES = [
   // The Knowledge Graph (E46.20, #794): the page's tabs, a procedure, a version's diff, the settings cards' pages. The task page
   // (`task-detail`), a finished run (`run-finished`) and the Inbox (`inbox`) show its control, panel and review card in the mock.
   ['kgraph', '/kgraph'],
+  ['kgraph-selected', '/kgraph', { action: tickFirst }],
+  ['kgraph-forget-all', '/kgraph', { action: pressButton('Forget all'), viewport: true }],
   ['kgraph-reviews', '/kgraph?tab=reviews'],
   ['kgraph-sites', '/kgraph?tab=sites'],
   ['kgraph-site-facts', '/kgraph?tab=sites&site=example.test'],
