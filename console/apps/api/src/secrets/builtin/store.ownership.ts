@@ -28,6 +28,7 @@ export type StoreModelName =
   | 'AgentCardGrant'
   | 'AgentCardGrantRequest'
   | 'AgentCardRelease'
+  | 'BrokerToken'
   | 'PasskeyCredential';
 
 export const STORE_USER_OWNED_MODELS: readonly UserOwnedModelDef<StoreModelName>[] = [
@@ -83,6 +84,7 @@ export const STORE_USER_OWNED_MODELS: readonly UserOwnedModelDef<StoreModelName>
   { model: 'BackupSchedule', actorFields: ['updatedById'], purge: 'detach', export: 'exclude', rationale: 'Vault backups are not mounted in the console; the singleton records an administrator.' },
   { model: 'AgentCardGrant', ownerField: 'userId', ownerRelation: 'user', purge: 'delete', export: 'exclude', rationale: 'Card grants (Vault cards) are not mounted in the console; any row is deleted with its user.' },
   { model: 'AgentCardGrantRequest', ownerField: 'userId', ownerRelation: 'user', purge: 'delete', export: 'exclude', rationale: 'Card grant requests are not mounted in the console; any row is deleted with its user.' },
+  { model: 'BrokerToken', ownerField: 'userId', ownerRelation: 'user', purge: 'delete', export: 'exclude', rationale: "Vault's credential broker (ADR-0006) is not mounted in the console; any row is deleted with its user (ON DELETE CASCADE) and never exported (it holds only a SHA-256 of a token)." },
 ];
 
 export const STORE_MODEL_OWNERSHIP: readonly ModelOwnershipDef<StoreModelName>[] = [
@@ -100,4 +102,5 @@ export const STORE_MODEL_OWNERSHIP: readonly ModelOwnershipDef<StoreModelName>[]
   { model: 'AgentCardGrant', kind: 'user', rationale: 'Not mounted in the console.' },
   { model: 'AgentCardGrantRequest', kind: 'user', rationale: 'Not mounted in the console.' },
   { model: 'AgentCardRelease', kind: 'user', rationale: 'Not mounted in the console.' },
+  { model: 'BrokerToken', kind: 'user', rationale: 'Not mounted in the console.' },
 ];
