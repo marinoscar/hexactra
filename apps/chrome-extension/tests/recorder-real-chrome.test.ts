@@ -91,6 +91,12 @@ let encoderSession = '';
 const listeners = { event: [] as ((s: { tabId?: number }, m: string, p: unknown) => void)[], detach: [] as ((s: { tabId?: number }, r: string) => void)[], activated: [] as ((i: { tabId: number; windowId: number }) => void)[], committed: [] as ((d: { tabId: number; frameId: number }) => void)[], removed: [] as ((id: number) => void)[], replaced: [] as ((a: number, r: number) => void)[] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** `p`, or a failure that names the step that did not answer (a hang shows where it is, not only the test's timeout). */
+function within<T>(what: string, p: Promise<T>, ms = 15_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what}: no answer in ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+}
+
 async function adopt(targetId: string): Promise<Tab> {
   const { sessionId: ext } = await b.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
   const { sessionId: ctl } = await b.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
@@ -125,11 +131,11 @@ async function navigate(tab: Tab, url: string) {
 
 /** The encoder page's handler, called the way chrome.runtime.sendMessage would. */
 async function toEncoder(msg: Record<string, unknown>): Promise<unknown> {
-  const r = await b.send<{ result: { value?: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } }>(
+  const r = await within(`the encoder's ${String(msg.cmd)}`, b.send<{ result: { value?: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } }>(
     'Runtime.evaluate',
     { expression: `typeof window.__handle !== 'function' ? Promise.reject(new Error('no encoder at ' + location.href + ' ' + document.readyState + ' ' + performance.now())) : new Promise((ok) => window.__handle(${JSON.stringify(msg)}, {}, ok))`, returnByValue: true, awaitPromise: true },
     encoderSession,
-  );
+  ));
   if (r.exceptionDetails) throw new Error(`${r.exceptionDetails.text} ${JSON.stringify(r.exceptionDetails.exception?.description ?? '')}`);
   return r.result.value;
 }
@@ -247,12 +253,15 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
   it('a spinner, a navigation, a still page, a new tab, a dialog and an upload: no gap over 1.5 s, about 15 fps while the page moves, at the real tab size', async () => {
     const first = tabs.get(1)!;
     await navigate(first, `${origin}/`);
-    const { recording_id } = await recordStart(first.id);
+    const { recording_id } = await within('record_start', recordStart(first.id));
     const marks: [string, number][] = [];
     const t0 = Date.now();
-    const mark = (name: string) => marks.push([name, Date.now() - t0]);
+    const mark = (name: string) => {
+      marks.push([name, Date.now() - t0]);
+      process.stdout.write(`recording step: ${name}\n`);
+    };
     const parts: Buffer[] = [];
-    const pull = async () => parts.push(Buffer.from(((await recordPull(recording_id)) as { data: string }).data, 'base64'));
+    const pull = async () => parts.push(Buffer.from(((await within('record_pull', recordPull(recording_id))) as { data: string }).data, 'base64'));
 
     mark('spinner');
     await sleep(3_000);
@@ -275,7 +284,7 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     });
     await b.send('Target.setDiscoverTargets', { discover: true });
     await evaluate(first, `window.open(${JSON.stringify(`${crossOrigin}/still`)}, '_blank'); true`, true);
-    const second = await adopt(await created);
+    const second = await adopt(await within('the new tab', created));
     for (const l of listeners.activated) l({ tabId: second.id, windowId: 1 });
     await sleep(4_000);
     await pull();
@@ -283,16 +292,16 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     mark('a dialog');
     void evaluate(second, 'setTimeout(() => alert("hello"), 0); true').catch(() => undefined);
     await sleep(3_000);
-    await b.send('Page.handleJavaScriptDialog', { accept: true }, second.ctl).catch(() => undefined);
+    await within('closing the dialog', b.send('Page.handleJavaScriptDialog', { accept: true }, second.ctl).catch(() => undefined));
 
     mark('an upload: Page.enable then Page.disable on the extension session, then a spinner');
-    await b.send('Page.enable', {}, second.ext);
-    await b.send('Page.disable', {}, second.ext);
+    await within('Page.enable', b.send('Page.enable', {}, second.ext));
+    await within('Page.disable', b.send('Page.disable', {}, second.ext));
     await navigate(second, `${origin}/`);
     await sleep(4_000);
     mark('end');
 
-    const last = (await recordStop(recording_id)) as { data: string; frames: number; dropped: number; bytes_total: number; duration_ms: number; frames_repeated?: number; longest_gap_ms?: number };
+    const last = (await within('record_stop', recordStop(recording_id), 30_000)) as { data: string; frames: number; dropped: number; bytes_total: number; duration_ms: number; frames_repeated?: number; longest_gap_ms?: number };
     parts.push(Buffer.from(last.data, 'base64'));
     const stream = Buffer.concat(parts);
     if (process.env.HEXACTRA_RECORDING_OUT) writeFileSync(process.env.HEXACTRA_RECORDING_OUT, stream);
