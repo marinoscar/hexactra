@@ -229,6 +229,7 @@ export class ChallengeBrowser extends SiteBrowser {
     // The busy check and the stay-signed-in check (E58.9): the server's own reads, not actions. This site is never busy and has no such box.
     if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) return ok({ type: 'object', value: { busy: false, why: null } });
     if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return ok({ type: 'object', value: { found: false } });
+    if (type === 'evaluate' && /^\/\* hexactra:(stay-clicked|sign-in-cover) \*\//.test(String(action.script))) return ok({ type: 'object', value: null });
     if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
       const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
       const el = where.selector ? this.find(where.selector) : this.at(where.x ?? 0, where.y ?? 0);

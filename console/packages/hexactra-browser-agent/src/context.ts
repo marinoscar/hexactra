@@ -8,7 +8,7 @@ import type { AccountHost } from './account-hosts';
 import type { BrowserPort, DownloadStarted } from './browser-port';
 import type { ScreenshotWindow } from './context-settings';
 import type { TargetFacts } from './policy';
-import type { SignInTypingMemory } from './sign-in-typing';
+import type { SignInBlockedMemory, SignInTypingMemory } from './sign-in-typing';
 import type { Screen, ScreenMark, ScreenView } from './vision';
 
 /** What the browser toolset keeps in `runs.transcript`, beside the harness's fields. Never secrets. */
@@ -41,6 +41,8 @@ export interface BrowserMemory extends HarnessMemory {
   extension?: string;
   /** E58.25: whether the sign-in the owner last gave was typed with the page's check (absent until a sign-in card). */
   signInTyping?: SignInTypingMemory;
+  /** E58.28: a saved login was typed and checked, and its sign-in was blocked by a dialog over Sign in or a page that kept loading. */
+  signInBlocked?: SignInBlockedMemory;
 }
 
 /** What the browser tools learned about the page, for the length of one job. */

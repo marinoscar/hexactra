@@ -601,6 +601,41 @@ describe('saved logins: a password is typed again only into an empty field, on t
   });
 });
 
+describe('saved logins: never submitted under a dialog, and no needless card (E58.28, #1287)', () => {
+  it('the "Heads up" dialog our tick opened covers Sign in: it is confirmed first, then the saved login signs in without a question', async () => {
+    const o = await owner('headsup');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.page.cover = [{ covered: true, act: 'confirm', title: 'Heads up' }, { covered: false }];
+    const a = scriptedAi([[lookup, signIn(), finish('Signed in.')]]);
+    const run = await o.newRun();
+    expect(await runnerOf(fabric, a.ai, secretsSeam().seam).advance(run.id, o.userId, null)).toBe('succeeded');
+    // The confirming click comes before anything is typed.
+    const firstType = fabric.actions.findIndex((x) => x.type === 'type' || x.type === 'type_from_provider' || x.type === 'type_secret');
+    const confirm = fabric.actions.findIndex((x) => x.type === 'click' && x.selector === '[data-hexactra-cover="1"]');
+    expect(confirm).toBeGreaterThanOrEqual(0);
+    expect(firstType === -1 || confirm < firstType).toBe(true);
+    expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(1);
+    const clicks = await prisma.runStep.findMany({ where: { runId: run.id, action: 'click' } });
+    expect(clicks.filter((c) => JSON.stringify(c.args).includes('data-hexactra-cover'))).toHaveLength(1);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+  });
+
+  it('a dialog that cannot be cleared: nothing is typed or submitted, the model is told which, and no credentials card', async () => {
+    const o = await owner('headsupstuck');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.page.cover = [{ covered: true, act: null, title: 'Heads up' }];
+    const a = scriptedAi([[lookup, signIn(), credentials('AT&T is still showing its password sign-in page'), finish('Needs me: a dialog covers Sign in')]]);
+    const run = await o.newRun();
+    await runnerOf(fabric, a.ai, secretsSeam().seam).advance(run.id, o.userId, null);
+    expect(a.outputs[1]).toContain('A dialog covers Sign in: Heads up. Nothing was typed or submitted.');
+    expect(fabric.typed()).toHaveLength(0);
+    expect(await prisma.runStep.count({ where: { runId: run.id, ok: false, action: 'sign_in_with_saved_login', summary: 'not typed: a dialog covers Sign in (Heads up)' } })).toBe(1);
+    expect(a.outputs[2]).toContain('Do not ask the owner for them');
+    expect(await prisma.runStep.count({ where: { runId: run.id, action: 'sign_in_blocked' } })).toBe(1);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+  });
+});
+
 describe('saved logins: unattended runs keep asking before a payment', () => {
   const pay: Call = ['click', { selector: '#pay', reason: 'finish' }];
 

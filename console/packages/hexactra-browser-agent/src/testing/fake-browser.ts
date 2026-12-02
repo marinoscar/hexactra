@@ -50,6 +50,12 @@ export class FakeBrowser implements BrowserPort {
   stayBox = false;
   /** Whether ticking that box opens a confirmation dialog ("Heads up... Got it", E58.22): the confirm reads that find none, then one. */
   stayConfirm: boolean[] = [];
+  /** Whether the element a click named is a ticked "keep me signed in" box (E58.28), and how many times that was asked. */
+  stayClicked = false;
+  stayClickedReads = 0;
+  /** What each look for a dialog over Sign in finds (E58.28), oldest first; the last one repeats. Empty: not covered. */
+  cover: Array<{ covered: boolean; act?: 'confirm' | 'close' | null; title?: string }> = [];
+  coverReads = 0;
 
   async act(action: Record<string, unknown>): Promise<ActionOp> {
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) {
@@ -59,6 +65,15 @@ export class FakeBrowser implements BrowserPort {
     }
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayBox } } };
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-confirm */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayConfirm.shift() ?? false } } };
+    // E58.28: whether a clicked element is a ticked "keep me signed in" box, and whether a dialog covers Sign in: the server's own reads.
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-clicked */')) {
+      this.stayClickedReads += 1;
+      return { id: 'op', state: 'succeeded', result: { type: 'object', value: { stay: this.stayClicked } } };
+    }
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:sign-in-cover */')) {
+      this.coverReads += 1;
+      return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.cover.length > 1 ? this.cover.shift()! : (this.cover[0] ?? { covered: false }) } };
+    }
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
       const where = JSON.parse(/const where = (.*);/.exec(String(action.script))![1]!) as { selector?: string; x?: number; y?: number };
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.targets.get(where.selector ?? `${where.x},${where.y}`) ?? null } };

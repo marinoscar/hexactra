@@ -178,6 +178,14 @@ jobs:
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/stay-modal-real-chrome.test.ts 2>&1 | tee /tmp/stay-modal.log
           grep -q "2 passed" /tmp/stay-modal.log
+      # AT&T's "Heads up" ngb-modal over Sign in (E58.28, #1287): the run's own sequence replayed on an AT&T-like page. A tick by the
+      # model's click gets "Got it" (never "Cancel"), nothing is submitted under a dialog, another dialog is closed by its close control. Headful.
+      - name: Run the Heads up dialog over Sign in test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/heads-up-real-chrome.test.ts 2>&1 | tee /tmp/heads-up.log
+          grep -q "5 passed" /tmp/heads-up.log
       # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
       - name: Run the upload e2e
         run: |

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { defineRunnerTool } from '@marinoscar/hexactra-agent';
 import { act } from '../act';
 import { pageDigest } from '../page';
+import { clearSignInCover, coveredText, signInField } from '../stay-signed-in';
 import type { BrowserContext } from '../context';
 
 export const typeText = defineRunnerTool({
@@ -14,8 +15,14 @@ export const typeText = defineRunnerTool({
   description: 'Type text into an input (not secrets: use type_handoff_secret for those). For a code split across several one-character boxes, pass the first box.',
   parameters: z.object({ selector: z.string().max(2000), text: z.string().max(10_000), submit: z.boolean() }),
   // E58.27: with plans of actions, typing that submits is checked like a click, so its result says how the page changed.
-  execute: async (ctx: BrowserContext, { selector, text, submit }) =>
-    act(ctx, { type: 'type', selector, text, clear: true, submit }, undefined, undefined, undefined, submit && ctx.ports.policy.policy.planActions === true ? { before: await pageDigest(ctx) } : undefined),
+  execute: async (ctx: BrowserContext, { selector, text, submit }) => {
+    // E58.28: a sign-in is never submitted under a dialog: one over Sign in is confirmed or closed first, or the model is told.
+    if (submit && signInField(ctx, selector)) {
+      const cover = await clearSignInCover(ctx, selector);
+      if (!cover.ok) return coveredText(cover.title);
+    }
+    return act(ctx, { type: 'type', selector, text, clear: true, submit }, undefined, undefined, undefined, submit && ctx.ports.policy.policy.planActions === true ? { before: await pageDigest(ctx) } : undefined);
+  },
 });
 
 export const pressKey = defineRunnerTool({
