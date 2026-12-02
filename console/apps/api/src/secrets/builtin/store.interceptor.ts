@@ -23,7 +23,20 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SecretsStoreKeys } from './store.data-keys';
 
 /** Handler names of Vault's `SecretsController` that the built-in store does not offer. */
-export const STORE_DENIED_HANDLERS: ReadonlySet<string> = new Set(['exportSecrets', 'cardSummary', 'documentSummary', 'renew', 'linkAttachment', 'findAttachments', 'unlinkAttachment']);
+// `updateAssistantReveal` and `updateBrokerAccess` (vault-api next.8) switch a secret on for Vault's MCP `reveal_secret`
+// and its credential broker. Neither is part of the built-in store: a stored secret never enters a model's context,
+// and the console does not mount the broker.
+export const STORE_DENIED_HANDLERS: ReadonlySet<string> = new Set([
+  'exportSecrets',
+  'cardSummary',
+  'documentSummary',
+  'renew',
+  'linkAttachment',
+  'findAttachments',
+  'unlinkAttachment',
+  'updateAssistantReveal',
+  'updateBrokerAccess',
+]);
 
 /**
  * Handler names of Vault's `SecretsController` that the built-in store serves (#918). Every handler of the controller is in

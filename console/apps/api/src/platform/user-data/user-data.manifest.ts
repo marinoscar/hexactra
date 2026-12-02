@@ -66,6 +66,7 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'BackupSchedule', category: 'saved-logins' },
   { model: 'AgentCardGrant', category: 'saved-logins' },
   { model: 'AgentCardGrantRequest', category: 'saved-logins' },
+  { model: 'BrokerToken', category: 'saved-logins' },
   { model: 'SecretsActivity', category: 'credentials' },
   { model: 'Connection', category: 'credentials' },
   { model: 'ConnectionFlow', category: 'credentials' },
