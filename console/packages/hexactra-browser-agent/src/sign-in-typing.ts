@@ -62,3 +62,57 @@ export function noteSignInTyping(ctx: BrowserContext, type: string, action: Reco
     t.selector = null;
   }
 }
+
+/**
+ * A saved login that was typed and checked, whose sign-in was then blocked by something on the page, not by its details (E58.28, #1287):
+ * a dialog over Sign in that could not be cleared, or a Sign in that kept loading after the wait and the retry. Persisted with the memory.
+ */
+export interface SignInBlockedMemory {
+  why: 'dialog' | 'loading';
+  /** The dialog's name (at most 80 characters), for `dialog`. */
+  title?: string;
+  /** The credentials card was already refused once for it: the next one is asked. */
+  told?: boolean;
+  /** A later sign-in got past it: nothing blocks the sign-in now. */
+  cleared?: boolean;
+}
+
+/** Remember that the saved login's sign-in was blocked by the page (E58.28). A later block replaces it; the refusal stays once a run. */
+export function noteSignInBlocked(ctx: BrowserContext, why: SignInBlockedMemory['why'], title?: string): void {
+  ctx.memory.signInBlocked = { why, ...(title ? { title: title.slice(0, 80) } : {}), told: ctx.memory.signInBlocked?.told ?? false, cleared: false };
+}
+
+/** The saved login signed in, or was typed again without a block: nothing blocks it now. The once-a-run refusal is kept. */
+export function clearSignInBlocked(ctx: BrowserContext): void {
+  if (ctx.memory.signInBlocked) ctx.memory.signInBlocked = { ...ctx.memory.signInBlocked, cleared: true };
+}
+
+/** The trace's summary of that refusal. */
+export const SIGN_IN_BLOCKED_SUMMARY = 'Not asked for the sign-in: the saved login was typed and checked; the page blocked the sign-in';
+
+/** What the model reads instead of a credentials card when the saved login was typed and the page blocked it (E58.28). */
+export function signInBlockedText(b: SignInBlockedMemory): string {
+  const what = b.why === 'dialog' ? `a dialog covered Sign in${b.title ? ` ("${b.title}")` : ''}` : 'Sign in kept loading after the wait and the retry';
+  return (
+    `Not asked: the saved login was typed and checked in the page, and the sign-in was blocked because ${what}, not because of the username or password. ` +
+    'Do not ask the owner for them. ' +
+    (b.why === 'dialog'
+      ? 'Look at the page, close or answer the dialog (never "Accept" or "Open"), then sign in again with sign_in_with_saved_login. '
+      : '') +
+    'If it still cannot be done, ask the owner to take over the browser (request_human with input "takeover") or finish saying exactly what blocked the sign-in.'
+  );
+}
+
+/**
+ * Whether a credentials card is refused (once per run) because the saved login was typed and checked and the page blocked the sign-in
+ * (E58.28). Writes the trace step. Null: ask.
+ */
+export async function refuseBlockedSignInCard(ctx: BrowserContext): Promise<string | null> {
+  const b = ctx.memory.signInBlocked;
+  if (!b || b.told || b.cleared) return null;
+  b.told = true;
+  ctx.state.seq += 1;
+  await ctx.ports.store.appendStep({ seq: ctx.state.seq, kind: 'note', action: 'sign_in_blocked', args: null, ok: true, summary: SIGN_IN_BLOCKED_SUMMARY, durationMs: 0 });
+  ctx.memory.log.push(`(${SIGN_IN_BLOCKED_SUMMARY}.)`);
+  return signInBlockedText(b);
+}

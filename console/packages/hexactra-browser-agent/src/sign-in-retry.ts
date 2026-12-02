@@ -7,7 +7,8 @@ import { act } from './act';
 import type { BusyRetry } from './busy';
 import type { BrowserContext } from './context';
 import { currentUrl } from './page';
-import { tickStaySignedIn } from './stay-signed-in';
+import { clearSignInCover, coveredText, tickStaySignedIn } from './stay-signed-in';
+import { noteSignInBlocked } from './sign-in-typing';
 
 /** How long the reloaded page is given to show the password field again, and how often it is looked for. */
 export const RETRY_FIELD_WAIT_MS = 15_000;
@@ -88,6 +89,12 @@ export function signInRetry(ctx: BrowserContext, opts: { passwordSelector: strin
     await tickStaySignedIn(ctx);
     const refused = await opts.retype();
     if (refused !== null) return { submitted: false, text: refused };
+    // E58.28: never the same submit again under a dialog. One over Sign in is confirmed (our tick's) or closed first; else the model is told.
+    const cover = await clearSignInCover(ctx, opts.passwordSelector);
+    if (!cover.ok) {
+      noteSignInBlocked(ctx, 'dialog', cover.title);
+      return { submitted: true, text: coveredText(cover.title) };
+    }
     // 4. A real, trusted click on the form's submit control (Enter in the field when it has none). It waits again.
     const marked = await ctx.ext.browser.act({ type: 'evaluate', script: submitControlScript(opts.passwordSelector), await_promise: false }, ACTION_TIMEOUT_MS).catch(() => null);
     const found = marked?.state === 'succeeded' && (marked.result?.value as { found?: unknown } | null | undefined)?.found === true;

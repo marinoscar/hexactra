@@ -6,10 +6,10 @@ import { z } from 'zod';
 import { FabricError } from '../../../fabric/fabric.client';
 import { questionSpecSchema } from '../../../questions/questions.contract';
 import { SecretsProviderError } from '../../../secrets/secrets-provider.port';
-import { actionTarget, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
+import { actionTarget, clip, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { hostOf } from '@marinoscar/hexactra-browser-agent/policy';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
-import { fieldEmpty, signInRetry, tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
+import { clearSignInBlocked, clearSignInCover, coveredText, fieldEmpty, noteSignInBlocked, signInRetry, tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
 import {
   appendUsedSavedLogin,
   failureOf,
@@ -261,6 +261,16 @@ export const savedLoginTools = [
       const label = loginLabel(login.name, login.username);
       // E58.9: keep the owner signed in on this profile (the page's own "Keep me signed in" box), before the password is typed and submitted.
       const stayed = todo.some(([field]) => field === 'password') ? await tickStaySignedIn(ctx as never) : false;
+      // E58.28: never submit a sign-in under a dialog. The "keep me signed in" dialog our tick opened is confirmed, any other one closed
+      // with its own close control; one that cannot be cleared is reported to the model and nothing is typed.
+      if (submit) {
+        const cover = await clearSignInCover(ctx as never, (password_selector ?? username_selector)!);
+        if (!cover.ok) {
+          noteSignInBlocked(ctx as never, 'dialog', cover.title);
+          await ctx.record('action', 'sign_in_with_saved_login', args, false, clip(`not typed: a dialog covers Sign in${cover.title ? ` (${cover.title})` : ''}`, 300), started);
+          return coveredText(cover.title);
+        }
+      }
       const done = await typeLogin(ctx, args, started, login, lookup, todo, submit);
       if (typeof done === 'string') return done;
       await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
@@ -273,6 +283,11 @@ export const savedLoginTools = [
           ? signInRetry(ctx as never, { passwordSelector: password_selector, retype: () => retypeLogin(ctx, login, lookup, done.includes('username') ? username_selector : null, password_selector) })
           : undefined;
       const waited = submit ? await waitWhileBusy(ctx as never, retry ? { retry } : {}) : '';
+      // E58.28: a saved login typed and checked whose Sign in kept loading was blocked by the page, not by its details (no credentials card).
+      if (typedPassword && submit) {
+        if (ctx.memory.stuckOnPage === true || /still loading after a retry/.test(waited)) noteSignInBlocked(ctx as never, 'loading');
+        else clearSignInBlocked(ctx as never);
+      }
       const kept = stayed ? ' Ticked the page\'s "keep me signed in" box.' : '';
       return typedPassword
         ? `Typed ${done.join(' and ')} of the saved login ${ref}${submit ? ' and submitted' : ''}.${kept} Check the page.${waited}`

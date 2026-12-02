@@ -47,6 +47,7 @@ export function fakeFabric<R extends FabricRequest>(mockFn: (impl: FabricRequest
       }
       // The busy check after a click and the stay-signed-in check of a sign-in (E58.9): the server's own reads, not actions. Not busy, no box.
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: false, why: null } } };
+      if (action.type === 'evaluate' && /^\/\* hexactra:(stay-clicked|sign-in-cover) \*\//.test(String(action.script))) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: false } } };
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:describe-target */')) {
         probes.push(action);

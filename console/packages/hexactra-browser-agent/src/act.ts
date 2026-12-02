@@ -5,6 +5,7 @@ import { ACTION_TIMEOUT_MS, BrowserAborted, BrowserError, type DownloadStarted }
 import type { BrowserContext } from './context';
 import { noteSignInTyping } from './sign-in-typing';
 import { waitWhileBusy } from './busy';
+import { afterStayClick, mayTickStayBox } from './stay-signed-in';
 import { codeBoxesNote } from './fill-report';
 import { changeNote, deltaResults, placeNote, unchangedAfter } from './page';
 import { hitText, missedSelectorHint } from './inspect-text';
@@ -198,10 +199,12 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   }
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
   await noteExtension(ctx, result.ext);
+  // E58.28: any click that ticked a "keep me signed in" box (the model's, a plan's) gets the confirmation the harness's own tick gets.
+  const stayNote = type === 'click' && typeof action.selector === 'string' && !ctx.state.stop && mayTickStayBox(ctx, action.selector, result) ? await afterStayClick(ctx, action.selector) : '';
   // E58.9: a page still loading after a click, a key press or a submit is waited for here, not re-read by the model.
   const mayLoad = type === 'click' || type === 'click_at' || type === 'press' || (type === 'type' && action.submit === true);
   const waited = mayLoad && !ctx.state.stop ? await waitWhileBusy(ctx) : '';
-  return `${forModel}${waited}${blockedNote}`;
+  return `${forModel}${stayNote}${waited}${blockedNote}`;
 }
 
 /**

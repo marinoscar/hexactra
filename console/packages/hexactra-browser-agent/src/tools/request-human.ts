@@ -4,7 +4,7 @@ import { clip, defineRunnerTool } from '@marinoscar/hexactra-agent';
 import type { BrowserContext } from '../context';
 import { currentUrl } from '../page';
 import { requestHumanSpec } from '../request-human-spec';
-import { refuseSignInCard, signInCardAsked } from '../sign-in-typing';
+import { refuseBlockedSignInCard, refuseSignInCard, signInCardAsked } from '../sign-in-typing';
 
 /** A rememberable question with the scopes this run offers: always everywhere; this task or this chat when it has one. */
 function withScopes<T extends object>(ctx: BrowserContext, r: T | null): (T & { scopes: ('everywhere' | 'this_task' | 'this_chat')[] }) | null {
@@ -95,6 +95,9 @@ export const requestHuman = defineRunnerTool({
     if (signIn) {
       const retype = await refuseSignInCard(ctx);
       if (retype) return retype;
+      // E58.28: the saved login was typed and checked, and a dialog or a spinner blocked the sign-in: the owner's details are not the problem.
+      const blocked = await refuseBlockedSignInCard(ctx);
+      if (blocked) return blocked;
       signInCardAsked(ctx);
     }
     if (!(await ctx.askPerson(spec, started))) return 'Could not reach a person right now.';

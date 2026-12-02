@@ -170,6 +170,8 @@ export function fakeSecretsFabric(url: string) {
     passwordShown: false,
     /** Whether the page is busy (a spinner) when asked (E58.22); absent: unknown, as before. */
     busy: null as null | (() => string | null),
+    /** What each look for a dialog over Sign in finds (E58.28), oldest first; the last one repeats. Absent: unknown (not covered), as before. */
+    cover: null as null | Array<{ covered: boolean; act?: 'confirm' | 'close' | null; title?: string }>,
   };
   /** Every screenshot taken, with whether the cover was drawn and what the marks said. */
   const shots: { screen: string; covered: boolean; hasValues: boolean; markTexts: string[] }[] = [];
@@ -290,12 +292,14 @@ export function fakeSecretsFabric(url: string) {
         const why = page.busy();
         return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why } } };
       }
-      if (action.type === 'evaluate' && /^\/\* hexactra:(page-busy|stay-signed-in) \*\//.test(String(action.script))) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
+      if (action.type === 'evaluate' && /^\/\* hexactra:(page-busy|stay-signed-in|stay-clicked) \*\//.test(String(action.script))) return { id: 'op', state: 'succeeded', result: { type: 'object', value: null } };
       // E58.22: whether a field is empty (a length, never the value), and the form's submit control: the server's own reads.
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:field-empty */')) {
         const sel = JSON.parse(/document\.querySelector\((".*?")\)/.exec(String(action.script))![1]!) as string;
         return { id: 'op', state: 'succeeded', result: { type: 'object', value: { empty: !page.fields[sel] } } };
       }
+      // E58.28: a dialog over Sign in (`page.cover`, one answer per look; the last one repeats), the server's own read.
+      if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:sign-in-cover */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: page.cover && page.cover.length > 1 ? page.cover.shift()! : (page.cover?.[0] ?? null) } };
       if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:submit-control */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: true } } };
       // A reload (the same address again) empties the page's fields, as a browser does.
       if (action.type === 'navigate' && action.url === page.url) page.fields = {};
