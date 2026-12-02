@@ -240,6 +240,7 @@ hexactra kgraph show "Pay the bill"         # one procedure as its ordered steps
 hexactra kgraph versions <procedure>        # its versions, newest first (--json)
 hexactra kgraph restore <procedure> 3       # bring back retired or suspended version 3 (a number or a version id)
 hexactra kgraph forget <procedure>          # retire every version; the task learns again from its next successful run
+hexactra kgraph forget --id <id> <id>...     # the same for several procedures; --all for every one of yours (site facts are kept)
 ```
 
 A procedure is named by its id, an id prefix, or its procedure or task name. Nothing here shows a typed value: an argument reads as where it comes from (`literal`, masked like the run trace; `parameter` with its name; `secret` with the saved login's label; an earlier step), and a sensitive parameter is shown by name only. While the feature is off for you, `list`, `show` and `versions` still show what was learned and say so; `restore` and `forget` answer `409 KGRAPH_OFF`. A change the agent proposes to a send, a payment, a recipient, a site, an account or a saved login is approved only in the signed-in web app, never here. "Delete everything learned" is in the web app (or `DELETE /api/kgraph`).

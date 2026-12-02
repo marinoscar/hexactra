@@ -116,6 +116,7 @@ Reviews are on the Knowledge Graph page's **Reviews** tab and in the Inbox's Sug
 - **Audit runs.** Every Nth run of a `reuse` task (`kgraph.auditEvery`, default 10; 0 never) runs with AI only. It is compared with the procedure and recorded as the baseline.
 - **Restore** (the procedure page, `hexactra kgraph restore`, `POST /api/kgraph/procedures/{id}/restore`) brings back a retired or suspended version as a new candidate copy, and the other usable versions retire. Its next run is a verification run.
 - **Forget** (the procedure page, `hexactra kgraph forget`, `POST …/forget`) retires every version (kept for history), and the task learns again from its next successful run.
+- **Forget selected / Forget all** (#1283): on the Learned list (Knowledge Graph → Procedures), tick procedures (or **Select all**) and choose **Forget selected**, or **Forget all**. One confirmation names how many. It is the same retire path as Forget for each one: every version is retired and kept in the history, each task learns again from its next successful run, and site facts are kept (unlike Settings → Knowledge Graph → **Delete everything learned**, which deletes procedures and site facts with no history). `hexactra kgraph forget --id <id>...` or `--all`; `POST /api/kgraph/procedures/forget`.
 - **Switch this task to AI only** (the procedure page) sets the task's mode to `off`.
 
 ## The Knowledge Graph page
@@ -224,6 +225,7 @@ While either switch is off, the tools are not listed. Nothing over MCP creates, 
 | `versions <procedure> [--json]` | Its versions, newest first. |
 | `restore <procedure> <version>` | Bring back a retired or suspended version (by number or id); its next run asks before every step that sends or pays. |
 | `forget <procedure>` | Retire every version; the task learns again. |
+| `forget --id <id>...` / `forget --all` | The same for several procedures, or every one of yours. Site facts are kept. |
 | `on`, `off` | Your own switch (what was learned is kept). |
 | `everyday on`, `everyday off` | Offer your learned procedures and site facts to chats and one-off runs, or not (`kgraph.everyday`). |
 | `auto-approve-facts on`, `auto-approve-facts off` | Approve facts derived from server records (navigation, timing, quirks) automatically, or review each one (`kgraph.autoApproveFacts`). `kgraph status` shows it, and `kgraph facts` marks a fact it approved. |
@@ -250,6 +252,7 @@ From the controllers in `apps/api/src/kgraph/`. While the deployment's switch or
 | `GET /api/kgraph/procedures/{id}/versions/{number}/diff?against=` | `kgraph:read` | What changed, step by step in plain words. |
 | `POST /api/kgraph/procedures/{id}/restore` | `kgraph:write` | Restore a retired or suspended version as a new candidate. |
 | `POST /api/kgraph/procedures/{id}/forget` | `kgraph:write` | Retire every version. |
+| `POST /api/kgraph/procedures/forget` | `kgraph:write` | `{ procedureIds: [...] }` or `{ procedureIds: 'all' }`: retire every version of each of your procedures named (an id that is not yours is skipped); answers `{ procedures, retired }`. Site facts are kept. |
 | `GET /api/kgraph/graph?taskId=&site=&types=&cursor=` | `kgraph:read` | The Map's view model: nodes, edges, clusters, unused capabilities; folded and paged above 2,000 nodes. |
 | `GET /api/kgraph/runs/{runId}` | `kgraph:read` | How a run used the Knowledge Graph: its mode (`everyday` for a chat or one-off run), the procedure that ran (`procedureId`, `procedureName`), and the site facts it used (`kgFactIds`, `siteFacts`). |
 | `GET /api/kgraph/reviews?status=` | `kgraph:read` | Reviews (`pending`, `approved`, `declined`, `expired`). |

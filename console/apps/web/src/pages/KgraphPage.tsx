@@ -1,16 +1,16 @@
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
-import { Box, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { Box, Button, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { getKgStatus, getKgSummary, listProcedures, type KgProcedureItem, type KgStatus, type KgTaskSummary } from '../kgraph/api';
+import { forgetProcedures, getKgStatus, getKgSummary, listProcedures, type KgProcedureItem, type KgStatus, type KgTaskSummary } from '../kgraph/api';
 import { HealthChip, KgraphOffNotice, StateChip, savingText } from '../kgraph/labels';
 import { KgReviewCard, usePendingKgReviews } from '../kgraph/ReviewCard';
 import { AutoApprovedFactCard, SiteFactReviewCard, useAutoApprovedSiteFacts, usePendingSiteFactReviews } from '../kgraph/SiteFactReviewCard';
 import { SitesTab } from '../kgraph/SitesTab';
 import { VersionHistory } from '../kgraph/VersionHistory';
-import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, type Column } from '../ui';
+import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, aboveBottomBar, toast, useApiAction, useConfirm, type Column, type ListSelection } from '../ui';
 
 // The Map (E46.21) is its own chunk: no other page, and no other tab of this one, loads React Flow or the layout.
 const MapTab = lazy(() => import('../kgraph/map/MapTab'));
@@ -46,8 +46,46 @@ function ProcedureCard({ p, summary, onOpen }: { p: KgProcedureItem; summary: Kg
   );
 }
 
-function ProceduresTab({ procedures, summaries }: { procedures: KgProcedureItem[]; summaries: Map<string, KgTaskSummary> }) {
+/** What the confirmation says, for one procedure or several (#1283). */
+export const FORGET_BODY = 'Every version is retired and kept in the history. Each task learns again from its next successful run. Site facts are kept.';
+const procedureCount = (n: number) => `${n} procedure${n === 1 ? '' : 's'}`;
+
+/**
+ * Forget selected / Forget all (#1283): checkboxes on the list (with Select all), and one confirmation that names how many. Only while the
+ * owner can write and both switches are on; the API answers 409 KGRAPH_OFF otherwise.
+ */
+function ProceduresTab({ procedures, summaries, canForget, onForgotten }: { procedures: KgProcedureItem[]; summaries: Map<string, KgTaskSummary>; canForget: boolean; onForgotten: () => Promise<void> }) {
   const navigate = useNavigate();
+  const { api } = usePlatformHost();
+  const confirm = useConfirm();
+  const action = useApiAction();
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const selected = useMemo(() => new Set(procedures.filter((p) => selectedIds.has(p.id)).map((p) => p.id)), [procedures, selectedIds]);
+  const selection: ListSelection | undefined = canForget
+    ? {
+        selected,
+        onToggle: (id) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+          }),
+        onToggleAll: () => setSelectedIds(procedures.every((p) => selected.has(p.id)) ? new Set() : new Set(procedures.map((p) => p.id))),
+      }
+    : undefined;
+  const forget = async (which: 'selected' | 'all') => {
+    const n = which === 'all' ? procedures.length : selected.size;
+    if (n === 0) return;
+    const ok = await confirm({ title: `Forget ${procedureCount(n)}?`, body: FORGET_BODY, confirmLabel: 'Forget', destructive: true });
+    if (!ok) return;
+    const r = await action.run('forget', () => forgetProcedures(api, which === 'all' ? 'all' : [...selected]), 'Could not forget the procedures');
+    if (r) {
+      toast(`${procedureCount(r.procedures)} forgotten`);
+      setSelectedIds(new Set());
+      await onForgotten();
+    }
+  };
   const columns: Column<KgProcedureItem>[] = [
     { key: 'state', header: 'State', width: 120, render: (p) => <StateChip state={p.state} /> },
     {
@@ -82,14 +120,37 @@ function ProceduresTab({ procedures, summaries }: { procedures: KgProcedureItem[
     { key: 'updated', header: 'Updated', hideBelow: 'lg', render: (p) => <RelativeTime iso={p.updatedAt} /> },
   ];
   return (
-    <ResponsiveList
-      aria-label="Procedures"
-      items={procedures}
-      columns={columns}
-      getKey={(p) => p.id}
-      onRowClick={(p) => navigate(procedurePath(p.id))}
-      renderCard={(p) => <ProcedureCard p={p} summary={summaries.get(p.taskId)} onOpen={() => navigate(procedurePath(p.id))} />}
-    />
+    <>
+      <ErrorBanner error={action.error} />
+      {canForget && (
+        <Stack direction="row" sx={{ justifyContent: 'flex-end', mb: 1 }}>
+          <Button color="error" disabled={action.busy !== null} onClick={() => void forget('all')} sx={{ minHeight: 44 }}>
+            Forget all
+          </Button>
+        </Stack>
+      )}
+      <ResponsiveList
+        aria-label="Procedures"
+        items={procedures}
+        columns={columns}
+        getKey={(p) => p.id}
+        getLabel={(p) => p.taskName}
+        selection={selection}
+        onRowClick={(p) => navigate(procedurePath(p.id))}
+        renderCard={(p) => <ProcedureCard p={p} summary={summaries.get(p.taskId)} onOpen={() => navigate(procedurePath(p.id))} />}
+      />
+      {canForget && selected.size > 0 && (
+        <Paper elevation={6} role="region" aria-label="Selection" sx={{ position: 'sticky', bottom: aboveBottomBar(16), zIndex: 3, mt: 2, px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Typography sx={{ flexGrow: 1, fontVariantNumeric: 'tabular-nums' }}>{selected.size} selected</Typography>
+          <Button color="error" variant="contained" disabled={action.busy !== null} onClick={() => void forget('selected')} sx={{ minHeight: 44 }}>
+            Forget selected
+          </Button>
+          <Button onClick={() => setSelectedIds(new Set())} sx={{ minHeight: 44 }}>
+            Cancel selection
+          </Button>
+        </Paper>
+      )}
+    </>
   );
 }
 
@@ -117,7 +178,7 @@ function HistoryTab({ procedures, initial }: { procedures: KgProcedureItem[]; in
  * string from the graph is rendered as text, masked as the API returns it. While a switch is off the stored data is still shown.
  */
 export function KgraphPage() {
-  const { api } = usePlatformHost();
+  const { api, viewer } = usePlatformHost();
   const [params, setParams] = useSearchParams();
   const tab: KgTab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as KgTab) : 'procedures';
   const setTab = (next: KgTab) => {
@@ -213,7 +274,7 @@ export function KgraphPage() {
           action={{ key: 'tasks', label: 'Open your tasks', to: '/tasks' }}
         />
       )}
-      {tab === 'procedures' && procedures && procedures.length > 0 && <ProceduresTab procedures={procedures} summaries={byTask} />}
+      {tab === 'procedures' && procedures && procedures.length > 0 && <ProceduresTab procedures={procedures} summaries={byTask} canForget={viewer.hasPermission('kgraph:write') && status?.available === true} onForgotten={load} />}
       {tab === 'history' && procedures && procedures.length > 0 && <HistoryTab procedures={procedures} initial={params.get('procedure')} />}
     </PageContainer>
   );

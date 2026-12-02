@@ -46,10 +46,29 @@ export class KgraphService {
   async forget(userId: string, procedureId: string) {
     await this.ownProcedure(userId, procedureId);
     await this.requireOn(userId);
+    return { procedureId, retired: await this.retireAll(userId, procedureId) };
+  }
+
+  /**
+   * Forget selected / Forget all (#1283): the same retire path as {@link forget} for each of the caller's procedures named (or every one of
+   * theirs with `'all'`). An id that is not the caller's is skipped, like a missing one. Site facts are untouched.
+   */
+  async forgetMany(userId: string, procedureIds: string[] | 'all') {
+    await this.requireOn(userId);
+    const own = await this.store.listProcedures(userId);
+    const wanted = procedureIds === 'all' ? null : new Set(procedureIds);
+    const chosen = own.filter((p) => p.owner === userId && (!wanted || wanted.has(p.id)));
+    let retired = 0;
+    for (const p of chosen) retired += await this.retireAll(userId, p.id);
+    return { procedures: chosen.length, retired };
+  }
+
+  /** Every usable version of one procedure retires (kept for history); one audit event of ids and counts. */
+  private async retireAll(userId: string, procedureId: string): Promise<number> {
     let retired = 0;
     for (const v of await this.store.listVersions(userId, procedureId)) if (v.state !== 'retired' && v.state !== 'rejected' && (await this.store.setVersionState(userId, v.id, v.state, 'retired'))) retired++;
     await this.audit(userId, 'kgraph.procedure.forgotten', 'kgraph_procedure', procedureId, { procedureId, retired });
-    return { procedureId, retired };
+    return retired;
   }
 
   private async ownTask(userId: string, taskId: string): Promise<void> {
