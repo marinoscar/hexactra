@@ -15,12 +15,23 @@ In short:
 | Step | Who | What |
 |---|---|---|
 | Start | Runner host (`runner/host/recorder-port.ts`) | When the browser session is ready and the snapshot says `recordVideo`, it creates a `run_recordings` row (`recording`) and sends `record_start` to the fabric. |
-| Capture | Extension (`src/recorder.ts`, offscreen document) | `Page.startScreencast` (JPEG frames, at most 1280 px wide) → WebCodecs `VideoEncoder` (VP8, a key frame at least every 2 s) → whole records of the `HXR1` framed stream (`apps/chrome-extension/src/recording-format.ts`). |
+| Capture | Extension (`src/recorder.ts`, offscreen document) | `Page.startScreencast` (JPEG quality 92, the tab's real size up to 1920 px wide, at most 15 frames a second) → WebCodecs `VideoEncoder` (VP9 where the node's Chrome encodes it, else VP8 at a higher rate; a key frame at least every 2 s) → whole records of the `HXR1` framed stream (`apps/chrome-extension/src/recording-format.ts`). A steady timeline: see below. |
 | Pull | Runner host | Every 10 s, `record_pull` returns the bytes written since the last pull (at most 8 MiB). Each chunk is stored as a part object `run-recordings/<user>/<run>/part-NNNNN.hxr`. |
 | Stop | Runner host | When the run ends (done, failed, stopped, crashed) or `maxMinutes` is reached: `record_stop` returns the last bytes; the row becomes `processing` and the finalize job is queued. |
-| Finalize | Job `browser.recordings.finalize` | Reads the parts in order and muxes them into one `recording.webm` with its duration and cues (seekable), deletes the parts, sets `ready` with its size and duration (or `failed`). |
+| Finalize | Job `browser.recordings.finalize` | Reads the parts in order and muxes them into one `recording.webm` with its duration and cues (seekable), deletes the parts, sets `ready` with its size, duration, `frames` and `longestGapMs` (or `failed`). |
 
 The recorder's fabric calls are read-only and made by the runner host, like trace screenshots; they are not agent tools, take no budget and are not seen by the stall detector.
+
+### A steady timeline (#1289)
+
+Chrome's screencast sends a frame only when the page paints, and only for a tab in front. The first recordings jumped 35–56 s: while the page stood still (the run waited for the owner's answer), while the run worked in a new tab (the recorded tab was behind it), and after anything that stopped the screencast (an upload's `Page.disable` on the same debugger session). The recorder now:
+
+- **follows the tab in front** of the recorded tab's window (a popup, a link opened in a new tab, a tab switch), a tab Chrome replaced (prerender), and the window's next tab when the recorded one closes;
+- **re-arms the screencast** after a navigation, after a detach it did not ask for (a command that timed out) and whenever no screencast frame came for 2 s; only the person's own "Cancel" on the debugging bar ends a recording (`detached`);
+- **never stands still more than about a second**: with no frame for 0.7 s it captures the tab (`Page.captureScreenshot`) or, when that cannot answer (a JavaScript dialog, a hidden tab), repeats the last picture. While the page moves it keeps up to 15 frames a second;
+- acknowledges every frame at once and counts every frame it leaves out (`droppedFrames`: the frames of a burst over 15 a second, frames while paused, frames the encoder could not take).
+
+The recording entry (`GET /api/runs/:id/recording`) reports `frames` and `longestGapMs` of the finished video. Measured in real, headful Chrome (`apps/chrome-extension/tests/recorder-real-chrome.test.ts`: a spinner, a cross-site navigation, a still page, a new tab, a dialog and an upload's `Page.disable`): longest gap 11.1 s before, 1.0–1.3 s after.
 
 ### Nothing is kept out of a recording
 
@@ -78,4 +89,4 @@ A run's recording also goes with its run: deleting a run by hand, by filter or b
 
 ## Size
 
-Roughly 2–8 MB per minute at 1280 px, depending on how much the page moves (the screencast only sends changed frames). One hour, the default cap, is at most a few hundred MB.
+Measured on real-site screenshots in a 1920 px tab (#1289): about **5 MB per minute** (1918×998, VP9, about 2.2 frames a second on average, a key frame every 2 s); the same run at the old settings (1280 px, VP8, changed frames only) was 1.2 MB per minute and skipped up to 7 s. Expect roughly **3–10 MB per minute**, more while a page moves a lot (an animation, a video): the encoder's ceiling is about 4.7 Mbit/s for 1920×1080 VP9 (about 35 MB per minute, never sustained on an ordinary site). One hour, the default cap, is typically 200–600 MB. With `keepDays` at 30 and a few recorded runs a day, plan for a few GB of object storage; lower `keepDays` or `maxMinutes` to keep less.

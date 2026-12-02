@@ -15,8 +15,10 @@ import { FabricSession } from '../fabric-session';
 import type { HostDeps } from './deps';
 
 export const RECORDING_PULL_EVERY_MS = 10_000;
-/** Frames are at most this wide (CSS pixels). */
-export const RECORDING_MAX_WIDTH = 1280;
+/** Frames are at most this wide: the tab's real size up to 1920 px (#1289, the owner's decision: videos are for debugging). */
+export const RECORDING_MAX_WIDTH = 1920;
+/** The screencast's JPEG quality (#1289): text stays crisp. */
+export const RECORDING_QUALITY = 92;
 
 /** The fabric calls the recorder makes: the package's, bound to the run's fabric session (tests replace them). */
 export interface RecorderCalls {
@@ -29,7 +31,7 @@ export interface RecorderCalls {
 export function fabricRecorderCalls(d: Pick<HostDeps, 'fabric'>): RecorderCalls {
   const session = new FabricSession(d.fabric);
   return {
-    start: (s) => recordStart(session, s, { maxWidth: RECORDING_MAX_WIDTH }),
+    start: (s) => recordStart(session, s, { maxWidth: RECORDING_MAX_WIDTH, quality: RECORDING_QUALITY }),
     pull: (s, r) => recordPull(session, d.fabric, s, r),
     pause: (s, r, p) => recordPause(session, s, r, p),
     stop: (s, r) => recordStop(session, d.fabric, s, r),

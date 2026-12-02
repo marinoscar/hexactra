@@ -52,7 +52,7 @@ async function recordedRun(owner: Session) {
   const key = recordingKey(owner.userId, run.id);
   objects.set(key, VIDEO);
   objects.set(partKey(owner.userId, run.id, 0), Buffer.from('left over'));
-  const rec = await prisma.runRecording.create({ data: { runId: run.id, userId: owner.userId, status: 'ready', objectKey: key, bytes: VIDEO.length, durationMs: 4000, partCount: 1 } });
+  const rec = await prisma.runRecording.create({ data: { runId: run.id, userId: owner.userId, status: 'ready', objectKey: key, bytes: VIDEO.length, durationMs: 4000, partCount: 1, frames: 80, longestGapMs: 950 } });
   return { runId: run.id, key, rec };
 }
 
@@ -69,7 +69,7 @@ describe('run recording playback (#760)', () => {
     const got = await req(owner, 'GET', `/api/runs/${runId}/recording`);
     expect(got.statusCode).toBe(200);
     const body = got.json<{ data: Record<string, unknown> }>().data;
-    expect(body).toMatchObject({ status: 'ready', bytes: 1000, durationMs: 4000, masked: false, mime: 'video/webm' });
+    expect(body).toMatchObject({ status: 'ready', bytes: 1000, durationMs: 4000, frames: 80, longestGapMs: 950, masked: false, mime: 'video/webm' });
     expect(body.expiresAt).toBe(new Date(rec.createdAt.getTime() + 30 * 86_400_000).toISOString());
     expect(JSON.stringify(body)).not.toContain('run-recordings/');
     expect((await req(other, 'GET', `/api/runs/${runId}/recording`)).statusCode).toBe(404);

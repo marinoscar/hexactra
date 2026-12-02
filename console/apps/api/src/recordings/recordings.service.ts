@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RUN_ARTIFACT_STORE, type RunArtifactStore } from '../tasks/run-delete.service';
 import { TERMINAL_RUN_STATUSES } from '../tasks/run-status';
 import { RECORDING_CONTENT_TYPE, partKey, recordingKey } from './recording-keys';
-import { RecordingFormatError, readRecording } from './recording-format';
+import { RecordingFormatError, readRecording, streamStats } from './recording-format';
 import { muxWebm, streamDurationMs } from './webm';
 
 /** A recording left `recording` this long after its run ended is finalized from the parts it has (the run ended outside a job). */
@@ -59,11 +59,13 @@ export class RecordingsService {
     }
     let video: Buffer;
     let durationMs: number;
+    let stats: { frames: number; longestGapMs: number };
     try {
       const stream = readRecording(Buffer.concat(parts));
       if (stream.frames.length === 0) return this.markFailed(id, 'empty', rec);
       video = muxWebm(stream);
       durationMs = streamDurationMs(stream);
+      stats = streamStats(stream);
     } catch (e) {
       return this.markFailed(id, e instanceof RecordingFormatError || parts.length === 0 ? (parts.length === 0 ? 'empty' : 'unreadable') : 'finalize_failed', rec);
     }
@@ -71,7 +73,7 @@ export class RecordingsService {
     await this.store.put(key, video, RECORDING_CONTENT_TYPE);
     const updated = await this.prisma.runRecording.updateMany({
       where: { id, status: { in: ['processing', 'recording'] } },
-      data: { status: 'ready', objectKey: key, bytes: video.length, durationMs, mime: RECORDING_CONTENT_TYPE, fabricId: null, endedAt: rec.endedAt ?? new Date() },
+      data: { status: 'ready', objectKey: key, bytes: video.length, durationMs, ...stats, mime: RECORDING_CONTENT_TYPE, fabricId: null, endedAt: rec.endedAt ?? new Date() },
     });
     if (updated.count === 0) {
       // Deleted (with its run) while it was made: remove the file again.

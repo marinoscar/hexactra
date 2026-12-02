@@ -131,7 +131,7 @@ describe('the run recorder (#759)', () => {
     const svc = new RecordingsService(prisma, store);
     expect(await svc.finalize(row.id)).toBe('ready');
     row = await prisma.runRecording.findUniqueOrThrow({ where: { runId: r.runId } });
-    expect(row).toMatchObject({ status: 'ready', objectKey: recordingKey(r.userId, r.runId), mime: 'video/webm', durationMs: 600 });
+    expect(row).toMatchObject({ status: 'ready', objectKey: recordingKey(r.userId, r.runId), mime: 'video/webm', durationMs: 600, frames: 6, longestGapMs: 100 });
     const video = store.objects.get(recordingKey(r.userId, r.runId))!;
     expect(video.subarray(0, 4)).toEqual(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
     expect(Number(row.bytes)).toBe(video.length);

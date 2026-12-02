@@ -12,6 +12,9 @@ export interface RunRecordingView {
   durationMs: number;
   mime: string;
   droppedFrames: number;
+  /** Frames in the finished video, and the longest time between two of them (#1289). */
+  frames?: number;
+  longestGapMs?: number;
   note: string | null;
   startedAt: string;
   endedAt: string | null;

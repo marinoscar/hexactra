@@ -25470,6 +25470,10 @@ export interface components {
             mime: string;
             /** @description Frames left out while the owner paused the run, or over the rate limit */
             droppedFrames: number;
+            /** @description Frames in the finished video (0 until it is ready) */
+            frames: number;
+            /** @description Longest time between two frames of the finished video, in ms (0 until it is ready); the recorder keeps it near 1 s */
+            longestGapMs: number;
             /** @description Why it ended early or failed: max_minutes, tab_closed, restarted, encoder_unavailable, storage_error, empty, … */
             note: string | null;
             startedAt: string;
