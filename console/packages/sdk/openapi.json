@@ -1661,6 +1661,81 @@
         "description": "**Requires:** authentication only — any signed-in user may call this."
       }
     },
+    "/api/pat/{id}/permanent": {
+      "delete": {
+        "description": "Removes the row and writes a `pat:deleted` audit event. An active token must be revoked first.\n\n**Requires:** authentication only — any signed-in user may call this.",
+        "operationId": "pat_deleteToken",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Token deleted"
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token not found"
+          },
+          "409": {
+            "description": "Token is still active: revoke it first"
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Permanently delete a revoked or expired Personal Access Token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": []
+        }
+      }
+    },
     "/api/org/members": {
       "get": {
         "description": "Members of the organization the caller's credential is bound to (the `org` claim of the access token), with their org role, status and when they were last active in it.\n\n**Requires:** authentication, plus permission `org_members:read`.",
