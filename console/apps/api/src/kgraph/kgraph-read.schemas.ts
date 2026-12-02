@@ -132,6 +132,15 @@ export const kgRunSchema = z.object({
   enabled,
   runId: z.string().uuid(),
   taskId: z.string().uuid().nullable(),
+  learned: z
+    .object({
+      status: z.enum(['learned', 'not_learned', 'pending']),
+      versionNumber: z.number().int().nullable().describe('The version this run became, when it was learned.'),
+      outcome: z.string().nullable().describe('The compile\'s short code: `compiled`, `superseded`, `branched`, `skipped_has_version`, `rejected`, `empty`, ...'),
+      reason: z.string().nullable().describe('"Learned as version N." or "Not learned: <reason>", in plain words (never a value).'),
+    })
+    .nullable()
+    .describe('Whether a learn or reuse run was learned as a procedure version, and why not (#1282); null for other modes.'),
   mode: z.enum(['off', 'learn', 'reuse', 'everyday']).describe('The effective mode the run had; `off` when the Knowledge Graph took no part.'),
   aiOnly: z.boolean(),
   outcome: z.string().nullable().describe('`replayed`, `fell_back`, `outcome_failed`, `ai_only`, ...: a short code, null while running.'),

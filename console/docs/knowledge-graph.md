@@ -47,6 +47,13 @@ Only runs made while a task learns can be learned from. Earlier runs cannot be u
 
 - **AI only** (`off`): the task runs as before, and nothing is captured.
 - **Learn only** (`learn`, the default for a task you never set, #1031): the task runs as before. After each clean, successful run, the run's tool calls are compiled into a candidate procedure, which is never executed.
+
+**Which run becomes the candidate (#1282).** The first clean, successful run is compiled as version 1. A later one, while that candidate is not yet verified:
+- **replaces it** when it needed no handoff and took fewer action steps than the candidate's own run (counted from the run's recorded steps). It becomes the new candidate and the older one retires, so a procedure does not stay on a first, messy run;
+- else is **merged as another path** (a branch) when the two runs part on pages an observable check tells apart;
+- else is **not learned**.
+
+The run's **Knowledge Graph** panel, and `learned` in `GET /api/kgraph/runs/{runId}`, say which: "Learned as version N" (and what it replaced), or "Not learned: <reason>" (the task already has version N and this run was not cleaner; every step needs the agent; validation failed; the capture lost a write; the run did not end cleanly). **Forget** on the procedure page retires every version, so the next clean run is learned as a new version.
 - **Learn and reuse** (`reuse`): the procedure runs without the model, and the AI repairs it when needed. The first run of a new, restored, repaired or imported version is a **verification run**: it asks you before every step that sends or pays, whatever the task's confirmation setting and saved approvals say. After one clean verification run, the version becomes the task's active one.
 
 ### How a run is captured (and what it costs the run)
@@ -158,7 +165,7 @@ The E46.4 load test met its bars for the run-time queries, by a wide margin. Rea
 
 ## Upkeep
 
-A daily job prunes traces and old versions, removes orphans, merges duplicate elements and refreshes health. It also retires procedures not run for `kgraph.retentionDays` (default: kept). An administrator can run it now with `POST /api/kgraph/admin/upkeep`; there is no button for it in the web app yet. See [runbooks/kgraph-upkeep.md](runbooks/kgraph-upkeep.md).
+An hourly check enqueues a job once the last one is 20 hours old (#1282: a single 03:00 timer skipped every day the console was not up at 03:00). The job prunes traces and old versions, removes orphans, merges duplicate elements and refreshes health. It also retires procedures not run for `kgraph.retentionDays` (default: kept). An administrator can run it now with `POST /api/kgraph/admin/upkeep`; there is no button for it in the web app yet. See [runbooks/kgraph-upkeep.md](runbooks/kgraph-upkeep.md).
 
 ## Export and import
 

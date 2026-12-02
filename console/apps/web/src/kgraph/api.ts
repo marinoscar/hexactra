@@ -126,6 +126,8 @@ export interface KgRun {
   enabled: boolean;
   runId: string;
   taskId: string | null;
+  /** Whether a learn or reuse run was learned, and why not (#1282); null for other modes, absent from an older API. */
+  learned?: { status: 'learned' | 'not_learned' | 'pending'; versionNumber: number | null; outcome: string | null; reason: string | null } | null;
   mode: KgRunMode;
   aiOnly: boolean;
   outcome: string | null;

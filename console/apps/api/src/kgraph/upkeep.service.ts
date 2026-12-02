@@ -44,13 +44,21 @@ export class KgraphUpkeepService {
     const sys = await this.enabled.systemSettingsOf();
     if (!sys.enabled) return total;
     const owners = await this.prisma.kgProcedure.findMany({ distinct: ['userId'], select: { userId: true } });
+    // One owner's failure does not stop the others' upkeep (#1282); the job still fails afterwards, so the queue and the Doctor show it.
+    let failed = 0;
     for (const { userId } of owners) {
-      const row = await this.prisma.userSettings.findUnique({ where: { userId }, select: { value: true } });
-      if (!readKgraphUserSettings(row?.value).enabled) continue;
-      const c = await this.runOwner(userId, sys.retentionDays, now);
-      for (const k of Object.keys(total) as (keyof UpkeepCounts)[]) total[k] += c[k];
+      try {
+        const row = await this.prisma.userSettings.findUnique({ where: { userId }, select: { value: true } });
+        if (!readKgraphUserSettings(row?.value).enabled) continue;
+        const c = await this.runOwner(userId, sys.retentionDays, now);
+        for (const k of Object.keys(total) as (keyof UpkeepCounts)[]) total[k] += c[k];
+      } catch (err) {
+        failed++;
+        this.log.warn(`kgraph upkeep: one owner failed: ${err instanceof Error ? err.name : 'error'}`);
+      }
     }
-    this.log.log(`kgraph upkeep: ${JSON.stringify(total)}`);
+    this.log.log(`kgraph upkeep: ${JSON.stringify(total)}${failed ? `, ${failed} owner(s) failed` : ''}`);
+    if (failed) throw new Error(`kgraph upkeep: ${failed} owner(s) failed`);
     return total;
   }
 

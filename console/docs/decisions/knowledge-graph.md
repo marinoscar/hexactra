@@ -81,6 +81,7 @@ Until phase 5, chat goals never used the feature: only saved tasks could opt in.
 ## The promotion rule
 
 - A compiled version is a `candidate`. It becomes `verified` only after one clean replay whose outcome checks pass, then `active`.
+- A newer clean run (no handoff, fewer action steps than the candidate's own run, counted from server-recorded run steps) replaces an unverified candidate, which retires (#1282). It is an ordinary candidate: never replayed before its verification run, which asks before every step that sends or pays. Every learn or reuse run records what the compile did (a `CompileOutcome` node keyed by the run: codes and numbers only), shown as `learned` on the run's view.
 - When the agent finishes a run the executor could not, the difference becomes a proposed version and is classified:
   - **Structural** (a new locator, a wait, a reordered read, a dismissed interrupt): promotes itself after it completes a run.
   - **Sensitive** (adds or changes a send, a payment, a recipient, a site, an account or a credential): waits for the owner's approval.

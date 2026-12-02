@@ -28,7 +28,14 @@ export class KgraphUpkeepHandler implements JobHandler, OnModuleInit {
   }
 }
 
-/** Daily: only decides whether the feature is on and enqueues the job (no work here). */
+/** How long after an upkeep job is queued the next one is due (#1282): about daily, whatever hour the process was up. */
+export const UPKEEP_DUE_AFTER_MS = 20 * 3_600_000;
+
+/**
+ * Hourly: only decides whether the feature is on and upkeep is due, and enqueues the job (no work here). It was a single 03:00 timer
+ * before #1282: a console that was not up at 03:00 (restarted for an upgrade, or a machine asleep) skipped that day with no catch-up, and
+ * the Doctor warned that upkeep had not run in 2 days. Now any hour catches up once the last upkeep job is 20 hours old.
+ */
 @Injectable()
 export class KgraphUpkeepTask {
   private readonly logger = new Logger(KgraphUpkeepTask.name);
@@ -37,9 +44,11 @@ export class KgraphUpkeepTask {
     private readonly prisma: PrismaService,
     private readonly enabled: KgraphEnabledService,
   ) {}
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
-  async handleCron(): Promise<void> {
+  @Cron(CronExpression.EVERY_HOUR)
+  async handleCron(now = new Date()): Promise<void> {
     if (!(await this.enabled.systemSettingsOf().catch(() => null))?.enabled) return;
+    const recent = await this.prisma.job.count({ where: { type: KGRAPH_UPKEEP_JOB, createdAt: { gt: new Date(now.getTime() - UPKEEP_DUE_AFTER_MS) } } }).catch(() => 1);
+    if (recent > 0) return;
     await enqueueHousekeepingJob({ jobs: this.jobs, prisma: this.prisma, logger: this.logger, type: KGRAPH_UPKEEP_JOB, what: 'kgraph upkeep' });
   }
 }
