@@ -33,6 +33,8 @@ The runner starts the recorder when the browser session is ready (`record_start`
 
 At 1280 px wide and the screencast's changed-frames-only rate, expect roughly 2–8 MB per minute, depending on how much the page moves. The 60-minute cap and the 30-day default bound storage.
 
+**Revised 2026-12-02 (#1289, the owner's decision: videos are for debugging).** Frames are the tab's real size up to 1920 px wide at JPEG quality 92, up to 15 frames a second while the page moves and at least one a second while it stands still (a capture, or the last picture repeated), encoded to VP9 where the node's Chrome has it (else VP8 at a higher rate), a key frame at least every 2 s. The recorder follows the tab in front and re-arms the screencast, so the video no longer skips. Measured: about 5 MB per minute on a realistic run (3–10 MB per minute expected), under the ~20 MB per minute at which a quality setting would have been added, so there is none. `console/docs/recordings.md`, "A steady timeline" and "Size".
+
 ## What did not change
 
 - Trace screenshots, exports and the PDF stay masked, for every role.

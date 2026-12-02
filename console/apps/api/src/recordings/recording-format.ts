@@ -100,3 +100,10 @@ export function writeRecording(width: number, height: number, codec: string, fra
   }
   return Buffer.concat(parts);
 }
+
+/** What the finished video reports (#1289): its frames and the longest time between two of them, from the stream's own timestamps. */
+export function streamStats(stream: RecordedStream): { frames: number; longestGapMs: number } {
+  let longest = 0;
+  for (let i = 1; i < stream.frames.length; i++) longest = Math.max(longest, stream.frames[i]!.ts - stream.frames[i - 1]!.ts);
+  return { frames: stream.frames.length, longestGapMs: Math.round(longest) };
+}

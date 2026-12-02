@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { RecordingFormatError, SEGMENT_GAP_MS, readRecording, writeRecording } from '../src/recordings/recording-format';
+import { RecordingFormatError, SEGMENT_GAP_MS, readRecording, streamStats, writeRecording } from '../src/recordings/recording-format';
 import { muxWebm, sizeBytes, streamDurationMs } from '../src/recordings/webm';
 
 const frame = (key: boolean, ts: number, n = 4) => ({ key, ts, data: Buffer.alloc(n, ts % 251) });
@@ -24,6 +24,12 @@ describe('the recording stream (#759)', () => {
     const s = readRecording(Buffer.concat([a, b.subarray(0, b.length - 2)]));
     expect(s.segments).toBe(2);
     expect(s.frames.map((f) => f.ts)).toEqual([0, 500, 500 + SEGMENT_GAP_MS]);
+  });
+
+  it('reports its frames and its longest gap (#1289), and muxes VP9 as V_VP9', () => {
+    const s = readRecording(writeRecording(1920, 1080, 'vp9', [frame(true, 0), frame(false, 66), frame(false, 1066), frame(true, 2000)]));
+    expect(streamStats(s)).toEqual({ frames: 4, longestGapMs: 1000 });
+    expect(muxWebm(s).includes(Buffer.from('V_VP9'))).toBe(true);
   });
 
   it('refuses bytes that are not a recording', () => {

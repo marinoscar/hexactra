@@ -115771,6 +115771,18 @@
             "maximum": 9007199254740991,
             "description": "Frames left out while the owner paused the run, or over the rate limit"
           },
+          "frames": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Frames in the finished video (0 until it is ready)"
+          },
+          "longestGapMs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Longest time between two frames of the finished video, in ms (0 until it is ready); the recorder keeps it near 1 s"
+          },
           "note": {
             "description": "Why it ended early or failed: max_minutes, tab_closed, restarted, encoder_unavailable, storage_error, empty, …",
             "type": [
@@ -115806,6 +115818,8 @@
           "durationMs",
           "mime",
           "droppedFrames",
+          "frames",
+          "longestGapMs",
           "note",
           "startedAt",
           "endedAt",

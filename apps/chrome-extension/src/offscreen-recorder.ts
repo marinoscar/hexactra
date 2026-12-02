@@ -3,7 +3,7 @@
 //
 // The service worker (recorder.ts) sends the screencast's JPEG frames here;
 // this page decodes each one, draws it on a fixed-size canvas, encodes it to
-// VP8 and queues the encoded frames as records (recording-format.ts) until the
+// VP9 (or VP8 where this Chrome has no VP9 encoder) and queues the encoded frames as records (recording-format.ts) until the
 // service worker pulls them. Nothing here reads the page or decides what is
 // recorded: the frames that must not be kept are dropped before they arrive.
 
@@ -15,7 +15,20 @@ export const OFFSCREEN_TARGET = 'hexactra-recorder-offscreen';
 export const MAX_PENDING_BYTES = 64 * 1024 * 1024;
 /** A key frame at least this often, so the video can be seeked. */
 export const KEY_FRAME_EVERY_MS = 2_000;
-const BITRATE = 1_500_000;
+/** Frames a second the encoder is told to expect (the recorder sends at most 15 while the page moves, 1 while it is still). */
+export const ENCODER_FPS = 15;
+/**
+ * Target bits per pixel per frame. Text must stay crisp in a debugging video (#1289): about 4.7 Mbit/s for a 1920x1080 VP9 stream while
+ * the page moves; a still page costs little (a repeated picture is a few hundred bytes), so a real run averages far below it.
+ */
+export const BITS_PER_PIXEL = { vp9: 0.15, vp8: 0.22 } as const;
+/** VP9 profile 0, level 4.1, 8 bit: what WebCodecs encodes in software on every desktop Chrome that has it. */
+const VP9 = 'vp09.00.41.08';
+
+/** Bit rate for a frame size and codec. */
+export function bitrateFor(width: number, height: number, codec: 'vp8' | 'vp9'): number {
+  return Math.round(Math.min(12_000_000, Math.max(1_500_000, width * height * ENCODER_FPS * BITS_PER_PIXEL[codec])));
+}
 
 interface Encoding {
   queue: RecordQueue;
@@ -37,6 +50,7 @@ const encodings = new Map<string, Encoding>();
 type Command =
   | { cmd: 'open'; id: string }
   | { cmd: 'frame'; id: string; data: string; ts: number }
+  | { cmd: 'repeat'; id: string; ts: number }
   | { cmd: 'take'; id: string; max: number }
   | { cmd: 'close'; id: string; ts: number };
 
@@ -51,10 +65,21 @@ async function decode(base64: string): Promise<ImageBitmap> {
   return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
 }
 
-function startEncoder(e: Encoding, width: number, height: number): void {
+/** VP9 when this Chrome encodes it (better quality per byte), else VP8. */
+async function pickCodec(width: number, height: number): Promise<'vp8' | 'vp9'> {
+  try {
+    const r = await VideoEncoder.isConfigSupported({ codec: VP9, width, height, bitrate: bitrateFor(width, height, 'vp9'), framerate: ENCODER_FPS, latencyMode: 'realtime' });
+    return r.supported ? 'vp9' : 'vp8';
+  } catch {
+    return 'vp8';
+  }
+}
+
+async function startEncoder(e: Encoding, width: number, height: number): Promise<void> {
   if (typeof VideoEncoder === 'undefined') throw new Error('encoder_unavailable: WebCodecs is not available');
   e.width = even(width);
   e.height = even(height);
+  const codec = await pickCodec(e.width, e.height);
   e.canvas = new OffscreenCanvas(e.width, e.height);
   e.encoder = new VideoEncoder({
     output: (chunk) => {
@@ -66,12 +91,12 @@ function startEncoder(e: Encoding, width: number, height: number): void {
       e.error = `encoder_failed: ${err.message}`;
     },
   });
-  e.encoder.configure({ codec: 'vp8', width: e.width, height: e.height, bitrate: BITRATE, framerate: 10, latencyMode: 'realtime' });
-  e.queue.push(encodeHeader(e.width, e.height, 'vp8'));
+  e.encoder.configure({ codec: codec === 'vp9' ? VP9 : 'vp8', width: e.width, height: e.height, bitrate: bitrateFor(e.width, e.height, codec), framerate: ENCODER_FPS, latencyMode: 'realtime' });
+  e.queue.push(encodeHeader(e.width, e.height, codec));
 }
 
-function encodeBitmap(e: Encoding, bitmap: ImageBitmap, ts: number): void {
-  if (!e.encoder) startEncoder(e, bitmap.width, bitmap.height);
+async function encodeBitmap(e: Encoding, bitmap: ImageBitmap, ts: number): Promise<void> {
+  if (!e.encoder) await startEncoder(e, bitmap.width, bitmap.height);
   const ctx = e.canvas!.getContext('2d')!;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, e.width, e.height);
@@ -115,7 +140,21 @@ async function handle(c: Command): Promise<unknown> {
       const bitmap = await decode(c.data);
       e.last?.close();
       e.last = bitmap;
-      encodeBitmap(e, bitmap, c.ts);
+      await encodeBitmap(e, bitmap, c.ts);
+    }).catch((err) => {
+      e.error = e.error ?? `encoder_failed: ${err instanceof Error ? err.message : String(err)}`;
+    });
+    return {};
+  }
+  if (c.cmd === 'repeat') {
+    // The last picture again (#1289): the page did not change, or cannot be seen now; the video still advances.
+    e.chain = e.chain.then(async () => {
+      if (e.error || !e.last || !e.encoder) return;
+      if (e.queue.pending > MAX_PENDING_BYTES) {
+        e.dropped++;
+        return;
+      }
+      await encodeBitmap(e, e.last, c.ts);
     }).catch((err) => {
       e.error = e.error ?? `encoder_failed: ${err instanceof Error ? err.message : String(err)}`;
     });
@@ -129,7 +168,7 @@ async function handle(c: Command): Promise<unknown> {
   // close: the last picture again at the stop time, so the video lasts until the end.
   await e.chain;
   try {
-    if (e.encoder && e.last && !e.error && c.ts > e.lastTs) encodeBitmap(e, e.last, c.ts);
+    if (e.encoder && e.last && !e.error && c.ts > e.lastTs) await encodeBitmap(e, e.last, c.ts);
     await e.encoder?.flush();
   } catch (err) {
     e.error = e.error ?? `encoder_failed: ${err instanceof Error ? err.message : String(err)}`;

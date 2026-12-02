@@ -430,6 +430,10 @@ model RunRecording {
   mime       String    @default("video/webm") @db.VarChar(64)
   /// Frames kept out (a sensitive value typed, a sensitive field focused, paused) or over the rate limit.
   droppedFrames Int    @default(0) @map("dropped_frames")
+  /// Frames in the finished video (#1289), counted by the finalize job from the stream.
+  frames     Int       @default(0)
+  /// Longest time between two frames of the finished video, in ms (#1289): the video never stood still longer.
+  longestGapMs Int     @default(0) @map("longest_gap_ms")
   /// Why it ended early or failed: a short code (`max_minutes`, `tab_closed`, `encoder_unavailable`, `storage_error`, …). Never page text.
   note       String?   @db.VarChar(64)
   startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz
