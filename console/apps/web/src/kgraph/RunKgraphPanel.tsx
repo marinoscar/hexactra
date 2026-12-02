@@ -129,6 +129,11 @@ export function RunKgraphPanel({ runId, refreshKey }: { runId: string; refreshKe
       <Typography variant="body2" sx={{ mb: 0.5 }} data-testid="run-kgraph-summary">
         {runSummary(run)}
       </Typography>
+      {run.learned?.reason && (
+        <Typography variant="body2" sx={{ mb: 0.5, overflowWrap: 'anywhere' }} color={run.learned.status === 'not_learned' ? 'text.secondary' : undefined} data-testid="run-kgraph-learned" data-status={run.learned.status}>
+          {run.learned.reason}
+        </Typography>
+      )}
       {run.mode === 'everyday' && run.procedureId && (
         <Typography variant="body2" sx={{ mb: 0.5, overflowWrap: 'anywhere' }} data-testid="run-kgraph-everyday">
           {'Used saved procedure: '}

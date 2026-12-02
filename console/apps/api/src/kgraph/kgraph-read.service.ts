@@ -13,6 +13,9 @@ import { labelSlug, modelToolName } from '../connections/mcp/mcp-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { readUsedSavedLogins } from '../runner/saved-logins';
 import { maskSensitive } from '../tasks/mask';
+import { CAPTURE_INCOMPLETE } from '../runner/host/kgraph/observer-port';
+import { COMPILE_OUTCOME_NODE, type CompileRecord } from './kgraph-compile.service';
+import { KGRAPH_COMPILE_JOB } from './kgraph-compile.job';
 import { KgraphEnabledService } from './kgraph-enabled.service';
 import { PrismaProcedureStore } from './prisma-procedure-store';
 
@@ -317,6 +320,7 @@ export class KgraphReadService {
       enabled,
       runId,
       taskId: row.task_id,
+      learned: kg && (kg.mode === 'learn' || kg.mode === 'reuse') ? await this.learned(userId, runId) : null,
       mode: (kg?.mode ?? 'off') as 'off',
       aiOnly: kg?.aiOnly ?? false,
       outcome: kg?.outcome ?? null,
@@ -331,5 +335,48 @@ export class KgraphReadService {
         .map((id) => usedFacts.find((f) => f.id === id))
         .filter((f): f is (typeof usedFacts)[number] => Boolean(f)),
     };
+  }
+
+  /**
+   * Whether a learn or reuse run was learned (#1282): "Learned as version N", or "Not learned: <reason>". From the compile's own record
+   * (a `CompileOutcome` node), else from what a run compiled before records existed left behind. Fixed words and numbers only.
+   */
+  private async learned(userId: string, runId: string): Promise<{ status: 'learned' | 'not_learned' | 'pending'; versionNumber: number | null; outcome: string | null; reason: string | null }> {
+    const db = this.db(userId);
+    const [node, rejection, version, job] = await Promise.all([
+      db.kgNode.findFirst({ where: { userId, type: COMPILE_OUTCOME_NODE, key: runId }, select: { props: true } }),
+      db.kgNode.findFirst({ where: { userId, type: 'CompileRejection', key: runId }, select: { label: true, props: true } }),
+      db.kgProcedureVersion.findFirst({ where: { userId, sourceRunId: runId }, select: { seq: true } }),
+      this.prisma.job.findFirst({ where: { type: KGRAPH_COMPILE_JOB, subjectId: runId, status: { in: ['pending', 'running'] } }, select: { id: true } }),
+    ]);
+    const rec = node?.props as CompileRecord | undefined;
+    if (rec && rec.versionNumber !== null && ['compiled', 'superseded', 'branched', 'repaired_structural', 'repaired_sensitive'].includes(rec.outcome)) {
+      const how: Record<string, string> = {
+        compiled: `Learned as version ${rec.versionNumber}.`,
+        superseded: `Learned as version ${rec.versionNumber}: this cleaner run replaced version ${rec.otherVersionNumber ?? '?'}.`,
+        branched: `Learned as version ${rec.versionNumber}: merged with version ${rec.otherVersionNumber ?? '?'} as another path.`,
+        repaired_structural: `Learned as version ${rec.versionNumber}: a repair of version ${rec.otherVersionNumber ?? '?'}, verified on its next run.`,
+        repaired_sensitive: `Learned as version ${rec.versionNumber}: a repair of version ${rec.otherVersionNumber ?? '?'} that waits for your review.`,
+      };
+      return { status: 'learned', versionNumber: rec.versionNumber, outcome: rec.outcome, reason: how[rec.outcome] ?? null };
+    }
+    if (version) return { status: 'learned', versionNumber: version.seq, outcome: 'compiled', reason: `Learned as version ${version.seq}.` };
+    if (rejection?.label === CAPTURE_INCOMPLETE) return { status: 'not_learned', versionNumber: null, outcome: 'capture_incomplete', reason: 'Not learned: the capture of this run lost a write, and a run with a gap is never learned.' };
+    if (rec) {
+      const other = rec.otherVersionNumber;
+      const why: Record<string, string> = {
+        skipped_has_version: `Not learned: the task already has version ${other ?? '?'}, and this run was neither cleaner (fewer steps and no handoff) nor another path from an observable page.`,
+        skipped_not_clean: 'Not learned: the run did not end cleanly (it did not succeed, an output is missing, or a step has an unknown outcome).',
+        skipped_no_trace: 'Not learned: nothing was captured from this run.',
+        empty: 'Not learned: every step of this run needs the agent (sign-ins, typed codes, coordinates or code), so there is nothing to replay.',
+        rejected: `Not learned: the compiled procedure failed validation (${(rec.rules ?? []).join(', ') || 'see the Knowledge Graph page'}).`,
+        repair_suppressed: 'Not learned: you declined the same change in the last 30 days.',
+        error: 'Not learned: compiling the run failed. It is retried; if it keeps failing, see the job queue.',
+      };
+      return { status: 'not_learned', versionNumber: null, outcome: rec.outcome, reason: why[rec.outcome] ?? null };
+    }
+    if (rejection) return { status: 'not_learned', versionNumber: null, outcome: 'rejected', reason: 'Not learned: the compiled procedure failed validation.' };
+    if (job) return { status: 'pending', versionNumber: null, outcome: null, reason: 'Being learned: the compile job is queued.' };
+    return { status: 'not_learned', versionNumber: null, outcome: null, reason: 'Not learned: no compile was recorded for this run (it did not succeed, or it ran before this was recorded).' };
   }
 }

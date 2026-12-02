@@ -19417,6 +19417,17 @@ export interface components {
             /** Format: uuid */
             runId: string;
             taskId: string | null;
+            /** @description Whether a learn or reuse run was learned as a procedure version, and why not (#1282); null for other modes. */
+            learned: {
+                /** @enum {string} */
+                status: "learned" | "not_learned" | "pending";
+                /** @description The version this run became, when it was learned. */
+                versionNumber: number | null;
+                /** @description The compile's short code: `compiled`, `superseded`, `branched`, `skipped_has_version`, `rejected`, `empty`, ... */
+                outcome: string | null;
+                /** @description "Learned as version N." or "Not learned: <reason>", in plain words (never a value). */
+                reason: string | null;
+            } | null;
             /**
              * @description The effective mode the run had; `off` when the Knowledge Graph took no part.
              * @enum {string}

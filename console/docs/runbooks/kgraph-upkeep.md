@@ -1,6 +1,6 @@
 # Runbook: Knowledge Graph upkeep
 
-The `kgraph.upkeep` job (epic E46, #798) keeps each owner's Knowledge Graph small and current. A daily cron (03:00) enqueues it while the deployment switch (`kgraph.enabled`) is on; an administrator can run it now with `POST /api/kgraph/admin/upkeep` (`kgraph:admin`).
+The `kgraph.upkeep` job (epic E46, #798) keeps each owner's Knowledge Graph small and current. An hourly cron enqueues it while the deployment switch (`kgraph.enabled`) is on, once the last `kgraph.upkeep` job is 20 hours old (#1282; it was a single 03:00 timer, which skipped every day the console was not up at that hour). One owner's failure does not stop the others; the job then fails, so the queue and the Doctor show it; an administrator can run it now with `POST /api/kgraph/admin/upkeep` (`kgraph:admin`).
 
 ## What it does, per owner whose own switch is on
 
