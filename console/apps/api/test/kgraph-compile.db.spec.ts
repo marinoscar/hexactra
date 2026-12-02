@@ -114,4 +114,71 @@ describe('the Knowledge Graph compiler job (#781)', () => {
     expect(await jobsFor(runId)).toBe(0);
     expect(await app.get(KgraphCompileService).compileRun(owner.userId, runId)).toBe('skipped_not_clean');
   });
+
+  // #1282: the owner's sequence. A messy learn run (a handoff, many steps) compiled v1. A later clean run (shorter, no handoff) of the same
+  // task starts on the same page, so it cannot be merged as a branch (no observable guard tells the two paths apart). It used to be dropped
+  // as `skipped_has_version`, silently, and the task stayed on v1 for good. Now it becomes v2 and v1 retires, and the run says why.
+  it('a cleaner run of the task replaces a messier candidate, and every run says whether it was learned (#1282)', async () => {
+    const compiler = app.get(KgraphCompileService);
+    const store = app.get(PrismaProcedureStore);
+    const db = prisma.forUser({ userId: owner.userId });
+    const task = await db.task.create({ data: { userId: owner.userId, name: 'Keep alive', goal: 'Sign in to the shop', confirmRiskyActions: false } });
+    await prisma.kgTaskSettings.create({ data: { taskId: task.id, userId: owner.userId, mode: 'learn' } });
+    const runOf = async (script: Call[][]) => {
+      const run = await db.run.create({ data: { userId: owner.userId, taskId: task.id, goal: 'Sign in to the shop' } });
+      const fabric = fakeSecretsFabric('https://shop.example.test/start');
+      fabric.page.inputs = [{ selector: '#q', tag: 'input' }, { selector: '#go', tag: 'button' }, { selector: '#more', tag: 'button' }];
+      await runnerOf(fabric, scriptedAi(script)).advance(run.id, owner.userId, null);
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).status).toBe('succeeded');
+      return run.id;
+    };
+    const kgRun = async (runId: string) => {
+      const res = await app.inject({ method: 'GET', url: `/api/kgraph/runs/${runId}`, headers: { authorization: `Bearer ${owner.token}` } });
+      expect(res.statusCode).toBe(200);
+      return res.json<{ data: { mode: string; learned: { status: string; versionNumber: number | null; outcome: string | null; reason: string | null } | null } }>().data;
+    };
+    const open: Call = ['navigate', { url: 'https://shop.example.test/account', reason: 'open' }];
+    // The messy run: retries and a handoff the owner answered.
+    const messy = await runOf([[open, ['type_text', { selector: '#q', text: 'me', submit: false }], ['click', { selector: '#more', reason: 'retry' }], ['type_text', { selector: '#q', text: 'me', submit: false }], ['click', { selector: '#more', reason: 'retry' }], ['click', { selector: '#go', reason: 'in' }], ['finish', { success: true, result: 'Done.' }]]]);
+    const seq = (await prisma.runStep.aggregate({ where: { runId: messy }, _max: { seq: true } }))._max.seq ?? 0;
+    await prisma.runStep.create({ data: { runId: messy, seq: seq + 1, kind: 'handoff', action: 'answered', ok: true, summary: 'answered', durationMs: 0 } });
+    expect(await compiler.compileRun(owner.userId, messy)).toBe('compiled');
+    const proc = (await store.findProcedureForTask(owner.userId, task.id))!;
+    const [v1] = await store.listVersions(owner.userId, proc.id);
+    expect(v1!.number).toBe(1);
+    expect((await kgRun(messy)).learned).toEqual({ status: 'learned', versionNumber: 1, outcome: 'compiled', reason: 'Learned as version 1.' });
+
+    // A run as long as the messy one is not cleaner and takes another path from the same page: not learned, and it says why.
+    const asLong = await runOf([[open, ['type_text', { selector: '#q', text: 'a', submit: false }], ['click', { selector: '#go', reason: 'a' }], ['click', { selector: '#more', reason: 'b' }], ['type_text', { selector: '#q', text: 'b', submit: false }], ['click', { selector: '#go', reason: 'b' }], ['finish', { success: true, result: 'Done.' }]]]);
+    expect(await compiler.compileRun(owner.userId, asLong)).toBe('skipped_has_version');
+    const notLearned = (await kgRun(asLong)).learned!;
+    expect(notLearned.status).toBe('not_learned');
+    expect(notLearned.outcome).toBe('skipped_has_version');
+    expect(notLearned.reason).toMatch(/^Not learned: the task already has version 1/);
+
+    // The clean run: shorter, no handoff. Before #1282 this was `skipped_has_version` too.
+    const clean = await runOf([[open, ['click', { selector: '#go', reason: 'in' }], ['finish', { success: true, result: 'Done.' }]]]);
+    expect(await compiler.compileRun(owner.userId, clean)).toBe('superseded');
+    const versions = await store.listVersions(owner.userId, proc.id);
+    expect(versions.map((v) => [v.number, v.state])).toEqual([
+      [2, 'candidate'],
+      [1, 'retired'],
+    ]);
+    expect(versions[0]!.sourceRun).toBe(clean);
+    expect(versions[0]!.parent).toBe(v1!.id);
+    expect(versions[0]!.steps.filter((s) => s.kind === 'call').map((s) => (s as { tool: string }).tool)).toEqual(['navigate', 'click']);
+    const learned = (await kgRun(clean)).learned!;
+    expect(learned).toEqual({ status: 'learned', versionNumber: 2, outcome: 'superseded', reason: 'Learned as version 2: this cleaner run replaced version 1.' });
+    // Idempotent: compiling the run again changes nothing, and its record stays.
+    expect(await compiler.compileRun(owner.userId, clean)).toBe('skipped_done');
+    expect((await kgRun(clean)).learned!.versionNumber).toBe(2);
+
+    // Forget (the owner's own act) retires every version; the next clean run is learned again.
+    const forget = await app.inject({ method: 'POST', url: `/api/kgraph/procedures/${proc.id}/forget`, headers: { authorization: `Bearer ${owner.token}` } });
+    expect(forget.statusCode).toBeLessThan(300);
+    const again = await runOf([[open, ['click', { selector: '#go', reason: 'in' }], ['finish', { success: true, result: 'Done.' }]]]);
+    expect(await compiler.compileRun(owner.userId, again)).toBe('compiled');
+    expect((await kgRun(again)).learned!.versionNumber).toBe(3);
+  });
 });
+

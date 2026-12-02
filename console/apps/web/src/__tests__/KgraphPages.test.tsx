@@ -318,6 +318,18 @@ describe("the run page's Knowledge Graph panel", () => {
     expect(screen.queryByRole('list', { name: 'Procedure steps in this run' })).not.toBeInTheDocument();
   });
 
+  it('says whether a learn run was learned, and why not (#1282)', async () => {
+    panel({ ...RUN_ROW, mode: 'learn', steps: [], learned: { status: 'learned', versionNumber: 2, outcome: 'superseded', reason: 'Learned as version 2: this cleaner run replaced version 1.' } });
+    expect(await screen.findByTestId('run-kgraph-learned')).toHaveTextContent('Learned as version 2: this cleaner run replaced version 1.');
+  });
+
+  it('a learn run that was not learned says why (#1282)', async () => {
+    panel({ ...RUN_ROW, mode: 'learn', steps: [], learned: { status: 'not_learned', versionNumber: null, outcome: 'empty', reason: 'Not learned: every step of this run needs the agent.' } });
+    const line = await screen.findByTestId('run-kgraph-learned');
+    expect(line).toHaveTextContent('Not learned: every step of this run needs the agent.');
+    expect(line).toHaveAttribute('data-status', 'not_learned');
+  });
+
   it('a task run shows no everyday line', async () => {
     panel(RUN_ROW);
     await screen.findByTestId('run-kgraph-summary');

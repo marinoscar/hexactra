@@ -91964,6 +91964,60 @@
               }
             ]
           },
+          "learned": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "learned",
+                      "not_learned",
+                      "pending"
+                    ]
+                  },
+                  "versionNumber": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The version this run became, when it was learned."
+                  },
+                  "outcome": {
+                    "description": "The compile's short code: `compiled`, `superseded`, `branched`, `skipped_has_version`, `rejected`, `empty`, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "\"Learned as version N.\" or \"Not learned: <reason>\", in plain words (never a value).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "versionNumber",
+                  "outcome",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether a learn or reuse run was learned as a procedure version, and why not (#1282); null for other modes."
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -92134,6 +92188,7 @@
           "enabled",
           "runId",
           "taskId",
+          "learned",
           "mode",
           "aiOnly",
           "outcome",

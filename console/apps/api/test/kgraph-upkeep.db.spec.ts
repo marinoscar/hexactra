@@ -4,6 +4,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { procedureVersionSchema } from '@marinoscar/hexactra-kgraph';
 
 import { PrismaProcedureStore } from '../src/kgraph/prisma-procedure-store';
+import { KgraphUpkeepTask } from '../src/kgraph/upkeep.job';
 import { KgraphUpkeepService } from '../src/kgraph/upkeep.service';
 import { createApp } from '../src/main';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -115,5 +116,18 @@ describe('library upkeep (#798)', () => {
     expect((await app.inject({ method: 'POST', url: '/api/kgraph/admin/upkeep', headers: { authorization: `Bearer ${user.token}` } })).statusCode).toBe(403);
     expect((await app.inject({ method: 'POST', url: '/api/kgraph/admin/upkeep', headers: { authorization: `Bearer ${admin.token}` } })).statusCode).toBe(202);
     expect(await prisma.job.count({ where: { type: 'kgraph.upkeep' } })).toBeGreaterThanOrEqual(1);
+  });
+
+  // #1282: the only trigger was one 03:00 timer, so a console not up at 03:00 skipped that day. Now every hour catches up once due.
+  it('the hourly tick enqueues upkeep once the last one is 20 hours old, and not before', async () => {
+    const task = app.get(KgraphUpkeepTask, { strict: false });
+    await prisma.job.deleteMany({ where: { type: 'kgraph.upkeep' } });
+    await task.handleCron();
+    expect(await prisma.job.count({ where: { type: 'kgraph.upkeep' } })).toBe(1);
+    await task.handleCron();
+    expect(await prisma.job.count({ where: { type: 'kgraph.upkeep' } })).toBe(1);
+    await prisma.job.updateMany({ where: { type: 'kgraph.upkeep' }, data: { status: 'succeeded', createdAt: new Date(Date.now() - 21 * 3_600_000) } });
+    await task.handleCron();
+    expect(await prisma.job.count({ where: { type: 'kgraph.upkeep' } })).toBe(2);
   });
 });
