@@ -73,6 +73,7 @@ Why each step matters:
 | Run finished (`runs.finished`) | High urgency when it failed, normal otherwise; one per run | `/runs/<id>` |
 | Reminders while an agent waits (`runs.needs_you_reminder`) | High urgency; replaces the request's notification and alerts again | `/inbox?run=<id>` |
 | Schedule failing (`schedules.failing`) | Normal urgency, one per schedule | `/tasks` |
+| Scheduled run needs attention (`tasks.preflight_failed`) | Normal urgency, one per schedule (a newer one replaces it) | The page that fixes the first problem (Fleet, Connections, Saved logins, Model tiers) |
 | Health check needs attention (`tasks.health_check_failed`) | High urgency, one per task | `/runs/<id>` |
 | A task now replays its learned steps (`kgraph.reuse_on`) | Low urgency, once per task | `/tasks/<id>` (Undo on the Knowledge Graph card) |
 
@@ -140,5 +141,5 @@ With the owner's permission, the app reads a sign-in code from a text message se
 - **Turn it on:** long-press the app's icon → **Text-message codes** (or open `hexactra-android://sms-codes`) → **Let Hexactra Console read sign-in codes from text messages**. Android asks to allow receiving text messages; then the app opens the console to approve the phone (the device flow, a personal access token kept in the Keystore-encrypted store).
 - **What it reads:** only messages that arrive while it is on (`RECEIVE_SMS`; never `READ_SMS`, never the inbox), only a message with a code that names the site of a waiting code request, at most 10 minutes after the run asked. The code is taken out on the phone; only the code is sent, bound to that request (`POST /api/phone-codes/answers`).
 - **Turn it off:** **Turn off** on the same screen (removes the phone, revokes its token), or revoke the token in the console.
-- **Needs an app update:** a release built from console 1.230.0 or later (`hexactra android release --bump minor`), installed on the phone.
+- **Needs an app update:** a release built from console 1.232.0 or later (`hexactra android release --bump minor`), installed on the phone.
 - **Not tested on a device here:** CI runs the unit tests and builds the APK; the permission prompt and a real text are the owner's check (record it in #1295).

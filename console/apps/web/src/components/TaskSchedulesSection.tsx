@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 
+import { PreflightLine } from './PreflightLine';
 import { ScheduleEditor } from './ScheduleEditor';
 import { FAILING_AFTER, ScheduleSummary } from './ScheduleSummary';
 import { createSchedule, deleteSchedule, listTaskSchedules, updateSchedule } from './taskDetail';
 import { taskPaths } from './taskList';
 import type { PolicyCatalog } from '../policies/usePolicyCatalog';
 import { draftFromSchedule, draftToItem, newScheduleDraft, type ScheduleDraft } from '../schedule/draft';
-import type { TaskSummarySchedule, TaskWithSummary } from '../types/tasks';
+import type { SchedulePreflight, TaskSummarySchedule, TaskWithSummary } from '../types/tasks';
 import { RelativeTime, useBreakpoint, useConfirm, useProfileTimeZone } from '../ui';
 
 /** A task holds at most this many schedules (the API answers 409 `SCHEDULE_LIMIT` beyond it). */
@@ -48,13 +49,17 @@ export function TaskSchedulesSection({ task, canWrite, canReadRuns, catalog, onC
 
   /** Each schedule's last run (the summary does not carry it). */
   const [lastRuns, setLastRuns] = useState<Record<string, string | null>>({});
-  const scheduleKey = schedules.map((s) => `${s.id}:${s.lastRunAt ?? ''}`).join(',');
+  /** Each schedule's pre-flight of its next firing (E59.3), when one was made. */
+  const [preflights, setPreflights] = useState<Record<string, SchedulePreflight>>({});
+  const scheduleKey = schedules.map((s) => `${s.id}:${s.lastRunAt ?? ''}:${s.nextRunAt ?? ''}`).join(',');
   useEffect(() => {
-    if (!canReadRuns || schedules.length === 0) return;
+    if (schedules.length === 0) return;
     let stale = false;
     listTaskSchedules(api, task.id)
       .then((rows) => {
-        if (!stale) setLastRuns(Object.fromEntries(rows.map((r) => [r.id, r.lastRunId ?? null])));
+        if (stale) return;
+        if (canReadRuns) setLastRuns(Object.fromEntries(rows.map((r) => [r.id, r.lastRunId ?? null])));
+        setPreflights(Object.fromEntries(rows.filter((r) => r.preflight).map((r) => [r.id, r.preflight!])));
       })
       .catch(() => undefined);
     return () => {
@@ -187,6 +192,8 @@ export function TaskSchedulesSection({ task, canWrite, canReadRuns, catalog, onC
                   </Typography>
                 )}
               </Stack>
+
+              {enabled && preflights[s.id] && preflights[s.id]!.firingAt === s.nextRunAt && <PreflightLine preflight={preflights[s.id]!} />}
 
               {s.consecutiveFailures >= FAILING_AFTER && (
                 <Alert severity="warning" sx={{ mt: 1, py: 0, overflowWrap: 'anywhere' }}>

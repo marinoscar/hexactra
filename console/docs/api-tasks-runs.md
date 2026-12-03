@@ -102,6 +102,22 @@ Deleting a task (`DELETE /api/tasks/:id`) deletes its schedules and keeps its ru
 
 `POST /api/schedules/preview` with `{ cron, timezone?, count? }` (`count` 1 to 10, default 5; `tasks:read`) always answers `200`: `{ valid: true, cron, timezone, description, next, intervalSeconds }` with the next firings as ISO instants, or `{ valid: false, code, message }` with the reason saving would be refused. `description` is English and 24-hour; expressions the schedule builder does not write read "Custom schedule (<expression>)".
 
+### Pre-flight: ten minutes before a scheduled run
+
+Ten minutes before a schedule fires, the console checks what the run will need (E59.3, #1294) and, if something is wrong, tells the owner then rather than after the run failed. `browser.schedules.preflight` (an enqueue-only cron every minute) checks each enabled schedule once per firing:
+
+| Check | What is checked | Problem codes |
+|---|---|---|
+| `node` | The task's node is enrolled and online (or, with fallback or no pinned node, some node is). Skipped for a task that never opens a browser, and when no fabric is configured. | `NODE_OFFLINE`, `NO_NODE_ONLINE`, `NODE_MISSING`, `FABRIC_UNREACHABLE` |
+| `version` | The node's agent is not older than the console's fabric (else `hexactra agent update`, which also updates the browser extension, #1255), and the console's fabric is not older than the node. | `NODE_OUTDATED`, `CONSOLE_OUTDATED` |
+| `connection` | Each connection the task's last 5 runs used is active and its last diagnostic did not fail. A report older than an hour is refreshed with one live report (never more often). | the connection problem code (`@app/shared/connection-problems`) |
+| `saved_login` | Each site the goal names that the last runs signed into has a saved login: the built-in store is asked; with Vault, Vault must be connected and the last run must have used one. | `NO_SAVED_LOGIN`, `SECRETS_PROVIDER` |
+| `model` | The policy's start model is usable and answers one short test call (AI feature `task_preflight`; the answer is cached an hour per owner and model, a failure ten minutes). | `MODEL_UNUSABLE`, `MODEL_UNREACHABLE` |
+
+- **It never blocks the run.** A problem sends one notification, `tasks.preflight_failed` ("<task> needs attention before it runs", the first problem in plain words, leading to the page that fixes it), once per firing. The run still starts at its time, and its trace opens with a `note` step (action `preflight`) that lists the problems. A check that cannot be made is left out; an unknown is never a problem.
+- **On the task page** each schedule reads "Next run in 8 minutes — ready", or "needs attention" with each problem and a button to its fix. `GET /api/schedules` returns it as `preflight: { firingAt, checkedAt, status: ready|attention, checked, items: [{ check, code, text, fix: { label, link } | null }] }` for the next firing only (absent until it was made).
+- Stored in `schedule_preflights` (one row per schedule, replaced at each firing): codes, plain lines and console paths, never a token, an address, a username or page text.
+
 ### The time zone rule
 
 A schedule that is created without `timezone` gets the owner's profile time zone (Settings → Profile). When the profile follows the device ("Automatic"), it gets the zone the client sent in the `X-Time-Zone` header, which the web app always sends; with neither, `UTC`. `GET /api/schedules/defaults` returns `{ timezone, source }` (`profile`, `device` or `default`), so a client can show the zone before saving. An explicit `timezone` is still accepted. Changing the profile later does not move existing schedules.

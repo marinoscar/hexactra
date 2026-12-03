@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "1.232.0",
+  "version": "1.234.0",
   "private": true,
   "engines": {
     "node": ">=24"
