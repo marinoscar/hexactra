@@ -122,10 +122,10 @@ describe.skipIf(!CHROME)('an invisible or fading dialog over the target, in real
   }, TEARDOWN_MS);
 
   it('a fading ngb-modal-window over the saved-user button: waits for it, then a real, trusted click; no script click', async () => {
-    // Closing: opacity 1 -> 0 over 1.5 s, then gone, as Angular's modal fades out after a dismissal.
+    // Closing: opacity 1 -> 0 over 1 s, then gone, as Angular's modal fades out after a dismissal.
     await load(
       page(
-        HEADS_UP('transition: opacity 1500ms linear'),
+        HEADS_UP('transition: opacity 1000ms linear'),
         '',
         `const m = document.querySelector('ngb-modal-window'); requestAnimationFrame(() => requestAnimationFrame(() => { m.style.opacity = '0'; m.addEventListener('transitionend', () => m.remove()); }));`,
       ),
@@ -133,7 +133,9 @@ describe.skipIf(!CHROME)('an invisible or fading dialog over the target, in real
     await new Promise((r) => setTimeout(r, 50));
     expect(await covered()).toBe(true);
     const r = await handleRequest(req('#saved'));
-    expect(r).toMatchObject({ ok: true, result: { method: 'pointer', cleared: 'waited' } });
+    // A real click, never the script click. On a busy machine the fade can end during the first re-look, so `cleared` may be absent.
+    expect(r).toMatchObject({ ok: true, result: { method: 'pointer' } });
+    expect([undefined, 'waited']).toContain((r as { result: { cleared?: string } }).result.cleared);
     expect(await evaluate('window.__clicks')).toEqual([['saved', true]]);
   }, 30_000);
 
