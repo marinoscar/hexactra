@@ -27,6 +27,6 @@ jobs:
           cd apps/chrome-extension
           pass=0; fail=0
           for i in $(seq 1 20); do
-            if LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/recorder-real-chrome.test.ts > /tmp/r$i.log 2>&1 && grep -q "1 passed" /tmp/r$i.log; then pass=$((pass+1)); echo "run $i: pass"; else fail=$((fail+1)); echo "run $i: FAIL"; grep -E 'recording step|→|Error' /tmp/r$i.log | head -20; fi
+            if TMP_CHROME_LOG=/tmp/c$i.log LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/recorder-real-chrome.test.ts > /tmp/r$i.log 2>&1 && grep -q "1 passed" /tmp/r$i.log; then pass=$((pass+1)); echo "run $i: pass"; else fail=$((fail+1)); echo "run $i: FAIL"; grep -E 'recording step|→|Error' /tmp/r$i.log | head -20; echo '--- chrome log tail'; grep -vE 'Fontconfig|dbus|DBus' /tmp/c$i.log | tail -40; fi
           done
           echo "TALLY pass=$pass fail=$fail"

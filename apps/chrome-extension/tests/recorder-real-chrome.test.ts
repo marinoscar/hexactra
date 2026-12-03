@@ -74,6 +74,9 @@ class Browser {
   close() {
     this.ws.close();
   }
+  state() {
+    return this.ws.readyState;
+  }
 }
 
 interface Tab {
@@ -164,6 +167,7 @@ async function stuck(tab: Tab): Promise<string> {
   };
   const value = (session: string) => b.send<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: 'location.href + " " + document.readyState', returnByValue: true }, session, 2_000).then((r) => r.result.value);
   const out = [
+    `ws=${b.state()} chrome=${chrome?.proc.exitCode}/${chrome?.proc.signalCode}`,
     await ask('ext', value(tab.ext)),
     ...(await Promise.all([...tabs.values()].filter((t) => t !== tab).map((t) => ask(`tab${t.id}`, value(t.ctl))))),
     await ask('encoder', value(encoderSession)),

@@ -27,8 +27,10 @@ export async function startChrome(binary: string, prefix: string, windowSize = '
   if (!existsSync(binary)) throw new Error(`HEXACTRA_REAL_CHROME=${binary} does not exist`);
   if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
   const profile = mkdtempSync(join(tmpdir(), prefix));
-  const proc = spawn(binary, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${windowSize}`, 'about:blank'], {
-    stdio: 'ignore',
+  const log = process.env.TMP_CHROME_LOG;
+  const { openSync } = await import('node:fs');
+  const proc = spawn(binary, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${windowSize}`, ...(log ? ['--enable-logging=stderr', '--v=0'] : []), 'about:blank'], {
+    stdio: log ? ['ignore', openSync(log, 'a'), openSync(log, 'a')] : 'ignore',
     // Its own process group, so teardown reaches the renderers, the GPU process and the crash handler too.
     detached: true,
   });
