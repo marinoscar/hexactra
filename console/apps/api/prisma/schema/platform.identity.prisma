@@ -188,6 +188,8 @@ model User {
 
   // composed from app:questions.prisma
   questions Question[] @relation("QuestionOwner")
+  phoneCodeDevices PhoneCodeDevice[]
+  phoneCodeAsks    PhoneCodeAsk[]
 
   // composed from app:schedules.prisma
   taskSchedules TaskSchedule[]

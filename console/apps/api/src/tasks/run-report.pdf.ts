@@ -488,7 +488,7 @@ function questions(trace: RunTrace): Content[] {
       { text: clock(at), style: 'td' },
       { text: `${q.prompt}${options}`, style: 'td' },
       { text: answerLabel(q), style: 'tdStrong' },
-      { text: q.answer?.channel ? (CHANNEL_LABEL[q.answer.channel] ?? q.answer.channel) : '—', style: 'td' },
+      { text: q.answer?.channel ? (CHANNEL_LABEL[q.answer.channel] ?? (q.answer.channel.startsWith('phone_sms.') ? `Phone (text from ${q.answer.channel.slice(10)})` : q.answer.channel)) : '—', style: 'td' },
       { text: waited ?? '—', style: 'td' },
     ];
   });
