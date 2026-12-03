@@ -225,6 +225,24 @@ describe('creating a task', () => {
     expect(screen.getByText('Nothing will stop this run except finishing, Stop, or stall detection.')).toBeInTheDocument();
   });
 
+  it("says when no tier of the chosen policy can drive a browser, and sets its Frontier to a capable model (E59.6)", async () => {
+    // The owner's local-model case: the policy's only model averaged ~17 s per call.
+    const speeds = { thresholdMs: 8000, days: 30, models: [{ model: 'provider-a:model-big', calls: 105, runs: 1, avgMs: 16_900, slow: true, finished: 1, succeeded: 1, successRate: 1 }], capable: { model: 'provider-a:model-std', source: 'deployment' } };
+    const { sent } = mount('/tasks/new', { 'GET /agent-policies/model-speed': speeds, [`PATCH /agent-policies/${OWN_ID}`]: {} }, [...PERMS, 'agent_policies:write']);
+    await fill();
+    await waitFor(() => expect(screen.getByLabelText('Policy summary')).toHaveTextContent('Starts on provider-a:model-std'));
+    // Balanced: its tiers are fit, so nothing is said.
+    expect(screen.queryByTestId('policy-cannot-drive')).not.toBeInTheDocument();
+    await choose(screen.getByRole('combobox', { name: 'Policy' }), 'Careful shopping');
+    const notice = await screen.findByTestId('policy-cannot-drive');
+    expect(notice).toHaveTextContent("This policy can't drive a browser reliably (slow).");
+    expect(notice).toHaveTextContent('A run that stalls twice moves to provider-a:model-std, which may cost more');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Set Frontier to provider-a:model-std' }));
+    await waitFor(() => expect(sent('PATCH', `/agent-policies/${OWN_ID}`)).toHaveLength(1));
+    const body = sent('PATCH', `/agent-policies/${OWN_ID}`)[0]!.body as { spec: { models: { maxTier: string; pins: Record<string, string> } } };
+    expect(body.spec.models).toMatchObject({ maxTier: 'frontier', pins: { frontier: 'provider-a:model-std' } });
+  });
+
   it('marks a site the server would refuse and blocks Save until it is removed', async () => {
     mount('/tasks/new');
     await fill();

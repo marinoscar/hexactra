@@ -1,5 +1,6 @@
 // Moving a run between model tiers (#405), at chunk boundaries only.
-import type { RunContext } from './run-context';
+import type { ModelRoute } from './ports/model';
+import type { AnyContext, RunContext } from './run-context';
 import { nextTier } from './stall-policy';
 import { clip } from './text';
 import { clearStallEvidence, DE_ESCALATE_AFTER } from './stall';
@@ -46,8 +47,57 @@ export async function switchTier(ctx: Ctx, to: Tier, kind: 'escalate' | 'deescal
   await ctx.ports.store.setTier(to, memory.escalations ?? 0);
 }
 
+/** The model route of the run now: the current tier's, or the deployment's capable model once the run moved to it (E59.6, #1297). */
+export function routeNow(ctx: AnyContext): ModelRoute {
+  const routing = ctx.ports.policy.routing;
+  const capable = (ctx.memory as HarnessMemory).onCapableModel ? (routing.capable?.() ?? null) : null;
+  return capable ?? routing.route(ctx.tier);
+}
+
+/** The cost note of a move to the capable model (E59.6): the owner chose reliability over cost. The harness's own words. */
+export function capableModelNote(model: string): string {
+  return `Moved to ${model}, a model that can drive a browser: this policy's model stalled twice. It may cost more than the policy's model; it stays for the rest of this run.`;
+}
+
+/**
+ * E59.6 (#1297): whether a stall should move the run to the deployment's capable model instead of the usual answer. Only when the current
+ * tier's model is known not fit, it stalled twice on this tier, no stronger tier with a fit model is left, the policy allows a model other
+ * than its own (`allowProviderFallback`, the explicit opt-out), and a capable model exists. A run whose models are fit never gets here.
+ */
+export function shouldMoveToCapable(ctx: Ctx, next: Tier | null): boolean {
+  const { policy, routing } = ctx.ports.policy;
+  if (ctx.memory.onCapableModel || !policy.allowProviderFallback || policy.stall.onStall === 'fail') return false;
+  if ((ctx.memory.tierStalls ?? 0) < 2) return false;
+  if (routing.fit?.(ctx.tier) !== false) return false;
+  if (next && routing.fit?.(next) !== false) return false;
+  return (routing.capable?.() ?? null) !== null;
+}
+
+/** Move the run to the capable model (E59.6), at a chunk boundary, with the cost note in the trace and the log. */
+export async function moveToCapable(ctx: Ctx, reason: string): Promise<void> {
+  const { memory } = ctx;
+  const route = ctx.ports.policy.routing.capable!()!;
+  const from = ctx.ports.policy.routing.route(ctx.tier).label ?? ctx.tier;
+  const to = route.label ?? 'capable model';
+  memory.onCapableModel = true;
+  memory.stallsHere = 0;
+  memory.tierStalls = 0;
+  memory.progressStreak = 0;
+  memory.tierNote = `On ${to} (this policy's model stalled: ${reason})`;
+  const note = capableModelNote(to);
+  memory.log.push(note);
+  clearStallEvidence(ctx.stall);
+  // The capable model takes images: a run that went without screenshots because of its tier's model gets them back.
+  if (memory.visionOff && memory.visionOffByTier) {
+    memory.visionOff = false;
+    memory.visionOffByTier = false;
+  }
+  await ctx.routing(from, to, `${reason}. ${note}`, { kind: 'capable', tier: ctx.tier });
+}
+
 /** After enough progressing actions on an escalated tier, the run returns to its start tier (#405). */
 export async function maybeDeEscalate(ctx: Ctx, notes: VisionNotes): Promise<void> {
+  if (ctx.memory.onCapableModel) return;
   if (ctx.tier === ctx.startTier || (ctx.memory.progressStreak ?? 0) < DE_ESCALATE_AFTER) return;
   await switchTier(ctx, ctx.startTier, 'deescalate', `${ctx.memory.progressStreak} progressing actions in a row`, notes);
 }

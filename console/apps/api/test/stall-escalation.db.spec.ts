@@ -127,11 +127,11 @@ function specOf(stall: Partial<AgentPolicySpec['stall']> = {}, models: Partial<A
   return { ...s, models: { ...s.models, ...models }, stall: { ...s.stall, ...stall }, context: { ...s.context, callsPerChunk: 4, ...context } };
 }
 
-async function newRun(label: string, spec: AgentPolicySpec, resolved = tiers(), runData: Record<string, unknown> = {}) {
+async function newRun(label: string, spec: AgentPolicySpec, resolved = tiers(), runData: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
   const userId = await login(`stall-${label}-${stamp}@example.test`);
   const prisma = app.get(PrismaService);
   const db = prisma.forUser({ userId });
-  const snapshot = { schemaVersion: 1, ref: 'builtin:balanced', name: 'Balanced', version: 1, builtin: true, source: 'run', spec, tiers: null, resolvedTiers: resolved, takenAt: new Date().toISOString() };
+  const snapshot = { schemaVersion: 1, ref: 'builtin:balanced', name: 'Balanced', version: 1, builtin: true, source: 'run', spec, tiers: null, resolvedTiers: resolved, takenAt: new Date().toISOString(), ...extra };
   const run = await db.run.create({ data: { userId, goal: 'Check out', policyRef: 'builtin:balanced', policySource: 'run', policyVersion: 1, policySnapshot: snapshot as never, ...runData } });
   return { userId, prisma, db, run };
 }
@@ -473,5 +473,36 @@ describe('secrets', () => {
     const stored = await db.run.findFirstOrThrow({ where: { id: run.id } });
     expect(JSON.stringify(stored.transcript)).not.toContain(typed);
     expect((stored.transcript as { stall: { recent: { label: string }[] } }).stall.recent.map((r) => r.label)).toEqual(['type on #user']);
+  });
+});
+
+describe('a model that cannot drive a browser (E59.6, #1297)', () => {
+  // The owner's local-model run (runfda38e58): every tier pinned to one slow model, which looped for 38 minutes.
+  const local = { model: 'local:qwen', provider: 'local', modelId: 'qwen' };
+  const allLocal = () => tiers({ fast: local, standard: local, frontier: local });
+  const browserFit = { tiers: { standard: ['slow'], frontier: ['slow'] }, capable: { model: 'cloud:big', provider: 'cloud', modelId: 'big', reasoningEffort: null, maxOutputTokens: null, source: 'deployment' } };
+
+  it('moves to the capable model after two stalls, with the cost note, even when every tier is the same model', async () => {
+    const { userId, prisma, db, run } = await newRun('capable', specOf({ onStall: 'nudge_then_escalate', maxEscalations: 2 }), allLocal(), {}, { browserFit });
+    const fabric = fabricOf();
+    const m = scripted([click(), click(), click(), click(), click(), click(), finish()]);
+    expect(await runnerOf(prisma, fabric, m.ai).advance(run.id, userId, null)).toBe('succeeded');
+    expect(m.calls.map((c) => c.model)).toEqual(['local:qwen', 'local:qwen', 'cloud:big']);
+    expect(m.calls[2]!.text).toContain("Moved to cloud:big, a model that can drive a browser: this policy's model stalled twice. It may cost more than the policy's model");
+    const routing = await routingOf(db, run.id, prisma);
+    expect(routing).toHaveLength(1);
+    expect(routing[0]).toMatchObject({ from: 'local:qwen', to: 'cloud:big', kind: 'capable' });
+    expect(routing[0]!.reason).toContain('It may cost more');
+    const done = await db.run.findFirstOrThrow({ where: { id: run.id } });
+    expect(done).toMatchObject({ status: 'succeeded', currentTier: 'standard', escalations: 0 });
+  });
+
+  it('provider fallback switched off is the opt-out: the stall is answered within the policy, as before', async () => {
+    const { userId, prisma, run } = await newRun('capable-off', specOf({ onStall: 'nudge_then_escalate', maxEscalations: 2 }, { allowProviderFallback: false }), allLocal(), {}, { browserFit });
+    const fabric = fabricOf();
+    const m = scripted([click(), click(), click(), click(), click(), click(), finish()]);
+    // Every tier is the same model, so nothing is left to escalate to: the second stall asks the owner instead.
+    expect(await runnerOf(prisma, fabric, m.ai).advance(run.id, userId, null)).toBe('waiting_human');
+    expect(m.calls.map((c) => c.model)).toEqual(['local:qwen', 'local:qwen']);
   });
 });

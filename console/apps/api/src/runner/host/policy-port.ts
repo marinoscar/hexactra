@@ -4,12 +4,28 @@ import { maskSensitive } from '../../tasks/mask';
 import { PLATFORM_MAX_CALLS_PER_CHUNK } from '@marinoscar/hexactra-browser-agent/context-settings';
 import { computeEffectiveBudget, type ModelRoute, type PolicyPort } from '@marinoscar/hexactra-agent';
 import { fallbackRequest, sameTierRequest, tierHasVision, tierProblem, tierRequest, type TierRequest } from '../tier-request';
+import { readBrowserFit } from '../../policies/browser-fit';
+import { platformEffort } from '../../policies/model-tiers.schema';
 
 const routeOf = ({ modelLabel, ...params }: TierRequest): ModelRoute => ({ label: modelLabel, params });
 
 /** `tiersResolved`: the model-tiers service is wired. Without it a tier is never judged unusable and the platform's resolver picks the model. */
 export function policyPort(snapshot: RunPolicySnapshot, tiersResolved: boolean): PolicyPort {
   const { spec } = snapshot;
+  // E59.6 (#1297): only a run whose snapshot noted an unfit model gets the two extra answers; every other run's port is as before.
+  const fit = readBrowserFit(snapshot.browserFit);
+  const capable = fit?.capable ?? null;
+  const capableRoute: ModelRoute | null = capable
+    ? {
+        label: capable.model,
+        params: {
+          provider: capable.provider,
+          model: capable.modelId,
+          ...(platformEffort(capable.reasoningEffort) ? { reasoning: { effort: platformEffort(capable.reasoningEffort)! } } : {}),
+          ...(capable.maxOutputTokens ? { maxOutputTokens: capable.maxOutputTokens } : {}),
+        },
+      }
+    : null;
   return {
     policy: {
       ref: snapshot.ref,
@@ -39,6 +55,15 @@ export function policyPort(snapshot: RunPolicySnapshot, tiersResolved: boolean):
       },
       same: (a, b) => sameTierRequest(snapshot, a, b),
       hasVision: (tier) => tierHasVision(snapshot, tier),
+      ...(fit
+        ? {
+            fit: (tier: Parameters<PolicyPort['routing']['route']>[0]) => {
+              const r = fit.tiers[tier];
+              return r ? r.length === 0 : null;
+            },
+            capable: () => capableRoute,
+          }
+        : {}),
     },
     mask: (text) => maskSensitive(text).text,
   };
