@@ -508,7 +508,9 @@ export function updateArea(range: string, values: readonly (readonly unknown[])[
 
 export const newDocument = z.object({ title: nameText(255), text: z.string().max(1_000_000), folderId: id.optional() });
 export const newSpreadsheet = z.object({ title: nameText(255), headers: z.array(z.string().max(500)).max(100).optional(), folderId: id.optional() });
-export const uploadInput = z.object({ name: nameText(255), contentType: headerText(200).regex(/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/), bytes: z.instanceof(Buffer), folderId: id.optional() });
+export const uploadInput = z.object({ name: nameText(255), contentType: headerText(200).regex(/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/), bytes: z.instanceof(Buffer), folderId: id.optional(), convertTo: z.enum(['document']).optional() });
+// `convertTo: 'document'` (E57.31): a `.docx` stored as the provider's own document. Google converts it to a Google Doc on upload; at
+// Microsoft a `.docx` already is the native Word document, so the file is uploaded as it is.
 export const newFolder = z.object({ name: nameText(255), parentId: id.optional() });
 export type NewDocument = z.infer<typeof newDocument>;
 export type NewSpreadsheet = z.infer<typeof newSpreadsheet>;

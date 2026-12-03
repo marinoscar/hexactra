@@ -22,6 +22,8 @@ import { uploadFile } from './upload-file';
 import { saveDialogAccept } from './save-dialog-accept';
 import { savePagePdf } from './save-page-pdf';
 
+import { documentCreate } from './document-create';
+
 export { downloadUrl, fileDelete, fileInfo, filesList, waitForDownload };
 export { fileRead };
 export { fileView };
@@ -32,6 +34,9 @@ export { FILE_PAGES_CLOSE, FILE_PAGES_OPEN, FILE_VIEW_SENTENCES } from './file-v
 export { uploadFile };
 
 export { saveDialogAccept, savePagePdf };
+
+export { documentCreate };
+export { DOCUMENT_CREATED } from './document-create';
 
 const tools: RunnerTool<never>[] = [
   filesList as never,
@@ -46,8 +51,10 @@ const tools: RunnerTool<never>[] = [
   downloadUrl as never,
   uploadFile as never,
 
+  documentCreate as never,
+
   fileDelete as never,
 ];
 
-/** `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `file_delete` (and, as they land, the slots between them). */
+/** `files_list`, `file_info`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `document_create`, `file_delete` (and, as they land, the slots between them). */
 export const filesTools: readonly RunnerTool<FilesContext>[] = tools as unknown as RunnerTool<FilesContext>[];

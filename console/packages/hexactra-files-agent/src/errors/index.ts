@@ -17,6 +17,8 @@ import { SAVE_SENTENCES } from './save';
 
 import { VIEW_SENTENCES } from './view';
 
+import { DOCUMENT_SENTENCES } from './document';
+
 /** Every table, by domain. Order: the order a new table was added in; it changes nothing the model reads. */
 export const FILE_ERROR_TABLES = {
   store: STORE_SENTENCES,
@@ -31,6 +33,8 @@ export const FILE_ERROR_TABLES = {
   save: SAVE_SENTENCES,
 
   view: VIEW_SENTENCES,
+
+  document: DOCUMENT_SENTENCES,
 } as const;
 
 type Tables = typeof FILE_ERROR_TABLES;

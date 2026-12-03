@@ -49,8 +49,8 @@ afterAll(async () => {
 
 const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
 const READ = ['mail_read', 'calendar_read', 'docs_read'];
-const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
-const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
+const CONNECTION_TOOLS = ['connections_list', 'mail_search', 'mail_read', 'mail_attachment_to_browser', 'mail_draft', 'mail_send', 'mail_modify', 'calendar_list', 'calendar_free_busy', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_search', 'docs_read', 'sheet_read', 'docs_create', 'docs_create_formatted', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
+const WRITE_TOOLS = ['mail_draft', 'mail_send', 'mail_modify', 'calendar_create_event', 'calendar_update_event', 'calendar_delete_event', 'docs_create', 'docs_create_formatted', 'docs_append', 'sheet_append_rows', 'sheet_update', 'sheet_create', 'folder_create', 'file_upload', 'file_trash'];
 const SEND = (to: string[], subject = 'Hello', body = 'Plain body.', connection: string | null = 'Work'): Call => ['mail_send', { connection, draft_id: null, to, cc: null, bcc: null, subject, body, reply_to_message_id: null, attachments: null }];
 const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
 
@@ -771,6 +771,42 @@ describe('the tools one by one', () => {
     await kit.runner(model2, fakeFabric()).advance(run2.id, r.userId, null);
     expect(model2.outputs[0]).toMatch(/Run screenshots are not stored|has no stored screenshot/);
     expect(a.uploads.size).toBe(0);
+  });
+
+  it('E57.31: docs_create_formatted uploads the Word file for conversion to a document, and a document with a secret is refused before any call', async () => {
+    const r = await setup('docs-formatted', [['Work', ALL, 'read_write']]);
+    const a = kit.fake.account(r.conns[0]!.id);
+    const doc = {
+      connection: null,
+      folder_id: null,
+      title: 'Jane Doe',
+      subtitle: 'Chief Operating Officer',
+      title_image: null,
+      header: null,
+      footer: 'Prepared from public sources',
+      page_numbers: null,
+      blocks: [
+        { type: 'heading', level: 1, text: 'Experience' },
+        { type: 'table', header: ['Company', 'Title', 'Dates'], rows: [['Example Corp', 'COO', '2021 – present']] },
+        { type: 'paragraph', text: [{ text: 'Profile', bold: true, italic: null, link: 'https://www.linkedin.com/in/jane-doe/' }] },
+      ],
+    };
+    const secret = { ...doc, subtitle: 'password: hunter2' };
+    const model = scriptedModel([[['docs_create_formatted', secret], ['docs_create_formatted', doc], FINISH]]);
+    expect(await approveAll(r, kit.runner(model, fakeFabric()))).toBe('succeeded');
+    expect(model.outputs[0]).toMatch(/^Refused: the document would hold a secret/);
+    const uploads = kit.fake.callsOf('documents.uploadFile').filter((c) => c.connectionId === r.conns[0]!.id);
+    expect(uploads).toHaveLength(1);
+    const input = uploads[0]!.args[0] as { name: string; contentType: string; convertTo?: string; bytes: Buffer };
+    expect(input).toMatchObject({ name: 'Jane Doe', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', convertTo: 'document' });
+    expect(model.outputs[1]).toMatch(/^Created the Google Doc \(file_id created-file/);
+    const created = a.files.find((f) => f.name === 'Jane Doe')!;
+    expect(created.kind).toBe('document');
+    expect(a.docs.get(created.id)).toContain('Example Corp\nCOO\n2021 – present');
+    // The step keeps counts and a hash, never the text; it was intent-recorded before the call.
+    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'docs_create_formatted', ok: true } });
+    expect(step.args).toMatchObject({ connection: 'Work', title: 'Jane Doe', blocks: 3, headings: 1, tables: 1, links: 1 });
+    expect(JSON.stringify(step.args)).not.toContain('Example Corp');
   });
 
   it('E58.16: folder_create makes a folder without asking, and a second run finds it instead of making another', async () => {

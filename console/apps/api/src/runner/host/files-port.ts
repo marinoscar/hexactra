@@ -11,6 +11,7 @@ import type { FileOwner } from '../../agent-files/agent-files.service';
 import type { HostDeps } from './deps';
 import type { SnapshotFiles } from './files-availability';
 import { connectionFilesPort } from './files/connection-files';
+import { documentPort, type StepScreenshot } from './files/document-port';
 import { FabricDownloads, type DownloadSession } from './files/download-port';
 import { FabricPageSave } from './files/page-save-port';
 import { readerPort } from './files/reader-port';
@@ -19,7 +20,7 @@ import { viewerPort } from './files/viewer-port';
 import { FabricUploads, type UploadSession } from './files/upload-port';
 
 /** The step actions of the file tools (the run summary and the run page read them). */
-export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read', 'file_view', 'save_dialog_accept', 'save_page_pdf', 'mail_attachment_save'] as const;
+export const FILE_ACTIONS = ['files_list', 'file_info', 'wait_for_download', 'download_url', 'file_delete', 'upload_file', 'file_get', 'file_read', 'file_view', 'save_dialog_accept', 'save_page_pdf', 'mail_attachment_save', 'document_create'] as const;
 
 export interface FilesBinding {
   userId: string;
@@ -36,6 +37,8 @@ export interface FilesBinding {
   browser: (DownloadSession & Partial<UploadSession>) | null;
   /** The run's allowed sites, as the web tools read them. Null: no list. */
   sites: FileSites | null;
+  /** A masked trace screenshot of a step of this run, for a document's picture (E57.31). Absent: no step can be named. */
+  screenshot?: StepScreenshot | null;
 }
 
 /** The files context of one job of a run, or null (files off for the run, or the module absent). Never throws. */
@@ -59,6 +62,9 @@ export function bindFiles(d: Pick<HostDeps, 'agentFiles' | 'fabric' | 'log'>, s:
 
       // The page as a PDF and the browser's Save window (E57.14, #1148): over the same session, and stored through the download port.
       pageSave: s.browser && downloads ? new FabricPageSave({ session: s.browser, downloads }) : null,
+
+      // A formatted Word document written into agent storage (E57.31, #1325).
+      documents: documentPort(d.agentFiles, { owner: s.owner, runId: s.runId, chatId: s.chatId, screenshot: s.screenshot ?? null }),
 
       sites: s.sites,
       limits: { ...DEFAULT_FILES_LIMITS },

@@ -1,5 +1,6 @@
 // The Google adapter against the in-process fake Google endpoints (E39.3, #601): request shape, response mapping, paging,
 // truncation, every typed error, backoff, abort, the capability gate, and tokens that never cross between two accounts.
+import { DOCX_TYPE, writeDocx } from '../src/agent-files/document/docx-writer';
 import { CapabilityError, type CapabilityErrorCode } from '../src/connections/capabilities';
 import { CapabilityHub } from '../src/connections/capability-hub';
 import { CapabilityProviderRegistry } from '../src/connections/capability-provider.registry';
@@ -465,6 +466,27 @@ describe('Drive, Docs and Sheets', () => {
     const s = await docs.createSpreadsheet({ title: 'Log', folderId: folder.id });
     expect(s).toMatchObject({ kind: 'spreadsheet', parentId: folder.id });
     expect(w.fake.requestsTo('PUT')).toHaveLength(0); // no headers, no values call
+  });
+
+  it('E57.31: uploads a Word file with a Google Doc as its target type, in one multipart request, and Drive converts it', async () => {
+    const w = world();
+    const c = w.connect();
+    const docs = w.hub.documents(c.ctx());
+    const folder = await docs.createFolder({ name: 'Profiles' });
+    const bytes = writeDocx({ name: 'x', title: 'Jane Doe', subtitle: 'COO', title_image: null, header: null, footer: null, page_numbers: null, blocks: [{ type: 'heading', level: 1, text: 'Experience' }, { type: 'table', header: ['Company', 'Title'], rows: [['Example Corp', 'COO']] }] }, []);
+    const f = await docs.uploadFile({ name: 'Jane Doe', contentType: DOCX_TYPE, bytes, folderId: folder.id, convertTo: 'document' });
+    expect(f).toMatchObject({ kind: 'document', name: 'Jane Doe', parentId: folder.id });
+    const up = w.fake.requestsTo('POST www.googleapis.com/upload/drive/v3/files').at(-1)!;
+    expect(up.query.uploadType).toEqual(['multipart']);
+    const boundary = /boundary=(\S+)/.exec(up.headers['content-type']!)![1]!;
+    const [metaPart, mediaPart] = up.text!.split(`--${boundary}`).slice(1, -1);
+    expect(JSON.parse(metaPart!.split('\r\n\r\n')[1]!)).toEqual({ name: 'Jane Doe', mimeType: 'application/vnd.google-apps.document', parents: [folder.id] });
+    expect(mediaPart).toContain(`Content-Type: ${DOCX_TYPE}`);
+    expect(Buffer.from(mediaPart!.split('\r\n\r\n')[1]!, 'base64').equals(bytes)).toBe(true);
+    expect(await docs.readDocument(f.id)).toMatchObject({ text: expect.stringContaining('Experience\nCompany\nTitle\nExample Corp\nCOO') });
+    // Without convertTo the file stays a Word file.
+    const plain = await docs.uploadFile({ name: 'Jane Doe.docx', contentType: DOCX_TYPE, bytes });
+    expect(plain.kind).not.toBe('document');
   });
 });
 

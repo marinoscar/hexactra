@@ -41,6 +41,7 @@ import { eventsPort } from './events-port';
 import { approvalPort } from './approvals-port';
 import { AiModelPort } from './model-port';
 import { PrismaRunStore } from './prisma-run-store';
+import { stepScreenshotOf } from './files/document-port';
 import { picturesPort } from './pictures-port';
 import { policyPort } from './policy-port';
 import { questionPort } from './question-port';
@@ -146,7 +147,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const browser = new FabricBrowser(session, d.fabric, sessionId, s.connections.lazyBrowser ? ensureSession : undefined);
   const masking = readMasking(memory, browser, () => currentUrlOf(browser));
   // Agent files (E57.12): bound only when the snapshot says they are on. A run that never opens a browser gets the store tools, not the download ones.
-  const files = bindFiles(d, { userId, runId: run.id, chatId: run.conversationId ?? null, files: snapshotFiles, owner: fileOwner, browser: s.connections.needsBrowser === 'never' ? null : browser, sites: webSites(sites.allowed, allowedDomains, appDomains) });
+  const files = bindFiles(d, { userId, runId: run.id, chatId: run.conversationId ?? null, files: snapshotFiles, owner: fileOwner, browser: s.connections.needsBrowser === 'never' ? null : browser, sites: webSites(sites.allowed, allowedDomains, appDomains), screenshot: stepScreenshotOf(d, run.id) });
   // The Knowledge Graph's capture (E46.5): bound only when the run's mode is learn or reuse; otherwise no observer at all. Its writes are
   // queued off the run's path and flushed by the store before the run pauses or finishes (#922).
   // A benchmark trial runs isolated (E56.1): nothing is captured from it, so a trial never becomes a site note another trial reads.

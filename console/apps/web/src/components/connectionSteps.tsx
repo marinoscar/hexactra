@@ -23,6 +23,7 @@ export const CONNECTION_TOOLS = [
   'docs_read',
   'sheet_read',
   'docs_create',
+  'docs_create_formatted',
   'docs_append',
   'sheet_append_rows',
   'sheet_update',
@@ -87,6 +88,7 @@ export function connectionStepLine(s: StepLike): string {
     case 'sheet_read':
       return `Read a spreadsheet in ${label}`;
     case 'docs_create':
+    case 'docs_create_formatted':
       return `Created a document${quote(a.title)} in ${label}`;
     case 'docs_append':
       return `Added text to a document in ${label}`;

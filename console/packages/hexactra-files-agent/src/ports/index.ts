@@ -13,3 +13,5 @@ export * from './viewer';
 export * from './connection-files';
 
 export * from './page-save';
+
+export * from './documents';

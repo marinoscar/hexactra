@@ -14,6 +14,7 @@ const TOOL_WORDS: Record<string, string> = {
   calendar_update_event: 'change an event',
   calendar_delete_event: 'delete an event',
   docs_create: 'create a document',
+  docs_create_formatted: 'create a formatted document',
   docs_append: 'add to a document',
   sheet_append_rows: 'add a row to a spreadsheet',
   sheet_update: 'change cells of a spreadsheet',

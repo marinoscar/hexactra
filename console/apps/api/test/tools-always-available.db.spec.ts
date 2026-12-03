@@ -283,7 +283,7 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
   // E57.12 (#1146): agent files follow the same rule (`host/files-availability.ts`): set up (the deployment has storage) and switched on
   // (`files.enabled`) means offered to every run and chat of the owner, with no task field. Availability is not approval.
   describe('agent files (E57.12)', () => {
-    const FILES = ['files_list', 'file_info', 'file_read', 'file_view', 'wait_for_download', 'save_dialog_accept', 'save_page_pdf', 'download_url', 'upload_file', 'file_delete'];
+    const FILES = ['files_list', 'file_info', 'file_read', 'file_view', 'wait_for_download', 'save_dialog_accept', 'save_page_pdf', 'download_url', 'upload_file', 'document_create', 'file_delete'];
     // E57.21: with files on, an account with mail reading on also offers saving an attachment into agent storage.
     const WITH_FILES = ['mail_attachment_save', ...FILES];
     type Internals = { objects?: unknown; systemSettings?: unknown };
@@ -342,7 +342,7 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
       const runner = kit.runner(model, fakeFabric());
       runner.agentFiles = agentFiles;
       await runner.advance(run.id, o.userId, null);
-      expect(model.offered[0]!.filter((n) => FILES.includes(n))).toEqual(['files_list', 'file_info', 'file_read', 'file_view', 'file_delete']);
+      expect(model.offered[0]!.filter((n) => FILES.includes(n))).toEqual(['files_list', 'file_info', 'file_read', 'file_view', 'document_create', 'file_delete']);
     });
 
     it('a switch flipped mid-run does not change what that run is offered: the snapshot decides, and the store refuses the call', async () => {

@@ -28,6 +28,7 @@ const OPERATION_WORDS: Record<string, string> = {
   docs_read: 'Read a document',
   sheet_read: 'Read a spreadsheet',
   docs_create: 'Created a document',
+  docs_create_formatted: 'Created a formatted document',
   docs_append: 'Added text to a document',
   sheet_append_rows: 'Added rows to a spreadsheet',
   sheet_update: 'Changed cells of a spreadsheet',

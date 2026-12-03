@@ -2,7 +2,7 @@
 
 The Hexactra files toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/README.md): what an agent needs to bring a file the browser downloads into **agent storage**, to list, describe and delete the files kept there, to read a file's text, and to upload one to a website (epic E57, #1133; `docs/decisions/agent-files.md`, section 10).
 
-- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `file_view`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `file_delete`, in the order the model is offered them (`filesTools`).
+- **Tools** (`/tools`): `files_list`, `file_info`, `file_read`, `file_view`, `wait_for_download`, `save_dialog_accept`, `save_page_pdf`, `download_url`, `upload_file`, `document_create`, `file_delete`, in the order the model is offered them (`filesTools`).
 - **Family** (`/families`): `filesFamily` ("Files", rank 35, between `web` 30 and `procedures` 40) with its how-to, `HOW_TO_FILES`. The how-to is emitted only when a file tool is offered, so a run without them reads none of it.
 - **Gate** (`/gates`): `filesSiteGate` (`files_site`): a task's allowed sites bind `download_url`. The predicate comes from the host through `ctx.ext.files.sites`; this package imports neither the browser nor the web toolset. `filesGates` is every gate, for a host's pipeline.
 - **Ports** (`/ports`): `FileStorePort` (`list`, `info`, `remove`, `usage`), `DownloadPort` (`poll`, `pull`, `startUrl`, `cancel`, `release`, and the optional `unmatched`: downloads the browser could not give to this job with certainty, E57.23), `FileTextPort` (`limits`, `extract`), `UploadPort` (`stage`, `act`, `release`, and `page`: what the gates of an upload read) and `PageSavePort` (`printPdf`, `acceptDialog`, `pending`, `pullSaved`), with `FileView`, `DownloadView`, `FileText` and `UploadOutcome`. The host binds agent storage and the run's browser session; this package never sees a byte, a node path, a storage key or a transfer.
@@ -87,6 +87,15 @@ There is more text: call file_read again with offset 312.
 - The model supplies no path and no name, and neither tool is commit-class or gated.
 - Codes (`errors/save.ts`): `NO_SAVE_DIALOG`, `SAVE_NOT_WRITTEN`, `SAVE_NOT_FOUND`, `SAVE_BUSY`, `PDF_FAILED`.
 - A test builds the run with `new FakePageSave(store, downloads)` passed as `fakeFilesRun({ store, downloads, files: { pageSave } })` (`test/save-support.ts`).
+
+## Writing a document (`document_create`)
+
+`document_create` (E57.31, #1325) writes a formatted Word document into agent storage from a structured model (`documentSchema`, `src/document.ts`): a title (with an optional picture beside it), headings, paragraphs of runs (bold, italic, link), bullets, tables, pictures, captions, dividers, page breaks, and a header and footer with page numbers. The host writes and stores the `.docx` behind `DocumentPort` (`create({ document, signal })`); this package never sees a byte.
+
+- `documentProblem` refuses, before the host is asked, a picture that names both or neither of `file` and `step`, a link that is not https, http or mailto, and a document over the totals (`DOCUMENT_LIMITS`); the schema caps each field.
+- Not commit-class and not gated: the file stays in the run's own store. The step keeps `files: [{ handle, id, name, size }]` and the counts (`blocks`, `headings`, `tables`, `images`, `links`, `characters`), never the text.
+- Codes (`errors/document.ts`): `DOCUMENT_HAS_SECRET`, `DOCUMENT_INVALID`, `IMAGE_NOT_SUPPORTED`, `IMAGE_TOO_LARGE`, `SCREENSHOT_NOT_FOUND`, `DOCUMENT_TOO_LARGE`.
+- Fake: `FakeDocuments` (`testing`), bound with `run.files.documents = new FakeDocuments(run.fileStore)`.
 
 ## Use
 

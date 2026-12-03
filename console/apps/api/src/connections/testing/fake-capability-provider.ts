@@ -60,6 +60,7 @@ import {
 } from '../capabilities';
 import type { ConnectionProviderId } from '../connections.constants';
 import { connectionFileName, exportNotAvailable, fileTooLarge, guardFileStream, notAFile, notSharedWithApp, EXPORT_CONTENT_TYPE, type ConnectionFilePort, type FileExportFormat } from '../files/connection-file-port';
+import { docxToText } from '../microsoft/ooxml';
 
 export interface FakeAttachment {
   id: string;
@@ -481,8 +482,11 @@ export class FakeCapabilityProvider implements CapabilityProvider {
       },
       uploadFile: async (u: UploadInput) => {
         const a = await this.enter(ctx, 'documents', 'uploadFile', [u]);
-        const f = a.addFile({ id: newId('created-file'), name: u.name, kind: u.contentType === 'application/pdf' ? 'pdf' : 'other', mimeType: u.contentType, size: u.bytes.length, parentId: u.folderId ?? null });
+        // `convertTo: 'document'` (E57.31): the Word file becomes the provider's document, whose text the fake keeps as Drive would show it.
+        const converted = u.convertTo === 'document';
+        const f = a.addFile({ id: newId('created-file'), name: u.name, kind: converted ? 'document' : u.contentType === 'application/pdf' ? 'pdf' : 'other', mimeType: converted ? 'application/vnd.google-apps.document' : u.contentType, size: u.bytes.length, parentId: u.folderId ?? null });
         a.uploads.set(f.id, u.bytes);
+        if (converted) a.docs.set(f.id, docxToText(u.bytes));
         a.writes.push({ method: 'documents.uploadFile', id: f.id });
         return f;
       },
