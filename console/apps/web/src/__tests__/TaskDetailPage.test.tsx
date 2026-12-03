@@ -459,6 +459,43 @@ describe('the task page: schedules', () => {
     expect(within(await row()).queryByRole('alert')).toBeNull();
   });
 
+  // E59.3 (#1294): the pre-flight of the next firing, from GET /schedules.
+  const preflight = (over: Record<string, unknown> = {}) => ({ firingAt: '2099-01-05T09:00:00.000Z', checkedAt: '2099-01-05T08:50:00.000Z', status: 'ready', checked: ['node', 'model'], items: [], ...over });
+  const withPreflight = (p: Record<string, unknown>) => ({ 'GET /schedules': [{ ...schedule({ nextRunAt: '2099-01-05T09:00:00.000Z' }), taskId: TASK_ID, lastRunId: RUN_ID, preflight: p }] });
+  const nextAt = { ...TASK, summary: { ...TASK.summary, schedules: [schedule({ nextRunAt: '2099-01-05T09:00:00.000Z' })] } };
+
+  it('reads "Next run … — ready" when the pre-flight found nothing', async () => {
+    mount(nextAt, withPreflight(preflight()));
+    await loaded();
+    const line = await within(await row()).findByTestId('schedule-preflight');
+    expect(line).toHaveAttribute('data-status', 'ready');
+    expect(line).toHaveTextContent(/^Next run .* — ready$/);
+  });
+
+  it('says "needs attention" with each problem and a button to its fix; the run still starts', async () => {
+    const items = [
+      { check: 'node', code: 'NODE_OFFLINE', text: 'The node "home-mini" is offline. Start it (or its machine) before the run.', fix: { label: 'Open Fleet', link: '/fleet' } },
+      { check: 'saved_login', code: 'NO_SAVED_LOGIN', text: 'There is no saved login for marriott.com, so the run will ask you to sign in. Save one on the Saved logins page.', fix: { label: 'Open Saved logins', link: '/secrets' } },
+    ];
+    mount(nextAt, withPreflight(preflight({ status: 'attention', items })));
+    await loaded();
+    const alert = await within(await row()).findByTestId('schedule-preflight');
+    expect(alert).toHaveAttribute('data-status', 'attention');
+    expect(alert).toHaveTextContent('needs attention');
+    expect(alert).toHaveTextContent('The node "home-mini" is offline.');
+    expect(alert).toHaveTextContent('no saved login for marriott.com');
+    expect(alert).toHaveTextContent('The run still starts at its time.');
+    expect(within(alert).getByRole('link', { name: 'Open Fleet' })).toHaveAttribute('href', '/fleet');
+    expect(within(alert).getByRole('link', { name: 'Open Saved logins' })).toHaveAttribute('href', '/secrets');
+  });
+
+  it('a pre-flight of an earlier firing is not shown', async () => {
+    const host = mount(nextAt, withPreflight(preflight({ firingAt: '2099-01-02T09:00:00.000Z', status: 'attention', items: [{ check: 'model', code: 'MODEL_UNREACHABLE', text: 'x', fix: null }] })));
+    await loaded();
+    await waitFor(() => expect(requests(host, 'GET', '/schedules?taskId=').length).toBeGreaterThan(0));
+    expect(within(await row()).queryByTestId('schedule-preflight')).toBeNull();
+  });
+
   it('edits a schedule in a dialog: the expression and the policy override are saved with PATCH /schedules/:id', async () => {
     const host = mount(TASK, { [`PATCH /schedules/${SCHEDULE_ID}`]: { ...schedule(), taskId: TASK_ID } });
     await loaded();
@@ -518,7 +555,8 @@ describe('the task page: permissions and failures', () => {
     expect(screen.queryByRole('region', { name: 'Statistics' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Runs' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
-    expect(host.requests.some((r) => r.path.startsWith('/runs') || r.path.includes('/stats') || r.path.startsWith('/schedules'))).toBe(false);
+    // `GET /schedules` is still read (tasks:read) for the pre-flight of the next firing (E59.3); no run is read.
+    expect(host.requests.some((r) => r.path.startsWith('/runs') || r.path.includes('/stats'))).toBe(false);
   });
 
   it('without tasks:write the write controls are absent', async () => {

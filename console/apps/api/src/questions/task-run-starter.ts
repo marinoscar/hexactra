@@ -53,6 +53,11 @@ export interface StartTaskRunOptions {
   reason: GoalRunReason;
   /** The owner's time zone (today and tomorrow); defaults to their profile zone. */
   timeZone?: string | null;
+  /**
+   * Lines the run's trace opens with, as `note` steps (action `preflight`), written with the run before its job is queued: a
+   * schedule's pre-flight problems (E59.3). Never read by the agent's model; nothing about the run changes.
+   */
+  notes?: readonly string[];
 }
 
 export interface StartedTaskRun<R> {
@@ -165,8 +170,9 @@ export class TaskRunStarter {
       ...(files.length ? { context: withGivenFiles(opts.data.context, files) } : {}),
     };
     const db = this.prisma.forUser({ userId });
+    const notes = opts.notes?.length ? { steps: { create: opts.notes.slice(0, 5).map((summary, i) => ({ seq: i + 1, kind: 'note', action: 'preflight', ok: true, summary: summary.slice(0, 2000), durationMs: 0 })) } } : {};
     if (resolved.missing.length === 0) {
-      const run = await db.run.create({ data: { ...base, goal: params.length ? renderRunGoal(task.goal, params, resolved.values) : task.goal }, omit: { transcript: true } });
+      const run = await db.run.create({ data: { ...base, ...notes, goal: params.length ? renderRunGoal(task.goal, params, resolved.values) : task.goal }, omit: { transcript: true } });
       await enqueueGoalRun(this.jobs, { runId: run.id, userId, orgId: actor.activeOrgId ?? null }, opts.reason);
       await enqueueRunTitle(this.jobs, { runId: run.id, userId, orgId: actor.activeOrgId ?? null });
       return { run, formQuestionId: null } satisfies StartedTaskRun<typeof run>;
@@ -175,7 +181,7 @@ export class TaskRunStarter {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + FORM_TIMEOUT_MS);
     const { run, question } = await this.prisma.$transaction(async (tx) => {
-      const r = await tx.run.create({ data: { ...base, goal: task.goal, status: 'waiting_human', waitingSince: now }, omit: { transcript: true } });
+      const r = await tx.run.create({ data: { ...base, ...notes, goal: task.goal, status: 'waiting_human', waitingSince: now }, omit: { transcript: true } });
       const q = await tx.question.create({
         data: {
           ownerUserId: userId,

@@ -26854,6 +26854,30 @@ export interface components {
             deliveryIds?: string[] | null;
             /** @description The expression in words (English, 24-hour), e.g. "Monday to Friday at 09:00" */
             description: string;
+            /** @description Only in `GET /schedules`: the pre-flight of the next firing (E59.3), made ten minutes before it; absent until then. It never blocks the run: a problem is a notification (`tasks.preflight_failed`) and a note step of the run. */
+            preflight?: {
+                /** @description The firing it checked (the `nextRunAt` it was made for) */
+                firingAt: string;
+                /** @description ISO 8601 timestamp */
+                checkedAt: string;
+                /** @enum {string} */
+                status: "ready" | "attention";
+                /** @description The checks that could be made */
+                checked: ("node" | "version" | "connection" | "saved_login" | "model")[];
+                /** @description The problems found; empty when ready */
+                items: {
+                    /** @enum {string} */
+                    check: "node" | "version" | "connection" | "saved_login" | "model";
+                    code: string;
+                    /** @description The problem in plain language and what to do */
+                    text: string;
+                    fix: {
+                        label: string;
+                        /** @description A console path */
+                        link: string;
+                    } | null;
+                }[];
+            };
             /** @description ISO 8601 timestamp */
             createdAt: string;
             /** @description ISO 8601 timestamp */
