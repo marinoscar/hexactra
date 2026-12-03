@@ -46,6 +46,7 @@ import { useSavedLoginsAvailability } from '../secrets/useSavedLoginsAvailabilit
 import { runTaskWith } from '../policies/api';
 import { NO_HARD_STOP_WARNING, budgetSummary, hasNoHardStop, startModel, tierRange } from '../policies/format';
 import { PolicySelect } from '../policies/PolicySelect';
+import { PolicyFitNotice } from '../policies/PolicyFitNotice';
 import { usePolicyCatalog } from '../policies/usePolicyCatalog';
 import type { ScheduleDraft } from '../schedule/draft';
 import { useSchedulePreview } from '../schedule/useSchedulePreview';
@@ -671,6 +672,7 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
                     {NO_HARD_STOP_WARNING}
                   </Typography>
                 )}
+                <PolicyFitNotice policy={policy} effective={catalog.effective} onChanged={catalog.reload} disabled={busy} />
               </Box>
             )}
           </Section>

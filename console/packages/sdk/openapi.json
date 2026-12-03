@@ -28460,7 +28460,7 @@
     },
     "/api/agent-policies/model-speed": {
       "get": {
-        "description": "E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. Numbers only.\n\n**Requires:** authentication, plus permission `agent_policies:read`.",
+        "description": "E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. E59.6: each model also carries its success rate on those runs, and `capable` names a model that can drive a browser, which the task form offers for a policy none of whose tiers can. Numbers only.\n\n**Requires:** authentication, plus permission `agent_policies:read`.",
         "operationId": "policies_modelSpeed",
         "parameters": [],
         "responses": {
@@ -88219,6 +88219,25 @@
                 "slow": {
                   "type": "boolean",
                   "description": "Averaged more than thresholdMs per call"
+                },
+                "finished": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "E59.6: of those runs, how many finished (succeeded or failed)"
+                },
+                "succeeded": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "E59.6: of those runs, how many succeeded"
+                },
+                "successRate": {
+                  "description": "E59.6: succeeded / finished (0 to 1, two places); null when none finished",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -88226,16 +88245,49 @@
                 "calls",
                 "runs",
                 "avgMs",
-                "slow"
+                "slow",
+                "finished",
+                "succeeded",
+                "successRate"
               ]
             },
             "description": "Per model, slowest first; empty when no recent run measured its calls"
+          },
+          "capable": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "The model, as provider:model"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "deployment",
+                      "user"
+                    ],
+                    "description": "Found in the deployment's model tiers, or in your own"
+                  }
+                },
+                "required": [
+                  "model",
+                  "source"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "E59.6: a model that can drive a browser (tool calls, images, not slow): the deployment's Frontier, Standard or Fast model, then your own. The task form offers it for a policy whose every tier cannot; a run on such a policy moves to it after two stalls unless provider fallback is off. Null when none is."
           }
         },
         "required": [
           "thresholdMs",
           "days",
-          "models"
+          "models",
+          "capable"
         ],
         "description": "How fast each model answered in your recent runs: the policy editor warns when a tier's model is slow"
       },

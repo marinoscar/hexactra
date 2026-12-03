@@ -264,7 +264,7 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 | `action`, `handoff`, `finish`, `error`, `note` | What the agent did, asked, or ended with | yes (counts toward `stepCount` and the actions budget) |
 | `handoff` with `action: "answered"` | The owner's answer: "The owner allowed it", "declined", "provided the sign-in", or "answered: …" (masked). A secret, a sign-in or a withheld value never appears. | no |
 | `guidance` | A message the owner typed in the chat while the run worked (#490), masked | no |
-| `routing` | A tier change or a provider fallback (#405) | no |
+| `routing` | A tier change, a provider fallback (#405), or the move to a capable model after an unfit one stalled twice (`kind: capable`, E59.6) | no |
 | `end` | The closing step; it holds the final screen | no |
 
 **Questions.** A step that asked a person carries `questionId`, and the API adds `question: { id, kind, input, prompt, options, risk, status, answer: { outcome, value?, valueWithheld, channel, answeredAt } | null }`. `prompt`, the option labels and `value` are masked when they are read; `value` is absent for a secret, a sign-in or a withheld answer.

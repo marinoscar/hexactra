@@ -9,6 +9,8 @@ import { modelTiersOverrideSchema, modelTiersSchema, type ModelTiers, type Model
 import { noModelMessage, selectTiers, type TierSelection } from './model-tiers';
 import { PoliciesService } from './policies.service';
 import { PolicyModelCheck, matchPin } from './policy-model-check';
+import { ModelSpeedService } from './model-speed.service';
+import { browserFitOf, pickCapable, type CapableCandidate, type CapableModel, type SnapshotBrowserFit, type SpeedFact } from './browser-fit';
 
 type Catalogue = { provider: string; modelId: string; capabilities: string[] }[] | null;
 
@@ -38,7 +40,49 @@ export class ModelTiersService {
     private readonly check: PolicyModelCheck,
     private readonly policies: PoliciesService,
     @Optional() private readonly systemSettings?: SystemSettingsService,
+    @Optional() private readonly speed?: ModelSpeedService,
   ) {}
+
+  /** The owner's measured model speeds (E58.27); none when unreadable. */
+  private async speeds(userId: string): Promise<SpeedFact[]> {
+    try {
+      return (await this.speed?.recent(userId))?.models ?? [];
+    } catch (e) {
+      this.log.warn(`could not read the model speeds: ${e instanceof Error ? e.message : String(e)}`);
+      return [];
+    }
+  }
+
+  /**
+   * E59.6 (#1297): the capable model a stalled run on an unfit model moves to: the first of the deployment's Frontier, Standard and Fast
+   * models, then the owner's own, that takes tool calls and images and is not slow. Null when none is.
+   */
+  async capable(userId: string, speeds?: SpeedFact[], exclude: ReadonlySet<string> = new Set()): Promise<CapableModel | null> {
+    const [deployment, layer, catalogue, measured] = await Promise.all([this.deployment(), this.userLayer(userId), this.catalogue(userId), speeds ? Promise.resolve(speeds) : this.speeds(userId)]);
+    const order = ['frontier', 'standard', 'fast'] as const;
+    const candidates: CapableCandidate[] = [
+      ...order.map((t) => ({ model: deployment?.[t].model, reasoningEffort: deployment?.[t].reasoningEffort, maxOutputTokens: deployment?.[t].maxOutputTokens, source: 'deployment' as const })),
+      ...order.map((t) => ({ model: layer.user?.[t]?.model, reasoningEffort: layer.user?.[t]?.reasoningEffort, maxOutputTokens: layer.user?.[t]?.maxOutputTokens, source: 'user' as const })),
+    ];
+    return pickCapable(candidates, catalogue, measured, exclude);
+  }
+
+  /**
+   * E59.6: what a run of `spec` keeps about its models' fitness to drive a browser, or null when every tier it may use is fit or unknown.
+   * Never throws: a failure leaves the run as before.
+   */
+  async browserFit(userId: string, spec: AgentPolicySpec, resolved: ResolvedTiers): Promise<SnapshotBrowserFit | null> {
+    try {
+      const speeds = await this.speeds(userId);
+      const first = browserFitOf(spec, resolved, speeds, null);
+      if (!first) return null;
+      const unfit = new Set(Object.entries(first.tiers).flatMap(([t, r]) => (r?.length && resolved[t as Tier].model ? [resolved[t as Tier].model!] : [])));
+      return browserFitOf(spec, resolved, speeds, await this.capable(userId, speeds, unfit));
+    } catch (e) {
+      this.log.warn(`could not judge the models' fitness for the browser: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  }
 
   /** The deployment default; every tier unset when nothing is stored or it cannot be read. */
   async deployment(): Promise<ModelTiers | null> {
