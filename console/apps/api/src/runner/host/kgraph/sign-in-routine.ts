@@ -10,9 +10,9 @@
 //
 // One try per site per run. A failure here is caught, logged and handed to the model: it never fails the run.
 import type { RunOutcome } from '@marinoscar/hexactra-agent';
-import { toolRunner } from '@marinoscar/hexactra-agent/engine';
 import { routineFind, routineGone } from '@marinoscar/hexactra-browser-agent';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
+import { harnessToolInvoker, watchCalls } from '@marinoscar/hexactra-kgraph/harness';
 import { replayLine, replaySignInRoutine, type RoutineAction, type RoutineActResult, type SignInRoutine } from '@marinoscar/hexactra-kgraph/sign-in';
 
 import { registrableDomain } from '../../../approvals/approval-match';
@@ -107,10 +107,14 @@ async function replayRoutine(d: HostDeps, ctx: HostContext, profile: BuiltRun['p
   const memory = ctx.memory as typeof ctx.memory & RoutineRunMemory;
   memory.signInRoutines = { tried: [...new Set([...(memory.signInRoutines?.tried ?? []), r.site])] };
   start();
-  const tools = toolRunner(ctx, profile.registry, profile.pipeline);
+  // Every action through `executeTool` (the harness bridge the procedure replay uses); the observer still sees each call.
+  const original = ctx.ports.observer;
+  const { observer, watch } = watchCalls(original);
+  (ctx.ports as { observer?: typeof observer }).observer = observer;
+  const invoker = harnessToolInvoker(ctx, profile, watch);
   const run = async (name: string, args: Record<string, unknown>): Promise<RoutineActResult> => {
-    const out = await tools.run(name, args);
-    return { ok: !out.failed && !out.text.startsWith('Not run'), ended: out.ended, text: out.text };
+    const r = await invoker.invoke({ tool: name, args, step: `sign-in:${name}`, commitClass: false });
+    return { ok: r.ok && !r.refused, ended: r.stopped || r.paused, text: r.text };
   };
   /** The saved login the routine signs in with: the one with its label, else the only exact one, looked up on the page now. */
   const loginRef = async (): Promise<string | RoutineActResult> => {
@@ -146,10 +150,7 @@ async function replayRoutine(d: HostDeps, ctx: HostContext, profile: BuiltRun['p
     });
     line = replayLine(r.site, result);
     matched = result.kind === 'signed_in';
-    if (result.kind === 'ended') {
-      end();
-      return;
-    }
+    if (result.kind === 'ended') return;
     await ctx.note('note', ROUTINE_STEP_ACTION, line, { ok: matched });
     ctx.memory.log.push(matched ? `${line}. You are signed in: carry on with the goal.` : `${line}. Sign in yourself from the page as it is now (the routine's own steps above are in the log).`);
   } catch (err) {
@@ -158,6 +159,7 @@ async function replayRoutine(d: HostDeps, ctx: HostContext, profile: BuiltRun['p
     await ctx.note('note', ROUTINE_STEP_ACTION, line, { ok: false }).catch(() => undefined);
     ctx.memory.log.push(`${line}. Sign in yourself.`);
   } finally {
+    (ctx.ports as { observer?: typeof observer }).observer = original;
     end();
   }
   await d.kgraphSignIn?.recordReplay(ctx.run.userId, r.id, matched);
