@@ -7539,6 +7539,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health checks of your tasks
+         * @description Each task with whether its runs are health checks (your switch, else on for a task whose name or goal says keep-alive) and its last check: `ok` or `failed`, when, what broke and the one thing to do. `sites`: per site, signed in as of the last successful check. A failed check (a failure, a stall, a sign-in or code question, or a run over 3× its usual time) also sends the notification `tasks.health_check_failed`, once per run.
+         *
+         *     **Requires:** authentication, plus permission `tasks:read`.
+         */
+        get: operations["taskHealth_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a task's health check on or off
+         * @description `{ enabled: true | false }` sets the switch; `{ enabled: null }` goes back to the default rule. 404 `TASK_NOT_FOUND` for a task that is not yours.
+         *
+         *     **Requires:** authentication, plus permission `tasks:write`.
+         */
+        put: operations["taskHealth_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks": {
         parameters: {
             query?: never;
@@ -20688,6 +20732,73 @@ export interface components {
             messageAt: string | null;
             /** @description ISO 8601 timestamp */
             createdAt: string;
+        };
+        TaskHealthListResponseDto: {
+            /** @description Every task of yours, with whether its runs are health checks and the last verdict. */
+            items: {
+                /** Format: uuid */
+                taskId: string;
+                taskName: string;
+                /** @description Whether the task's runs are health checks: your switch, else the default rule (on for a task whose name or goal says keep-alive, keep alive or session active). */
+                on: boolean;
+                /**
+                 * @description `owner`: you set the switch. `default`: it follows the rule.
+                 * @enum {string}
+                 */
+                source: "owner" | "default";
+                /** @description The site the task keeps signed in (a registrable domain such as marriott.com), from its goal or allowed sites; null when unknown. */
+                site: string | null;
+                /** @description The last check's verdict; null before the first checked run. */
+                status: ("ok" | "failed") | null;
+                /** @description What broke: `asked` (the site asked for a sign-in or a code), `stalled`, `failed`, `slow` (over 3× the usual time) or `connection` (a connected account's problem). */
+                problem: ("asked" | "stalled" | "failed" | "slow" | "connection") | null;
+                /** @description What broke, in plain words. */
+                reason: string | null;
+                /** @description The one thing to do. */
+                fix: string | null;
+                lastRunId: string | null;
+                checkedAt: string | null;
+                /** @description When a run of the task last succeeded: the site was signed in as of then. */
+                signedInAt: string | null;
+            }[];
+            /** @description Per site of the tasks with the check on: signed in as of when. */
+            sites: {
+                site: string;
+                /** @description The latest successful check of any task for the site. */
+                signedInAt: string | null;
+                /** @description The verdict of the site's most recent check. */
+                status: ("ok" | "failed") | null;
+            }[];
+        };
+        TaskHealthItemResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            taskName: string;
+            /** @description Whether the task's runs are health checks: your switch, else the default rule (on for a task whose name or goal says keep-alive, keep alive or session active). */
+            on: boolean;
+            /**
+             * @description `owner`: you set the switch. `default`: it follows the rule.
+             * @enum {string}
+             */
+            source: "owner" | "default";
+            /** @description The site the task keeps signed in (a registrable domain such as marriott.com), from its goal or allowed sites; null when unknown. */
+            site: string | null;
+            /** @description The last check's verdict; null before the first checked run. */
+            status: ("ok" | "failed") | null;
+            /** @description What broke: `asked` (the site asked for a sign-in or a code), `stalled`, `failed`, `slow` (over 3× the usual time) or `connection` (a connected account's problem). */
+            problem: ("asked" | "stalled" | "failed" | "slow" | "connection") | null;
+            /** @description What broke, in plain words. */
+            reason: string | null;
+            /** @description The one thing to do. */
+            fix: string | null;
+            lastRunId: string | null;
+            checkedAt: string | null;
+            /** @description When a run of the task last succeeded: the site was signed in as of then. */
+            signedInAt: string | null;
+        };
+        PutTaskHealthDto: {
+            /** @description `true` or `false` sets the switch; `null` goes back to the default rule. */
+            enabled: boolean | null;
         };
         TaskDetailResponseDto: {
             /** Format: uuid */
@@ -53822,6 +53933,108 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["MailTriggerEventResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskHealth_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskHealthListResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskHealth_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTaskHealthDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskHealthItemResponseDto"];
                     };
                 };
             };

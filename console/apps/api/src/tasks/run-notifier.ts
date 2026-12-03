@@ -4,7 +4,7 @@ import { NotificationsService } from '@marinoscar/platform-api/notifications';
 import { WebhooksService } from '@marinoscar/platform-api/webhooks';
 import { Prisma } from '@prisma/client';
 
-import { RUN_FINISHED_EVENT, RUN_NEEDS_YOU_EVENT, RUN_OVER_BUDGET_EVENT, RUN_REMINDER_EVENT, RUN_STILL_PAUSED_EVENT, RUN_CARD_AMOUNT_MISMATCH_EVENT, RUN_CARD_USED_EVENT, RUN_SAVED_APPROVALS_EVENT, RUN_SAVED_LOGIN_EVENT, SCHEDULE_FAILING_EVENT, KGRAPH_SUSPENDED_EVENT, failingScheduleLink } from '../platform/notifications/hexactra.notifications';
+import { RUN_FINISHED_EVENT, RUN_NEEDS_YOU_EVENT, RUN_OVER_BUDGET_EVENT, RUN_REMINDER_EVENT, RUN_STILL_PAUSED_EVENT, RUN_CARD_AMOUNT_MISMATCH_EVENT, RUN_CARD_USED_EVENT, RUN_SAVED_APPROVALS_EVENT, RUN_SAVED_LOGIN_EVENT, SCHEDULE_FAILING_EVENT, KGRAPH_SUSPENDED_EVENT, TASK_HEALTH_CHECK_FAILED_EVENT, failingScheduleLink } from '../platform/notifications/hexactra.notifications';
 import { RunActionTokens } from './run-action-token';
 import { RunReportLinks } from './run-report-link';
 import { outputsView } from './task-outputs';
@@ -309,5 +309,13 @@ export class RunNotifier {
   async scheduleFailing(userId: string, e: { scheduleId: string; taskId: string; taskName: string; failures: number }): Promise<void> {
     await this.send(SCHEDULE_FAILING_EVENT, userId, { ...e, tasksUrl: this.url(failingScheduleLink(e.taskId)) });
     await this.hook(SCHEDULE_FAILING_WEBHOOK, userId, { scheduleId: e.scheduleId, taskName: e.taskName, failures: e.failures });
+  }
+
+  /**
+   * A health check failed (E59.2): "Marriott keep-alive needs attention: marriott.com asked for the password (saved login rejected)",
+   * with the one thing to do and a link to the run. Plain words and codes only: never a typed value or a page's text.
+   */
+  async healthCheckFailed(userId: string, run: RunRef, e: { taskId: string; taskName: string; title: string; problem: string; reason: string; fix: string; site: string | null }): Promise<void> {
+    await this.sendFor(run, TASK_HEALTH_CHECK_FAILED_EVENT, userId, { runId: run.id, ...e, runUrl: this.url(`/runs/${run.id}`) });
   }
 }
