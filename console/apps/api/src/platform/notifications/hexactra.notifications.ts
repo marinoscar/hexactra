@@ -10,6 +10,8 @@ const PUSH = isSliceEnabled('android-app') ? (['push', 'android_app'] as const) 
 export const RUN_NEEDS_YOU_EVENT = 'runs.needs_you';
 export const RUN_FINISHED_EVENT = 'runs.finished';
 export const SCHEDULE_FAILING_EVENT = 'schedules.failing';
+/** A scheduled run's pre-flight (E59.3, #1294) found a problem ten minutes before it: once per firing. The run still starts. */
+export const TASK_PREFLIGHT_FAILED_EVENT = 'tasks.preflight_failed';
 /** A task's saved procedure stopped working and was switched off (E46.12): once per suspension. */
 export const KGRAPH_SUSPENDED_EVENT = 'kgraph.suspended';
 /** A task switched to "Learn and reuse" by itself after clean learning (E59.8): once per task, with a link to the task, where Undo is. */
@@ -197,6 +199,17 @@ const failing: BrowserNotificationTemplate = (d) => ({
   link: failingScheduleLink(str(d, 'taskId')),
 });
 
+/** Where a pre-flight notice leads: the page with the fix of its first problem, else the task's schedules. */
+export function preflightLink(d: unknown): string {
+  const fix = str(d, 'fixLink');
+  return fix.startsWith('/') && !fix.startsWith('//') ? fix : failingScheduleLink(str(d, 'taskId'));
+}
+const preflightFailed: BrowserNotificationTemplate = (d) => ({
+  title: trim(`${str(d, 'taskName') || 'A scheduled task'} needs attention before it runs`, 120),
+  body: trim(str(d, 'line') || 'Something the next scheduled run needs is not ready. The run still starts at its time.', 180),
+  link: preflightLink(d),
+});
+
 const retentionNotice: BrowserNotificationTemplate = (d) => {
   const days = Number((d as { days?: unknown }).days);
   return {
@@ -306,6 +319,16 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
       defaultEnabled: true,
     },
     browserTemplate: failing,
+  },
+  {
+    event: {
+      key: TASK_PREFLIGHT_FAILED_EVENT,
+      label: 'Scheduled run needs attention',
+      description: 'Ten minutes before a scheduled run, something it needs is not ready (its node, a connection, a saved login, its model). The run still starts at its time.',
+      channels: ['browser', ...PUSH],
+      defaultEnabled: true,
+    },
+    browserTemplate: preflightFailed,
   },
   {
     event: {
@@ -501,6 +524,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === MAIL_TRIGGER_ATTENTION_EVENT) return { tag: `mail-trigger-${str(data, 'triggerId') || 'attention'}-${str(data, 'kind')}`.slice(0, 64), urgency: 'normal' };
   if (event.key === KGRAPH_REUSE_ON_EVENT) return { tag: `kgraph-reuse-${str(data, 'taskId') || 'on'}`.slice(0, 64), urgency: 'low' };
   if (event.key === KGRAPH_SUSPENDED_EVENT) return { tag: `kgraph-${str(data, 'versionId') || 'suspended'}`.slice(0, 64), urgency: 'normal' };
+  if (event.key === TASK_PREFLIGHT_FAILED_EVENT) return { tag: `preflight-${str(data, 'scheduleId') || 'task'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === RUN_WEEKLY_REVIEW_EVENT) return { tag: `weekly-review-${str(data, 'weekStart') || 'week'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === SCHEDULE_FAILING_EVENT) return { tag: `schedule-${str(data, 'scheduleId') || 'failing'}`, urgency: 'normal' };
   return null;

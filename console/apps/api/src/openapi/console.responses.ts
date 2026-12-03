@@ -667,6 +667,25 @@ export const scheduleResponseSchema = z.object({
   inputs: z.record(z.string(), z.string()).nullable().optional().describe("Preset values for the task's parameters (#552), by key"),
   deliveryIds: z.array(z.uuid()).nullable().optional().describe("Which of the task's deliveries this schedule's runs use (E39.6); null (the default) uses all of the task's enabled ones"),
   description: z.string().describe('The expression in words (English, 24-hour), e.g. "Monday to Friday at 09:00"'),
+  preflight: z
+    .object({
+      firingAt: iso.describe('The firing it checked (the `nextRunAt` it was made for)'),
+      checkedAt: iso,
+      status: z.enum(['ready', 'attention']),
+      checked: z.array(z.enum(['node', 'version', 'connection', 'saved_login', 'model'])).describe('The checks that could be made'),
+      items: z
+        .array(
+          z.object({
+            check: z.enum(['node', 'version', 'connection', 'saved_login', 'model']),
+            code: z.string(),
+            text: z.string().describe('The problem in plain language and what to do'),
+            fix: z.object({ label: z.string(), link: z.string().describe('A console path') }).nullable(),
+          }),
+        )
+        .describe('The problems found; empty when ready'),
+    })
+    .optional()
+    .describe("Only in `GET /schedules`: the pre-flight of the next firing (E59.3), made ten minutes before it; absent until then. It never blocks the run: a problem is a notification (`tasks.preflight_failed`) and a note step of the run."),
   createdAt: iso,
   updatedAt: iso,
 });

@@ -39,9 +39,10 @@ export const TASKS_USER_OWNED_MODELS: readonly UserOwnedModelDef<'Task' | 'Run' 
   },
 ];
 
-export const TASKS_MODEL_OWNERSHIP: readonly ModelOwnershipDef<'Task' | 'Run' | 'RunStep' | 'RunStepNotified' | 'TaskHealth' | 'TaskSchedule' | 'ActionToken' | 'TaskConnection' | 'RunBatch' | 'RunBatchItem' | 'RunReview'>[] = [
+export const TASKS_MODEL_OWNERSHIP: readonly ModelOwnershipDef<'Task' | 'Run' | 'RunStep' | 'RunStepNotified' | 'TaskHealth' | 'TaskSchedule' | 'SchedulePreflight' | 'ActionToken' | 'TaskConnection' | 'RunBatch' | 'RunBatchItem' | 'RunReview'>[] = [
   { model: 'TaskConnection', kind: 'user', rationale: 'Deprecated (E50.17): the old per-task connection list, no longer read or written; reached only through its task, deleted with it and with the connection.' },
   { model: 'TaskSchedule', kind: 'user', rationale: 'A schedule belongs to the user who set it.' },
+  { model: 'SchedulePreflight', kind: 'user', rationale: "What a schedule's pre-flight found (E59.3, codes and plain lines only): belongs to its schedule, reached only through it, deleted with it." },
   { model: 'Task', kind: 'user', rationale: 'A task is the goal one user set; single organization deployment.' },
   { model: 'Run', kind: 'user', rationale: 'A run belongs to the user who started it.' },
   { model: 'RunStep', kind: 'user', rationale: 'A step belongs to its run, reached only through it.' },
