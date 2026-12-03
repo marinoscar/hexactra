@@ -4,7 +4,7 @@ A site that signs you in with a code by text message (AT&T, Marriott, your bank)
 
 ## Turning it on
 
-1. Install the Android app and open it once (the [Android app runbook](runbooks/android-app.md), section 3). The app needs the release that has this feature (console 1.230.0 or later, Android app built from it).
+1. Install the Android app and open it once (the [Android app runbook](runbooks/android-app.md), section 3). The app needs the release that has this feature (console 1.232.0 or later, Android app built from it).
 2. Long-press the app's icon and choose **Text-message codes** (or open `hexactra-android://sms-codes` on the phone).
 3. Tap **Let Hexactra read sign-in codes from text messages**.
    - Android asks whether the app may receive text messages: allow it.
