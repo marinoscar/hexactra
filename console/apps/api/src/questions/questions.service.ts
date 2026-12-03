@@ -419,6 +419,30 @@ export class QuestionsService {
     }
   }
 
+  /**
+   * Whether the owner's phone may answer code questions from text messages (E59.4, #1295): a paired Android app turned it on. One count;
+   * false (and nothing else read) for an owner without a phone, so their runs are unchanged.
+   */
+  async phoneCodesOn(userId: string): Promise<boolean> {
+    return (await this.prisma.phoneCodeDevice.count({ where: { userId } })) > 0;
+  }
+
+  /**
+   * The site a code question was asked for (E59.4), so the owner's phone may answer it: the registrable domain the runner read from the
+   * browser before it asked, never model or page text. Only for a pending `code` question asking a secret; never fails the run.
+   */
+  async recordPhoneCodeAsk(userId: string, questionId: string, site: string): Promise<boolean> {
+    try {
+      const q = await this.prisma.question.findFirst({ where: { id: questionId, ownerUserId: userId, kind: 'code', input: 'secret', status: 'pending' }, select: { id: true } });
+      if (!q) return false;
+      await this.prisma.phoneCodeAsk.create({ data: { questionId, userId, site: site.toLowerCase().slice(0, 253) } });
+      return true;
+    } catch (e) {
+      this.log.warn(`question ${questionId}: could not record its site for the phone: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }
+
   /** Record the question a fabric handoff asks (the goal runner's and external agents' handoffs). */
   async mirrorHandoff(owner: QuestionActor, spec: QuestionSpec, h: CreatedHandoff, opts: { askedBy: string; runId: string | null; fabricSessionId: string | null; client?: QuestionClient | null }): Promise<QuestionView> {
     const viewerUrl = h.viewerUrl && h.viewerUrl.length <= 2000 ? h.viewerUrl : await this.desktopLink(opts.fabricSessionId);

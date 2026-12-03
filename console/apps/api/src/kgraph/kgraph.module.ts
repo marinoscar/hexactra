@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { KgraphAutoReuseService } from './auto-reuse.service';
 import { KgraphAfterRun, KgraphCompileHandler } from './kgraph-compile.job';
 import { KgraphCompileService } from './kgraph-compile.service';
 import { KgraphEnabledService } from './kgraph-enabled.service';
@@ -29,7 +30,7 @@ import { KgraphUpkeepService } from './upkeep.service';
  */
 @Module({
   controllers: [KgraphController, KgraphSiteFactReviewsController, KgraphReviewsController, KgraphSiteFactsController, KgraphReadController, KgraphAdminController, KgraphTransferController],
-  providers: [KgraphTransferService, KgraphUpkeepService, KgraphUpkeepHandler, KgraphUpkeepTask, KgraphUpkeepDoctorCheck, KgraphReadService, KgraphAdminService, KgraphReviewsService, KgraphEnabledService, KgraphService, PrismaProcedureStore, KgraphCompileService, KgraphCompileHandler, KgraphAfterRun, PrismaSiteFactStore, KgraphSiteFactsService, KgraphSiteFactsHandler, KgraphSignInRoutines],
+  providers: [KgraphAutoReuseService, KgraphTransferService, KgraphUpkeepService, KgraphUpkeepHandler, KgraphUpkeepTask, KgraphUpkeepDoctorCheck, KgraphReadService, KgraphAdminService, KgraphReviewsService, KgraphEnabledService, KgraphService, PrismaProcedureStore, KgraphCompileService, KgraphCompileHandler, KgraphAfterRun, PrismaSiteFactStore, KgraphSiteFactsService, KgraphSiteFactsHandler, KgraphSignInRoutines],
   exports: [KgraphEnabledService, PrismaProcedureStore, KgraphAfterRun, KgraphSiteFactsService, KgraphSignInRoutines],
 })
 export class KgraphModule {}

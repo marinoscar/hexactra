@@ -5,6 +5,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- E59.4 (#1295): sign-in codes from text messages, only after the owner turns it on in SmsCodesActivity (Android asks too).
+         RECEIVE_SMS, never READ_SMS: the app hears a message as it arrives and never reads the inbox. The SMS User Consent API
+         cannot be used here (console docs/phone-codes.md, "Why not the SMS User Consent API"). -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -127,6 +133,39 @@
             android:name=".SetupActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- E59.4: the permission screen "Let Hexactra read sign-in codes from text messages", opened from the launcher shortcut or
+             `<scheme>://sms-codes`. It reads nothing by itself: the owner's tap turns it on. -->
+        <activity
+            android:name=".sms.SmsCodesActivity"
+            android:exported="true"
+            android:label="Text-message codes">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="${deepLinkScheme}"
+                    android:host="sms-codes" />
+            </intent-filter>
+        </activity>
+
+        <!-- E59.4: hears a text message as it arrives (only Android, holding BROADCAST_SMS, may send it). It does nothing unless the
+             owner turned codes on; a message without a code is dropped at once. -->
+        <receiver
+            android:name=".sms.SmsCodeReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- E59.4: binds one message's code to the console's pending code question (at most 2 minutes), then forgets it. -->
+        <service
+            android:name=".sms.SmsCodeJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Android 13+: asks for POST_NOTIFICATIONS when the web app requests notification permission
              inside the TWA (androidbrowserhelper's DelegationService hands the browser a PendingIntent

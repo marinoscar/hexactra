@@ -1,5 +1,6 @@
 // Starting or resuming a job of a run (E38.3, E38.2): load it, recover from an interrupted job, take the policy snapshot, fold the person's
 // answer into the memory, open or reuse the browser, and decide which saved-secret tools this run may offer. Everything before the loop.
+import { phoneSmsSite } from '../../questions/phone-codes/phone-codes.contract';
 import type { SaveUnavailableCode } from '../sign-in-reason';
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -256,6 +257,7 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
         values: resp?.values ?? h.response?.values ?? null,
         options: (q?.options as unknown as QuestionOption[] | null) ?? null,
         withheld: resp?.valueWithheld ?? h.response?.value_withheld ?? null,
+        phoneSite: phoneSmsSite(resp?.channel ?? h.response?.channel ?? null),
       });
       // A person helped (or did not): every stall counter starts over (#405).
       resetStall(stall);
