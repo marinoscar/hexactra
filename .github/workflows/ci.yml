@@ -163,13 +163,14 @@ jobs:
           grep -q "10 passed" /tmp/hit-test.log
       # Typing into sign-in fields with React-style ids (`:r9:-email`), a selector escaped twice, a field that throws away a script-set
       # value and one that never keeps it (E58.25, #1272): no null `.group` crash, the username and password are checked in the page
-      # (flags only) and retyped once with real keys before any submit. Real, headful Chromium.
+      # (flags only) before any submit. E59.10 (#1315): every field is typed with real, trusted keystrokes (a trusted click, select-all +
+      # Backspace, one key per character at a person's pace), so a bot sensor that counts only trusted keys lets the sign-in through. Headful.
       - name: Run the sign-in typing test (real Chromium)
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/type-real-chrome.test.ts 2>&1 | tee /tmp/type-real.log
-          grep -q "8 passed" /tmp/type-real.log
+          grep -q "10 passed" /tmp/type-real.log
       # "Keep me signed in" and the "Heads up... Cancel / Got it" dialog it opens (E58.22, #1264): the console's own page scripts find the box
       # and the dialog's confirming button, and the extension clicks each with the real, trusted mouse; "Cancel" is never pressed. Headful.
       - name: Run the stay-signed-in dialog test (real Chromium)

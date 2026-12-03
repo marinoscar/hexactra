@@ -74,10 +74,10 @@ async function load(html: string) {
 }
 
 
-const typeReq = (selector: string, text: string, submit = false): BridgeRequest => ({
+const typeReq = (selector: string, text: string, submit = false, sensitive = false): BridgeRequest => ({
   type: 'request',
   id: 'op-1',
-  action: { type: 'type', selector, text, clear: true, submit, tab_id: 1 },
+  action: { type: 'type', selector, text, clear: true, submit, tab_id: 1, ...(sensitive ? { sensitive: true } : {}) },
   deadline_ms: Date.now() + 10_000,
 });
 
@@ -125,7 +125,7 @@ describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in re
     await load(page());
     const r = (await handleRequest(typeReq('#\\:r9\\:-email', 'owner@example.com'))) as { ok: boolean; result: Record<string, unknown> };
     expect(r.ok).toBe(true);
-    expect(r.result).toEqual({ landed: true });
+    expect(r.result).toEqual({ method: 'keys', landed: true });
     expect(await value(':r9:-email')).toBe('owner@example.com');
   }, 30_000);
 
@@ -150,17 +150,17 @@ describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in re
     await load(page());
     const r = (await handleRequest(typeReq('#\\:r9\\:-password', 's3cret-Pa55'))) as { ok: boolean; result: Record<string, unknown> };
     expect(r.ok).toBe(true);
-    expect(r.result).toEqual({ landed: true });
+    expect(r.result).toEqual({ method: 'keys', landed: true });
     expect(JSON.stringify(r)).not.toMatch(/11|s3cret/);
     expect(await value(':r9:-password')).toBe('s3cret-Pa55');
   }, 30_000);
 
-  it('a field that throws away a script-set value is cleared and typed again with real keys, then holds the username', async () => {
+  it('a field that throws away a script-set value gets real keys (E59.10), so it holds the username with no retyping', async () => {
     // Like a controlled field whose state ignores the setter: an untrusted input event leaves junk in it.
     await load(page(`document.getElementById(':r9:-email').addEventListener('input', (e) => { if (!e.isTrusted && e.target.value) setTimeout(() => { e.target.value = 'junk'; }, 20); })`));
     const r = (await handleRequest(typeReq('#\\:r9\\:-email', 'owner@example.com'))) as { ok: boolean; result: Record<string, unknown> };
     expect(r.ok).toBe(true);
-    expect(r.result).toEqual({ landed: true, retyped: true });
+    expect(r.result).toEqual({ method: 'keys', landed: true });
     expect(await value(':r9:-email')).toBe('owner@example.com');
   }, 30_000);
 
@@ -172,11 +172,11 @@ describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in re
     expect(await evaluate('window.__submitted || 0')).toBe(0);
   }, 30_000);
 
-  it('an ordinary field is typed as before, with no check and no new result fields', async () => {
+  it('an ordinary field is typed with real keys, and the result says so', async () => {
     await load(page());
     const r = (await handleRequest(typeReq('#\\:r9\\:-note', 'hello there'))) as { ok: boolean; result: Record<string, unknown> };
     expect(r.ok).toBe(true);
-    expect(r.result).toEqual({});
+    expect(r.result).toEqual({ method: 'keys' });
     expect(await value(':r9:-note')).toBe('hello there');
   }, 30_000);
 
@@ -184,7 +184,39 @@ describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in re
     await load(page());
     const r = (await handleRequest(typeReq('#\\:r9\\:-email', 'owner@example.com', true))) as { ok: boolean; result: Record<string, unknown> };
     expect(r.ok).toBe(true);
-    expect(r.result).toEqual({ landed: true, submitted: 'form' });
+    expect(r.result).toEqual({ method: 'keys', landed: true, submitted: 'form' });
     expect(await evaluate('window.__submitted')).toBe(1);
+  }, 30_000);
+  // E59.10 (#1315): the owner's AT&T sign-in stalled on a spinner after a password filled with no keystrokes. A page whose sensor counts
+  // only trusted key events (`isTrusted`, which no script can fake) and stalls the sign-in when a field was filled without them.
+  it('a sign-in whose bot sensor wants real keystrokes gets them: username and password typed with trusted keys, then submitted', async () => {
+    await load(page(`
+      window.__sensor = { keys: {}, untrusted: 0 };
+      for (const el of document.querySelectorAll('input')) {
+        el.addEventListener('keydown', (e) => { if (e.isTrusted) window.__sensor.keys[el.name] = (window.__sensor.keys[el.name] || 0) + 1; else window.__sensor.untrusted += 1; });
+        el.addEventListener('input', (e) => { if (!e.isTrusted) window.__sensor.untrusted += 1; });
+      }
+      document.getElementById('f').addEventListener('submit', () => {
+        const s = window.__sensor;
+        window.__stalled = !(s.keys.email >= 1 && s.keys.password >= 1 && s.untrusted === 0);
+      });`));
+    const user = (await handleRequest(typeReq('#\\:r9\\:-email', 'owner@example.com', false, true))) as { ok: boolean; result: Record<string, unknown> };
+    expect(user).toMatchObject({ ok: true, result: { method: 'keys', landed: true } });
+    const started = Date.now();
+    const pw = (await handleRequest(typeReq('#\\:r9\\:-password', 's3cret-Pa55', true, true))) as { ok: boolean; result: Record<string, unknown> };
+    expect(pw).toMatchObject({ ok: true, result: { method: 'keys', landed: true, submitted: 'form' } });
+    // A person's pace: at least the smallest pause before each of the 11 keys.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(11 * 25);
+    expect(await evaluate('window.__sensor.keys')).toEqual({ email: 'owner@example.com'.length, password: 's3cret-Pa55'.length });
+    expect(await evaluate('window.__sensor.untrusted')).toBe(0);
+    expect(await evaluate('window.__stalled')).toBe(false);
+    expect(await value(':r9:-password')).toBe('s3cret-Pa55');
+  }, 30_000);
+
+  it('clear replaces what a field held (Chrome autofill, an earlier try) with real keys', async () => {
+    await load(page(`document.getElementById(':r9:-email').value = 'old-name@example.com'`));
+    const r = (await handleRequest(typeReq('#\\:r9\\:-email', 'owner@example.com'))) as { ok: boolean; result: Record<string, unknown> };
+    expect(r).toMatchObject({ ok: true, result: { method: 'keys', landed: true } });
+    expect(await value(':r9:-email')).toBe('owner@example.com');
   }, 30_000);
 });

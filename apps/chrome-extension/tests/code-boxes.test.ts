@@ -221,9 +221,10 @@ describe('fields that are not code boxes are typed as before', () => {
   it('a single code input with room for the whole code', async () => {
     document.body.innerHTML = '<input id="otp" autocomplete="one-time-code" maxlength="6">';
     const r = await handleRequest(req({ type: 'type', selector: '#otp', text: CODE, tab_id: 1 }));
-    expect(r).toMatchObject({ ok: true, result: {} });
+    // One field: typed with trusted keys (E59.10), not split.
+    expect(r).toMatchObject({ ok: true, result: { method: 'keys' } });
     expect((document.getElementById('otp') as HTMLInputElement).value).toBe(CODE);
-    expect(keys).toEqual([]);
+    expect(keys).toEqual([...CODE]);
   });
 
   it('a form of short fields is never split across them', async () => {
@@ -231,7 +232,9 @@ describe('fields that are not code boxes are typed as before', () => {
     const text = 'a long street name that is too long';
     const r = await handleRequest(req({ type: 'type', selector: '#a', text, tab_id: 1 }));
     expect(r.ok).toBe(true);
-    expect((document.getElementById('a') as HTMLInputElement).value).toBe(text);
+    // Real keys stop at the field's maxlength, as for a person (E59.10); the rest never spills into the next field.
+    expect(r).toMatchObject({ result: { method: 'keys', adjusted: true } });
+    expect((document.getElementById('a') as HTMLInputElement).value).toBe(text.slice(0, 20));
     expect((document.getElementById('b') as HTMLInputElement).value).toBe('');
   });
 
@@ -239,7 +242,10 @@ describe('fields that are not code boxes are typed as before', () => {
     document.body.innerHTML = '<div><input id="x" maxlength="1"><input id="y" maxlength="1"></div>';
     const r = await handleRequest(req({ type: 'type', selector: '#x', text: 'abc', tab_id: 1 }));
     expect(r.ok).toBe(true);
-    expect(keys).toEqual([]);
+    // Not a code-box group: the plain trusted typing, which the box's maxlength stops after one character.
+    expect(keys).toEqual(['a', 'b', 'c']);
+    expect((document.getElementById('x') as HTMLInputElement).value).toBe('a');
+    expect((document.getElementById('y') as HTMLInputElement).value).toBe('');
   });
 
   it('hidden and disabled boxes are not part of the group', async () => {
