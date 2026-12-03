@@ -304,10 +304,12 @@ export interface TaskCardProps {
   scheduled: ReactNode;
   /** The footer's right side: the run control and the overflow menu. */
   actions: ReactNode;
+  /** The last health check (E59.2), for a task that is one. */
+  health?: ReactNode;
 }
 
 /** A task below `md`: what it does, its schedule, its last run, its policy and spend, and its controls. */
-export function TaskCard({ task, catalog, canOpen, canReadRuns, scheduled, actions }: TaskCardProps) {
+export function TaskCard({ task, catalog, canOpen, canReadRuns, scheduled, actions, health }: TaskCardProps) {
   const navigate = useNavigate();
   const chips = catalog ? taskPolicyChips(task, catalog) : null;
   const spend = spendCell(task.spend30d).text;
@@ -335,6 +337,7 @@ export function TaskCard({ task, catalog, canOpen, canReadRuns, scheduled, actio
             <TaskOutcomeStrip task={task} />
           </Typography>
         </Stack>
+        {health && <Box sx={{ mt: 1 }}>{health}</Box>}
         {line && (
           <Typography variant="body2" data-testid="task-policy-line" sx={{ ...muted, mt: 1, overflowWrap: 'anywhere' }}>
             {line}

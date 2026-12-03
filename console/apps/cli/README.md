@@ -192,6 +192,8 @@ hexactra runs export <run-id>              # its masked JSON trace file, in the 
 hexactra runs export <run-id> --pdf        # its PDF report (--no-screenshots, --paper letter, -o <file>)
 hexactra tasks pause <task-id>             # pause every schedule of the task
 hexactra tasks resume <task-id>
+hexactra tasks health                      # health checks: each keep-alive's last check, signed in as of when per site
+hexactra tasks health <task> --on          # make a task's runs health checks (--off, --default: on for a keep-alive)
 ```
 
 `tasks run` and `runs show|watch|cancel` take an id or an id prefix. `--json` prints JSON for scripts.

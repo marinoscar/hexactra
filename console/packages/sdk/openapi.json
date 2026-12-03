@@ -37193,6 +37193,177 @@
         }
       }
     },
+    "/api/tasks/health": {
+      "get": {
+        "description": "Each task with whether its runs are health checks (your switch, else on for a task whose name or goal says keep-alive) and its last check: `ok` or `failed`, when, what broke and the one thing to do. `sites`: per site, signed in as of the last successful check. A failed check (a failure, a stall, a sign-in or code question, or a run over 3× its usual time) also sends the notification `tasks.health_check_failed`, once per run.\n\n**Requires:** authentication, plus permission `tasks:read`.",
+        "operationId": "taskHealth_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TaskHealthListResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Health checks of your tasks",
+        "tags": [
+          "Tasks"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "tasks:read"
+          ]
+        }
+      }
+    },
+    "/api/tasks/{id}/health": {
+      "put": {
+        "description": "`{ enabled: true | false }` sets the switch; `{ enabled: null }` goes back to the default rule. 404 `TASK_NOT_FOUND` for a task that is not yours.\n\n**Requires:** authentication, plus permission `tasks:write`.",
+        "operationId": "taskHealth_put",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTaskHealthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TaskHealthItemResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Turn a task's health check on or off",
+        "tags": [
+          "Tasks"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "tasks:write"
+          ]
+        }
+      }
+    },
     "/api/tasks": {
       "get": {
         "description": "With no parameter: every task, newest first, as an array. `envelope=1` returns a page `{ items, nextCursor, total }`; `include=summary` adds schedule and run facts to each task; `q`, `filter`, `policyId` and `sort` narrow and order the list. `created_desc` and `name_asc` page by keyset; the other sorts page by an offset inside the cursor. The cursor is opaque and belongs to one `sort`.\n\n**Requires:** authentication, plus permission `tasks:read`.",
@@ -97318,6 +97489,340 @@
           "messageAt",
           "createdAt"
         ]
+      },
+      "TaskHealthListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "taskName": {
+                  "type": "string"
+                },
+                "on": {
+                  "type": "boolean",
+                  "description": "Whether the task's runs are health checks: your switch, else the default rule (on for a task whose name or goal says keep-alive, keep alive or session active)."
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "default"
+                  ],
+                  "description": "`owner`: you set the switch. `default`: it follows the rule."
+                },
+                "site": {
+                  "description": "The site the task keeps signed in (a registrable domain such as marriott.com), from its goal or allowed sites; null when unknown.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The last check's verdict; null before the first checked run."
+                },
+                "problem": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "asked",
+                        "stalled",
+                        "failed",
+                        "slow",
+                        "connection"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What broke: `asked` (the site asked for a sign-in or a code), `stalled`, `failed`, `slow` (over 3× the usual time) or `connection` (a connected account's problem)."
+                },
+                "reason": {
+                  "description": "What broke, in plain words.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fix": {
+                  "description": "The one thing to do.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastRunId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "checkedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "signedInAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "When a run of the task last succeeded: the site was signed in as of then."
+                }
+              },
+              "required": [
+                "taskId",
+                "taskName",
+                "on",
+                "source",
+                "site",
+                "status",
+                "problem",
+                "reason",
+                "fix",
+                "lastRunId",
+                "checkedAt",
+                "signedInAt"
+              ]
+            },
+            "description": "Every task of yours, with whether its runs are health checks and the last verdict."
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "site": {
+                  "type": "string"
+                },
+                "signedInAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The latest successful check of any task for the site."
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The verdict of the site's most recent check."
+                }
+              },
+              "required": [
+                "site",
+                "signedInAt",
+                "status"
+              ]
+            },
+            "description": "Per site of the tasks with the check on: signed in as of when."
+          }
+        },
+        "required": [
+          "items",
+          "sites"
+        ]
+      },
+      "TaskHealthItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "taskName": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Whether the task's runs are health checks: your switch, else the default rule (on for a task whose name or goal says keep-alive, keep alive or session active)."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "default"
+            ],
+            "description": "`owner`: you set the switch. `default`: it follows the rule."
+          },
+          "site": {
+            "description": "The site the task keeps signed in (a registrable domain such as marriott.com), from its goal or allowed sites; null when unknown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last check's verdict; null before the first checked run."
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "asked",
+                  "stalled",
+                  "failed",
+                  "slow",
+                  "connection"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What broke: `asked` (the site asked for a sign-in or a code), `stalled`, `failed`, `slow` (over 3× the usual time) or `connection` (a connected account's problem)."
+          },
+          "reason": {
+            "description": "What broke, in plain words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fix": {
+            "description": "The one thing to do.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastRunId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a run of the task last succeeded: the site was signed in as of then."
+          }
+        },
+        "required": [
+          "taskId",
+          "taskName",
+          "on",
+          "source",
+          "site",
+          "status",
+          "problem",
+          "reason",
+          "fix",
+          "lastRunId",
+          "checkedAt",
+          "signedInAt"
+        ]
+      },
+      "PutTaskHealthDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "description": "`true` or `false` sets the switch; `null` goes back to the default rule.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
       },
       "TaskDetailResponseDto": {
         "type": "object",

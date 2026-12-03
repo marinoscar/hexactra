@@ -35,6 +35,8 @@ import type { TaskListSort, TaskScheduleState, TaskWithSummary } from '../types/
 import { TaskChips } from '../taskConnections/TaskChips';
 import { useTaskImport } from '../taskTransfer/TaskImport';
 import { TASK_BUILDER_ENABLED, useStartTaskBuilder } from '../components/useStartTaskBuilder';
+import { HealthCell } from '../taskHealth/HealthChip';
+import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, ResponsiveList, aboveBottomBar, useBreakpoint, type Column } from '../ui';
 
 /** How long typing rests before the search is sent. */
@@ -61,6 +63,8 @@ export function TasksPage() {
   const setQuery = useCallback((change: Partial<TaskListQuery>) => setParams((prev) => taskListSearchParams({ ...parseTaskListQuery(prev), ...change }), { replace: true }), [setParams]);
 
   const list = useTaskList(query);
+  // Health checks (E59.2): read once beside the list; a failed read only hides the column's content.
+  const health = useTaskHealth();
   const actions = useTaskActions();
   const runInputs = useRunInputs();
   // One catalog for the page (it loads nothing without `agent_policies:read`); a failed load hides the policy parts.
@@ -192,6 +196,7 @@ export function TasksPage() {
     { key: 'schedule', header: 'Schedule', render: (t) => <Box sx={{ minWidth: 110, maxWidth: 220 }}><TaskScheduleCell task={t} catalog={policiesShown ? catalog : undefined} /></Box> },
     { key: 'next', header: 'Next run', render: (t) => <Box sx={{ maxWidth: 96, whiteSpace: 'normal' }}><TaskNextRun task={t} /></Box> },
     { key: 'last', header: 'Last run', render: (t) => <TaskLastRun task={t} canReadRuns={canReadRuns} stacked /> },
+    { key: 'health', header: 'Health', render: (t) => <HealthCell health={health.byTask.get(t.id)} /> },
     { key: 'week', header: '7 days', hideBelow: 'lg', render: (t) => <TaskOutcomeStrip task={t} /> },
     ...(policiesShown ? [{ key: 'policy', header: 'Policy', hideBelow: 'xl', render: (t) => <TaskPolicyCell task={t} catalog={catalog} /> } satisfies Column<TaskWithSummary>] : []),
     { key: 'spend', header: 'Spend 30 d', hideBelow: 'lg', align: 'right', render: (t) => <TaskSpendCell task={t} /> },
@@ -375,7 +380,7 @@ export function TasksPage() {
             getKey={(t) => t.id}
             getLabel={(t) => t.name}
             renderCard={(t) => (
-              <TaskCard task={t} catalog={policiesShown ? catalog : undefined} canOpen={canOpen} canReadRuns={canReadRuns} scheduled={scheduled(t, true)} actions={rowActions(t)} />
+              <TaskCard task={t} catalog={policiesShown ? catalog : undefined} canOpen={canOpen} canReadRuns={canReadRuns} scheduled={scheduled(t, true)} actions={rowActions(t)} health={health.byTask.get(t.id)?.on ? <HealthCell health={health.byTask.get(t.id)} compact /> : undefined} />
             )}
             footer={
               <Stack direction="row" spacing={2} sx={{ mt: 2, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', rowGap: 1 }}>
