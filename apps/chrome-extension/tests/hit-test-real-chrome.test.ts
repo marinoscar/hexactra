@@ -6,10 +6,7 @@
 // As in banner-real-chrome.test.ts, the extension's own `click` (handleRequest in src/remote.ts) runs unchanged; only its `chrome.*` calls
 // are carried to a real Chrome over its DevTools protocol, so the hit test, the layout and the trusted mouse events are the browser's own.
 // Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
 import { handleRequest, type BridgeRequest } from '../src/remote';
@@ -130,8 +127,7 @@ class Cdp {
   }
 }
 
-let chrome: ChildProcess | null = null;
-let profile = '';
+let chrome: RealChrome | null = null;
 let tab: Cdp;
 
 async function evaluate<T>(expression: string): Promise<T> {
@@ -153,21 +149,9 @@ const req = (selector: string): BridgeRequest => ({ type: 'request', id: 'op-1',
 
 describe.skipIf(!CHROME)('ordinary controls get a real, trusted click, in real headful Chrome (E58.14)', () => {
   beforeAll(async () => {
-    if (!existsSync(CHROME!)) throw new Error(`HEXACTRA_REAL_CHROME=${CHROME} does not exist`);
-    if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
-    profile = mkdtempSync(join(tmpdir(), 'hexactra-hit-'));
     // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
-    chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
-    let port = '';
-    for (let i = 0; i < 100 && !port; i += 1) {
-      await new Promise((r) => setTimeout(r, 100));
-      try {
-        port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]!.trim();
-      } catch {
-        port = '';
-      }
-    }
-    if (!port) throw new Error('Chrome did not open its DevTools port');
+    chrome = await startChrome(CHROME!, 'hexactra-hit-');
+    const port = chrome.port;
     const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     tab = await Cdp.open(targets.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
     await tab.send('Page.enable');
@@ -188,12 +172,11 @@ describe.skipIf(!CHROME)('ordinary controls get a real, trusted click, in real h
     });
   }, 30_000);
 
-  afterAll(() => {
+  afterAll(async () => {
     vi.unstubAllGlobals();
     tab?.close();
-    chrome?.kill('SIGTERM');
-    if (profile) rmSync(profile, { recursive: true, force: true });
-  });
+    await stopChrome(chrome);
+  }, TEARDOWN_MS);
 
   it('a control really covered by a dialog is clicked by script, and the result says what covered it and which extension ran', async () => {
     await load(

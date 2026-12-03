@@ -702,6 +702,20 @@ export const fleetHostWithSigninResponseSchema = fleetHostResponseSchema.extend(
   signinReporting: z
     .enum(['ok', 'fabric_outdated', 'not_reported'])
     .describe('Why profiles may show no sign-in status (#998): fabric_outdated (the fabric is older than sign-in status: update the server), not_reported (the node never reported: update its agent), or ok'),
+  node: z
+    .object({
+      level: z.number().int().nullable().describe("The node agent's level; null for agents older than automatic updates"),
+      build: z.string().nullable().describe('The commit the agent was built from'),
+      requiredLevel: z.number().int().describe('The lowest level this console needs'),
+      latestLevel: z.number().int().describe('The newest level this console knows'),
+      autoUpdate: z.enum(['on', 'paused', 'unavailable']),
+      lastResult: z.enum(['current', 'waiting', 'installed', 'failed']).nullable().describe("The node's last automatic update check"),
+      lastAt: iso.nullable(),
+      updating: z.boolean().describe('Installing an update now: no new run is placed on the host'),
+      status: z.enum(['current', 'update_available', 'outdated']),
+    })
+    .nullable()
+    .describe('The node agent against what this console needs (#1296); null from a fabric older than it'),
 });
 export class FleetHostResponseDto extends createZodDto(fleetHostWithSigninResponseSchema) {}
 
