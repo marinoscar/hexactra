@@ -1,6 +1,6 @@
 // The Home page (#430): what it says, which blocks it renders, what its
 // buttons send, and when it reads the summary again.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestPlatformHost } from '@marinoscar/platform-web/testing';
@@ -159,6 +159,10 @@ function Badge() {
 
 let restore: (() => void) | null = null;
 afterEach(() => {
+  // Unmount first (#1313). Testing Library's own cleanup is an afterEach registered before this one, so it ran after it: a page whose
+  // "onboarded" effect was still pending wrote the key between this clear and the unmount, and the next test's brand-new account was
+  // shown the dashboard. Unmounting flushes that effect, so the clear below removes what it wrote.
+  cleanup();
   restore?.();
   restore = null;
   vi.useRealTimers();
