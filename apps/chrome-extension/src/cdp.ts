@@ -423,11 +423,23 @@ export async function moveTo(tabId: number, x: number, y: number, modifiers = 0)
     await mouseEvent(tabId, 'mouseMoved', x, y, { button: 'none', modifiers });
     return;
   }
+  // The moves go out at a person's pace without waiting for each one's answer (E59.14, #1323): Chrome answers a move only once the page
+  // handled it, at its next frame, so on a page that draws frames slowly (AT&T's sign-in) waiting for each one made a click take 7-9 s.
+  // The answers are awaited together before the press; the browser hands input to the page in the order it was sent.
+  await attach(tabId);
+  const sent: Promise<unknown>[] = [];
   for (const p of pointerPath(pointers.get(tabId), { x, y })) {
-    await mouseEvent(tabId, 'mouseMoved', p.x, p.y, { button: 'none', modifiers });
+    const move = mouseEvent(tabId, 'mouseMoved', p.x, p.y, { button: 'none', modifiers });
+    move.catch(() => undefined); // read below, after the path
+    sent.push(move);
     await wait(between(POINTER_STEP_MS, Math.random()));
   }
-  await wait(between(POINTER_HOVER_MS, Math.random()));
+  const hover = wait(between(POINTER_HOVER_MS, Math.random()));
+  const answers = await Promise.allSettled(sent);
+  await hover;
+  const failed = answers.find((a): a is PromiseRejectedResult => a.status === 'rejected');
+  if (failed) throw failed.reason;
+  pointers.set(tabId, { x, y });
 }
 
 /** A trusted click (or double/triple click) at viewport CSS pixels, after the pointer travelled there (E59.10). */
@@ -438,13 +450,15 @@ export async function clickAt(tabId: number, x: number, y: number, opts: { butto
 
 /**
  * The press and release of a click where the pointer already is, or one step away (E59.10): the caller moved it there with `moveTo` and
- * looked again where the element is now. One `mouseMoved` onto the point, then the press and the release.
+ * looked again where the element is now. One `mouseMoved` onto the point when the pointer is not on it, then the press and the release.
  */
 export async function pressAt(tabId: number, x: number, y: number, opts: { button?: Button; clickCount?: number; modifiers?: string[] } = {}) {
   const button = opts.button ?? 'left';
   const modifiers = modifierMask(opts.modifiers);
   const clicks = opts.clickCount ?? 1;
-  await mouseEvent(tabId, 'mouseMoved', x, y, { button: 'none', modifiers });
+  // A move onto the point only when the pointer is not there yet (E59.14): each move costs the page a frame.
+  const at = pointers.get(tabId);
+  if (!at || at.x !== x || at.y !== y) await mouseEvent(tabId, 'mouseMoved', x, y, { button: 'none', modifiers });
   for (let n = 1; n <= clicks; n++) {
     await mouseEvent(tabId, 'mousePressed', x, y, { button, buttons: BUTTON_BITS[button], clickCount: n, modifiers });
     await mouseEvent(tabId, 'mouseReleased', x, y, { button, buttons: 0, clickCount: n, modifiers });

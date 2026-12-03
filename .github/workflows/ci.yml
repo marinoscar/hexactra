@@ -170,6 +170,14 @@ jobs:
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/invisible-dialog-real-chrome.test.ts 2>&1 | tee /tmp/invisible-dialog.log
           grep -q "5 passed" /tmp/invisible-dialog.log
+      # A page that draws frames slowly (E59.14, #1323, AT&T's sign-in): a trusted click after the pointer path costs a few frames, not one
+      # frame per move of the path (it took 6.8-8.8 s on the owner's run). Real, headful Chromium.
+      - name: Run the slow page click test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/slow-page-click-real-chrome.test.ts 2>&1 | tee /tmp/slow-page-click.log
+          grep -q "1 passed" /tmp/slow-page-click.log
       # Typing into sign-in fields with React-style ids (`:r9:-email`), a selector escaped twice, a field that throws away a script-set
       # value and one that never keeps it (E58.25, #1272): no null `.group` crash, the username and password are checked in the page
       # (flags only) before any submit. E59.10 (#1315): every field is typed with real, trusted keystrokes (a trusted click, select-all +
