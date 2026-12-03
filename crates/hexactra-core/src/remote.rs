@@ -2393,6 +2393,125 @@ impl std::str::FromStr for HostMode {
     }
 }
 
+/// The node agent's level (#1296): a number this repository raises when the
+/// console or the fabric starts to rely on something a node agent does. An
+/// agent reports the level it was built with; agents older than #1296 report
+/// none.
+pub const NODE_LEVEL: u32 = 1;
+
+/// The lowest node agent level the fabric and console of this build need
+/// (#1296). A run on an older node that updates itself waits for the update
+/// ("Updating the node…"); an older node that cannot update itself runs with a
+/// note naming `hexactra agent update`. Never higher than [`NODE_LEVEL`].
+pub const MIN_NODE_LEVEL: u32 = 1;
+
+/// The response header on a host's poll that tells its agent the levels the
+/// fabric needs and has, and how many sessions are open on the host now
+/// (`required=1; latest=1; sessions=0`, #1296). An older agent ignores it.
+pub const NODE_HINT_HEADER: &str = "x-hexactra-node";
+
+/// Whether a node agent installs newer releases by itself (#1296).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoUpdateState {
+    /// It checks the release every hour and installs between runs.
+    On,
+    /// The owner paused it on that node (`hexactra agent auto-update off`).
+    Paused,
+    /// It cannot: an agent older than #1296, a build not installed from a
+    /// release bundle, or an unattended node without its update unit.
+    #[default]
+    Unavailable,
+}
+
+impl AutoUpdateState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Paused => "paused",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+impl std::str::FromStr for AutoUpdateState {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, ()> {
+        match s {
+            "on" => Ok(Self::On),
+            "paused" => Ok(Self::Paused),
+            "unavailable" => Ok(Self::Unavailable),
+            _ => Err(()),
+        }
+    }
+}
+
+/// The outcome of a node's last automatic update check (#1296).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoUpdateResult {
+    /// The node runs the newest release.
+    Current,
+    /// A newer release is out; the node installs it when no session is open.
+    Waiting,
+    /// A newer release was installed and the agent restarted into it.
+    Installed,
+    /// The download, the checksum or the install failed; nothing changed.
+    Failed,
+}
+
+impl AutoUpdateResult {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Waiting => "waiting",
+            Self::Installed => "installed",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+impl std::str::FromStr for AutoUpdateResult {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, ()> {
+        match s {
+            "current" => Ok(Self::Current),
+            "waiting" => Ok(Self::Waiting),
+            "installed" => Ok(Self::Installed),
+            "failed" => Ok(Self::Failed),
+            _ => Err(()),
+        }
+    }
+}
+
+/// A node agent's version against what the fabric needs (#1296), for Fleet
+/// and the Doctor. Display and placement data: it never authorises anything.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeAgentView {
+    /// The agent's level; `None` for agents older than #1296.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
+    /// The commit the agent was built from (7-40 hex), when it knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
+    /// [`MIN_NODE_LEVEL`] of this fabric.
+    pub required_level: u32,
+    /// [`NODE_LEVEL`] of this fabric: the newest level it knows.
+    pub latest_level: u32,
+    pub auto_update: AutoUpdateState,
+    /// The last automatic update check's outcome, when the agent made one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_result: Option<AutoUpdateResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<DateTime<Utc>>,
+    /// The agent is installing an update now: no new session is placed here.
+    #[serde(default)]
+    pub updating: bool,
+}
+
 /// A host agent as seen by the control plane.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2439,6 +2558,10 @@ pub struct HostView {
     /// their meaning.
     #[serde(default)]
     pub profile_status: Vec<ProfileStatus>,
+    /// The node agent's version against what this fabric needs (#1296);
+    /// absent from fabrics older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<NodeAgentView>,
 }
 
 /// Whether a browser profile is signed in to an identity provider (E48,
@@ -5194,6 +5317,7 @@ mod tests {
             running_profiles: vec!["work".into()],
             draining: false,
             last_seen: Utc::now(),
+            node: None,
             profile_status: vec![
                 ProfileStatus {
                     name: "default".into(),

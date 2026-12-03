@@ -3,6 +3,8 @@ import { accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSyn
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
+import type { FleetHost } from '../fleet.js';
+import { nodeVersionCheck } from './auto-update.js';
 import { activate, fetchBundle, type Fetch } from './bundle.js';
 import { ensureChrome, needsSetuidSandbox, sandboxHelperCommands, sandboxHelperReady, chromeFor } from './chrome.js';
 import { DESKTOP_INPUT_PACKAGES, DESKTOP_INPUT_WHY, aptInstallStep, missingPackages } from './desktopTools.js';
@@ -14,6 +16,8 @@ import {
   NODE_USER,
   UNITS,
   detectGpu,
+  enableUpdatePathStep,
+  updateUnitSteps,
   freeDisplay,
   installedDisplay,
   filesDirsStep,
@@ -96,6 +100,8 @@ export interface FleetHostView {
   online: boolean;
   browserConnected: boolean;
   version?: string;
+  /** The node agent against what the console needs, and its automatic updates (#1296). */
+  node?: FleetHost['node'];
 }
 
 export function readState(paths: AgentPaths): AgentState | null {
@@ -526,6 +532,13 @@ export async function agentDoctor(d: AgentDeps, layout: NodeLayout = DEFAULT_LAY
     const extension = { released: await releasedExtension(d.paths.chromePolicyFile, d.fetch), connected: connectedByProfile(d.exec, UNITS.agent, 'system') };
     checks.push(...profileSigninChecks(d, `${layout.home}/profiles`, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER, extension }));
     checks.push(...nodeFilesChecks(d, { profilesDir: `${layout.home}/profiles` }, { bin: `${layout.opt}/agent/current/bin/hexactra-agent`, runAs: NODE_USER }));
+    // The node's agent against what the console needs, and its automatic updates (#1296), from Fleet.
+    try {
+      const nodeCheck = nodeVersionCheck((await d.api().get<FleetHostView[]>('/fleet/hosts')).find((h) => h.id === u.state!.hostId) as FleetHost | undefined);
+      if (nodeCheck) checks.push(nodeCheck);
+    } catch {
+      // Fleet unreachable: the fleet check says so.
+    }
   }
   if (!s) {
     if (!u.state) add('agent', false, 'not installed: run `hexactra agent install`');
@@ -535,6 +548,8 @@ export async function agentDoctor(d: AgentDeps, layout: NodeLayout = DEFAULT_LAY
   add('credential', existsSync(d.paths.credential), existsSync(d.paths.credential) ? 'present (0600)' : 'missing: run `hexactra agent install --reenroll`');
   if (s.service) add('service', st.service?.active === 'active', `${UNIT_NAME}: ${st.service?.active ?? 'unknown'} (${st.service?.sub ?? 'unknown'})`);
   add('fleet', !!st.fleet?.online, st.fleet ? `${st.fleet.online ? 'online' : 'offline'}${st.fleet.browserConnected ? ', extension connected' : ', extension not connected yet'}` : (st.fleetError ?? 'unknown'));
+  const nodeCheck = nodeVersionCheck(st.fleet as FleetHost | null);
+  if (nodeCheck) checks.push(nodeCheck);
   if (!u.state) checks.push(...profileSigninChecks(d, d.paths.profilesDir));
   // Agent files (E57.9): the person's Chrome in attended mode, else this agent's own profiles.
   if (s.attended) checks.push(...nodeFilesChecks(d, { attended: true }));
@@ -746,33 +761,42 @@ export function updateUnattended(d: AgentDeps, interactive = true, layout: NodeL
   // Packages added since the node was installed (the desktop tools, #373).
   const packages = aptInstallStep(missingPackages(d, APT_PACKAGES), 'packages added since this node was installed');
   const changed = bundleId !== s.bundle;
-  if (!changed && packages.length === 0) {
-    d.log(`Unattended node already up to date (${bundleId})`);
-    return;
-  }
-  const target = `${layout.opt}/agent/${bundleId}`;
-  runPrivileged(
-    d,
-    [
-      ...packages,
-      ...(changed
-        ? [
-            { what: `copy the agent ${bundleId} to ${target}`, argv: ['install', '-d', '-m', '0755', target] },
-            { what: 'copy the agent files', argv: ['cp', '-a', '--no-preserve=ownership', `${dir}/.`, `${target}/`] },
-            { what: 'point the agent at this version', argv: ['ln', '-sfn', target, `${layout.opt}/agent/current`] },
-          ]
-        : []),
-      // Agent files (E57.9): a node installed before them gets its directories on update.
-      filesDirsStep(layout),
-      { what: 'restart the unattended agent', argv: ['systemctl', 'restart', UNITS.agent] },
-    ],
-    interactive,
-  );
-  if (changed) {
-    writeUnattended(d.paths.agentDir, { ...s, bundle: bundleId, updatedAt: new Date().toISOString() });
-    d.log(`Unattended agent updated to ${bundleId}`);
-  } else {
-    d.log('Unattended node: missing packages installed');
+  // Automatic updates (#1296): a node installed before them gets the update units now.
+  const stage = mkdtempSync(join(tmpdir(), 'hexactra-node-'));
+  try {
+    const updateUnits = updateUnitSteps(stage, layout);
+    if (!changed && packages.length === 0 && updateUnits.length === 0) {
+      d.log(`Unattended node already up to date (${bundleId})`);
+      return;
+    }
+    const target = `${layout.opt}/agent/${bundleId}`;
+    runPrivileged(
+      d,
+      [
+        ...packages,
+        ...(updateUnits.length ? [...updateUnits, { what: 'reload systemd', argv: ['systemctl', 'daemon-reload'] }, enableUpdatePathStep()] : []),
+        ...(changed
+          ? [
+              { what: `copy the agent ${bundleId} to ${target}`, argv: ['install', '-d', '-m', '0755', target] },
+              { what: 'copy the agent files', argv: ['cp', '-a', '--no-preserve=ownership', `${dir}/.`, `${target}/`] },
+              { what: 'point the agent at this version', argv: ['ln', '-sfn', target, `${layout.opt}/agent/current`] },
+            ]
+          : []),
+        // Agent files (E57.9): a node installed before them gets its directories on update.
+        filesDirsStep(layout),
+        { what: 'restart the unattended agent', argv: ['systemctl', 'restart', UNITS.agent] },
+      ],
+      interactive,
+    );
+    if (changed) {
+      writeUnattended(d.paths.agentDir, { ...s, bundle: bundleId, updatedAt: new Date().toISOString() });
+      d.log(`Unattended agent updated to ${bundleId}`);
+    } else {
+      d.log('Unattended node: missing packages and units installed');
+    }
+    if (updateUnits.length) d.log('Automatic updates set up: the node installs newer releases by itself between runs (`hexactra agent auto-update off` pauses them).');
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use axum::{
     extract::{DefaultBodyLimit, Extension, Path, Query, Request, State},
-    http::{header, StatusCode},
+    http::{header, HeaderName, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
@@ -25,7 +25,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::credentials::{CredentialError, Credentials, Principal};
-use super::store::{RuntimeStore, StoreError};
+use super::store::{NodeReport, RuntimeStore, StoreError};
 
 /// Default time a caller waits for an action result.
 pub const DEFAULT_ACTION_TIMEOUT: Duration = Duration::from_secs(30);
@@ -435,6 +435,57 @@ struct PollQuery {
     /// (E57.14). An agent that names none is
     /// handed none of them.
     caps: Option<String>,
+    /// The agent's level and build (#1296); agents older than it send none.
+    level: Option<u32>,
+    build: Option<String>,
+    /// Automatic update: `on`, `paused` or `unavailable`, the last check's
+    /// outcome (`current`, `waiting`, `installed`, `failed`) and its time
+    /// (Unix seconds). Codes only: never free text in a URL.
+    au: Option<String>,
+    au_result: Option<String>,
+    au_at: Option<i64>,
+    /// The agent is installing an update: place no new session here.
+    #[serde(default)]
+    updating: bool,
+}
+
+impl PollQuery {
+    fn node_report(&self) -> NodeReport {
+        let build = self
+            .build
+            .as_deref()
+            .filter(|b| (7..=40).contains(&b.len()) && b.bytes().all(|c| c.is_ascii_hexdigit()))
+            .map(str::to_ascii_lowercase);
+        NodeReport {
+            level: self.level,
+            build,
+            auto_update: self
+                .au
+                .as_deref()
+                .and_then(|a| a.parse().ok())
+                .unwrap_or_default(),
+            last_result: self.au_result.as_deref().and_then(|r| r.parse().ok()),
+            last_at: self
+                .au_at
+                .and_then(|t| chrono::DateTime::<chrono::Utc>::from_timestamp(t, 0)),
+            updating: self.updating,
+        }
+    }
+}
+
+/// The poll's `x-hexactra-node` header (#1296): the levels this fabric needs
+/// and has, and the sessions open on the host now.
+fn node_hint(s: &ApiState, host_id: Uuid) -> (HeaderName, HeaderValue) {
+    let v = format!(
+        "required={}; latest={}; sessions={}",
+        hexactra_core::remote::MIN_NODE_LEVEL,
+        hexactra_core::remote::NODE_LEVEL,
+        s.store.open_sessions_on(host_id)
+    );
+    (
+        HeaderName::from_static(hexactra_core::remote::NODE_HINT_HEADER),
+        HeaderValue::from_str(&v).expect("ascii header"),
+    )
 }
 
 fn split_list(s: &Option<String>) -> Vec<String> {
@@ -450,8 +501,8 @@ fn split_list(s: &Option<String>) -> Vec<String> {
     get,
     path = "/v1/hosts/{host_id}/next",
     tag = "agent",
-    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends"), ("caps" = Option<String>, Query, description = "Comma-separated newer actions this agent runs (`upload_file`, `download_pull`, `print_pdf`, `save_dialog`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once")),
-    responses((status = 200, description = "An operation, `{ \"command\": … }` or `{ \"session_closed\": … }`", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
+    params(("host_id" = Uuid, Path,), ("wait_ms" = Option<u64>, Query,), ("browser_connected" = Option<bool>, Query,), ("on_demand" = Option<bool>, Query,), ("profiles" = Option<String>, Query, description = "Comma-separated profiles the host has"), ("running" = Option<String>, Query, description = "Comma-separated profiles running now"), ("commands" = Option<bool>, Query, description = "The agent accepts host commands"), ("session_events" = Option<bool>, Query, description = "The agent wants to hear when a session ends"), ("caps" = Option<String>, Query, description = "Comma-separated newer actions this agent runs (`upload_file`, `download_pull`, `print_pdf`, `save_dialog`). An action that needs one is never handed to an agent that did not name it: the operation fails `unsupported` at once"), ("level" = Option<u32>, Query, description = "The agent's node level (#1296)"), ("build" = Option<String>, Query, description = "The commit the agent was built from (hex)"), ("au" = Option<String>, Query, description = "Automatic update: `on`, `paused` or `unavailable`"), ("au_result" = Option<String>, Query, description = "The last automatic update check: `current`, `waiting`, `installed` or `failed`"), ("au_at" = Option<i64>, Query, description = "When it ran (Unix seconds)"), ("updating" = Option<bool>, Query, description = "The agent is installing an update: no new session is placed on the host")),
+    responses((status = 200, description = "An operation, `{ \"command\": … }` or `{ \"session_closed\": … }`. Every answer carries `x-hexactra-node: required=<level>; latest=<level>; sessions=<open sessions on the host>` (#1296)", body = HostWork), (status = 204, description = "Nothing to do"), (status = 404, description = "Unknown host"), (status = 401, description = "Missing or invalid token"), (status = 403, description = "Token not allowed here"))
 )]
 async fn next_operation(
     State(s): State<ApiState>,
@@ -464,6 +515,7 @@ async fn next_operation(
     s.store.set_host_on_demand(host_id, q.on_demand)?;
     s.store.set_host_session_events(host_id, q.session_events)?;
     s.store.set_host_caps(host_id, split_list(&q.caps))?;
+    s.store.set_host_node(host_id, q.node_report())?;
     if q.profiles.is_some() {
         s.store
             .set_host_profiles(host_id, split_list(&q.profiles), split_list(&q.running))?;
@@ -475,16 +527,18 @@ async fn next_operation(
     {
         Some(HostWork::Operation(op)) => {
             tracing::info!(op_id = %op.id, kind = op.action.kind(), "operation dispatched");
-            Ok(Json(op).into_response())
+            Ok(([node_hint(&s, host_id)], Json(op)).into_response())
         }
         Some(work @ HostWork::Command { .. }) => {
             if let HostWork::Command { command } = &work {
                 tracing::info!(command_id = %command.id, kind = command.command.kind(), "host command dispatched");
             }
-            Ok(Json(work).into_response())
+            Ok(([node_hint(&s, host_id)], Json(work)).into_response())
         }
-        Some(work @ HostWork::SessionClosed { .. }) => Ok(Json(work).into_response()),
-        None => Ok(StatusCode::NO_CONTENT.into_response()),
+        Some(work @ HostWork::SessionClosed { .. }) => {
+            Ok(([node_hint(&s, host_id)], Json(work)).into_response())
+        }
+        None => Ok(([node_hint(&s, host_id)], StatusCode::NO_CONTENT).into_response()),
     }
 }
 
