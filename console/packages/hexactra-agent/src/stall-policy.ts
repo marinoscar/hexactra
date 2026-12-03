@@ -9,6 +9,8 @@ type Ctx = RunContext<HarnessMemory>;
 export function nextTier(ctx: Ctx): Tier | null {
   const { policy, routing } = ctx.ports.policy;
   if ((ctx.memory.escalations ?? 0) >= policy.stall.maxEscalations) return null;
+  // On the deployment's capable model (E59.6) a tier change would change nothing the model call sees.
+  if (ctx.memory.onCapableModel) return null;
   for (let r = tierRank(ctx.tier) + 1; r <= tierRank(policy.maxTier); r += 1) {
     const t = TIERS[r]!;
     if (routing.problem(t)) continue;

@@ -7,7 +7,7 @@ import { noReportResult, stoppedResult } from './outcome-text';
 import type { RunContext } from './run-context';
 import { clearStallEvidence, lastActions, nudgeText, stallHandoffPrompt, stallWrapUpInstruction, type StallSignal } from './stall';
 import { stallResponse, nextTier } from './stall-policy';
-import { switchTier } from './tiers';
+import { moveToCapable, routeNow, shouldMoveToCapable, switchTier } from './tiers';
 import { withinMs } from './time';
 import { clip } from './text';
 import { offerTools } from './execute-tool';
@@ -84,7 +84,7 @@ export async function wrapUp(ctx: Ctx, profile: Profile, cause: BudgetKey | Stal
     await ports.telemetry.within(() =>
       ports.model.runTools({
         // The current tier's model and effort (#403); the wrap-up keeps its own small output cap.
-        route: ports.policy.routing.route(ctx.tier),
+        route: routeNow(ctx),
         instructions: profile.instructions,
         input,
         tools: finishTool,
@@ -125,7 +125,11 @@ const STALL_NOTE = {
  */
 export async function respondToStall(ctx: Ctx, profile: Profile, signal: StallSignal): Promise<RunOutcome | null> {
   const { memory, state } = ctx;
-  const response = stallResponse(ctx);
+  // Counted only for a tier whose model is known not fit (E59.6): a run on fit models keeps its memory exactly as before.
+  if (ctx.ports.policy.routing.fit?.(ctx.tier) === false) memory.tierStalls = (memory.tierStalls ?? 0) + 1;
+  // A model that cannot drive a browser stalled twice (E59.6, #1297): move to the deployment's capable model instead.
+  const toCapable = shouldMoveToCapable(ctx, nextTier(ctx));
+  const response = toCapable ? null : stallResponse(ctx);
   // The screen when the stall was signalled (#541), on the latest step unless it already has a picture.
   const latest = await ctx.ports.store.getStep(state.seq);
   if (latest && !latest.screenshotKey) await ctx.attachShot(state.seq, 'failure', await ctx.shoot('failure'));
@@ -135,6 +139,10 @@ export async function respondToStall(ctx: Ctx, profile: Profile, signal: StallSi
   // Every answer to a stall is in the trace (E52.2): a nudge left none before. An escalation's routing step already says why. The
   // words are the harness's own, from the signal, never the model's.
   const noteStall = (did: keyof typeof STALL_NOTE) => ctx.note('note', null, `Stalled: ${signal.reason}. ${STALL_NOTE[did]}`, { ok: false });
+  if (toCapable) {
+    await moveToCapable(ctx, signal.reason);
+    return null;
+  }
   if (response === 'nudge') {
     memory.pendingNudge = nudgeText(signal.reason, lastActions(ctx.stall));
     memory.stallsHere = (memory.stallsHere ?? 0) + 1;

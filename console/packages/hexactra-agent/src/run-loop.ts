@@ -8,7 +8,7 @@ import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, re
 import { ModelUnavailable, type ModelRoute } from './ports';
 import type { RunContext } from './run-context';
 import { MAX_IDLE_CHUNKS, observePage, type StallSignal } from './stall';
-import { escalateBeforeGivingUp, maybeDeEscalate } from './tiers';
+import { escalateBeforeGivingUp, maybeDeEscalate, routeNow } from './tiers';
 import { clip } from './text';
 import { LeaseLost, StopLoop, structuredPatch, TIER_LABEL, type HarnessMemory, type RunOutcome } from './types';
 
@@ -86,7 +86,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     const extraStatus = (await profile.statusLines?.(ctx)) ?? [];
     const status = extraStatus.length ? `${baseStatus}\n${extraStatus.join('\n')}` : baseStatus;
     await ctx.setActivity('thinking');
-    const tierRoute = ports.policy.routing.route(ctx.tier);
+    const tierRoute = routeNow(ctx);
     const callTools = (withImage: boolean, route: ModelRoute) =>
       ports.telemetry.within(() =>
         ports.model.runTools({
@@ -148,7 +148,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
         result = await attempt(tierRoute);
       } catch (e) {
         // The provider is down, overloaded or rate-limiting: this chunk once more on the tier's fallback model, then back to the primary (#405).
-        const fallback = e instanceof ModelUnavailable && policy.allowProviderFallback ? ports.policy.routing.fallback(ctx.tier) : null;
+        const fallback = e instanceof ModelUnavailable && policy.allowProviderFallback && !memory.onCapableModel ? ports.policy.routing.fallback(ctx.tier) : null;
         if (!fallback || !(e instanceof ModelUnavailable)) throw e;
         memory.log.push(`(The ${TIER_LABEL[ctx.tier]} model could not be reached (${e.code}): this round runs on its fallback model.)`);
         ports.telemetry.modelFailed(rawError(e), tracedModel);
