@@ -155,6 +155,7 @@ model User {
 
   // composed from app:kgraph.prisma
   kgSiteFacts        KgSiteFact[]
+  kgSignInRoutines   KgSignInRoutine[]
   kgLedger           KgLedger[]
   kgTraces           KgTrace[]
   kgTaskSettings     KgTaskSettings[]

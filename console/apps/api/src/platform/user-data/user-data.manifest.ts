@@ -98,6 +98,7 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'KgTrace', category: 'kgraph' },
   { model: 'KgLedger', category: 'kgraph' },
   { model: 'KgSiteFact', category: 'kgraph' },
+  { model: 'KgSignInRoutine', category: 'kgraph' },
   // The guided profile sign-ins a person started (E48.4): host, profile and outcome, no email.
   { model: 'ProfileSigninSession', category: 'browser-tasks' },
   // AI usage summed per hour (#732): the same category as the ledger it sums (`AiUsageEvent`).

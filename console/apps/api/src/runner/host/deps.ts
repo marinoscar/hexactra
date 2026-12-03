@@ -9,6 +9,7 @@ import type { AgentFilesService } from '../../agent-files/agent-files.service';
 import type { ApprovalRulesService } from '../../approvals/approval-rules.service';
 import type { FabricClient } from '../../fabric/fabric.client';
 import type { KgraphAfterRun } from '../../kgraph/kgraph-compile.job';
+import type { KgraphSignInRoutines } from '../../kgraph/sign-in-routines.service';
 import type { KgraphEnabledService } from '../../kgraph/kgraph-enabled.service';
 import type { PrismaProcedureStore } from '../../kgraph/prisma-procedure-store';
 import type { KgraphSiteFactsService } from '../../kgraph/site-facts.service';
@@ -63,6 +64,8 @@ export interface HostDeps {
   kgraphSiteFacts?: Pick<KgraphSiteFactsService, 'propose' | 'activeFor' | 'offeredTo' | 'recordOffered' | 'markUsed' | 'afterRun'>;
   /** After a run's final transition (E46.7): enqueues the compile job when the run was captured. Best effort. */
   kgraphAfterRun?: Pick<KgraphAfterRun, 'finished'>;
+  /** Site sign-in routines (E59.1): absent, and no run replays one. */
+  kgraphSignIn?: Pick<KgraphSignInRoutines, 'usesRoutines' | 'active' | 'recordReplay'>;
   /** Web search (E50.5, E50.7): who answers for the owner, and the port of a run. Absent without the module: no run is offered web search. */
   webSearch?: Pick<WebSearchService, 'system' | 'userSettings' | 'candidates' | 'costOf' | 'forUser'>;
   /** `web_fetch` on the console server (E50.6): the port of a run. Absent: no run is offered `web_fetch`. */
