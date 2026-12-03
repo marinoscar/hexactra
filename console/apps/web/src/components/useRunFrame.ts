@@ -10,7 +10,7 @@ export interface RunFrame {
   /** The last fetch failed: the frame on screen (if any) is getting old. */
   failing: boolean;
   /** Frames arrive as a live stream (#1300); false while the 2 s screenshot is used. */
-  streaming: boolean;
+  streaming?: boolean;
 }
 
 const NONE: RunFrame = { src: null, shotAt: null, failing: false, streaming: false };
