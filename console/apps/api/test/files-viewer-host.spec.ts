@@ -33,7 +33,7 @@ interface PngImage {
 }
 // pngjs has no types of its own: the little the tests use.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { PNG } = require('pngjs') as { PNG: { new (o: { width: number; height: number }): PngImage; sync: { write(p: PngImage): Buffer } } };
+const { PNG } = require('pngjs') as { PNG: { new (o: { width: number; height: number }): PngImage; sync: { write(p: PngImage, o?: { filterType?: number }): Buffer } } };
 
 const OWNER: FileOwner = { userId: 'user-1' };
 const fixture = (name: string): Buffer => readFileSync(join(__dirname, 'fixtures', 'file-read', name));
@@ -139,7 +139,9 @@ describe('the renderer, in its own thread', () => {
     const big = new PNG({ width: 3200, height: 1800 });
     big.data.fill(255);
     for (let x = 0; x < 3200; x++) for (let y = 800; y < 1000; y++) big.data.fill(0, (y * 3200 + x) * 4, (y * 3200 + x) * 4 + 3);
-    s.put('big', 'panorama.png', PNG.sync.write(big));
+    // One filter for every row (#1313): pngjs's default tries all five per row in JavaScript, which inside Jest's sandbox took ~30 s for
+    // these 5.8 million pixels and ran the test past its timeout on a busy CI runner. The renderer decodes any filter alike.
+    s.put('big', 'panorama.png', PNG.sync.write(big, { filterType: 0 }));
     const port = viewerPort(s.store, OWNER);
     const png = await port.render('png', ALL, { signal: signal() });
     expect(png).toEqual({ kind: 'image', total: 1, pages: [{ page: 1, text: null, image: { mime: 'image/png', base64: fixture('receipt.png').toString('base64'), width: 600, height: 400 } }] });
