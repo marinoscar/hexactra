@@ -113,10 +113,11 @@ describe('type with expect_origin', () => {
   });
 
   it('does not say nothing was typed when the tab leaves after the typing, before the submit', async () => {
+    // The tab leaves once the field holds the value (the mock's keys do not insert text, so the script path types it, E59.10).
     const run = chromeMock.scripting.executeScript.getMockImplementation()!;
     chromeMock.scripting.executeScript.mockImplementation(async (a) => {
       const out = await run(a);
-      tab.url = 'https://evil.example.test/';
+      if (value()) tab.url = 'https://evil.example.test/';
       return out;
     });
     const r = await handleRequest(req({ type: 'type', selector: '#pw', text: 'hunter2', submit: true, expect_origin: HERE, tab_id: 1 }));

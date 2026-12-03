@@ -185,7 +185,8 @@ describe('the selector actions with a deep selector', () => {
       },
     };
   });
-  const req = (action: Record<string, unknown>): BridgeRequest => ({ type: 'request', id: 'r1', action: action as never, deadline_ms: 10_000 });
+  // A deadline in the future (an absolute time): a trusted typing paces its keys (E59.10), so it is not answered at once.
+  const req = (action: Record<string, unknown>): BridgeRequest => ({ type: 'request', id: 'r1', action: action as never, deadline_ms: Date.now() + 10_000 });
 
   it('click puts the resolver in the frame first, then clicks the shadow button with real input', async () => {
     page();

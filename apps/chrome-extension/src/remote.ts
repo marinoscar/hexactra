@@ -533,7 +533,9 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
   if (el instanceof w.HTMLInputElement || el instanceof w.HTMLTextAreaElement) {
     const proto = el instanceof w.HTMLInputElement ? w.HTMLInputElement.prototype : w.HTMLTextAreaElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    const next = (clear ? '' : el.value) + text;
+    // After keys that did not all land (E59.10): what the field held before the typing began, so nothing is typed twice.
+    const stash = (globalThis as unknown as Record<string, { el: Element; value: string } | null | undefined>).__hexactraTypeBefore;
+    const next = (clear ? '' : stash && stash.el === el ? stash.value : el.value) + text;
     if (setter) setter.call(el, next);
     else el.value = next;
     el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
@@ -565,6 +567,179 @@ export function pageType(selector: string, text: string, clear: boolean, submit:
     }
   }
   return {};
+}
+
+/**
+ * Get a field ready for trusted typing (E59.10, #1315): the origin guard, the field focused (by script only when the trusted click did not
+ * focus it), its content selected for `clear` (a trusted Backspace then empties it) or the caret put at its end. What the field held
+ * before is kept in the page (never returned) so a fallback after keys that did not land types nothing twice. Only flags leave the page.
+ */
+export function pageTypeFocus(selector: string, clear: boolean, expectOrigin: string | null = null) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  if (expectOrigin !== null && location.origin !== expectOrigin) {
+    return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed' };
+  }
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el) return { __error: `no element matches ${selector}; nothing was typed` };
+  const w = (el.ownerDocument.defaultView ?? window) as typeof window;
+  const field = el instanceof w.HTMLInputElement || el instanceof w.HTMLTextAreaElement;
+  if (!field && !el.isContentEditable) return { __error: `element ${selector} is not editable` };
+  const deepActive = () => {
+    let a: Element | null = document.activeElement;
+    for (let i = 0; i < 32 && a; i += 1) {
+      if (a.shadowRoot?.activeElement) {
+        a = a.shadowRoot.activeElement;
+        continue;
+      }
+      if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
+        let d: Document | null = null;
+        try {
+          d = (a as HTMLIFrameElement).contentDocument;
+        } catch {
+          d = null;
+        }
+        if (d?.activeElement && d.activeElement !== d.body) {
+          a = d.activeElement;
+          continue;
+        }
+      }
+      break;
+    }
+    return a;
+  };
+  const current = field ? (el as HTMLInputElement).value : (el.textContent ?? '');
+  (globalThis as unknown as Record<string, unknown>).__hexactraTypeBefore = clear ? null : { el, value: current };
+  if (deepActive() !== el) {
+    try {
+      el.focus({ preventScroll: false });
+    } catch {
+      el.focus();
+    }
+  }
+  let needsEnd = false;
+  if (field) {
+    const f = el as HTMLInputElement;
+    if (clear) {
+      try {
+        f.select();
+      } catch {
+        // A field that cannot be selected: the emptying step clears it.
+      }
+    } else {
+      try {
+        f.setSelectionRange(f.value.length, f.value.length);
+      } catch {
+        // `email` and `number` fields have no caret API: a trusted End puts it at the end.
+        needsEnd = f.value !== '';
+      }
+    }
+  } else {
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    if (!clear) range.collapse(false);
+    const sel = w.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+  return { focused: deepActive() === el, filled: clear && current !== '', needsEnd };
+}
+
+/** Whether the field has the tab's keyboard focus now (E59.10): checked before every key of a sensitive typing. Only a flag. */
+export function pageTypeFocused(selector: string) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector);
+  let a: Element | null = document.activeElement;
+  for (let i = 0; i < 32 && a; i += 1) {
+    if (a.shadowRoot?.activeElement) {
+      a = a.shadowRoot.activeElement;
+      continue;
+    }
+    if (a.tagName === 'IFRAME' || a.tagName === 'FRAME') {
+      let d: Document | null = null;
+      try {
+        d = (a as HTMLIFrameElement).contentDocument;
+      } catch {
+        d = null;
+      }
+      if (d?.activeElement && d.activeElement !== d.body) {
+        a = d.activeElement;
+        continue;
+      }
+    }
+    break;
+  }
+  return { focused: Boolean(el) && a === el };
+}
+
+/**
+ * After the trusted Backspace of a `clear` (E59.10): a field that still holds something (a select-all the page refused) is emptied with
+ * the setter, the one script write of a trusted typing. The origin guard first.
+ */
+export function pageTypeEmpty(selector: string, expectOrigin: string | null = null) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  if (expectOrigin !== null && location.origin !== expectOrigin) {
+    return { __error: 'origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed' };
+  }
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el) return { __error: `no element matches ${selector}; nothing was typed` };
+  const w = (el.ownerDocument.defaultView ?? window) as typeof window;
+  if (el instanceof w.HTMLInputElement || el instanceof w.HTMLTextAreaElement) {
+    if (el.value === '') return { emptied: 'keys' };
+    const proto = el instanceof w.HTMLInputElement ? w.HTMLInputElement.prototype : w.HTMLTextAreaElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, '');
+    else el.value = '';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+    return { emptied: 'setter' };
+  }
+  if ((el.textContent ?? '') === '') return { emptied: 'keys' };
+  const range = el.ownerDocument.createRange();
+  range.selectNodeContents(el);
+  const sel = w.getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+  el.ownerDocument.execCommand('delete');
+  return { emptied: 'setter' };
+}
+
+/**
+ * What a trusted typing left in the field (E59.10, #1315), compared in the page; only flags leave it, never the value or its length:
+ * - `holds`: what was meant, exactly or as the page formatted it (case, spaces and punctuation aside; a password by its length);
+ * - `unchanged`: the keys did not land at all (the caller types by script once);
+ * - `changed`: the page made it something else (a mask, a formatter, a script that rewrites it);
+ * - `gone`: the field is no longer there (the page moved on).
+ * `login`: a sign-in field (a username, an email, a password), as `pageType` says.
+ */
+export function pageTypeLanded(selector: string, text: string, clear: boolean) {
+  // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el) return { state: 'gone', login: false };
+  const w = (el.ownerDocument.defaultView ?? window) as typeof window;
+  const stash = (globalThis as unknown as Record<string, { el: Element; value: string } | null | undefined>).__hexactraTypeBefore;
+  const before = !clear && stash && stash.el === el ? stash.value : null;
+  const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}@]/gu, '');
+  const field = el instanceof w.HTMLInputElement || el instanceof w.HTMLTextAreaElement;
+  const value = field ? (el as HTMLInputElement).value : (el.textContent ?? '');
+  const base = clear ? '' : (before ?? '');
+  const expected = base + text;
+  let holds: boolean;
+  if (field) {
+    const password = el instanceof w.HTMLInputElement && el.type === 'password';
+    holds = value === expected || (norm(expected) !== '' && norm(value) === norm(expected)) || (password && [...value].length === [...expected].length);
+  } else {
+    holds = text === '' ? value === base : norm(value).includes(norm(text)) || value.includes(text);
+  }
+  const unchanged = !holds && (value === base || (before !== null && value === before));
+  let login = false;
+  if (el instanceof w.HTMLInputElement && text !== '') {
+    const hint = `${el.getAttribute('autocomplete') ?? ''} ${el.name} ${el.id}`.toLowerCase();
+    login = el.type === 'password' || el.type === 'email' || /user|email|login|member|account|current-password/.test(hint);
+  }
+  return { state: holds ? 'holds' : unchanged ? 'unchanged' : 'changed', login };
 }
 
 /**
@@ -1419,38 +1594,110 @@ async function uploadClickPoint(tabId: number, target: UploadTarget): Promise<{ 
 /** How long a sign-in field is left to settle before what it holds is checked (E58.25): a site's own script may rewrite it. */
 export const TYPE_SETTLE_MS = 150;
 
+/** The pause before each key of a trusted typing (E59.10, #1315): a person's pace, a fixed range, no setting. */
+export const KEY_PAUSE_MS: readonly [number, number] = [25, 75];
+/** Longer text (a message, a note) is typed without the pause, so a long typing stays inside its action's time. */
+export const KEY_PAUSE_MAX_CHARS = 64;
+
+/** A sensitive typing whose field lost the focus part-way (E59.10): the rest is not typed, so no key goes to another field. */
+export const FIELD_LOST_FOCUS = 'the field lost the keyboard focus while it was typed: the rest was not typed and nothing was submitted';
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Type into a field and, for a sign-in field (a username, an email, a password), check what it holds once it settled (E58.25, #1272):
- * the username must equal what was meant, the password must have the secret's length. Both are compared in the page; only a flag
- * leaves it, never the value or its length. On a mismatch the field is cleared and typed once more with real keys; when it still does
- * not hold it, it is cleared and nothing is submitted.
+ * Type into a field with real, trusted input, as a person does (E59.10, #1315): a trusted click on the field (its hit-test point, E52.1),
+ * a trusted select-all and Backspace for `clear`, then one trusted key event per character (`cdp.typeText`) with a small pause between
+ * keys. A site's bot sensor sees keystrokes, not a value set by script. The origin guard runs before every key; a sensitive typing also
+ * checks before every key that the field still has the focus. Then what the field holds is checked in the page (flags only):
+ * - what was meant, exactly or as the page formatted it: done (`method: 'keys'`; a sign-in field also `landed: true`);
+ * - nothing landed (keys that did not reach the field): typed once by script, and the result says so (`method: 'synthetic'`, `why`);
+ * - something else (the page's mask, formatter or script changed it): an ordinary field keeps it (`adjusted: true`); a sign-in field is
+ *   cleared and nothing is submitted (`FIELD_DID_NOT_KEEP`); a secret is never typed twice with keys.
+ * Without the debugger, or when the field cannot get the focus, the script path types it (E58.25's sign-in check still applies).
  */
-async function typeChecked(tab: chrome.tabs.Tab, action: { selector: string; text: string; clear?: boolean; expect_origin?: string }) {
-  const expect = action.expect_origin ?? null;
-  const typed = (await inPage(tab.id!, pageType, [action.selector, action.text, !!action.clear, false, expect])) as { landed?: boolean; login?: boolean };
-  const { login, ...result } = typed;
-  if (!login || !action.clear) return result;
-  const holds = async () => {
-    await new Promise((r) => setTimeout(r, TYPE_SETTLE_MS));
-    return (await inPage(tab.id!, pageFieldHolds, [action.selector, action.text]).catch(() => ({ holds: null }))).holds;
+async function typeTrusted(tab: chrome.tabs.Tab, action: { selector: string; text: string; clear?: boolean; sensitive?: boolean; expect_origin?: string }) {
+  const expect = action.expect_origin;
+  const exp = expect ?? null;
+  const clear = !!action.clear;
+  const { selector, text } = action;
+  const sensitive = !!action.sensitive || expect !== undefined;
+  const settled = async () => {
+    await pause(TYPE_SETTLE_MS);
+    return (await inPage(tab.id!, pageTypeLanded, [selector, text, clear]).catch(() => ({ state: 'gone', login: false }))) as { state: string; login: boolean };
   };
-  if ((await holds()) !== false) return result;
-  // Once more, cleared first, with real keys (what a person does); the script setter when the debugger cannot type.
-  await inPage(tab.id!, pageType, [action.selector, '', true, false, expect]);
-  const guard = action.expect_origin === undefined ? undefined : async () => assertTabOrigin(await resolveTab(tab.id), action.expect_origin);
+  const emptyAndRefuse = async (): Promise<never> => {
+    await inPage(tab.id!, pageTypeEmpty, [selector, exp]).catch(() => undefined);
+    throw new ActionError(FIELD_DID_NOT_KEEP);
+  };
+  // The last resort: the value setter and an untrusted `input` event, which a site's bot sensor may notice. The result says so and why.
+  const script = async (why: string, extra: Record<string, unknown> = {}) => {
+    const typed = (await inPage(tab.id!, pageType, [selector, text, clear, false, exp])) as { landed?: boolean; login?: boolean };
+    const out = { method: 'synthetic', why, ...extra };
+    if (!typed.login || !clear) return out;
+    const after = await settled();
+    if (after.state === 'holds' || after.state === 'gone') return { ...out, landed: true };
+    return emptyAndRefuse();
+  };
+  const isRefusal = (e: unknown) => e instanceof Error && (e.message.startsWith('origin_mismatch') || e.message === FIELD_LOST_FOCUS);
+  const debuggerError = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+  if (!cdp.cdpAvailable()) return script('no_debugger');
+  const guardOrigin = async () => {
+    if (expect !== undefined) assertTabOrigin(await resolveTab(tab.id), expect);
+  };
+  // 1. A trusted click on the field, where a person clicks. Not reachable (covered, no layout): it is focused by script below.
+  let where: { point?: { x: number; y: number } | null } = {};
   try {
-    await viaCdp(() => cdp.typeText(tab.id!, action.text, guard));
-  } catch (e) {
-    if (e instanceof Error && e.message.startsWith('origin_mismatch')) throw e;
-    await inPage(tab.id!, pageType, [action.selector, action.text, true, false, expect]);
+    where = (await inPage(tab.id!, pageClickPoint, [selector, false])) as typeof where;
+  } catch {
+    // The focus step below says what is wrong with the selector or the field, with "nothing was typed".
   }
-  if ((await holds()) !== false) return { ...result, landed: true, retyped: true };
-  await inPage(tab.id!, pageType, [action.selector, '', true, false, expect]).catch(() => undefined);
-  throw new ActionError(FIELD_DID_NOT_KEEP);
+  if (where.point) {
+    await guardOrigin();
+    try {
+      const at = await aim(tab.id!, selector, where.point);
+      await guardOrigin();
+      await cdp.pressAt(tab.id!, at.x, at.y);
+    } catch (e) {
+      return script('no_debugger', { debugger_error: debuggerError(e) });
+    }
+  }
+  // 2. The field has the focus (checked in the page), its content selected for `clear`, or the caret at its end.
+  const prep = (await inPage(tab.id!, pageTypeFocus, [selector, clear, exp])) as { focused: boolean; filled: boolean; needsEnd: boolean };
+  if (!prep.focused) return script('not_focused');
+  const paced = [...text].length <= KEY_PAUSE_MAX_CHARS;
+  const beforeKey = async () => {
+    if (paced) await pause(KEY_PAUSE_MS[0] + Math.random() * (KEY_PAUSE_MS[1] - KEY_PAUSE_MS[0]));
+    await guardOrigin();
+    if (sensitive) {
+      const f = await inPage(tab.id!, pageTypeFocused, [selector]).catch(() => ({ focused: false }));
+      if (!f.focused) throw new ActionError(FIELD_LOST_FOCUS);
+    }
+  };
+  // 3. Trusted keys: Backspace over the selection, End when the caret could not be placed, then one key per character.
+  try {
+    if (prep.filled) {
+      await guardOrigin();
+      await cdp.pressKey(tab.id!, 'Backspace');
+      await inPage(tab.id!, pageTypeEmpty, [selector, exp]);
+    }
+    if (prep.needsEnd) await cdp.pressKey(tab.id!, 'End');
+    if (text !== '') await cdp.typeText(tab.id!, text, beforeKey);
+  } catch (e) {
+    if (isRefusal(e)) throw e instanceof ActionError ? e : new ActionError((e as Error).message);
+    return script('no_debugger', { debugger_error: debuggerError(e) });
+  }
+  // 4. What the field holds now. A sign-in field is checked once its page settled (a site's own script may rewrite it, E58.25).
+  let landed = (await inPage(tab.id!, pageTypeLanded, [selector, text, clear]).catch(() => ({ state: 'gone', login: false }))) as { state: string; login: boolean };
+  if (landed.login) landed = await settled();
+  const login = landed.login ? { landed: true } : {};
+  if (landed.state === 'holds' || landed.state === 'gone') return { method: 'keys', ...login };
+  if (landed.state === 'unchanged') return script('keys_did_not_land');
+  if (landed.login) return emptyAndRefuse();
+  return { method: 'keys', adjusted: true };
 }
 
-/** A sign-in field that did not keep what was typed, twice (E58.25): it was cleared, so "nothing was typed" also returns a secret. */
-export const FIELD_DID_NOT_KEEP = 'the field did not keep what was typed (checked in the page, typed twice): it was cleared and nothing was submitted; nothing was typed';
+/** A sign-in field that did not keep what was typed (E58.25, E59.10): it was cleared, so "nothing was typed" also returns a secret. */
+export const FIELD_DID_NOT_KEEP = 'the field did not keep what was typed (checked in the page): it was cleared and nothing was submitted; nothing was typed';
 
 /**
  * Whether a field holds what was typed (E58.25): a password field by length, any other by value (case, spaces and punctuation aside, so
@@ -1475,7 +1722,11 @@ export function pageFieldHolds(selector: string, text: string) {
  */
 async function typeCodeBoxes(tab: chrome.tabs.Tab, action: { selector: string; text: string; submit?: boolean; expect_origin?: string }) {
   const expect = action.expect_origin;
-  const guard = expect === undefined ? undefined : async () => assertTabOrigin(await resolveTab(tab.id), expect);
+  // A person's pace between keys (E59.10), then the origin guard.
+  const guard = async () => {
+    await pause(KEY_PAUSE_MS[0] + Math.random() * (KEY_PAUSE_MS[1] - KEY_PAUSE_MS[0]));
+    if (expect !== undefined) assertTabOrigin(await resolveTab(tab.id), expect);
+  };
   try {
     await viaCdp(() => cdp.typeText(tab.id!, action.text, guard));
   } catch (e) {
@@ -1625,6 +1876,20 @@ function refuseOutsideAllowed(url: string): void {
   throw new ActionError(`navigation_blocked: ${host} is not in this session's allowed sites (${allowed.join(', ')})`);
 }
 
+/**
+ * Move the pointer to an element's point along a human path (E59.10, #1315), then look again where the element is: one that moved while
+ * the pointer travelled (a card sliding in, a page laying out) is clicked where it is now. The debugger's failure propagates.
+ */
+async function aim(tabId: number, selector: string, point: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  await cdp.moveTo(tabId, point.x, point.y);
+  try {
+    const again = (await inPage(tabId, pageClickPoint, [selector, true])) as { point?: { x: number; y: number } | null };
+    return again.point ?? point;
+  } catch {
+    return point;
+  }
+}
+
 /** How long a click waits before looking again at an element that was covered (E58.14): a card sliding in, a page laying out. */
 export const CLICK_RELOOK_MS = 250;
 
@@ -1711,9 +1976,11 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       }
       let debuggerError: string | undefined;
       if (where.point) {
-        const { x, y } = where.point;
+        let { x, y } = where.point;
         try {
-          await cdp.clickAt(tab.id!, x, y);
+          // The pointer travels there first (E59.10); a control that moved meanwhile (a card sliding in) is aimed at where it is now.
+          ({ x, y } = await aim(tab.id!, action.selector, where.point));
+          await cdp.pressAt(tab.id!, x, y);
           return { method: 'pointer', x, y, disabled: where.disabled, ...(where.via ? { via: where.via } : {}), ...(cleared ? { cleared } : {}), ...extOf };
         } catch (e) {
           // No debugger on this tab (a DevTools window, a restricted page): fall through to the script click, and say why.
@@ -1744,7 +2011,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
         });
         if (prep?.group) return typeCodeBoxes(tab, action);
       }
-      const typed = await typeChecked(tab, action);
+      const typed = await typeTrusted(tab, action);
       if (!action.submit) return typed;
       // Type, then submit (E52.12, #1030; E52.13, #1046): a field in a form submits its form (`requestSubmit`, which does not depend on
       // the window's keyboard focus); a composer outside a form gets a real, trusted Enter, which a script Enter is not. The tab's origin

@@ -125,7 +125,8 @@ describe('type with submit (E52.12)', () => {
       const r = await handleRequest(req({ type: 'type', selector: '#msg', text: 'See you at 7', submit: true, tab_id: 1 }));
       expect(r).toMatchObject({ ok: true, result: { submitted: 'form' } });
       expect(submitted).toBe(1);
-      expect(keys).toEqual([]);
+      // The text is typed with keys when the debugger works (E59.10); the submit itself is never a key.
+      expect(keys).not.toContain('Enter');
     }
   });
 
@@ -142,15 +143,13 @@ describe('type with submit (E52.12)', () => {
   it('types nothing more and sends no Enter when the tab moved to another origin', async () => {
     document.body.innerHTML = '<input id="msg" type="text">';
     const chromeApi = (globalThis as unknown as { chrome: { tabs: { get: ReturnType<typeof vi.fn> } } }).chrome;
-    let calls = 0;
-    chromeApi.tabs.get.mockImplementation(async () => {
-      calls += 1;
-      return { id: 1, windowId: 10, url: calls > 1 ? 'https://elsewhere.example.test/' : `${location.origin}/chat`, title: 'Chat', active: true, status: 'complete' };
-    });
+    // The tab moves once the text was typed (the mock's keys do not insert text, so the script path types it, E59.10).
+    const field = document.getElementById('msg') as HTMLInputElement;
+    chromeApi.tabs.get.mockImplementation(async () => ({ id: 1, windowId: 10, url: field.value ? 'https://elsewhere.example.test/' : `${location.origin}/chat`, title: 'Chat', active: true, status: 'complete' }));
     const r = await handleRequest(req({ type: 'type', selector: '#msg', text: 'x', submit: true, expect_origin: location.origin, tab_id: 1 }));
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('origin_mismatch') });
     // The text was typed while the tab was still on the page; the Enter was not sent.
-    expect((document.getElementById('msg') as HTMLInputElement).value).toBe('x');
-    expect(keys).toEqual([]);
+    expect(field.value).toBe('x');
+    expect(keys).not.toContain('Enter');
   });
 });

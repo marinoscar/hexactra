@@ -253,7 +253,7 @@ Actions are JSON objects tagged by `type`. `tab_id` is optional on tab-scoped ac
 |---|---|---|
 | `navigate` | `url` | `{ url, title }` |
 | `click` | `selector` | `{}` |
-| `type` | `selector`, `text`, `clear`?, `submit`?, `sensitive`? | `{}` |
+| `type` | `selector`, `text`, `clear`?, `submit`?, `sensitive`? | `{ method }`: `keys` (real, trusted keystrokes after a trusted click on the field, E59.10) or `synthetic` with `why` (`no_debugger`, `not_focused`, `keys_did_not_land`); a sign-in field adds `landed`, a field the page reformatted `adjusted` |
 | `type_secret` | `handoff_id`, `selector`, `clear`?, `submit`? | `{}`. Types the answer of a `secret` handoff; see [secrets](#secrets-typed-by-the-fabric) |
 | `secrets_lookup`, `type_from_provider`, `type_code_from_provider`, `select_from_provider`, `type_card_field` | see [secrets from a provider](#secrets-from-a-provider-e37) | Answered by the control plane from the session owner's secrets provider; never a value |
 | `press` | `key`, `selector`? | `{}` |
