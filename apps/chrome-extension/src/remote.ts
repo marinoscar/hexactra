@@ -1654,7 +1654,9 @@ async function typeTrusted(tab: chrome.tabs.Tab, action: { selector: string; tex
   if (where.point) {
     await guardOrigin();
     try {
-      await cdp.clickAt(tab.id!, where.point.x, where.point.y);
+      const at = await aim(tab.id!, selector, where.point);
+      await guardOrigin();
+      await cdp.pressAt(tab.id!, at.x, at.y);
     } catch (e) {
       return script('no_debugger', { debugger_error: debuggerError(e) });
     }
@@ -1874,6 +1876,20 @@ function refuseOutsideAllowed(url: string): void {
   throw new ActionError(`navigation_blocked: ${host} is not in this session's allowed sites (${allowed.join(', ')})`);
 }
 
+/**
+ * Move the pointer to an element's point along a human path (E59.10, #1315), then look again where the element is: one that moved while
+ * the pointer travelled (a card sliding in, a page laying out) is clicked where it is now. The debugger's failure propagates.
+ */
+async function aim(tabId: number, selector: string, point: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  await cdp.moveTo(tabId, point.x, point.y);
+  try {
+    const again = (await inPage(tabId, pageClickPoint, [selector, true])) as { point?: { x: number; y: number } | null };
+    return again.point ?? point;
+  } catch {
+    return point;
+  }
+}
+
 /** How long a click waits before looking again at an element that was covered (E58.14): a card sliding in, a page laying out. */
 export const CLICK_RELOOK_MS = 250;
 
@@ -1960,9 +1976,11 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       }
       let debuggerError: string | undefined;
       if (where.point) {
-        const { x, y } = where.point;
+        let { x, y } = where.point;
         try {
-          await cdp.clickAt(tab.id!, x, y);
+          // The pointer travels there first (E59.10); a control that moved meanwhile (a card sliding in) is aimed at where it is now.
+          ({ x, y } = await aim(tab.id!, action.selector, where.point));
+          await cdp.pressAt(tab.id!, x, y);
           return { method: 'pointer', x, y, disabled: where.disabled, ...(where.via ? { via: where.via } : {}), ...(cleared ? { cleared } : {}), ...extOf };
         } catch (e) {
           // No debugger on this tab (a DevTools window, a restricted page): fall through to the script click, and say why.

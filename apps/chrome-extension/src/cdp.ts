@@ -228,6 +228,7 @@ export function waitForEvent<T = Record<string, unknown>>(tabId: number, method:
 /** Forget the attachment state (tests). */
 export function resetCdp() {
   attached.clear();
+  pointers.clear();
   listening = false;
 }
 
@@ -244,12 +245,94 @@ export function modifierMask(modifiers: readonly string[] = []): number {
   return modifiers.reduce((m, k) => m | (MODIFIER_BITS[k] ?? 0), 0);
 }
 
-function mouseEvent(tabId: number, type: string, x: number, y: number, extra: Record<string, unknown> = {}) {
-  return send(tabId, 'Input.dispatchMouseEvent', { type, x, y, ...extra });
+async function mouseEvent(tabId: number, type: string, x: number, y: number, extra: Record<string, unknown> = {}) {
+  const r = await send(tabId, 'Input.dispatchMouseEvent', { type, x, y, ...extra });
+  pointers.set(tabId, { x, y });
+  return r;
 }
 
-/** A trusted click (or double/triple click) at viewport CSS pixels. */
+// ---------------------------------------------------------------------------
+// The human pointer (E59.10, #1315): before a trusted click the pointer travels to the point on a short eased path, then rests a
+// moment, as a person's mouse does. A bot sensor that records pointer telemetry otherwise sees a click with no movement before it.
+// Always on, no setting.
+
+type Point = { x: number; y: number };
+
+/** The last pointer position per tab (where the previous trusted mouse event left it). */
+const pointers = new Map<number, Point>();
+
+/** The pointer's last known position in a tab, if any. */
+export function pointerAt(tabId: number): Point | undefined {
+  return pointers.get(tabId);
+}
+
+/** Forget a tab's pointer position (a closed tab, tests). */
+export function forgetPointer(tabId?: number) {
+  if (tabId === undefined) pointers.clear();
+  else pointers.delete(tabId);
+}
+
+/** How the path is bounded: 6 to 10 moves, 12–28 ms apart, then a 40–90 ms hover: about 150–400 ms in all. */
+export const POINTER_STEPS: readonly [number, number] = [6, 10];
+export const POINTER_STEP_MS: readonly [number, number] = [12, 28];
+export const POINTER_HOVER_MS: readonly [number, number] = [40, 90];
+
+const between = (range: readonly [number, number], r: number) => range[0] + r * (range[1] - range[0]);
+
+/**
+ * The points of a pointer path from `from` to `to` (both included only at the end: the first point is one step along). Eased in and
+ * out (smoothstep), bowed a little to one side (at most 12% of the distance, 30 px), never below 0. `random` is injectable for tests.
+ * Without `from`, the path starts at a nearby point 60–140 px away in a random direction.
+ */
+export function pointerPath(from: Point | undefined, to: Point, random: () => number = Math.random): Point[] {
+  let start = from;
+  if (!start) {
+    const angle = random() * 2 * Math.PI;
+    const dist = 60 + random() * 80;
+    start = { x: Math.max(0, to.x + Math.cos(angle) * dist), y: Math.max(0, to.y + Math.sin(angle) * dist) };
+  }
+  const steps = Math.round(between(POINTER_STEPS, random()));
+  const dx = to.x - start.x;
+  const dy = to.y - start.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return [{ x: to.x, y: to.y }];
+  const bow = (random() - 0.5) * 2 * Math.min(len * 0.12, 30);
+  const nx = -dy / len;
+  const ny = dx / len;
+  const out: Point[] = [];
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const e = t * t * (3 - 2 * t);
+    const arc = Math.sin(Math.PI * t) * bow;
+    const x = i === steps ? to.x : start.x + dx * e + nx * arc;
+    const y = i === steps ? to.y : start.y + dy * e + ny * arc;
+    out.push({ x: Math.max(0, Math.round(x * 10) / 10), y: Math.max(0, Math.round(y * 10) / 10) });
+  }
+  return out;
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Move the pointer to a point along a human path, then hover a moment (trusted `mouseMoved` events). */
+export async function moveTo(tabId: number, x: number, y: number, modifiers = 0) {
+  for (const p of pointerPath(pointers.get(tabId), { x, y })) {
+    await mouseEvent(tabId, 'mouseMoved', p.x, p.y, { button: 'none', modifiers });
+    await wait(between(POINTER_STEP_MS, Math.random()));
+  }
+  await wait(between(POINTER_HOVER_MS, Math.random()));
+}
+
+/** A trusted click (or double/triple click) at viewport CSS pixels, after the pointer travelled there (E59.10). */
 export async function clickAt(tabId: number, x: number, y: number, opts: { button?: Button; clickCount?: number; modifiers?: string[] } = {}) {
+  await moveTo(tabId, x, y, modifierMask(opts.modifiers));
+  await pressAt(tabId, x, y, opts);
+}
+
+/**
+ * The press and release of a click where the pointer already is, or one step away (E59.10): the caller moved it there with `moveTo` and
+ * looked again where the element is now. One `mouseMoved` onto the point, then the press and the release.
+ */
+export async function pressAt(tabId: number, x: number, y: number, opts: { button?: Button; clickCount?: number; modifiers?: string[] } = {}) {
   const button = opts.button ?? 'left';
   const modifiers = modifierMask(opts.modifiers);
   const clicks = opts.clickCount ?? 1;

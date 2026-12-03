@@ -111,7 +111,11 @@ describe('click by selector (E52.1)', () => {
     const r = await handleRequest(req({ type: 'click', selector: '#send', tab_id: 1 }));
     expect(r).toMatchObject({ ok: true, result: { method: 'pointer', x: 1220, y: 720, disabled: false } });
     expect(sent).toEqual(['Sam Example']);
-    expect(mouse.map((m) => m.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    // The pointer travels there first (E59.10): moves, then the press and the release, all at the point.
+    const types = mouse.map((m) => m.type);
+    expect(types.slice(-2)).toEqual(['mousePressed', 'mouseReleased']);
+    expect(types.slice(0, -2).every((t) => t === 'mouseMoved')).toBe(true);
+    expect(types.length - 2).toBeGreaterThanOrEqual(6);
   });
 
   it('falls back to the script click when the debugger cannot attach, and says why', async () => {
