@@ -1,7 +1,7 @@
 // The replay suite in scripted mode (E38.6, #587): the scenario schema, every scenario run against the real runner loop, the invariants
 // each broken on purpose and reported by name, the reports, and the rules for what a scenario may contain. No database, no model.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -300,11 +300,16 @@ describe('the scenarios script', () => {
     expect(r.stderr).toMatch(/x\.scenario\.json: goal:/);
   });
 
-  it('runs the suite, prints the table and writes the JUnit file', () => {
-    const out = mkdtempSync(join(tmpdir(), 'hx-scn-out-'));
-    const r = run('--junit', join(out, 'scenarios.xml'));
+  // The script's own work on one scenario (#1313): it ran the whole suite here, which took 8 s alone and more than its 120 s limit inside
+  // the parallel unit job, growing with every scenario added. Every scenario passing is proven above, in this process, and by the
+  // `npm run scenarios` step of CI; this test proves the script runs what it finds, prints the table and writes the JUnit file.
+  it('runs the scenarios it finds, prints the table and writes the JUnit file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hx-scn-one-'));
+    copyFileSync(join(DIR, 'lookup.scenario.json'), join(dir, 'lookup.scenario.json'));
+    const r = run('--dir', dir, '--junit', join(dir, 'scenarios.xml'));
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/\d+ of \d+ scenarios passed/);
-    expect(readFileSync(join(out, 'scenarios.xml'), 'utf8')).toContain(`tests="${loaded.length}" failures="0"`);
+    expect(r.stdout).toMatch(/PASS +a simple lookup/);
+    expect(r.stdout).toContain('1 of 1 scenarios passed');
+    expect(readFileSync(join(dir, 'scenarios.xml'), 'utf8')).toContain('tests="1" failures="0"');
   });
 });

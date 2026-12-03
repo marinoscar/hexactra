@@ -269,28 +269,41 @@ describe('sensitive patterns (#538)', () => {
     });
   });
 
-  it('masks 100 kB in under 50 ms, also on hostile input', () => {
+  // The bound is on the growth, not on the clock (#1313): a fixed "under 50 ms" failed on a busy CI runner although masking was linear.
+  // Four times the input must take far less than sixteen times the time (what a quadratic, backtracking pattern takes); each size is timed
+  // as the best of several runs, so a pause of the machine or the collector does not count.
+  it('masks in linear time: four times the input takes about four times as long, never the sixteen of a quadratic pattern, also on hostile input', () => {
     const sample = 'Paid 4242 4242 4242 4242 to GB82 WEST 1234 5698 7654 32, routing 021000021 account 12345678, mail olivia@example.test, call (555) 123-4567, see https://x.test/a?t=1 2026-11-18 $1,234.00 #peerpayHome ';
-    const inputs = [
-      sample.repeat(Math.ceil(100_000 / sample.length)).slice(0, 100_000),
-      '1'.repeat(100_000),
-      '1 '.repeat(50_000),
-      '1-'.repeat(50_000),
-      'a'.repeat(100_000),
-      'a.'.repeat(50_000),
-      `${'a'.repeat(99_000)}@${'b.'.repeat(500)}`,
-      'account '.repeat(12_500),
-      '+1 '.repeat(33_000),
-      'https://x.test/'.repeat(6_000),
-      'GB82 '.repeat(20_000),
-      'Bearer '.repeat(14_000),
+    const inputs: [string, (n: number) => string][] = [
+      ['a payment text', (n) => sample.repeat(Math.ceil(n / sample.length)).slice(0, n)],
+      ['1', (n) => '1'.repeat(n)],
+      ['1 ', (n) => '1 '.repeat(n / 2)],
+      ['1-', (n) => '1-'.repeat(n / 2)],
+      ['a', (n) => 'a'.repeat(n)],
+      ['a.', (n) => 'a.'.repeat(n / 2)],
+      ['a…@b.b.', (n) => `${'a'.repeat(n - 1000)}@${'b.'.repeat(500)}`],
+      ['account ', (n) => 'account '.repeat(n / 8)],
+      ['+1 ', (n) => '+1 '.repeat(Math.floor(n / 3))],
+      ['https://x.test/', (n) => 'https://x.test/'.repeat(Math.floor(n / 15))],
+      ['GB82 ', (n) => 'GB82 '.repeat(n / 5)],
+      ['Bearer ', (n) => 'Bearer '.repeat(Math.floor(n / 7))],
     ];
-    for (const input of inputs) {
-      maskSensitive(input.slice(0, 1000)); // warm up
-      const t = process.hrtime.bigint();
-      maskSensitive(input);
-      const ms = Number(process.hrtime.bigint() - t) / 1e6;
-      expect([input.slice(0, 20), ms < 50]).toEqual([input.slice(0, 20), true]);
+    const best = (input: string): number => {
+      let min = Infinity;
+      for (let i = 0; i < 7; i++) {
+        const t = process.hrtime.bigint();
+        maskSensitive(input);
+        min = Math.min(min, Number(process.hrtime.bigint() - t) / 1e6);
+      }
+      return min;
+    };
+    for (const [name, make] of inputs) {
+      const small = make(25_000);
+      const large = make(100_000);
+      expect(large.length).toBeGreaterThanOrEqual(3.9 * small.length);
+      maskSensitive(small); // warm up
+      const growth = best(large) / Math.max(best(small), 0.01);
+      expect([name, growth < 8]).toEqual([name, true]);
     }
   });
 });

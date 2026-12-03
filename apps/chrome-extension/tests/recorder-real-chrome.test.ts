@@ -37,7 +37,14 @@ class Browser {
   private id = 0;
   private waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void }>();
   readonly listeners: ((m: Msg) => void)[] = [];
+  /** Why the connection is gone, once it is: every command then fails at once with it (#1313). */
+  private gone: string | null = null;
   constructor(private ws: WebSocket) {
+    ws.addEventListener('close', () => {
+      this.gone = `the browser closed its DevTools connection (${browserState()})`;
+      for (const w of this.waiting.values()) w.fail(new Error(this.gone));
+      this.waiting.clear();
+    });
     ws.addEventListener('message', (ev) => {
       const m = JSON.parse(String(ev.data)) as Msg;
       if (m.id !== undefined) {
@@ -61,6 +68,7 @@ class Browser {
   }
   /** Every DevTools command has a deadline (#1308): a command Chrome never answers fails naming itself, rather than holding the test to its timeout. */
   send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string, ms = 20_000): Promise<T> {
+    if (this.gone) return Promise.reject(new Error(`${method}: ${this.gone}`));
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     return new Promise<T>((ok, fail) => {
@@ -96,6 +104,15 @@ let encoderSession = '';
 const listeners = { event: [] as ((s: { tabId?: number }, m: string, p: unknown) => void)[], detach: [] as ((s: { tabId?: number }, r: string) => void)[], activated: [] as ((i: { tabId: number; windowId: number }) => void)[], committed: [] as ((d: { tabId: number; frameId: number }) => void)[], removed: [] as ((id: number) => void)[], replaced: [] as ((a: number, r: number) => void)[] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Whether the browser process still runs, or how it ended (a crash is a signal, e.g. SIGTRAP). */
+function browserState(): string {
+  const p = chrome?.proc;
+  if (!p) return 'not started';
+  if (p.signalCode) return `exited on ${p.signalCode}`;
+  if (p.exitCode !== null) return `exited with code ${p.exitCode}`;
+  return 'running';
+}
+
 /** `p`, or a failure that names the step that did not answer (a hang shows where it is, not only the test's timeout). */
 function within<T>(what: string, p: Promise<T>, ms = 15_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,7 +143,9 @@ async function navigate(tab: Tab, url: string) {
   const seen: string[] = [];
   let loaded = false;
   const watch = (m: Msg) => {
-    if (m.sessionId !== tab.ctl || !m.method) return;
+    if (!m.method) return;
+    if (m.sessionId === tab.ext && m.method !== 'Page.screencastFrame') seen.push(`ext:${m.method}`);
+    if (m.sessionId !== tab.ctl) return;
     if (m.method === 'Page.loadEventFired') loaded = true;
     if (/^Page\.(frameNavigated|loadEventFired|javascriptDialog\w+|frameStoppedLoading)$|^Inspector\./.test(m.method)) seen.push(m.method.slice(m.method.indexOf('.') + 1));
   };
@@ -145,10 +164,30 @@ async function navigate(tab: Tab, url: string) {
         last = (e as Error).message; // between documents
       }
     }
-    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'})`);
+    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'}; ${await stuck(tab)})`);
   } finally {
     b.listeners.splice(b.listeners.indexOf(watch), 1);
   }
+}
+
+/** What is known when a page does not load (#1313): whether the browser still runs, and which of its pages still answer. Never throws. */
+async function stuck(tab: Tab): Promise<string> {
+  const ask = async (what: string, p: Promise<unknown>) => {
+    try {
+      return `${what}=${JSON.stringify(await p)}`;
+    } catch (e) {
+      return `${what}!${(e as Error).message}`;
+    }
+  };
+  const value = (session: string) => b.send<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: 'location.href + " " + document.readyState', returnByValue: true }, session, 2_000).then((r) => r.result.value);
+  const out = [
+    `browser: ${browserState()}`,
+    await ask('ext', value(tab.ext)),
+    ...(await Promise.all([...tabs.values()].filter((t) => t !== tab).map((t) => ask(`tab${t.id}`, value(t.ctl))))),
+    await ask('encoder', value(encoderSession)),
+    await ask('targets', b.send<{ targetInfos: { type: string; url: string; attached: boolean }[] }>('Target.getTargets', {}, undefined, 2_000).then((r) => r.targetInfos.filter((t) => t.type === 'page').map((t) => t.url))),
+  ];
+  return out.join('; ');
 }
 
 /** The encoder page's handler, called the way chrome.runtime.sendMessage would. */
