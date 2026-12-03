@@ -1088,11 +1088,12 @@ impl Run {
         // 5. Type it with trusted input, which the extension runs only while
         //    the tab is still on `origin`; the store holds the text apart from
         //    the operation (which shows `[secret]`) and zeroizes it.
-        self.type_into(&value, &target, tab, &origin).await?;
+        let method = self.type_into(&value, &target, tab, &origin).await?;
         drop(value);
         Ok(json!(ProviderTypedResult {
             typed: true,
             expires_at,
+            method,
         }))
     }
 
@@ -1352,33 +1353,39 @@ impl Run {
     /// `type_keys` actions carry `expect_origin`, which the extension checks
     /// against the tab's top-level origin at the moment of typing (E37.10),
     /// so a navigation after the fabric's last origin read types nothing.
+    ///
+    /// Returns how it was typed, as the node reports it (E59.13, #1321):
+    /// `os` (the node's own keyboard), `keys` (trusted keys through the
+    /// browser) or `synthetic` (a script, the last resort); `None` from an
+    /// older node.
     async fn type_into(
         &self,
         value: &SecretValue,
         target: &Target,
         tab: i64,
         expect: &Origin,
-    ) -> Result<(), Fail> {
+    ) -> Result<Option<String>, Fail> {
         let expect_origin = Some(expect.to_string());
         let text = || {
             secret_text(value)
                 .ok_or_else(|| Fail::new(code::TYPING_FAILED, "the value is not text"))
         };
         if let Some(selector) = &target.selector {
-            self.op(
-                RemoteAction::Type {
-                    selector: selector.clone(),
-                    text: text()?,
-                    clear: target.clear,
-                    submit: target.submit,
-                    sensitive: true,
-                    expect_origin: expect_origin.clone(),
-                    tab_id: Some(tab),
-                },
-                code::TYPING_FAILED,
-            )
-            .await?;
-            return Ok(());
+            let done = self
+                .op(
+                    RemoteAction::Type {
+                        selector: selector.clone(),
+                        text: text()?,
+                        clear: target.clear,
+                        submit: target.submit,
+                        sensitive: true,
+                        expect_origin: expect_origin.clone(),
+                        tab_id: Some(tab),
+                    },
+                    code::TYPING_FAILED,
+                )
+                .await?;
+            return Ok(input_method(done.result.as_ref()));
         }
         let Some(p) = target.point else {
             return Err(Fail::new(code::TYPING_FAILED, "no target"));
@@ -1431,8 +1438,16 @@ impl Run {
             )
             .await?;
         }
-        Ok(())
+        // `type_keys` is trusted keys through the browser, always.
+        Ok(Some("keys".into()))
     }
+}
+
+/// The input method a node reported for a typing (E59.13): one of the known
+/// words, never anything else from the node's answer.
+fn input_method(result: Option<&Value>) -> Option<String> {
+    let m = result?.get("method")?.as_str()?;
+    matches!(m, "os" | "keys" | "synthetic").then(|| m.to_string())
 }
 
 /// How long a save may take (the provider's own deadline is shorter).

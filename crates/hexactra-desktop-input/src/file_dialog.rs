@@ -376,6 +376,49 @@ mod x {
                 .is_some_and(|r| self.inside(r.focus, dialog))
         }
 
+        /// The client window that holds the keyboard focus (E59.13, #1321):
+        /// the focus window itself or its nearest ancestor with a
+        /// `_NET_WM_PID`, or, when the focus is on a window manager's frame,
+        /// the client inside it. Its process and whether it is a dialog.
+        /// `None` when nothing has the focus or no process can be told.
+        pub fn focus_owner(&self) -> Option<(u32, bool)> {
+            let focus = self.conn.get_input_focus().ok()?.reply().ok()?.focus;
+            if focus <= 1 || focus == self.root {
+                return None;
+            }
+            let dialog = |w: Window| {
+                self.prop32(w, self.net_wm_window_type)
+                    .contains(&self.dialog)
+            };
+            let mut w = focus;
+            for _ in 0..16 {
+                if let Some(pid) = self.pid(w) {
+                    return Some((pid, dialog(w)));
+                }
+                match self.parent(w) {
+                    Some(p) if p != self.root => w = p,
+                    _ => break,
+                }
+            }
+            // A reparenting window manager may give the focus to its frame.
+            let mut level = vec![focus];
+            for _ in 0..2 {
+                let mut next = Vec::new();
+                for parent in level {
+                    for c in self.children(parent) {
+                        if let Some(pid) = self.pid(c) {
+                            if self.viewable(c) {
+                                return Some((pid, dialog(c)));
+                            }
+                        }
+                        next.push(c);
+                    }
+                }
+                level = next;
+            }
+            None
+        }
+
         /// Whether `w` is `dialog` or a window inside it.
         fn inside(&self, mut w: Window, dialog: Window) -> bool {
             for _ in 0..16 {
@@ -549,6 +592,21 @@ pub async fn dialogs_of(chrome_pid: u32) -> Result<Vec<u32>, DialogError> {
 pub async fn dialogs_of(_chrome_pid: u32) -> Result<Vec<u32>, DialogError> {
     Err(DialogError::Unavailable(
         "native file dialogs are only driven on Linux (X11)".into(),
+    ))
+}
+
+/// The process whose window holds the X keyboard focus, and whether that
+/// window is a dialog (E59.13, #1321). `Ok(None)`: nothing has the focus,
+/// or its process cannot be told.
+#[cfg(target_os = "linux")]
+pub async fn focus_owner() -> Result<Option<(u32, bool)>, DialogError> {
+    with_display(|d| d.focus_owner()).await
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn focus_owner() -> Result<Option<(u32, bool)>, DialogError> {
+    Err(DialogError::Unavailable(
+        "the desktop is only driven on Linux (X11)".into(),
     ))
 }
 

@@ -48,14 +48,102 @@ export function cdpAvailable(): boolean {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// ---------------------------------------------------------------------------
+// The hold (E59.13, #1321): while the node agent signs in with the node's own keyboard and mouse, no DevTools client is attached to
+// that tab. `hold` detaches the debugger now and refuses every attach until `release` (or until the hold's time runs out, so a lost
+// release never leaves a tab without its debugger for long). A command for a held tab fails with a CdpError and never re-attaches;
+// the callers' own fallbacks (a screenshot by `captureVisibleTab`, a script click) apply. Commands sent straight through
+// `chrome.debugger.sendCommand` (the screencast's acknowledgements) fail by themselves once detached: they never attach.
+
+/** The longest a hold lasts without being renewed: an OS-input step takes seconds; a lost `release` ends here. */
+export const HOLD_MAX_MS = 60_000;
+
+const holds = new Map<number, number>();
+/** Tabs whose debugger was attached at some moment during their current hold (it must never be: reported, tests). */
+const attachedDuringHold = new Set<number>();
+
+/** Whether the debugger is held off a tab now. */
+export function isHeld(tabId: number, now = Date.now()): boolean {
+  const until = holds.get(tabId);
+  if (until === undefined) return false;
+  if (now < until) return true;
+  holds.delete(tabId);
+  return false;
+}
+
+/** Detach the debugger from a tab and keep it detached until `release` (at most `ms`). Never throws. */
+export async function hold(tabId: number, ms = HOLD_MAX_MS): Promise<void> {
+  holds.set(tabId, Date.now() + Math.max(1, Math.min(ms, HOLD_MAX_MS)));
+  attachedDuringHold.delete(tabId);
+  attached.delete(tabId);
+  if (!cdpAvailable()) return;
+  try {
+    await chrome.debugger.detach({ tabId });
+  } catch {
+    // Not attached (the usual case on a fresh page), or the tab is gone.
+  }
+}
+
+/** End a tab's hold: the next command attaches again, lazily. Returns whether the debugger was ever attached during the hold. */
+export function release(tabId: number): boolean {
+  holds.delete(tabId);
+  const was = attachedDuringHold.has(tabId);
+  attachedDuringHold.delete(tabId);
+  return was;
+}
+
+/** Whether a DevTools client (this extension or another) is attached to the tab right now, as Chrome reports it; null if unknown. */
+export async function debuggerAttached(tabId: number): Promise<boolean | null> {
+  if (!cdpAvailable() || typeof chrome.debugger.getTargets !== 'function') return null;
+  try {
+    const targets = await chrome.debugger.getTargets();
+    const t = targets.find((x) => x.tabId === tabId);
+    if (!t) return null;
+    if (t.attached && isHeld(tabId)) attachedDuringHold.add(tabId);
+    return t.attached;
+  } catch {
+    return null;
+  }
+}
+
+const quiets = new Map<number, number>();
+
+/**
+ * Keep optional debugger use (a screenshot, accessibility names) off a tab for `ms` (E59.13): the sign-in the node types with its own
+ * keyboard goes on between its steps, and a picture can be taken without a DevTools client. Commands that need the debugger still attach.
+ */
+export function quiet(tabId: number, ms: number, now = Date.now()): void {
+  if (ms > 0) quiets.set(tabId, now + Math.min(ms, 10 * 60_000));
+  else quiets.delete(tabId);
+}
+
+/** Whether optional debugger use is kept off a tab now (`quiet`), or the tab is held. */
+export function isQuiet(tabId: number, now = Date.now()): boolean {
+  if (isHeld(tabId, now)) return true;
+  const until = quiets.get(tabId);
+  if (until === undefined) return false;
+  if (now < until) return true;
+  quiets.delete(tabId);
+  return false;
+}
+
+/** The error of a command for a held tab. */
+export const HELD = 'the debugger is off this tab while the node signs in with its own keyboard and mouse';
+
 async function attach(tabId: number): Promise<void> {
   if (!cdpAvailable()) throw new CdpError('the debugger API is not available (the extension needs the "debugger" permission)');
+  if (isHeld(tabId)) throw new CdpError(HELD);
   listen();
   if (attached.has(tabId)) return;
   try {
     await chrome.debugger.attach({ tabId }, PROTOCOL_VERSION);
   } catch (e) {
     if (!/already attached/i.test(message(e))) throw new CdpError(`cannot control this tab: ${message(e)}`);
+  }
+  // A hold that began while this attach was under way wins: detached again at once.
+  if (isHeld(tabId)) {
+    await Promise.resolve(chrome.debugger.detach({ tabId })).catch(() => undefined);
+    throw new CdpError(HELD);
   }
   attached.add(tabId);
 }
@@ -228,6 +316,9 @@ export function waitForEvent<T = Record<string, unknown>>(tabId: number, method:
 /** Forget the attachment state (tests). */
 export function resetCdp() {
   attached.clear();
+  holds.clear();
+  quiets.clear();
+  attachedDuringHold.clear();
   pointers.clear();
   listening = false;
 }

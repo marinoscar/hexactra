@@ -15,6 +15,7 @@ import { observeElements } from '../src/tools/observe';
 import { pressKey, typeText } from '../src/tools/type';
 import { digestScript } from '../src/page';
 import { goalAsksForBrowser } from '../src/account-hosts';
+import { inputMethodNote } from '../src/act';
 
 type Run = ReturnType<typeof fakeBrowserRun>;
 const call = (run: Run, tool: unknown, args: unknown) => executeTool(run.ctx, tool as never, args, new GatePipeline(run.gates as never) as never);
@@ -93,6 +94,18 @@ describe('navigate: the owner\'s own account sites (E58.20, #1254)', () => {
   });
 });
 
+describe('the input method on a step (E59.13, #1321)', () => {
+  it('says the node keyboard and mouse, the browser input, or why the node input was not used', () => {
+    expect(inputMethodNote('type', { method: 'os' })).toBe('(input: os)');
+    expect(inputMethodNote('click', { method: 'pointer' })).toBe('(input: mouse)');
+    expect(inputMethodNote('type', { method: 'keys', os_fallback: 'window_not_focused: the window lost the focus' })).toBe("(input: keys; not the node's keyboard and mouse: window_not_focused)");
+    expect(inputMethodNote('type', { method: 'synthetic' })).toBe('(input: synthetic)');
+    expect(inputMethodNote('click', { method: 'synthetic' })).toBe('');
+    expect(inputMethodNote('navigate', { method: 'os' })).toBe('');
+    expect(inputMethodNote('click', {})).toBe('');
+  });
+});
+
 describe('click: how the extension clicked (E52.1, #1016)', () => {
   it('reads a real mouse click, and a result from an older extension without a method, as before', async () => {
     const run = fakeBrowserRun();
@@ -100,7 +113,7 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
     expect(await call(run, click, { selector: '#send', reason: 'send' })).toBe('ok');
     run.browser.results.set('click', {});
     expect(await call(run, click, { selector: '#send', reason: 'send' })).toBe('ok');
-    expect(run.store.rows().map((r) => r.summary)).toEqual(['done', 'done']);
+    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (input: mouse)', 'done']);
   });
 
   it('tells the model and the owner when it clicked by script, and when the element is disabled', async () => {
@@ -111,7 +124,7 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
     );
     run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: true });
     expect(await call(run, click, { selector: '#send', reason: 'send' })).toBe('ok. The element is disabled.');
-    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (clicked by script as the last resort: the element could not be reached with the mouse)', 'done. The element is disabled.']);
+    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (clicked by script as the last resort: the element could not be reached with the mouse)', 'done. The element is disabled. (input: mouse)']);
     expect(run.store.rows().every((r) => r.ok)).toBe(true);
   });
 
@@ -122,7 +135,7 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
     run.browser.results.set('click', { method: 'synthetic', why: 'covered', disabled: false, cleared: 'scrolled' });
     expect(await call(run, click, { selector: '#signin', reason: 'sign in' })).toMatch(/^ok \(scrolled it clear of a banner, then clicked by script as the last resort/);
     expect(run.store.rows().map((r) => r.summary)).toEqual([
-      'done (closed a banner that covered it, then clicked it with the mouse)',
+      'done (closed a banner that covered it, then clicked it with the mouse) (input: mouse)',
       'done (scrolled it clear of a banner, then clicked by script as the last resort: the element could not be reached with the mouse)',
     ]);
   });
@@ -138,8 +151,8 @@ describe('click: a dialog or an invisible layer over the element (E59.12, #1319)
     run.browser.results.set('click', { method: 'synthetic', why: 'covered', top: 'ngb-modal-window.d-block.fixed', cover: 'invisible', disabled: false });
     await call(run, click, { selector: '#savedUserUserButton0', reason: 'saved user' });
     expect(run.store.rows().map((r) => r.summary)).toEqual([
-      'done (dismissed a dialog that covered it, then clicked it with the mouse)',
-      'done (waited for a layer over it to go, then clicked it with the mouse)',
+      'done (dismissed a dialog that covered it, then clicked it with the mouse) (input: mouse)',
+      'done (waited for a layer over it to go, then clicked it with the mouse) (input: mouse)',
       'done (clicked by script as the last resort: the element could not be reached with the mouse: ngb-modal-window.d-block.fixed, an invisible layer, is on top of it)',
     ]);
   });
@@ -191,7 +204,7 @@ describe('press_key: how the extension pressed (E52.12, #1030)', () => {
     expect(await call(run, pressKey, { key: 'Enter' })).toBe('ok');
     run.browser.results.set('press', { method: 'synthetic' });
     expect(await call(run, pressKey, { key: 'Enter' })).toBe('ok (pressed by script, because the debugger was not available; the page may ignore it. If nothing changed, click the control instead.)');
-    expect(run.store.rows().map((r) => r.summary)).toEqual(['done', 'done', 'done (pressed by script: the page may ignore it)']);
+    expect(run.store.rows().map((r) => r.summary)).toEqual(['done (input: keys)', 'done', 'done (pressed by script: the page may ignore it)']);
   });
 
   it('says when type_text submitted by script, and reads a real Enter as before', async () => {

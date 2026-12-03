@@ -28,6 +28,13 @@ export const isTakeoverActive = (e: unknown): e is FabricError => e instanceof F
 /** How long the host has to run one action before the console gives up on it. */
 export const ACTION_TIMEOUT_MS = 45_000;
 
+/** How the node typed a value the fabric typed (E59.13, #1321): its own keyboard, trusted keys through the browser, or a script. */
+export type TypedInputMethod = 'os' | 'keys' | 'synthetic';
+
+function isTypedInputMethod(v: unknown): v is TypedInputMethod {
+  return v === 'os' || v === 'keys' || v === 'synthetic';
+}
+
 export class FabricSession {
   constructor(
     private readonly fabric: FabricClient,
@@ -195,7 +202,7 @@ export class FabricSession {
     return { rpId: String(r.rp_id ?? ''), userName: String(r.user_name ?? '') };
   }
 
-  async typeFromProvider(sessionId: string, opts: TypeFromProviderOptions): Promise<{ typed: true }> {
+  async typeFromProvider(sessionId: string, opts: TypeFromProviderOptions): Promise<{ typed: true; method?: TypedInputMethod }> {
     const op = await this.act(
       sessionId,
       {
@@ -211,8 +218,9 @@ export class FabricSession {
       opts.timeoutMs,
       { waitForTakeover: opts.waitForTakeover },
     );
-    secretsResult(op);
-    return { typed: true };
+    const r = secretsResult(op) as { method?: unknown };
+    // E59.13 (#1321): how the node typed it, one of the known words (an older fabric or node reports none).
+    return { typed: true, ...(isTypedInputMethod(r?.method) ? { method: r.method } : {}) };
   }
 
   /**

@@ -111,6 +111,16 @@ async function passwordRefusal(ctx: HostContext, attempt: NonNullable<ReturnType
   return null;
 }
 
+/**
+ * How the fields were typed, for the step (E59.13, #1321): ` (input: os)` when the node typed them with its own keyboard (the browser's
+ * debugger detached), ` (input: keys)` with trusted keys through the browser, ` (input: synthetic)` by script. '' when the fabric did not
+ * say (an older node, the test fakes): the step reads as before.
+ */
+export function inputNote(methods: readonly string[]): string {
+  const known = [...new Set(methods.filter((m) => m === 'os' || m === 'keys' || m === 'synthetic'))];
+  return known.length ? ` (input: ${known.join(', ')})` : '';
+}
+
 /** Types the fields of a saved login through the browser host, each with its crash-safe phase. The fields typed, or the failure text. */
 async function typeLogin(
   ctx: HostContext,
@@ -120,6 +130,7 @@ async function typeLogin(
   lookup: SavedLoginLookup,
   todo: ReadonlyArray<readonly ['username' | 'password', string | null]>,
   submit: boolean,
+  methods: string[] = [],
 ): Promise<string[] | string> {
   const mem = sl(ctx);
   const key = loginKey(login.itemId, lookup.origin);
@@ -133,7 +144,8 @@ async function typeLogin(
     await ctx.note('note', 'saved_login_phase', `typing the ${field} of the saved login ${label}`);
     await ctx.setActivity('acting', { action: { type: 'type', selector, secret: '', submit }, target: actionTarget({ selector: selector! }, ctx.ext.state.marks.values()) });
     try {
-      await ctx.ext.fabric.session.typeFromProvider(ctx.ext.fabric.sessionId(), { itemId: login.itemId, field, selector: selector!, purpose: 'login', clear: true, submit: submit && i === todo.length - 1, ...loginOpts(ctx) });
+      const typed = await ctx.ext.fabric.session.typeFromProvider(ctx.ext.fabric.sessionId(), { itemId: login.itemId, field, selector: selector!, purpose: 'login', clear: true, submit: submit && i === todo.length - 1, ...loginOpts(ctx) });
+      if (typed?.method && !methods.includes(typed.method)) methods.push(typed.method);
     } catch (e) {
       // A refusal is definitive: nothing was typed. A crash, a lost connection or a timeout is not: the field may be typed.
       if (definitiveRefusal(e)) attempt[field] = undefined;
@@ -180,10 +192,11 @@ async function retypeLogin(ctx: HostContext, login: LookedUpLogin, lookup: Saved
       ['password', passwordSelector],
     ] as const
   ).filter(([, selector]) => selector);
-  const done = await typeLogin(ctx, args, started, login, lookup, todo, false);
+  const methods: string[] = [];
+  const done = await typeLogin(ctx, args, started, login, lookup, todo, false, methods);
   if (typeof done === 'string') return 'the saved login could not be typed again';
   await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
-  await ctx.record('action', 'sign_in_with_saved_login', args, true, `typed the saved login ${loginLabel(login.name, login.username)} again, after reloading the page that kept loading`, started, undefined, { secret: true });
+  await ctx.record('action', 'sign_in_with_saved_login', args, true, `typed the saved login ${loginLabel(login.name, login.username)} again, after reloading the page that kept loading${inputNote(methods)}`, started, undefined, { secret: true });
   return null;
 }
 
@@ -271,11 +284,12 @@ export const savedLoginTools = [
           return coveredText(cover.title);
         }
       }
-      const done = await typeLogin(ctx, args, started, login, lookup, todo, submit);
+      const methods: string[] = [];
+      const done = await typeLogin(ctx, args, started, login, lookup, todo, submit, methods);
       if (typeof done === 'string') return done;
       await ctx.ext.d.secrets?.outcome(ctx.run.userId, { ok: true });
       const typedPassword = done.includes('password');
-      await ctx.record('action', 'sign_in_with_saved_login', args, true, typedPassword ? `signed in with the saved login ${label}` : `typed the username of the saved login ${label}`, started, undefined, { secret: true });
+      await ctx.record('action', 'sign_in_with_saved_login', args, true, `${typedPassword ? `signed in with the saved login ${label}` : `typed the username of the saved login ${label}`}${inputNote(methods)}`, started, undefined, { secret: true });
       // E58.9: a sign-in still loading after the submit is waited for here, not re-read by the model. E58.22: still loading after the wait,
       // the harness itself reloads, types the saved login again, ticks "keep me signed in" and clicks the sign-in button; then the owner.
       const retry =

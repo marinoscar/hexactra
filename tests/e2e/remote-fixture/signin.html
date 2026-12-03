@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hexactra Fixture Sign In</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  form { width: 360px; margin: 60px auto; display: grid; gap: 12px; }
+  input, button { height: 40px; font-size: 16px; }
+</style>
+</head>
+<body>
+  <!-- A sign-in page that notes how each key and click reached it (E59.13, #1321): trusted or not, with a key code or not (input
+       dispatched through the browser's debugger for typed text has an empty `code`), and the pointer's moves before a click. -->
+  <form id="signin">
+    <label for="user">Username</label>
+    <input id="user" name="user" type="text" autocomplete="username">
+    <label for="pw">Password</label>
+    <input id="pw" name="pw" type="password" autocomplete="current-password">
+    <button id="go" type="submit">Sign in</button>
+  </form>
+  <p id="state">signed out</p>
+  <script>
+    window.__keys = [];
+    window.__clicks = [];
+    window.__moves = 0;
+    window.__submits = [];
+    document.getElementById('pw').addEventListener('keydown', (e) => window.__keys.push({ trusted: e.isTrusted, code: e.code }));
+    addEventListener('mousemove', (e) => { if (e.isTrusted) window.__moves += 1; }, true);
+    document.getElementById('go').addEventListener('click', (e) => window.__clicks.push({ trusted: e.isTrusted, moves: window.__moves }));
+    document.getElementById('signin').addEventListener('submit', (e) => {
+      e.preventDefault();
+      window.__submits.push(document.getElementById('pw').value.length);
+      document.getElementById('state').textContent = 'signed in as ' + document.getElementById('user').value;
+    });
+  </script>
+</body>
+</html>
