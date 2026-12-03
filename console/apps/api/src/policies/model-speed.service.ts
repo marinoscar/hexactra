@@ -16,6 +16,11 @@ export interface ModelSpeed {
   runs: number;
   avgMs: number;
   slow: boolean;
+  /** E59.6 (#1297): of those runs, how many finished (succeeded or failed), and how many succeeded. */
+  finished: number;
+  succeeded: number;
+  /** succeeded / finished, rounded to 2 places; null when none finished. */
+  successRate: number | null;
 }
 
 @Injectable()
@@ -29,20 +34,31 @@ export class ModelSpeedService {
       where: { createdAt: { gte: since }, modelMs: { gt: 0 } },
       orderBy: { createdAt: 'desc' },
       take: MODEL_SPEED_RUNS,
-      select: { modelMs: true, modelCalls: true, models: true, modelTime: true },
+      select: { modelMs: true, modelCalls: true, models: true, modelTime: true, status: true },
     });
-    const by = new Map<string, { calls: number; ms: number; runs: number }>();
+    const by = new Map<string, { calls: number; ms: number; runs: number; finished: number; succeeded: number }>();
     for (const r of runs) {
       for (const m of modelTimes(r)) {
-        const e = by.get(m.model) ?? { calls: 0, ms: 0, runs: 0 };
+        const e = by.get(m.model) ?? { calls: 0, ms: 0, runs: 0, finished: 0, succeeded: 0 };
         e.calls += m.calls;
         e.ms += m.avgMs * m.calls;
         e.runs += 1;
+        if (r.status === 'succeeded' || r.status === 'failed') e.finished += 1;
+        if (r.status === 'succeeded') e.succeeded += 1;
         by.set(m.model, e);
       }
     }
     const models = [...by.entries()]
-      .map(([model, e]) => ({ model, calls: e.calls, runs: e.runs, avgMs: Math.round(e.ms / e.calls), slow: e.ms / e.calls > SLOW_MODEL_MS }))
+      .map(([model, e]) => ({
+        model,
+        calls: e.calls,
+        runs: e.runs,
+        avgMs: Math.round(e.ms / e.calls),
+        slow: e.ms / e.calls > SLOW_MODEL_MS,
+        finished: e.finished,
+        succeeded: e.succeeded,
+        successRate: e.finished > 0 ? Math.round((e.succeeded / e.finished) * 100) / 100 : null,
+      }))
       .sort((a, b) => b.avgMs - a.avgMs || a.model.localeCompare(b.model));
     return { thresholdMs: SLOW_MODEL_MS, days: MODEL_SPEED_DAYS, models };
   }

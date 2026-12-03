@@ -77,6 +77,13 @@ export interface HarnessMemory {
   /** The stall detector's state (#405): digests and normalised selectors only, never typed text or secrets. */
   stall?: StallState;
   stallsHere?: number;
+  /** E59.6 (#1297): stalls signalled while the run was on a model that is not fit to drive a browser (any answer, any tier). */
+  tierStalls?: number;
+  /**
+   * E59.6: the run moved to the deployment's capable model after its own (unfit) model stalled twice. It stays there for the rest of the run:
+   * no tier change, no de-escalation. Set by the harness only.
+   */
+  onCapableModel?: boolean;
   stallHandoffs?: number;
   /** The run already escalated once instead of finishing as failed (E49.4, #961): a second failed finish ends it. */
   escalatedBeforeGivingUp?: boolean;

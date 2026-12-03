@@ -52,6 +52,16 @@ export interface TierRouting {
   same(a: Tier, b: Tier): boolean;
   /** Whether the tier's model takes images; `null` when unknown. */
   hasVision(tier: Tier): boolean | null;
+  /**
+   * E59.6 (#1297): whether the tier's model can drive a browser (tool calls, images, not slow); `null` when unknown or not judged.
+   * Absent: never judged, and nothing changes.
+   */
+  fit?(tier: Tier): boolean | null;
+  /**
+   * E59.6: a capable model of the deployment, outside the policy's tiers, the run moves to when a tier whose model is not fit stalls twice
+   * (the owner chose reliability over cost). Null or absent: none, and stalls are answered as before.
+   */
+  capable?(): ModelRoute | null;
 }
 
 /** The rules the run is under, and what may be stored about it. Guarantee: pure; the same input gives the same answer. */

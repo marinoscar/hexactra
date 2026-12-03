@@ -70,7 +70,7 @@ The harness reaches the outside only through `@marinoscar/hexactra-agent/ports`;
 | `QuestionPort` | open a question for a person | the fabric's handoffs and the question broker (`host/question-port.ts`) |
 | `ControlPort` | the owner's Stop and Pause | the job's `RunStopSignal` and the run's flags |
 | `ApprovalPort` | the owner's saved approvals | `ApprovalRulesService` (always bound; `enabled` says whether a store is there) |
-| `PolicyPort` | the run's policy snapshot, what each tier resolves to, masking | `runs.policy_snapshot` and `tier-request.ts` |
+| `PolicyPort` | the run's policy snapshot, what each tier resolves to, masking; `routing.fit`/`routing.capable` (E59.6) only when the snapshot noted a model that cannot drive a browser | `runs.policy_snapshot` and `tier-request.ts` |
 | `EventsPort` | metrics, the live step count, notifications | `TasksService` and `RunNotifier` |
 | `TelemetryPort` | spans and metrics of the job | `AgentTrace` |
 | `PicturePort` | the masked trace pictures | the browser host and object storage (`host/pictures-port.ts`) |

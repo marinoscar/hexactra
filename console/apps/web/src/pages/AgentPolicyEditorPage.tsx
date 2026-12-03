@@ -29,6 +29,7 @@ import { createPolicy, duplicatePolicy, getCeilings, getModelSpeed, getPolicy, u
 import { BUDGET_LABEL, NO_HARD_STOP_WARNING, STALL_LABEL, ceilingText, copyName, sourceText, tierRank } from '../policies/format';
 import { ACTION_RESULTS_HELP, PLAN_ACTIONS_HELP, slowModelWarning, BUDGET_HELP, ELEMENTS_HELP, SCREENSHOT_WHEN_HELP, CONTEXT_HELP, MODELS_HELP, SECTION_HELP, STALL_HELP, budgetHelp, plain, type FieldHelp } from '../policies/help';
 import { ModelPicker, modelName } from '../policies/ModelPicker';
+import { modelFitReasons, unfitModelWarning } from '../policies/fit';
 import {
   BUDGET_LIMIT_KEYS,
   STALL_ACTIONS,
@@ -323,6 +324,14 @@ export function AgentPolicyEditorPage() {
     return { model: e.model, source: sourceText(e.modelSource, e.borrowedFrom), vision: e.vision };
   };
 
+  // E59.6: a tier whose model lacks tool calls or images cannot drive a browser.
+  const unfitFor = (t: Tier) => {
+    const eff = tierEffective(t);
+    const e = spec.models.pins?.[t] ? null : catalog.effective?.[t];
+    const reasons = modelFitReasons(eff?.model ?? null, models, null, e ? { tools: e.tools, vision: e.vision } : undefined);
+    return reasons ? unfitModelWarning(TIER_LABEL[t], reasons) : null;
+  };
+
   return (
     <PageContainer>
       <PageHeader title={policy ? policy.name : 'New policy'} back={{ to: '/settings/agent-policies', label: 'Agent policies' }}>
@@ -434,6 +443,11 @@ export function AgentPolicyEditorPage() {
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <ModelPicker label={`Pin for ${TIER_LABEL[t]} (optional)`} value={spec.models.pins?.[t] ?? null} onChange={(v) => setPin(t, v)} models={models} requireVision disabled={readOnly} placeholder="Use the tier's model" />
+                  {inRange && unfitFor(t) && (
+                    <Alert severity="warning" sx={{ mt: 1 }} data-testid={`unfit-${t}`}>
+                      {unfitFor(t)}
+                    </Alert>
+                  )}
                   {inRange && slowFor(eff?.model ?? null) && (
                     <Alert severity="warning" sx={{ mt: 1 }} data-testid={`slow-${t}`}>
                       {slowModelWarning(TIER_LABEL[t], slowFor(eff?.model ?? null)!.avgMs)}

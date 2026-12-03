@@ -8,6 +8,7 @@ import { builtinPolicy } from './builtin-policies';
 import { readConfirmedActions } from '../runner/confirmed-actions';
 import { readEffectiveBudget, runBudgetView, type BudgetRunColumns, type EffectiveBudget, type RunBudgetView } from '../runner/budget';
 import type { ResolvedTiers } from './model-tiers.schema';
+import type { SnapshotBrowserFit } from './browser-fit';
 import type { SnapshotFiles } from '../runner/host/files-availability';
 import type { SnapshotWeb } from '../runner/host/web-availability';
 import { runTierView, type RunTierColumns, type RunTierView } from './run-tier-view';
@@ -40,6 +41,12 @@ export interface RunPolicySnapshot {
    * settings, so editing the tiers mid-run never changes a live run. Absent on a run snapshotted before #403.
    */
   resolvedTiers?: ResolvedTiers | null;
+  /**
+   * E59.6 (#1297): written only when a tier the run may use has a model that cannot drive a browser (no tool calls, no images, or slower than
+   * 8 s per call in the owner's recent runs): why, per tier, and the capable model the run moves to after two stalls (unless the policy
+   * switched provider fallback off). Absent: every model is fit or unknown, and the run is exactly as before.
+   */
+  browserFit?: SnapshotBrowserFit;
   /** ISO time the snapshot was taken. */
   takenAt: string;
   /**

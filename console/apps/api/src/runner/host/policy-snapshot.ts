@@ -119,7 +119,9 @@ export async function withTiers(d: HostDeps, userId: string, snapshot: RunPolicy
     try {
       const resolvedTiers = await d.modelTiers.resolve(userId, snapshot.spec);
       const tiers = Object.fromEntries(Object.entries(resolvedTiers).map(([t, r]) => [t, { provider: r.provider, model: r.modelId ?? r.model }]));
-      return { ...snapshot, resolvedTiers, tiers };
+      // E59.6: a model that cannot drive a browser is noted, with the capable model a stalled run moves to. Absent when all are fit.
+      const browserFit = (await d.modelTiers.browserFit?.(userId, snapshot.spec, resolvedTiers)) ?? null;
+      return { ...snapshot, resolvedTiers, tiers, ...(browserFit ? { browserFit } : {}) };
     } catch (e) {
       // Without resolved tiers the platform's target resolver picks the model, as before.
       d.log.warn(`run: the model tiers could not be resolved: ${e instanceof Error ? e.message : String(e)}`);
