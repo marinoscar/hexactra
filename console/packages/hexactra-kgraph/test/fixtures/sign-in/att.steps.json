@@ -1,0 +1,151 @@
+{
+ "about": "A clean AT&T sign-in with the saved login, as the owner's keep-alive runs fda38e58 and e4564a63 did it (user ID page, then the password page with \"Keep me signed in\" and its \"Heads up\" dialog, which sign_in_with_saved_login ticks and confirms itself), followed by the run's own work. Recorded step rows only: tool names, selectors, ok, the busy-wait notes. No value.",
+ "site": "att.com",
+ "login": "AT&T",
+ "steps": [
+  {
+   "seq": 1,
+   "kind": "browser",
+   "action": "fresh_start",
+   "args": null,
+   "ok": true,
+   "summary": "Started with a fresh browser (restarted it and closed 1 old tab)"
+  },
+  {
+   "seq": 2,
+   "kind": "action",
+   "action": "navigate",
+   "args": {
+    "url": "https://www.att.com/acctmgmt/billing/mybillingcenter"
+   },
+   "ok": true,
+   "summary": "at https://signin.att.com/dynamic/iamLRR/LrrController (query removed) — Login Screen"
+  },
+  {
+   "seq": 3,
+   "kind": "action",
+   "action": "elements",
+   "args": {
+    "max_elements": 80
+   },
+   "ok": true,
+   "summary": "13 interactive elements"
+  },
+  {
+   "seq": 4,
+   "kind": "action",
+   "action": "saved_logins",
+   "args": null,
+   "ok": true,
+   "summary": "looked up saved logins: 1 match"
+  },
+  {
+   "seq": 5,
+   "kind": "note",
+   "action": "saved_login_phase",
+   "args": null,
+   "ok": true,
+   "summary": "typing the username of the saved login 'AT&T' (username o•••@example.test)"
+  },
+  {
+   "seq": 6,
+   "kind": "action",
+   "action": "sign_in_with_saved_login",
+   "args": {
+    "ref": "login-1",
+    "submit": true,
+    "password_selector": null,
+    "username_selector": "#userID"
+   },
+   "ok": true,
+   "summary": "typed the username of the saved login 'AT&T' (username o•••@example.test)"
+  },
+  {
+   "seq": 7,
+   "kind": "action",
+   "action": "elements",
+   "args": {
+    "max_elements": 80
+   },
+   "ok": true,
+   "summary": "15 interactive elements"
+  },
+  {
+   "seq": 8,
+   "kind": "note",
+   "action": "saved_login_phase",
+   "args": null,
+   "ok": true,
+   "summary": "typing the password of the saved login 'AT&T' (username o•••@example.test)"
+  },
+  {
+   "seq": 9,
+   "kind": "action",
+   "action": "sign_in_with_saved_login",
+   "args": {
+    "ref": "login-1",
+    "submit": true,
+    "password_selector": "#password",
+    "username_selector": null
+   },
+   "ok": true,
+   "summary": "signed in with the saved login 'AT&T' (username o•••@example.test)"
+  },
+  {
+   "seq": 10,
+   "kind": "note",
+   "action": "busy_wait",
+   "args": null,
+   "ok": true,
+   "summary": "Waited 8 s for the page to finish loading."
+  },
+  {
+   "seq": 11,
+   "kind": "action",
+   "action": "text",
+   "args": {
+    "selector": "body",
+    "max_chars": 6000
+   },
+   "ok": true,
+   "summary": "read 2174 characters"
+  },
+  {
+   "seq": 12,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "#link-\\:ro\\:"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 13,
+   "kind": "action",
+   "action": "text",
+   "args": {
+    "selector": "body",
+    "max_chars": 6000
+   },
+   "ok": true,
+   "summary": "read 2101 characters"
+  },
+  {
+   "seq": 14,
+   "kind": "finish",
+   "action": null,
+   "args": null,
+   "ok": true,
+   "summary": "Signed in; the bill is ready."
+  },
+  {
+   "seq": 15,
+   "kind": "end",
+   "action": null,
+   "args": null,
+   "ok": true,
+   "summary": "The run ended: succeeded"
+  }
+ ]
+}

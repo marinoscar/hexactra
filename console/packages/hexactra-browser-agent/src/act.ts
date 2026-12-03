@@ -204,7 +204,23 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   // E58.9: a page still loading after a click, a key press or a submit is waited for here, not re-read by the model.
   const mayLoad = type === 'click' || type === 'click_at' || type === 'press' || (type === 'type' && action.submit === true);
   const waited = mayLoad && !ctx.state.stop ? await waitWhileBusy(ctx) : '';
-  return `${forModel}${stayNote}${waited}${blockedNote}`;
+  // E59.1: on the sign-in page of a site with a learned routine, the turn ends and the harness signs in before the next model call.
+  const routine = (mayLoad || type === 'navigate') && !ctx.state.stop ? await signInPageNote(ctx) : '';
+  return `${forModel}${stayNote}${waited}${blockedNote}${routine}`;
+}
+
+/** The host's sign-in routine note (E59.1), ending the turn; '' without the hook, without a routine for the page, or when the hook fails. */
+async function signInPageNote(ctx: BrowserContext): Promise<string> {
+  const hook = ctx.ext.hooks.signInPage;
+  if (!hook) return '';
+  try {
+    const note = await hook();
+    if (!note) return '';
+    ctx.state.stop ??= 'look';
+    return `\n${note}`;
+  } catch {
+    return '';
+  }
 }
 
 /**
