@@ -139,3 +139,51 @@ export const runStatsResponseSchema = z.object({
   groupsTruncated: z.boolean().describe(`True when there were more than ${RUN_STATS_MAX_GROUPS} groups: the largest (or the latest periods) are kept`),
 });
 export class RunStatsResponseDto extends createZodDto(runStatsResponseSchema) {}
+
+// The weekly run review (E59.7, #1298).
+const reviewFindingSchema = z.object({
+  code: z.string().describe('The rule: task_failing, sign_in_no_saved_login, sign_in_rejected, sign_in_code_by_text, sign_in_code_failed, site_slow, repeated_cards, notification_not_delivered, recording_gaps, health_check_failed, model_time, waiting_for_owner, agent_loops'),
+  title: z.string().describe('One line: what happened, with its numbers'),
+  fix: z.string().describe('One line: the one thing to do (a fixed sentence per rule)'),
+  link: z.string().nullable().describe('The console page where the fix is done'),
+  runs: z.number().int(),
+  weight: z.number().describe('The ranking key'),
+  exampleRuns: z.array(z.string()),
+});
+const runList = z.array(z.string());
+export const runReviewSchema = z.object({
+  version: z.number().int(),
+  weekStart: z.string().describe("The reviewed week's Monday, YYYY-MM-DD in timeZone"),
+  from: z.string(),
+  to: z.string(),
+  timeZone: z.string(),
+  computedAt: z.string(),
+  overall: z.object({ runs: z.number().int(), finished: z.number().int(), succeeded: z.number().int(), failed: z.number().int(), cancelled: z.number().int(), successRate: z.number().nullable(), costUsd: z.number() }),
+  failures: z.array(z.object({ taskId: z.string().nullable(), task: z.string(), runs: z.number().int(), failed: z.number().int(), cancelled: z.number().int(), stopReasons: z.array(z.object({ reason: z.string(), runs: z.number().int() })), exampleRuns: runList })),
+  signIn: z.array(
+    z.object({ site: z.string(), runs: z.number().int(), askedForLogin: z.number().int(), askedForCode: z.number().int(), codeByText: z.number().int(), noSavedLogin: z.number().int(), savedLoginRejected: z.number().int(), codeFailed: z.number().int(), slowAfterSignIn: z.number().int(), exampleRuns: runList }),
+  ),
+  slowSteps: z.array(z.object({ runId: z.string(), task: z.string(), seq: z.number().int(), tool: z.string(), ms: z.number(), summary: z.string() })),
+  time: z.object({ runs: z.number().int(), totalMs: z.number(), modelMs: z.number(), browserMs: z.number(), siteMs: z.number(), ownerMs: z.number(), otherMs: z.number(), modelUnmeasuredRuns: z.number().int() }),
+  repeatedCards: z.array(z.object({ runId: z.string(), task: z.string(), kind: z.string(), cards: z.number().int() })),
+  notifications: z.array(z.object({ runId: z.string(), task: z.string(), seq: z.number().int(), channels: z.record(z.string(), z.string()) })),
+  recordings: z.array(z.object({ runId: z.string(), task: z.string(), status: z.string(), frames: z.number().int(), longestGapMs: z.number() })),
+  healthChecks: z.array(z.object({ taskId: z.string().nullable(), task: z.string(), runId: z.string(), problem: z.string() })),
+  runFindings: z.array(z.object({ code: z.string(), severity: z.string(), runs: z.number().int() })),
+  findings: z.array(reviewFindingSchema).describe('Ranked; the notification carries the first 3'),
+  summary: z.string().nullable().describe('An optional paragraph a model wrote from this review only; null when AI is off'),
+});
+export class RunReviewResponseDto extends createZodDto(runReviewSchema) {}
+
+export const runReviewListSchema = z.object({
+  reviews: z.array(z.object({ weekStart: z.string(), computedAt: z.string(), notifiedAt: z.string().nullable(), runs: z.number().int(), findings: z.number().int(), top: z.string().nullable() })),
+});
+export class RunReviewListResponseDto extends createZodDto(runReviewListSchema) {}
+
+export const runReviewExportSchema = z.object({
+  type: z.literal('hexactra.run-review'),
+  formatVersion: z.literal(1),
+  review: runReviewSchema,
+  datasets: z.object({ runs: z.object({ rows: z.array(z.record(z.string(), z.unknown())) }), findings: z.object({ rows: z.array(z.record(z.string(), z.unknown())) }) }).describe('The run dataset tables of the week (the shape `scripts/runs/analyze-dataset.mjs` reads)'),
+});
+export class RunReviewExportResponseDto extends createZodDto(runReviewExportSchema) {}

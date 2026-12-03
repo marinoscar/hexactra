@@ -8631,6 +8631,78 @@ export interface paths {
         patch: operations["connectedApps_patch"];
         trace?: never;
     };
+    "/api/runs/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your weekly run reviews
+         * @description The caller's stored weekly reviews, newest week first (at most 26): the week, when it was computed and sent, its run count, how many findings and the top one. Permission `runs:read`.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runInsights_reviewList"];
+        put?: never;
+        /**
+         * Compute last week's review now
+         * @description Computes (and stores, replacing any earlier one) the review of the caller's last complete week (Monday to Sunday in their profile time zone), as the Monday job does, without a notification. Deterministic rules on server-recorded facts only; never a run's reasoning. Permission `runs:read`.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        post: operations["runInsights_reviewNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/reviews/{week}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One weekly run review
+         * @description The review of the week starting on `week` (its Monday, YYYY-MM-DD), or `latest`: failures and stop reasons by task, sign-in problems by site, the slowest steps, model vs browser vs waiting time, repeated cards, notifications not delivered, recordings with gaps, failed health checks, the run findings per code and the ranked findings with their one-line fixes. 404 `RUN_REVIEW_NOT_FOUND`. Permission `runs:read`.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runInsights_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/reviews/{week}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a weekly run review as JSON
+         * @description The review plus the week's run dataset tables (`datasets.runs.rows`, `datasets.findings.rows`), masked like the run dataset: the file `scripts/runs/analyze-dataset.mjs` and the analyze-runs skill read. Never a screenshot, a recording, a step's reasoning or a secret. Permission `runs:read`.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runInsights_reviewExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/stats": {
         parameters: {
             query?: never;
@@ -24979,6 +25051,253 @@ export interface components {
             allowWebSearch?: boolean;
             allowFiles?: boolean;
             paused?: boolean;
+        };
+        RunReviewListResponseDto: {
+            reviews: {
+                weekStart: string;
+                computedAt: string;
+                notifiedAt: string | null;
+                runs: number;
+                findings: number;
+                top: string | null;
+            }[];
+        };
+        RunReviewResponseDto: {
+            version: number;
+            /** @description The reviewed week's Monday, YYYY-MM-DD in timeZone */
+            weekStart: string;
+            from: string;
+            to: string;
+            timeZone: string;
+            computedAt: string;
+            overall: {
+                runs: number;
+                finished: number;
+                succeeded: number;
+                failed: number;
+                cancelled: number;
+                successRate: number | null;
+                costUsd: number;
+            };
+            failures: {
+                taskId: string | null;
+                task: string;
+                runs: number;
+                failed: number;
+                cancelled: number;
+                stopReasons: {
+                    reason: string;
+                    runs: number;
+                }[];
+                exampleRuns: string[];
+            }[];
+            signIn: {
+                site: string;
+                runs: number;
+                askedForLogin: number;
+                askedForCode: number;
+                codeByText: number;
+                noSavedLogin: number;
+                savedLoginRejected: number;
+                codeFailed: number;
+                slowAfterSignIn: number;
+                exampleRuns: string[];
+            }[];
+            slowSteps: {
+                runId: string;
+                task: string;
+                seq: number;
+                tool: string;
+                ms: number;
+                summary: string;
+            }[];
+            time: {
+                runs: number;
+                totalMs: number;
+                modelMs: number;
+                browserMs: number;
+                siteMs: number;
+                ownerMs: number;
+                otherMs: number;
+                modelUnmeasuredRuns: number;
+            };
+            repeatedCards: {
+                runId: string;
+                task: string;
+                kind: string;
+                cards: number;
+            }[];
+            notifications: {
+                runId: string;
+                task: string;
+                seq: number;
+                channels: {
+                    [key: string]: string;
+                };
+            }[];
+            recordings: {
+                runId: string;
+                task: string;
+                status: string;
+                frames: number;
+                longestGapMs: number;
+            }[];
+            healthChecks: {
+                taskId: string | null;
+                task: string;
+                runId: string;
+                problem: string;
+            }[];
+            runFindings: {
+                code: string;
+                severity: string;
+                runs: number;
+            }[];
+            /** @description Ranked; the notification carries the first 3 */
+            findings: {
+                /** @description The rule: task_failing, sign_in_no_saved_login, sign_in_rejected, sign_in_code_by_text, sign_in_code_failed, site_slow, repeated_cards, notification_not_delivered, recording_gaps, health_check_failed, model_time, waiting_for_owner, agent_loops */
+                code: string;
+                /** @description One line: what happened, with its numbers */
+                title: string;
+                /** @description One line: the one thing to do (a fixed sentence per rule) */
+                fix: string;
+                /** @description The console page where the fix is done */
+                link: string | null;
+                runs: number;
+                /** @description The ranking key */
+                weight: number;
+                exampleRuns: string[];
+            }[];
+            /** @description An optional paragraph a model wrote from this review only; null when AI is off */
+            summary: string | null;
+        };
+        RunReviewExportResponseDto: {
+            /** @constant */
+            type: "hexactra.run-review";
+            /** @constant */
+            formatVersion: 1;
+            review: {
+                version: number;
+                /** @description The reviewed week's Monday, YYYY-MM-DD in timeZone */
+                weekStart: string;
+                from: string;
+                to: string;
+                timeZone: string;
+                computedAt: string;
+                overall: {
+                    runs: number;
+                    finished: number;
+                    succeeded: number;
+                    failed: number;
+                    cancelled: number;
+                    successRate: number | null;
+                    costUsd: number;
+                };
+                failures: {
+                    taskId: string | null;
+                    task: string;
+                    runs: number;
+                    failed: number;
+                    cancelled: number;
+                    stopReasons: {
+                        reason: string;
+                        runs: number;
+                    }[];
+                    exampleRuns: string[];
+                }[];
+                signIn: {
+                    site: string;
+                    runs: number;
+                    askedForLogin: number;
+                    askedForCode: number;
+                    codeByText: number;
+                    noSavedLogin: number;
+                    savedLoginRejected: number;
+                    codeFailed: number;
+                    slowAfterSignIn: number;
+                    exampleRuns: string[];
+                }[];
+                slowSteps: {
+                    runId: string;
+                    task: string;
+                    seq: number;
+                    tool: string;
+                    ms: number;
+                    summary: string;
+                }[];
+                time: {
+                    runs: number;
+                    totalMs: number;
+                    modelMs: number;
+                    browserMs: number;
+                    siteMs: number;
+                    ownerMs: number;
+                    otherMs: number;
+                    modelUnmeasuredRuns: number;
+                };
+                repeatedCards: {
+                    runId: string;
+                    task: string;
+                    kind: string;
+                    cards: number;
+                }[];
+                notifications: {
+                    runId: string;
+                    task: string;
+                    seq: number;
+                    channels: {
+                        [key: string]: string;
+                    };
+                }[];
+                recordings: {
+                    runId: string;
+                    task: string;
+                    status: string;
+                    frames: number;
+                    longestGapMs: number;
+                }[];
+                healthChecks: {
+                    taskId: string | null;
+                    task: string;
+                    runId: string;
+                    problem: string;
+                }[];
+                runFindings: {
+                    code: string;
+                    severity: string;
+                    runs: number;
+                }[];
+                /** @description Ranked; the notification carries the first 3 */
+                findings: {
+                    /** @description The rule: task_failing, sign_in_no_saved_login, sign_in_rejected, sign_in_code_by_text, sign_in_code_failed, site_slow, repeated_cards, notification_not_delivered, recording_gaps, health_check_failed, model_time, waiting_for_owner, agent_loops */
+                    code: string;
+                    /** @description One line: what happened, with its numbers */
+                    title: string;
+                    /** @description One line: the one thing to do (a fixed sentence per rule) */
+                    fix: string;
+                    /** @description The console page where the fix is done */
+                    link: string | null;
+                    runs: number;
+                    /** @description The ranking key */
+                    weight: number;
+                    exampleRuns: string[];
+                }[];
+                /** @description An optional paragraph a model wrote from this review only; null when AI is off */
+                summary: string | null;
+            };
+            /** @description The run dataset tables of the week (the shape `scripts/runs/analyze-dataset.mjs` reads) */
+            datasets: {
+                runs: {
+                    rows: {
+                        [key: string]: unknown;
+                    }[];
+                };
+                findings: {
+                    rows: {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
         };
         RunStatsResponseDto: {
             /** @enum {string} */
@@ -57166,6 +57485,202 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AppLimitsResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runInsights_reviewList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RunReviewListResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runInsights_reviewNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RunReviewResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runInsights_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                week: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RunReviewResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runInsights_reviewExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                week: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RunReviewExportResponseDto"];
                     };
                 };
             };

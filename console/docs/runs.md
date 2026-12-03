@@ -346,6 +346,38 @@ served and its seconds per call, from `runs.model_time` (calls and milliseconds 
 it that used one model reads its totals). Above 8 s per call the model is called slow, and the policy editor warns under each tier whose model
 averaged more than that in the owner's runs of the last 30 days (`GET /api/agent-policies/model-speed`): "runs with this policy will feel slow".
 
+## The weekly run review (E59.7, #1298)
+
+Runs → **Weekly review** (`/runs/review`) does every week what the owner and Claude once did by hand: read the runs, find the failure
+patterns, propose the fixes. A job (`runs.weekly_review`, enqueued hourly) computes the review of the last complete week (Monday to Sunday in
+the owner's profile time zone) on **Monday at 08:00 their time** (later if the console was down), stores it once per owner and week
+(`run_reviews`), and in a week with runs sends one notification, `runs.weekly_review` (browser, push and email, on by default), with the top 3
+findings and their one-line fixes.
+
+Computed by deterministic rules (`src/run-insights/run-review.ts`) from **server-recorded facts only**: run rows, step rows (tool, ok,
+duration, the step's own summary and redacted arguments, a handoff's question kind), the notification results (#1274), the recordings' frame
+stats (#1289) and the run findings above. Never a step's `reasoning`, and no goal is copied into it (a goal is read only to tell a keep-alive
+task). Benchmark runs are left out. It covers:
+
+| Section | From |
+|---|---|
+| Failures and stop reasons by task | runs that failed or were cancelled, per task |
+| Sign-in problems by site | per registrable domain of the run's last navigation: login and code cards, a code sent by text, saved-login lookups with no match, a saved login the site did not accept, emailed codes that could not be typed, minutes of loading after sign-in |
+| Slowest steps | an action's own time, or a page's loading wait, over 5 s |
+| Where the time went | the time split of #1278, summed: model, browser and tools, site, waiting for you, other |
+| Repeated cards | runs that showed the same kind of card more than once |
+| Notifications not delivered | handoff notifications with a channel `failed` or `throttled` |
+| Recordings with gaps | ready recordings that stood still over 5 s, and failed ones |
+| Health checks | keep-alive tasks (name or goal says keep-alive/session active; E59.2's setting when present) whose run failed, was cancelled, stalled, asked for a sign-in or a code, or took over 3× its task's median time |
+
+Each finding has a fixed one-line fix and a link to where it is done; they are ranked by runs affected times how much the rule costs the owner.
+An optional paragraph (AI feature `run_review`) reads only the computed review (no step text) and is absent when AI is off or the call fails.
+
+API (`runs:read`, the caller's own): `GET /api/runs/reviews` (stored weeks), `GET /api/runs/reviews/{week|latest}`, `POST /api/runs/reviews`
+(compute last week now, no notification), `GET /api/runs/reviews/{week}/export`: the review plus `datasets.runs.rows` and
+`datasets.findings.rows` of the week, the run dataset's shape, so `node scripts/runs/analyze-dataset.mjs <file>` and the analyze-runs skill read
+it as they are.
+
 ## What happened: run findings (E52.6, #1021)
 
 `GET /api/runs/{id}/diagnostics` answers where a run spent effort it did not need, computed on read from its own step rows: no table, no cache and **no model** (`apps/api/src/run-insights/run-diagnostics.ts`, pure). The run page shows them under the outcome as **What happened**, once the run has ended, each with a link that scrolls the timeline to its steps. Permission `runs:read`; another user's run is a 404. At most 2,000 steps are read (`truncated: true` beyond).

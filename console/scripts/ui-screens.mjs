@@ -185,6 +185,8 @@ export const ROUTES = [
   ['settings-usage', '/settings/usage'],
   // Runs Analytics (E53.5, #1073).
   ['runs-analytics', '/runs/analytics'],
+  // Weekly review (E59.7, #1298).
+  ['runs-review', '/runs/review'],
   ['settings-model-prices', '/settings/model-prices'],
   ['settings-tokens', '/settings/tokens'],
   ['settings-agent-policies', '/settings/agent-policies'],

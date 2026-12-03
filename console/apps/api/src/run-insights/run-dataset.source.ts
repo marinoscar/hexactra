@@ -74,7 +74,7 @@ export function datasetFilter(req: RunDatasetRequest, timeZone: string): RunFilt
 const m = (s: string | null | undefined): string | null => (s === null || s === undefined ? null : maskSensitive(s).text);
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 
-interface RunRow {
+export interface RunRow {
   id: string;
   createdAt: Date;
   startedAt: Date | null;
@@ -108,7 +108,7 @@ interface RunRow {
   error: string | null;
 }
 
-const RUN_SELECT = {
+export const RUN_SELECT = {
   id: true,
   createdAt: true,
   startedAt: true,

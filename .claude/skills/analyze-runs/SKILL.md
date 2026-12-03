@@ -29,6 +29,8 @@ One of:
 - A console the CLI can reach: `HEXACTRA_SERVER_URL=https://<console host>` and the token as above. Check with `hexactra runs stats --json`
   (a `401` means the token is missing or not yet picked up by the proxy: wait a minute and retry once).
 - A dataset file the owner exported (`hexactra runs dataset export --format json --steps`, or Settings → Export your data → Run dataset).
+- A weekly review the owner exported (Runs → Weekly review → Export JSON, `GET /api/runs/reviews/{week}/export`): its `review` holds the
+  week's ranked findings and their fixes (E59.7), and its `datasets` are the run dataset's runs and findings tables, so step 3 reads it as is.
 
 ## Procedure
 

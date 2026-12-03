@@ -80,6 +80,8 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'Benchmark', category: 'browser-tasks' },
   // Batches of runs (E51.1, #1006): with the runs.
   { model: 'RunBatch', category: 'browser-tasks' },
+  // The weekly run reviews (E59.7): computed from the runs, with them.
+  { model: 'RunReview', category: 'browser-tasks' },
   // A run's video (epic #755): with its run.
   { model: 'RunRecording', category: 'browser-tasks' },
   // The files the agent holds (epic E57, #1135): with the runs and chats that made them.
