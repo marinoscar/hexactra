@@ -38,8 +38,31 @@ model TaskSchedule {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// The pre-flight of its next firing (E59.3, #1294): a table of its own, so this one is unchanged.
+  preflight SchedulePreflight?
 
   @@index([enabled, nextRunAt])
   @@index([userId])
   @@map("task_schedules")
+}
+
+/// What a schedule's pre-flight (E59.3, #1294) found ten minutes before a firing: one row per schedule, replaced at each firing.
+/// Codes, plain-language lines and console paths only: never a token, an address, a username or page text. It never blocks a run.
+model SchedulePreflight {
+  scheduleId String    @id @map("schedule_id") @db.Uuid
+  /// The firing it checked (the schedule's `next_run_at` then).
+  firingAt   DateTime  @map("firing_at") @db.Timestamptz
+  checkedAt  DateTime  @default(now()) @map("checked_at") @db.Timestamptz
+  /// ready | attention
+  status     String    @db.VarChar(12)
+  /// The checks made: node, version, connection, saved_login, model.
+  checked    Json
+  /// The problems: `[{ check, code, text, fix: { label, link } | null }]`.
+  items      Json
+  /// When the owner was told (`tasks.preflight_failed`), once per firing.
+  notifiedAt DateTime? @map("notified_at") @db.Timestamptz
+
+  schedule TaskSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@map("schedule_preflights")
 }

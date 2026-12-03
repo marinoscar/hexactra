@@ -4,7 +4,7 @@ import { NotificationsService } from '@marinoscar/platform-api/notifications';
 import { WebhooksService } from '@marinoscar/platform-api/webhooks';
 import { Prisma } from '@prisma/client';
 
-import { RUN_FINISHED_EVENT, RUN_NEEDS_YOU_EVENT, RUN_OVER_BUDGET_EVENT, RUN_REMINDER_EVENT, RUN_STILL_PAUSED_EVENT, RUN_CARD_AMOUNT_MISMATCH_EVENT, RUN_CARD_USED_EVENT, RUN_SAVED_APPROVALS_EVENT, RUN_SAVED_LOGIN_EVENT, SCHEDULE_FAILING_EVENT, KGRAPH_SUSPENDED_EVENT, failingScheduleLink } from '../platform/notifications/hexactra.notifications';
+import { RUN_FINISHED_EVENT, RUN_NEEDS_YOU_EVENT, RUN_OVER_BUDGET_EVENT, RUN_REMINDER_EVENT, RUN_STILL_PAUSED_EVENT, RUN_CARD_AMOUNT_MISMATCH_EVENT, RUN_CARD_USED_EVENT, RUN_SAVED_APPROVALS_EVENT, RUN_SAVED_LOGIN_EVENT, SCHEDULE_FAILING_EVENT, TASK_PREFLIGHT_FAILED_EVENT, KGRAPH_SUSPENDED_EVENT, failingScheduleLink, preflightLink } from '../platform/notifications/hexactra.notifications';
 import { RunActionTokens } from './run-action-token';
 import { RunReportLinks } from './run-report-link';
 import { outputsView } from './task-outputs';
@@ -309,5 +309,10 @@ export class RunNotifier {
   async scheduleFailing(userId: string, e: { scheduleId: string; taskId: string; taskName: string; failures: number }): Promise<void> {
     await this.send(SCHEDULE_FAILING_EVENT, userId, { ...e, tasksUrl: this.url(failingScheduleLink(e.taskId)) });
     await this.hook(SCHEDULE_FAILING_WEBHOOK, userId, { scheduleId: e.scheduleId, taskName: e.taskName, failures: e.failures });
+  }
+
+  /** A scheduled run's pre-flight found a problem (E59.3): the first problem's line and the page with its fix. The run still starts. */
+  async preflightFailed(userId: string, e: { scheduleId: string; taskId: string; taskName: string; firingAt: string; line: string; problems: number; fixLink: string | null }): Promise<void> {
+    await this.send(TASK_PREFLIGHT_FAILED_EVENT, userId, { ...e, fixUrl: this.url(preflightLink(e)) });
   }
 }

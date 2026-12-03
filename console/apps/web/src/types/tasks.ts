@@ -65,6 +65,25 @@ export interface TaskSchedule {
   policyId?: string | null;
   /** Preset values for the task's parameters (#552), by key; null for none. */
   inputs?: Record<string, string> | null;
+  /** The pre-flight of the next firing (E59.3), made ten minutes before it; absent until then. */
+  preflight?: SchedulePreflight;
+}
+
+/** One problem a schedule's pre-flight found (E59.3): the plain-language line and the console page with the fix. */
+export interface SchedulePreflightItem {
+  check: 'node' | 'version' | 'connection' | 'saved_login' | 'model';
+  code: string;
+  text: string;
+  fix: { label: string; link: string } | null;
+}
+
+/** What `GET /schedules` says of a schedule's next firing (E59.3). It never blocks the run. */
+export interface SchedulePreflight {
+  firingAt: string;
+  checkedAt: string;
+  status: 'ready' | 'attention';
+  checked: SchedulePreflightItem['check'][];
+  items: SchedulePreflightItem[];
 }
 
 /** One schedule of a task's `summary` (`taskSummaryScheduleSchema`, #424). */

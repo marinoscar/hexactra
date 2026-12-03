@@ -297,7 +297,7 @@
       "openWorldHint": false
     },
     "inputSchema": "57d0678bf3d1bbb8",
-    "outputSchema": "ae4297efa5b4cefb"
+    "outputSchema": "b9a565e1e54e3917"
   },
   {
     "name": "schedule_preview",
@@ -357,7 +357,7 @@
       "openWorldHint": false
     },
     "inputSchema": "b5ceb7c3c697ea95",
-    "outputSchema": "e7018fd344d32933"
+    "outputSchema": "0efea4c512d8f8a3"
   },
   {
     "name": "inbox_list",

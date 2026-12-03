@@ -120669,6 +120669,103 @@
             "type": "string",
             "description": "The expression in words (English, 24-hour), e.g. \"Monday to Friday at 09:00\""
           },
+          "preflight": {
+            "description": "Only in `GET /schedules`: the pre-flight of the next firing (E59.3), made ten minutes before it; absent until then. It never blocks the run: a problem is a notification (`tasks.preflight_failed`) and a note step of the run.",
+            "type": "object",
+            "properties": {
+              "firingAt": {
+                "type": "string",
+                "description": "The firing it checked (the `nextRunAt` it was made for)"
+              },
+              "checkedAt": {
+                "type": "string",
+                "description": "ISO 8601 timestamp"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "attention"
+                ]
+              },
+              "checked": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "node",
+                    "version",
+                    "connection",
+                    "saved_login",
+                    "model"
+                  ]
+                },
+                "description": "The checks that could be made"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string",
+                      "enum": [
+                        "node",
+                        "version",
+                        "connection",
+                        "saved_login",
+                        "model"
+                      ]
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The problem in plain language and what to do"
+                    },
+                    "fix": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "label": {
+                              "type": "string"
+                            },
+                            "link": {
+                              "type": "string",
+                              "description": "A console path"
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "link"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "code",
+                    "text",
+                    "fix"
+                  ]
+                },
+                "description": "The problems found; empty when ready"
+              }
+            },
+            "required": [
+              "firingAt",
+              "checkedAt",
+              "status",
+              "checked",
+              "items"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 timestamp"

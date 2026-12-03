@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { RequestWithHeaders } from '@marinoscar/platform-api/core';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import { Prisma } from '@prisma/client';
@@ -15,6 +15,8 @@ import { FAILING_AFTER } from '../tasks/task-list.schemas';
 import { TaskSchedulesService } from '../tasks/task-schedules.service';
 import { nextFiring, nextFirings, scheduleProblem } from './cron';
 import { describeCron } from './cron-describe';
+import { preflightNote } from './preflight';
+import { PreflightService } from './preflight.service';
 import '../deliveries/deliveries.errors';
 import './schedules.errors';
 
@@ -101,6 +103,7 @@ export class SchedulesService {
     private readonly policies: PoliciesService,
     private readonly taskSchedules: TaskSchedulesService,
     private readonly starter: TaskRunStarter,
+    @Optional() private readonly preflight?: PreflightService,
   ) {}
 
   private db(userId: string) {
@@ -113,8 +116,15 @@ export class SchedulesService {
     return nextFiring(cron, tz)!;
   }
 
+  /** The caller's schedules, each with its pre-flight for its next firing (E59.3) when one was made; `preflight` is absent otherwise. */
   async list(userId: string, taskId?: string) {
-    return (await this.db(userId).taskSchedule.findMany({ where: taskId ? { taskId } : {}, orderBy: { createdAt: 'asc' } })).map(scheduleView);
+    const rows = await this.db(userId).taskSchedule.findMany({ where: taskId ? { taskId } : {}, orderBy: { createdAt: 'asc' } });
+    const checks = (await this.preflight?.forSchedules(rows).catch(() => null)) ?? new Map();
+    return rows.map((r) => {
+      const view = scheduleView(r);
+      const p = checks.get(r.id);
+      return p ? { ...view, preflight: p } : view;
+    });
   }
 
   /** The zone a schedule gets when its request names none (the profile's; see `TaskSchedulesService.defaultTimezone`). */
@@ -222,6 +232,8 @@ export class SchedulesService {
           continue;
         }
       }
+      // The pre-flight's problems for this firing (E59.3) open the run's trace as a note; they never stop the run.
+      const note = preflightNote({ items: (await this.preflight?.problemsFor(s.id, s.nextRunAt)) ?? [] });
       // The task's parameters are filled from the schedule's presets, the defaults and the owner's memories;
       // a value still missing makes the run wait on one form, and the owner is notified (#552).
       let run: { id: string };
@@ -230,6 +242,7 @@ export class SchedulesService {
           presets: (s.inputs as Record<string, string> | null) ?? null,
           timeZone: s.timezone,
           reason: 'schedule',
+          ...(note ? { notes: [note] } : {}),
           data: { trigger: 'schedule', origin: 'schedule', ...(s.policyRef ? { policyRef: s.policyRef, policySource: 'schedule' as const } : {}) },
         }));
       } catch (e) {
