@@ -3,6 +3,7 @@
 // agent storage and the run's browser session.
 export * from './call';
 export * from './context';
+export * from './document';
 export * from './errors';
 export * from './families';
 export * from './gates';

@@ -7,3 +7,5 @@ export * from './fake-reader';
 export * from './fake-viewer';
 
 export * from './fake-page-save';
+
+export * from './fake-documents';
