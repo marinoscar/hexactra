@@ -207,6 +207,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     forModel = `${forModel}${hitNote}`;
     summary = clip(`${summary}${hitNote}`, 300);
   }
+  // E59.13 (#1321): how a type, click or key reached the page, on the step for the owner (never for the model).
+  const input = inputMethodNote(type, result);
+  if (input) summary = `${summary} ${input}`;
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
   await noteExtension(ctx, result.ext);
   // E58.28: any click that ticked a "keep me signed in" box (the model's, a plan's) gets the confirmation the harness's own tick gets.
@@ -217,6 +220,23 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   // E59.1: on the sign-in page of a site with a learned routine, the turn ends and the harness signs in before the next model call.
   const routine = (mayLoad || type === 'navigate') && !ctx.state.stop ? await signInPageNote(ctx) : '';
   return `${forModel}${stayNote}${waited}${blockedNote}${routine}`;
+}
+
+/**
+ * How an action reached the page (E59.13, #1321), as the step records it: `(input: os)` the node's own keyboard and mouse with the
+ * browser's debugger detached, `(input: mouse)` or `(input: keys)` the browser's trusted input, `(input: synthetic)` a script. When the
+ * node's keyboard and mouse were meant but not used, why (a short code from the node: `pointer_missed`, `window_not_focused`...). ''
+ * when the result does not say (an older extension, another action): the step reads as before.
+ */
+export function inputMethodNote(type: string, result: Record<string, unknown>): string {
+  if (!['click', 'click_at', 'type', 'type_keys', 'press', 'key'].includes(type)) return '';
+  const m = result.method;
+  const word = m === 'os' ? 'os' : m === 'pointer' ? 'mouse' : m === 'keys' ? 'keys' : m === 'synthetic' ? 'synthetic' : null;
+  if (!word) return '';
+  // A click or key pressed by script already says so ("clicked by script as the last resort", "pressed by script").
+  if (word === 'synthetic' && (type === 'click' || type === 'press')) return '';
+  const why = typeof result.os_fallback === 'string' ? (/^[a-z_]{1,40}/.exec(result.os_fallback)?.[0] ?? '') : '';
+  return why ? `(input: ${word}; not the node's keyboard and mouse: ${why})` : `(input: ${word})`;
 }
 
 /** The host's sign-in routine note (E59.1), ending the turn; '' without the hook, without a routine for the page, or when the hook fails. */

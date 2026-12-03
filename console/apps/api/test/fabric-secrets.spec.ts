@@ -70,6 +70,13 @@ describe('typeFromProvider', () => {
     expect(JSON.stringify(calls)).not.toMatch(/"(text|value)"/);
   });
 
+  it('says how the node typed it, a known word only (E59.13, #1321)', async () => {
+    for (const [method, want] of [['os', { typed: true, method: 'os' }], ['keys', { typed: true, method: 'keys' }], ['shell', { typed: true }], [undefined, { typed: true }]] as const) {
+      const { session } = fake(() => ok({ typed: true, ...(method ? { method } : {}) }));
+      expect(await session.typeFromProvider('s1', { itemId: 'i1', field: 'password', selector: '#pw' })).toEqual(want);
+    }
+  });
+
   it('targets a point, with a purpose', async () => {
     const { calls, session } = fake(() => ok({ typed: true }));
     await session.typeFromProvider('s1', { itemId: 'i1', field: 'username', point: { x: 3, y: 4 }, purpose: 'signup', clear: false, tabId: 9, timeoutMs: 5_000 });

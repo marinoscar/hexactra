@@ -386,6 +386,12 @@ pub struct ProviderTypedResult {
     pub typed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<DateTime<Utc>>,
+    /// How the node typed it (E59.13, #1321): `os` (the node's own keyboard,
+    /// the browser's debugger detached), `keys` (trusted keys through the
+    /// browser) or `synthetic` (a script, the last resort). Absent from an
+    /// older node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
 }
 
 /// `result` of `select_from_provider`: that an option was chosen. Never the
@@ -4805,6 +4811,7 @@ mod tests {
         let t = ProviderTypedResult {
             typed: true,
             expires_at: None,
+            method: None,
         };
         assert_eq!(serde_json::to_value(&t).unwrap(), json!({"typed": true}));
         assert_eq!(

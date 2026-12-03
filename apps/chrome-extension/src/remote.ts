@@ -27,6 +27,7 @@ import { isGoogleAccountsUrl, reportSignin } from './signin.js';
 import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskText, pageClearMask, pageMask, pageNextFrame, type MaskPattern } from './mask.js';
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
 import { rememberTyped, scrubTyped } from './typed-secrets.js';
+import { pageOsArm, pageOsCheck, pageOsDisarm, screenPoint, type PageGeometry } from './os-input.js';
 import { own, readSessionId, sessionClosed, startSessionTabs } from './session-tabs.js';
 import {
   cancelDownload,
@@ -87,6 +88,8 @@ export type RemoteAction =
   | { type: 'print_pdf'; landscape?: boolean; background?: boolean; tab_id?: number }
   // Sent only by the host agent, before it answers a native Save dialog (`save_dialog_accept`, #1148).
   | { type: 'save_dialog_state' }
+  // Sent only by the host agent, around a sign-in it types and clicks with the node's own keyboard and mouse (E59.13, #1321).
+  | OsAction
   // Uploads (E57.15): sent only by the host agent, which staged the files, for an `upload_file` action.
   | UploadSetAction
   | UploadCheckAction
@@ -94,6 +97,22 @@ export type RemoteAction =
   | { type: 'webauthn_arm'; kind: 'get' | 'create'; tab_id?: number }
   | { type: 'webauthn_pending'; wait_ms: number; tab_id?: number }
   | { type: 'webauthn_resolve'; request_id: string; credential?: BuiltCredential | null; passthrough?: boolean; tab_id?: number };
+
+/**
+ * The steps the host agent asks for while it signs in with the node's own keyboard and mouse (E59.13, #1321). None types or clicks: the
+ * agent does, through the node's display, with this tab's debugger held off (cdp.ts, `hold`).
+ * - `os_begin`: the debugger off the tab, the tab in front and its window focused; for a secret, the live view keeps no frame until
+ *   `os_end`, and `remember` is scrubbed from later reads as a fabric-typed secret is.
+ * - `os_target`: where the element (or a viewport point) is on the screen, and arm the check that the real pointer reached it.
+ * - `os_check`: the origin guard, whether the tab is in front, whether the pointer reached the target, whether the field has the focus;
+ *   with `landed`, what the field holds now (flags only), as a trusted typing checks it.
+ * - `os_end`: the debugger may attach again; `quiet_ms`: screenshots of this tab keep off the debugger that long (the sign-in goes on).
+ */
+export type OsAction =
+  | { type: 'os_begin'; tab_id?: number; expect_origin?: string; sensitive?: boolean; remember?: string }
+  | { type: 'os_target'; tab_id?: number; selector?: string; x?: number; y?: number; expect_origin?: string }
+  | { type: 'os_check'; tab_id?: number; selector?: string; expect_origin?: string; after_typing?: boolean; focus?: boolean; landed?: { text: string; clear: boolean } }
+  | { type: 'os_end'; tab_id?: number; quiet_ms?: number };
 
 /** How long an armed tab holds its next WebAuthn request for the control plane (E47.4). */
 export const WEBAUTHN_HOLD_MS = 15_000;
@@ -1927,6 +1946,8 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
     let data: string;
     try {
       if (!cdp.cdpAvailable()) throw new Error('no debugger');
+      // A sign-in typed with the node's own keyboard (E59.13) is still going on in this tab: no debugger for a picture.
+      if (cdp.isQuiet(tab.id!)) throw new Error('quiet');
       data = await cdp.captureViewport(tab.id!);
     } catch {
       if (!tab.active) tab = (await chrome.tabs.update(tab.id!, { active: true })) ?? tab;
@@ -1937,7 +1958,7 @@ async function screenshot(tabId: number | undefined, marks: boolean, mask: boole
     // E55.2: the inspector marks the page could not name are named from Chrome's accessibility tree, when the debugger is there.
     if (deep && info?.marks?.some((m) => !m.name)) {
       try {
-        if (cdp.cdpAvailable()) {
+        if (cdp.cdpAvailable() && !cdp.isQuiet(tab.id!)) {
           const named = await cdp.axNames(tab.id!, info.marks.filter((m) => !m.name && typeof m.n === 'number').map((m) => m.n!));
           let fromTree = 0;
           info.marks = info.marks.map((m) => {
@@ -2006,6 +2027,105 @@ function refuseOutsideAllowed(url: string): void {
   const host = urlHost(url) ?? url;
   recordBlocked(host);
   throw new ActionError(`navigation_blocked: ${host} is not in this session's allowed sites (${allowed.join(', ')})`);
+}
+
+/** The live view's "a secret is being typed" of each tab an OS-typed secret is in (E59.13): ended by `os_end`, or by its own timer. */
+const osSensitive = new Map<number, () => void>();
+
+function endOsSensitive(tabId: number): void {
+  const end = osSensitive.get(tabId);
+  osSensitive.delete(tabId);
+  end?.();
+}
+
+/**
+ * One step of a sign-in the node agent types and clicks with the node's own keyboard and mouse (E59.13, #1321; see `OsAction`). Reads
+ * only through `chrome.scripting` and `chrome.tabs`/`chrome.windows`: never the debugger, which `os_begin` holds off the tab.
+ */
+async function osStep(action: OsAction, deadline: number): Promise<unknown> {
+  const tab = await resolveTab(action.tab_id);
+  const tabId = tab.id!;
+  switch (action.type) {
+    case 'os_begin': {
+      assertTabOrigin(tab, action.expect_origin);
+      await cdp.hold(tabId);
+      // The tab in front, its window focused: the node's keys and clicks go to the window that has the focus.
+      if (!tab.active) await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
+      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+      if (action.sensitive && !osSensitive.has(tabId)) {
+        const end = sensitiveTyping();
+        osSensitive.set(tabId, end);
+        // A lost `os_end` (the agent stopped) never leaves the live view withheld for longer than a hold lasts.
+        setTimeout(() => {
+          if (osSensitive.get(tabId) === end) endOsSensitive(tabId);
+        }, cdp.HOLD_MAX_MS);
+      }
+      return { tab_id: tabId, window_id: tab.windowId, origin: originOf(tab.url) };
+    }
+    case 'os_target': {
+      assertTabOrigin(tab, action.expect_origin);
+      let point: { x: number; y: number } | null = null;
+      let disabled = false;
+      if (typeof action.selector === 'string') {
+        type Where = { point: { x: number; y: number } | null; why?: string; disabled: boolean; top?: string };
+        let where = (await inPage(tabId, pageClickPoint, [action.selector, false])) as Where;
+        // Covered for a moment (E58.14): a card still sliding in. Look again shortly, as a click does.
+        for (let i = 0; i < 2 && !where.point && where.why === 'covered' && remaining(deadline) > CLICK_RELOOK_MS; i += 1) {
+          await new Promise((r) => setTimeout(r, CLICK_RELOOK_MS));
+          where = (await inPage(tabId, pageClickPoint, [action.selector, true])) as Where;
+        }
+        if (!where.point) return { point: null, why: where.why ?? 'unreachable', ...(where.top ? { top: where.top } : {}) };
+        point = where.point;
+        disabled = where.disabled;
+      } else if (typeof action.x === 'number' && typeof action.y === 'number') {
+        point = { x: action.x, y: action.y };
+      } else {
+        throw new ActionError('os_target needs a selector or a point');
+      }
+      const g = (await inPage(tabId, pageOsArm, [action.selector ?? null, point.x, point.y])) as PageGeometry;
+      const zoom = await chrome.tabs.getZoom(tabId).catch(() => 1);
+      return { point, screen: screenPoint(point, g, zoom), dpr: g.dpr, disabled, ...(g.frame ? { frame: true } : {}) };
+    }
+    case 'os_check': {
+      assertTabOrigin(tab, action.expect_origin, action.after_typing ? ORIGIN_MISMATCH_AFTER_TYPING : ORIGIN_MISMATCH);
+      let focusedWindow: boolean | null = null;
+      try {
+        focusedWindow = (await chrome.windows.get(tab.windowId)).focused;
+      } catch {
+        focusedWindow = null;
+      }
+      const front = tab.active !== false && focusedWindow !== false;
+      const sel = action.selector ?? null;
+      const seen = (await inPage(tabId, pageOsCheck, [sel]).catch(() => ({ armed: false, hovered: false, last: null }))) as { hovered: boolean; last: { cx: number; cy: number } | null };
+      const focus = action.focus && sel ? ((await inPage(tabId, pageTypeFocused, [sel]).catch(() => ({ focused: false }))) as { focused: boolean }).focused : undefined;
+      const attached = await cdp.debuggerAttached(tabId);
+      const out: Record<string, unknown> = { front, hovered: seen.hovered, last: seen.last, debugger_attached: attached };
+      if (focus !== undefined) out.focused = focus;
+      if (action.landed && sel) {
+        // What the field holds now, as a trusted typing checks it (E58.25, E59.10): flags only, never the value.
+        const { text, clear } = action.landed;
+        let landed = (await inPage(tabId, pageTypeLanded, [sel, text, clear]).catch(() => ({ state: 'gone', login: false }))) as { state: string; login: boolean };
+        if (landed.login) {
+          await new Promise((r) => setTimeout(r, TYPE_SETTLE_MS));
+          landed = (await inPage(tabId, pageTypeLanded, [sel, text, clear]).catch(() => ({ state: 'gone', login: false }))) as { state: string; login: boolean };
+        }
+        if (landed.login && landed.state === 'changed') {
+          await inPage(tabId, pageTypeEmpty, [sel, action.expect_origin ?? null]).catch(() => undefined);
+          throw new ActionError(FIELD_DID_NOT_KEEP);
+        }
+        out.landed = landed.state === 'gone' ? 'holds' : landed.state;
+        out.login = landed.login;
+      }
+      return out;
+    }
+    case 'os_end': {
+      await inPage(tabId, pageOsDisarm, []).catch(() => undefined);
+      const during = cdp.release(tabId);
+      endOsSensitive(tabId);
+      cdp.quiet(tabId, Math.max(0, Math.floor(action.quiet_ms ?? 0)));
+      return { released: true, attached_during: during };
+    }
+  }
 }
 
 /**
@@ -2397,6 +2517,11 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     }
     case 'save_dialog_state':
       return saveDialogState(session);
+    case 'os_begin':
+    case 'os_target':
+    case 'os_check':
+    case 'os_end':
+      return osStep(action, deadline);
     default:
       throw new ActionError(`unsupported action ${(action as { type?: string }).type}`);
   }
@@ -2485,6 +2610,8 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
     const a = req.action;
     // A secret the fabric types is remembered, so a later read cannot hand it back (E49.3).
     if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) rememberTyped(a.text);
+    // The same for a secret the node agent types with the node's own keyboard (E59.13): it names the text it is about to type.
+    if (a.type === 'os_begin' && a.sensitive && typeof a.remember === 'string') rememberTyped(a.remember);
     // And the live view keeps and captures no frame while it is typed (#1300).
     if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) endSensitive = sensitiveTyping();
     const run = async () => {

@@ -7,6 +7,7 @@
 //! - Capability reporting
 
 pub mod file_dialog;
+pub mod os_input;
 pub mod xdotool;
 
 use anyhow::Result;

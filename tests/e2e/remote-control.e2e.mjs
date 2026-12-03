@@ -1305,6 +1305,54 @@ try {
     const host = (await api('GET', '/v1/hosts')).body.hosts.find((h) => h.name === 'e2e-launch-host');
     for (const p of ['default', 'travel', 'work']) assert.ok(host.profiles.includes(p), JSON.stringify(host));
   });
+  await step('sign-in with the node\'s own keyboard and mouse (E59.13, #1321): a password typed through xdotool, debugger detached', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const act = async (session, action) => {
+      const r = await api('POST', `/v1/sessions/${session}/actions`, { action, timeout_ms: 90000 });
+      assert.equal(r.body.state, 'succeeded', JSON.stringify(r.body));
+      return r.body.result;
+    };
+    const PASSWORD = 'Os-typed pa$$ word!';
+    const travel = (await api('POST', '/v1/sessions', { profile: 'travel' })).body;
+    const tab = (await act(travel.id, { type: 'new_tab', url: `${site}/signin.html` })).tab_id;
+    await act(travel.id, { type: 'activate_tab', tab_id: tab });
+    // The username is ordinary text: the browser's own trusted keys, as before.
+    await act(travel.id, { type: 'type', selector: '#user', text: 'owner@example.test', tab_id: tab });
+    // The password: the node's keyboard (xdotool, the value on its standard input), with the extension's debugger detached.
+    const typedOp = (await api('POST', `/v1/sessions/${travel.id}/actions`, { action: { type: 'type', selector: '#pw', text: PASSWORD, sensitive: true, expect_origin: site, tab_id: tab }, timeout_ms: 90000 })).body;
+    assert.equal(typedOp.state, 'succeeded', JSON.stringify(typedOp));
+    const typed = typedOp.result;
+    assert.equal(typed.method, 'os', JSON.stringify(typed));
+    assert.equal(typed.debugger, 'detached', JSON.stringify(typed));
+    assert.equal(typed.os_fallback, undefined, JSON.stringify(typed));
+    // The sign-in button, in the same sign-in: the node's mouse moves to it and presses it.
+    const clicked = await act(travel.id, { type: 'click', selector: '#go', tab_id: tab });
+    assert.equal(clicked.method, 'os', JSON.stringify(clicked));
+    const page = JSON.parse((await act(travel.id, { type: 'evaluate', tab_id: tab, script: 'JSON.stringify({ keys: __keys, clicks: __clicks, submits: __submits, value: document.getElementById("pw").value, state: document.getElementById("state").textContent })' })).value);
+    // The page holds exactly the password: the extension reads a value it was given to type back as [secret] (E49.3), and only the
+    // exact value.
+    assert.equal(page.value, '[secret]');
+    assert.equal(page.state, 'signed in as owner@example.test');
+    assert.ok(page.keys.length >= PASSWORD.length, JSON.stringify(page.keys));
+    // Every key was a real key: trusted, with its physical key code (text typed through the debugger has none).
+    assert.ok(page.keys.every((k) => k.trusted && k.code !== ''), JSON.stringify(page.keys));
+    // One trusted click, after the pointer travelled there.
+    assert.equal(page.clicks.length, 1, JSON.stringify(page.clicks));
+    assert.ok(page.clicks[0].trusted && page.clicks[0].moves >= 2, JSON.stringify(page.clicks));
+    assert.deepEqual(page.submits, [PASSWORD.length]);
+    // The value is in no log of the node and in no operation the control plane reports.
+    for (const [name, log] of Object.entries(logs)) assert.ok(!log.includes(PASSWORD), `${name} log holds the password`);
+    const opView = await (await fetch(`${controlUrl}/v1/operations/${typedOp.id}`, { headers: { authorization: `Bearer ${token}` } })).text();
+    assert.ok(!opView.includes(PASSWORD) && !JSON.stringify(typedOp).includes(PASSWORD), 'the operation holds the password');
+    await api('DELETE', `/v1/sessions/${travel.id}`);
+  });
   await step('agent files: each profile downloads into its own private directory (E57.9); download_pull empties it (E57.11)', async () => {
     const api = async (method, path, body) => {
       const r = await fetch(`${controlUrl}${path}`, {

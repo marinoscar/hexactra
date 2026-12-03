@@ -13,6 +13,7 @@ pub mod download_pull;
 pub mod extension_update;
 pub mod files;
 pub mod launcher;
+pub mod os_signin;
 pub mod platform;
 pub mod pool;
 pub mod remote_daemon;

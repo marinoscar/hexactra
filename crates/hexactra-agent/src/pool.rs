@@ -79,6 +79,39 @@ pub struct BrowserPool {
     /// start already waited for (later starts do not wait again).
     update_restarts: std::sync::Mutex<HashMap<String, String>>,
     update_waits: std::sync::Mutex<HashMap<String, String>>,
+    /// Sign-ins typed and clicked with the node's own keyboard and mouse
+    /// (E59.13, #1321).
+    os_signin: crate::os_signin::OsSignIn,
+    os_desk: crate::os_signin::XDesk,
+}
+
+/// The session's browser as the OS sign-in path asks it (E59.13): its
+/// process, and `os_*` steps through the profile's bridge.
+struct OsBridge<'a> {
+    bridge: &'a BrowserBridge,
+    session: Option<Uuid>,
+    allowed_domains: &'a [String],
+}
+
+#[async_trait::async_trait]
+impl crate::os_signin::OsBrowser for OsBridge<'_> {
+    fn chrome_pid(&self) -> Option<u32> {
+        hexactra_desktop_input::file_dialog::chrome_pid_of(
+            self.bridge.peer_pid()?,
+            std::process::id(),
+        )
+    }
+    async fn step(&self, step: serde_json::Value, deadline: DateTime<Utc>) -> OperationResult {
+        self.bridge
+            .execute_raw(
+                self.session,
+                Uuid::new_v4(),
+                &step,
+                deadline,
+                self.allowed_domains,
+            )
+            .await
+    }
 }
 
 /// A profile's browser, as a `download_pull` asks it: each frame takes the
@@ -145,6 +178,8 @@ impl BrowserPool {
             entries: Mutex::new(HashMap::new()),
             capacity: Mutex::new(()),
             desktop: Mutex::new(()),
+            os_signin: crate::os_signin::OsSignIn::new(),
+            os_desk: crate::os_signin::XDesk::new(),
             signin: Arc::new(SigninTracker::new()),
             pulls: crate::download_pull::PullTracker::new(),
             released: Default::default(),
@@ -535,14 +570,66 @@ impl BrowserPool {
         {
             return failure(format!("browser unavailable for profile {profile}: {e:#}"));
         }
-        let r = bridge
-            .execute_for(session_id, op_id, action, deadline, allowed_domains)
+        let r = self
+            .execute_on_bridge(
+                &bridge,
+                session_id,
+                profile,
+                op_id,
+                action,
+                deadline,
+                allowed_domains,
+            )
             .await;
         launcher.touch().await;
         if let Some(e) = self.entries.lock().await.get_mut(profile) {
             e.last_used = Instant::now();
         }
         r
+    }
+
+    /// One action on a running browser: a secret, and the sign-in after it,
+    /// with the node's own keyboard and mouse when the node can (E59.13,
+    /// #1321), otherwise (and for everything else) by the extension.
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_on_bridge(
+        &self,
+        bridge: &BrowserBridge,
+        session_id: Option<Uuid>,
+        profile: &str,
+        op_id: Uuid,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+        allowed_domains: &[String],
+    ) -> OperationResult {
+        use crate::os_signin::Outcome;
+        if self.os_signin.claims(profile, action) {
+            let os = OsBridge {
+                bridge,
+                session: session_id,
+                allowed_domains,
+            };
+            let outcome = {
+                let _desktop = self.desktop.lock().await; // one desktop, one hand
+                self.os_signin
+                    .run(profile, &os, &self.os_desk, action, deadline)
+                    .await
+            };
+            match outcome {
+                Outcome::Done(r) => return r,
+                Outcome::Fallback(why) => {
+                    tracing::info!(kind = action.kind(), why = %why, "node keyboard and mouse not used; the extension acts");
+                    let r = bridge
+                        .execute_for(session_id, op_id, action, deadline, allowed_domains)
+                        .await;
+                    return crate::os_signin::annotate_fallback(r, &why);
+                }
+                Outcome::NotMine => {}
+            }
+        }
+        bridge
+            .execute_for(session_id, op_id, action, deadline, allowed_domains)
+            .await
     }
 
     /// Run an `upload_file` action (E57.15, #1149) on a profile's browser.
