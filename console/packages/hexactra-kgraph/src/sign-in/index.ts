@@ -1,0 +1,28 @@
+// Site sign-in routines (E59.1, #1292): `@marinoscar/hexactra-kgraph/sign-in`.
+export {
+  clickRole,
+  describeStep,
+  learnSignInRoutine,
+  replayLine,
+  replaySignInRoutine,
+  routineProblems,
+  ROUTINE_MAX_STEPS,
+  ROUTINE_OPTIONAL_MS,
+  ROUTINE_SELECTOR_MAX,
+  ROUTINE_SETTLE_MS,
+  ROUTINE_WAIT_MAX_MS,
+  ROUTINE_WAIT_MIN_MS,
+  selectorCandidates,
+  SIGN_IN_ROUTINE_FORMAT,
+  type ClickRole,
+  type LearnResult,
+  type RecordedStep,
+  type RoutineActResult,
+  type RoutineAction,
+  type RoutinePorts,
+  type RoutineReplay,
+  type RoutineStep,
+  type RoutineStepKind,
+  type SignInRoutine,
+} from './routine';
+export { checkSignInRoutine, readSignInRoutine, routineStepSchema, signInRoutineSchema } from './schema';
