@@ -131,7 +131,17 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     // could not reach the element) may be ignored by the page, so the model is told; a result without `method` is an older extension.
     const disabled = result.disabled === true ? ' The element is disabled.' : '';
     // E58.9: a banner over the element was closed (its own close control, a real click) or scrolled past first; the step says so.
-    const cleared = result.cleared === 'closed' ? 'closed a banner that covered it, then ' : result.cleared === 'scrolled' ? 'scrolled it clear of a banner, then ' : '';
+    // E59.12: a dialog over it was dismissed with its own control (a real click), or a fading or invisible layer over it went away.
+    const cleared =
+      result.cleared === 'closed'
+        ? 'closed a banner that covered it, then '
+        : result.cleared === 'scrolled'
+          ? 'scrolled it clear of a banner, then '
+          : result.cleared === 'dialog'
+            ? 'dismissed a dialog that covered it, then '
+            : result.cleared === 'waited'
+              ? 'waited for a layer over it to go, then '
+              : '';
     if (result.method === 'synthetic') {
       // E58.14: why the mouse could not be used, from the extension's own facts (what was on top, how many elements matched).
       const why = scriptClickWhy(result);
@@ -258,7 +268,7 @@ export function scriptClickWhy(result: Record<string, unknown>): { owner: string
   const parts: string[] = [];
   if (result.why === 'zero_size') parts.push('it has no size on the page');
   else if (result.why === 'offscreen') parts.push('it is off screen');
-  else if (result.why === 'covered' && top) parts.push(`${top} is on top of it`);
+  else if (result.why === 'covered' && top) parts.push(`${top}${result.cover === 'invisible' ? ', an invisible layer,' : ''} is on top of it`);
   else if (result.why === 'no_debugger') parts.push('the debugger could not drive this tab');
   if (matches) parts.push(`the selector matches ${matches} elements and the first one was used`);
   const owner = parts.length ? `: ${parts.join('; ')}` : '';

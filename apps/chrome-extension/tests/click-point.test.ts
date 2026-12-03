@@ -185,6 +185,41 @@ describe('click by selector (E52.1)', () => {
     expect(mouse).toEqual([]);
   });
 
+  it('an invisible "Heads up" dialog over the button (E59.12): its "Got it" gets a real click, then the button; never "Cancel"', async () => {
+    document.body.innerHTML = `<button id="saved">Sam Example</button><ngb-modal-window id="m" role="dialog" aria-modal="true" style="opacity: 0"><div class="modal-dialog"><h2>Heads up</h2><p>This feature reduces the need to sign in again on this device.</p><button id="cancel">Cancel</button><button id="gotit">Got it</button></div></ngb-modal-window>`;
+    const m = document.getElementById('m')!;
+    layout(document.getElementById('saved')!, { left: 500, top: 120, width: 280, height: 56 });
+    layout(m, { left: 0, top: 0, width: 1280, height: 800 });
+    for (const id of ['cancel', 'gotit']) layout(document.getElementById(id)!, { left: id === 'cancel' ? 520 : 640, top: 300, width: 100, height: 40 });
+    const pressed: string[] = [];
+    for (const id of ['cancel', 'gotit'])
+      document.getElementById(id)!.addEventListener('click', (e) => {
+        pressed.push(id);
+        if (!trusted.has(e)) return;
+        for (const n of [m, ...m.querySelectorAll('*')]) rects.delete(n);
+        m.remove();
+      });
+    let saved = 0;
+    document.getElementById('saved')!.addEventListener('click', (e) => trusted.has(e) && (saved += 1));
+    const r = await handleRequest(req({ type: 'click', selector: '#saved', tab_id: 1 }));
+    expect(r).toMatchObject({ ok: true, result: { method: 'pointer', cleared: 'dialog', x: 640, y: 148 } });
+    expect(pressed).toEqual(['gotit']);
+    expect(saved).toBe(1);
+  });
+
+  it('never presses "Pay now", "Cancel" or "OK" on a payment dialog over the button (E59.12): the script click, as before', async () => {
+    document.body.innerHTML = `<button id="saved">Sam Example</button><div id="m" role="dialog" aria-modal="true"><h2>Confirm payment</h2><p>Pay $42.00 now?</p><button id="pay">Pay now</button><button id="cancel">Cancel</button><button id="ok">OK</button></div>`;
+    layout(document.getElementById('saved')!, { left: 500, top: 120, width: 280, height: 56 });
+    layout(document.getElementById('m')!, { left: 0, top: 0, width: 1280, height: 800 });
+    ['pay', 'cancel', 'ok'].forEach((id, i) => layout(document.getElementById(id)!, { left: 500 + i * 120, top: 300, width: 100, height: 40 }));
+    const pressed: string[] = [];
+    for (const id of ['pay', 'cancel', 'ok']) document.getElementById(id)!.addEventListener('click', () => pressed.push(id));
+    const r = await handleRequest(req({ type: 'click', selector: '#saved', tab_id: 1 }));
+    expect(r).toMatchObject({ ok: true, result: { method: 'synthetic', why: 'covered' } });
+    expect(pressed).toEqual([]);
+    expect(mouse).toEqual([]);
+  });
+
   it('keeps the exact error of a selector that matches nothing', async () => {
     document.body.innerHTML = '<p>empty</p>';
     const r = await handleRequest(req({ type: 'click', selector: 'a[aria-label="Start chat"]', tab_id: 1 }));

@@ -499,6 +499,138 @@ export function pageUncover(selector: string) {
   return Math.abs(after - before) >= 1 ? { scrolled: true } : { none: 'cannot_scroll' };
 }
 
+/**
+ * A dialog or an invisible layer over an element the mouse cannot reach (E59.12, #1319): AT&T's "Heads up" `ngb-modal-window`, open but
+ * transparent or still fading, over its remembered-device button. Reads the layer on top of the element's centre and says what it is:
+ * - `{ kind: 'fading' }`: it is animating (a running animation or transition, or partly transparent with a transition): wait, look again;
+ * - `{ kind: 'ghost', control? }`: nothing on it is visibly painted (opacity 0, no background, no visible text): wait, look again, and if it
+ *   stays, press its own dismissal control (`control`, its centre) with a real click;
+ * - `{ kind: 'dialog', control? }`: a dialog with visible content (`role=dialog`, `aria-modal`, `ngb-modal-window`, `.modal`, `dialog[open]`):
+ *   press its dismissal control with a real click;
+ * - `{ kind: 'other' }` or `{ kind: 'none' }`: nothing to do here.
+ * The dismissal control is a close control ("×", "Close", "Dismiss", "No thanks", "Not now", "Maybe later", "Skip", "Got it", or an
+ * `aria-label` or `title` naming close or dismiss), or, on a notice about staying signed in only, its confirmation ("OK", "Got it",
+ * "Continue"...). Never a control whose words commit ("Accept", "Allow", "Pay", "Send"...), never "Cancel", and never a confirmation in a
+ * dialog that mentions paying, sending or ordering. Only a control the page's own hit test reaches is offered. It reads, never acts, and
+ * never removes or hides anything on the page.
+ */
+export function pageCover(selector: string) {
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el) return { kind: 'none' };
+  const doc = el.ownerDocument;
+  const win = (doc.defaultView ?? window) as Window;
+  if (win !== window) return { kind: 'none' };
+  const vw = win.innerWidth || doc.documentElement.clientWidth;
+  const vh = win.innerHeight || doc.documentElement.clientHeight;
+  const r = el.getBoundingClientRect();
+  const cx = Math.min(Math.max(Math.round(r.left + r.width / 2), 0), Math.max(vw - 1, 0));
+  const cy = Math.min(Math.max(Math.round(r.top + r.height / 2), 0), Math.max(vh - 1, 0));
+  const hit = doc.elementFromPoint(cx, cy);
+  if (!hit || hit === el || el.contains(hit)) return { kind: 'none' };
+  const DIALOGS = '[role=dialog], [role=alertdialog], dialog[open], [aria-modal="true"], .modal, ngb-modal-window';
+  // The layer on top: the outermost dialog that holds what was hit, else the outermost fixed or absolute box that holds it, else the hit.
+  let layer = hit.closest(DIALOGS) as HTMLElement | null;
+  if (layer) for (let n = layer.parentElement; n && n !== doc.body; n = n.parentElement) if (n.matches(DIALOGS)) layer = n;
+  if (!layer) {
+    for (let n: Element | null = hit; n && n !== doc.body && n !== doc.documentElement; n = n.parentElement) {
+      const pos = win.getComputedStyle(n).position;
+      if (pos === 'fixed' || pos === 'absolute') layer = n as HTMLElement;
+    }
+  }
+  if (!layer) layer = hit as HTMLElement;
+  if (layer === doc.body || layer === doc.documentElement || layer.contains(el)) return { kind: 'none' };
+  const isDialog = layer.matches(DIALOGS) || Boolean(layer.querySelector(DIALOGS));
+  // How opaque an element really is: its own opacity times every ancestor's.
+  const opacity = (n: Element | null) => {
+    let o = 1;
+    for (let m = n; m && m !== doc.documentElement; m = m.parentElement) {
+      const v = parseFloat(win.getComputedStyle(m).opacity);
+      o *= Number.isFinite(v) ? v : 1;
+    }
+    return o;
+  };
+  const shown = (n: Element) => {
+    const rr = n.getBoundingClientRect();
+    const st = win.getComputedStyle(n);
+    return rr.width > 0 && rr.height > 0 && rr.right > 0 && rr.bottom > 0 && rr.left < vw && rr.top < vh && st.visibility !== 'hidden' && st.display !== 'none';
+  };
+  const painted = (n: Element) => {
+    const st = win.getComputedStyle(n);
+    const bg = (st.backgroundColor || '').replace(/\s+/g, '');
+    const solid = bg !== '' && bg !== 'transparent' && !/^rgba\(.*,0(\.0+)?\)$/.test(bg);
+    const image = Boolean(st.backgroundImage) && st.backgroundImage !== 'none';
+    const text = Array.from(n.childNodes).some((c) => c.nodeType === 3 && (c.textContent || '').trim() !== '');
+    const media = /^(img|svg|video|canvas|input|button|select|textarea)$/i.test(n.tagName);
+    return solid || image || text || media;
+  };
+  // Whether anything of the layer is visibly painted: a box with a background, text or an image, shown and not transparent.
+  const parts = [layer, ...(Array.from(layer.querySelectorAll('*')) as HTMLElement[])].slice(0, 400);
+  const visible = parts.some((n) => shown(n) && painted(n) && opacity(n) > 0.05);
+  // Animating now: a running animation or transition on the layer or inside it, or partly transparent with a transition.
+  let animating = false;
+  try {
+    const anims = (layer as unknown as { getAnimations?: (o?: { subtree: boolean }) => Array<{ playState: string }> }).getAnimations?.({ subtree: true }) ?? [];
+    animating = anims.some((a) => a.playState === 'running');
+  } catch {
+    animating = false;
+  }
+  const o = opacity(layer);
+  const transition = (n: Element) => (win.getComputedStyle(n).transitionDuration || '0s').split(',').some((v) => parseFloat(v) > 0);
+  if (!animating && o > 0.05 && o < 0.95 && (transition(layer) || /\bfade\b/.test(String(layer.className || '')))) animating = true;
+  // The dismissal control, if the page's hit test reaches it.
+  const flat = (t: string | null | undefined) => (t || '').replace(/\s+/g, ' ').trim();
+  const CLOSE = /^(×|✕|✖|╳|x|close|dismiss|no,? thanks|not now|maybe later|skip|got it|ok,? got it)[.!]?$/i;
+  const NAMED = /\b(close|dismiss)\b/i;
+  const CONFIRM = /^(got it|ok|okay|continue|yes|i understand|understood|done)[.!]?$/i;
+  const NEVER = /accept|allow|agree|open|install|subscribe|sign ?up|buy|pay|purchase|send|submit|order|transfer|confirm|delete|remove|cancel/i;
+  const STAY = /sign(ed)? ?in|log(ged)? ?in|keep me|remember (me|this|my)|stay (signed|logged)|this (device|computer|browser)/i;
+  const MONEY = /pay|purchase|buy|order|send|transfer|checkout|delete|charge|\$\s?\d/i;
+  const words = flat((layer as HTMLElement).innerText || layer.textContent).slice(0, 600);
+  const stayNotice = STAY.test(words) && !MONEY.test(words);
+  const reach = (c: HTMLElement) => {
+    if (!shown(c) || (c as HTMLButtonElement).disabled) return null;
+    const cr = c.getBoundingClientRect();
+    const x = Math.min(Math.max(Math.round(cr.left + cr.width / 2), 0), Math.max(vw - 1, 0));
+    const y = Math.min(Math.max(Math.round(cr.top + cr.height / 2), 0), Math.max(vh - 1, 0));
+    const top = doc.elementFromPoint(x, y);
+    return top && (top === c || c.contains(top)) ? { x, y } : null;
+  };
+  const labelOf = (c: HTMLElement) => flat(c.tagName === 'INPUT' ? (c as HTMLInputElement).value : c.innerText || c.textContent);
+  const nameOf = (c: HTMLElement) => flat(`${c.getAttribute('aria-label') || ''} ${c.getAttribute('title') || ''}`);
+  const controls = (Array.from(layer.querySelectorAll('button, [role=button], input[type=button], a, [aria-label], [title]')) as HTMLElement[]).filter((c) => !NEVER.test(labelOf(c)) && !NEVER.test(nameOf(c)));
+  let control: { x: number; y: number } | null = null;
+  let act: 'close' | 'confirm' | undefined;
+  // A notice about staying signed in: its confirmation first (the owner wants the sign-in kept), as the sign-in's own handling does.
+  if (stayNotice) {
+    for (const c of controls) {
+      const t = labelOf(c) || nameOf(c);
+      if (t.length > 40 || !CONFIRM.test(t)) continue;
+      control = reach(c);
+      if (control) {
+        act = 'confirm';
+        break;
+      }
+    }
+  }
+  if (!control) {
+    for (const c of controls) {
+      const t = labelOf(c);
+      if (!(CLOSE.test(t) || NAMED.test(nameOf(c)) || (t.length <= 2 && NAMED.test(String(c.className || ''))))) continue;
+      control = reach(c);
+      if (control) {
+        act = 'close';
+        break;
+      }
+    }
+  }
+  const of = control ? { control, act } : {};
+  if (animating) return { kind: 'fading', ...of };
+  if (!visible) return { kind: 'ghost', ...of };
+  if (isDialog) return { kind: 'dialog', ...of };
+  return { kind: 'other' };
+}
+
 export function pageClick(selector: string) {
   // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
   const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
@@ -1893,6 +2025,10 @@ async function aim(tabId: number, selector: string, point: { x: number; y: numbe
 /** How long a click waits before looking again at an element that was covered (E58.14): a card sliding in, a page laying out. */
 export const CLICK_RELOOK_MS = 250;
 
+/** How long, at most, a click waits for a fading or invisible layer over the element to go (E59.12, #1319), and how often it looks. */
+export const COVER_WAIT_MS = 1_200;
+export const COVER_RELOOK_MS = 200;
+
 let extVersion: Promise<string | undefined> | null = null;
 
 /**
@@ -1959,7 +2095,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       }
       // A banner covers the element (E58.9, #1223): close it with its own close control (a real click), or scroll the element clear of
       // it, and look again, before any script click. Twice at most: a cookie bar and an app bar can both be there.
-      let cleared: 'closed' | 'scrolled' | undefined;
+      let cleared: 'closed' | 'scrolled' | 'dialog' | 'waited' | undefined;
       for (let i = 0; i < 2 && !where.point && where.why === 'covered'; i += 1) {
         const u = (await inPage(tab.id!, pageUncover, [action.selector])) as { close?: { x: number; y: number }; scrolled?: boolean; none?: string };
         if (u.close) {
@@ -1973,6 +2109,35 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
         } else if (u.scrolled) cleared = cleared ?? 'scrolled';
         else break;
         where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
+      }
+      // A dialog or an invisible layer on top (E59.12, #1319): AT&T's "Heads up" modal, transparent or still fading, over its saved-user
+      // button. Wait for a fading or invisible layer to go; press a dialog's own dismissal control with a real click (an invisible one
+      // only once waiting did not clear it). Bounded: COVER_WAIT_MS of waiting and two presses at most. Nothing is removed from the page.
+      let cover: string | undefined;
+      if (!where.point && where.why === 'covered') {
+        const started = Date.now();
+        let presses = 0;
+        let waited = false;
+        for (let i = 0; i < 8 && !where.point && where.why === 'covered'; i += 1) {
+          const c = (await inPage(tab.id!, pageCover, [action.selector]).catch(() => ({ kind: 'none' }))) as { kind: string; control?: { x: number; y: number } };
+          cover = c.kind;
+          const canWait = Date.now() - started < COVER_WAIT_MS;
+          if ((c.kind === 'dialog' || (c.kind === 'ghost' && (waited || !canWait))) && c.control && presses < 2) {
+            try {
+              await cdp.clickAt(tab.id!, c.control.x, c.control.y);
+            } catch {
+              break;
+            }
+            presses += 1;
+            cleared = 'dialog';
+            await new Promise((r) => setTimeout(r, 300));
+          } else if ((c.kind === 'fading' || c.kind === 'ghost') && canWait) {
+            waited = true;
+            await new Promise((r) => setTimeout(r, COVER_RELOOK_MS));
+          } else break;
+          where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
+          if (where.point && !cleared) cleared = 'waited';
+        }
       }
       let debuggerError: string | undefined;
       if (where.point) {
@@ -1995,6 +2160,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
         disabled: where.disabled,
         ...(cleared ? { cleared } : {}),
         ...(!where.point && where.top ? { top: where.top } : {}),
+        ...(!where.point && (cover === 'ghost' || cover === 'fading') ? { cover: 'invisible' } : {}),
         ...(where.matches && where.matches > 1 ? { matches: where.matches } : {}),
         ...(debuggerError ? { debugger_error: debuggerError } : {}),
         ...extOf,
