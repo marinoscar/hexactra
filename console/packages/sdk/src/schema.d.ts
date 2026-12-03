@@ -19079,6 +19079,18 @@ export interface components {
             mode: "off" | "learn" | "reuse";
             /** @description Both the deployment and your own switch are on. While false, the stored mode is kept and unused. */
             available: boolean;
+            /** @description Automatic reuse (E59.8): present only while the task is in reuse after the automatic switch (`switched`) or in Learn only with a procedure ready for you (`ready`). */
+            autoReuse?: {
+                /**
+                 * @description `switched`: the task switched to reuse by itself after two clean runs matched its learned steps (E59.8); setting another mode undoes it for good. `ready`: the learned steps are ready but have a step that sends, pays, uploads or writes, so only you switch it.
+                 * @enum {string}
+                 */
+                state: "switched" | "ready";
+                versionNumber: number;
+                /** @description Why a `ready` procedure waits for you, in plain words. Empty for `switched`. */
+                reasons: string[];
+                at: string;
+            };
         };
         PutTaskKgraphDto: {
             /** @enum {string} */

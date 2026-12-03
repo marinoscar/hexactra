@@ -14,6 +14,22 @@ function guardFor(a: Step | undefined, b: Step | undefined): Check | null {
   return same ? null : bc;
 }
 
+/** Arguments that explain a call rather than direct it: the model's own words, different on every run. */
+const EXPLAINS = new Set(['reason']);
+/** A key-order-independent JSON (a stored version's arguments come back from the database in another key order). */
+const stable = (v: unknown): string => (Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v ?? null));
+const stableSig = (s: Step) => (s.kind === 'call' ? stable([s.tool, Object.fromEntries(Object.entries(s.args).filter(([k]) => !EXPLAINS.has(k))), s.element ?? null]) : s.kind === 'agent' ? stable([s.kind, s.tools]) : stable([s.kind, s.label]));
+
+/**
+ * Whether two versions do the same steps (E59.8, #1299): the same action steps in the same order, each with the same tool, the same
+ * argument bindings (in any key order, without the model's `reason`) and the same element. Ids, checks and evidence are not compared. This is what `mergeBranches` sees as "no divergence".
+ */
+export function sameSteps(a: ProcedureVersion, b: ProcedureVersion): boolean {
+  const sa = a.steps.filter(act).map(stableSig);
+  const sb = b.steps.filter(act).map(stableSig);
+  return sa.length > 0 && sa.length === sb.length && sa.every((x, i) => x === sb[i]);
+}
+
 /**
  * Merge two linear versions that share a prefix and a suffix and differ in between into one version with a `branch`: when the guard
  * (B's observable precondition) holds the walk takes B's path, otherwise A's; both rejoin the common suffix. Null when they do not diverge,

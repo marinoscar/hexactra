@@ -27,6 +27,11 @@ export interface TaskKgraph {
   taskId: string;
   mode: KgMode;
   available: boolean;
+  /**
+   * Automatic reuse (E59.8): `switched` while the task is in reuse because two clean runs matched its learned steps (Undo = Learn only);
+   * `ready` while it is in Learn only and the steps send, pay, upload or write, so only the owner switches it.
+   */
+  autoReuse?: { state: 'switched' | 'ready'; versionNumber: number; reasons: string[]; at: string } | null;
 }
 
 export interface KgCounts {

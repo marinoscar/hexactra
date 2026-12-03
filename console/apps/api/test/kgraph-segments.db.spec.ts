@@ -128,7 +128,7 @@ describe('per-segment reuse (#792)', () => {
     const a = await learnRun((r) => [ev(r, 1, 'navigate', 'https://shop.example.test/account', null, '/account'), ev(r, 2, 'click', null, '#download', '/account')]);
     expect(await compiler.compileRun(owner.userId, a)).toBe('compiled');
     const same = await learnRun((r) => [ev(r, 1, 'navigate', 'https://shop.example.test/account', null, '/account'), ev(r, 2, 'click', null, '#download', '/account')]);
-    expect(await compiler.compileRun(owner.userId, same)).toBe('skipped_has_version');
+    expect(await compiler.compileRun(owner.userId, same)).toBe('matched'); // E59.8: the same path is recorded as a match of the candidate (still no new version)
     const b = await learnRun((r) => [ev(r, 1, 'navigate', 'https://shop.example.test/account', null, '/whats-new'), ev(r, 2, 'click', null, '#continue', '/account'), ev(r, 3, 'click', null, '#download', '/account')]);
     expect(await compiler.compileRun(owner.userId, b)).toBe('branched');
     const proc = await app.get(PrismaProcedureStore).findProcedureForTask(owner.userId, t.id);
