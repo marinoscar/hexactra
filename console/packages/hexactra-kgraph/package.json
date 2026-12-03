@@ -71,6 +71,10 @@
       "types": "./dist/harness/index.d.ts",
       "default": "./dist/harness/index.js"
     },
+    "./sign-in": {
+      "types": "./dist/sign-in/index.d.ts",
+      "default": "./dist/sign-in/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

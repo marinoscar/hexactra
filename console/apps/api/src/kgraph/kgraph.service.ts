@@ -114,8 +114,9 @@ export class KgraphService {
   }
 
   async purge(userId: string) {
-    const deleted = await purgeKgraph(this.prisma, userId);
-    await this.audit(userId, 'kgraph.purged', 'user', userId, deleted);
+    // E59.1: the sign-in routines go too; the response keeps its shape (a new kg_ table never changes an existing response), the audit says.
+    const { signInRoutines, ...deleted } = await purgeKgraph(this.prisma, userId);
+    await this.audit(userId, 'kgraph.purged', 'user', userId, { ...deleted, signInRoutines });
     return { deleted };
   }
 

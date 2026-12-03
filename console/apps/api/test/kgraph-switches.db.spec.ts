@@ -189,6 +189,8 @@ describe('the Knowledge Graph switches (#777)', () => {
       await prisma.kgReview.create({ data: { userId: s.userId, versionId: vid, summary: [] } });
       await prisma.kgSiteFact.create({ data: { id: `kgsf-${tag}-${stamp}`, userId: s.userId, site: 'shop.example.test', kind: 'navigation', text: 'Invoices are under Billing', identity: `nav-${tag}-${stamp}`, source: 'owner', status: 'active', createdAt: new Date() } });
       await prisma.kgSiteFact.create({ data: { id: `kgsf-p-${tag}-${stamp}`, userId: s.userId, site: 'shop.example.test', kind: 'timing', text: 'Reports take a minute', identity: `timing-${tag}-${stamp}`, source: 'derived', status: 'proposed', createdAt: new Date() } });
+      // E59.1: a site sign-in routine (selectors and a label only).
+      await prisma.kgSignInRoutine.create({ data: { userId: s.userId, site: 'shop.example.test', routine: { format: 1, site: 'shop.example.test', login: 'Shop', code: 'none', waitMs: 8000, steps: [{ kind: 'password', selectors: ['#pw'], submit: true }] }, sourceRunId: runId } });
       return { task, runId };
     };
     const delegates = Object.values(Prisma.ModelName).filter((m) => m.startsWith('Kg'));
@@ -206,12 +208,14 @@ describe('the Knowledge Graph switches (#777)', () => {
     expect(res.statusCode).toBe(200);
     // The response counts exactly the owner's rows of each table (earlier tests of this file left more of the owner's).
     const KEY: Record<string, string> = { KgProcedure: 'procedures', KgProcedureVersion: 'versions', KgEvidence: 'evidence', KgTrace: 'traces', KgNode: 'nodes', KgEdge: 'edges', KgLedger: 'ledger', KgSiteFact: 'siteFacts', KgRun: 'runs', KgReview: 'reviews', KgTaskSettings: 'tasks' };
-    expect(Object.keys(KEY).sort()).toEqual([...delegates].sort());
+    // E59.1: the sign-in routines are deleted too, but the response keeps its shape (a new kg_ table changes no existing response): the audit row counts them.
+    expect(Object.keys(KEY).sort()).toEqual(delegates.filter((m) => m !== 'KgSignInRoutine').sort());
     expect(res.data.deleted).toEqual(Object.fromEntries(Object.entries(KEY).map(([m, k]) => [k, ownerBefore[m]])));
     expect(Object.values(await countsOf(owner.userId)).every((n) => n === 0)).toBe(true);
     expect(await countsOf(owner.userId)).toEqual(Object.fromEntries(delegates.map((m) => [m, 0])));
     expect(await countsOf(other.userId)).toEqual(otherBefore);
     expect(await prisma.auditEvent.count({ where: { actorUserId: owner.userId, action: 'kgraph.purged' } })).toBe(1);
+    expect(((await prisma.auditEvent.findFirstOrThrow({ where: { actorUserId: owner.userId, action: 'kgraph.purged' } })).meta as { signInRoutines: number }).signInRoutines).toBe(ownerBefore.KgSignInRoutine);
     // The owner's tasks and runs stay; only what was learned goes.
     expect(await prisma.run.count({ where: { id: mine.runId } })).toBe(1);
     expect(await prisma.task.count({ where: { id: mine.task } })).toBe(1);
