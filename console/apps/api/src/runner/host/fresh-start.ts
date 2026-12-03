@@ -51,40 +51,67 @@ export async function freshStart(d: HostDeps, session: FabricSession, run: Fresh
     const decision = freshStartDecision({ trigger: run.trigger ?? 'manual', earlierChatRuns, resumed: opts.resumed });
     if (!decision.restart) return null;
 
-    const listed = await d.fabric.request<{ sessions: ListedSession[] }>('GET', '/v1/sessions');
-    const own = listed.sessions.find((s) => s.id === sessionId);
-    if (!own) throw new Error('the new session is not listed');
-    if (profileShared(listed.sessions, { id: sessionId, hostId: own.host_id, profile: run.profile })) {
+    const out = await restartProfileBrowser(d, session, run.profile, sessionId);
+    if (!out.restarted) {
       await recordStep(d, run.id, freshStartSummary({ restarted: false, why: 'shared' }), true);
       d.log.log(`run ${run.id}: profile ${run.profile} is in use by another session; browser not restarted`);
       return null;
     }
-
-    const cmd = await d.fabric.request<CommandView>('POST', `/v1/hosts/${encodeURIComponent(own.host_id)}/commands`, {
-      body: { command: { type: 'restart_browser', profile: run.profile }, timeout_ms: RESTART_TIMEOUT_MS },
-      timeoutMs: RESTART_TIMEOUT_MS + 10_000,
-    });
-    if (cmd.state !== 'succeeded') throw new Error(cmd.error ?? `the restart ${cmd.state}`);
-
-    // Chrome restores the tabs it had: open one blank tab and close the rest.
-    const opened = await session.act(sessionId, { type: 'new_tab' });
-    const keep = Number(opened.result?.tab_id);
-    let closed = 0;
-    if (opened.state === 'succeeded' && Number.isInteger(keep)) {
-      const listing = await session.act(sessionId, { type: 'tabs' });
-      for (const tabId of tabsToClose((listing.result?.tabs as { id?: unknown }[] | undefined) ?? [], keep)) {
-        const r = await session.act(sessionId, { type: 'close_tab', tab_id: tabId }).catch(() => null);
-        if (r?.state === 'succeeded') closed += 1;
-      }
-    }
-    // The extension the browser runs now (#1255): the node brings it up to the released one when it starts the browser.
-    const extension = extensionOf(cmd);
-    const summary = freshStartSummary({ restarted: true, closedTabs: closed }) + (extension ? `; browser extension ${extension}` : '');
+    const summary = freshStartSummary({ restarted: true, closedTabs: out.closedTabs }) + (out.extension ? `; browser extension ${out.extension}` : '');
     await recordStep(d, run.id, summary, true);
     d.log.log(`run ${run.id}: ${summary}`);
     return 'The browser was restarted for this run and is on a blank tab; sign-ins of the profile are kept.';
   } catch (e) {
     d.log.warn(`run ${run.id}: fresh browser start skipped: ${e instanceof Error ? e.message : String(e)}`);
     return null;
+  }
+}
+
+/**
+ * Restart the profile's browser on its node and leave one blank tab (the fleet's `restart_browser`; the profile and its sign-ins stay).
+ * Not when another live session uses the same profile on that host (`shared`). Throws when the fabric cannot do it.
+ */
+export async function restartProfileBrowser(d: HostDeps, session: FabricSession, profile: string, sessionId: string): Promise<{ restarted: true; closedTabs: number; extension: string | null } | { restarted: false; why: 'shared' }> {
+  const listed = await d.fabric.request<{ sessions: ListedSession[] }>('GET', '/v1/sessions');
+  const own = listed.sessions.find((s) => s.id === sessionId);
+  if (!own) throw new Error('the session is not listed');
+  if (profileShared(listed.sessions, { id: sessionId, hostId: own.host_id, profile })) return { restarted: false, why: 'shared' };
+
+  const cmd = await d.fabric.request<CommandView>('POST', `/v1/hosts/${encodeURIComponent(own.host_id)}/commands`, {
+    body: { command: { type: 'restart_browser', profile }, timeout_ms: RESTART_TIMEOUT_MS },
+    timeoutMs: RESTART_TIMEOUT_MS + 10_000,
+  });
+  if (cmd.state !== 'succeeded') throw new Error(cmd.error ?? `the restart ${cmd.state}`);
+
+  // Chrome restores the tabs it had: open one blank tab and close the rest.
+  const opened = await session.act(sessionId, { type: 'new_tab' });
+  const keep = Number(opened.result?.tab_id);
+  let closed = 0;
+  if (opened.state === 'succeeded' && Number.isInteger(keep)) {
+    const listing = await session.act(sessionId, { type: 'tabs' });
+    for (const tabId of tabsToClose((listing.result?.tabs as { id?: unknown }[] | undefined) ?? [], keep)) {
+      const r = await session.act(sessionId, { type: 'close_tab', tab_id: tabId }).catch(() => null);
+      if (r?.state === 'succeeded') closed += 1;
+    }
+  }
+  // The extension the browser runs now (#1255): the node brings it up to the released one when it starts the browser.
+  return { restarted: true, closedTabs: closed, extension: extensionOf(cmd) };
+}
+
+/**
+ * The `restartBrowser` hook (E59.11, #1317): the same restart in the middle of a run, before the harness retries a sign-in that kept loading.
+ * The toolset records the step with these words. Never throws.
+ */
+export async function restartBrowserMidRun(d: HostDeps, session: FabricSession, run: { id: string; profile: string }, sessionId: string | null): Promise<{ restarted: boolean; summary: string }> {
+  if (!sessionId) return { restarted: false, summary: 'Could not restart the browser; continued with it as it was' };
+  try {
+    const out = await restartProfileBrowser(d, session, run.profile, sessionId);
+    if (!out.restarted) return { restarted: false, summary: 'Did not restart the browser: another session is using the same profile' };
+    const summary = `Restarted the browser to sign in again (the profile and its sign-ins are kept${out.closedTabs ? `; closed ${out.closedTabs} old tab${out.closedTabs === 1 ? '' : 's'}` : ''})${out.extension ? `; browser extension ${out.extension}` : ''}`;
+    d.log.log(`run ${run.id}: ${summary}`);
+    return { restarted: true, summary };
+  } catch (e) {
+    d.log.warn(`run ${run.id}: browser restart before the sign-in retry failed: ${e instanceof Error ? e.message : String(e)}`);
+    return { restarted: false, summary: 'Could not restart the browser; continued with it as it was' };
   }
 }

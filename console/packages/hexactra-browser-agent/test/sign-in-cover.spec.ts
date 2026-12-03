@@ -138,7 +138,7 @@ describe('the harness retry does not repeat the same failure, and no needless ca
   it('a dialog that cannot be cleared: no submit under it; the model is told and the run remembers why', async () => {
     const run = retryRun([{ covered: true, act: null, title: 'Heads up' }]);
     const done = await signInRetry(run.ctx as BrowserContext, { passwordSelector: '#password', retype: async () => null })();
-    expect(done).toEqual({ submitted: true, text: coveredText('Heads up') });
+    expect(done).toEqual({ submitted: true, how: 'covered', text: coveredText('Heads up') });
     expect(sent(run).map((a) => a.selector ?? a.type)).toEqual(['navigate']);
     expect(run.ctx.memory.signInBlocked).toMatchObject({ why: 'dialog', title: 'Heads up' });
   });

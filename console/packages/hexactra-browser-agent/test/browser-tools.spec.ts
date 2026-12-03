@@ -335,6 +335,25 @@ describe('look, request_human, finish, observe_elements and type_handoff_secret'
     expect(run.store.rows()).toMatchObject([{ kind: 'handoff', ok: true, summary: 'asked a person (confirmation): Pay 10 USD at the shop?' }]);
   });
 
+  // E59.11 (#1317): run 780bf6ed told the owner it "reloaded it and tried again with real typing"; its steps show neither.
+  it('request_human refuses a question that claims a step the run did not take, and asks it once the steps show it', async () => {
+    const prompt = 'The signin.att.com page is stuck loading. The agent waited 3 minutes, then reloaded it and tried again with real typing and a real click, and it is still loading. Take over the browser to get past it, then press Done.';
+    const args = { kind: 'other', prompt, input: 'takeover', choices: null, options: null, constraints: null, confirm_label: null, deny_label: null, risk: null, remember_label: null, topic: null, scan_source: null };
+    const run = fakeBrowserRun();
+    await call(run, navigate, { url: 'https://signin.att.example/', reason: 'open the sign-in page' });
+    await call(run, click, { selector: '#signin', reason: 'submit' });
+    const refused = await call(run, requestHuman, args);
+    expect(refused).toMatch(/^Not asked: your question says the run reloaded the page and tried again, but the run's steps show no such action\./);
+    expect(run.questions.opened).toEqual([]);
+    expect(run.ctx.state.stop).toBeNull();
+    expect(run.store.rows().filter((r) => r.action === 'ask_refused').map((r) => [r.summary, r.ok])).toEqual([['Not asked: the question said the run reloaded the page, tried again, and no step shows it', false]]);
+    // The reload and the second click happened: the same words may be shown now.
+    await call(run, navigate, { url: 'https://signin.att.example/', reason: 'reload' });
+    await call(run, click, { selector: '#signin', reason: 'submit again' });
+    expect(await call(run, requestHuman, args)).toBe('Waiting for the person.');
+    expect(run.questions.opened).toHaveLength(1);
+  });
+
   // #924: a code on the screen is scanned from the owner's phone; the source travels, the picture and the address are the server's.
   it('request_human asks for a scan with its source, or refuses a desktop scan the machine cannot serve', async () => {
     const args = { kind: 'passkey', prompt: 'Scan the passkey code with your phone', input: 'scan', choices: null, options: null, constraints: null, confirm_label: null, deny_label: null, risk: null, remember_label: null, topic: null, scan_source: 'desktop' };

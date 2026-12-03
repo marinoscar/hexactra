@@ -1,6 +1,6 @@
 // The context the browser tools are written against (E38.5): the harness context, a memory with the browser's fields, and the browser
 // toolset's own state and hooks. The host builds it; the tools reach the page, the site list and the gates only through it.
-import type { BusyMemory } from './busy';
+import type { BusyMemory, SignInRetryHandle, StuckSignInMemory } from './busy';
 import type { z } from 'zod';
 
 import type { GateTarget, HarnessMemory, Observation, ResultField, RunContext } from '@marinoscar/hexactra-agent';
@@ -43,6 +43,8 @@ export interface BrowserMemory extends HarnessMemory {
   signInTyping?: SignInTypingMemory;
   /** E58.28: a saved login was typed and checked, and its sign-in was blocked by a dialog over Sign in or a page that kept loading. */
   signInBlocked?: SignInBlockedMemory;
+  /** E59.11: a sign-in that kept loading after its submit: the site, the waits and what the harness did (the evidence of `site_blocked_signin`). */
+  stuckSignIn?: StuckSignInMemory;
 }
 
 /** What the browser tools learned about the page, for the length of one job. */
@@ -60,6 +62,8 @@ export interface BrowserState {
   shotPage?: Observation['page'];
   /** E58.25: the selectors clicked in this job, newest last (a wait for one of them that is gone returns early). */
   clicked?: string[];
+  /** E59.11: the sign-in a saved login typed in this job, which the harness retries itself when its page keeps loading. */
+  signIn?: SignInRetryHandle;
 }
 
 /** The sites the run may open: the task's list and the AI app's list. A URL must pass both. */
@@ -131,6 +135,12 @@ export interface BrowserHooks {
    * nothing changes.
    */
   signInPage?(): Promise<string | null>;
+  /**
+   * E59.11 (#1317): restart the profile's browser on its node (the profile and its sign-ins are kept) and leave one blank tab, before the
+   * harness retries a sign-in that kept loading. `summary` is the trace's words. Absent (a host that cannot): the retry runs in the browser
+   * as it is. Never throws to the run.
+   */
+  restartBrowser?(): Promise<{ restarted: boolean; summary: string }>;
 }
 
 /**

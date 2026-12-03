@@ -99,7 +99,8 @@ export function signInBlockedText(b: SignInBlockedMemory): string {
     (b.why === 'dialog'
       ? 'Look at the page, close or answer the dialog (never "Accept" or "Open"), then sign in again with sign_in_with_saved_login. '
       : '') +
-    'If it still cannot be done, ask the owner to take over the browser (request_human with input "takeover") or finish saying exactly what blocked the sign-in.'
+    // E59.11: the owner never takes over a sign-in the page blocked; the run says what blocked it.
+    'If it still cannot be done, finish (success false) saying exactly what blocked the sign-in. Do not ask the owner to take over.'
   );
 }
 

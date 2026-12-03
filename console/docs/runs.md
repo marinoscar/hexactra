@@ -285,7 +285,8 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 ### A slow sign-in, a banner, a stuck page (E58.9, #1223)
 
 - A page still loading after a submit is waited for (up to 3 minutes, checked every 2 s), and the trace has one note: "Waited 40 s for the page to finish loading." The waiting is not a step, an action or a stall.
-- Still loading after 3 minutes, the agent reloads and signs in once more (real typing, a real click); still loading after that, it asks you to take over, and the card says what was tried.
+- Still loading after 3 minutes, the run signs in once more by itself: a sign-in with a saved login gets a fresh browser (the profile kept), the sign-in page again, the login typed again and a real click. Still loading after that, the run ends as failed with the stop reason `site_blocked_signin` and the evidence (the waits, what was retried, the page's title); it never asks you to take over (E59.11, #1317). Another page that keeps loading after the agent's one retry ends as failed with `stalled`.
+- A takeover or a question you decline ends the run as failed with the stop reason `owner_declined`.
 - A run that got stuck on a page and is about to finish as failed asks you to take over instead, once per run. Hand back and it carries on.
 - A click that a banner covered says so: "closed a banner that covered it, then clicked it with the mouse", or "clicked by script as the last resort".
 - A code the site sends by email is read from your mailbox (a mail account switched on with read) and typed for you; nobody sees it, and the step says only which domain the email came from.

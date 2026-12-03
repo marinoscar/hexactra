@@ -57,9 +57,11 @@ export type StopReason =
   | 'stalled'
   | 'cancelled'
   | 'error'
-  | 'no_model';
+  | 'no_model'
+  | 'site_blocked_signin'
+  | 'owner_declined';
 
-export const STOP_REASONS: readonly StopReason[] = ['finished', 'budget_actions', 'budget_model_calls', 'budget_active_time', 'budget_input_tokens', 'budget_output_tokens', 'budget_cost', 'stalled', 'cancelled', 'error', 'no_model'];
+export const STOP_REASONS: readonly StopReason[] = ['finished', 'budget_actions', 'budget_model_calls', 'budget_active_time', 'budget_input_tokens', 'budget_output_tokens', 'budget_cost', 'stalled', 'cancelled', 'error', 'no_model', 'site_blocked_signin', 'owner_declined'];
 
 export const BUDGET_LABEL: Record<BudgetKey, string> = {
   actions: 'Actions',
@@ -274,6 +276,11 @@ export function stopLine(run: StopReasonRun): StopLine | null {
       return { severity: 'info', title: 'Stopped: cancelled.', summary, detail: null };
     case 'no_model':
       return { severity: 'error', title: "Stopped: no usable model for this run's tier.", summary, detail: run.error };
+    case 'site_blocked_signin':
+      // E59.11 (#1317): the result holds the evidence (the waits, the retry, the page's title).
+      return { severity: 'error', title: 'Stopped: the site did not complete the sign-in.', summary: run.result ?? null, detail: run.error };
+    case 'owner_declined':
+      return { severity: 'info', title: 'Stopped: you declined what the run asked.', summary, detail: null };
     case 'error':
     default:
       return { severity: 'error', title: 'Stopped: an error ended the run.', summary, detail: run.error };

@@ -487,6 +487,41 @@ describe('a run stuck on a page hands over instead of failing (E58.9, #1223)', (
   });
 });
 
+describe('a run a tool ended with a typed reason (E59.11, #1317)', () => {
+  /** A tool that ends the run itself, as the busy wait does when a site blocks the sign-in. */
+  const blocked = defineRunnerTool({
+    name: 'blocked',
+    group: 'test',
+    description: 'The site blocks the sign-in.',
+    parameters: z.object({}),
+    execute: async (ctx: Ctx) => {
+      ctx.state.finished = { success: false, result: 'The sign-in at signin.att.example did not complete.', stopReason: 'site_blocked_signin', error: 'The site did not complete the sign-in.' };
+      ctx.state.stop = 'finish';
+      return 'ended';
+    },
+  });
+  const profile = () => ({ ...textProfile<Ctx>([blocked as never, finish as never]), canTakeOver: () => true }) as never;
+
+  it('closes failed with that stop reason: no escalation and no takeover, even stuck on a page with a stronger tier allowed', async () => {
+    const model = new ScriptedModel([[['blocked', {}]]]);
+    const run = fakeRun({ model, policy: { maxTier: 'frontier' } as never });
+    run.ctx.memory.stuckOnPage = true;
+    expect(await runLoop(run.ctx, profile())).toBe('failed');
+    expect(run.store.finished).toMatchObject({ to: 'failed', patch: { stopReason: 'site_blocked_signin', error: 'The site did not complete the sign-in.', result: 'The sign-in at signin.att.example did not complete.' } });
+    expect(run.questions.opened).toEqual([]);
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it("a stuck takeover never quotes the model's words when they claim a step the run did not take", async () => {
+    const model = new ScriptedModel([[['finish', { success: false, result: 'I reloaded the page and tried again; it still spins.' }]]]);
+    const run = fakeRun({ model, policy: { maxTier: 'standard' } as never });
+    run.ctx.memory.stuckOnPage = true;
+    expect(await runLoop(run.ctx, ({ ...textProfile<Ctx>([echo as never, finish as never]), canTakeOver: () => true }) as never)).toBe('waiting_human');
+    expect(run.questions.opened[0]!.prompt).toMatch(/^The agent could not get past this page and was about to give up\. Tried: /);
+    expect(run.questions.opened[0]!.prompt).not.toMatch(/reloaded/);
+  });
+});
+
 describe('checkpoints and crash recovery', () => {
   it('saves the memory and the chunk usage, and says so when another job holds the run', async () => {
     const run = fakeRun({ memory: { log: ['1. echo → ok'], chunks: 2 } });

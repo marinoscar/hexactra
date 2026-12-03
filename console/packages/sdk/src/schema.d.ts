@@ -22436,7 +22436,7 @@ export interface components {
             /** @description Finished runs of the period by why they stopped, most frequent first */
             stopReasons: {
                 /** @description `unknown`: a run from before stop reasons were recorded */
-                reason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | "unknown";
+                reason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | "unknown";
                 count: number;
             }[];
         };
@@ -22489,7 +22489,7 @@ export interface components {
                 to?: string;
                 /** @description Case-insensitive substring of the goal (1 to 200 characters). */
                 q?: string;
-                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas. */
+                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas. */
                 stopReason?: string | string[];
                 /** @description Runs that ran under this agent policy: an own policy's UUID or `builtin:<key>`. */
                 policyId?: string;
@@ -22629,8 +22629,8 @@ export interface components {
                 source: "run" | "schedule" | "task" | "user_default" | "system_default";
                 builtin: boolean;
             } | null;
-            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field. */
-            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field. */
+            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
             /** @description The run budget while the run is live (queued, running, waiting_human, paused); null on a finished run in a list (read it from `GET /runs/{id}`). */
             budget: {
                 /** @description The limits the run is held to, fixed at its start: the policy budget clamped by the deployment ceilings. `null` is unlimited. Active time is in minutes, cost in USD. */
@@ -22923,8 +22923,8 @@ export interface components {
                     source: "run" | "schedule" | "task" | "user_default" | "system_default";
                     builtin: boolean;
                 } | null;
-                /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field. */
-                stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+                /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field. */
+                stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
                 /** @description The run budget while the run is live (queued, running, waiting_human, paused); null on a finished run in a list (read it from `GET /runs/{id}`). */
                 budget: {
                     /** @description The limits the run is held to, fixed at its start: the policy budget clamped by the deployment ceilings. `null` is unlimited. Active time is in minutes, cost in USD. */
@@ -23188,7 +23188,7 @@ export interface components {
                 goal: string;
                 /** @enum {string} */
                 status: "queued" | "running" | "waiting_human" | "paused" | "succeeded" | "failed" | "cancelled";
-                stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+                stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
                 result: string | null;
                 error: string | null;
                 /** @enum {string} */
@@ -23682,8 +23682,8 @@ export interface components {
                 source: "run" | "schedule" | "task" | "user_default" | "system_default";
                 builtin: boolean;
             } | null;
-            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field. */
-            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field. */
+            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
             budget: {
                 /** @description The limits the run is held to, fixed at its start: the policy budget clamped by the deployment ceilings. `null` is unlimited. Active time is in minutes, cost in USD. */
                 effective: {
@@ -24074,8 +24074,8 @@ export interface components {
                 source: "run" | "schedule" | "task" | "user_default" | "system_default";
                 builtin: boolean;
             } | null;
-            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field. */
-            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field. */
+            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
             budget: {
                 /** @description The limits the run is held to, fixed at its start: the policy budget clamped by the deployment ceilings. `null` is unlimited. Active time is in minutes, cost in USD. */
                 effective: {
@@ -26610,7 +26610,7 @@ export interface components {
                     startedAt: string | null;
                     finishedAt: string | null;
                     stepCount: number;
-                    stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+                    stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
                     /** @description USD; null for a run that made no model call; a lower bound while `costKnown` is false */
                     costUsd: number | null;
                     costKnown: boolean;
@@ -26756,8 +26756,8 @@ export interface components {
                 source: "run" | "schedule" | "task" | "user_default" | "system_default";
                 builtin: boolean;
             } | null;
-            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field. */
-            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model") | null;
+            /** @description Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field. */
+            stopReason: ("finished" | "budget_actions" | "budget_model_calls" | "budget_active_time" | "budget_input_tokens" | "budget_output_tokens" | "budget_cost" | "stalled" | "cancelled" | "error" | "no_model" | "site_blocked_signin" | "owner_declined") | null;
             budget: {
                 /** @description The limits the run is held to, fixed at its start: the policy budget clamped by the deployment ceilings. `null` is unlimited. Active time is in minutes, cost in USD. */
                 effective: {
@@ -29446,7 +29446,7 @@ export interface components {
                 costUsd: number | null;
                 /** @description False when a model call could not be priced: `costUsd` is then a lower bound. */
                 costKnown: boolean | null;
-                /** @description The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`). */
+                /** @description The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`, `site_blocked_signin`, `owner_declined`). */
                 stopReason: string | null;
                 /** @description Questions the agent asked a person. */
                 questions: number | null;
@@ -30912,7 +30912,7 @@ export interface components {
                 costUsd: number | null;
                 /** @description False when a model call could not be priced: `costUsd` is then a lower bound. */
                 costKnown: boolean | null;
-                /** @description The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`). */
+                /** @description The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`, `site_blocked_signin`, `owner_declined`). */
                 stopReason: string | null;
                 /** @description Questions the agent asked a person. */
                 questions: number | null;
@@ -55490,7 +55490,7 @@ export interface operations {
                 to?: string;
                 /** @description Case-insensitive substring of the goal (1 to 200 characters). */
                 q?: string;
-                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas. */
+                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas. */
                 stopReason?: string | string[];
                 /** @description Runs that ran under this agent policy: an own policy's UUID or `builtin:<key>`. */
                 policyId?: string;
@@ -55620,7 +55620,7 @@ export interface operations {
                 to?: string;
                 /** @description Case-insensitive substring of the goal (1 to 200 characters). */
                 q?: string;
-                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas. */
+                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas. */
                 stopReason?: string | string[];
                 /** @description Runs that ran under this agent policy: an own policy's UUID or `builtin:<key>`. */
                 policyId?: string;
@@ -58357,7 +58357,7 @@ export interface operations {
                 to?: string;
                 /** @description Case-insensitive substring of the goal (1 to 200 characters). */
                 q?: string;
-                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas. */
+                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas. */
                 stopReason?: string | string[];
                 /** @description Runs that ran under this agent policy: an own policy's UUID or `builtin:<key>`. */
                 policyId?: string;
@@ -58537,7 +58537,7 @@ export interface operations {
                 from?: string;
                 /** @description Runs created before this ISO 8601 date-time (exclusive). */
                 to?: string;
-                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas. */
+                /** @description Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas. */
                 stopReason?: string | string[];
                 /** @description Runs that ran under this agent policy: an own policy's UUID or `builtin:<key>`. */
                 policyId?: string;

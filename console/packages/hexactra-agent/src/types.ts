@@ -1,6 +1,6 @@
 // The generic types of the agent harness. Nothing here knows about a browser, a database or a framework.
 import type { ActivityTarget } from './activity';
-import type { BudgetKey } from './budget';
+import type { BudgetKey, RunStopReason } from './budget';
 import type { UnknownStep } from './reconcile';
 import type { StallSignal, StallState } from './stall';
 
@@ -156,7 +156,11 @@ export interface RunState {
   stop: StopReason | null;
   /** Which budget ended the run (set with `stop = 'budget'`). */
   budgetKey: BudgetKey | null;
-  finished: { success: boolean; result: string; outputs?: StructuredResult } | null;
+  /**
+   * How the run finishes. `stopReason` and `error` (E59.11, #1317): the harness or a tool ended the run itself with a typed reason (a site
+   * that blocked the sign-in); the run then closes failed with them, with no escalation and no takeover. Absent: the model's own finish.
+   */
+  finished: { success: boolean; result: string; outputs?: StructuredResult; stopReason?: RunStopReason; error?: string } | null;
   /** The wrap-up call is under way (a budget or a stall ended the loop): a toolset that checks what `finish` is given accepts whatever it is. */
   wrappingUp: boolean;
   handoffId: string | null;

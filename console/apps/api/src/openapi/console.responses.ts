@@ -213,7 +213,7 @@ export const runResponseSchema = z.object({
   inputTokens: z.number().int(),
   outputTokens: z.number().int(),
   policy: policySummarySchema.nullable(),
-  stopReason: z.enum(RUN_STOP_REASONS).nullable().describe('Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field.'),
+  stopReason: z.enum(RUN_STOP_REASONS).nullable().describe('Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field.'),
   budget: runBudgetSchema.nullable(),
   tier: runTierSchema.nullable(),
   currentTier: z.enum(['fast', 'standard', 'frontier']).nullable().describe('The model tier the run is on now. It moves up when the run stalls and back down after progress. Null before the run starts.'),

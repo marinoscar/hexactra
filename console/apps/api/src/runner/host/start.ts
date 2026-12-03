@@ -12,7 +12,7 @@ import { tierHasVision, tierProblem } from '../tier-request';
 import type { QuestionConstraints, QuestionGate, QuestionInputType, QuestionOption, QuestionResponse } from '../../questions/questions.contract';
 import { askedKey } from '../saved-identity';
 import { approvalFromAsk, reconcileCardsOnStart } from '../saved-card-tools';
-import { clearUnknown, ownerSaidNo, readStallState, reconcileSteps, resetStall, runActivity, type RunOutcome, type StallState, type Tier } from '@marinoscar/hexactra-agent';
+import { clearUnknown, declinedEnd, ownerSaidNo, readStallState, reconcileSteps, resetStall, runActivity, type RunOutcome, type StallState, type Tier } from '@marinoscar/hexactra-agent';
 import type { GateTarget } from '@marinoscar/hexactra-browser-agent/policy';
 import { PrismaRunStore } from './prisma-run-store';
 import type { AgentTrace } from '../agent-trace';
@@ -259,6 +259,13 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
         withheld: resp?.valueWithheld ?? h.response?.value_withheld ?? null,
         phoneSite: phoneSmsSite(resp?.channel ?? h.response?.channel ?? null),
       });
+      // E59.11 (#1317): a takeover or question the owner declined ends the run as failed; it does not go back to thinking. A connection call
+      // the owner declined has its own answer above (continue without it), and a confirmation's "no" goes on as before.
+      const declined = nearUsed ? null : declinedEnd({ completed: h.status === 'completed' && outcome === 'completed', outcome, input: (q?.input as string | undefined) ?? h.input, kind: h.kind, connectionCall: Boolean(q?.action) });
+      if (declined) {
+        await finishRun(d, userId, run.id, run.sessionId, session, 'failed', { result: declined.error, error: declined.error, stopReason: declined.stopReason });
+        return 'failed';
+      }
       // A person helped (or did not): every stall counter starts over (#405).
       resetStall(stall);
       memory.stallsHere = 0;

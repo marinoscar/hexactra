@@ -174,7 +174,7 @@ export const benchmarkTrialSchema = z.object({
   models: trialModelsSchema.nullable(),
   costUsd: z.number().nullable(),
   costKnown: z.boolean().nullable().describe('False when a model call could not be priced: `costUsd` is then a lower bound.'),
-  stopReason: z.string().nullable().describe("The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`)."),
+  stopReason: z.string().nullable().describe("The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`, `site_blocked_signin`, `owner_declined`)."),
   questions: z.number().int().nullable().describe('Questions the agent asked a person.'),
   escalations: z.number().int().nullable(),
   startedAt: z.string().nullable(),

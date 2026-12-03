@@ -1335,6 +1335,25 @@ describe('a step the owner confirmed (#540)', () => {
     expect(done.result).toBe('The owner declined.');
   });
 
+  // E59.11 (#1317): run 780bf6ed went back to thinking after the owner declined its takeover from their phone.
+  it('a declined takeover ends the run as failed with owner_declined; the model is not asked again', async () => {
+    const { userId, prisma, db, run, fabric } = await confirmRun('declined-takeover', 20);
+    const { ai, runTools } = scriptedAi([
+      [['request_human', { kind: 'captcha', prompt: 'A puzzle is on the sign-in page. Solve it, then press Done.', input: 'takeover', choices: null }]],
+      [['finish', { success: true, result: 'Should never run.' }]],
+    ]);
+    const runner = new GoalRunnerService(prisma, app.get(TasksService), fabric.client, ai, undefined, app.get(QuestionsService));
+    expect(await runner.advance(run.id, userId, null)).toBe('waiting_human');
+    answer(fabric, false);
+    expect(await runner.advance(run.id, userId, null)).toBe('failed');
+    const done = await db.run.findFirstOrThrow({ where: { id: run.id }, include: { steps: { orderBy: { seq: 'asc' } } } });
+    expect(done).toMatchObject({ status: 'failed', stopReason: 'owner_declined', error: 'The owner declined to take over the browser, so the run ended here.', result: 'The owner declined to take over the browser, so the run ended here.' });
+    expect(runTools).toHaveBeenCalledTimes(1);
+    // The decline is a step of the trace; nothing ran after it.
+    expect(done.steps.at(-1)).toMatchObject({ kind: 'handoff', action: 'answered' });
+    expect(done.steps.some((st) => st.kind === 'finish')).toBe(false);
+  });
+
   it('a failed click followed by a successful retry records the retry', async () => {
     const { userId, prisma, db, run, fabric } = await confirmRun('retry', 20);
     let failNext = false;

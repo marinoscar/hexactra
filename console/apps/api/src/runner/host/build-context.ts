@@ -24,6 +24,7 @@ import { readUsedSavedIdentity } from '../saved-identity';
 import { readUsedSavedLogins } from '../saved-logins';
 import { beginCardPay, cardCovers, endCardPay, type SavedCardToolsContext } from '../saved-card-tools';
 import { FabricBrowser } from './fabric-browser';
+import { restartBrowserMidRun } from './fresh-start';
 import { openFabricSession } from './browser-session';
 import { BrowserError } from '@marinoscar/hexactra-browser-agent/browser-port';
 import { connectionGate } from './gates/connection-gate';
@@ -240,6 +241,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     // The owner's own sign-in was typed (E37.4b, E37.16): remember which one, the page it was typed on as the browser host reports it (never
     // the model's words) and what the owner chose for it on the card, so a ticked sign-in is saved once it works and an unticked one is not.
     secretTyped: ({ handoffId }) => signInTyped(ctx, handoffId),
+    // E59.11 (#1317): a fresh browser before the harness retries a sign-in that kept loading (the same restart as a run's fresh start).
+    restartBrowser: () => restartBrowserMidRun(d, session, { id: run.id, profile: run.profile }, sessionRef.id),
   } satisfies BrowserHooks);
 
   // The owner's learned procedures as tools (E46.22): only when the run's Knowledge Graph mode is reuse; otherwise not even constructed.

@@ -1,4 +1,5 @@
 // How a run ends or waits: closing it, cancelling, pausing, waiting for a person, wrapping up when a budget is spent, and answering a stall.
+import { unbackedClaims } from './claims';
 import { BUDGET_STOP_REASON, wrapUpInstruction, type BudgetKey, type RunStopReason } from './budget';
 import { BUDGET_ERROR } from './budget-errors';
 import { countCall } from './model-call';
@@ -173,8 +174,9 @@ export async function respondToStall(ctx: Ctx, profile: Profile, signal: StallSi
 export const MAX_STUCK_TAKEOVERS = 1;
 
 /** The prompt of the takeover a stuck run asks instead of failing (E58.9). The harness's own words; the model's result is quoted as data. */
-export function stuckTakeoverPrompt(result: string, tried: string): string {
-  return `The agent could not get past this page and was about to give up ("${clip(result, 300)}"). Tried: ${tried}. Take over the browser to get it past this point, then press Done: the agent carries on from there.`.slice(0, 1_500);
+export function stuckTakeoverPrompt(result: string | null, tried: string): string {
+  const said = result === null ? '' : ` ("${clip(result, 300)}")`;
+  return `The agent could not get past this page and was about to give up${said}. Tried: ${tried}. Take over the browser to get it past this point, then press Done: the agent carries on from there.`.slice(0, 1_500);
 }
 
 /**
@@ -188,7 +190,9 @@ export async function takeOverInsteadOfFailing(ctx: Ctx, profile: Profile): Prom
   if (!done || done.success || state.wrappingUp || !memory.stuckOnPage || memory.ownerDeclined) return null;
   if ((memory.stuckTakeovers ?? 0) >= MAX_STUCK_TAKEOVERS || !profile.canTakeOver?.(ctx)) return null;
   const tried = [memory.stallsHere || memory.escalations ? 'other ways in, a stronger model' : null, 'waiting for the page'].filter(Boolean).join(', ');
-  const parsed = ctx.ports.questions.parse({ kind: 'other', input: 'takeover', prompt: stuckTakeoverPrompt(done.result, tried) });
+  // E59.11 (#1317): the model's words are quoted only when no claim in them is missing from the steps.
+  const unbacked = unbackedClaims(done.result, await ctx.ports.store.stepsToReconcile(0).catch(() => []));
+  const parsed = ctx.ports.questions.parse({ kind: 'other', input: 'takeover', prompt: stuckTakeoverPrompt(unbacked.length ? null : done.result, tried) });
   if (!parsed.ok) return null;
   memory.stuckTakeovers = (memory.stuckTakeovers ?? 0) + 1;
   state.finished = null;
