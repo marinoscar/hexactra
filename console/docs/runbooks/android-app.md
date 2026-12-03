@@ -75,6 +75,7 @@ Why each step matters:
 | Schedule failing (`schedules.failing`) | Normal urgency, one per schedule | `/tasks` |
 | Scheduled run needs attention (`tasks.preflight_failed`) | Normal urgency, one per schedule (a newer one replaces it) | The page that fixes the first problem (Fleet, Connections, Saved logins, Model tiers) |
 | Health check needs attention (`tasks.health_check_failed`) | High urgency, one per task | `/runs/<id>` |
+| A task now replays its learned steps (`kgraph.reuse_on`) | Low urgency, once per task | `/tasks/<id>` (Undo on the Knowledge Graph card) |
 
 - **Buttons that act without opening the app.** Browsers show two buttons at most, so the pair depends on the request:
   - A plain confirmation can be answered with one tap: **Approve** and **Stop run**.
@@ -118,6 +119,7 @@ Signed release builds in CI are an owner step. See section 9 of the platform run
 | `... is not inside the hexactra repository` | The command ran outside the clone | Run it from the clone (its root or `console/`), or set `HEXACTRA_REPO_ROOT` to the clone |
 | `The console's dependencies are not installed`, or Gradle's `platform-core not found` | `npm ci` was never run in `console/` of this clone | `cd console && npm ci`, then run the command again |
 | `EXDEV: cross-device link not permitted` during `android doctor --fix` | An older CLI staged the SDK download in `/tmp`, on another filesystem than the SDK | Update the CLI. It stages inside the SDK directory when the two differ, and says so |
+| Codes from texts are not typed | The feature is off, Android's permission was withdrawn, or the text does not name the site (or came more than 10 minutes after the run asked) | Open **Text-message codes**: it says what is off. A text that does not name the site is left for you in the Inbox, by design |
 | `409 RELEASE_VERSION_EXISTS` | That `versionCode` is already published | `hexactra android version --bump patch`, then rebuild |
 
 ## 7. Connections on a phone (E39.10)
@@ -131,3 +133,13 @@ What the code does:
 - **File choosers and approval cards** are ordinary page content: no native file input, no new permission. Touch targets are 44 px below `sm`; dialogs are full screen on a phone.
 
 To check on a device (and record the result in the issue): connect a Google account from **Settings → Connections** and confirm the app, not the browser, is showing the page afterwards; start "Allow this account to send mail" from a delivery; open **Choose from Google Drive**; answer a connection approval card from the Inbox; confirm each dialog can be dismissed with the system Back gesture.
+
+## 8. Sign-in codes from text messages (E59.4)
+
+With the owner's permission, the app reads a sign-in code from a text message sent by the site a run is signing in to, and answers that run's code request; the agent never sees the code. Owner guide, design and threat model: [phone-codes.md](../phone-codes.md).
+
+- **Turn it on:** long-press the app's icon → **Text-message codes** (or open `hexactra-android://sms-codes`) → **Let Hexactra Console read sign-in codes from text messages**. Android asks to allow receiving text messages; then the app opens the console to approve the phone (the device flow, a personal access token kept in the Keystore-encrypted store).
+- **What it reads:** only messages that arrive while it is on (`RECEIVE_SMS`; never `READ_SMS`, never the inbox), only a message with a code that names the site of a waiting code request, at most 10 minutes after the run asked. The code is taken out on the phone; only the code is sent, bound to that request (`POST /api/phone-codes/answers`).
+- **Turn it off:** **Turn off** on the same screen (removes the phone, revokes its token), or revoke the token in the console.
+- **Needs an app update:** a release built from console 1.230.0 or later (`hexactra android release --bump minor`), installed on the phone.
+- **Not tested on a device here:** CI runs the unit tests and builds the APK; the permission prompt and a real text are the owner's check (record it in #1295).

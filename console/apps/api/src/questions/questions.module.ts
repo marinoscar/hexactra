@@ -14,6 +14,8 @@ import { QuestionChannelDispatcher, QuestionsDeliverHandler } from './channels/q
 import { WebhookQuestionChannel } from './channels/webhook.channel';
 import { QuestionEvents } from './question-events';
 import { QuestionsController } from './questions.controller';
+import { PhoneCodesController } from './phone-codes/phone-codes.controller';
+import { PhoneCodesService } from './phone-codes/phone-codes.service';
 import { QuestionsExpireHandler, QuestionsExpireTask } from './questions.jobs';
 import { QuestionsService } from './questions.service';
 import { RequestHistoryRetentionHandler, RequestHistoryRetentionTask } from './request-history.jobs';
@@ -32,9 +34,11 @@ import { MEMORY_VALUE_RESOLVER } from '../tasks/task-params';
  */
 @Module({
   imports: [FabricModule, TasksModule, MemoriesModule, ApprovalsModule, AgentFilesModule],
-  controllers: [QuestionsController, AnswerByTokenController],
+  controllers: [QuestionsController, AnswerByTokenController, PhoneCodesController],
   providers: [
     QuestionsService,
+    // Text-message codes from the owner's paired Android app (E59.4, #1295).
+    PhoneCodesService,
     TaskRunStarter,
     // Batch runs (E51.1): rows started one after another by TaskRunStarter.
     RunBatchService,

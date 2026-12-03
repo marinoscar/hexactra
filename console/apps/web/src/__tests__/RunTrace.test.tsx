@@ -122,6 +122,8 @@ describe('the answer line (#544)', () => {
     expect(answerLine(question({ answer: { outcome: 'completed', value: 'deny', valueWithheld: false, channel: 'web', answeredAt: null } })).text).toBe('Declined · from the console');
     expect(answerLine(question({ answer: { outcome: 'cancelled', valueWithheld: false, channel: null, answeredAt: null } })).text).toBe('Declined');
     expect(answerLine(question({ input: 'secret', kind: 'code', answer: { outcome: 'completed', valueWithheld: true, channel: null, answeredAt: null } })).text).toBe('Provided (not recorded)');
+    // E59.4: a code the owner's phone took out of a text message from that site.
+    expect(answerLine(question({ input: 'secret', kind: 'code', answer: { outcome: 'completed', valueWithheld: true, channel: 'phone_sms.att.com', answeredAt: null } })).text).toBe('Provided (not recorded) · by your phone (a text message from att.com)');
     expect(answerLine(question({ status: 'expired', answer: null })).text).toBe('Expired');
     expect(answerLine(question({ status: 'pending', answer: null }))).toEqual({ text: 'Waiting for your answer', state: 'pending' });
     expect(answerLine(question({ input: 'choice', options: [{ id: 'a', label: 'Window seat' }], answer: { outcome: 'completed', value: 'a', valueWithheld: false, channel: 'mcp-app.chatgpt', answeredAt: null } })).text).toBe('Chose: Window seat · from an AI app');
