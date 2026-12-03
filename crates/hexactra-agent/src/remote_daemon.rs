@@ -418,8 +418,122 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     // The pulls in flight and the transfers a failed one can resume (E57.11).
     let pulls = crate::download_pull::PullTracker::new();
     // The node's one keyboard, for the native file dialog of an upload.
-    let desktop_input = tokio::sync::Mutex::new(());
+    let desktop_input = Arc::new(tokio::sync::Mutex::new(()));
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
+    // The person's actions run in the order the control plane handed them
+    // out, one at a time, on a worker of their own (#1300): the poll goes on
+    // while one runs, so the live view's frames still come.
+    let (ordered, mut ordered_rx) =
+        tokio::sync::mpsc::unbounded_channel::<(hexactra_core::remote::DispatchedOperation, Uuid)>(
+        );
+    {
+        let (client, bridge, files, pulls, desktop_input) = (
+            client.clone(),
+            bridge.clone(),
+            files.clone(),
+            pulls.clone(),
+            desktop_input.clone(),
+        );
+        tokio::spawn(async move {
+            while let Some((op, host_id)) = ordered_rx.recv().await {
+                let span = op_span(&op);
+                async {
+                    // Expired while an earlier action was still running: the
+                    // control plane has already given up on it (#382).
+                    if chrono::Utc::now() >= op.deadline {
+                        let result = failure(
+                            "expired while an earlier action on this browser was still running; it did not run",
+                        );
+                        report(&client, host_id, op.id, &result).await;
+                        return;
+                    }
+                    tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
+                    let result = if op.action.is_save_dialog() {
+                        // The agent answers the native Save dialog itself
+                        // (E57.14); allowed sites do not refuse it.
+                        if op.profile != DEFAULT_PROFILE {
+                            failure(format!(
+                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
+                                op.profile
+                            ))
+                        } else {
+                            crate::save_dialog::accept(
+                                &crate::download_pull::PullCtx::new(
+                                    client.clone(),
+                                    host_id,
+                                    pulls.clone(),
+                                ),
+                                &crate::save_dialog::XdotoolSaveDialogs,
+                                &crate::save_dialog::BridgeSaveBrowser {
+                                    bridge: &bridge,
+                                    allowed_domains: &op.allowed_domains,
+                                },
+                                &desktop_input,
+                                &files,
+                                &crate::save_dialog::AcceptRequest {
+                                    profile: DEFAULT_PROFILE,
+                                    session: op.session_id,
+                                    deadline: op.deadline,
+                                },
+                            )
+                            .await
+                        }
+                    } else if crate::upload::parts(&op.action).is_some() {
+                        // The agent fetches the files and sets them itself (E57.15).
+                        if op.profile != DEFAULT_PROFILE {
+                            failure(format!(
+                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
+                                op.profile
+                            ))
+                        } else {
+                            crate::upload::run_on_bridge(
+                                &crate::upload::UploadCtx::new(client.clone(), host_id),
+                                &files,
+                                DEFAULT_PROFILE,
+                                &bridge,
+                                &desktop_input,
+                                op.session_id,
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await
+                        }
+                    } else if op.action.is_desktop() && !op.allowed_domains.is_empty() {
+                        failure(crate::pool::DESKTOP_REFUSED)
+                    } else if op.action.is_desktop() {
+                        // The node's OS desktop (#366): the agent drives it itself,
+                        // in attach mode (attended nodes) as in launch mode.
+                        let left = (op.deadline - chrono::Utc::now())
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                            .max(Duration::from_secs(1));
+                        hexactra_desktop_input::xdotool::execute(&op.action, left).await
+                    } else if op.profile != DEFAULT_PROFILE {
+                        failure(format!(
+                            "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
+                            op.profile
+                        ))
+                    } else {
+                        bridge
+                            .execute_for(
+                                Some(op.session_id),
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await
+                    };
+                    tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                    report(&client, host_id, op.id, &result).await;
+                }
+                .instrument(span)
+                .await;
+            }
+        });
+    }
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
     spawn_attach_signin(&bridge, &client, &current, cfg.poll_wait);
@@ -582,92 +696,10 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
-                let span = op_span(&op);
-                async {
-                    tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
-                    let result = if op.action.is_save_dialog() {
-                        // The agent answers the native Save dialog itself
-                        // (E57.14); allowed sites do not refuse it.
-                        if op.profile != DEFAULT_PROFILE {
-                            failure(format!(
-                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
-                                op.profile
-                            ))
-                        } else {
-                            crate::save_dialog::accept(
-                                &crate::download_pull::PullCtx::new(
-                                    client.clone(),
-                                    host_id,
-                                    pulls.clone(),
-                                ),
-                                &crate::save_dialog::XdotoolSaveDialogs,
-                                &crate::save_dialog::BridgeSaveBrowser {
-                                    bridge: &bridge,
-                                    allowed_domains: &op.allowed_domains,
-                                },
-                                &desktop_input,
-                                &files,
-                                &crate::save_dialog::AcceptRequest {
-                                    profile: DEFAULT_PROFILE,
-                                    session: op.session_id,
-                                    deadline: op.deadline,
-                                },
-                            )
-                            .await
-                        }
-                    } else if crate::upload::parts(&op.action).is_some() {
-                        // The agent fetches the files and sets them itself (E57.15).
-                        if op.profile != DEFAULT_PROFILE {
-                            failure(format!(
-                                "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
-                                op.profile
-                            ))
-                        } else {
-                            crate::upload::run_on_bridge(
-                                &crate::upload::UploadCtx::new(client.clone(), host_id),
-                                &files,
-                                DEFAULT_PROFILE,
-                                &bridge,
-                                &desktop_input,
-                                op.session_id,
-                                op.id,
-                                &op.action,
-                                op.deadline,
-                                &op.allowed_domains,
-                            )
-                            .await
-                        }
-                    } else if op.action.is_desktop() && !op.allowed_domains.is_empty() {
-                        failure(crate::pool::DESKTOP_REFUSED)
-                    } else if op.action.is_desktop() {
-                        // The node's OS desktop (#366): the agent drives it itself,
-                        // in attach mode (attended nodes) as in launch mode.
-                        let left = (op.deadline - chrono::Utc::now())
-                            .to_std()
-                            .unwrap_or(Duration::ZERO)
-                            .max(Duration::from_secs(1));
-                        hexactra_desktop_input::xdotool::execute(&op.action, left).await
-                    } else if op.profile != DEFAULT_PROFILE {
-                        failure(format!(
-                            "this host attaches to one browser (profile {DEFAULT_PROFILE:?}); profile {:?} is not available here",
-                            op.profile
-                        ))
-                    } else {
-                        bridge
-                            .execute_for(
-                                Some(op.session_id),
-                                op.id,
-                                &op.action,
-                                op.deadline,
-                                &op.allowed_domains,
-                            )
-                            .await
-                    };
-                    tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
-                    report(&client, host_id, op.id, &result).await;
-                }
-                .instrument(span)
-                .await;
+                // In order, one at a time, by the worker below: the poll goes
+                // on meanwhile, so a live frame (#1300) is not held up by a
+                // long action.
+                let _ = ordered.send((op, host_id));
             }
             Ok(None) => backoff = Duration::from_secs(1),
             Err(ClientError::Api { status: 404, .. }) => {
