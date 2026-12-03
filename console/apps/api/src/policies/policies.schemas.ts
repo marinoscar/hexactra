@@ -101,9 +101,19 @@ export const modelSpeedResponseSchema = z
           runs: z.number().int().describe('Runs that used it'),
           avgMs: z.number().int().describe('Average milliseconds per call'),
           slow: z.boolean().describe('Averaged more than thresholdMs per call'),
+          finished: z.number().int().describe('E59.6: of those runs, how many finished (succeeded or failed)'),
+          succeeded: z.number().int().describe('E59.6: of those runs, how many succeeded'),
+          successRate: z.number().nullable().describe('E59.6: succeeded / finished (0 to 1, two places); null when none finished'),
         }),
       )
       .describe('Per model, slowest first; empty when no recent run measured its calls'),
+    capable: z
+      .object({
+        model: z.string().describe('The model, as provider:model'),
+        source: z.enum(['deployment', 'user']).describe("Found in the deployment's model tiers, or in your own"),
+      })
+      .nullable()
+      .describe("E59.6: a model that can drive a browser (tool calls, images, not slow): the deployment's Frontier, Standard or Fast model, then your own. The task form offers it for a policy whose every tier cannot; a run on such a policy moves to it after two stalls unless provider fallback is off. Null when none is."),
   })
   .describe("How fast each model answered in your recent runs: the policy editor warns when a tier's model is slow");
 export class ModelSpeedResponseDto extends createZodDto(modelSpeedResponseSchema) {}

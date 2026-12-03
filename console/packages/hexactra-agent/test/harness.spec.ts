@@ -370,6 +370,65 @@ describe('escalate once before finishing as failed (E49.4, #961)', () => {
   });
 });
 
+describe('a model that cannot drive a browser moves to a capable one after two stalls (E59.6, #1297)', () => {
+  const profile = () => textProfile<Ctx>([echo as never, finish as never]) as never;
+  const loop = (text: string) => Array.from({ length: 5 }, () => ['echo', { text }] as [string, unknown]);
+  const script = () => new ScriptedModel([loop('a'), loop('b'), [['finish', { success: true, result: 'Read the balance.' }]]] as never);
+  const capable = { label: 'cloud:capable', params: { provider: 'cloud', model: 'capable' } };
+  const unfit = (run: ReturnType<typeof fakeRun>, withCapable = true) => {
+    run.ctx.ports.policy.routing.fit = () => false;
+    run.ctx.ports.policy.routing.capable = () => (withCapable ? capable : null);
+  };
+
+  it('the second stall on an unfit model moves the run to the capable model, with the cost note in the trace, for the rest of the run', async () => {
+    const model = script();
+    const run = fakeRun({ model });
+    unfit(run);
+    expect(await runLoop(run.ctx, profile())).toBe('succeeded');
+    const routing = run.store.rows().filter((r) => r.kind === 'routing');
+    expect(routing).toHaveLength(1);
+    expect(routing[0]!.args).toMatchObject({ from: 'standard', to: 'cloud:capable', kind: 'capable', tier: 'standard' });
+    expect(routing[0]!.summary).toContain('It may cost more than the policy\'s model');
+    // The first stall was nudged as before; the third round ran on the capable model, and the tier did not change.
+    expect(model.requests.map((r) => r.route.label)).toEqual(['standard', 'standard', 'cloud:capable']);
+    expect(run.ctx.tier).toBe('standard');
+    expect(run.store.memory).toMatchObject({ onCapableModel: true });
+    expect(run.store.memory?.log.join('\n')).toContain('Moved to cloud:capable, a model that can drive a browser');
+  });
+
+  it('the opt-out is respected: with provider fallback off the stall is answered as before (escalation within the policy)', async () => {
+    const model = script();
+    const run = fakeRun({ model, policy: { allowProviderFallback: false } });
+    unfit(run);
+    expect(await runLoop(run.ctx, profile())).toBe('succeeded');
+    expect(model.requests.map((r) => r.route.label)).toEqual(['standard', 'standard', 'frontier']);
+    expect(run.store.memory?.onCapableModel).toBeUndefined();
+  });
+
+  it('nothing changes when the models are fit, unknown, or no capable model exists', async () => {
+    for (const setup of ['fit', 'unknown', 'none'] as const) {
+      const model = script();
+      const run = fakeRun({ model });
+      if (setup === 'fit') run.ctx.ports.policy.routing.fit = () => true;
+      if (setup !== 'unknown') run.ctx.ports.policy.routing.capable = () => (setup === 'fit' ? capable : null);
+      if (setup === 'none') run.ctx.ports.policy.routing.fit = () => false;
+      expect(await runLoop(run.ctx, profile())).toBe('succeeded');
+      expect(model.requests.map((r) => r.route.label)).toEqual(['standard', 'standard', 'frontier']);
+      expect(run.store.memory?.onCapableModel).toBeUndefined();
+      if (setup !== 'none') expect(run.store.memory?.tierStalls).toBeUndefined();
+    }
+  });
+
+  it('a stronger tier with a fit model is escalated to as before', async () => {
+    const model = script();
+    const run = fakeRun({ model });
+    unfit(run);
+    run.ctx.ports.policy.routing.fit = (t) => t === 'frontier';
+    expect(await runLoop(run.ctx, profile())).toBe('succeeded');
+    expect(model.requests.map((r) => r.route.label)).toEqual(['standard', 'standard', 'frontier']);
+  });
+});
+
 describe('a run stuck on a page hands over instead of failing (E58.9, #1223)', () => {
   const profile = (canTakeOver = true) => ({ ...textProfile<Ctx>([echo as never, finish as never]), canTakeOver: () => canTakeOver }) as never;
   const stuck = { maxTier: 'standard' } as never;
