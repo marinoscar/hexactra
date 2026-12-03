@@ -124,6 +124,13 @@ export interface BrowserHooks {
    * Absent (a host without connections): `navigate` opens account sites as it always did.
    */
   accountFor?(site: AccountHost): string | null;
+  /**
+   * E59.1 (#1292): after an action that may have moved the page (a navigation, a click, a key press, a submit), whether the page is the sign-in
+   * page of a site with a learned sign-in routine that the harness runs before the next model call. A note for the model, or null. With a
+   * note the turn ends here (the harness signs in between turns, through the run's own tools). Absent (no routine, the Knowledge Graph off):
+   * nothing changes.
+   */
+  signInPage?(): Promise<string | null>;
 }
 
 /**
