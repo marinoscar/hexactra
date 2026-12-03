@@ -116,7 +116,9 @@ describe.skipIf(!CHROME)('a trusted click on a page that draws frames slowly, in
     expect(r.result).toMatchObject({ method: 'pointer' });
     expect(await evaluate<boolean[]>('window.__clicks')).toEqual([true]);
     expect(await evaluate<number>('window.__moves')).toBeGreaterThanOrEqual(2);
-    // Before E59.14 the path alone cost one frame per move (6 to 10 of them), on top of the page reads and the press.
-    expect(took).toBeLessThan(move * POINTER_STEPS[0]);
+    // Before E59.14 the path alone cost one frame per move (6 to 10 of them), on top of the page reads and the press: at least
+    // 6 + 4 frames (4.4 s here). Now one frame for the whole path: about 5 frames (2.0 s). One move measured alone can read under a
+    // frame (sent mid-frame), so the bound is the page's own frame time.
+    expect(took).toBeLessThan(FRAME_MS * (POINTER_STEPS[0] + 1));
   }, 60_000);
 });
