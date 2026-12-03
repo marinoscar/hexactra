@@ -26,6 +26,8 @@ import { TaskDeliveriesSummary } from '../deliveries/TaskDeliveriesSummary';
 import { TaskChips } from '../taskConnections/TaskChips';
 import { TaskOutputsTable } from '../taskOutputs/TaskOutputsTable';
 import { TaskKgraphControl } from '../kgraph/TaskKgraphControl';
+import { HealthSwitch } from '../taskHealth/HealthSwitch';
+import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { OUTPUT_TYPE_LABEL } from '../taskOutputs/model';
 import { useRunInputs } from '../taskParams/RunInputsDialog';
 import { savedValueText } from '../taskParams/model';
@@ -258,6 +260,7 @@ export function TaskDetailPage() {
   const actions = useTaskActions();
   const runInputs = useRunInputs();
   const canWrite = viewer.hasPermission('tasks:write');
+  const health = useTaskHealth();
   const canRun = viewer.hasPermission('runs:write');
   const canReadRuns = viewer.hasPermission('runs:read');
   const canReadPolicies = viewer.hasPermission('agent_policies:read');
@@ -502,6 +505,9 @@ export function TaskDetailPage() {
 
           {/* The Knowledge Graph (E46.20, #1031): right after the goal; nothing without `kgraph:read`. */}
           <TaskKgraphControl taskId={task.id} />
+
+          {/* Health check (E59.2, #1293): on by default for a keep-alive. */}
+          <HealthSwitch taskId={task.id} health={health} canWrite={canWrite} />
 
           <TaskSchedulesSection task={task} canWrite={canWrite} canReadRuns={canReadRuns} catalog={policyCatalog} onChanged={() => void refresh()} />
 

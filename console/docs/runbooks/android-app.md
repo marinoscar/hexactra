@@ -74,6 +74,7 @@ Why each step matters:
 | Reminders while an agent waits (`runs.needs_you_reminder`) | High urgency; replaces the request's notification and alerts again | `/inbox?run=<id>` |
 | Schedule failing (`schedules.failing`) | Normal urgency, one per schedule | `/tasks` |
 | Scheduled run needs attention (`tasks.preflight_failed`) | Normal urgency, one per schedule (a newer one replaces it) | The page that fixes the first problem (Fleet, Connections, Saved logins, Model tiers) |
+| Health check needs attention (`tasks.health_check_failed`) | High urgency, one per task | `/runs/<id>` |
 
 - **Buttons that act without opening the app.** Browsers show two buttons at most, so the pair depends on the request:
   - A plain confirmation can be answered with one tap: **Approve** and **Stop run**.
