@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use hexactra_core::remote::{
-    valid_profile_name, DispatchedOperation, HostMode, HostView, HostWork, OperationResult,
-    OperationState, OperationView, ProfileAccount, ProfileSignin, ProfileStatus,
-    ProfileStatusReport, RemoteAction, RemoteSessionStatus, SessionClosed, SessionView,
-    SigninState, DEFAULT_PROFILE, REDACTED_TEXT,
+    valid_profile_name, AutoUpdateResult, AutoUpdateState, DispatchedOperation, HostMode, HostView,
+    HostWork, NodeAgentView, OperationResult, OperationState, OperationView, ProfileAccount,
+    ProfileSignin, ProfileStatus, ProfileStatusReport, RemoteAction, RemoteSessionStatus,
+    SessionClosed, SessionView, SigninState, DEFAULT_PROFILE, MIN_NODE_LEVEL, NODE_LEVEL,
+    REDACTED_TEXT,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -65,6 +66,36 @@ pub enum StoreError {
     TakeoverHeld(String),
 }
 
+/// What a host's agent said of its own version on its last poll (#1296).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NodeReport {
+    pub level: Option<u32>,
+    pub build: Option<String>,
+    pub auto_update: AutoUpdateState,
+    pub last_result: Option<AutoUpdateResult>,
+    pub last_at: Option<DateTime<Utc>>,
+    /// The agent is installing an update: no new session goes here.
+    pub updating: bool,
+}
+
+impl NodeReport {
+    fn view(&self) -> NodeAgentView {
+        NodeAgentView {
+            level: self.level,
+            build: self.build.clone(),
+            required_level: MIN_NODE_LEVEL,
+            latest_level: NODE_LEVEL,
+            auto_update: self.auto_update,
+            last_result: self.last_result,
+            last_at: self.last_at,
+            updating: self.updating,
+        }
+    }
+}
+
+/// The code a session refused for an updating node starts with (#1296).
+pub const NODE_UPDATING: &str = "node_updating";
+
 pub(super) struct HostEntry {
     name: String,
     version: String,
@@ -96,6 +127,9 @@ pub(super) struct HostEntry {
     caps: BTreeSet<String>,
     /// Ended sessions the agent has not been told about yet; not persisted.
     ended_sessions: VecDeque<SessionClosed>,
+    /// The agent's level and automatic update state, from its poll (#1296).
+    /// Not persisted: the next poll names them again.
+    pub(super) node: NodeReport,
     /// A person's takeover lease (#342); not persisted.
     pub(super) takeover: Option<super::takeover::Lease>,
 }
@@ -359,6 +393,7 @@ fn host_view(id: Uuid, h: &HostEntry, now: DateTime<Utc>) -> HostView {
         running_profiles: h.running_profiles.clone(),
         draining: h.draining,
         last_seen: h.last_seen,
+        node: Some(h.node.view()),
         profile_status: h
             .known_profiles()
             .into_iter()
@@ -474,6 +509,7 @@ impl RuntimeStore {
                         session_events: false,
                         caps: BTreeSet::new(),
                         ended_sessions: VecDeque::new(),
+                        node: NodeReport::default(),
                         takeover: None,
                     },
                 );
@@ -557,6 +593,7 @@ impl RuntimeStore {
                         session_events: false,
                         caps: BTreeSet::new(),
                         ended_sessions: VecDeque::new(),
+                        node: NodeReport::default(),
                         takeover: None,
                     },
                 );
@@ -672,6 +709,34 @@ impl RuntimeStore {
             .take(MAX_HOST_CAPS)
             .collect();
         Ok(())
+    }
+
+    /// Record what a host's agent says of its version and automatic update
+    /// on its poll (#1296).
+    pub fn set_host_node(&self, id: Uuid, report: NodeReport) -> Result<(), StoreError> {
+        let mut inner = self.lock();
+        let h = inner
+            .hosts
+            .get_mut(&id)
+            .ok_or(StoreError::NotFound("host"))?;
+        if h.node.updating != report.updating {
+            self.log.emit(
+                "host.updating",
+                json!({ "host_id": id, "updating": report.updating }),
+            );
+        }
+        h.node = report;
+        Ok(())
+    }
+
+    /// Sessions open on a host now (#1296): its agent installs an update only
+    /// when there are none.
+    pub fn open_sessions_on(&self, id: Uuid) -> usize {
+        self.lock()
+            .sessions
+            .values()
+            .filter(|s| s.host_id == id && s.status == RemoteSessionStatus::Active)
+            .count()
     }
 
     /// Record whether a host's agent wants to hear when a session ends
@@ -973,6 +1038,11 @@ impl RuntimeStore {
                         "host is draining: it takes no new sessions (undrain it first)".into(),
                     ));
                 }
+                if h.node.updating {
+                    return Err(StoreError::Conflict(format!(
+                        "{NODE_UPDATING}: the node is installing an agent update and takes no new session for a minute; try again"
+                    )));
+                }
                 if !h.has_profile(&profile) {
                     let on_demand = host_view(id, h, now).on_demand;
                     if !create_profile {
@@ -991,6 +1061,7 @@ impl RuntimeStore {
                 let usable: Vec<(HostView, bool, bool)> = inner
                     .hosts
                     .iter()
+                    .filter(|(_, h)| !h.node.updating)
                     .map(|(id, h)| {
                         (
                             host_view(*id, h, now),
@@ -1010,6 +1081,12 @@ impl RuntimeStore {
                 // load term every session of a profile landed on one host
                 // (scripts/load/fabric-load.mjs).
                 let home = |v: &HostView| v.mode != Some(HostMode::Container);
+                let current = |v: &HostView| {
+                    v.node
+                        .as_ref()
+                        .map(|n| n.level.unwrap_or(0) >= n.required_level)
+                        .unwrap_or(false)
+                };
                 let mut load: HashMap<Uuid, usize> = HashMap::new();
                 for s in inner.sessions.values() {
                     if s.status == RemoteSessionStatus::Active {
@@ -1022,6 +1099,9 @@ impl RuntimeStore {
                     .max_by_key(|(v, _, running)| {
                         (
                             home(v),
+                            // A node at the level this fabric needs before an
+                            // older one (#1296).
+                            current(v),
                             *running,
                             std::cmp::Reverse(load.get(&v.id).copied().unwrap_or(0)),
                             v.last_seen,

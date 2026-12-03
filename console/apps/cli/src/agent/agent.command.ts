@@ -23,6 +23,8 @@ import {
   uninstallAgent,
   type AgentStatus,
 } from './agent.js';
+import type { FleetHost } from '../fleet.js';
+import { attendedAutoUpdate, nodeVersionCheck, setAutoUpdate } from './auto-update.js';
 import { updateEverything } from './update.js';
 import { versionLines } from './versions.js';
 
@@ -150,6 +152,32 @@ export const agentCommand: CliCommandRegistration = (program: Command) => {
     .option('--force', 'reinstall even when up to date')
     .action(async (o: { bundle?: string; version?: string; force?: boolean }) => {
       await updateEverything(deps(), o);
+    });
+
+  agent
+    .command('auto-update')
+    .argument('[state]', 'on, off or status (default: status)')
+    .description('Automatic updates on this node (default on): it checks the release every hour and installs a newer, checksummed one between runs, never during a session')
+    .action(async (state: string | undefined) => {
+      const want = state ?? 'status';
+      if (want === 'on' || want === 'off') {
+        setAutoUpdate(deps(), want === 'on');
+        return;
+      }
+      if (want !== 'status') throw new Error(`auto-update takes on, off or status (got ${want})`);
+      const s = await agentStatus(deps());
+      if (s.installed) out(`This machine's agent: automatic updates ${attendedAutoUpdate(deps())}`);
+      const u = await unattendedStatusWithRelease(deps());
+      if (u.state) {
+        try {
+          const h = (await consoleApi().get<FleetHost[]>('/fleet/hosts')).find((x) => x.id === u.state!.hostId);
+          const c = nodeVersionCheck(h);
+          out(`Unattended node: ${c ? c.detail : 'not reported (update the console and the node)'}`);
+        } catch (e) {
+          out(`Unattended node: Fleet is not reachable (${e instanceof Error ? e.message : String(e)})`);
+        }
+      }
+      if (!s.installed && !u.state) out('No agent is installed on this machine. Run `hexactra agent install`.');
     });
 
   for (const action of ['start', 'stop', 'restart'] as const) {

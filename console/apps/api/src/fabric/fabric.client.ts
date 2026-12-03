@@ -4,6 +4,7 @@ import { CredentialsService } from '@marinoscar/platform-api/credentials';
 
 import { FABRIC_CREDENTIAL_PURPOSE, FABRIC_TOKEN_NAME, FABRIC_URL_NAME } from './fabric.credentials';
 import { readSseEvents } from './sse';
+import type { FabricNodeAgent } from '../fleet/node-version';
 
 /** Why a fabric call failed. */
 export type FabricErrorKind = 'not_configured' | 'unreachable' | 'unauthorized' | 'api' | 'aborted';
@@ -61,6 +62,8 @@ export interface FabricHost {
   last_seen: string;
   /** Each profile's sign-in status (E48, #927); absent from fabrics older than it. */
   profile_status?: FabricProfileStatus[];
+  /** The node agent's version against what the fabric needs (#1296); absent from fabrics older than it. */
+  node?: FabricNodeAgent | null;
 }
 
 /** A profile's identity sign-in state as the fabric reports it. */

@@ -2,6 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 import { fabricUrlSchema } from '../fabric/fabric.schemas';
+import type { FleetNodeVersion } from './node-version';
 
 /** A fabric profile name: 1-32 of a-z, 0-9, '-', '_' (starting with a letter or digit). */
 export const profileNameSchema = z
@@ -50,6 +51,8 @@ export interface FleetHost {
    * (the node's agent never reported), `ok` otherwise.
    */
   signinReporting: FleetSigninReporting;
+  /** The node agent's version against what this console needs, and its automatic updates (#1296); null from a fabric older than it. */
+  node?: FleetNodeVersion | null;
   lastSeen: string;
 }
 
