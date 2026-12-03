@@ -7,10 +7,7 @@
 // three times. Here the console's own page scripts (the browser toolset's stay-script.ts, imported unchanged) and the extension's own
 // `click` and `type` (handleRequest in src/remote.ts, the real, trusted mouse and keys over the DevTools protocol) replay that sequence
 // on an AT&T-like page. Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
 import { handleRequest, type BridgeRequest } from '../src/remote';
@@ -88,8 +85,7 @@ class Cdp {
   }
 }
 
-let chrome: ChildProcess | null = null;
-let profile = '';
+let chrome: RealChrome | null = null;
 let page: Cdp;
 
 async function evaluate<T>(expression: string): Promise<T> {
@@ -125,21 +121,9 @@ const headsOpen = () => evaluate<boolean>('!document.getElementById("heads").hid
 
 describe.skipIf(!CHROME)('the "Heads up" dialog over Sign in, in real headful Chrome (E58.28)', () => {
   beforeAll(async () => {
-    if (!existsSync(CHROME!)) throw new Error(`HEXACTRA_REAL_CHROME=${CHROME} does not exist`);
-    if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
-    profile = mkdtempSync(join(tmpdir(), 'hexactra-heads-up-'));
     // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
-    chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
-    let port = '';
-    for (let i = 0; i < 100 && !port; i += 1) {
-      await new Promise((r) => setTimeout(r, 100));
-      try {
-        port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]!.trim();
-      } catch {
-        port = '';
-      }
-    }
-    if (!port) throw new Error('Chrome did not open its DevTools port');
+    chrome = await startChrome(CHROME!, 'hexactra-heads-up-');
+    const port = chrome.port;
     const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     page = await Cdp.open(targets.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
     await page.send('Page.enable');
@@ -163,17 +147,8 @@ describe.skipIf(!CHROME)('the "Heads up" dialog over Sign in, in real headful Ch
   afterAll(async () => {
     vi.unstubAllGlobals();
     page?.close();
-    // Chrome writes its profile until it has exited: wait for it, then remove the profile.
-    const exited = chrome && chrome.exitCode === null ? new Promise((r) => chrome!.once('exit', r)) : Promise.resolve();
-    chrome?.kill('SIGTERM');
-    await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
-    // A profile Chrome is still flushing is left to the OS's temporary-file cleanup rather than failing the suite.
-    try {
-      if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    } catch {
-      // Left behind under the temporary directory.
-    }
-  });
+    await stopChrome(chrome);
+  }, TEARDOWN_MS);
 
   it('the run as it went (no fix): the password submitted under the dialog spins', async () => {
     await load(PAGE.replace('__EXTRA__', ''));

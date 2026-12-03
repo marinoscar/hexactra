@@ -9,10 +9,9 @@
 // and keys over the DevTools protocol). A saved login's typing is the fabric's; here the test types invented values the same way, after the
 // steps `sign_in_with_saved_login` takes first (tick "keep me signed in", confirm its "Heads up" dialog, never submit under a dialog).
 // Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
 import { handleRequest, type BridgeRequest } from '../src/remote';
@@ -117,8 +116,7 @@ class Cdp {
   }
 }
 
-let chrome: ChildProcess | null = null;
-let profile = '';
+let chrome: RealChrome | null = null;
 let page: Cdp;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -205,21 +203,9 @@ function learned(file: string): SignInRoutine {
 
 describe.skipIf(!CHROME)('site sign-in routines, replayed in real headful Chrome (E59.1)', () => {
   beforeAll(async () => {
-    if (!existsSync(CHROME!)) throw new Error(`HEXACTRA_REAL_CHROME=${CHROME} does not exist`);
-    if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
-    profile = mkdtempSync(join(tmpdir(), 'hexactra-routine-'));
     // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
-    chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
-    let port = '';
-    for (let i = 0; i < 100 && !port; i += 1) {
-      await sleep(100);
-      try {
-        port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]!.trim();
-      } catch {
-        port = '';
-      }
-    }
-    if (!port) throw new Error('Chrome did not open its DevTools port');
+    chrome = await startChrome(CHROME!, 'hexactra-routine-');
+    const port = chrome.port;
     const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     page = await Cdp.open(targets.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
     await page.send('Page.enable');
@@ -242,15 +228,8 @@ describe.skipIf(!CHROME)('site sign-in routines, replayed in real headful Chrome
   afterAll(async () => {
     vi.unstubAllGlobals();
     page?.close();
-    const exited = chrome && chrome.exitCode === null ? new Promise((r) => chrome!.once('exit', r)) : Promise.resolve();
-    chrome?.kill('SIGTERM');
-    await Promise.race([exited, sleep(5_000)]);
-    try {
-      if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    } catch {
-      // Left behind under the temporary directory.
-    }
-  });
+    await stopChrome(chrome);
+  }, TEARDOWN_MS);
 
   it('AT&T-like: the user ID, then the password; "Keep me signed in" ticked and its "Heads up" confirmed with a real click before Sign in', async () => {
     await load(ATT.replace(/__CHECK__/g, 'false'), '#userID');

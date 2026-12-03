@@ -47,7 +47,22 @@ export interface FleetHost {
    * than sign-in status), `not_reported` (the node never reported), `ok` otherwise. Older consoles omit it.
    */
   signinReporting?: FleetSigninReporting;
+  /** The node agent against what this console needs, and its automatic updates (#1296); null or absent from older servers. */
+  node?: FleetNodeVersion | null;
   lastSeen: string;
+}
+
+/** A node agent's version against what the console needs (#1296). */
+export interface FleetNodeVersion {
+  level: number | null;
+  build: string | null;
+  requiredLevel: number;
+  latestLevel: number;
+  autoUpdate: 'on' | 'paused' | 'unavailable';
+  lastResult: 'current' | 'waiting' | 'installed' | 'failed' | null;
+  lastAt: string | null;
+  updating: boolean;
+  status: 'current' | 'update_available' | 'outdated';
 }
 
 export type FleetSigninReporting = 'ok' | 'fabric_outdated' | 'not_reported';

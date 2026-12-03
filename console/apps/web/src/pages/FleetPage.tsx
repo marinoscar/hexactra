@@ -36,6 +36,7 @@ import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 
 import { HostSigninChip, ProfileSigninStatus, signinNeededCount } from '../components/fleet/ProfileSigninStatus';
+import { NodeVersionChip } from '../components/fleet/NodeVersionChip';
 import { needsSignin, type FleetEnrollment, type FleetHost, type FleetProfile } from '../types/fleet';
 import { profileInUseRun, signinDesktopPath, startProfileSignin } from '../fleet/signin';
 import { fixableCount } from '../fleet/signinQueue';
@@ -360,6 +361,7 @@ export function FleetPage() {
                   </Tooltip>
                 )}
                 <HostSigninChip host={h} />
+                <NodeVersionChip host={h} />
                 <Typography variant="caption" color="text.secondary">
                   v{h.version}
                 </Typography>
