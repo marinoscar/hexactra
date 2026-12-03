@@ -304,6 +304,43 @@ describe("a task's Knowledge Graph control", () => {
     expect(screen.getByTestId('task-kgraph-chip')).toHaveTextContent('Not learning');
   });
 
+  // E59.8 (#1299): an automatic switch to reuse says so with an Undo; a procedure that sends or pays is only suggested.
+  const auto = (mode: 'learn' | 'reuse', autoReuse: unknown) =>
+    renderAt('/', [['/', <TaskKgraphControl taskId={TASK} />]], {
+      'GET /kgraph/status': ON,
+      [`GET /tasks/${TASK}/kgraph`]: { taskId: TASK, mode, available: true, autoReuse },
+      [`PUT /tasks/${TASK}/kgraph`]: (r: TestApiRequest) => ({ taskId: TASK, mode: (r.body as { mode: string }).mode, available: true, autoReuse: null }),
+    });
+
+  it('after an automatic switch: says it replays its learned steps, and Undo sets Learn only', async () => {
+    const host = auto('reuse', { state: 'switched', versionNumber: 2, reasons: [], at: '2026-12-01T00:00:00.000Z' });
+    const notice = await screen.findByTestId('task-kgraph-auto-switched');
+    expect(notice).toHaveTextContent('Now replays its learned steps (version 2)');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'PUT')).toMatchObject({ path: `/tasks/${TASK}/kgraph`, body: { mode: 'learn' } }));
+    await waitFor(() => expect(screen.queryByTestId('task-kgraph-auto-switched')).not.toBeInTheDocument());
+    expect(screen.getByRole('radio', { name: 'Learn only (default)' })).toBeChecked();
+  });
+
+  it('a procedure that sends: "Ready to reuse: review and switch", and only the owner switches it', async () => {
+    const host = auto('learn', { state: 'ready', versionNumber: 1, reasons: ['a change to a connected account'], at: '2026-12-01T00:00:00.000Z' });
+    const card = await screen.findByTestId('task-kgraph-auto-ready');
+    expect(card).toHaveTextContent('Ready to reuse: review and switch');
+    expect(card).toHaveTextContent('It has a change to a connected account, so it does not switch by itself.');
+    expect(within(card).getByRole('link', { name: 'Review steps' })).toHaveAttribute('href', '/kgraph');
+    expect(host.requests.filter((r) => r.method === 'PUT')).toEqual([]);
+    fireEvent.click(within(card).getByRole('button', { name: 'Switch to Learn and reuse' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'PUT')).toMatchObject({ body: { mode: 'reuse' } }));
+    await waitFor(() => expect(screen.queryByTestId('task-kgraph-auto-ready')).not.toBeInTheDocument());
+  });
+
+  it('shows neither without an automatic reuse record', async () => {
+    auto('learn', null);
+    await screen.findByTestId('task-kgraph');
+    expect(screen.queryByTestId('task-kgraph-auto-ready')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('task-kgraph-auto-switched')).not.toBeInTheDocument();
+  });
+
   it('renders nothing (and asks nothing) without kgraph:read', async () => {
     const host = control(ON, ['tasks:read']);
     await new Promise((r) => setTimeout(r, 50));

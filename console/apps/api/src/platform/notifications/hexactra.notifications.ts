@@ -12,6 +12,8 @@ export const RUN_FINISHED_EVENT = 'runs.finished';
 export const SCHEDULE_FAILING_EVENT = 'schedules.failing';
 /** A task's saved procedure stopped working and was switched off (E46.12): once per suspension. */
 export const KGRAPH_SUSPENDED_EVENT = 'kgraph.suspended';
+/** A task switched to "Learn and reuse" by itself after clean learning (E59.8): once per task, with a link to the task, where Undo is. */
+export const KGRAPH_REUSE_ON_EVENT = 'kgraph.reuse_on';
 export const RUN_REMINDER_EVENT = 'runs.needs_you_reminder';
 export const QUESTION_ASKED_EVENT = 'questions.asked';
 /** Run retention (#422): the default rule is about to delete runs for the first time. */
@@ -105,6 +107,11 @@ const overBudget: BrowserNotificationTemplate = (d) => ({
 const kgraphSuspended: BrowserNotificationTemplate = (d) => ({
   title: 'A saved procedure was switched off',
   body: trim(`The saved procedure for ${str(d, 'task')} stopped working and was switched off. The task still runs with AI.`, 180),
+  link: str(d, 'url') || undefined,
+});
+const kgraphReuseOn: BrowserNotificationTemplate = (d) => ({
+  title: 'Now replays its learned steps',
+  body: trim(`${str(d, 'task')} now replays its learned steps. Its next run checks them first. Open the task to undo.`, 180),
   link: str(d, 'url') || undefined,
 });
 const stillPaused: BrowserNotificationTemplate = (d) => ({
@@ -279,6 +286,16 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
       defaultEnabled: true,
     },
     browserTemplate: kgraphSuspended,
+  },
+  {
+    event: {
+      key: KGRAPH_REUSE_ON_EVENT,
+      label: 'Task now replays its learned steps',
+      description: 'A task in Learn only matched its learned steps on two clean runs and has no step that sends, pays or uploads, so it switched to Learn and reuse. Once per task; Undo on the task page.',
+      channels: ['browser', ...PUSH],
+      defaultEnabled: true,
+    },
+    browserTemplate: kgraphReuseOn,
   },
   {
     event: {
@@ -482,6 +499,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === DELIVERY_FAILED_EVENT) return { tag: `delivery-${str(data, 'taskId') || 'failed'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === TASK_HEALTH_CHECK_FAILED_EVENT) return { tag: `health-${str(data, 'taskId') || 'check'}`.slice(0, 64), urgency: 'high' };
   if (event.key === MAIL_TRIGGER_ATTENTION_EVENT) return { tag: `mail-trigger-${str(data, 'triggerId') || 'attention'}-${str(data, 'kind')}`.slice(0, 64), urgency: 'normal' };
+  if (event.key === KGRAPH_REUSE_ON_EVENT) return { tag: `kgraph-reuse-${str(data, 'taskId') || 'on'}`.slice(0, 64), urgency: 'low' };
   if (event.key === KGRAPH_SUSPENDED_EVENT) return { tag: `kgraph-${str(data, 'versionId') || 'suspended'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === RUN_WEEKLY_REVIEW_EVENT) return { tag: `weekly-review-${str(data, 'weekStart') || 'week'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === SCHEDULE_FAILING_EVENT) return { tag: `schedule-${str(data, 'scheduleId') || 'failing'}`, urgency: 'normal' };

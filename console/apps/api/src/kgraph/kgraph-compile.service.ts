@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { classifyRepair, compileTrace, diffVersions, mergeBranches, type ProcedureVersion, type Tool, type TraceBinding, type TraceEvent } from '@marinoscar/hexactra-kgraph';
+import { classifyRepair, compileTrace, diffVersions, mergeBranches, sameSteps, type ProcedureVersion, type Tool, type TraceBinding, type TraceEvent } from '@marinoscar/hexactra-kgraph';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { consoleIsSensitive } from '../runner/host/kgraph/observer-port';
@@ -17,6 +17,7 @@ import { changeSignature, KgraphReviewsService } from './reviews.service';
 export type CompileOutcome =
   | 'compiled'
   | 'superseded'
+  | 'matched'
   | 'branched'
   | 'repaired_structural'
   | 'repaired_sensitive'
@@ -36,7 +37,10 @@ export interface CompileRecord {
   outcome: CompileOutcome | 'error';
   versionId: string | null;
   versionNumber: number | null;
-  /** The version a cleaner run replaced (`superseded`), or the existing version that kept this run from being learned. */
+  /**
+   * The version a cleaner run replaced (`superseded`), or the existing version that kept this run from being learned. For `matched`
+   * (E59.8): the candidate this run did the same steps as (`versionId` and `versionNumber` name it too).
+   */
   otherVersionNumber: number | null;
   /** Validation rule ids of a rejected compile. */
   rules?: string[];
@@ -150,6 +154,11 @@ export class KgraphCompileService {
       outputs: declared.map((o) => ({ name: (o as { key?: string }).key ?? o.label })),
       isSensitive: consoleIsSensitive,
     });
+    if (result.status === 'candidate' && branchBase && sameSteps(branchBase, result.version)) {
+      // The run did the same steps as the candidate (E59.8, #1299): nothing new to learn, and one more clean run behind the candidate. The
+      // auto-reuse rule counts these records.
+      return r('matched', branchBase, branchBase.number);
+    }
     if (result.status === 'candidate' && branchBase) {
       // A cleaner run (#1282): shorter, no handoff. It becomes the candidate and the messier one retires. Before this, a second run that
       // could not be merged as a branch (both runs start on the same page, so no observable guard tells them apart) was dropped as
