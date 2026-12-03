@@ -128,6 +128,23 @@ describe('click: how the extension clicked (E52.1, #1016)', () => {
   });
 });
 
+describe('click: a dialog or an invisible layer over the element (E59.12, #1319)', () => {
+  it('says when a dialog over it was dismissed, or a layer over it went away, before the real click; and when an invisible layer stayed', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, cleared: 'dialog' });
+    expect(await call(run, click, { selector: '#savedUserUserButton0', reason: 'saved user' })).toBe('ok (dismissed a dialog that covered it, then clicked it with the mouse).');
+    run.browser.results.set('click', { method: 'pointer', x: 1, y: 1, disabled: false, cleared: 'waited' });
+    expect(await call(run, click, { selector: '#savedUserUserButton0', reason: 'saved user' })).toBe('ok (waited for a layer over it to go, then clicked it with the mouse).');
+    run.browser.results.set('click', { method: 'synthetic', why: 'covered', top: 'ngb-modal-window.d-block.fixed', cover: 'invisible', disabled: false });
+    await call(run, click, { selector: '#savedUserUserButton0', reason: 'saved user' });
+    expect(run.store.rows().map((r) => r.summary)).toEqual([
+      'done (dismissed a dialog that covered it, then clicked it with the mouse)',
+      'done (waited for a layer over it to go, then clicked it with the mouse)',
+      'done (clicked by script as the last resort: the element could not be reached with the mouse: ngb-modal-window.d-block.fixed, an invisible layer, is on top of it)',
+    ]);
+  });
+});
+
 describe('click: why the mouse was not used, and which extension ran (E58.14, #1236)', () => {
   it('says what was on top, that the element had no size or was off screen, and how many elements the selector matched', async () => {
     const run = fakeBrowserRun();
