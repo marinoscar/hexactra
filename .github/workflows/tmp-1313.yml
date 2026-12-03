@@ -1,0 +1,32 @@
+name: TMP 1313 recorder loop
+on:
+  push:
+    branches: ['issue/1313-flaky-tests']
+permissions:
+  contents: read
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hexactra/chrome-extension build
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          npx -y playwright@1.49.1 install --with-deps chromium
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Loop the recorder test 20 times (headful, xvfb)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          cd apps/chrome-extension
+          pass=0; fail=0
+          for i in $(seq 1 20); do
+            if LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/recorder-real-chrome.test.ts > /tmp/r$i.log 2>&1 && grep -q "1 passed" /tmp/r$i.log; then pass=$((pass+1)); echo "run $i: pass"; else fail=$((fail+1)); echo "run $i: FAIL"; grep -E 'recording step|→|Error' /tmp/r$i.log | head -20; fi
+          done
+          echo "TALLY pass=$pass fail=$fail"

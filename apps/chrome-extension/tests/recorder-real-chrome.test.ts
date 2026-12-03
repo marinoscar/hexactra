@@ -126,7 +126,9 @@ async function navigate(tab: Tab, url: string) {
   const seen: string[] = [];
   let loaded = false;
   const watch = (m: Msg) => {
-    if (m.sessionId !== tab.ctl || !m.method) return;
+    if (!m.method) return;
+    if (m.sessionId === tab.ext && m.method !== 'Page.screencastFrame') seen.push(`ext:${m.method}`);
+    if (m.sessionId !== tab.ctl) return;
     if (m.method === 'Page.loadEventFired') loaded = true;
     if (/^Page\.(frameNavigated|loadEventFired|javascriptDialog\w+|frameStoppedLoading)$|^Inspector\./.test(m.method)) seen.push(m.method.slice(m.method.indexOf('.') + 1));
   };
@@ -145,10 +147,30 @@ async function navigate(tab: Tab, url: string) {
         last = (e as Error).message; // between documents
       }
     }
-    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'})`);
+    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'}; ${await stuck(tab)})`);
   } finally {
     b.listeners.splice(b.listeners.indexOf(watch), 1);
   }
+}
+
+/** What the browser says when a page does not load: who still answers, and the renderer processes (#1313). Never throws. */
+async function stuck(tab: Tab): Promise<string> {
+  const ask = async (what: string, p: Promise<unknown>) => {
+    try {
+      return `${what}=${JSON.stringify(await p)}`;
+    } catch (e) {
+      return `${what}!${(e as Error).message}`;
+    }
+  };
+  const value = (session: string) => b.send<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: 'location.href + " " + document.readyState', returnByValue: true }, session, 2_000).then((r) => r.result.value);
+  const out = [
+    await ask('ext', value(tab.ext)),
+    ...(await Promise.all([...tabs.values()].filter((t) => t !== tab).map((t) => ask(`tab${t.id}`, value(t.ctl))))),
+    await ask('encoder', value(encoderSession)),
+    await ask('targets', b.send<{ targetInfos: { type: string; url: string; attached: boolean }[] }>('Target.getTargets', {}, undefined, 2_000).then((r) => r.targetInfos.filter((t) => t.type === 'page').map((t) => t.url))),
+    await ask('renderers', b.send<{ processInfo: { type: string; id: number; cpuTime: number }[] }>('SystemInfo.getProcessInfo', {}, undefined, 2_000).then((r) => r.processInfo.filter((p) => p.type === 'renderer').map((p) => `${p.id}:${p.cpuTime.toFixed(1)}s`))),
+  ];
+  return out.join('; ');
 }
 
 /** The encoder page's handler, called the way chrome.runtime.sendMessage would. */
