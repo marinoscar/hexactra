@@ -5,6 +5,15 @@ export const taskKgraphSchema = z.object({
   taskId: z.string().uuid(),
   mode: z.enum(['off', 'learn', 'reuse']).describe('`off`: AI only, nothing captured. `learn`: the AI runs as before and a procedure is compiled, never executed. `reuse`: compiled steps run without the model; the AI repairs.'),
   available: z.boolean().describe('Both the deployment and your own switch are on. While false, the stored mode is kept and unused.'),
+  autoReuse: z
+    .object({
+      state: z.enum(['switched', 'ready']).describe('`switched`: the task switched to reuse by itself after two clean runs matched its learned steps (E59.8); setting another mode undoes it for good. `ready`: the learned steps are ready but have a step that sends, pays, uploads or writes, so only you switch it.'),
+      versionNumber: z.number().int(),
+      reasons: z.array(z.string()).describe('Why a `ready` procedure waits for you, in plain words. Empty for `switched`.'),
+      at: z.string(),
+    })
+    .optional()
+    .describe('Automatic reuse (E59.8): present only while the task is in reuse after the automatic switch (`switched`) or in Learn only with a procedure ready for you (`ready`).'),
 });
 export const putTaskKgraphSchema = z.object({ mode: z.enum(['off', 'learn', 'reuse']) }).strict();
 export const kgraphStatusSchema = z.object({

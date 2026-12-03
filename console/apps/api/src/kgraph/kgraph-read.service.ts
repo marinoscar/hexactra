@@ -350,10 +350,11 @@ export class KgraphReadService {
       this.prisma.job.findFirst({ where: { type: KGRAPH_COMPILE_JOB, subjectId: runId, status: { in: ['pending', 'running'] } }, select: { id: true } }),
     ]);
     const rec = node?.props as CompileRecord | undefined;
-    if (rec && rec.versionNumber !== null && ['compiled', 'superseded', 'branched', 'repaired_structural', 'repaired_sensitive'].includes(rec.outcome)) {
+    if (rec && rec.versionNumber !== null && ['compiled', 'superseded', 'matched', 'branched', 'repaired_structural', 'repaired_sensitive'].includes(rec.outcome)) {
       const how: Record<string, string> = {
         compiled: `Learned as version ${rec.versionNumber}.`,
         superseded: `Learned as version ${rec.versionNumber}: this cleaner run replaced version ${rec.otherVersionNumber ?? '?'}.`,
+        matched: `Matched version ${rec.versionNumber}: this run did the same steps.`,
         branched: `Learned as version ${rec.versionNumber}: merged with version ${rec.otherVersionNumber ?? '?'} as another path.`,
         repaired_structural: `Learned as version ${rec.versionNumber}: a repair of version ${rec.otherVersionNumber ?? '?'}, verified on its next run.`,
         repaired_sensitive: `Learned as version ${rec.versionNumber}: a repair of version ${rec.otherVersionNumber ?? '?'} that waits for your review.`,
