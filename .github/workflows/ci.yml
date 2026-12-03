@@ -186,6 +186,14 @@ jobs:
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/heads-up-real-chrome.test.ts 2>&1 | tee /tmp/heads-up.log
           grep -q "5 passed" /tmp/heads-up.log
+      # Site sign-in routines (E59.1, #1292): a routine learned from the owner's AT&T and Marriott run steps, replayed against AT&T-like and
+      # Marriott-like pages with the toolset's page script and the extension's real click and type; a page that does not match. Headful.
+      - name: Run the sign-in routine test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/sign-in-routine-real-chrome.test.ts 2>&1 | tee /tmp/sign-in-routine.log
+          grep -q "3 passed" /tmp/sign-in-routine.log
       # Run recordings keep a steady timeline (#1289): the recorder and its real WebCodecs encoder on a spinner, a cross-site navigation, a
       # still page, a new tab in front, a dialog and an upload's Page.disable: no gap over 1.5 s, ~15 fps while the page moves. Headful.
       - name: Run the recording timeline test (real Chromium)

@@ -101,6 +101,10 @@ A value the model produced becomes a small "judge" step with a fixed answer form
 
 A value that matches the console's sensitive patterns is withheld, and that step stays with the agent. A saved login, identity or card is referenced by its label. A sensitive task parameter is kept by name only.
 
+## Sign-in routines
+
+A run that signed in cleanly with a saved login teaches its site's **sign-in routine** (E59.1): the fields and sign-in controls in order, from the run's step rows, never a value. While the Knowledge Graph is on for a run, the harness replays it on that site's sign-in page with no model call per step, through the run's own tools and gates; the model takes over at the step that does not match, with the reason. Active without a review: it types only the saved login and a code from your own mailbox or authenticator, and clicks only sign-in controls. See [kgraph-sign-in.md](kgraph-sign-in.md).
+
 ## Repairs and reviews
 
 When the agent finishes a run the procedure could not, the finished run is compiled as a proposed version and compared with the old one:
