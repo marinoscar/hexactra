@@ -168,6 +168,26 @@
       ]
     },
     {
+      "id": "tasks.health",
+      "description": "Health checks (E59.2): whether a task's runs are health checks (on by default for a keep-alive), each task's last check (ok or failed, when, what broke and the one thing to do) and, per site, signed in as of when; turn a task's check on or off",
+      "rest": [
+        "GET /api/tasks/health",
+        "PUT /api/tasks/{id}/health"
+      ],
+      "cli": "tasks health",
+      "mcp": {
+        "none": "A failed check reaches the owner as a notification; the switch is the owner's, set in the console or the CLI"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; this is a table to read and a switch to set, so use the CLI or the web app"
+      },
+      "web": [
+        "/overview",
+        "/tasks",
+        "/tasks/:id"
+      ]
+    },
+    {
       "id": "tasks.export",
       "description": "Export a task as a portable JSON file (#1257): its goal, parameters, outputs, allowed sites, settings, policy, schedules and deliveries, never a secret, a token or an id of this console",
       "rest": [

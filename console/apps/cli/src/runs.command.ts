@@ -15,6 +15,7 @@ import { collectInput, missingParameters, parseInputFlags, promptMissing, resolv
 import { uploadFile } from './files.js';
 import { filesTarget } from './files.command.js';
 import { outputLines, outputsCsv, outputsTable, type CliOutputsPage, type CliRunOutput } from './task-outputs.js';
+import { healthLine, healthLines, type CliTaskHealth, type CliTaskHealthList } from './task-health.js';
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
 
 let targetFactory: (() => ReportTarget) | null = null;
@@ -363,6 +364,34 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       if (!page.columns.length) return out('This task has no outputs. Add them to the task in the console (Outputs).');
       if (!page.items.length) return out('No finished run of this task has returned outputs yet.');
       for (const l of outputsTable(page)) out(l);
+    });
+  tasks
+    .command('health [task]')
+    .description("Health checks (keep-alive runs that tell you the day something breaks): each checked task's last check and, per site, signed in as of when. With a task: turn its check --on, --off, or back to the --default (on for a keep-alive)")
+    .option('--on', "make the task's runs health checks")
+    .option('--off', "stop checking the task's runs")
+    .option('--default', 'follow the default rule again (on for a task whose name or goal says keep-alive)')
+    .option('--all', 'also list the tasks that are not checked')
+    .option('--json', 'print JSON')
+    .action(async (ref: string | undefined, o: { on?: boolean; off?: boolean; default?: boolean; all?: boolean; json?: boolean }) => {
+      const set = [o.on ? true : null, o.off ? false : null, o.default ? 'default' : null].filter((v) => v !== null);
+      if (set.length > 1) throw new Error('Pass one of --on, --off or --default.');
+      if (set.length === 1) {
+        if (!ref) throw new Error('Name the task to change: hexactra tasks health <task> --on');
+        const task = await findTask(ref);
+        const item = await consoleApi().put<CliTaskHealth>(`/tasks/${task.id}/health`, { enabled: set[0] === 'default' ? null : set[0] });
+        if (o.json) return json(item);
+        return out(healthLine(item));
+      }
+      const list = await consoleApi().get<CliTaskHealthList>('/tasks/health');
+      if (ref) {
+        const task = await findTask(ref);
+        const item = list.items.find((i) => i.taskId === task.id);
+        if (o.json) return json(item ?? null);
+        return out(item ? healthLine(item) : 'No health check for this task.');
+      }
+      if (o.json) return json(list);
+      for (const l of healthLines(list, o.all)) out(l);
     });
   const deliveries = tasks.command('deliveries').description('What a task sends when a run ends: an email with the PDF report, a signed webhook, a spreadsheet row, files in a folder (set up in the web app or the API)');
   deliveries

@@ -292,6 +292,26 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 - When the agent signs in with a saved login, it ticks the page's "Keep me signed in" box, as its own step.
 - A sign-in card of a task with saved logins off, while you keep saved logins, links to the task's setting: "Turn on Use my saved logins for this task".
 
+## Health checks
+
+A task's keep-alive runs double as health checks (E59.2, #1293): the owner hears the day something breaks, not at the monthly run.
+
+- **Which tasks.** The task page's **Health check** switch. Its default is on for a task whose name or goal says keep-alive, keep alive
+  or session active (`healthCheckDefault`, `src/tasks/task-health.ts`), off otherwise; the owner's switch wins
+  (`PUT /api/tasks/{id}/health` with `{ enabled: true | false | null }`, `null` goes back to the default).
+- **What fails a check**, from server-recorded facts only (the run's status, stop reason and error, its questions' kinds, its steps'
+  action names), never from the model's words, in this order: the site asked for a sign-in, a code, a passkey, a captcha or a
+  verification (`asked`; "marriott.com asked for the password (saved login rejected)" when a saved login was typed before); the run
+  got stuck (`stalled`: stop reason `stalled` or a stall's takeover request); a connected account's problem named in the error
+  (`connection`, worded from the shared connection-problems table, #1245); the run failed (`failed`); the run took over 3× the median
+  of the task's last 20 successful runs, with at least 3 of them (`slow`). A run the owner stopped says nothing.
+- **What the owner gets.** The notification `tasks.health_check_failed` ("Health check needs attention" in the preferences; on by
+  default, browser and push), once per run: the title "Marriott keep-alive needs attention", what broke and the one thing to do, and a
+  link to the run. The verdict is kept on the task (`task_health`): the Tasks page's **Health** column, the task page, and Home's
+  **Health checks** block, with "signed in as of" per site (the last successful run of a checked task for that site).
+- **Reading it.** `GET /api/tasks/health` (`tasks:read`), `hexactra tasks health [--json]`. The admin Doctor's `tasks.health` counts
+  the tasks whose last check failed (counts only).
+
 ## Crash safety (E38.3)
 
 A run survives its worker dying (a crash, a deploy, a lost lease): it carries on from the last action that really happened, and **a step the owner confirmed (a payment, an order, a message) is never carried out twice.** Code: `console/apps/api/src/runner/` (`lease.ts`, and in `packages/hexactra-agent/src/`: `intent.ts`, `reconcile.ts` and `record` in `steps.ts`).
