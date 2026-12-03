@@ -385,6 +385,12 @@ fn spawn_open_desktop(
     });
 }
 
+/// What the attach-mode worker runs, in the order the control plane handed it out (#1300).
+enum Ordered {
+    Op(hexactra_core::remote::DispatchedOperation, Uuid),
+    Closed(hexactra_core::remote::SessionClosed, Uuid),
+}
+
 /// Attach mode: one browser (the operator's own Chrome) = the `default` profile.
 async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let current: CurrentHost = Default::default();
@@ -423,9 +429,7 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     // The person's actions run in the order the control plane handed them
     // out, one at a time, on a worker of their own (#1300): the poll goes on
     // while one runs, so the live view's frames still come.
-    let (ordered, mut ordered_rx) =
-        tokio::sync::mpsc::unbounded_channel::<(hexactra_core::remote::DispatchedOperation, Uuid)>(
-        );
+    let (ordered, mut ordered_rx) = tokio::sync::mpsc::unbounded_channel::<Ordered>();
     {
         let (client, bridge, files, pulls, desktop_input) = (
             client.clone(),
@@ -435,7 +439,35 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
             desktop_input.clone(),
         );
         tokio::spawn(async move {
-            while let Some((op, host_id)) = ordered_rx.recv().await {
+            while let Some(next) = ordered_rx.recv().await {
+                let (op, host_id) = match next {
+                    Ordered::Op(op, host_id) => (op, host_id),
+                    Ordered::Closed(session_closed, host_id) => {
+                        // The session ended (#1142): the browser forgets its tabs.
+                        let told = session_closed.profile == DEFAULT_PROFILE
+                            && bridge.session_closed(session_closed.session_id).await;
+                        // And the node forgets its files (E57.9, #1143): what it
+                        // staged and what it left in `Hexactra/`.
+                        let files = files.clone();
+                        let session = session_closed.session_id;
+                        let swept = tokio::task::spawn_blocking(move || files.end_session(session))
+                            .await
+                            .unwrap_or_default();
+                        // And its pulls let go of the transfers they left open
+                        // (E57.11): the transfer store does not abort them itself.
+                        let transfers_aborted = crate::download_pull::end_session(
+                            &pulls,
+                            &crate::download_pull::HostFabric {
+                                client: client.clone(),
+                                host_id,
+                            },
+                            session,
+                        )
+                        .await;
+                        tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
+                        continue;
+                    }
+                };
                 let span = op_span(&op);
                 async {
                     // Expired while an earlier action was still running: the
@@ -581,28 +613,8 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
             }
             Ok(Some(HostWork::SessionClosed { session_closed })) => {
                 backoff = Duration::from_secs(1);
-                // The session ended (#1142): the browser forgets its tabs.
-                let told = session_closed.profile == DEFAULT_PROFILE
-                    && bridge.session_closed(session_closed.session_id).await;
-                // And the node forgets its files (E57.9, #1143): what it
-                // staged and what it left in `Hexactra/`.
-                let files = files.clone();
-                let session = session_closed.session_id;
-                let swept = tokio::task::spawn_blocking(move || files.end_session(session))
-                    .await
-                    .unwrap_or_default();
-                // And its pulls let go of the transfers they left open
-                // (E57.11): the transfer store does not abort them itself.
-                let transfers_aborted = crate::download_pull::end_session(
-                    &pulls,
-                    &crate::download_pull::HostFabric {
-                        client: client.clone(),
-                        host_id,
-                    },
-                    session,
-                )
-                .await;
-                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
+                // After the session's actions handed out before it (#1300).
+                let _ = ordered.send(Ordered::Closed(session_closed, host_id));
             }
             Ok(Some(HostWork::Operation(op)))
                 if op.action.download_pull_id().is_some() && op.profile == DEFAULT_PROFILE =>
@@ -699,7 +711,7 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 // In order, one at a time, by the worker below: the poll goes
                 // on meanwhile, so a live frame (#1300) is not held up by a
                 // long action.
-                let _ = ordered.send((op, host_id));
+                let _ = ordered.send(Ordered::Op(op, host_id));
             }
             Ok(None) => backoff = Duration::from_secs(1),
             Err(ClientError::Api { status: 404, .. }) => {
