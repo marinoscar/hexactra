@@ -699,9 +699,48 @@ paths:
         required: false
         schema:
           type: string
+      - name: level
+        in: query
+        description: The agent's node level (#1296)
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      - name: build
+        in: query
+        description: The commit the agent was built from (hex)
+        required: false
+        schema:
+          type: string
+      - name: au
+        in: query
+        description: 'Automatic update: `on`, `paused` or `unavailable`'
+        required: false
+        schema:
+          type: string
+      - name: au_result
+        in: query
+        description: 'The last automatic update check: `current`, `waiting`, `installed` or `failed`'
+        required: false
+        schema:
+          type: string
+      - name: au_at
+        in: query
+        description: When it ran (Unix seconds)
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: updating
+        in: query
+        description: 'The agent is installing an update: no new session is placed on the host'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
-          description: 'An operation, `{ "command": … }` or `{ "session_closed": … }`'
+          description: 'An operation, `{ "command": … }` or `{ "session_closed": … }`. Every answer carries `x-hexactra-node: required=<level>; latest=<level>; sessions=<open sessions on the host>` (#1296)'
           content:
             application/json:
               schema:
@@ -1965,6 +2004,21 @@ components:
           format: int64
           description: How long to wait for a result before the operation times out.
           minimum: 0
+    AutoUpdateResult:
+      type: string
+      description: The outcome of a node's last automatic update check (#1296).
+      enum:
+      - current
+      - waiting
+      - installed
+      - failed
+    AutoUpdateState:
+      type: string
+      description: Whether a node agent installs newer releases by itself (#1296).
+      enum:
+      - on
+      - paused
+      - unavailable
     BlockedNavigation:
       type: object
       description: |-
@@ -3039,6 +3093,13 @@ components:
             description: 'How the host runs its browsers; absent for agents older than #336.'
         name:
           type: string
+        node:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/NodeAgentView'
+            description: |-
+              The node agent's version against what this fabric needs (#1296);
+              absent from fabrics older than it.
         on_demand:
           type: boolean
           description: |-
@@ -3142,6 +3203,53 @@ components:
       - move
       - down
       - up
+    NodeAgentView:
+      type: object
+      description: |-
+        A node agent's version against what the fabric needs (#1296), for Fleet
+        and the Doctor. Display and placement data: it never authorises anything.
+      required:
+      - required_level
+      - latest_level
+      - auto_update
+      properties:
+        auto_update:
+          $ref: '#/components/schemas/AutoUpdateState'
+        build:
+          type:
+          - string
+          - 'null'
+          description: The commit the agent was built from (7-40 hex), when it knows it.
+        last_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_result:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AutoUpdateResult'
+            description: The last automatic update check's outcome, when the agent made one.
+        latest_level:
+          type: integer
+          format: int32
+          description: '[`NODE_LEVEL`] of this fabric: the newest level it knows.'
+          minimum: 0
+        level:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'The agent''s level; `None` for agents older than #1296.'
+          minimum: 0
+        required_level:
+          type: integer
+          format: int32
+          description: '[`MIN_NODE_LEVEL`] of this fabric.'
+          minimum: 0
+        updating:
+          type: boolean
+          description: 'The agent is installing an update now: no new session is placed here.'
     OperationResult:
       type: object
       description: '`POST /v1/operations/{id}/result`'

@@ -12,11 +12,10 @@
 // front, a JavaScript dialog, and the `Page.enable`/`Page.disable` an upload makes on the extension's session. The video's timeline (the
 // timestamps of the encoded frames, which are the WebM's) must have no gap over 1.5 s.
 // Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
-import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
 import { recordPull, recordStart, recordStop, resetRecorder } from '../src/recorder';
@@ -60,10 +59,17 @@ class Browser {
     });
     return new Browser(ws);
   }
-  send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<T> {
+  /** Every DevTools command has a deadline (#1308): a command Chrome never answers fails naming itself, rather than holding the test to its timeout. */
+  send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string, ms = 20_000): Promise<T> {
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    return new Promise((ok, fail) => this.waiting.set(id, { ok: ok as (v: unknown) => void, fail }));
+    return new Promise<T>((ok, fail) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        fail(new Error(`${method}: no answer in ${ms} ms`));
+      }, ms);
+      this.waiting.set(id, { ok: (v) => (clearTimeout(timer), ok(v as T)), fail: (e) => (clearTimeout(timer), fail(e)) });
+    });
   }
   close() {
     this.ws.close();
@@ -79,8 +85,7 @@ interface Tab {
   ctl: string;
 }
 
-let chrome: ChildProcess | null = null;
-let profile = '';
+let chrome: RealChrome | null = null;
 let server: Server;
 let origin = '';
 let crossOrigin = '';
@@ -110,23 +115,40 @@ async function adopt(targetId: string): Promise<Tab> {
 const byExt = (sessionId?: string) => [...tabs.values()].find((t) => t.ext === sessionId);
 const byCtl = (sessionId?: string) => [...tabs.values()].find((t) => t.ctl === sessionId);
 
-async function evaluate<T>(tab: Tab, expression: string, userGesture = false): Promise<T> {
-  const r = await b.send<{ result: { value?: T }; exceptionDetails?: { text: string } }>('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture }, tab.ctl);
+async function evaluate<T>(tab: Tab, expression: string, userGesture = false, ms?: number): Promise<T> {
+  const r = await b.send<{ result: { value?: T }; exceptionDetails?: { text: string } }>('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture }, tab.ctl, ms);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
   return r.result.value as T;
 }
 
+/** Loads `url` in the tab: done when the page's load event fired, or when the document reports itself complete. Bounded; a failure says what was seen. */
 async function navigate(tab: Tab, url: string) {
-  await b.send('Page.navigate', { url }, tab.ctl);
-  for (let i = 0; i < 100; i += 1) {
-    await sleep(100);
-    try {
-      if ((await evaluate<string>(tab, 'document.readyState')) === 'complete') return;
-    } catch {
-      // between documents
+  const seen: string[] = [];
+  let loaded = false;
+  const watch = (m: Msg) => {
+    if (m.sessionId !== tab.ctl || !m.method) return;
+    if (m.method === 'Page.loadEventFired') loaded = true;
+    if (/^Page\.(frameNavigated|loadEventFired|javascriptDialog\w+|frameStoppedLoading)$|^Inspector\./.test(m.method)) seen.push(m.method.slice(m.method.indexOf('.') + 1));
+  };
+  b.listeners.push(watch);
+  try {
+    const nav = await b.send<{ errorText?: string }>('Page.navigate', { url }, tab.ctl);
+    if (nav.errorText) throw new Error(`${url}: ${nav.errorText}`);
+    let last = '';
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      await sleep(100);
+      if (loaded) return;
+      try {
+        if ((last = await evaluate<string>(tab, 'document.readyState', false, 2_000)) === 'complete') return;
+      } catch (e) {
+        last = (e as Error).message; // between documents
+      }
     }
+    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'})`);
+  } finally {
+    b.listeners.splice(b.listeners.indexOf(watch), 1);
   }
-  throw new Error(`${url} did not load`);
 }
 
 /** The encoder page's handler, called the way chrome.runtime.sendMessage would. */
@@ -177,21 +199,9 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     origin = `http://127.0.0.1:${port}`;
     crossOrigin = `http://localhost:${port}`;
 
-    profile = mkdtempSync(join(tmpdir(), 'hexactra-recorder-'));
     // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
-    chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${process.env.HEXACTRA_RECORDING_WINDOW ?? '1100,800'}`, 'about:blank'], { stdio: 'ignore' });
-    let devtools = '';
-    for (let i = 0; i < 100 && !devtools; i += 1) {
-      await sleep(100);
-      try {
-        const [p, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
-        if (p && path) devtools = `ws://127.0.0.1:${p.trim()}${path.trim()}`;
-      } catch {
-        devtools = '';
-      }
-    }
-    if (!devtools) throw new Error('Chrome did not open its DevTools port');
-    b = await Browser.open(devtools);
+    chrome = await startChrome(CHROME!, 'hexactra-recorder-', process.env.HEXACTRA_RECORDING_WINDOW ?? '1100,800');
+    b = await Browser.open(chrome.browserWs);
 
     // The encoder: the extension's offscreen page, in a window of its own.
     const { targetId: encTarget } = await b.send<{ targetId: string }>('Target.createTarget', { url: `${origin}/encoder`, newWindow: true });
@@ -242,13 +252,12 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     });
   }, 60_000);
 
-  afterAll(() => {
+  afterAll(async () => {
     vi.unstubAllGlobals();
     b?.close();
-    chrome?.kill('SIGTERM');
     server?.close();
-    if (profile) rmSync(profile, { recursive: true, force: true });
-  });
+    await stopChrome(chrome);
+  }, TEARDOWN_MS);
 
   it('a spinner, a navigation, a still page, a new tab, a dialog and an upload: no gap over 1.5 s, about 15 fps while the page moves, at the real tab size', async () => {
     const first = tabs.get(1)!;
@@ -290,9 +299,13 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     await pull();
 
     mark('a dialog');
+    const opened = new Promise<void>((ok) => b.listeners.push((m) => m.method === 'Page.javascriptDialogOpening' && m.sessionId === second.ctl && ok()));
     void evaluate(second, 'setTimeout(() => alert("hello"), 0); true').catch(() => undefined);
+    await within('the dialog opening', opened);
     await sleep(3_000);
-    await within('closing the dialog', b.send('Page.handleJavaScriptDialog', { accept: true }, second.ctl).catch(() => undefined));
+    const closed = new Promise<void>((ok) => b.listeners.push((m) => m.method === 'Page.javascriptDialogClosed' && m.sessionId === second.ctl && ok()));
+    await within('closing the dialog', b.send('Page.handleJavaScriptDialog', { accept: true }, second.ctl));
+    await within('the dialog closed', closed);
 
     mark('an upload: Page.enable then Page.disable on the extension session, then a spinner');
     await within('Page.enable', b.send('Page.enable', {}, second.ext));

@@ -11,6 +11,7 @@ import {
 
 import { FabricClient, FabricError, type FabricHost } from '../fabric/fabric.client';
 import type { FleetCommandResult, FleetEnrollment, FleetHost, FleetProfile, FleetSigninReporting, FleetSigninState } from './fleet.schemas';
+import { toNodeVersion } from './node-version';
 
 interface FabricCommandView {
   id: string;
@@ -76,6 +77,7 @@ export function toHost(h: FabricHost): FleetHost {
     desktop: h.desktop ?? false,
     profiles,
     signinReporting: signinReporting(h, profiles),
+    node: toNodeVersion(h),
     lastSeen: h.last_seen,
   };
 }

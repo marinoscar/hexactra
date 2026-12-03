@@ -10,12 +10,14 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { ATTENDED_PACKAGES, agentDoctor, installAgent, installUnattended, sessionKind, unattendedControl, uninstallUnattended, updateUnattended, type AgentDeps, type ExecResult } from './agent.js';
+import { nodeVersionCheck, setAutoUpdate } from './auto-update.js';
 import { DESKTOP_INPUT_PACKAGES } from './desktopTools.js';
 import { BUNDLE_NAME } from './bundle.js';
 import { policyText } from './googleChrome.js';
 import { agentPaths } from './paths.js';
 import {
   APT_PACKAGES,
+  DEFAULT_LAYOUT,
   agentUnit,
   chromeArgs,
   detectGpu,
@@ -28,6 +30,11 @@ import {
   readUnattended,
   sessionUnit,
   uninstallSteps,
+  UPDATE_UNITS,
+  NODE_RELEASE_URL,
+  updateServiceUnit,
+  updatePathUnit,
+  nodePauseFile,
   UNITS,
   type NodeLayout,
   type UnattendedConfig,
@@ -117,7 +124,17 @@ describe('install and uninstall steps', () => {
     expect(cmds).toContain(filesStep);
     expect(cmds.indexOf(filesStep)).toBeLessThan(cmds.findIndex((c) => c.startsWith('systemctl enable')));
     expect(cmds.at(-2)).toBe(`systemctl enable --now ${UNITS.display} ${UNITS.session} ${UNITS.agent}`);
-    expect(readdirSync(stage).sort()).toEqual(['hexactra-desktop.service', 'hexactra-node-agent.service', 'hexactra-session.service']);
+    expect(readdirSync(stage).sort()).toEqual(['hexactra-desktop.service', 'hexactra-node-agent.service', 'hexactra-node-update.path', 'hexactra-node-update.service', 'hexactra-session.service']);
+    // Automatic updates (#1296): a root oneshot started by a path unit on the agent's empty request file; the release URL is in the unit.
+    expect(cmds).toContain(`systemctl enable --now ${UPDATE_UNITS.path}`);
+    const service = readFileSync(join(stage, UPDATE_UNITS.service), 'utf8');
+    expect(service).toContain('Type=oneshot');
+    expect(service).toContain(
+      `ExecStart=/opt/hexactra/agent/current/bin/hexactra-agent self-update --release-url ${NODE_RELEASE_URL} --agent-dir /opt/hexactra/agent --request-file /var/lib/hexactra/.config/hexactra/update-request --pause-file /var/lib/hexactra/.config/hexactra/auto-update-paused --restart-unit ${UNITS.agent}`,
+    );
+    expect(service).not.toMatch(/^User=/m);
+    expect(readFileSync(join(stage, UPDATE_UNITS.path), 'utf8')).toContain('PathExists=/var/lib/hexactra/.config/hexactra/update-request');
+    expect(() => updateServiceUnit(DEFAULT_LAYOUT, 'http://example.test/x')).toThrow(/https/);
 
     const again = installSteps(config, { bundleDir: '/b', bundleId: 'x', credential: null, stage, userExists: true }).map((s) => s.argv[0]);
     expect(again).not.toContain('useradd');
@@ -479,3 +496,39 @@ describe('reinstalling a node that lost its record (#413)', () => {
   });
 });
 
+
+describe('automatic updates (#1296)', () => {
+  it('agent update sets up the update units once, and auto-update off/on writes the pause flag with sudo', async () => {
+    const h = harness();
+    await installUnattended(h.d, { bundle: makeBundle(join(h.root, 'b')), layout: h.layout });
+    mkdirSync(dirname(h.paths.current), { recursive: true });
+    symlinkSync(join(h.root, 'bundles', readUnattended(h.paths.agentDir)!.bundle), h.paths.current);
+    h.exec.length = 0;
+    // A node installed before #1296: the units are missing, so `agent update` installs them.
+    updateUnattended(h.d, true, h.layout);
+    expect(h.exec).toContainEqual(['sudo', '-n', 'systemctl', 'enable', '--now', UPDATE_UNITS.path]);
+    // Once they are in place and unchanged, nothing is left to do.
+    mkdirSync(h.layout.unitDir, { recursive: true });
+    writeFileSync(join(h.layout.unitDir, UPDATE_UNITS.service), updateServiceUnit(h.layout));
+    writeFileSync(join(h.layout.unitDir, UPDATE_UNITS.path), updatePathUnit(h.layout));
+    h.exec.length = 0;
+    updateUnattended(h.d, true, h.layout);
+    expect(h.exec.some((a) => a[0] === 'sudo' && a[2] !== 'true')).toBe(false);
+
+    h.exec.length = 0;
+    setAutoUpdate(h.d, false, { layout: h.layout });
+    expect(h.exec).toContainEqual(['sudo', '-n', 'install', '-m', '0644', '-o', 'hexactra', '-g', 'hexactra', '/dev/null', nodePauseFile(h.layout)]);
+    setAutoUpdate(h.d, true, { layout: h.layout });
+    expect(h.exec).toContainEqual(['sudo', '-n', 'rm', '-f', nodePauseFile(h.layout)]);
+  });
+
+  it('the doctor shows the node agent against what the console needs', () => {
+    const base = { id: 'h', name: 'mini', version: '0.2.0', online: true, browserConnected: true, onDemand: true, draining: false, viewerUrl: null, mode: 'unattended' as const, desktop: true, profiles: [], lastSeen: '' };
+    const node = { level: 1, build: 'abc1234', requiredLevel: 1, latestLevel: 1, autoUpdate: 'on' as const, lastResult: 'installed' as const, lastAt: '2026-12-03T00:00:00Z', updating: false, status: 'current' as const };
+    expect(nodeVersionCheck({ ...base })).toBeNull();
+    expect(nodeVersionCheck({ ...base, node })).toEqual({ name: 'node version', ok: true, warning: false, detail: 'level 1 (this console needs level 1); auto-update on; last installed at 2026-12-03T00:00:00Z' });
+    const old = nodeVersionCheck({ ...base, node: { ...node, level: null, autoUpdate: 'unavailable', lastResult: null, lastAt: null, status: 'outdated' } })!;
+    expect(old.warning).toBe(true);
+    expect(old.detail).toMatch(/run `hexactra agent update` once/);
+  });
+});

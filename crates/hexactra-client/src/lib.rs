@@ -511,6 +511,80 @@ impl ControlClient {
     }
 }
 
+/// What an agent says of its own version on each poll (#1296). Codes and
+/// numbers only: it travels in the URL.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NodePollReport {
+    pub level: u32,
+    /// The commit the agent was built from (hex), when known.
+    pub build: Option<String>,
+    pub auto_update: hexactra_core::remote::AutoUpdateState,
+    pub last_result: Option<hexactra_core::remote::AutoUpdateResult>,
+    /// Unix seconds of the last check.
+    pub last_at: Option<i64>,
+    /// Installing an update now: the fabric places no new session here.
+    pub updating: bool,
+}
+
+impl NodePollReport {
+    fn query(&self) -> String {
+        let mut q = format!("&level={}&au={}", self.level, self.auto_update.as_str());
+        if let Some(b) = self
+            .build
+            .as_deref()
+            .filter(|b| b.bytes().all(|c| c.is_ascii_hexdigit()) && b.len() <= 40)
+        {
+            q.push_str(&format!("&build={b}"));
+        }
+        if let Some(r) = self.last_result {
+            q.push_str(&format!("&au_result={}", r.as_str()));
+        }
+        if let Some(t) = self.last_at {
+            q.push_str(&format!("&au_at={t}"));
+        }
+        if self.updating {
+            q.push_str("&updating=true");
+        }
+        q
+    }
+}
+
+/// The fabric's answer to a poll about node versions (`x-hexactra-node`,
+/// #1296).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NodeHint {
+    /// The lowest agent level the fabric needs.
+    pub required: u32,
+    /// The newest agent level the fabric knows.
+    pub latest: u32,
+    /// Sessions open on this host now.
+    pub sessions: u32,
+}
+
+impl NodeHint {
+    /// `required=1; latest=1; sessions=0`; `None` when any part is missing.
+    pub fn parse(v: &str) -> Option<Self> {
+        let mut required = None;
+        let mut latest = None;
+        let mut sessions = None;
+        for part in v.split(';') {
+            let (k, val) = part.trim().split_once('=')?;
+            let n: u32 = val.trim().parse().ok()?;
+            match k.trim() {
+                "required" => required = Some(n),
+                "latest" => latest = Some(n),
+                "sessions" => sessions = Some(n),
+                _ => {}
+            }
+        }
+        Some(Self {
+            required: required?,
+            latest: latest?,
+            sessions: sessions?,
+        })
+    }
+}
+
 /// What a host reports on each poll.
 #[derive(Debug, Clone, Default)]
 pub struct HostPollStatus {
@@ -645,6 +719,19 @@ impl HostClient {
         status: &HostPollStatus,
         wait: Duration,
     ) -> Result<Option<HostWork>> {
+        Ok(self.poll_node(host_id, status, None, wait).await?.0)
+    }
+
+    /// [`Self::poll`], also naming the agent's level and automatic update
+    /// state (#1296) and reading the fabric's `x-hexactra-node` answer
+    /// (`None` from a fabric older than it).
+    pub async fn poll_node(
+        &self,
+        host_id: Uuid,
+        status: &HostPollStatus,
+        node: Option<&NodePollReport>,
+        wait: Duration,
+    ) -> Result<(Option<HostWork>, Option<NodeHint>)> {
         let mut path = format!(
             "v1/hosts/{host_id}/next?wait_ms={}&browser_connected={}&on_demand={}&commands={}",
             wait.as_millis(),
@@ -666,6 +753,9 @@ impl HostClient {
                 running.join(",")
             ));
         }
+        if let Some(n) = node {
+            path.push_str(&n.query());
+        }
         let resp = self
             .http
             .send(
@@ -675,10 +765,15 @@ impl HostClient {
                 Some(wait + Duration::from_secs(10)),
             )
             .await?;
+        let hint = resp
+            .headers()
+            .get(hexactra_core::remote::NODE_HINT_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(NodeHint::parse);
         if resp.status() == StatusCode::NO_CONTENT {
-            return Ok(None);
+            return Ok((None, hint));
         }
-        Ok(Some(resp.json().await?))
+        Ok((Some(resp.json().await?), hint))
     }
 
     /// Report some or all profiles' sign-in status (E48, #927). The body
@@ -1000,6 +1095,38 @@ impl ControlClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn node_hint_parses_and_node_report_is_codes_only() {
+        assert_eq!(
+            NodeHint::parse("required=1; latest=2; sessions=0"),
+            Some(NodeHint {
+                required: 1,
+                latest: 2,
+                sessions: 0
+            })
+        );
+        assert_eq!(NodeHint::parse("required=1; latest=2"), None);
+        assert_eq!(NodeHint::parse("garbage"), None);
+        let r = NodePollReport {
+            level: 1,
+            build: Some("abc1234".into()),
+            auto_update: hexactra_core::remote::AutoUpdateState::On,
+            last_result: Some(hexactra_core::remote::AutoUpdateResult::Installed),
+            last_at: Some(1_700_000_000),
+            updating: true,
+        };
+        assert_eq!(
+            r.query(),
+            "&level=1&au=on&build=abc1234&au_result=installed&au_at=1700000000&updating=true"
+        );
+        // Anything but hex is never put in the URL.
+        let r = NodePollReport {
+            build: Some("x y&z".into()),
+            ..Default::default()
+        };
+        assert_eq!(r.query(), "&level=0&au=unavailable");
+    }
 
     #[test]
     fn base_url_handling() {

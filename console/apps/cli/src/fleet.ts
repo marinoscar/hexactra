@@ -12,6 +12,18 @@ export interface FleetHost {
   desktop: boolean;
   /** `signin` is absent from consoles older than E48 (#926); the account email is never printed here. */
   profiles: { name: string; running: boolean; signin?: 'signed_in' | 'signed_out' | 'expired' | 'unknown' }[];
+  /** The node agent against what the console needs (#1296); absent from consoles older than it, null from an older fabric. */
+  node?: {
+    level: number | null;
+    build: string | null;
+    requiredLevel: number;
+    latestLevel: number;
+    autoUpdate: 'on' | 'paused' | 'unavailable';
+    lastResult: 'current' | 'waiting' | 'installed' | 'failed' | null;
+    lastAt: string | null;
+    updating: boolean;
+    status: 'current' | 'update_available' | 'outdated';
+  } | null;
   lastSeen: string;
 }
 
