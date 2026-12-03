@@ -59,6 +59,9 @@ export interface ChannelRule {
 export const CHANNEL_RULES: Readonly<Record<string, ChannelRule>> = {
   web: { signedIn: true, label: 'the web app' },
   android_app: { signedIn: true, label: 'the Android app' },
+  // E59.4 (#1295): a code the owner's paired Android app took out of a text message, with the owner's permission. Recorded as
+  // `phone_sms.<site>`, only by `POST /api/phone-codes/answers` (the paired app's own token); any other route that claims it records `api`.
+  phone_sms: { signedIn: true, label: 'your phone (a text message)' },
   cli: { signedIn: true, label: 'the CLI' },
   tui: { signedIn: true, label: 'the terminal app' },
   inbox: { signedIn: true, label: 'the inbox' },

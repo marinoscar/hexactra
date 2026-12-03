@@ -41,6 +41,8 @@ export class QuestionsController {
   /** The channel an answer is recorded under: through MCP never one of the console's own signed-in channels, whatever the body says (#553). */
   private async channelOf(req: object | undefined, claimed: string | undefined): Promise<string> {
     const channel = claimed ?? 'api';
+    // Only the phone's own route records an answer as read from a text message (E59.4).
+    if (channelId(channel) === 'phone_sms') return 'api';
     const owned = [...MEMORY_ANSWER_CHANNELS, ...SAVE_LOGIN_ANSWER_CHANNELS, ...SCAN_ANSWER_CHANNELS];
     return owned.includes(channelId(channel)) && (await this.fromMcp(req)) ? 'mcp' : channel;
   }

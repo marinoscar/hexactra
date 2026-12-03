@@ -1,5 +1,6 @@
 // QuestionPort over the fabric's handoffs and the question broker: a question is a handoff in the browser host, mirrored into the inbox.
 import { withAppOrigin } from '../../connected-apps/app-origin';
+import { registrableDomain } from '../../approvals/approval-match';
 import { questionSpecSchema, type QuestionHint, type QuestionSpec as BrokerSpec } from '../../questions/questions.contract';
 import type { FabricSession } from '../fabric-session';
 import type { QuestionPort, QuestionSpec } from '@marinoscar/hexactra-agent';
@@ -163,6 +164,10 @@ export function questionPort(c: QuestionContext): QuestionPort {
       // The sign-in page is read BEFORE the handoff opens (E58.23): while a handoff is pending the fabric refuses every action on the session
       // (409 handoff_pending), `tabs` included, so a read after it answered null and the card lost "Save this sign-in" (run 594e8ec7).
       const pageBefore = spec.input === 'credentials' ? ((await c.currentUrl?.().catch(() => null)) ?? null) : null;
+      // E59.4 (#1295): a code the owner's phone may answer from a text message is bound to the site the browser is on now, read before the
+      // handoff opens (as above). Only for an owner with a phone: anyone else's run reads nothing more and is unchanged.
+      const phoneCodes = spec.kind === 'code' && spec.input === 'secret' && c.d.questions?.phoneCodesOn ? await c.d.questions.phoneCodesOn(c.userId).catch(() => false) : false;
+      const codeSite = phoneCodes ? registrableDomain((await c.currentUrl?.().catch(() => null)) ?? null) : null;
       // The fabric's handoff lives as long as the question waits (E40.4): the agent's own time, or the administrator's default.
       const timeoutMs = c.d.questions ? await c.d.questions.resolveTimeoutMs(spec) : spec.timeoutMs;
       const created = await c.session.openHandoff(c.sessionId(), {
@@ -196,6 +201,7 @@ export function questionPort(c: QuestionContext): QuestionPort {
         if (signIn) mirrored = { ...mirrored, signIn };
       }
       const questionId = await mirror(c.d, c.userId, c.runId, c.sessionId(), created, mirrored);
+      if (questionId && codeSite) await c.d.questions?.recordPhoneCodeAsk(c.userId, questionId, codeSite);
       return { handoffId: created.id, expiresAt: created.expiresAt, questionId };
     },
   };

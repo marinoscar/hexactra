@@ -63,6 +63,8 @@ export function channelWords(channel: string | null | undefined, fromChat = fals
   if (channel === 'cli') return 'from the CLI';
   if (channel === 'push') return 'from a notification';
   if (channel === 'android') return 'from the Android app';
+  // E59.4: a code the owner's phone took out of a text message from that site.
+  if (channel.startsWith('phone_sms.')) return `by your phone (a text message from ${channel.slice('phone_sms.'.length)})`;
   if (channel === 'webhook') return 'from a link';
   if (channel === 'api') return 'through the API';
   if (channel.startsWith('mcp')) return 'from an AI app';
