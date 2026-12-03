@@ -213,6 +213,15 @@ describe('AgentPolicyEditorPage', () => {
     expect(screen.getAllByTestId('slow-frontier')).toHaveLength(1);
   });
 
+  it('warns under a tier whose model takes no images or no tool calls (E59.6)', async () => {
+    const textOnly = { ...OWN, spec: { ...OWN.spec, models: { ...OWN.spec.models, pins: { frontier: 'provider-b:model-text' } } } };
+    renderAt(`/settings/agent-policies/${OWN_ID}`, ownHost({ [`GET /agent-policies/${OWN_ID}`]: textOnly }));
+    expect(await screen.findByTestId('unfit-frontier')).toHaveTextContent("The Frontier tier's model does not take images: it cannot drive a browser reliably.");
+    renderAt(`/settings/agent-policies/${OWN_ID}`, ownHost());
+    await screen.findAllByLabelText('Browser actions');
+    expect(screen.getAllByTestId('unfit-frontier')).toHaveLength(1);
+  });
+
   it('plans browser actions by default and writes false only when switched off (E58.27)', async () => {
     const host = ownHost();
     renderAt(`/settings/agent-policies/${OWN_ID}`, host);

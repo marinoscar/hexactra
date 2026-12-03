@@ -112,9 +112,11 @@ describe('the run page, the export and the policy editor', () => {
       thresholdMs: 8_000,
       days: 30,
       models: [
-        { model: 'local:slow', calls: 2, runs: 1, avgMs: 85_000, slow: true },
-        { model: 'openai:fast', calls: 10, runs: 1, avgMs: 3_000, slow: false },
+        { model: 'local:slow', calls: 2, runs: 1, avgMs: 85_000, slow: true, finished: 1, succeeded: 1, successRate: 1 },
+        { model: 'openai:fast', calls: 10, runs: 1, avgMs: 3_000, slow: false, finished: 1, succeeded: 1, successRate: 1 },
       ],
+      // E59.6: no model tiers are set up in this database, so no capable model is named.
+      capable: null,
     });
   });
 });

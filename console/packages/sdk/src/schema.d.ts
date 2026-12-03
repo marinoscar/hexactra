@@ -5678,7 +5678,7 @@ export interface paths {
         };
         /**
          * Read how fast each model answered in your recent runs
-         * @description E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. Numbers only.
+         * @description E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. E59.6: each model also carries its success rate on those runs, and `capable` names a model that can drive a browser, which the task form offers for a policy none of whose tiers can. Numbers only.
          *
          *     **Requires:** authentication, plus permission `agent_policies:read`.
          */
@@ -18407,7 +18407,23 @@ export interface components {
                 avgMs: number;
                 /** @description Averaged more than thresholdMs per call */
                 slow: boolean;
+                /** @description E59.6: of those runs, how many finished (succeeded or failed) */
+                finished: number;
+                /** @description E59.6: of those runs, how many succeeded */
+                succeeded: number;
+                /** @description E59.6: succeeded / finished (0 to 1, two places); null when none finished */
+                successRate: number | null;
             }[];
+            /** @description E59.6: a model that can drive a browser (tool calls, images, not slow): the deployment's Frontier, Standard or Fast model, then your own. The task form offers it for a policy whose every tier cannot; a run on such a policy moves to it after two stalls unless provider fallback is off. Null when none is. */
+            capable: {
+                /** @description The model, as provider:model */
+                model: string;
+                /**
+                 * @description Found in the deployment's model tiers, or in your own
+                 * @enum {string}
+                 */
+                source: "deployment" | "user";
+            } | null;
         };
         /** @description A portable set of agent policies: no ids, no user, no versions, no task usage, nothing secret. */
         PolicyFileDto: {

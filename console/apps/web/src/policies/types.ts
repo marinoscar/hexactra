@@ -174,9 +174,15 @@ export interface ModelSpeed {
   runs: number;
   avgMs: number;
   slow: boolean;
+  /** E59.6 (#1297): of those runs, how many finished (succeeded or failed) and succeeded; absent from an older API. */
+  finished?: number;
+  succeeded?: number;
+  successRate?: number | null;
 }
 export interface ModelSpeeds {
   thresholdMs: number;
   days: number;
   models: ModelSpeed[];
+  /** E59.6: a model that can drive a browser (the deployment's tiers first, then the caller's own); null when none, absent from an older API. */
+  capable?: { model: string; source: 'deployment' | 'user' } | null;
 }

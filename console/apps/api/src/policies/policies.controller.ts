@@ -77,9 +77,11 @@ export class PoliciesController {
   @Get('model-speed')
   @ApiDataResponse(ModelSpeedResponseDto)
   @Auth({ permissions: ['agent_policies:read'] })
-  @ApiOperation({ summary: 'Read how fast each model answered in your recent runs', description: "E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. Numbers only." })
-  modelSpeed(@CurrentUser('id') userId: string) {
-    return this.speed.recent(userId);
+  @ApiOperation({ summary: 'Read how fast each model answered in your recent runs', description: "E58.27: per model, the average seconds per call over your runs of the last 30 days (at most 200), slowest first, from the runs' own measurements. A model above 8 s per call is `slow`: the policy editor warns that runs with a policy whose tier uses it will feel slow. E59.6: each model also carries its success rate on those runs, and `capable` names a model that can drive a browser, which the task form offers for a policy none of whose tiers can. Numbers only." })
+  async modelSpeed(@CurrentUser('id') userId: string) {
+    const recent = await this.speed.recent(userId);
+    const capable = await this.modelTiers.capable(userId, recent.models);
+    return { ...recent, capable: capable ? { model: capable.model, source: capable.source } : null };
   }
 
   // `export` and `import` are declared before every `:id` route (Fastify prefers a static path anyway).
