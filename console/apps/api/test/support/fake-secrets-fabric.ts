@@ -187,6 +187,8 @@ export function fakeSecretsFabric(url: string) {
   const providerCalls: { op: 'lookup' | 'release' | 'one_time_code'; origin: string; itemId?: string; field?: string; purpose?: string; clientLabel?: string; runId?: string; kind?: string; part?: string; amount?: string; currency?: string; frameOrigin?: string | null }[] = [];
   const registrations: { owner: string; provider: string; kind: string }[] = [];
   const sessions: Record<string, unknown>[] = [];
+  /** The browser restarts the console asked the node for (E59.11: before the harness retries a sign-in that kept loading), by profile. */
+  const restarts: string[] = [];
   const state = {
     /** Hexactra passkeys (E47.5): what the fabric answers to passkey_sign_in and passkey_create ('ok', or a failure code). */
     passkeys: { signIn: 'ok', create: 'ok', rpId: 'example.com' },
@@ -216,6 +218,8 @@ export function fakeSecretsFabric(url: string) {
     builtinSave: null as null | ((c: { owner: string; name: string; origin: string; username: string; password: string; clientLabel?: string }) => Promise<{ id: string }>),
     /** Fail the next save with this HTTP status and code (the fabric's `{ error }`). */
     failSave: null as null | { status: number; code: string },
+    /** E59.11: the node lists this run's session and answers `restart_browser`, so the console can restart the browser. Off: the list answers as before. */
+    browserRestart: false,
   };
   /** Every save-login call, oldest first (E37.4b). */
   const saves: SaveCall[] = [];
@@ -232,6 +236,13 @@ export function fakeSecretsFabric(url: string) {
       return { id: '00000000-0000-4000-8000-0000000000c1' };
     }
     if (method === 'DELETE' && path.startsWith('/v1/sessions/')) return undefined;
+    // E59.11: the session list and the node's `restart_browser` command (the profile and its sign-ins are kept).
+    if (method === 'GET' && path === '/v1/sessions' && state.browserRestart) return { sessions: [{ id: '00000000-0000-4000-8000-0000000000c1', host_id: 'host-1', profile: 'default', status: 'active' }] };
+    if (method === 'POST' && /^\/v1\/hosts\/[^/]+\/commands$/.test(path)) {
+      const command = opts.body?.command as { type?: string; profile?: string } | undefined;
+      if (command?.type === 'restart_browser') restarts.push(String(command.profile));
+      return { state: 'succeeded', result: { extension: '0.2.0.241' } };
+    }
     // "Save this login?" (E37.4b): the fabric sends the password it still holds to the provider's create route.
     const save = /^\/v1\/secrets-providers\/([^/]+)\/([^/]+)\/save-login$/.exec(path);
     if (save && method === 'POST') {
@@ -505,7 +516,7 @@ export function fakeSecretsFabric(url: string) {
   const typed = () => providerCalls.filter((c) => c.op !== 'lookup');
   /** Answer the handoff the way the fabric reports a finished one. */
   const answer = (h: Handoff, response: Record<string, unknown>) => Object.assign(h, { status: 'completed', response: { outcome: 'completed', value_withheld: false, ...response } });
-  return { client, request, actions, handoffs, page, targets, surface, snapshot, state, providerCalls, typed, registrations, sessions, answer, shots, covers, coverPoints, saves };
+  return { client, request, actions, handoffs, page, targets, surface, snapshot, state, providerCalls, typed, registrations, sessions, restarts, answer, shots, covers, coverPoints, saves };
 }
 
 export type SecretsFabric = ReturnType<typeof fakeSecretsFabric>;

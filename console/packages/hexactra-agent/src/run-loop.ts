@@ -175,6 +175,12 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     if (state.stop === 'pause' && (state.handoffId || state.handoffAsk)) return pauseForPerson(ctx);
     // The owner paused the run (E38.2): after the chunk's usage is saved, before anything else is decided (a finished run still finishes).
     if ((control.pauseRequested || flags.pauseRequested) && !(state.stop === 'finish' && state.finished)) return pauseNow(ctx);
+    // The harness or a tool ended the run itself with a typed reason (E59.11, #1317): it closes failed with it, never escalated or handed over.
+    if (state.stop === 'finish' && state.finished && !state.finished.success && state.finished.stopReason) {
+      const done = state.finished;
+      await closeRun(ctx, 'failed', { result: done.result, error: done.error ?? 'The run could not go on', stopReason: done.stopReason });
+      return 'failed';
+    }
     // About to finish as failed with a stronger tier still allowed (E49.4, #961): escalate once and go on instead.
     if (state.stop === 'finish' && state.finished && (await escalateBeforeGivingUp(ctx, profile.visionNotes))) {
       await ctx.checkpoint();

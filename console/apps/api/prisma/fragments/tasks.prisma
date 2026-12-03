@@ -64,6 +64,8 @@ enum RunStopReason {
   cancelled
   error
   no_model
+  site_blocked_signin
+  owner_declined
 
   @@map("run_stop_reason")
 }

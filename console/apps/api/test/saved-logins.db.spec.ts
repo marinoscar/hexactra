@@ -4,6 +4,9 @@
 // What this proves: with the opt-in and one exact match the run signs in without a question; every other case asks the
 // owner; the model never holds a value; a mismatch asks with a warning; an unattended run that signed in keeps asking
 // before a payment; a password is typed once; a crash between two fields does not type again.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { AiService } from '@marinoscar/platform-api/ai';
 
@@ -557,6 +560,7 @@ describe('saved logins: a password is typed again only into an empty field, on t
   it('a sign-in that spins forever on the first submit and works on the second: the harness reloads, retypes and clicks, with one note', async () => {
     const o = await owner('busyretry');
     const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.state.browserRestart = true;
     // The site: the first submit (Enter after the password) spins forever; the retry's real click on the sign-in button works.
     fabric.page.busy = () => (fabric.actions.some((x) => x.type === 'click' && x.selector === '[data-hexactra-submit="1"]') ? null : 'spinner');
     const a = scriptedAi([[lookup, signIn(), finish('Signed in.')]]);
@@ -568,8 +572,14 @@ describe('saved logins: a password is typed again only into an empty field, on t
       now += ms;
     };
     expect(await runner.advance(run.id, o.userId, null)).toBe('succeeded');
-    expect(a.outputs[1]).toContain('the run reloaded it and signed in again itself');
+    // E59.11: a fresh browser first (the node's restart, the profile kept), then the sign-in page again.
+    expect(a.outputs[1]).toContain('The page was still loading after 180 s, so the run restarted the browser and opened the sign-in page again.');
     expect(a.outputs[1]).toContain('clicked the sign-in button');
+    // The run's own fresh start (E40.5), then the restart before the retry.
+    expect(fabric.restarts).toEqual(['default', 'default']);
+    expect(await prisma.runStep.findMany({ where: { runId: run.id, action: 'browser_restart' }, select: { kind: true, ok: true, summary: true } })).toEqual([
+      { kind: 'browser', ok: true, summary: 'Restarted the browser to sign in again (the profile and its sign-ins are kept); browser extension 0.2.0.241' },
+    ]);
     // Typed twice, by the fabric; the model never saw it. The reload and the real click are actions of the trace.
     expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
     expect(fabric.actions.filter((x) => x.type === 'navigate' || (x.type === 'click' && x.selector === '[data-hexactra-submit="1"]')).map((x) => x.type)).toEqual(['navigate', 'click']);
@@ -581,11 +591,12 @@ describe('saved logins: a password is typed again only into an empty field, on t
     for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
   });
 
-  it('spinning forever after the retry too: the owner is asked to take over, one failure note per wait', async () => {
+  it('spinning forever after the retry too: the run ends failed with site_blocked_signin and the evidence; nobody is asked to take over (E59.11)', async () => {
     const o = await owner('busytakeover');
     const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.state.browserRestart = true;
     fabric.page.busy = () => 'spinner';
-    const a = scriptedAi([[lookup, signIn()]]);
+    const a = scriptedAi([[lookup, signIn(), finish('Should never run.')]]);
     const run = await o.newRun();
     const runner = runnerOf(fabric, a.ai, secretsSeam().seam);
     let now = Date.now();
@@ -593,11 +604,64 @@ describe('saved logins: a password is typed again only into an empty field, on t
     runner.busySleep = async (ms) => {
       now += ms;
     };
-    expect(await runner.advance(run.id, o.userId, null)).toBe('waiting_human');
-    expect(a.outputs[1]).toContain('the owner was asked to take over');
+    expect(await runner.advance(run.id, o.userId, null)).toBe('failed');
     expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
     expect(await prisma.runStep.count({ where: { runId: run.id, action: 'busy_wait', ok: false } })).toBe(2);
-    expect([...fabric.handoffs.values()]).toEqual([expect.objectContaining({ input: 'takeover', kind: 'other' })]);
+    expect(fabric.handoffs.size).toBe(0);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+    const done = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
+    expect(done).toMatchObject({ status: 'failed', stopReason: 'site_blocked_signin' });
+    expect(done.result).toMatch(/^The sign-in at [^ ]+ did not complete: after Sign in was submitted, the page kept loading for 180 s\. The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 180 s\. The page's title now: "Sign in"\. The site did not let this browser sign in; it was not asked to take over\.$/);
+    expect(await prisma.runStep.count({ where: { runId: run.id, action: 'sign_in_blocked_site', ok: false } })).toBe(1);
+    const seen = await everythingAbout(run.id);
+    for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
+  });
+
+  // E59.11 (#1317): the owner's run 780bf6ed (fixture: its steps from the export). The password was typed with submit false, the model
+  // ticked "Keep me signed in" and clicked Sign in itself, and the page spun for 181 s twice; then a takeover question that claimed a
+  // reload and retyping no step showed. Replayed on the fake site: the harness retries in a fresh browser, then the run ends with the evidence.
+  it("replays run 780bf6ed's shape: no takeover question; one fresh-browser retry; then failed with site_blocked_signin", async () => {
+    const o = await owner('att780');
+    const fabric = fakeSecretsFabric(LOGIN_PAGE);
+    fabric.state.browserRestart = true;
+    fabric.page.busy = () => (fabric.actions.some((x) => x.type === 'click' && x.selector === '#signin') ? 'spinner' : null);
+    const exported = JSON.parse(readFileSync(join(__dirname, 'fixtures/run-780bf6ed.steps.json'), 'utf8')) as { takeoverPrompt: string; steps: { kind: string; action: string | null; args: Record<string, unknown> | null }[] };
+    // The model's own calls up to the Sign in click (the harness's stay-signed-in clicks and its notes are not model calls). The fake site
+    // is one page, so the navigate opens it and the login's fields are named as in the run.
+    const calls: Call[] = [];
+    for (const st of exported.steps) {
+      if (st.kind !== 'action' || !st.action || !st.args) continue;
+      if (st.action === 'click' && String(st.args.selector).startsWith('[data-hexactra-')) continue;
+      if (st.action === 'navigate') calls.push(['navigate', { url: LOGIN_PAGE, reason: 'open the billing center' }]);
+      else if (st.action === 'saved_logins') calls.push(lookup);
+      else if (st.action === 'sign_in_with_saved_login') calls.push(['sign_in_with_saved_login', { ref: 'login-1', username_selector: st.args.username_selector, password_selector: st.args.password_selector, submit: false }]);
+      else if (st.action === 'click' || st.action === 'click_at') calls.push([st.action, { ...st.args, reason: 'as in the run' }]);
+      if (st.action === 'click' && st.args.selector === '#signin') break;
+    }
+    expect(calls.map((c) => c[0])).toEqual(['navigate', 'saved_logins', 'sign_in_with_saved_login', 'click', 'sign_in_with_saved_login', 'click', 'click']);
+    const a = scriptedAi([[...calls, ['request_human', { kind: 'other', prompt: exported.takeoverPrompt, input: 'takeover', choices: null, options: null, remember_label: null }]]]);
+    const run = await o.newRun();
+    const runner = runnerOf(fabric, a.ai, secretsSeam().seam);
+    let now = Date.now();
+    runner.clock = () => now;
+    runner.busySleep = async (ms) => {
+      now += ms;
+    };
+    expect(await runner.advance(run.id, o.userId, null)).toBe('failed');
+    // No takeover question was asked: the run ended inside the Sign in click.
+    expect(fabric.handoffs.size).toBe(0);
+    expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+    // The run's own fresh start (E40.5), then the restart before the retry.
+    expect(fabric.restarts).toEqual(['default', 'default']);
+    expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
+    const done = await prisma.run.findUniqueOrThrow({ where: { id: run.id }, include: { steps: { orderBy: { seq: 'asc' } } } });
+    expect(done.stopReason).toBe('site_blocked_signin');
+    expect(done.error).toMatch(/did not complete the sign-in \(it kept loading after a retry\)/);
+    expect(done.result).toMatch(/The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 180 s\./);
+    const tail = done.steps.filter((st) => st.seq > done.steps.find((x) => x.action === 'click' && JSON.stringify(x.args).includes('#signin'))!.seq).map((st) => st.action);
+    expect(tail).toEqual(['busy_wait', 'browser_restart', 'navigate', 'saved_login_phase', 'sign_in_with_saved_login', 'click', 'busy_wait', 'sign_in_blocked_site', null]);
+    const seen = await everythingAbout(run.id);
+    for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
   });
 });
 

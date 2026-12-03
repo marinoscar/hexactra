@@ -126,6 +126,8 @@ describe('stop reasons', () => {
     cancelled: /^Stopped: cancelled\.$/,
     error: /^Stopped: an error ended the run\.$/,
     no_model: /^Stopped: no usable model for this run's tier\.$/,
+    site_blocked_signin: /^Stopped: the site did not complete the sign-in\.$/,
+    owner_declined: /^Stopped: you declined what the run asked\.$/,
   };
 
   it.each(STOP_REASONS.map((r) => [r]))('renders a line for %s', (reason) => {
@@ -134,7 +136,8 @@ describe('stop reasons', () => {
     const alert = screen.getByTestId('stop-reason');
     expect(stopLine(run)!.title).toMatch(cases[reason]);
     expect(alert).toHaveTextContent(stopLine(run)!.title);
-    expect(alert).toHaveTextContent("The agent's summary: Compared 3 of 5 fares; 2 remain.");
+    // E59.11: a blocked sign-in's result is the harness's evidence, not the agent's summary.
+    expect(alert).toHaveTextContent(reason === 'site_blocked_signin' ? 'Compared 3 of 5 fares; 2 remain.' : "The agent's summary: Compared 3 of 5 fares; 2 remain.");
   });
 
   it('reads the stall reason the runner records (#405) without repeating "stalled"', () => {

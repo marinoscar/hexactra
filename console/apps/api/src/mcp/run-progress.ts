@@ -227,6 +227,10 @@ export function stopReasonText(reason: string | null | undefined, error?: string
       return 'Stopped: it was cancelled';
     case 'no_model':
       return 'Stopped: no AI model is set up for the browser agent';
+    case 'site_blocked_signin':
+      return 'Stopped: the site did not complete the sign-in (it kept loading after a fresh-browser retry)';
+    case 'owner_declined':
+      return 'Stopped: the owner declined what it asked';
     case 'error':
       return error ? `Stopped by an error: ${trim(error, 300)}` : 'Stopped by an error';
     default:

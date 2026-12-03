@@ -126,7 +126,9 @@
                 "stalled",
                 "cancelled",
                 "error",
-                "no_model"
+                "no_model",
+                "site_blocked_signin",
+                "owner_declined"
               ]
             },
             {

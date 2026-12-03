@@ -68,6 +68,8 @@ export const STOP_REASON_LABEL: Record<RunStopReason, string> = {
   cancelled: 'cancelled',
   error: 'error',
   no_model: 'no model',
+  site_blocked_signin: 'sign-in blocked',
+  owner_declined: 'declined',
 };
 
 /** A stop reason in words; one this build does not know reads as its raw text. */
@@ -82,7 +84,7 @@ export function stopReasonLabel(reason: RunStopReason | string): string {
  */
 export function showsStopReason(reason: RunStopReason | string | null | undefined): reason is string {
   if (!reason) return false;
-  return reason.startsWith('budget_') || reason === 'stalled' || reason === 'no_model' || !(reason in STOP_REASON_LABEL);
+  return reason.startsWith('budget_') || reason === 'stalled' || reason === 'no_model' || reason === 'site_blocked_signin' || reason === 'owner_declined' || !(reason in STOP_REASON_LABEL);
 }
 
 export interface StatusChipProps {

@@ -9,7 +9,7 @@ import { SecretsProviderError } from '../../../secrets/secrets-provider.port';
 import { actionTarget, clip, defineRunnerTool, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { hostOf } from '@marinoscar/hexactra-browser-agent/policy';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
-import { clearSignInBlocked, clearSignInCover, coveredText, fieldEmpty, noteSignInBlocked, signInRetry, tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
+import { clearSignInBlocked, clearSignInCover, coveredText, fieldEmpty, noteSignInBlocked, registerSignInRetry, signInRetry, tickStaySignedIn, waitWhileBusy } from '@marinoscar/hexactra-browser-agent';
 import {
   appendUsedSavedLogin,
   failureOf,
@@ -282,6 +282,9 @@ export const savedLoginTools = [
         typedPassword && password_selector
           ? signInRetry(ctx as never, { passwordSelector: password_selector, retype: () => retypeLogin(ctx, login, lookup, done.includes('username') ? username_selector : null, password_selector) })
           : undefined;
+      // E59.11 (#1317): without submit (the model clicks Sign in itself, as on att.com), the same retry is the harness's for this site: a page
+      // there that keeps loading after any submit is retried in a fresh browser, then ends the run with `site_blocked_signin`; never a takeover.
+      if (retry && !submit) registerSignInRetry(ctx as never, hostOf(lookup.origin), retry);
       const waited = submit ? await waitWhileBusy(ctx as never, retry ? { retry } : {}) : '';
       // E58.28: a saved login typed and checked whose Sign in kept loading was blocked by the page, not by its details (no credentials card).
       if (typedPassword && submit) {

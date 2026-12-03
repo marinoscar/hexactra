@@ -108,6 +108,8 @@ const STOP_REASON_LABEL: Record<string, string> = {
   cancelled: 'Stopped by you',
   error: 'Error',
   no_model: 'No model',
+  site_blocked_signin: 'Sign-in blocked by the site',
+  owner_declined: 'Declined by you',
   budget_actions: 'Budget: actions',
   budget_model_calls: 'Budget: model calls',
   budget_active_time: 'Budget: working time',

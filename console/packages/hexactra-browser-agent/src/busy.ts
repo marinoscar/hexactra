@@ -1,12 +1,14 @@
 // A page that is still loading after a submit is waiting, not stalling (E58.9, #1223). After a click, a key press or a submit, the page is
 // asked whether it is busy (a spinner, `aria-busy`, a progress bar, a document still loading). While it is, the run waits with one cheap
 // check every couple of seconds, outside `act` (no step, no budget, no stall feed), up to three minutes in total for that page: the model
-// does not re-read an unchanged page meanwhile. Still busy after that, the run tries once more (reload and sign in again, real typing and a
-// real click); still busy after the retry, it asks the owner to take over: the usual takeover handoff, as the last resort.
+// does not re-read an unchanged page meanwhile. Still busy after that, the run tries once more; still busy after the retry, the run ends as
+// failed with what happened (E59.11, #1317): the owner never takes the browser over for a page that keeps loading. A sign-in the harness
+// can type again (a saved login) is retried by the harness itself: a fresh browser, the sign-in page again, the login typed again and a real
+// click on Sign in; still loading after that, the run ends with the stop reason `site_blocked_signin` and the evidence.
 import { ACTION_TIMEOUT_MS } from './browser-port';
 import type { BrowserContext } from './context';
-import { currentUrl } from './page';
 import { hostOf } from './policy';
+import { noteSignInBlocked } from './sign-in-typing';
 
 /** The most a run waits for one busy page, in total (E58.9). */
 export const BUSY_WAIT_MS = 180_000;
@@ -49,6 +51,24 @@ export interface BusyMemory {
   host: string | null;
   waitedMs: number;
   retried?: boolean;
+  /** E59.11: the seconds of the first wait, for the evidence when the retry's wait ends the run too. */
+  firstWaitS?: number;
+}
+
+/**
+ * What a run keeps of a sign-in that kept loading (E59.11, #1317), for the evidence: the site, each wait in seconds, and what the harness did
+ * about it. Facts the harness recorded only; never page text, never a value typed. Persisted with the memory.
+ */
+export interface StuckSignInMemory {
+  host: string | null;
+  /** The seconds of each wait that ended with the page still loading, oldest first (at most four). */
+  waits: number[];
+  /** The harness's one retry was made (a run retries a stuck sign-in once). */
+  retried?: boolean;
+  /** The browser before the retry: restarted, kept (no restart offered, or another session uses the profile) or a restart that failed. */
+  restart?: 'restarted' | 'kept' | 'failed';
+  /** How the retry ended: it submitted again, the sign-in form was not on the page, a dialog covered Sign in, or it could not type the login again. */
+  retry?: 'submitted' | 'no_form' | 'covered' | 'not_typed';
 }
 
 const sleepFor = (ctx: BrowserContext, ms: number) => (ctx.ext.busySleep ? ctx.ext.busySleep(ms) : new Promise<void>((r) => setTimeout(r, ms)));
@@ -57,33 +77,52 @@ const sleepFor = (ctx: BrowserContext, ms: number) => (ctx.ext.busySleep ? ctx.e
 export const BUSY_RETRY_TEXT =
   'The page is still loading after 3 minutes. Try once more: reload the page (navigate to its address again), type the details again (sign_in_with_saved_login or type_text, without submit), then click the sign-in or submit button with click. Do not submit by script (run_javascript) and do not read the page while it loads: the run waits for it.';
 
-/** The handoff prompt when a page is still busy after the wait and the retry (E58.9): it says exactly what was tried. */
-export function busyHandoffPrompt(host: string | null): string {
-  const where = host ? `The ${host} page` : 'The page';
-  return `${where} is stuck loading. The agent waited 3 minutes, then reloaded it and tried again with real typing and a real click, and it is still loading. Take over the browser to get past it, then press Done: the agent carries on from there.`;
+/**
+ * The harness's own retry of a stuck sign-in (E58.22, #1264): open the sign-in page again (`at.url`, the address that kept loading, read
+ * before the browser restarts; the page's own address when absent), type the details again, tick "keep me signed in" again and submit with a
+ * real click. `submitted` says whether it got as far as the submit; `how` how it ended; `text` is what the model reads of it. The retry's
+ * own click waits again (through `act`), so `text` already says how that ended. Never throws.
+ */
+export type BusyRetry = (at?: { url: string | null }) => Promise<{ submitted: boolean; text: string; how?: 'clicked' | 'pressed' | 'no_form' | 'covered' }>;
+
+/** E59.11: the sign-in a saved login typed on this site in this job, which the harness can retry itself. Job-local: a closure. */
+export interface SignInRetryHandle {
+  host: string | null;
+  retry: BusyRetry;
 }
 
 /**
- * The harness's own retry of a stuck sign-in (E58.22, #1264): reload the page, type the details again, tick "keep me signed in" again and
- * submit with a real click. `submitted` says whether it got as far as the submit; `text` is what the model reads of it. The retry's own
- * click waits again (through `act`), so `text` already says how that ended. Never throws.
+ * A saved login typed its password on `host` (E59.11): a page on that host that keeps loading after any submit (the tool's own, or the
+ * model's click on Sign in) is retried by the harness with `retry`, never by the model and never by the owner. For the rest of the job.
  */
-export type BusyRetry = () => Promise<{ submitted: boolean; text: string }>;
+export function registerSignInRetry(ctx: BrowserContext, host: string | null, retry: BusyRetry): void {
+  ctx.ext.state.signIn = { host, retry };
+}
 
 /** The memories with a wait running now: a second wait on the same run never starts beside it (one note per wait). Not persisted. */
 const waiting = new WeakSet<object>();
 
+/** What is known of a page still busy after the whole wait. */
+interface Stuck {
+  host: string | null;
+  url: string | null;
+  title: string | null;
+  why: string;
+  seconds: number;
+}
+
 /**
  * After an action that may submit (a click, a key press, a submit): while the page is busy, wait (Stop and Pause are checked before every
  * check). Returns '' when the page was not busy, a sentence for the model when it waited, or the retry text when it is still busy after the
- * total wait. With `retry` (a sign-in the harness can type again, E58.22) the harness retries itself instead of asking the model to, and
- * the retry's own wait follows. A page still busy after the retry asks the owner to take over (the handoff ends the chunk). Never throws.
+ * total wait. With a sign-in retry (`retry`, or one registered for the page's host, E58.22, E59.11) the harness retries itself in a fresh
+ * browser instead of asking the model to, and the retry's own wait follows. A page still busy after the retry ends the run as failed with
+ * the evidence (E59.11): `site_blocked_signin` for a sign-in, `stalled` for any other page. Never asks the owner to take over. Never throws.
  */
 export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRetry } = {}): Promise<string> {
   // A wait already running for this run (a call the model port gave up on, a second reply): this one adds nothing beside it.
   if (waiting.has(ctx.memory)) return '';
   waiting.add(ctx.memory);
-  let stuck: { host: string | null; why: string; seconds: number };
+  let stuck: Stuck;
   try {
     const first = await pageBusy(ctx);
     if (!first) {
@@ -96,27 +135,22 @@ export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRet
   } finally {
     waiting.delete(ctx.memory);
   }
-  const { host } = stuck;
+  const registered = ctx.ext.state.signIn && ctx.ext.state.signIn.host === stuck.host ? ctx.ext.state.signIn.retry : undefined;
+  const retry = opts.retry ?? registered;
+  if (retry || (ctx.memory.stuckSignIn && ctx.memory.stuckSignIn.host === stuck.host)) return stuckSignIn(ctx, stuck, retry);
   if (!ctx.memory.busy?.retried) {
-    // The one retry: the page's own wait starts again after it.
-    ctx.memory.busy = { host, waitedMs: 0, retried: true };
-    if (!opts.retry) return ` ${BUSY_RETRY_TEXT}`;
-    let done: { submitted: boolean; text: string };
-    try {
-      done = await opts.retry();
-    } catch {
-      done = { submitted: false, text: '' };
-    }
-    if (done.submitted) return ` The page was still loading after ${stuck.seconds} s, so the run reloaded it and signed in again itself. ${done.text}`.trimEnd();
-    // The retry could not get as far as the submit: the owner takes over now.
+    // The one retry, the model's (a page the harness cannot sign in to again): the page's own wait starts again after it.
+    ctx.memory.busy = { host: stuck.host, waitedMs: 0, retried: true, firstWaitS: stuck.seconds };
+    return ` ${BUSY_RETRY_TEXT}`;
   }
-  return takeOver(ctx, host);
+  return endStuckPage(ctx, stuck);
 }
 
 /** The wait itself: '' (stopped), the model's sentence when the page finished, or what is known of a page still busy after the whole wait. */
-async function waitFor(ctx: BrowserContext, first: string): Promise<string | { host: string | null; why: string; seconds: number }> {
+async function waitFor(ctx: BrowserContext, first: string): Promise<string | Stuck> {
   const clock = ctx.ports.clock;
-  const host = hostOf(await currentUrl(ctx));
+  const place = await activeTab(ctx);
+  const host = hostOf(place.url);
   const mem: BusyMemory = ctx.memory.busy && ctx.memory.busy.host === host ? ctx.memory.busy : { host, waitedMs: 0 };
   ctx.memory.busy = mem;
   await ctx.setActivity('acting', { action: { type: 'wait_for' }, reason: 'the page is loading', timeoutMs: Math.max(0, BUSY_WAIT_MS - mem.waitedMs) });
@@ -139,13 +173,117 @@ async function waitFor(ctx: BrowserContext, first: string): Promise<string | { h
   }
   ctx.memory.stuckOnPage = true;
   await ctx.note('note', 'busy_wait', `The page is still loading after ${Math.round(mem.waitedMs / 1000)} s (${why}).`, { ok: false });
-  return { host, why, seconds: Math.round(mem.waitedMs / 1000) };
+  const now = await activeTab(ctx);
+  return { host, url: now.url ?? place.url, title: now.title, why, seconds: Math.round(mem.waitedMs / 1000) };
 }
 
-/** Waited and retried: the owner takes over, the last resort. The question is the harness's own, never the model's. */
-async function takeOver(ctx: BrowserContext, host: string | null): Promise<string> {
-  const parsed = ctx.ports.questions.parse({ kind: 'other', input: 'takeover', prompt: busyHandoffPrompt(host) });
+/** The active tab's address and title, as the browser reports them (never the model's words). Not an action. */
+async function activeTab(ctx: BrowserContext): Promise<{ url: string | null; title: string | null }> {
+  try {
+    const op = await ctx.ext.browser.act({ type: 'tabs' }, ACTION_TIMEOUT_MS);
+    const tabs = (op.result?.tabs as Record<string, unknown>[] | undefined) ?? [];
+    const active = tabs.find((t) => t.active === true);
+    const url = typeof active?.url === 'string' ? active.url : null;
+    const title = typeof active?.title === 'string' && active.title.trim() ? active.title.replace(/\s+/g, ' ').trim().slice(0, 120) : null;
+    return { url, title };
+  } catch {
+    return { url: null, title: null };
+  }
+}
+
+/**
+ * A sign-in that kept loading (E59.11, #1317). The first time: a fresh browser (the host's restart, the profile kept), then the harness's
+ * retry through `act` (every action a step, through the gates, the origin guard and intent recording as always). After that, or when no
+ * retry can be made: the run ends as failed with `site_blocked_signin` and the evidence. Never a takeover.
+ */
+async function stuckSignIn(ctx: BrowserContext, stuck: Stuck, retry: BusyRetry | undefined): Promise<string> {
+  const prior = ctx.memory.stuckSignIn;
+  const ev: StuckSignInMemory = prior && prior.host === stuck.host ? prior : { host: stuck.host, waits: [] };
+  ev.waits = [...ev.waits, stuck.seconds].slice(-4);
+  ctx.memory.stuckSignIn = ev;
+  if (ev.retried || !retry) return endSignIn(ctx, ev, stuck);
+  ev.retried = true;
+  // The retry's own wait starts from zero.
+  ctx.memory.busy = { host: stuck.host, waitedMs: 0, retried: true };
+  ev.restart = await restartBrowser(ctx);
+  if (ctx.state.stop || ctx.ports.control.requested || ctx.ports.control.pauseRequested) return '';
+  let done: Awaited<ReturnType<BusyRetry>>;
+  try {
+    done = await retry({ url: stuck.url });
+  } catch {
+    done = { submitted: false, text: '' };
+  }
+  ev.retry = !done.submitted ? 'not_typed' : done.how === 'no_form' || done.how === 'covered' ? done.how : 'submitted';
+  // The retry's own wait ended the run (the page kept loading again), or the owner pressed Stop or Pause meanwhile.
+  if (ctx.state.finished || ctx.state.stop === 'cancel' || ctx.state.stop === 'owner_pause') return done.text ? ` ${done.text}` : '';
+  if (!done.submitted) return endSignIn(ctx, ev, stuck);
+  const how = ev.restart === 'restarted' ? 'restarted the browser and opened the sign-in page again' : 'opened the sign-in page again';
+  return ` The page was still loading after ${stuck.seconds} s, so the run ${how}. ${done.text}`.trimEnd();
+}
+
+/** E59.11: the host restarts the profile's browser before the retry. A step of the trace either way; never fails the run. */
+async function restartBrowser(ctx: BrowserContext): Promise<NonNullable<StuckSignInMemory['restart']>> {
+  const hook = ctx.ext.hooks.restartBrowser;
+  if (!hook) return 'kept';
+  await ctx.setActivity('acting', { action: { type: 'restart_browser' }, reason: 'restart the browser to sign in again' });
+  let out: { restarted: boolean; summary: string };
+  try {
+    out = await hook();
+  } catch {
+    out = { restarted: false, summary: 'Could not restart the browser; continued with it as it was' };
+  }
+  await ctx.setActivity('thinking');
+  await ctx.note('browser', 'browser_restart', out.summary, { ok: out.restarted });
+  if (out.restarted) return 'restarted';
+  return /another session/.test(out.summary) ? 'kept' : 'failed';
+}
+
+/** The evidence of a sign-in the site never completed (E59.11): the harness's own words from what it recorded. Never page text but the title. */
+export function signInBlockedEvidence(ev: StuckSignInMemory, title: string | null): string {
+  const site = ev.host ?? 'the site';
+  const [first, ...later] = ev.waits;
+  const parts = [`The sign-in at ${site} did not complete: after Sign in was submitted, the page kept loading for ${first ?? 0} s.`];
+  if (ev.retried) {
+    const restart = ev.restart === 'restarted' ? 'restarted the browser (same profile), ' : ev.restart === 'failed' ? 'could not restart the browser, ' : '';
+    if (ev.retry === 'submitted') parts.push(`The run ${restart}opened the sign-in page again, typed the saved login again and submitted it again.`);
+    else if (ev.retry === 'no_form') parts.push(`The run ${restart}opened the sign-in page again; the sign-in form was not on it.`);
+    else if (ev.retry === 'covered') parts.push(`The run ${restart}opened the sign-in page again and typed the saved login again; a dialog covered Sign in.`);
+    else parts.push(`The run ${restart}opened the sign-in page again but could not type the saved login again.`);
+  } else parts.push('The run could not sign in again by itself (no saved login was typed on this page in this job).');
+  if (later.length) parts.push(`After the next submit the page kept loading for ${later[later.length - 1]} s.`);
+  if (title) parts.push(`The page's title now: "${title}".`);
+  parts.push('The site did not let this browser sign in; it was not asked to take over.');
+  return parts.join(' ');
+}
+
+/** End the run: the site blocked the sign-in (E59.11). A failure note with the screen, then a failed finish with the typed stop reason. */
+async function endSignIn(ctx: BrowserContext, ev: StuckSignInMemory, stuck: Stuck): Promise<string> {
+  // Ended by the wait after the retry's own submit (the retry is still under way): it got as far as the submit.
+  if (ev.retried && !ev.retry) ev.retry = 'submitted';
+  const evidence = signInBlockedEvidence(ev, stuck.title);
+  noteSignInBlocked(ctx, 'loading');
+  return endRun(ctx, 'sign_in_blocked_site', evidence, 'site_blocked_signin', `${ev.host ? `The site ${ev.host}` : 'The site'} did not complete the sign-in (it kept loading after a retry).`);
+}
+
+/** End the run: a page that is not a sign-in kept loading after the wait and the model's retry (E59.11): failed as `stalled`, with the facts. */
+async function endStuckPage(ctx: BrowserContext, stuck: Stuck): Promise<string> {
+  const first = ctx.memory.busy?.firstWaitS;
+  const evidence =
+    `The page at ${stuck.host ?? 'this site'} kept loading: ${first !== undefined ? `${first} s after one action, then ` : ''}${stuck.seconds} s after a later action.` +
+    `${stuck.title ? ` The page's title now: "${stuck.title}".` : ''} It was not handed over to the owner.`;
+  return endRun(ctx, 'page_kept_loading', evidence, 'stalled', 'The page kept loading after the wait and a retry.');
+}
+
+async function endRun(ctx: BrowserContext, action: string, evidence: string, stopReason: 'site_blocked_signin' | 'stalled', error: string): Promise<string> {
+  const seq = await ctx.note('note', action, evidence, { ok: false });
+  try {
+    await ctx.attachShot(seq, 'failure', await ctx.shoot('failure'));
+  } catch {
+    // A missing picture never changes how the run ends.
+  }
   delete ctx.memory.busy;
-  if (parsed.ok && (await ctx.askPerson({ ...parsed.spec, source: 'stall' }, Date.now()))) return ' The page is still loading after a retry: the owner was asked to take over. Wait for them.';
-  return ` The page is still loading after a retry, and nobody could be asked. Say so in finish.`;
+  ctx.memory.log.push(`(${evidence})`);
+  ctx.state.finished = { success: false, result: evidence, stopReason, error };
+  ctx.state.stop = 'finish';
+  return ` ${evidence} The run ends here as failed.`;
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { clip, defineRunnerTool } from '@marinoscar/hexactra-agent';
+import { claimNoteSummary, claimRefusalText, clip, defineRunnerTool, unbackedClaims } from '@marinoscar/hexactra-agent';
 import type { BrowserContext } from '../context';
 import { currentUrl } from '../page';
 import { requestHumanSpec } from '../request-human-spec';
@@ -59,6 +59,14 @@ export const requestHuman = defineRunnerTool({
     if (!parsed.ok) return `Invalid request_human: ${parsed.message}. Fix it and call request_human again.`;
     const spec = parsed.spec;
     const { memory, ports } = ctx;
+    // E59.11 (#1317): a person is told only what the steps show. A question that says the run reloaded, restarted, typed or clicked again,
+    // or tried again, with no recorded step behind it, is not asked; the model is told why. Deterministic, from the server's step rows.
+    const unbacked = unbackedClaims(spec.prompt, await ports.store.stepsToReconcile(0).catch(() => []));
+    if (unbacked.length > 0) {
+      await ctx.note('note', 'ask_refused', claimNoteSummary(unbacked), { ok: false });
+      memory.log.push(`(${claimNoteSummary(unbacked)}.)`);
+      return claimRefusalText(unbacked);
+    }
     // A scan that cannot work on this machine (#924): say so before anything is asked, so the agent asks for a takeover instead.
     if (spec.input === 'scan' && ports.questions.scanCheck) {
       const refused = await ports.questions.scanCheck(args.scan_source ?? 'page').catch(() => null);

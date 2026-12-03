@@ -143,6 +143,8 @@ const STOP_REASON: Record<string, string> = {
   cancelled: 'Stopped by you',
   error: 'Stopped by an error',
   no_model: 'Stopped: no model was available',
+  site_blocked_signin: 'Stopped: the site did not complete the sign-in',
+  owner_declined: 'Stopped: you declined what it asked',
 };
 
 const BUDGET_ROWS = [

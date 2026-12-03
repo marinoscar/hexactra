@@ -12,7 +12,7 @@
       "openWorldHint": true
     },
     "inputSchema": "598c2026b404ec09",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "run_status",
@@ -27,7 +27,7 @@
       "openWorldHint": false
     },
     "inputSchema": "ccc45f61684b506f",
-    "outputSchema": "ae55a6ef9150d546"
+    "outputSchema": "3058a06f7f4821dc"
   },
   {
     "name": "run_wait",
@@ -56,8 +56,8 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "inputSchema": "ac6591144e58419a",
-    "outputSchema": "4b25fb7f64deb229"
+    "inputSchema": "2773ce7b46a05a21",
+    "outputSchema": "a605f2a6d14c4395"
   },
   {
     "name": "run_cancel",
@@ -72,7 +72,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "run_pause",
@@ -87,7 +87,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "run_resume",
@@ -102,7 +102,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "run_export",
@@ -117,7 +117,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "0afc0566bff25b56"
+    "outputSchema": "bdec8a57e9dcea10"
   },
   {
     "name": "run_diagnostics",
@@ -252,7 +252,7 @@
       "openWorldHint": true
     },
     "inputSchema": "c1aba3cd46e48851",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "task_run_batch",
@@ -1122,7 +1122,7 @@
       "openWorldHint": false
     },
     "inputSchema": "5b0d5bd2f2456d07",
-    "outputSchema": "d1a242e5ee010e92"
+    "outputSchema": "8cb05e1290efe84a"
   },
   {
     "name": "question_card_answer",

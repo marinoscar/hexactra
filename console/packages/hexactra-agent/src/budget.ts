@@ -43,6 +43,10 @@ export const RUN_STOP_REASONS = [
   'cancelled',
   'error',
   'no_model',
+  // E59.11 (#1317): the site never completed a sign-in, after the wait and a fresh-browser retry (it kept loading).
+  'site_blocked_signin',
+  // E59.11: the owner declined a takeover or a question the run asked; the run ends there instead of thinking again.
+  'owner_declined',
 ] as const;
 export type RunStopReason = (typeof RUN_STOP_REASONS)[number];
 

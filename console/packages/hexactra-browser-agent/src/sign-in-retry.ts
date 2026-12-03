@@ -1,7 +1,8 @@
 // The harness's own retry of a sign-in that kept loading (E58.22, #1264). After the busy wait (E58.9) on a sign-in's submit, the model is
 // not asked to retry: the harness reloads the sign-in page, types the details again through the host (`retype`, the fabric types a saved
 // login; the model never sees it), ticks "keep me signed in" again, and submits with a real, trusted click. That click waits again (`act`
-// calls the busy wait), and a page still loading after it asks the owner to take over. Every action is a step of the trace, as any other.
+// calls the busy wait), and a page still loading after it ends the run with `site_blocked_signin` (E59.11). Every action is a step of the
+// trace, as any other.
 import { ACTION_TIMEOUT_MS } from './browser-port';
 import { act } from './act';
 import type { BusyRetry } from './busy';
@@ -71,8 +72,9 @@ const sleepFor = (ctx: BrowserContext, ms: number) => (ctx.ext.busySleep ? ctx.e
  * from the provider) without submitting, and returns null when it typed, or why it did not (then the owner takes over). Never throws.
  */
 export function signInRetry(ctx: BrowserContext, opts: { passwordSelector: string; retype: () => Promise<string | null> }): BusyRetry {
-  return async () => {
-    const url = await currentUrl(ctx);
+  return async (at) => {
+    // E59.11: the address that kept loading, read before the browser restarted (a restarted browser is on a blank tab).
+    const url = at?.url ?? (await currentUrl(ctx));
     if (!url) return { submitted: false, text: '' };
     // 1. Reload: the same address again, a real navigation.
     const reloaded = await act(ctx, { type: 'navigate', url }, 'reload the sign-in page that kept loading');
@@ -84,7 +86,7 @@ export function signInRetry(ctx: BrowserContext, opts: { passwordSelector: strin
       if (empty !== null || ctx.ports.control.requested || ctx.ports.control.pauseRequested) break;
       await sleepFor(ctx, RETRY_FIELD_POLL_MS);
     }
-    if (empty === null) return { submitted: true, text: 'After the reload the sign-in form is not on the page: look at the page now.' };
+    if (empty === null) return { submitted: true, how: 'no_form', text: 'After the reload the sign-in form is not on the page: look at the page now.' };
     // 3. Keep me signed in, as the first time; then the details, typed by the host.
     await tickStaySignedIn(ctx);
     const refused = await opts.retype();
@@ -93,12 +95,12 @@ export function signInRetry(ctx: BrowserContext, opts: { passwordSelector: strin
     const cover = await clearSignInCover(ctx, opts.passwordSelector);
     if (!cover.ok) {
       noteSignInBlocked(ctx, 'dialog', cover.title);
-      return { submitted: true, text: coveredText(cover.title) };
+      return { submitted: true, how: 'covered', text: coveredText(cover.title) };
     }
     // 4. A real, trusted click on the form's submit control (Enter in the field when it has none). It waits again.
     const marked = await ctx.ext.browser.act({ type: 'evaluate', script: submitControlScript(opts.passwordSelector), await_promise: false }, ACTION_TIMEOUT_MS).catch(() => null);
     const found = marked?.state === 'succeeded' && (marked.result?.value as { found?: unknown } | null | undefined)?.found === true;
     const out = found ? await act(ctx, { type: 'click', selector: SUBMIT_SELECTOR }, 'submit the sign-in again') : await act(ctx, { type: 'press', key: 'Enter' }, 'submit the sign-in again');
-    return { submitted: true, text: `It typed the saved login again and ${found ? 'clicked the sign-in button' : 'pressed Enter'}: ${out}` };
+    return { submitted: true, how: found ? 'clicked' : 'pressed', text: `It typed the saved login again and ${found ? 'clicked the sign-in button' : 'pressed Enter'}: ${out}` };
   };
 }

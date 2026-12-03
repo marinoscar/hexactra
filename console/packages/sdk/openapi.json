@@ -39054,7 +39054,7 @@
             "name": "stopReason",
             "required": false,
             "in": "query",
-            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas.",
+            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas.",
             "schema": {
               "anyOf": [
                 {
@@ -39406,7 +39406,7 @@
             "name": "stopReason",
             "required": false,
             "in": "query",
-            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas.",
+            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas.",
             "schema": {
               "anyOf": [
                 {
@@ -44114,7 +44114,7 @@
             "name": "stopReason",
             "required": false,
             "in": "query",
-            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas.",
+            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas.",
             "schema": {
               "anyOf": [
                 {
@@ -44579,7 +44579,7 @@
             "name": "stopReason",
             "required": false,
             "in": "query",
-            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas.",
+            "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas.",
             "schema": {
               "anyOf": [
                 {
@@ -103364,7 +103364,9 @@
                         "stalled",
                         "cancelled",
                         "error",
-                        "no_model"
+                        "no_model",
+                        "site_blocked_signin",
+                        "owner_declined"
                       ]
                     },
                     {
@@ -103557,7 +103559,7 @@
                 "maxLength": 200
               },
               "stopReason": {
-                "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, budget. Repeat the parameter or separate the values with commas.",
+                "description": "Why the run stopped; `budget` is every `budget_*` reason. Any of: finished, budget_actions, budget_model_calls, budget_active_time, budget_input_tokens, budget_output_tokens, budget_cost, stalled, cancelled, error, no_model, site_blocked_signin, owner_declined, budget. Repeat the parameter or separate the values with commas.",
                 "anyOf": [
                   {
                     "type": "string"
@@ -104135,14 +104137,16 @@
                   "stalled",
                   "cancelled",
                   "error",
-                  "no_model"
+                  "no_model",
+                  "site_blocked_signin",
+                  "owner_declined"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field."
+            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field."
           },
           "budget": {
             "anyOf": [
@@ -105416,14 +105420,16 @@
                         "stalled",
                         "cancelled",
                         "error",
-                        "no_model"
+                        "no_model",
+                        "site_blocked_signin",
+                        "owner_declined"
                       ]
                     },
                     {
                       "type": "null"
                     }
                   ],
-                  "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field."
+                  "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field."
                 },
                 "budget": {
                   "anyOf": [
@@ -106549,7 +106555,9 @@
                       "stalled",
                       "cancelled",
                       "error",
-                      "no_model"
+                      "no_model",
+                      "site_blocked_signin",
+                      "owner_declined"
                     ]
                   },
                   {
@@ -108713,14 +108721,16 @@
                   "stalled",
                   "cancelled",
                   "error",
-                  "no_model"
+                  "no_model",
+                  "site_blocked_signin",
+                  "owner_declined"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field."
+            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field."
           },
           "budget": {
             "anyOf": [
@@ -110428,14 +110438,16 @@
                   "stalled",
                   "cancelled",
                   "error",
-                  "no_model"
+                  "no_model",
+                  "site_blocked_signin",
+                  "owner_declined"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field."
+            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field."
           },
           "budget": {
             "anyOf": [
@@ -120884,7 +120896,9 @@
                                 "stalled",
                                 "cancelled",
                                 "error",
-                                "no_model"
+                                "no_model",
+                                "site_blocked_signin",
+                                "owner_declined"
                               ]
                             },
                             {
@@ -121570,14 +121584,16 @@
                   "stalled",
                   "cancelled",
                   "error",
-                  "no_model"
+                  "no_model",
+                  "site_blocked_signin",
+                  "owner_declined"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error or no_model. Null while it runs and on runs from before this field."
+            "description": "Why the run stopped (typed): finished, budget_* (actions, model_calls, active_time, input_tokens, output_tokens, cost), stalled, cancelled, error, no_model, site_blocked_signin (the site never completed a sign-in, after a fresh-browser retry) or owner_declined (the owner declined a takeover or a question). Null while it runs and on runs from before this field."
           },
           "budget": {
             "anyOf": [
@@ -132221,7 +132237,7 @@
                   ]
                 },
                 "stopReason": {
-                  "description": "The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`).",
+                  "description": "The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`, `site_blocked_signin`, `owner_declined`).",
                   "type": [
                     "string",
                     "null"
@@ -138342,7 +138358,7 @@
                   ]
                 },
                 "stopReason": {
-                  "description": "The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`).",
+                  "description": "The run's stop reason (`finished`, `budget_*`, `stalled`, `cancelled`, `error`, `no_model`, `site_blocked_signin`, `owner_declined`).",
                   "type": [
                     "string",
                     "null"
