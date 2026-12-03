@@ -121,18 +121,34 @@ async function evaluate<T>(tab: Tab, expression: string, userGesture = false, ms
   return r.result.value as T;
 }
 
+/** Loads `url` in the tab: done when the page's load event fired, or when the document reports itself complete. Bounded; a failure says what was seen. */
 async function navigate(tab: Tab, url: string) {
-  await b.send('Page.navigate', { url }, tab.ctl);
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    await sleep(100);
-    try {
-      if ((await evaluate<string>(tab, 'document.readyState', false, 2_000)) === 'complete') return;
-    } catch {
-      // between documents
+  const seen: string[] = [];
+  let loaded = false;
+  const watch = (m: Msg) => {
+    if (m.sessionId !== tab.ctl || !m.method) return;
+    if (m.method === 'Page.loadEventFired') loaded = true;
+    if (/^Page\.(frameNavigated|loadEventFired|javascriptDialog\w+|frameStoppedLoading)$|^Inspector\./.test(m.method)) seen.push(m.method.slice(m.method.indexOf('.') + 1));
+  };
+  b.listeners.push(watch);
+  try {
+    const nav = await b.send<{ errorText?: string }>('Page.navigate', { url }, tab.ctl);
+    if (nav.errorText) throw new Error(`${url}: ${nav.errorText}`);
+    let last = '';
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      await sleep(100);
+      if (loaded) return;
+      try {
+        if ((last = await evaluate<string>(tab, 'document.readyState', false, 2_000)) === 'complete') return;
+      } catch (e) {
+        last = (e as Error).message; // between documents
+      }
     }
+    throw new Error(`${url} did not load (last poll: ${last}; events: ${seen.join(', ') || 'none'})`);
+  } finally {
+    b.listeners.splice(b.listeners.indexOf(watch), 1);
   }
-  throw new Error(`${url} did not load`);
 }
 
 /** The encoder page's handler, called the way chrome.runtime.sendMessage would. */
@@ -287,7 +303,9 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     void evaluate(second, 'setTimeout(() => alert("hello"), 0); true').catch(() => undefined);
     await within('the dialog opening', opened);
     await sleep(3_000);
+    const closed = new Promise<void>((ok) => b.listeners.push((m) => m.method === 'Page.javascriptDialogClosed' && m.sessionId === second.ctl && ok()));
     await within('closing the dialog', b.send('Page.handleJavaScriptDialog', { accept: true }, second.ctl));
+    await within('the dialog closed', closed);
 
     mark('an upload: Page.enable then Page.disable on the extension session, then a spinner');
     await within('Page.enable', b.send('Page.enable', {}, second.ext));
