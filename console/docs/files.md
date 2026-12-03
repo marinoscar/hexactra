@@ -526,6 +526,25 @@ Proven on real, headful Chromium with a real Save dialog and real `xdotool`: `te
 2. **Not verified in CI:** a desktop with a window manager (XFCE on an unattended node), a KDE or portal Save dialog, branded Google Chrome. Follow-up: #1162.
 3. **A site's file that does not fit in agent storage is lost on the machine**: its size is known only once it has left it. The agent is told and saves it again. A PDF and a download are refused before they leave.
 
+## Writing a document: Word and Google Docs
+
+The agent can write a **professionally formatted document** from what it found (E57.31, #1325): an executive profile, a research summary, a report. Two tools take the same document:
+
+- **`document_create`** writes a Word file (`.docx`) into agent storage, with `source: generated`. Nothing leaves the store, so it asks nobody; send it on with `file_upload` (a drive) or as a mail attachment, which go through the connection gate as any stored file does.
+- **`docs_create_formatted`** creates the document in your connected account: a **Google Doc** (Google) or a **Word document** in OneDrive (Microsoft). It is a write to the account, like `docs_create`: the connection gate, the intent recorded before the call, never repeated after an unknown outcome.
+
+**What a document holds.** A title and subtitle, with an optional picture beside the title (a portrait or a logo); then blocks in order: headings (levels 1 to 3), paragraphs (plain text, or runs with **bold**, *italic* and links), bullet and numbered lists, tables (a shaded header row that repeats on every page, light borders, banded rows), pictures with their captions, dividers and page breaks; and an optional header and footer with "Page N of M".
+
+**How it looks.** One theme, no settings: Calibri, dark blue headings, 11 pt body text, US Letter with one-inch margins. Headings are real Word heading styles, so the navigation pane and a table of contents work, and links are real hyperlinks.
+
+**Pictures.** A picture is a PNG or JPEG file in agent storage, or a masked screenshot the agent kept of a page in the same job (`save_screenshot`, then its step number). Anything else is refused (`IMAGE_NOT_SUPPORTED`), as is a picture over 10 MB. A picture keeps its proportions and is never wider than the text. To put a picture **from a page** in a document (a profile photo), the agent downloads its address with `download_url`: the browser fetches it, signed in as you are on that site. The image's host must be allowed for a task with allowed sites (a LinkedIn photo is on `media.licdn.com`, which is `licdn.com`, not `linkedin.com`).
+
+**Never a secret.** A document that would hold a password, a code, a token, or a full card, account, IBAN, routing or Social Security number is refused before anything is written (`DOCUMENT_HAS_SECRET`): the same patterns memories and skills refuse. An email address, a phone number and the last four digits of a number are fine. A long number inside a web address (a post's id) is not taken for an account number.
+
+**Limits.** 200,000 characters, 500 blocks, 30 pictures, 5,000 table cells, 10 columns; 10 MB a picture, 50 MB a document; at Google and Microsoft the account's upload limit for one file (10 MB) applies too.
+
+**Google Docs.** The Word file is uploaded to Drive in one multipart request whose metadata asks for a Google Doc; Drive converts it. Headings, bold and italic, links, lists, tables with their shading, the pictures, the header and the footer come through. The conversion itself is Google's: it was checked against a fake Drive in CI, not against a real Google account (#1325).
+
 ## Giving the agent a file
 
 The owner hands the agent a file of their own ("upload this to the portal") in three ways (E57.6, #1140). Each one names a file that is already in agent storage (`POST /api/files`, the Files page's **Add file**, `hexactra files put`), so there is one store and one handle.

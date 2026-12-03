@@ -6,12 +6,19 @@ import type { RunnerTool, ToolFamily } from '@marinoscar/hexactra-agent';
 import type { HostContext } from '../../context';
 import { calendarTools } from './calendar';
 import { docsTools } from './docs';
+import { docsCreateFormatted } from './docs-formatted';
 import { accountFileTools } from './files';
 import { abilities, connectionsList } from './list';
 import { refOf } from './support';
 import { mailTools } from './mail';
 
-export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...docsTools, ...accountFileTools];
+export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools];
+
+/** `list` with `tool` placed right after the tool named `name` (E57.31: `docs_create_formatted` beside `docs_create`). */
+function withAfter(list: RunnerTool<HostContext>[], name: string, tool: RunnerTool<HostContext>): RunnerTool<HostContext>[] {
+  const at = list.findIndex((t) => t.name === name);
+  return at < 0 ? [...list, tool] : [...list.slice(0, at + 1), tool, ...list.slice(at + 1)];
+}
 
 export { CONNECTION_USAGE } from './list';
 

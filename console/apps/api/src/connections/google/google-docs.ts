@@ -281,7 +281,8 @@ export class GoogleDocuments implements DocumentsCapability {
 
   async uploadFile(f: UploadInput): Promise<FileInfo> {
     const boundary = `hx_${randomBytes(12).toString('hex')}`;
-    const meta = JSON.stringify({ name: f.name, ...(f.folderId ? { parents: [googleFileId(f.folderId)] } : {}) });
+    // `convertTo: 'document'` (E57.31): Drive converts the uploaded `.docx` to a Google Doc (the target type in the metadata).
+    const meta = JSON.stringify({ name: f.name, ...(f.convertTo === 'document' ? { mimeType: MIME.document } : {}), ...(f.folderId ? { parents: [googleFileId(f.folderId)] } : {}) });
     const body = [
       `--${boundary}`,
       'Content-Type: application/json; charset=UTF-8',

@@ -18,6 +18,7 @@ import { Readable, Transform } from 'node:stream';
 
 import { OutboundHttp, OutboundHttpError, type OutboundRequest, type OutboundResponse, type OutboundStream } from '../../../oauth-client/outbound-http';
 import { DRIVE_FULL_SCOPE, SCOPE } from '../google.scopes';
+import { docxToText } from '../../microsoft/ooxml';
 
 export interface RecordedRequest {
   method: string;
@@ -836,13 +837,17 @@ export class FakeGoogle extends OutboundHttp {
     const parts = rec.text.split(`--${boundary}`).slice(1, -1).map((p) => p.replace(/^\r\n/, '').replace(/\r\n$/, ''));
     const [metaPart, mediaPart] = parts;
     if (!metaPart || !mediaPart) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
-    const meta = JSON.parse(metaPart.split('\r\n\r\n')[1]!) as { name: string; parents?: string[] };
+    const meta = JSON.parse(metaPart.split('\r\n\r\n')[1]!) as { name: string; parents?: string[]; mimeType?: string };
     const [mh, ...mb] = mediaPart.split('\r\n\r\n');
     const mime = /Content-Type: (\S+)/i.exec(mh!)?.[1] ?? 'application/octet-stream';
     const bytes = /base64/i.test(mh!) ? Buffer.from(mb.join('\r\n\r\n'), 'base64') : Buffer.from(mb.join('\r\n\r\n'));
-    const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: meta.name, mimeType: mime, parents: meta.parents ?? [], modifiedTime: isoNow(), size: bytes.length, visible: true };
+    // A Word file uploaded with a Google Doc as its target type is converted, as Drive does (E57.31): a document whose text is the file's.
+    const converts = meta.mimeType === 'application/vnd.google-apps.document' && mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (meta.mimeType && !converts) return gerr(400, 'INVALID_ARGUMENT', 'badRequest');
+    const f: DriveFile = { id: `file-${randomUUID().slice(0, 12)}`, name: meta.name, mimeType: converts ? meta.mimeType! : mime, parents: meta.parents ?? [], modifiedTime: isoNow(), size: bytes.length, visible: true };
     a.files.push(f);
     a.uploads.set(f.id, bytes);
+    if (converts) a.docs.set(f.id, docxToText(bytes));
     return json(200, this.fileOut(f));
   }
 
