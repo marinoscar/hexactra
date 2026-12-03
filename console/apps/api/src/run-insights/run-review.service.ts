@@ -11,6 +11,7 @@ import { RUN_WEEKLY_REVIEW_EVENT } from '../platform/notifications/hexactra.noti
 import { snapshotBudgetView } from '../policies/policy-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import { maskSensitive } from '../tasks/mask';
+import { healthCheckOn } from '../tasks/task-health';
 import { diagnoseRun, type DiagnosticStep } from './run-diagnostics';
 import { RUN_SELECT, runDatasetRow, type RunRow } from './run-dataset.source';
 import { maskFinding } from './run-insights.service';
@@ -81,10 +82,10 @@ export class RunReviewService {
   private async weekRuns(userId: string, week: Pick<ReviewWeek, 'from' | 'to'>, nowMs: number): Promise<{ runs: ReviewRun[]; rows: RunRow[]; findings: Map<string, ReturnType<typeof maskFinding>[]> }> {
     const rows = (await this.db(userId).run.findMany({
       where: { userId, createdAt: { gte: week.from, lt: week.to }, trigger: { not: 'benchmark' } },
-      select: { ...RUN_SELECT, modelTime: true, task: { select: { name: true, goal: true } }, recording: { select: { status: true, frames: true, longestGapMs: true } } },
+      select: { ...RUN_SELECT, modelTime: true, task: { select: { name: true, goal: true, health: { select: { enabled: true } } } }, recording: { select: { status: true, frames: true, longestGapMs: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: RUN_REVIEW_MAX_RUNS,
-    })) as unknown as (RunRow & { modelTime: unknown; task: { name: string; goal: string } | null; recording: { status: string; frames: number; longestGapMs: number } | null })[];
+    })) as unknown as (RunRow & { modelTime: unknown; task: { name: string; goal: string; health: { enabled: boolean | null } | null } | null; recording: { status: string; frames: number; longestGapMs: number } | null })[];
     const runs: ReviewRun[] = [];
     const findings = new Map<string, ReturnType<typeof maskFinding>[]>();
     for (const r of rows) {
@@ -122,6 +123,8 @@ export class RunReviewService {
         steps: steps.map((s) => ({ seq: s.seq, kind: s.kind, action: s.action, ok: s.ok, summary: m(s.summary), durationMs: s.durationMs, at: s.createdAt, args: s.args, notified: s.notifiedRecord?.notified ?? null })),
         findings: found.map((f) => ({ code: f.code, severity: f.severity })),
         recording: r.recording,
+        // The task's Health check (E59.2): the owner's switch, else its default rule.
+        healthCheck: r.task ? healthCheckOn(r.task, r.task.health?.enabled ?? null) : null,
       });
     }
     return { runs, rows, findings };

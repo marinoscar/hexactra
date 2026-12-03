@@ -40,6 +40,8 @@ export const CONNECTION_MCP_TOOLS_CHANGED_EVENT = 'connections.mcp_tools_changed
 export const DELIVERY_FAILED_EVENT = 'deliveries.failed';
 /** A mail trigger needs the owner (E39.8): its account must be connected again, it keeps failing, it skipped unverified senders or hit its daily limit. Once per episode or day. */
 export const MAIL_TRIGGER_ATTENTION_EVENT = 'mail_triggers.attention';
+/** A health check failed (E59.2): a run of a task with the check on failed, got stuck, had to ask for a sign-in or a code, or was slow. Once per run. */
+export const TASK_HEALTH_CHECK_FAILED_EVENT = 'tasks.health_check_failed';
 /** The weekly run review is ready (E59.7): once per owner and week, Monday 08:00 their time, with the top 3 findings and their fixes. */
 export const RUN_WEEKLY_REVIEW_EVENT = 'runs.weekly_review';
 
@@ -157,6 +159,12 @@ const connectionMcpToolsChanged: BrowserNotificationTemplate = (d) => {
 const deliveryFailed: BrowserNotificationTemplate = (d) => ({
   title: 'A delivery after a run failed',
   body: trim(str(d, 'line') || 'A result could not be sent. Open the run to see why.', 180),
+  link: str(d, 'runId') ? `/runs/${encodeURIComponent(str(d, 'runId'))}` : '/tasks',
+});
+/** "Marriott keep-alive needs attention" / "marriott.com asked for the password (saved login rejected). Update your saved login…". It leads to the run. */
+const healthCheckFailed: BrowserNotificationTemplate = (d) => ({
+  title: trim(str(d, 'title') || 'A health check needs attention', 120),
+  body: trim([str(d, 'reason'), str(d, 'fix')].filter(Boolean).join('. ') || 'Open the run to see what broke.', 220),
   link: str(d, 'runId') ? `/runs/${encodeURIComponent(str(d, 'runId'))}` : '/tasks',
 });
 const MAIL_TRIGGER_TEXT: Record<string, { title: string; body: (task: string) => string }> = {
@@ -384,6 +392,16 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
   },
   {
     event: {
+      key: TASK_HEALTH_CHECK_FAILED_EVENT,
+      label: 'Health check needs attention',
+      description: 'A run of a task with Health check on (a keep-alive) failed, got stuck, had to ask you for a sign-in or a code, or took over three times its usual time. Once per run, with what broke and the one thing to do.',
+      channels: ['browser', ...PUSH],
+      defaultEnabled: true,
+    },
+    browserTemplate: healthCheckFailed,
+  },
+  {
+    event: {
       key: MAIL_TRIGGER_ATTENTION_EVENT,
       label: 'An email trigger needs you',
       description: 'When a task\'s email trigger stops (its account must be connected again), keeps failing, skips a message that failed the sender check, or reaches its daily limit. At most once per cause per day.',
@@ -462,6 +480,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === CONNECTION_NEEDS_RECONNECT_EVENT) return { tag: `connection-${str(data, 'connectionId') || 'reconnect'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === CONNECTION_MCP_TOOLS_CHANGED_EVENT) return { tag: `connection-tools-${str(data, 'connectionId') || 'changed'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === DELIVERY_FAILED_EVENT) return { tag: `delivery-${str(data, 'taskId') || 'failed'}`.slice(0, 64), urgency: 'normal' };
+  if (event.key === TASK_HEALTH_CHECK_FAILED_EVENT) return { tag: `health-${str(data, 'taskId') || 'check'}`.slice(0, 64), urgency: 'high' };
   if (event.key === MAIL_TRIGGER_ATTENTION_EVENT) return { tag: `mail-trigger-${str(data, 'triggerId') || 'attention'}-${str(data, 'kind')}`.slice(0, 64), urgency: 'normal' };
   if (event.key === KGRAPH_SUSPENDED_EVENT) return { tag: `kgraph-${str(data, 'versionId') || 'suspended'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === RUN_WEEKLY_REVIEW_EVENT) return { tag: `weekly-review-${str(data, 'weekStart') || 'week'}`.slice(0, 64), urgency: 'normal' };
