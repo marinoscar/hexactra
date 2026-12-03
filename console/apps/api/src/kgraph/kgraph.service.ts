@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { Mode } from '@marinoscar/hexactra-kgraph';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { KgraphAutoReuseService } from './auto-reuse.service';
 import { KgraphEnabledService } from './kgraph-enabled.service';
 import { PrismaProcedureStore, purgeKgraph } from './prisma-procedure-store';
 
@@ -17,6 +18,7 @@ export class KgraphService {
     private readonly prisma: PrismaService,
     private readonly enabled: KgraphEnabledService,
     private readonly store: PrismaProcedureStore,
+    @Optional() private readonly autoReuse?: KgraphAutoReuseService,
   ) {}
 
   private async ownProcedure(userId: string, id: string) {
@@ -79,7 +81,7 @@ export class KgraphService {
   async taskSettings(userId: string, taskId: string) {
     await this.ownTask(userId, taskId);
     const [mode, status] = await Promise.all([this.enabled.taskMode(userId, taskId), this.enabled.status(userId)]);
-    return { taskId, mode, available: status.available };
+    return { taskId, mode, available: status.available, ...(await this.autoReuseOf(userId, taskId, mode)) };
   }
 
   /** A write other than "Delete everything learned" and the admin settings is refused with `409 KGRAPH_OFF` while a switch is off (E46.19). */
@@ -96,7 +98,15 @@ export class KgraphService {
     const before = await this.enabled.taskMode(userId, taskId);
     await this.prisma.forUser({ userId }).kgTaskSettings.upsert({ where: { taskId }, create: { taskId, userId, mode }, update: { mode } });
     if (before !== mode) await this.audit(userId, 'kgraph.task_mode_changed', 'task', taskId, { taskId, from: before, to: mode });
-    return { taskId, mode, available: true };
+    // After an automatic switch to reuse (E59.8), the owner's other choice is an Undo: the rule never switches this task again.
+    await this.autoReuse?.ownerSetMode(userId, taskId, mode);
+    return { taskId, mode, available: true, ...(await this.autoReuseOf(userId, taskId, mode)) };
+  }
+
+  /** `autoReuse` (E59.8), only when there is one: a task without an automatic-reuse record reads exactly as before. */
+  private async autoReuseOf(userId: string, taskId: string, mode: Mode) {
+    const view = this.autoReuse ? await this.autoReuse.view(userId, taskId, mode) : null;
+    return view ? { autoReuse: view } : {};
   }
 
   status(userId: string) {

@@ -117,6 +117,8 @@ model Question {
   run   Run? @relation(fields: [runId], references: [id], onDelete: Cascade)
   /// The run steps that asked or answered it (#541).
   steps RunStep[]
+  /// The site a code question was asked for, when the owner's phone may answer it from a text message (E59.4, #1295).
+  phoneCodeAsk PhoneCodeAsk?
 
   @@index([ownerUserId, status, createdAt])
   @@index([status, expiresAt])
@@ -127,8 +129,47 @@ model Question {
 
 extend model User {
   questions Question[] @relation("QuestionOwner")
+  phoneCodeDevices PhoneCodeDevice[]
+  phoneCodeAsks    PhoneCodeAsk[]
 }
 
 extend model Run {
   questions Question[]
+}
+
+/// A phone the owner let answer sign-in codes from text messages (E59.4, #1295): the Hexactra Android app, paired with the device flow.
+/// Its personal access token (the id, never the value) is the only credential that answers a code question from a text message. Created
+/// by the owner's own act in the app (the permission screen); deleting it (the app's "Turn off", or the console) stops it at once.
+model PhoneCodeDevice {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// The personal access token the paired app holds: its id only.
+  tokenId    String    @unique @map("token_id") @db.VarChar(64)
+  /// The phone's name as the app reports it ("Pixel 9").
+  label      String    @db.VarChar(100)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("phone_code_devices")
+}
+
+/// A code question the owner's phone may answer (E59.4): the site the browser was on when the run asked (its registrable domain, read
+/// by the server from the browser, never from model or page text). Written only while the owner has a phone; one answer per question.
+model PhoneCodeAsk {
+  questionId String    @id @map("question_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  site       String    @db.VarChar(253)
+  /// When a phone answered it (once), and which one.
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz
+  deviceId   String?   @map("device_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("phone_code_asks")
 }

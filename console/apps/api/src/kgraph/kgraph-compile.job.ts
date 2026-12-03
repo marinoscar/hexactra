@@ -8,6 +8,7 @@ import { checkOutcome } from '@marinoscar/hexactra-kgraph';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { readStoredOutputs } from '../tasks/task-outputs.schemas';
+import { KgraphAutoReuseService } from './auto-reuse.service';
 import { KgraphCompileService } from './kgraph-compile.service';
 import { declaredOutputs, readShapes } from './output-shapes';
 import { KgraphSignInRoutines } from './sign-in-routines.service';
@@ -34,6 +35,7 @@ export class KgraphCompileHandler implements JobHandler, OnModuleInit {
     private readonly registry: JobHandlerRegistry,
     private readonly compiler: KgraphCompileService,
     @Optional() private readonly siteFacts?: KgraphSiteFactsService,
+    @Optional() private readonly autoReuse?: KgraphAutoReuseService,
   ) {}
 
   onModuleInit(): void {
@@ -44,6 +46,11 @@ export class KgraphCompileHandler implements JobHandler, OnModuleInit {
     const p = payloadSchema.parse(job.payload);
     const outcome = await this.compiler.compileRun(p.userId, p.runId);
     this.log.log(`job ${job.id}: run ${p.runId}: ${outcome}`);
+    // E59.8: after clean learning a safe procedure switches its task to reuse (or is suggested to the owner). Never throws.
+    if (this.autoReuse) {
+      const auto = await this.autoReuse.afterCompile(p.userId, p.runId);
+      if (auto === 'switched' || auto === 'suggested') this.log.log(`job ${job.id}: run ${p.runId}: auto-reuse ${auto}`);
+    }
     // Site fact proposals (E46.31) from the same learn- or reuse-mode run, whatever the compile did. Idempotent (one fact per identity) and
     // best effort: it never fails the job. Every proposal waits for the owner in Reviews.
     if (this.siteFacts) {
