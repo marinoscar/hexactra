@@ -601,6 +601,26 @@
       "web": "/runs/analytics"
     },
     {
+      "id": "runs.weekly_review",
+      "description": "The weekly run review (E59.7): computed every Monday 08:00 in the owner's time zone from server-recorded run facts (failures and stop reasons by task, sign-in problems by site, slowest steps, model vs browser vs waiting time, repeated cards, notifications not delivered, recordings with gaps, failed health checks), the top findings with their one-line fixes, and a JSON export in the run dataset's shape",
+      "rest": [
+        "GET /api/runs/reviews",
+        "POST /api/runs/reviews",
+        "GET /api/runs/reviews/{week}",
+        "GET /api/runs/reviews/{week}/export"
+      ],
+      "cli": {
+        "none": "Read on the Weekly review page and in its Monday notification; its JSON export feeds scripts/runs/analyze-dataset.mjs, and runs stats and the run dataset already cover the CLI"
+      },
+      "mcp": {
+        "none": "A report for the owner, sent to them every Monday; an AI app reads runs through runs_stats and run_export"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the review is read in the web app"
+      },
+      "web": "/runs/review"
+    },
+    {
       "id": "runs.stats_admin",
       "description": "Run statistics across every user's runs, aggregates only (by user, task id, policy, stop reason, ...): never a goal, a result, a step or another user's task name",
       "rest": [

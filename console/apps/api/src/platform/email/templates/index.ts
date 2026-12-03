@@ -6,6 +6,7 @@ import { questionAskedEmail, type QuestionAskedEmailData } from './question-aske
 import { runNeedsYouEmail, type RunNeedsYouEmailData } from './run-needs-you.email';
 import { runReportEmail, type RunReportEmailData } from './run-report.email';
 import { deliveryNoticeEmail, type DeliveryNoticeEmailData } from './delivery-notice.email';
+import { runReviewEmail, type RunReviewEmailData } from './run-review.email';
 
 // =============================================================================
 // Email templates this app owns the words of
@@ -27,6 +28,7 @@ declare module '@marinoscar/platform-api/email' {
     'question-asked': QuestionAskedEmailData;
     'run-report': RunReportEmailData;
     'delivery-notice': DeliveryNoticeEmailData;
+    'run-review': RunReviewEmailData;
   }
 }
 
@@ -38,6 +40,7 @@ export const EMAIL_SLICE_TEMPLATES: readonly EmailTemplateEntry[] = [
   { name: 'question-asked', render: questionAskedEmail as EmailTemplate<never>, registrant: 'questions' },
   { name: 'run-report', render: runReportEmail as EmailTemplate<never>, registrant: 'deliveries' },
   { name: 'delivery-notice', render: deliveryNoticeEmail as EmailTemplate<never>, registrant: 'deliveries' },
+  { name: 'run-review', render: runReviewEmail as EmailTemplate<never>, registrant: 'runs' },
 ];
 
 export { notesArchivedEmail, orgInvitationEmail };

@@ -216,6 +216,7 @@ model User {
   runs  Run[]
   runBatches RunBatch[]
   runRecordings RunRecording[]
+  runReviews RunReview[]
 
   // composed from app:vault.backups.prisma
   backupSchedulesUpdated BackupSchedule[] @relation("BackupScheduleUpdater")

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AddIcon from '@mui/icons-material/Add';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import { Box, Link, Snackbar, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -62,7 +63,10 @@ export function RunsPage() {
       <PageHeader
         title="Runs"
         primary={{ key: 'new', label: 'New run', Icon: AddIcon, onClick: () => setCreating(true), hidden: !canRun }}
-        actions={[{ key: 'analytics', label: 'Analytics', Icon: InsightsOutlinedIcon, to: '/runs/analytics' }]}
+        actions={[
+          { key: 'review', label: 'Weekly review', Icon: FactCheckOutlinedIcon, to: '/runs/review' },
+          { key: 'analytics', label: 'Analytics', Icon: InsightsOutlinedIcon, to: '/runs/analytics' },
+        ]}
       />
       {spend && taskId && (
         <Box sx={{ mb: 2 }}>

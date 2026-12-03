@@ -1,0 +1,6298 @@
+{
+ "source": "The owner's run exports of AT&T and Marriott tasks (E59 fixtures), reduced to the facts the weekly review reads: no goal, result, reasoning, question prompt or page text; URLs cut to their origin.",
+ "runs": [
+  {
+   "id": "abc58988-b768-4698-b0e3-90c8c66251ef",
+   "taskId": "00000000-0000-4000-8000-000000000001",
+   "taskName": "ATT - Bill",
+   "status": "succeeded",
+   "stopReason": "finished",
+   "createdAt": "2026-12-01T00:44:40.311Z",
+   "startedAt": "2026-12-01T00:44:40.744Z",
+   "finishedAt": "2026-12-01T00:50:46.778Z",
+   "activeMs": 315017,
+   "modelMs": 202549,
+   "modelCalls": 87,
+   "models": [
+    "openai:gpt-6-luna",
+    "openai:gpt-6.1-terra"
+   ],
+   "costUsd": 0.109269,
+   "findings": [
+    {
+     "code": "loop",
+     "severity": "warn"
+    },
+    {
+     "code": "loop",
+     "severity": "warn"
+    },
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-01T00:44:42.912Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 9,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-01T00:44:43.937Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-01T00:44:49.619Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 927,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-01T00:44:50.121Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 470,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-01T00:44:51.264Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 1119,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-01T00:44:52.966Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 210,
+     "summary": "looked up saved logins: no match (no logins open to agents)",
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-01T00:44:53.117Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 114,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-01T00:44:53.198Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 59,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-01T00:44:55.476Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 79,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-01T00:45:46.540Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-01T00:45:49.550Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-01T00:45:50.930Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 90,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-01T00:45:52.408Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 78,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-01T00:45:53.886Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 68,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-01T00:45:55.523Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 167,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-01T00:45:58.140Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 216,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-01T00:46:06.711Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 8 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-01T00:46:08.682Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 69,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-01T00:46:16.295Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 783,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-01T00:46:19.881Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 174,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-01T00:46:21.277Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 111,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-01T00:46:23.144Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 189,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-01T00:46:24.324Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-01T00:46:27.854Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1524,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-01T00:46:30.194Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-01T00:46:32.214Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 60,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-01T00:46:33.670Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 81,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-01T00:46:35.035Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 139,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-01T00:46:39.340Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 58,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-01T00:46:40.723Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 95,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-01T00:46:43.087Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 410,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-01T00:46:45.159Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 407,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-01T00:46:47.540Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 147,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-01T00:46:49.305Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 173,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-01T00:46:50.655Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 63,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-01T00:46:51.869Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 70,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-12-01T00:46:53.764Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 129,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-12-01T00:46:57.358Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 118,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-12-01T00:47:01.764Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 4 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-12-01T00:47:04.581Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 1180,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-12-01T00:47:07.294Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1255,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-12-01T00:47:08.863Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 62,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 43,
+     "at": "2026-12-01T00:47:11.003Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-12-01T00:47:12.937Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 160,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-12-01T00:47:14.984Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 150,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-12-01T00:47:16.469Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 150,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-12-01T00:47:18.138Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 137,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 48,
+     "at": "2026-12-01T00:47:22.382Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 4 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 49,
+     "at": "2026-12-01T00:47:26.508Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 911,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 50,
+     "at": "2026-12-01T00:47:29.097Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1103,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 51,
+     "at": "2026-12-01T00:47:30.549Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 71,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 52,
+     "at": "2026-12-01T00:47:32.626Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 173,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 53,
+     "at": "2026-12-01T00:47:34.184Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 65,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 54,
+     "at": "2026-12-01T00:47:36.248Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 63,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 55,
+     "at": "2026-12-01T00:47:37.946Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 135,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 56,
+     "at": "2026-12-01T00:47:39.465Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 62,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 57,
+     "at": "2026-12-01T00:47:41.999Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 68,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 58,
+     "at": "2026-12-01T00:47:46.414Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 241,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 59,
+     "at": "2026-12-01T00:47:50.711Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 4 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 60,
+     "at": "2026-12-01T00:47:52.833Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 850,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 61,
+     "at": "2026-12-01T00:47:57.342Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1017,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 62,
+     "at": "2026-12-01T00:47:58.373Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1008,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 63,
+     "at": "2026-12-01T00:47:59.174Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 774,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 64,
+     "at": "2026-12-01T00:48:04.728Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 459,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 65,
+     "at": "2026-12-01T00:48:05.335Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 510,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 66,
+     "at": "2026-12-01T00:48:05.955Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 510,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 67,
+     "at": "2026-12-01T00:48:06.394Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 395,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 68,
+     "at": "2026-12-01T00:48:07.019Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated docs_search 3 times. Nudged the agent to try another way.",
+     "args": null
+    },
+    {
+     "seq": 69,
+     "at": "2026-12-01T00:48:11.319Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 999,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 70,
+     "at": "2026-12-01T00:48:12.148Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 809,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 71,
+     "at": "2026-12-01T00:48:13.088Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 919,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 72,
+     "at": "2026-12-01T00:48:13.116Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 5,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 73,
+     "at": "2026-12-01T00:48:16.785Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 397,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 74,
+     "at": "2026-12-01T00:48:16.871Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 59,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 75,
+     "at": "2026-12-01T00:48:20.434Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 426,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 76,
+     "at": "2026-12-01T00:48:20.861Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 396,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 77,
+     "at": "2026-12-01T00:48:28.479Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 3005,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 78,
+     "at": "2026-12-01T00:48:28.915Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 403,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 79,
+     "at": "2026-12-01T00:48:29.937Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 1000,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 80,
+     "at": "2026-12-01T00:48:30.330Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 81,
+     "at": "2026-12-01T00:48:36.704Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 712,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 82,
+     "at": "2026-12-01T00:48:37.482Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 756,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 83,
+     "at": "2026-12-01T00:48:38.114Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 614,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 84,
+     "at": "2026-12-01T00:48:38.448Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 310,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 85,
+     "at": "2026-12-01T00:48:38.534Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 86,
+     "at": "2026-12-01T00:48:43.548Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 580,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 87,
+     "at": "2026-12-01T00:48:44.279Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 703,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 88,
+     "at": "2026-12-01T00:48:44.943Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 637,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 89,
+     "at": "2026-12-01T00:48:44.987Z",
+     "kind": "action",
+     "action": "sheet_create",
+     "ok": true,
+     "durationMs": 3488,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 90,
+     "at": "2026-12-01T00:48:53.395Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 872,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 91,
+     "at": "2026-12-01T00:48:54.168Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 751,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 92,
+     "at": "2026-12-01T00:48:55.050Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 858,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 93,
+     "at": "2026-12-01T00:48:55.499Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 419,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 94,
+     "at": "2026-12-01T00:48:57.950Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 65,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 95,
+     "at": "2026-12-01T00:49:04.900Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 2393,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 96,
+     "at": "2026-12-01T00:49:07.625Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 1996,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 97,
+     "at": "2026-12-01T00:49:09.954Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 2428,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 98,
+     "at": "2026-12-01T00:49:17.293Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 2063,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 99,
+     "at": "2026-12-01T00:49:18.828Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 92,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 100,
+     "at": "2026-12-01T00:49:22.409Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 367,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 101,
+     "at": "2026-12-01T00:49:26.857Z",
+     "kind": "action",
+     "action": "sheet_append_rows",
+     "ok": true,
+     "durationMs": 366,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 102,
+     "at": "2026-12-01T00:49:34.549Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 103,
+     "at": "2026-12-01T00:49:39.051Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1000,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 104,
+     "at": "2026-12-01T00:49:39.968Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 892,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 105,
+     "at": "2026-12-01T00:49:40.888Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 897,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 106,
+     "at": "2026-12-01T00:49:41.292Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 382,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 107,
+     "at": "2026-12-01T00:49:45.296Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 93,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 108,
+     "at": "2026-12-01T00:49:48.099Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 150,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 109,
+     "at": "2026-12-01T00:49:49.499Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 264,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 110,
+     "at": "2026-12-01T00:49:52.195Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1064,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 111,
+     "at": "2026-12-01T00:49:53.711Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 58,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 112,
+     "at": "2026-12-01T00:49:55.539Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 168,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 113,
+     "at": "2026-12-01T00:49:58.045Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 235,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 114,
+     "at": "2026-12-01T00:50:07.725Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 6540,
+     "summary": null,
+     "args": {
+      "url": "https://docs.google.com/"
+     }
+    },
+    {
+     "seq": 115,
+     "at": "2026-12-01T00:50:17.211Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 933,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 116,
+     "at": "2026-12-01T00:50:17.983Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 746,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 117,
+     "at": "2026-12-01T00:50:18.591Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 590,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 118,
+     "at": "2026-12-01T00:50:19.128Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 517,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 119,
+     "at": "2026-12-01T00:50:21.406Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 2243,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 120,
+     "at": "2026-12-01T00:50:21.459Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 5,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 121,
+     "at": "2026-12-01T00:50:24.867Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 892,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 122,
+     "at": "2026-12-01T00:50:25.821Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 930,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 123,
+     "at": "2026-12-01T00:50:26.594Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 751,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 124,
+     "at": "2026-12-01T00:50:36.512Z",
+     "kind": "action",
+     "action": "mail_send",
+     "ok": true,
+     "durationMs": 2049,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 125,
+     "at": "2026-12-01T00:50:41.999Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 1029,
+     "summary": null,
+     "args": {
+      "url": "https://drive.google.com/"
+     }
+    },
+    {
+     "seq": 126,
+     "at": "2026-12-01T00:50:46.143Z",
+     "kind": "finish",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 127,
+     "at": "2026-12-01T00:50:46.195Z",
+     "kind": "end",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    }
+   ]
+  },
+  {
+   "id": "fda38e58-2deb-4612-acb2-3018addd8a11",
+   "taskId": "00000000-0000-4000-8000-000000000002",
+   "taskName": "ATT keep-alive",
+   "status": "succeeded",
+   "stopReason": "finished",
+   "createdAt": "2026-12-01T01:18:07.200Z",
+   "startedAt": "2026-12-01T01:18:07.457Z",
+   "finishedAt": "2026-12-01T01:56:40.562Z",
+   "activeMs": 2045095,
+   "modelMs": 1779518,
+   "modelCalls": 105,
+   "models": [
+    "openai-compatible:qwen3.8-flash-next-iq4xs"
+   ],
+   "costUsd": 0.000309,
+   "findings": [
+    {
+     "code": "loop",
+     "severity": "warn"
+    },
+    {
+     "code": "repeated_click",
+     "severity": "warn"
+    },
+    {
+     "code": "repeated_click",
+     "severity": "warn"
+    },
+    {
+     "code": "observation_heavy",
+     "severity": "info"
+    },
+    {
+     "code": "failures",
+     "severity": "info"
+    },
+    {
+     "code": "selector_miss",
+     "severity": "info"
+    },
+    {
+     "code": "slow_start",
+     "severity": "info"
+    },
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-01T01:19:17.407Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-01T01:19:23.236Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 1663,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-01T01:19:26.210Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 189,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-01T01:19:28.416Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 127,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-01T01:19:32.658Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 68,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-01T01:19:36.794Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-01T01:21:02.914Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 624,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-01T01:21:12.301Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 156,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-01T01:21:17.935Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 237,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-01T01:21:23.106Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 115,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-01T01:21:27.631Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the password of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-01T01:21:28.277Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 781,
+     "summary": "signed in with the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-01T01:21:59.925Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-01T01:22:44.054Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 319,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-01T01:22:51.683Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 265,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-01T01:23:24.335Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-01T01:23:50.696Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 593,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-01T01:24:22.629Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-01T01:24:29.787Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": false,
+     "durationMs": 0,
+     "summary": "The page is still loading after 180 s (spinner).",
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-01T01:24:30.000Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": false,
+     "durationMs": 0,
+     "summary": "The page is still loading after 180 s (spinner).",
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-01T01:24:30.436Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": false,
+     "durationMs": 0,
+     "summary": "The page is still loading after 182 s (spinner).",
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-01T01:24:50.079Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-01T01:25:26.365Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 165,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-01T01:25:32.787Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 268,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-01T01:25:40.089Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 590,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-01T01:25:44.061Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 152,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-01T01:25:47.810Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-01T01:25:49.528Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated look the page 3 times. Nudged the agent to try another way.",
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-01T01:26:35.060Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 200,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-01T01:26:40.845Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1613,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-01T01:26:40.857Z",
+     "kind": "note",
+     "action": "extension",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-01T01:27:11.973Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-01T01:27:44.428Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 948,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-01T01:28:16.188Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 8,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-01T01:28:47.973Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 946,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-01T01:28:48.629Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-12-01T01:29:23.371Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 161 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-12-01T01:29:23.420Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 99 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-12-01T01:30:23.831Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": false,
+     "durationMs": 105,
+     "summary": "script threw: TypeError: Cannot read properties of null (reading 'getBoundingCli",
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-12-01T01:30:28.411Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 489,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-12-01T01:30:33.325Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 190,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-12-01T01:30:45.272Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 2638,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 43,
+     "at": "2026-12-01T01:30:49.993Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 637,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-12-01T01:30:57.681Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 260,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-12-01T01:31:04.391Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 545,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-12-01T01:31:09.593Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 191,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-12-01T01:31:24.081Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 48,
+     "at": "2026-12-01T01:31:24.103Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 49,
+     "at": "2026-12-01T01:32:19.805Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 641,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 50,
+     "at": "2026-12-01T01:32:23.100Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 51,
+     "at": "2026-12-01T01:32:53.141Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 787,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 52,
+     "at": "2026-12-01T01:32:57.914Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 201,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 53,
+     "at": "2026-12-01T01:33:03.822Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 942,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 54,
+     "at": "2026-12-01T01:33:07.680Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 383,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 55,
+     "at": "2026-12-01T01:33:11.242Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 197,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 56,
+     "at": "2026-12-01T01:33:15.212Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 750,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 57,
+     "at": "2026-12-01T01:33:18.592Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 58,
+     "at": "2026-12-01T01:34:02.834Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 385,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 59,
+     "at": "2026-12-01T01:34:08.529Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 274,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 60,
+     "at": "2026-12-01T01:34:14.564Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 1752,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 61,
+     "at": "2026-12-01T01:34:18.321Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 62,
+     "at": "2026-12-01T01:34:45.433Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 239,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 63,
+     "at": "2026-12-01T01:34:51.866Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 312,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 64,
+     "at": "2026-12-01T01:35:01.124Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 323,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 65,
+     "at": "2026-12-01T01:35:10.184Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 1603,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 66,
+     "at": "2026-12-01T01:35:14.839Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": false,
+     "durationMs": 65,
+     "summary": "refused: the password was already typed in this run",
+     "args": null
+    },
+    {
+     "seq": 67,
+     "at": "2026-12-01T01:35:24.575Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 273,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 68,
+     "at": "2026-12-01T01:35:27.917Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 69,
+     "at": "2026-12-01T01:35:29.123Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: 11 actions without visible progress. Nudged the agent to try another wa",
+     "args": null
+    },
+    {
+     "seq": 70,
+     "at": "2026-12-01T01:37:04.386Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 1242,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 71,
+     "at": "2026-12-01T01:37:08.005Z",
+     "kind": "action",
+     "action": "press",
+     "ok": true,
+     "durationMs": 1008,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 72,
+     "at": "2026-12-01T01:37:19.153Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 199,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 73,
+     "at": "2026-12-01T01:37:25.702Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 179,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 74,
+     "at": "2026-12-01T01:37:32.721Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 213,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 75,
+     "at": "2026-12-01T01:37:42.748Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 129,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 76,
+     "at": "2026-12-01T01:37:50.168Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 497,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 77,
+     "at": "2026-12-01T01:37:56.312Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 191,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 78,
+     "at": "2026-12-01T01:38:06.944Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 2749,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 79,
+     "at": "2026-12-01T01:39:23.508Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 206,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 80,
+     "at": "2026-12-01T01:39:31.367Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 242,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 81,
+     "at": "2026-12-01T01:39:40.235Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 334,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 82,
+     "at": "2026-12-01T01:39:45.446Z",
+     "kind": "action",
+     "action": "key",
+     "ok": true,
+     "durationMs": 444,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 83,
+     "at": "2026-12-01T01:39:48.857Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 229,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 84,
+     "at": "2026-12-01T01:39:53.127Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 700,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 85,
+     "at": "2026-12-01T01:40:01.466Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 988,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 86,
+     "at": "2026-12-01T01:40:26.530Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 831,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 87,
+     "at": "2026-12-01T01:40:43.085Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 283,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 88,
+     "at": "2026-12-01T01:41:48.671Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 155,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 89,
+     "at": "2026-12-01T01:41:56.021Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 240,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 90,
+     "at": "2026-12-01T01:42:01.853Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 265,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 91,
+     "at": "2026-12-01T01:42:10.118Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 275,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 92,
+     "at": "2026-12-01T01:42:14.789Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 674,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 93,
+     "at": "2026-12-01T01:42:20.476Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 307,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 94,
+     "at": "2026-12-01T01:42:21.591Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 95,
+     "at": "2026-12-01T01:43:00.830Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 431,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 96,
+     "at": "2026-12-01T01:43:02.009Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated click at 1139,522 3 times from the same page. Nudged the agent",
+     "args": null
+    },
+    {
+     "seq": 97,
+     "at": "2026-12-01T01:44:42.008Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 102,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 98,
+     "at": "2026-12-01T01:46:16.797Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 394,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 99,
+     "at": "2026-12-01T01:47:27.931Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 162,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 100,
+     "at": "2026-12-01T01:47:37.511Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 253,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 101,
+     "at": "2026-12-01T01:48:05.709Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 102,
+     "at": "2026-12-01T01:48:05.784Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 103,
+     "at": "2026-12-01T01:48:48.767Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": false,
+     "durationMs": 204,
+     "summary": "script threw: TypeError: Cannot read properties of null (reading 'value')\n    at",
+     "args": null
+    },
+    {
+     "seq": 104,
+     "at": "2026-12-01T01:48:53.737Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 314,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 105,
+     "at": "2026-12-01T01:48:59.382Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 465,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 106,
+     "at": "2026-12-01T01:49:06.297Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1890,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 107,
+     "at": "2026-12-01T01:49:13.000Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 1964,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 108,
+     "at": "2026-12-01T01:49:13.755Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated navigate to https://www.att.com/acctmgmt/billing/mybillingcent",
+     "args": null
+    },
+    {
+     "seq": 109,
+     "at": "2026-12-01T01:50:13.909Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 341,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 110,
+     "at": "2026-12-01T01:50:18.767Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 168,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 111,
+     "at": "2026-12-01T01:50:23.896Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 300,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 112,
+     "at": "2026-12-01T01:50:25.502Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 633,
+     "summary": "asked a person (other)",
+     "args": {
+      "kind": "other",
+      "input": "takeover"
+     }
+    },
+    {
+     "seq": 113,
+     "at": "2026-12-01T01:50:25.634Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated click at 953,517 4 times from the same page. Asked the owner t",
+     "args": null
+    },
+    {
+     "seq": 114,
+     "at": "2026-12-01T01:54:53.634Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 115,
+     "at": "2026-12-01T01:55:42.670Z",
+     "kind": "action",
+     "action": "click",
+     "ok": false,
+     "durationMs": 118,
+     "summary": "no element matches #confirmKmsiModalYesBtn",
+     "args": null
+    },
+    {
+     "seq": 116,
+     "at": "2026-12-01T01:55:45.417Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 117,
+     "at": "2026-12-01T01:56:23.510Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 166,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 118,
+     "at": "2026-12-01T01:56:28.835Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 366,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 119,
+     "at": "2026-12-01T01:56:34.662Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 243,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 120,
+     "at": "2026-12-01T01:56:39.698Z",
+     "kind": "finish",
+     "action": null,
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 121,
+     "at": "2026-12-01T01:56:39.761Z",
+     "kind": "end",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    }
+   ]
+  },
+  {
+   "id": "e4564a63-8e8f-4cd2-99a8-b8dd6d275e5c",
+   "taskId": "00000000-0000-4000-8000-000000000002",
+   "taskName": "ATT keep-alive",
+   "status": "cancelled",
+   "stopReason": "cancelled",
+   "createdAt": "2026-12-02T04:11:14.271Z",
+   "startedAt": "2026-12-02T04:11:14.485Z",
+   "finishedAt": "2026-12-02T04:20:52.694Z",
+   "activeMs": 532136,
+   "modelMs": 97651,
+   "modelCalls": 36,
+   "models": [
+    "openai:gpt-6-luna"
+   ],
+   "costUsd": 0.015644,
+   "findings": [
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-02T04:11:19.522Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-02T04:11:29.900Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 699,
+     "summary": null,
+     "args": {
+      "url": "https://www.att.com/"
+     }
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-02T04:11:41.392Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 60,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-02T04:11:48.597Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 351,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-02T04:11:52.909Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-02T04:11:53.399Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 639,
+     "summary": "typed the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-02T04:11:56.506Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 949,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-02T04:11:58.915Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 109,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-02T04:12:00.791Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-02T04:12:05.483Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 188,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-02T04:12:07.666Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 706,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-02T04:12:07.677Z",
+     "kind": "note",
+     "action": "extension",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-02T04:12:09.468Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 352,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-02T04:12:10.928Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the password of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-02T04:12:11.514Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 685,
+     "summary": "signed in with the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-02T04:15:13.227Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": false,
+     "durationMs": 0,
+     "summary": "The page is still loading after 181 s (spinner).",
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-02T04:15:13.868Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 533,
+     "summary": null,
+     "args": {
+      "url": "https://signin.att.com/"
+     }
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-02T04:15:36.016Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-02T04:15:39.516Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 211,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-02T04:15:41.099Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 198,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-02T04:15:42.242Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-02T04:15:42.802Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 619,
+     "summary": "typed the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-02T04:15:44.359Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 179,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-02T04:15:46.349Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 125,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-02T04:15:49.530Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-02T04:15:52.353Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 211,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-02T04:15:57.305Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 724,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-02T04:15:59.128Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 127,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-02T04:16:01.929Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the password of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-02T04:16:04.312Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 3376,
+     "summary": "signed in with the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-02T04:19:04.740Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": false,
+     "durationMs": 0,
+     "summary": "The page is still loading after 180 s (spinner).",
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-02T04:19:05.349Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 510,
+     "summary": null,
+     "args": {
+      "url": "https://signin.att.com/"
+     }
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-02T04:19:26.191Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 185,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-02T04:19:27.534Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-02T04:19:30.788Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 297,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-02T04:19:32.383Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 256,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-12-02T04:19:34.652Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-12-02T04:19:35.097Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 556,
+     "summary": "typed the username of the saved login 'AT&T' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-12-02T04:19:37.308Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 109,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-12-02T04:19:38.757Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 243,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-12-02T04:19:41.887Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 666,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-12-02T04:19:44.125Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated click on #keepMeIn 3 times from the same page. Nudged the agen",
+     "args": null
+    },
+    {
+     "seq": 43,
+     "at": "2026-12-02T04:19:49.459Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 170,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-12-02T04:19:51.081Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 168,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-12-02T04:19:54.287Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 858,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-12-02T04:19:55.611Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-12-02T04:20:06.461Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 338,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     },
+     "notified": {
+      "at": "2026-12-02T04:20:06.654Z",
+      "channels": {
+       "push": "sent",
+       "email": "sent",
+       "browser": "sent"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "594e8ec7-8ab1-473f-8a74-8b9372f2f979",
+   "taskId": "00000000-0000-4000-8000-000000000003",
+   "taskName": "Marriott Folios",
+   "status": "succeeded",
+   "stopReason": "finished",
+   "createdAt": "2026-12-01T13:25:40.351Z",
+   "startedAt": "2026-12-01T13:25:41.361Z",
+   "finishedAt": "2026-12-01T13:32:37.273Z",
+   "activeMs": 370636,
+   "modelMs": 241018,
+   "modelCalls": 76,
+   "models": [
+    "openai:gpt-6-luna",
+    "openai:gpt-6.1-terra"
+   ],
+   "costUsd": 0.108481,
+   "findings": [
+    {
+     "code": "loop",
+     "severity": "warn"
+    },
+    {
+     "code": "loop",
+     "severity": "warn"
+    },
+    {
+     "code": "repeated_click",
+     "severity": "warn"
+    },
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-01T13:25:46.235Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-01T13:25:53.695Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 9,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-01T13:26:00.097Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 4681,
+     "summary": null,
+     "args": {
+      "url": "https://www.marriott.com/"
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-01T13:26:02.735Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 536,
+     "summary": "looked up saved logins: no match (no match for origin)",
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-01T13:26:05.913Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 92,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-01T13:26:51.260Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-01T13:26:54.459Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 80,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-01T13:26:56.236Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 237,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-01T13:26:58.911Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 219,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-01T13:26:58.922Z",
+     "kind": "note",
+     "action": "extension",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-01T13:27:01.152Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-01T13:27:03.398Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 235,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-01T13:27:07.514Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 212,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-01T13:27:10.292Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 181,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-01T13:27:12.647Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-01T13:27:14.701Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 105,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-01T13:27:18.521Z",
+     "kind": "action",
+     "action": "type_email_code",
+     "ok": true,
+     "durationMs": 1839,
+     "summary": "typed the code from an email from marriott.com (received 2026-12-01T13:27:10.000Z)",
+     "args": null
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-01T13:27:20.551Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 320,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-01T13:27:25.841Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 337,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-01T13:27:28.575Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 271,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-01T13:27:30.634Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 162,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-01T13:27:35.782Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 5 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-01T13:27:37.223Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 140,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-01T13:27:38.743Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 152,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-01T13:27:41.202Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 173,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-01T13:27:43.092Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-01T13:27:45.295Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 205,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-01T13:27:47.018Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 72,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-01T13:27:51.945Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 145,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-01T13:27:53.691Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 162,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-01T13:27:55.667Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 268,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-01T13:27:57.115Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 64,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-01T13:27:58.718Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 204,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-01T13:28:01.795Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 234,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-01T13:28:05.825Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 729,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-01T13:28:08.353Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 207,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-12-01T13:28:11.062Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 442,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-12-01T13:28:16.991Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 78,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-12-01T13:28:17.368Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 332,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-12-01T13:28:20.629Z",
+     "kind": "action",
+     "action": "sheet_create",
+     "ok": true,
+     "durationMs": 3124,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-12-01T13:28:25.989Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 94,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-12-01T13:28:29.025Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 215,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 43,
+     "at": "2026-12-01T13:28:31.863Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 533,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-12-01T13:28:35.193Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1495,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-12-01T13:28:39.628Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 58,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-12-01T13:28:41.075Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 1409,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-12-01T13:28:41.258Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 151,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 48,
+     "at": "2026-12-01T13:28:43.906Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 860,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 49,
+     "at": "2026-12-01T13:28:43.996Z",
+     "kind": "action",
+     "action": "file_info",
+     "ok": true,
+     "durationMs": 52,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 50,
+     "at": "2026-12-01T13:28:47.905Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 1816,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 51,
+     "at": "2026-12-01T13:28:49.851Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 75,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 52,
+     "at": "2026-12-01T13:28:53.119Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 577,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 53,
+     "at": "2026-12-01T13:28:53.584Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 159,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 54,
+     "at": "2026-12-01T13:28:56.025Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 508,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 55,
+     "at": "2026-12-01T13:28:58.620Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1175,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 56,
+     "at": "2026-12-01T13:29:03.542Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 277,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 57,
+     "at": "2026-12-01T13:29:04.448Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 854,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 58,
+     "at": "2026-12-01T13:29:04.887Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 351,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 59,
+     "at": "2026-12-01T13:29:05.009Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 98,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 60,
+     "at": "2026-12-01T13:29:08.939Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1579,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 61,
+     "at": "2026-12-01T13:29:14.623Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 854,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 62,
+     "at": "2026-12-01T13:29:20.398Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1035,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 63,
+     "at": "2026-12-01T13:29:20.994Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 570,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 64,
+     "at": "2026-12-01T13:29:21.185Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 160,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 65,
+     "at": "2026-12-01T13:29:26.547Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 892,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 66,
+     "at": "2026-12-01T13:29:26.638Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 63,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 67,
+     "at": "2026-12-01T13:29:26.827Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 148,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 68,
+     "at": "2026-12-01T13:29:27.366Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 504,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 69,
+     "at": "2026-12-01T13:29:31.596Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1176,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 70,
+     "at": "2026-12-01T13:29:35.999Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1271,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 71,
+     "at": "2026-12-01T13:29:36.611Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated file_view 3 times. Nudged the agent to try another way.",
+     "args": null
+    },
+    {
+     "seq": 72,
+     "at": "2026-12-01T13:29:42.217Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 171,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 73,
+     "at": "2026-12-01T13:29:42.995Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 754,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 74,
+     "at": "2026-12-01T13:29:43.692Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 669,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 75,
+     "at": "2026-12-01T13:29:43.891Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 170,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 76,
+     "at": "2026-12-01T13:29:44.244Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 77,
+     "at": "2026-12-01T13:29:52.126Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 787,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 78,
+     "at": "2026-12-01T13:29:52.890Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 734,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 79,
+     "at": "2026-12-01T13:29:53.066Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 156,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 80,
+     "at": "2026-12-01T13:29:53.500Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 401,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 81,
+     "at": "2026-12-01T13:29:53.696Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 161,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 82,
+     "at": "2026-12-01T13:29:54.169Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated sheet_read 5 times from the same page. Nudged the agent to try",
+     "args": null
+    },
+    {
+     "seq": 83,
+     "at": "2026-12-01T13:30:07.137Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 2768,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 84,
+     "at": "2026-12-01T13:30:08.356Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1151,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 85,
+     "at": "2026-12-01T13:30:08.662Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 238,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 86,
+     "at": "2026-12-01T13:30:09.407Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 551,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 87,
+     "at": "2026-12-01T13:30:17.726Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 1136,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 88,
+     "at": "2026-12-01T13:30:27.042Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 747,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 89,
+     "at": "2026-12-01T13:30:36.409Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1601,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 90,
+     "at": "2026-12-01T13:30:36.441Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 91,
+     "at": "2026-12-01T13:30:41.877Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1166,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 92,
+     "at": "2026-12-01T13:30:42.816Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 889,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 93,
+     "at": "2026-12-01T13:30:43.720Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 864,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 94,
+     "at": "2026-12-01T13:30:43.907Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 141,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 95,
+     "at": "2026-12-01T13:30:48.094Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 989,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 96,
+     "at": "2026-12-01T13:30:51.297Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 1006,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 97,
+     "at": "2026-12-01T13:30:54.076Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 1283,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 98,
+     "at": "2026-12-01T13:30:56.789Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 998,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 99,
+     "at": "2026-12-01T13:30:59.625Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 231,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 100,
+     "at": "2026-12-01T13:31:00.509Z",
+     "kind": "note",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": "Stalled: repeated sheet_read 6 times from the same page. Nudged the agent to try",
+     "args": null
+    },
+    {
+     "seq": 101,
+     "at": "2026-12-01T13:31:06.881Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1655,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 102,
+     "at": "2026-12-01T13:31:08.649Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1477,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 103,
+     "at": "2026-12-01T13:31:09.920Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 1155,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 104,
+     "at": "2026-12-01T13:31:10.872Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 861,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 105,
+     "at": "2026-12-01T13:31:13.523Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 175,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 106,
+     "at": "2026-12-01T13:31:13.611Z",
+     "kind": "action",
+     "action": "scroll",
+     "ok": true,
+     "durationMs": 66,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 107,
+     "at": "2026-12-01T13:31:14.338Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 108,
+     "at": "2026-12-01T13:31:27.101Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 705,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 109,
+     "at": "2026-12-01T13:31:27.853Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 724,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 110,
+     "at": "2026-12-01T13:31:28.575Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 693,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 111,
+     "at": "2026-12-01T13:31:29.231Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 629,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 112,
+     "at": "2026-12-01T13:31:29.427Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 168,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 113,
+     "at": "2026-12-01T13:31:29.903Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 441,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 114,
+     "at": "2026-12-01T13:31:30.155Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 212,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 115,
+     "at": "2026-12-01T13:31:40.700Z",
+     "kind": "action",
+     "action": "file_view",
+     "ok": true,
+     "durationMs": 1402,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 116,
+     "at": "2026-12-01T13:31:40.777Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 117,
+     "at": "2026-12-01T13:31:47.066Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 819,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 118,
+     "at": "2026-12-01T13:31:47.994Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 884,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 119,
+     "at": "2026-12-01T13:31:48.811Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 766,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 120,
+     "at": "2026-12-01T13:31:49.542Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": true,
+     "durationMs": 709,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 121,
+     "at": "2026-12-01T13:31:49.883Z",
+     "kind": "action",
+     "action": "sheet_read",
+     "ok": true,
+     "durationMs": 243,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 122,
+     "at": "2026-12-01T13:31:53.403Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 434,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 123,
+     "at": "2026-12-01T13:32:02.326Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 3696,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 124,
+     "at": "2026-12-01T13:32:06.553Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 1927,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 125,
+     "at": "2026-12-01T13:32:08.897Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 1714,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 126,
+     "at": "2026-12-01T13:32:10.942Z",
+     "kind": "action",
+     "action": "file_upload",
+     "ok": true,
+     "durationMs": 2199,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 127,
+     "at": "2026-12-01T13:32:13.239Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 75,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 128,
+     "at": "2026-12-01T13:32:21.446Z",
+     "kind": "action",
+     "action": "sheet_append_rows",
+     "ok": true,
+     "durationMs": 282,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 129,
+     "at": "2026-12-01T13:32:26.420Z",
+     "kind": "action",
+     "action": "mail_send",
+     "ok": true,
+     "durationMs": 1427,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 130,
+     "at": "2026-12-01T13:32:30.888Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 484,
+     "summary": null,
+     "args": {
+      "url": "https://drive.google.com/"
+     }
+    },
+    {
+     "seq": 131,
+     "at": "2026-12-01T13:32:36.548Z",
+     "kind": "finish",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 132,
+     "at": "2026-12-01T13:32:36.603Z",
+     "kind": "end",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 133,
+     "at": "2026-12-01T13:32:37.173Z",
+     "kind": "action",
+     "action": "propose_saving_login",
+     "ok": true,
+     "durationMs": 162,
+     "summary": null,
+     "args": null
+    }
+   ]
+  },
+  {
+   "id": "e3b31969-bad4-4faa-93f5-1b68e93e4afb",
+   "taskId": "00000000-0000-4000-8000-000000000004",
+   "taskName": "Marriott - Keep Alive",
+   "status": "succeeded",
+   "stopReason": "finished",
+   "createdAt": "2026-12-01T16:21:03.147Z",
+   "startedAt": "2026-12-01T16:21:03.798Z",
+   "finishedAt": "2026-12-01T16:29:55.780Z",
+   "activeMs": 491549,
+   "modelMs": 414545,
+   "modelCalls": 32,
+   "models": [
+    "openai-compatible:qwen3.8-flash-next-iq4xs"
+   ],
+   "costUsd": 9.2e-05,
+   "findings": [
+    {
+     "code": "failures",
+     "severity": "info"
+    },
+    {
+     "code": "slow_start",
+     "severity": "info"
+    },
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-01T16:22:18.618Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-01T16:22:33.515Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 6067,
+     "summary": null,
+     "args": {
+      "url": "https://www.marriott.com/"
+     }
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-01T16:22:38.484Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 2852,
+     "summary": "looked up saved logins: no match (no match for origin)",
+     "args": null
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-01T16:22:41.356Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-01T16:24:13.449Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 326,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-01T16:24:54.172Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-01T16:25:09.418Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 85,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-01T16:25:13.439Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 147,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-01T16:25:16.937Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 94,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-01T16:25:20.392Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 246,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-01T16:25:20.426Z",
+     "kind": "note",
+     "action": "extension",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-01T16:25:27.080Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 2,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-01T16:25:52.919Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 175,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-01T16:25:56.599Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 196,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-01T16:26:01.748Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-01T16:26:04.653Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-01T16:26:32.971Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 84,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-01T16:26:37.622Z",
+     "kind": "action",
+     "action": "type_email_code",
+     "ok": false,
+     "durationMs": 1561,
+     "summary": "could not type the code: Cannot read properties of null (reading 'group')",
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-01T16:26:43.737Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 412,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-01T16:26:51.587Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 1741,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-01T16:27:04.507Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 1490,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-01T16:27:13.256Z",
+     "kind": "action",
+     "action": "type_email_code",
+     "ok": false,
+     "durationMs": 2052,
+     "summary": "could not type the code: no element matches input[name=\"verificationCode\"], input[id*=\"verify\"], #global-header-sign-in input[type=text]; nothing was typed",
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-01T16:27:19.398Z",
+     "kind": "action",
+     "action": "type_email_code",
+     "ok": false,
+     "durationMs": 1155,
+     "summary": "could not type the code: Cannot read properties of null (reading 'group')",
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-01T16:27:26.848Z",
+     "kind": "action",
+     "action": "mail_read",
+     "ok": true,
+     "durationMs": 308,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-01T16:27:34.053Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 146,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-01T16:28:07.756Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 407,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-01T16:28:15.311Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 529,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-01T16:28:24.230Z",
+     "kind": "action",
+     "action": "mail_search",
+     "ok": true,
+     "durationMs": 1653,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-01T16:28:43.548Z",
+     "kind": "action",
+     "action": "mail_read",
+     "ok": true,
+     "durationMs": 303,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-01T16:28:48.885Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 72,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-01T16:28:53.978Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 59,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-01T16:28:58.786Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 837,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-01T16:29:17.240Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-01T16:29:19.897Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-01T16:29:55.210Z",
+     "kind": "finish",
+     "action": null,
+     "ok": true,
+     "durationMs": 1,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-01T16:29:55.240Z",
+     "kind": "end",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    }
+   ]
+  },
+  {
+   "id": "3355d2c2-6988-4ce9-9c56-30bdf2471750",
+   "taskId": "00000000-0000-4000-8000-000000000004",
+   "taskName": "Marriott - Keep Alive",
+   "status": "succeeded",
+   "stopReason": "finished",
+   "createdAt": "2026-12-01T18:04:01.487Z",
+   "startedAt": "2026-12-01T18:04:03.035Z",
+   "finishedAt": "2026-12-01T18:26:14.140Z",
+   "activeMs": 236280,
+   "modelMs": 97127,
+   "modelCalls": 45,
+   "models": [
+    "openai:gpt-6-luna"
+   ],
+   "costUsd": 0.018624,
+   "findings": [
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-12-01T18:04:08.920Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-12-01T18:04:24.034Z",
+     "kind": "action",
+     "action": "navigate",
+     "ok": true,
+     "durationMs": 6414,
+     "summary": null,
+     "args": {
+      "url": "https://www.marriott.com/"
+     }
+    },
+    {
+     "seq": 3,
+     "at": "2026-12-01T18:04:28.718Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 3045,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 4,
+     "at": "2026-12-01T18:04:30.405Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 379,
+     "summary": "looked up saved logins: no match (no match for origin)",
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-12-01T18:04:34.574Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 171,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-12-01T18:20:19.646Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-12-01T18:20:25.254Z",
+     "kind": "action",
+     "action": "type",
+     "ok": false,
+     "durationMs": 152,
+     "summary": "Cannot read properties of null (reading 'group')",
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-12-01T18:20:27.036Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 179,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-12-01T18:20:30.670Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 389,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-12-01T18:20:32.116Z",
+     "kind": "action",
+     "action": "key",
+     "ok": true,
+     "durationMs": 77,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-12-01T18:20:36.362Z",
+     "kind": "action",
+     "action": "type_keys",
+     "ok": true,
+     "durationMs": 2612,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-12-01T18:20:38.398Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 126,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-12-01T18:20:39.012Z",
+     "kind": "action",
+     "action": "save_sign_in",
+     "ok": true,
+     "durationMs": 398,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-12-01T18:20:43.391Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 918,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-12-01T18:20:43.408Z",
+     "kind": "note",
+     "action": "extension",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-12-01T18:20:47.342Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-12-01T18:20:48.821Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 149,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 18,
+     "at": "2026-12-01T18:20:52.769Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 314,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 19,
+     "at": "2026-12-01T18:21:37.854Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-12-01T18:21:43.273Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 69,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-12-01T18:21:47.896Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 1172,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 22,
+     "at": "2026-12-01T18:22:10.862Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-12-01T18:22:19.047Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 555,
+     "summary": "looked up saved logins: 1 match",
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-12-01T18:22:24.159Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the username of the saved login 'www.marriott.com' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-12-01T18:22:25.660Z",
+     "kind": "note",
+     "action": "saved_login_phase",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "typing the password of the saved login 'www.marriott.com' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-12-01T18:22:26.465Z",
+     "kind": "action",
+     "action": "sign_in_with_saved_login",
+     "ok": true,
+     "durationMs": 4565,
+     "summary": "signed in with the saved login 'www.marriott.com' (username o\u2022\u2022\u2022@example.com)",
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-12-01T18:22:32.065Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1203,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-12-01T18:22:36.849Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-12-01T18:22:38.628Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 365,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-12-01T18:22:41.662Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 175,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 31,
+     "at": "2026-12-01T18:24:03.780Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-12-01T18:24:17.131Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 3577,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-12-01T18:24:19.022Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 248,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-12-01T18:24:20.602Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 392,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-12-01T18:24:22.866Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 344,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-12-01T18:24:24.908Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 176,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-12-01T18:24:26.454Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 2554,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-12-01T18:24:29.443Z",
+     "kind": "action",
+     "action": "save_sign_in",
+     "ok": true,
+     "durationMs": 284,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-12-01T18:24:35.609Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1512,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-12-01T18:24:39.985Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-12-01T18:24:56.947Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": false,
+     "durationMs": 15389,
+     "summary": "timed out waiting for button[data-testid=\"sign-in-btn-submit\"]",
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-12-01T18:24:58.640Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 582,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 43,
+     "at": "2026-12-01T18:25:04.966Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 288,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-12-01T18:25:08.242Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 592,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-12-01T18:25:10.754Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-12-01T18:25:13.361Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 1197,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-12-01T18:25:15.955Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 694,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 48,
+     "at": "2026-12-01T18:25:23.421Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 500,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 49,
+     "at": "2026-12-01T18:25:28.947Z",
+     "kind": "action",
+     "action": "type_email_code",
+     "ok": true,
+     "durationMs": 3153,
+     "summary": "typed the code from an email from marriott.com (received 2026-12-01T18:25:08.000Z)",
+     "args": null
+    },
+    {
+     "seq": 50,
+     "at": "2026-12-01T18:25:30.879Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 349,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 51,
+     "at": "2026-12-01T18:25:32.969Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 332,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 52,
+     "at": "2026-12-01T18:25:36.090Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 1031,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 53,
+     "at": "2026-12-01T18:25:50.068Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 3222,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 54,
+     "at": "2026-12-01T18:26:08.441Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 55,
+     "at": "2026-12-01T18:26:10.401Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 224,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 56,
+     "at": "2026-12-01T18:26:13.379Z",
+     "kind": "finish",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 57,
+     "at": "2026-12-01T18:26:13.428Z",
+     "kind": "end",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    }
+   ]
+  },
+  {
+   "id": "05918bb3-a4c1-4f47-8585-0fc1fbba1bb4",
+   "taskId": "00000000-0000-4000-8000-000000000001",
+   "taskName": "ATT - Bill",
+   "status": "failed",
+   "stopReason": "finished",
+   "createdAt": "2026-11-30T20:17:40.167Z",
+   "startedAt": "2026-11-30T20:17:41.212Z",
+   "finishedAt": "2026-11-30T20:22:26.139Z",
+   "activeMs": 223748,
+   "modelMs": 146179,
+   "modelCalls": 72,
+   "models": [
+    "openai:gpt-6-luna",
+    "openai:gpt-6.1-terra"
+   ],
+   "costUsd": 0.07507,
+   "findings": [
+    {
+     "code": "repeated_click",
+     "severity": "warn"
+    },
+    {
+     "code": "repeated_click",
+     "severity": "warn"
+    },
+    {
+     "code": "waited_for_owner",
+     "severity": "info"
+    }
+   ],
+   "steps": [
+    {
+     "seq": 1,
+     "at": "2026-11-30T20:17:45.062Z",
+     "kind": "browser",
+     "action": "fresh_start",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-30T20:17:48.991Z",
+     "kind": "action",
+     "action": "tabs",
+     "ok": true,
+     "durationMs": 124,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-30T20:17:51.466Z",
+     "kind": "action",
+     "action": "saved_logins",
+     "ok": true,
+     "durationMs": 280,
+     "summary": "looked up saved logins: no match",
+     "args": null
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-30T20:17:53.724Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 207,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-30T20:17:56.232Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 295,
+     "summary": "asked a person (login)",
+     "args": {
+      "kind": "login",
+      "input": "credentials"
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-30T20:18:30.060Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-30T20:18:32.844Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 257,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-30T20:18:35.119Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 219,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-30T20:18:36.819Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 153,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-30T20:18:38.287Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 99,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-30T20:18:40.248Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 95,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-30T20:18:41.916Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 174,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-30T20:18:43.502Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 191,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-30T20:18:45.737Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 138,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-30T20:18:47.966Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 138,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-30T20:19:06.360Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-30T20:19:11.134Z",
+     "kind": "handoff",
+     "action": null,
+     "ok": true,
+     "durationMs": 78,
+     "summary": "asked a person (code): a verification code by text",
+     "args": {
+      "kind": "code",
+      "input": "secret"
+     }
+    },
+    {
+     "seq": 18,
+     "at": "2026-11-30T20:19:38.621Z",
+     "kind": "handoff",
+     "action": "answered",
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 19,
+     "at": "2026-11-30T20:19:42.022Z",
+     "kind": "action",
+     "action": "type",
+     "ok": true,
+     "durationMs": 94,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 20,
+     "at": "2026-11-30T20:19:43.984Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 145,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 21,
+     "at": "2026-11-30T20:19:45.852Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 268,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 22,
+     "at": "2026-11-30T20:19:53.407Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 23,
+     "at": "2026-11-30T20:19:54.712Z",
+     "kind": "action",
+     "action": "wait_for",
+     "ok": true,
+     "durationMs": 59,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 24,
+     "at": "2026-11-30T20:19:55.919Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 76,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 25,
+     "at": "2026-11-30T20:19:57.994Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 233,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 26,
+     "at": "2026-11-30T20:19:59.447Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 67,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 27,
+     "at": "2026-11-30T20:20:01.945Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 660,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 28,
+     "at": "2026-11-30T20:20:05.447Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 711,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 29,
+     "at": "2026-11-30T20:20:11.044Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 144,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 30,
+     "at": "2026-11-30T20:20:15.094Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 1949,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 31,
+     "at": "2026-11-30T20:20:17.456Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 366,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 32,
+     "at": "2026-11-30T20:20:19.394Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 94,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 33,
+     "at": "2026-11-30T20:20:22.554Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 173,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 34,
+     "at": "2026-11-30T20:20:24.261Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 71,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 35,
+     "at": "2026-11-30T20:20:26.277Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 189,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 36,
+     "at": "2026-11-30T20:20:28.266Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 237,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 37,
+     "at": "2026-11-30T20:20:29.621Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 68,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 38,
+     "at": "2026-11-30T20:20:35.235Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 274,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 39,
+     "at": "2026-11-30T20:20:38.691Z",
+     "kind": "action",
+     "action": "click_at",
+     "ok": true,
+     "durationMs": 395,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 40,
+     "at": "2026-11-30T20:20:41.333Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 41,
+     "at": "2026-11-30T20:20:44.855Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 2071,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 42,
+     "at": "2026-11-30T20:20:48.558Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": false,
+     "durationMs": 1571,
+     "summary": "failed (PARSE_FAILED)",
+     "args": null
+    },
+    {
+     "seq": 43,
+     "at": "2026-11-30T20:20:50.642Z",
+     "kind": "action",
+     "action": "file_info",
+     "ok": true,
+     "durationMs": 302,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 44,
+     "at": "2026-11-30T20:20:52.437Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 168,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 45,
+     "at": "2026-11-30T20:20:54.686Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 244,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 46,
+     "at": "2026-11-30T20:20:57.098Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 100,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 47,
+     "at": "2026-11-30T20:20:59.401Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 161,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 48,
+     "at": "2026-11-30T20:21:05.019Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 340,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 49,
+     "at": "2026-11-30T20:21:08.553Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 126,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 50,
+     "at": "2026-11-30T20:21:13.782Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 165,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 51,
+     "at": "2026-11-30T20:21:15.234Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 103,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 52,
+     "at": "2026-11-30T20:21:17.388Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 311,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 53,
+     "at": "2026-11-30T20:21:18.945Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 218,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 54,
+     "at": "2026-11-30T20:21:21.028Z",
+     "kind": "action",
+     "action": "evaluate",
+     "ok": true,
+     "durationMs": 230,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 55,
+     "at": "2026-11-30T20:21:23.293Z",
+     "kind": "action",
+     "action": "press",
+     "ok": true,
+     "durationMs": 501,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 56,
+     "at": "2026-11-30T20:21:26.284Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 170,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 57,
+     "at": "2026-11-30T20:21:31.331Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 100,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 58,
+     "at": "2026-11-30T20:21:33.533Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 112,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 59,
+     "at": "2026-11-30T20:21:36.021Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 215,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 60,
+     "at": "2026-11-30T20:21:37.212Z",
+     "kind": "action",
+     "action": "text",
+     "ok": true,
+     "durationMs": 65,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 61,
+     "at": "2026-11-30T20:21:38.993Z",
+     "kind": "action",
+     "action": "elements",
+     "ok": true,
+     "durationMs": 193,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 62,
+     "at": "2026-11-30T20:21:40.975Z",
+     "kind": "action",
+     "action": "click",
+     "ok": true,
+     "durationMs": 166,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 63,
+     "at": "2026-11-30T20:21:43.358Z",
+     "kind": "note",
+     "action": "busy_wait",
+     "ok": true,
+     "durationMs": 0,
+     "summary": "Waited 2 s for the page to finish loading.",
+     "args": null
+    },
+    {
+     "seq": 64,
+     "at": "2026-11-30T20:21:46.413Z",
+     "kind": "action",
+     "action": "wait_for_download",
+     "ok": true,
+     "durationMs": 1748,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 65,
+     "at": "2026-11-30T20:21:49.450Z",
+     "kind": "action",
+     "action": "file_read",
+     "ok": false,
+     "durationMs": 752,
+     "summary": "failed (PARSE_FAILED)",
+     "args": null
+    },
+    {
+     "seq": 66,
+     "at": "2026-11-30T20:21:51.739Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 17,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 67,
+     "at": "2026-11-30T20:21:56.960Z",
+     "kind": "action",
+     "action": "connections_list",
+     "ok": true,
+     "durationMs": 7,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 68,
+     "at": "2026-11-30T20:21:59.201Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 540,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 69,
+     "at": "2026-11-30T20:22:02.658Z",
+     "kind": "finish",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 70,
+     "at": "2026-11-30T20:22:03.197Z",
+     "kind": "routing",
+     "action": null,
+     "ok": true,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 71,
+     "at": "2026-11-30T20:22:08.737Z",
+     "kind": "observe",
+     "action": "look",
+     "ok": true,
+     "durationMs": 5,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 72,
+     "at": "2026-11-30T20:22:15.062Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 562,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 73,
+     "at": "2026-11-30T20:22:15.888Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 780,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 74,
+     "at": "2026-11-30T20:22:16.630Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 509,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 75,
+     "at": "2026-11-30T20:22:17.534Z",
+     "kind": "action",
+     "action": "docs_search",
+     "ok": true,
+     "durationMs": 790,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 76,
+     "at": "2026-11-30T20:22:25.261Z",
+     "kind": "finish",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    },
+    {
+     "seq": 77,
+     "at": "2026-11-30T20:22:25.307Z",
+     "kind": "end",
+     "action": null,
+     "ok": false,
+     "durationMs": 0,
+     "summary": null,
+     "args": null
+    }
+   ]
+  }
+ ]
+}

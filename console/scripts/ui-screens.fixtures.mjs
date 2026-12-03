@@ -624,6 +624,44 @@ const usageSeries = [
   return { key: m.key, label: m.label, tokens, costUsd: tokens.map((t) => Math.round(t * m.price * 1e6) / 1e6), requests: tokens.map((t) => Math.max(1, Math.round(t / 9000))) };
 });
 const usageSum = (k) => usageSeries.reduce((a, s) => a + s[k].reduce((x, y) => x + y, 0), 0);
+// Weekly review (E59.7, #1298): a week like the owner's AT&T and Marriott runs, with long task names and every section filled.
+const REVIEW_RUN = '33333332-3333-4333-8333-333333333333';
+const runReview = {
+  version: 1, weekStart: '2026-11-30', from: '2026-11-30T06:00:00.000Z', to: '2026-12-07T06:00:00.000Z', timeZone: 'America/Chicago', computedAt: '2026-12-07T14:00:00.000Z',
+  overall: { runs: 7, finished: 7, succeeded: 5, failed: 1, cancelled: 1, successRate: 0.714, costUsd: 0.327489 },
+  failures: [
+    { taskId: null, task: 'ATT - Bill: download the three newest bills, file them in Drive and log them in the spreadsheet', runs: 2, failed: 1, cancelled: 0, stopReasons: [{ reason: 'failed', runs: 1 }], exampleRuns: [REVIEW_RUN] },
+    { taskId: null, task: 'ATT keep-alive', runs: 2, failed: 0, cancelled: 1, stopReasons: [{ reason: 'cancelled', runs: 1 }], exampleRuns: [REVIEW_RUN] },
+  ],
+  signIn: [
+    { site: 'att.com', runs: 4, askedForLogin: 3, askedForCode: 1, codeByText: 1, noSavedLogin: 2, savedLoginRejected: 1, codeFailed: 0, slowAfterSignIn: 2, exampleRuns: [REVIEW_RUN] },
+    { site: 'marriott.com', runs: 3, askedForLogin: 6, askedForCode: 0, codeByText: 0, noSavedLogin: 3, savedLoginRejected: 1, codeFailed: 3, slowAfterSignIn: 0, exampleRuns: [REVIEW_RUN] },
+  ],
+  slowSteps: [
+    { runId: REVIEW_RUN, task: 'ATT keep-alive', seq: 21, tool: 'page_loading', ms: 182000, summary: 'The page is still loading after 182 s (spinner).' },
+    { runId: REVIEW_RUN, task: 'Marriott - Keep Alive', seq: 41, tool: 'wait_for', ms: 15389, summary: 'timed out waiting for button[data-testid="sign-in-btn-submit"]' },
+  ],
+  time: { runs: 7, totalMs: 5821274, modelMs: 2978587, browserMs: 287754, siteMs: 660119, ownerMs: 1606813, otherMs: 288001, modelUnmeasuredRuns: 0 },
+  repeatedCards: [{ runId: REVIEW_RUN, task: 'Marriott - Keep Alive', kind: 'login', cards: 4 }],
+  notifications: [{ runId: REVIEW_RUN, task: 'ATT keep-alive', seq: 47, channels: { browser: 'sent', push: 'failed', email: 'sent' } }],
+  recordings: [{ runId: REVIEW_RUN, task: 'Marriott Folios', status: 'ready', frames: 3000, longestGapMs: 42000 }],
+  healthChecks: [
+    { taskId: null, task: 'ATT keep-alive', runId: REVIEW_RUN, problem: 'cancelled' },
+    { taskId: null, task: 'Marriott - Keep Alive', runId: '33333331-3333-4333-8333-333333333333', problem: 'asked_login' },
+  ],
+  runFindings: [{ code: 'waited_for_owner', severity: 'info', runs: 7 }, { code: 'loop', severity: 'warn', runs: 3 }],
+  findings: [
+    { code: 'sign_in_no_saved_login', title: 'marriott.com had no saved login for agents in 3 runs and asked you to sign in 6 times.', fix: 'Save a login for marriott.com in Secrets, with its address on marriott.com, and open it to agents.', link: '/settings/secrets', runs: 3, weight: 7.5, exampleRuns: [REVIEW_RUN, '33333331-3333-4333-8333-333333333333'] },
+    { code: 'health_check_failed', title: 'The health check Marriott - Keep Alive failed 2 times (asked for the sign-in).', fix: 'Save or update the login it uses, then run it once and tick Keep me signed in.', link: '/tasks', runs: 2, weight: 5, exampleRuns: [REVIEW_RUN] },
+    { code: 'sign_in_no_saved_login', title: 'att.com had no saved login for agents in 2 runs and asked you to sign in 3 times.', fix: 'Save a login for att.com in Secrets, with its address on att.com, and open it to agents.', link: '/settings/secrets', runs: 2, weight: 5, exampleRuns: [REVIEW_RUN] },
+    { code: 'model_time', title: 'The model took 71% of the running time (50 min over 7 runs).', fix: 'Pick a faster model for the Standard tier in Agent policies.', link: '/settings/agent-policies', runs: 7, weight: 3.5, exampleRuns: [] },
+  ],
+  summary: 'Most of the week went to signing in: marriott.com never matched a saved login and att.com loaded for minutes after sign-in. Save the Marriott login with its marriott.com address first.',
+};
+const runReviewList = { reviews: [
+  { weekStart: '2026-11-30', computedAt: '2026-12-07T14:00:00.000Z', notifiedAt: '2026-12-07T14:00:01.000Z', runs: 7, findings: 4, top: runReview.findings[0].title },
+  { weekStart: '2026-11-23', computedAt: '2026-11-30T14:00:00.000Z', notifiedAt: '2026-11-30T14:00:01.000Z', runs: 3, findings: 1, top: null },
+] };
 // Runs Analytics (E53.5, #1073): /runs/stats and /admin/runs/stats, a month of days and a breakdown with a long task name.
 const dist = (p50, p90, n = 40) => ({ n, sum: p50 * n, mean: p50, min: 0, p50, p90, max: p90 * 2 });
 const statsGroup = (runs, ok = 0.85) => {
@@ -745,6 +783,9 @@ export const RESPONSES = {
   'GET /home/summary': homeSummary,
   'GET /usage/report': usageReport,
   'GET /runs/stats': runStats,
+  'GET /runs/reviews': runReviewList,
+  'GET /runs/reviews/latest': runReview,
+  'GET /runs/reviews/2026-11-30': runReview,
   'GET /admin/runs/stats': runStats,
   'GET /runs/counts': runCounts,
   'GET /runs/retention': { keepDays: 90, keepPerTask: 200, keepFailedDays: null, saved: true, maxKeepDays: 365, floorHours: 24 },

@@ -1,13 +1,14 @@
-import { Controller, Get, Logger, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, Get, HttpCode, Logger, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
 import { SettingsResolver } from '@marinoscar/platform-api/settings';
 
-import { AdminRunStatsQueryDto, RunDiagnosticsResponseDto, RunStatsQueryDto, RunStatsResponseDto, TaskConsistencyQueryDto, TaskConsistencyResponseDto } from '../openapi/run-insights.responses';
+import { AdminRunStatsQueryDto, RunDiagnosticsResponseDto, RunReviewExportResponseDto, RunReviewListResponseDto, RunReviewResponseDto, RunStatsQueryDto, RunStatsResponseDto, TaskConsistencyQueryDto, TaskConsistencyResponseDto } from '../openapi/run-insights.responses';
 import { RunInsightsService } from './run-insights.service';
 import { RunStatsService } from './run-stats.service';
+import { RunReviewService, WEEK_KEY } from './run-review.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** What a run's steps say about how it went (E52.6, #1021). */
@@ -18,7 +19,62 @@ export class RunInsightsController {
     private readonly insights: RunInsightsService,
     private readonly stats: RunStatsService,
     private readonly settings: SettingsResolver,
+    private readonly reviews: RunReviewService,
   ) {}
+
+  // The weekly run review (E59.7, #1298). Static paths: matched before the runs controller's `GET :id`.
+  @Get('reviews')
+  @ApiOperation({
+    summary: 'Your weekly run reviews',
+    description: "The caller's stored weekly reviews, newest week first (at most 26): the week, when it was computed and sent, its run count, how many findings and the top one. Permission `runs:read`.",
+  })
+  @ApiDataResponse(RunReviewListResponseDto)
+  @Auth({ permissions: ['runs:read'] })
+  async reviewList(@CurrentUser('id') userId: string) {
+    return { reviews: await this.reviews.list(userId) };
+  }
+
+  @Post('reviews')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Compute last week's review now",
+    description:
+      "Computes (and stores, replacing any earlier one) the review of the caller's last complete week (Monday to Sunday in their profile time zone), as the Monday job does, without a notification. Deterministic rules on server-recorded facts only; never a run's reasoning. Permission `runs:read`.",
+  })
+  @ApiDataResponse(RunReviewResponseDto)
+  @Auth({ permissions: ['runs:read'] })
+  reviewNow(@CurrentUser('id') userId: string) {
+    return this.reviews.computeNow(userId);
+  }
+
+  @Get('reviews/:week')
+  @ApiOperation({
+    summary: 'One weekly run review',
+    description:
+      "The review of the week starting on `week` (its Monday, YYYY-MM-DD), or `latest`: failures and stop reasons by task, sign-in problems by site, the slowest steps, model vs browser vs waiting time, repeated cards, notifications not delivered, recordings with gaps, failed health checks, the run findings per code and the ranked findings with their one-line fixes. 404 `RUN_REVIEW_NOT_FOUND`. Permission `runs:read`.",
+  })
+  @ApiDataResponse(RunReviewResponseDto)
+  @Auth({ permissions: ['runs:read'] })
+  review(@CurrentUser('id') userId: string, @Param('week') week: string) {
+    return this.reviews.get(userId, this.week(week));
+  }
+
+  @Get('reviews/:week/export')
+  @ApiOperation({
+    summary: 'Export a weekly run review as JSON',
+    description:
+      "The review plus the week's run dataset tables (`datasets.runs.rows`, `datasets.findings.rows`), masked like the run dataset: the file `scripts/runs/analyze-dataset.mjs` and the analyze-runs skill read. Never a screenshot, a recording, a step's reasoning or a secret. Permission `runs:read`.",
+  })
+  @ApiDataResponse(RunReviewExportResponseDto)
+  @Auth({ permissions: ['runs:read'] })
+  reviewExport(@CurrentUser('id') userId: string, @Param('week') week: string) {
+    return this.reviews.exportJson(userId, this.week(week));
+  }
+
+  private week(week: string): string {
+    if (week !== 'latest' && !WEEK_KEY.test(week)) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'week must be YYYY-MM-DD or latest' });
+    return week;
+  }
 
   /** A static path: the router matches it before the runs controller's `GET :id`. */
   @Get('stats')

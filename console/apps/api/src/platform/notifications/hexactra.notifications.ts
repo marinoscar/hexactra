@@ -46,6 +46,8 @@ export const DELIVERY_FAILED_EVENT = 'deliveries.failed';
 export const MAIL_TRIGGER_ATTENTION_EVENT = 'mail_triggers.attention';
 /** A health check failed (E59.2): a run of a task with the check on failed, got stuck, had to ask for a sign-in or a code, or was slow. Once per run. */
 export const TASK_HEALTH_CHECK_FAILED_EVENT = 'tasks.health_check_failed';
+/** The weekly run review is ready (E59.7): once per owner and week, Monday 08:00 their time, with the top 3 findings and their fixes. */
+export const RUN_WEEKLY_REVIEW_EVENT = 'runs.weekly_review';
 
 const str = (d: unknown, k: string) => (typeof (d as Record<string, unknown>)[k] === 'string' ? String((d as Record<string, unknown>)[k]) : '');
 const trim = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -215,6 +217,13 @@ const retentionNotice: BrowserNotificationTemplate = (d) => {
     body: `Runs older than ${Number.isFinite(days) && days > 0 ? days : 90} days will be removed starting tomorrow. Change this in Settings → Run history.`,
     link: '/settings/run-history',
   };
+};
+
+/** Where the weekly review is read: the reviewed week's page. */
+export const weeklyReviewLink = (d: unknown): string => (str(d, 'weekStart') ? `/runs/review?week=${encodeURIComponent(str(d, 'weekStart'))}` : '/runs/review');
+const weeklyReview: BrowserNotificationTemplate = (d) => {
+  const lines = Array.isArray((d as { lines?: unknown }).lines) ? ((d as { lines: unknown[] }).lines.filter((l) => typeof l === 'string') as string[]) : [];
+  return { title: str(d, 'title') || 'Weekly run review', body: trim(lines.map((l, i) => `${i + 1}. ${l}`).join(' '), 240), link: weeklyReviewLink(d) };
 };
 
 /** What the console tells people about their browser agents. */
@@ -441,6 +450,17 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
     },
     browserTemplate: mailTriggerAttention,
   },
+  {
+    event: {
+      key: RUN_WEEKLY_REVIEW_EVENT,
+      label: 'Weekly run review',
+      description: 'Every Monday at 08:00 your time: what failed, what was slow and what to fix in last week\'s runs, top 3 with their fixes. Only in a week with runs.',
+      channels: ['browser', ...PUSH, 'email'],
+      defaultEnabled: true,
+    },
+    emailTemplate: 'run-review',
+    browserTemplate: weeklyReview,
+  },
 ];
 
 /**
@@ -505,6 +525,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === KGRAPH_REUSE_ON_EVENT) return { tag: `kgraph-reuse-${str(data, 'taskId') || 'on'}`.slice(0, 64), urgency: 'low' };
   if (event.key === KGRAPH_SUSPENDED_EVENT) return { tag: `kgraph-${str(data, 'versionId') || 'suspended'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === TASK_PREFLIGHT_FAILED_EVENT) return { tag: `preflight-${str(data, 'scheduleId') || 'task'}`.slice(0, 64), urgency: 'normal' };
+  if (event.key === RUN_WEEKLY_REVIEW_EVENT) return { tag: `weekly-review-${str(data, 'weekStart') || 'week'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === SCHEDULE_FAILING_EVENT) return { tag: `schedule-${str(data, 'scheduleId') || 'failing'}`, urgency: 'normal' };
   return null;
 };

@@ -481,9 +481,30 @@ model RunBatchItem {
   @@map("run_batch_items")
 }
 
+/// The weekly run review of one owner (E59.7, #1298, docs/runs.md "The weekly run review"): computed every Monday from server-recorded
+/// run facts only (never `reasoning`), one row per owner and week. Counts, codes, run ids, task names and masked step summaries.
+model RunReview {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// The reviewed week's Monday (YYYY-MM-DD) in `time_zone`.
+  weekStart  String    @map("week_start") @db.VarChar(10)
+  timeZone   String    @map("time_zone") @db.VarChar(64)
+  /// The review (`RunReview` in src/run-insights/run-review.ts).
+  review     Json
+  computedAt DateTime  @default(now()) @map("computed_at") @db.Timestamptz
+  /// When the owner was told (the notification and email); null before, or when nothing was sent.
+  notifiedAt DateTime? @map("notified_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart])
+  @@map("run_reviews")
+}
+
 extend model User {
   tasks Task[]
   runs  Run[]
   runBatches RunBatch[]
   runRecordings RunRecording[]
+  runReviews RunReview[]
 }

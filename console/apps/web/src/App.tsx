@@ -79,6 +79,7 @@ import { AgentCeilingsPage } from './pages/AgentCeilingsPage';
 import { RunHistorySettingsPage } from './pages/RunHistorySettingsPage';
 import { AdminUsagePage, MyUsagePage } from './pages/UsagePage';
 import { AdminRunAnalyticsPage, MyRunAnalyticsPage } from './pages/RunAnalyticsPage';
+import { RunReviewPage } from './pages/RunReviewPage';
 import { BenchmarkComparePage } from './pages/BenchmarkComparePage';
 import { BenchmarkNewPage } from './pages/BenchmarkNewPage';
 import { BenchmarkPage } from './pages/BenchmarkPage';
@@ -287,6 +288,8 @@ export function AppRoutes() {
           <Route path="runs" element={<Gate permission="runs:read"><RunsPage /></Gate>} />
           {/* Runs Analytics (E53.5, #1073): `runs:read` is what GET /api/runs/stats enforces; declared before runs/:id. */}
           <Route path="runs/analytics" element={<Gate permission="runs:read"><MyRunAnalyticsPage /></Gate>} />
+          {/* Weekly review (E59.7, #1298): `runs:read` is what GET /api/runs/reviews enforces; declared before runs/:id. */}
+          <Route path="runs/review" element={<Gate permission="runs:read"><RunReviewPage /></Gate>} />
           <Route path="runs/:id" element={<Gate permission="runs:read"><RunDetailPage /></Gate>} />
           <Route path="fleet" element={<Gate permission="fleet:read"><FleetPage /></Gate>} />
           <Route path="fleet/hosts/:id/desktop" element={<Gate permission="fleet:desktop"><DesktopPage /></Gate>} />
