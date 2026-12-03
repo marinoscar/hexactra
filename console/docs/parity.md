@@ -191,6 +191,14 @@ Epic E58 (#1207): a goal that names a Drive folder or a sheet works on Google. *
 - **The agent's side** (E58.1, #1208; E58.6, #1213) is not a client capability: an empty Drive search on a narrow connection says why, and a write the owner switched on runs without a question ([connections.md](connections.md#the-drive-permission-e584), [approvals.md](approvals.md#connection-rules-e397)). Hosted AI apps still reach a connection only through a run the owner set up.
 - **The task form's deliveries section** (E58.5, #1212) is renamed **Notify me and send results** in the web app, with email and webhook first and the spreadsheet row and folder under **More: export without the agent**. The `deliveries.manage` row is unchanged: the same routes, CLI and SDK, and still **no MCP tool creates or changes a delivery**. Where the agent's own work goes is written in the goal ([task-builder.md](task-builder.md#writing-a-goal-that-saves-to-drive-e585)).
 
+## What health checks added (E59.2)
+
+Rides on the task capabilities; the registry row it adds is `tasks.health`.
+
+| Capability | REST | MCP | CLI | TUI | SDK | Web | Android |
+|---|---|---|---|---|---|---|---|
+| Health checks: a task's keep-alive runs double as health checks, with the last check per task and "signed in as of" per site (`tasks.health`, #1293, [runs.md](runs.md#health-checks)) | **Implemented.** `GET /api/tasks/health`, `PUT /api/tasks/{id}/health` | **Not offered, because** a failed check reaches the owner as a notification and the switch is the owner's | **Implemented.** `hexactra tasks health [<task> --on\|--off\|--default] [--json]` | **Not offered, because** the TUI is for watching and answering | Typed through `hx.api` | **Implemented.** The Tasks page's Health column, the task page's Health check switch, Home's Health checks block | The notification `tasks.health_check_failed`; the rest through the web app |
+
 ## The Android column
 
 The Android app opens the console in a Trusted Web Activity, so every page above is there.

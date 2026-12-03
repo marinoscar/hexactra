@@ -144,6 +144,9 @@ model Task {
   // composed from app:schedules.prisma
   schedules TaskSchedule[]
 
+  // composed from app:task-health.prisma
+  health TaskHealth?
+
   // composed from app:task-improvements.prisma
   improvements TaskImprovement[]
 

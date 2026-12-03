@@ -281,6 +281,11 @@ export class RunDeleteService {
       let files: { id: string; storageKey: string | null }[] = [];
       // `last_run_id` is a plain column, not a foreign key: forget the deleted runs.
       if (goneIds.length > 0) await tx.taskSchedule.updateMany({ where: { userId, lastRunId: { in: goneIds } }, data: { lastRunId: null } });
+      // A task's health check (E59.2) keeps its verdict in words; the run it points at is cleared.
+      if (goneIds.length > 0) {
+        await tx.taskHealth.updateMany({ where: { task: { userId }, lastRunId: { in: goneIds } }, data: { lastRunId: null } });
+        await tx.taskHealth.updateMany({ where: { task: { userId }, notifiedRunId: { in: goneIds } }, data: { notifiedRunId: null } });
+      }
       // The AI app activity (#465) outlives the run (it is the audit trail): its pointers to the run are forgotten.
       if (goneIds.length > 0) {
         await tx.mcpActivity.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });

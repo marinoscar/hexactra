@@ -10,6 +10,8 @@ import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useOptionalAuth } from '@marinoscar/platform-web/identity/headless';
 
 import { NeedsReconnectBlock } from '../connections/NeedsReconnectBlock';
+import { HealthBlock } from '../taskHealth/HealthBlock';
+import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { chatPaths } from '../components/chatThread';
 import { useInboxCount } from '../components/InboxCountProvider';
 import { useNow } from '../components/RunActivity';
@@ -189,6 +191,8 @@ export function OverviewPage() {
   const timeZone = useProfileTimeZone();
   const { summary, error, loadedAt, reload } = useHomeSummary();
   const noApps = useNoConnectedApps();
+  // Health checks (E59.2): the block shows only while a task is one.
+  const { health } = useTaskHealth();
   const goalInput = useRef<HTMLInputElement | null>(null);
   const answer = useApiAction('Could not send the answer');
   const [onboarded, setOnboarded] = useState(readOnboarded);
@@ -230,7 +234,7 @@ export function OverviewPage() {
   const stale = error !== null && summary !== null;
   // What each column holds; an empty column (or an empty grid) is not rendered at all.
   const main = summary !== null && !checklist && (canRun || summary.recentRuns !== null);
-  const side = summary !== null && ((!checklist && (summary.upcoming !== null || summary.week !== null)) || summary.fleet !== null);
+  const side = summary !== null && ((!checklist && (summary.upcoming !== null || summary.week !== null || !!health?.items.some((i) => i.on))) || summary.fleet !== null);
   const dim = stale ? { opacity: 0.6 } : {};
 
   return (
@@ -334,6 +338,11 @@ export function OverviewPage() {
                   {!checklist && summary.upcoming && (
                     <Slot order={2}>
                       <UpNextBlock upcoming={summary.upcoming} now={now} timeZone={timeZone} />
+                    </Slot>
+                  )}
+                  {!checklist && health && health.items.some((i) => i.on) && (
+                    <Slot order={2}>
+                      <HealthBlock health={health} />
                     </Slot>
                   )}
                   {!checklist && summary.week && (

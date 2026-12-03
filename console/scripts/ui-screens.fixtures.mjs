@@ -685,6 +685,14 @@ export const RESPONSES = {
     secrets: { agentUse: { enabled: true } },
   },
   'GET /tasks': tasksList,
+  // Health checks (E59.2): "Check fare" is a failing keep-alive (a password question after its saved login), the second task is off.
+  'GET /tasks/health': {
+    items: [
+      { taskId: IDS.task, taskName: 'Check fare', on: true, source: 'default', site: 'marriott.com', status: 'failed', problem: 'asked', reason: 'marriott.com asked for the password (saved login rejected)', fix: 'Update your saved login for marriott.com with the password that works now, then run the task again.', lastRunId: IDS.finishedRun, checkedAt: iso(-3 * 3_600_000), signedInAt: iso(-7 * 86_400_000) },
+      { taskId: SECOND_TASK, taskName: 'Weekly groceries order with a long task name that wraps on a phone', on: false, source: 'default', site: null, status: null, problem: null, reason: null, fix: null, lastRunId: null, checkedAt: null, signedInAt: null },
+    ],
+    sites: [{ site: 'marriott.com', signedInAt: iso(-7 * 86_400_000), status: 'failed' }],
+  },
   // The task page (#428) reads the task with its summary, and its statistics.
   [`GET /tasks/${IDS.task}`]: taskRows[0],
   // A proposal for a better goal (E52.9): ready, with a change, its evidence and a site fact.
