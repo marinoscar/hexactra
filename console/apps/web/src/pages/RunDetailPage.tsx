@@ -26,7 +26,8 @@ import { RunDetails, counted } from '../components/RunDetails';
 import { RunGoal } from '../components/RunGoal';
 import { runLabel } from '../components/runLabel';
 
-import { fetchRunScreenshot, subscribeRun } from '../live';
+import { subscribeRun } from '../live';
+import { useRunFrame } from '../components/useRunFrame';
 import { ActionOverlay, frameCaption, RunActivityBar, useNow } from '../components/RunActivity';
 import { RunBudgetMeter, RunHeaderChips, RunResultText, RunStopReason } from '../components/RunBudgetMeter';
 import { runCost } from '../components/runBudget';
@@ -89,8 +90,8 @@ function BarAction({ label, short, Icon, color, disabled, onClick, menu }: { lab
  * result takes that place and the timeline the full width.
  *
  * Steps and status arrive over the run's event
- * stream, with what it is doing right now (#379); while the run is live, the browser's screenshot refreshes every
- * 2 s and the viewer link lets a person take over.
+ * stream, with what it is doing right now (#379); while the run is live, the browser is shown as a live stream (#1300; the
+ * screenshot every 2 s from a node without one) and the viewer link lets a person take over.
  */
 /** "Used: My wife, Checking account" (#553): the owner's memories the run's goal used, each a link to Memories. */
 export function UsedMemories({ memories }: { memories: Run['memories'] }) {
@@ -141,10 +142,6 @@ export function RunDetailPage() {
   /** A failed Delete or Run again; the page stays as it is. */
   const [actionError, setActionError] = useState<string | null>(null);
   const confirm = useConfirm();
-  const [shot, setShot] = useState<string | null>(null);
-  /** When the shown frame was taken, and whether the latest fetch failed (#379). */
-  const [shotAt, setShotAt] = useState<number | null>(null);
-  const [shotFailing, setShotFailing] = useState(false);
   /** The frame's pixel size, to place where the agent acts on it (#381). */
   const [shotSize, setShotSize] = useState<{ width: number; height: number } | null>(null);
   const [watch, setWatch] = useState(true);
@@ -252,34 +249,11 @@ export function RunDetailPage() {
     });
   }, [id, isLive, load]);
 
-  // The browser, every 2 s while watching a live run.
-  useEffect(() => {
-    if (!id || !isLive || !watch) return;
-    let stopped = false;
-    let current: string | null = null;
-    const next = async () => {
-      const url = await fetchRunScreenshot(id).catch(() => null);
-      if (stopped) {
-        if (url) URL.revokeObjectURL(url);
-        return;
-      }
-      if (url) {
-        if (current) URL.revokeObjectURL(current);
-        current = url;
-        setShot(url);
-        setShotAt(Date.now());
-      }
-      // A failed fetch keeps the last frame, but the page says how old it is.
-      setShotFailing(!url);
-      timer = setTimeout(() => void next(), 2_000);
-    };
-    let timer = setTimeout(() => void next(), 0);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      if (current) URL.revokeObjectURL(current);
-    };
-  }, [id, isLive, watch]);
+  // The browser while watching a live run: a live stream (#1300), or the screenshot every 2 s from a node without one.
+  const liveFrame = useRunFrame(id ?? null, Boolean(isLive && watch), 2_000);
+  const shot = liveFrame.src;
+  const shotAt = liveFrame.shotAt;
+  const shotFailing = liveFrame.failing;
 
   useEffect(() => {
     if (!id || !isLive) return;

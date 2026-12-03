@@ -174,6 +174,7 @@ pub const HOST_CAPS: &[&str] = &[
     hexactra_core::remote::HOST_CAP_DOWNLOAD_PULL,
     hexactra_core::remote::HOST_CAP_PRINT_PDF,
     hexactra_core::remote::HOST_CAP_SAVE_DIALOG,
+    hexactra_core::remote::HOST_CAP_LIVE_FRAME,
 ];
 
 /// Run until the process is stopped.
@@ -522,6 +523,31 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 );
             }
             Ok(Some(HostWork::Operation(op)))
+                if op.action.is_live_frame() && op.profile == DEFAULT_PROFILE =>
+            {
+                // The live view's picture (#1300), as a task of its own: it
+                // waits up to two seconds for a frame and must not hold up
+                // the poll, nor the run's next action.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, bridge) = (client.clone(), bridge.clone());
+                tokio::spawn(
+                    async move {
+                        let result = bridge
+                            .execute_for(
+                                Some(op.session_id),
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await;
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
+            }
+            Ok(Some(HostWork::Operation(op)))
                 if matches!(
                     op.action,
                     hexactra_core::remote::RemoteAction::SavePull { .. }
@@ -766,7 +792,11 @@ async fn run_launch_mode(
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
-                tracing::info!(op_id = %op.id, kind = op.action.kind(), profile = %op.profile, "executing operation");
+                if op.action.is_live_frame() {
+                    tracing::debug!(op_id = %op.id, profile = %op.profile, "live frame");
+                } else {
+                    tracing::info!(op_id = %op.id, kind = op.action.kind(), profile = %op.profile, "executing operation");
+                }
                 let pool = pool.clone();
                 let client = client.clone();
                 let span = op_span(&op);
@@ -854,7 +884,9 @@ async fn run_launch_mode(
                             tracing::error!(error = %e, profile = %op.profile, "browser unavailable");
                         }
                     }
-                    tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                    if !op.action.is_live_frame() {
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                    }
                     report(&client, host_id, op.id, &result).await;
                 }.instrument(span));
             }
