@@ -7,10 +7,7 @@
 // are carried to a real Chrome over its DevTools protocol. A page function that throws comes back as a null result, as Chrome's
 // `scripting.executeScript` reports it (the cause of "Cannot read properties of null (reading 'group')" in the owner's run).
 // Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
 import { FIELD_DID_NOT_KEEP, PAGE_SCRIPT_FAILED, handleRequest, type BridgeRequest } from '../src/remote';
@@ -58,8 +55,7 @@ class Cdp {
   }
 }
 
-let chrome: ChildProcess | null = null;
-let profile = '';
+let chrome: RealChrome | null = null;
 let tab: Cdp;
 
 async function evaluate<T>(expression: string): Promise<T> {
@@ -89,21 +85,9 @@ const value = (id: string) => evaluate<string>(`document.getElementById(${JSON.s
 
 describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in real headful Chrome (E58.25)', () => {
   beforeAll(async () => {
-    if (!existsSync(CHROME!)) throw new Error(`HEXACTRA_REAL_CHROME=${CHROME} does not exist`);
-    if (!process.env.DISPLAY) throw new Error('no display: run under xvfb-run -a (never headless)');
-    profile = mkdtempSync(join(tmpdir(), 'hexactra-type-'));
     // Headful: a real window on the display (AGENTS.md, "Never a headless browser").
-    chrome = spawn(CHROME!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
-    let port = '';
-    for (let i = 0; i < 100 && !port; i += 1) {
-      await new Promise((r) => setTimeout(r, 100));
-      try {
-        port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]!.trim();
-      } catch {
-        port = '';
-      }
-    }
-    if (!port) throw new Error('Chrome did not open its DevTools port');
+    chrome = await startChrome(CHROME!, 'hexactra-type-');
+    const port = chrome.port;
     const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     tab = await Cdp.open(targets.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
     await tab.send('Page.enable');
@@ -134,11 +118,8 @@ describe.skipIf(!CHROME)('typing into sign-in fields with React-style ids, in re
   afterAll(async () => {
     vi.unstubAllGlobals();
     tab?.close();
-    const exited = chrome && chrome.exitCode === null ? new Promise((r) => chrome!.once('exit', r)) : Promise.resolve();
-    chrome?.kill('SIGTERM');
-    await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
-    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  });
+    await stopChrome(chrome);
+  }, TEARDOWN_MS);
 
   it('types into #\\:r9\\:-email (once-escaped), checks the username landed, and returns only a flag', async () => {
     await load(page());

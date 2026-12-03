@@ -48,6 +48,78 @@ export const UNITS = {
   agent: 'hexactra-node-agent.service',
 } as const;
 
+/**
+ * Automatic updates on an unattended node (#1296, docs/nodes.md "Automatic updates"). The agent runs as `hexactra` and cannot write
+ * `/opt/hexactra`: when a newer release is out and no session is open, it creates an empty request file, and this path unit starts the
+ * root service, which fetches the release from the URL in its own unit file, checks the sha256 and every file, installs it when newer
+ * and restarts the agent. The request carries nothing; the agent can only ask "check now".
+ */
+export const UPDATE_UNITS = {
+  service: 'hexactra-node-update.service',
+  path: 'hexactra-node-update.path',
+} as const;
+
+/** The release the node updates from: the one `hexactra agent install` installs from. */
+export const NODE_RELEASE_URL = 'https://github.com/marinoscar/hexactra/releases/download/agent-latest';
+
+/** The node agent's config directory (its credential, the update request and the pause flag). */
+export const nodeConfigDir = (layout: NodeLayout = DEFAULT_LAYOUT) => `${layout.home}/.config/hexactra`;
+export const updateRequestFile = (layout: NodeLayout = DEFAULT_LAYOUT) => `${nodeConfigDir(layout)}/update-request`;
+/** Present: automatic updates are paused on this node (`hexactra agent auto-update off`). */
+export const nodePauseFile = (layout: NodeLayout = DEFAULT_LAYOUT) => `${nodeConfigDir(layout)}/auto-update-paused`;
+
+export function updateServiceUnit(layout: NodeLayout = DEFAULT_LAYOUT, releaseUrl = NODE_RELEASE_URL): string {
+  if (!/^https:\/\/[^\s"']+$/.test(releaseUrl)) throw new Error('the release URL must be https');
+  return `# Written by \`hexactra agent install --mode unattended\` (#1296). Do not edit: re-run the install.
+# Started by ${UPDATE_UNITS.path} when the agent asks. Installs only a newer release from the URL below whose sha256 and files check out.
+[Unit]
+Description=Hexactra node agent update (a newer release, checksum verified, between runs)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${layout.opt}/agent/current/bin/hexactra-agent self-update --release-url ${releaseUrl} --agent-dir ${layout.opt}/agent --request-file ${updateRequestFile(layout)} --pause-file ${nodePauseFile(layout)} --restart-unit ${UNITS.agent}
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+`;
+}
+
+export function updatePathUnit(layout: NodeLayout = DEFAULT_LAYOUT): string {
+  return `# Written by \`hexactra agent install --mode unattended\` (#1296). Do not edit: re-run the install.
+[Unit]
+Description=Hexactra node agent update request
+
+[Path]
+PathExists=${updateRequestFile(layout)}
+Unit=${UPDATE_UNITS.service}
+
+[Install]
+WantedBy=multi-user.target
+`;
+}
+
+/** The root steps that put the update units in place (staged in `stage`), or none when they are already there and unchanged. */
+export function updateUnitSteps(stage: string, layout: NodeLayout = DEFAULT_LAYOUT, always = false): PrivilegedStep[] {
+  const files: [string, string][] = [
+    [UPDATE_UNITS.service, updateServiceUnit(layout)],
+    [UPDATE_UNITS.path, updatePathUnit(layout)],
+  ];
+  const needed = always || files.some(([n, body]) => !existsSync(join(layout.unitDir, n)) || unitChanges(n, body, layout));
+  if (!needed) return [];
+  const steps: PrivilegedStep[] = [];
+  for (const [n, body] of files) {
+    writeFileSync(join(stage, n), body);
+    steps.push({ what: `install ${n} (automatic updates, #1296)`, argv: ['install', '-m', '0644', '-o', 'root', '-g', 'root', join(stage, n), `${layout.unitDir}/${n}`] });
+  }
+  return steps;
+}
+
+/** Starts the path unit (after a daemon-reload). */
+export const enableUpdatePathStep = (): PrivilegedStep => ({ what: 'let the agent ask for an update between runs', argv: ['systemctl', 'enable', '--now', UPDATE_UNITS.path] });
+
 export const APT_PACKAGES = [
   'tigervnc-standalone-server',
   'xfce4',
@@ -324,8 +396,10 @@ export function installSteps(
   for (const [n] of files) {
     steps.push({ what: `install ${n}`, argv: ['install', '-m', '0644', '-o', 'root', '-g', 'root', join(o.stage, n), `${layout.unitDir}/${n}`] });
   }
+  steps.push(...updateUnitSteps(o.stage, layout, true));
   steps.push(
     { what: 'reload systemd', argv: ['systemctl', 'daemon-reload'] },
+    enableUpdatePathStep(),
     { what: 'start the desktop and the agent now and at every boot', argv: ['systemctl', 'enable', '--now', UNITS.display, UNITS.session, UNITS.agent] },
     desktopChanged
       ? { what: 'restart the desktop, its session and the agent with this configuration', argv: ['systemctl', 'restart', UNITS.display, UNITS.session, UNITS.agent] }
@@ -336,8 +410,9 @@ export function installSteps(
 
 export function uninstallSteps(o: { purgeProfiles: boolean }, layout: NodeLayout = DEFAULT_LAYOUT): PrivilegedStep[] {
   const steps: PrivilegedStep[] = [
-    { what: 'stop the unattended desktop and agent', argv: ['systemctl', 'disable', '--now', UNITS.agent, UNITS.session, UNITS.display] },
-    { what: 'remove their units', argv: ['rm', '-f', ...Object.values(UNITS).map((u) => `${layout.unitDir}/${u}`)] },
+    // The update path unit exists on nodes installed or updated since #1296 only.
+    { what: 'stop the unattended desktop and agent', argv: ['systemctl', 'disable', '--now', ...(existsSync(join(layout.unitDir, UPDATE_UNITS.path)) ? [UPDATE_UNITS.path] : []), UNITS.agent, UNITS.session, UNITS.display] },
+    { what: 'remove their units', argv: ['rm', '-f', ...[...Object.values(UNITS), ...Object.values(UPDATE_UNITS)].map((u) => `${layout.unitDir}/${u}`)] },
     { what: 'reload systemd', argv: ['systemctl', 'daemon-reload'] },
     { what: `remove ${layout.opt}`, argv: ['rm', '-rf', layout.opt] },
   ];

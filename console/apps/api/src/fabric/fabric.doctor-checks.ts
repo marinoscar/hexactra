@@ -1,6 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DoctorCheckRegistry, type DoctorCheck, type DoctorCheckOutcome } from '@marinoscar/platform-api/doctor';
 
+import { describeNodeVersion, toNodeVersion } from '../fleet/node-version';
 import { FabricClient, FabricError } from './fabric.client';
 
 export const FABRIC_SETTINGS_PATH = '/admin/settings/fabric';
@@ -115,6 +116,49 @@ export class FabricHostsCheck extends FabricCheck {
   }
 }
 
+/**
+ * `fabric.node_versions` (#1296): each online node's agent against the level this console needs, and its automatic updates. A node
+ * older than needed is a warning (it updates itself between runs, or needs `hexactra agent update` once); a failed last automatic
+ * update is a warning too.
+ */
+@Injectable()
+export class FabricNodeVersionsCheck extends FabricCheck {
+  readonly id = 'fabric.node_versions';
+  readonly label = 'Node agents up to date';
+
+  async probe(): Promise<DoctorCheckOutcome> {
+    let hosts;
+    try {
+      hosts = await this.fabric.hosts();
+    } catch (e) {
+      return { status: 'skip', detail: 'Not evaluated: the host list could not be read.', error: message(e) };
+    }
+    const nodes = hosts
+      .filter((h) => h.online && h.mode !== 'container')
+      .map((h) => ({ name: h.name, v: toNodeVersion(h) }));
+    if (!nodes.length) return { status: 'skip', detail: 'No node is online.' };
+    if (nodes.every((n) => n.v === null)) return { status: 'skip', detail: 'The fabric is older than automatic node updates (#1296): update the server.' };
+    const outdated = nodes.filter((n) => n.v?.status === 'outdated');
+    const failed = nodes.filter((n) => n.v?.lastResult === 'failed');
+    const data = {
+      nodes: nodes.length,
+      outdated: outdated.length,
+      autoUpdateOff: nodes.filter((n) => n.v && n.v.autoUpdate !== 'on').length,
+      lastFailed: failed.length,
+    };
+    const lines = nodes.filter((n) => n.v).map((n) => `${n.name}: ${describeNodeVersion(n.v!)}`);
+    if (outdated.length || failed.length) {
+      return {
+        status: 'warn',
+        detail: lines.join(' '),
+        remedy: 'On each node named, run `hexactra agent update` once (it also sets up automatic updates), then `hexactra agent doctor`.',
+        data,
+      };
+    }
+    return { status: 'pass', detail: lines.join(' '), data };
+  }
+}
+
 /** `fabric.events`: the event stream answers as server-sent events. */
 @Injectable()
 export class FabricEventsCheck extends FabricCheck {
@@ -136,4 +180,4 @@ export class FabricEventsCheck extends FabricCheck {
   }
 }
 
-export const FABRIC_DOCTOR_CHECKS = [FabricReachableCheck, FabricTokenCheck, FabricHostsCheck, FabricEventsCheck];
+export const FABRIC_DOCTOR_CHECKS = [FabricReachableCheck, FabricTokenCheck, FabricHostsCheck, FabricNodeVersionsCheck, FabricEventsCheck];

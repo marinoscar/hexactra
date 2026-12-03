@@ -1228,6 +1228,7 @@
         "agent status",
         "agent logs",
         "agent update",
+        "agent auto-update",
         "agent start",
         "agent stop",
         "agent restart",

@@ -76,7 +76,7 @@ With several profiles to sign in, **Fix sign-ins** on the Fleet page takes you t
 
 Manage it with `hexactra agent status | logs | start | stop | restart | uninstall --mode unattended`. `hexactra agent update` updates it too.
 
-**Is a node current?** A console deploy updates the console and the fabric, never a node: run `hexactra agent update` on each node machine (or **Update** on the terminal UI's Agent screen, the same routine). It does everything, and nothing is left for you to restart:
+**Is a node current?** A console deploy updates the console and the fabric, never a node directly. Since #1296 a node updates itself between runs ([Automatic updates](#automatic-updates)); run `hexactra agent update` on each node machine once to set that up, or any time (or **Update** on the terminal UI's Agent screen, the same routine). It does everything, and nothing is left for you to restart:
 
 1. installs the latest agent and restarts the agent services (and the unattended node, with sudo);
 2. restarts the browsers, so Chrome fetches the new extension from its policy within seconds:
@@ -94,6 +94,32 @@ Restarting an unattended node's agent does not close its browsers, and a run doe
 3. waits at most 60 s (never past the action's deadline), then the run goes on with the extension it has. A browser another action is using is never restarted: this happens only right after the agent started the browser. A later start waits again only for a newer released version.
 
 The run's fresh-start step names the extension the browser runs (`…; browser extension 0.2.0.210`), and `hexactra agent doctor` prints one `extension <profile>` line per profile (the version it last connected with, the newest on disk, the released one), a warning when it is older.
+
+### Automatic updates
+
+Since #1296 a node keeps itself current: nothing to run after a console deploy. Run `hexactra agent update` **once** on each node to get it (the agent that updates itself, and on an unattended node its update unit); after that every update is automatic. `hexactra agent update` still works by hand at any time.
+
+**What happens.** The node's agent checks the release it was installed from (`agent-latest`) every hour, and at once when the console says it needs a newer agent (the fabric's answer to each poll names the lowest node level it needs and the newest it knows). When a newer bundle is out:
+
+1. it waits until the node is free: no action in flight, no session open, nothing for two minutes;
+2. it tells the fabric it is updating: from then on no new session is placed on the node, and the fabric confirms that no session is open there (otherwise it waits and tries again in two minutes);
+3. it downloads the bundle, checks its sha256 against the published `.sha256` and every file against the bundle's `BUNDLE.json`, and installs it only when it is a newer build (another commit, built later); anything that does not check out installs nothing;
+4. the agent restarts into the new bundle, which closes its browsers; each starts again at its next run, and the extension is checked at that start (#1255). On an attended node your own Google Chrome is yours and is not restarted: it takes the new extension when it next starts (or run `hexactra agent update`).
+
+**Runs and versions.** The console publishes the lowest node level it needs. A run on a node that is updating, or that is older than needed and updates itself, waits ("Updating the node…", a step in the run) for up to 10 minutes and then starts. A run on an older node that cannot update itself (an agent from before #1296, or automatic updates paused) runs with a note saying to run `hexactra agent update` on it. A newer agent merely being out is harmless: the run goes on and the node installs it between runs.
+
+**Where to see it.** Fleet shows a chip per node (**Agent current**, **Update pending**, **Updating…**, **Update failed**, **Agent outdated**) with the level, the build, whether it updates itself and the last check in its tooltip. The console's Doctor has a **Node agents up to date** check. On the node, `hexactra agent doctor` prints a `node version` line, `hexactra agent auto-update` says what is set, and the agent's journal has an `automatic update check` line per check.
+
+**Pausing it.** `hexactra agent auto-update off` pauses automatic updates on that node (`on` resumes them, default on). It writes one flag file the agent reads (`~/.config/hexactra/auto-update-paused`; on an unattended node `/var/lib/hexactra/.config/hexactra/auto-update-paused`, with sudo).
+
+**Trust model.**
+
+- **One source.** Only the release URL in the node's own configuration is fetched: `https://github.com/marinoscar/hexactra/releases/download/agent-latest` (https only). On an unattended node it is written in the root unit file; nothing the fabric, the console, a page or the agent says changes it.
+- **Checked before anything moves.** The archive's sha256 must equal the published checksum, every file must equal its sha256 in `BUNDLE.json`, and the bundle must hold the agent, the native host and the extension. The bundle is unpacked beside the installed ones and switched in with one atomic rename of the `current` link; a failure leaves the running install untouched, and the previous bundle is kept.
+- **Never older.** Only a build of another commit built later than the running one is installed, so a replayed old release cannot downgrade a node.
+- **Least privilege on an unattended node.** The agent runs as `hexactra` and cannot write `/opt/hexactra`. It only creates an empty request file in its own directory. The path unit `hexactra-node-update.path` then starts the root oneshot `hexactra-node-update.service`, which deletes the request without reading it, fetches and checks the release itself, installs it when newer and restarts `hexactra-node-agent.service`. It writes its result to `/opt/hexactra/agent/update-result.json` (root-owned, readable by the agent). The request can only ask "check now". No sudo, no password, no shell: every command is an argument vector.
+- **Never during a session**, as above: the agent's own view and the fabric's count of open sessions, after the fabric stopped placing new ones.
+- **What the checksum proves.** The checksum is published next to the archive by the same release workflow, so it proves the download is complete and untampered in transit, and that what is installed is exactly what the release holds. It trusts the release itself: whoever can publish to the repository's releases can publish an agent. That is the same trust `hexactra agent install` and `hexactra agent update` already place in it. Pause automatic updates (`hexactra agent auto-update off`) on a node where you want to review each release first.
 
 **A run says "Kept the browser as it was: another session is using the same profile".** An open browser session holds its profile, and a new run does not restart a browser another session uses. A finished run ends its session (#1132), and the console ends any session a finished run left open every 10 minutes. To look and fix it now (#1164):
 
@@ -176,6 +202,7 @@ These hold for every node:
 5. **Watching is the default.** Keyboard and mouse input pass only while you hold the takeover lease, and the fabric enforces it.
 6. **Everything is audited:** opening and closing a desktop, and taking over and releasing it.
 7. **Tokens never appear in URLs or logs.**
+8. **Updates come only from the configured release, checksummed, and only between runs** ([Automatic updates](#automatic-updates)): an unattended node installs them through a root unit the agent can only ask to check.
 
 Also:
 - The unattended desktop runs as a separate `hexactra` user, so a page in its browser cannot reach your home directory.

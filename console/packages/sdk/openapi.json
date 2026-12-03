@@ -87692,6 +87692,110 @@
               "not_reported"
             ],
             "description": "Why profiles may show no sign-in status (#998): fabric_outdated (the fabric is older than sign-in status: update the server), not_reported (the node never reported: update its agent), or ok"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The node agent's level; null for agents older than automatic updates"
+                  },
+                  "build": {
+                    "description": "The commit the agent was built from",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "requiredLevel": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The lowest level this console needs"
+                  },
+                  "latestLevel": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The newest level this console knows"
+                  },
+                  "autoUpdate": {
+                    "type": "string",
+                    "enum": [
+                      "on",
+                      "paused",
+                      "unavailable"
+                    ]
+                  },
+                  "lastResult": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "current",
+                          "waiting",
+                          "installed",
+                          "failed"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The node's last automatic update check"
+                  },
+                  "lastAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "ISO 8601 timestamp"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "updating": {
+                    "type": "boolean",
+                    "description": "Installing an update now: no new run is placed on the host"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "current",
+                      "update_available",
+                      "outdated"
+                    ]
+                  }
+                },
+                "required": [
+                  "level",
+                  "build",
+                  "requiredLevel",
+                  "latestLevel",
+                  "autoUpdate",
+                  "lastResult",
+                  "lastAt",
+                  "updating",
+                  "status"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node agent against what this console needs (#1296); null from a fabric older than it"
           }
         },
         "required": [
@@ -87707,7 +87811,8 @@
           "viewerUrl",
           "profiles",
           "lastSeen",
-          "signinReporting"
+          "signinReporting",
+          "node"
         ]
       },
       "CreateEnrollmentDto": {

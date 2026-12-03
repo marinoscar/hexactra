@@ -99,6 +99,31 @@ enum Commands {
         /// subfolder is ever used.
         #[arg(long, env = "HEXACTRA_DOWNLOADS_DIR")]
         downloads_dir: Option<PathBuf>,
+        /// Automatic updates (#1296): the release this agent checks every
+        /// hour (https only). The CLI installs from the same release.
+        #[arg(long, env = "HEXACTRA_UPDATE_URL", default_value = hexactra_agent::self_update::DEFAULT_RELEASE_URL)]
+        update_url: String,
+    },
+    /// The unattended node's root update (#1296), run by
+    /// `hexactra-node-update.service` when the agent asks: fetches the
+    /// release, checks its sha256 and every file, installs it when newer and
+    /// restarts the agent. Run as root; nothing the agent wrote is read.
+    SelfUpdate {
+        /// The release (https only).
+        #[arg(long, default_value = hexactra_agent::self_update::DEFAULT_RELEASE_URL)]
+        release_url: String,
+        /// The install directory holding the bundles and `current`.
+        #[arg(long, default_value = "/opt/hexactra/agent")]
+        agent_dir: PathBuf,
+        /// The agent's request file (removed first, never read).
+        #[arg(long)]
+        request_file: PathBuf,
+        /// Present: automatic updates are paused on this node.
+        #[arg(long)]
+        pause_file: PathBuf,
+        /// The agent's unit, restarted after an install.
+        #[arg(long)]
+        restart_unit: Option<String>,
     },
     /// Check this node: each browser profile's Google sign-in status, read
     /// from the profile on disk (the Fleet page also shows the live check).
@@ -244,6 +269,10 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Commands::Doctor { profiles_dir } => {
+            let au = updater_config();
+            for line in hexactra_agent::self_update::doctor_lines(&au) {
+                println!("{line}");
+            }
             let dir = profiles_dir.unwrap_or_else(|| data_dir().join("profiles"));
             println!("profiles in {}", dir.display());
             for line in hexactra_agent::signin::doctor_lines(&dir) {
@@ -276,6 +305,27 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Commands::SelfUpdate {
+            release_url,
+            agent_dir,
+            request_file,
+            pause_file,
+            restart_unit,
+        } => {
+            let release = hexactra_agent::self_update::HttpRelease::new(&release_url)?;
+            let rec = hexactra_agent::self_update::apply(
+                &release,
+                &hexactra_agent::self_update::ApplyOptions {
+                    agent_dir,
+                    request_file,
+                    pause_file,
+                    restart_unit,
+                },
+            )
+            .await;
+            println!("{}", serde_json::to_string(&rec)?);
+            Ok(())
+        }
         Commands::SocketPath => {
             println!("{}", bridge_socket_path().display());
             Ok(())
@@ -301,6 +351,7 @@ async fn main() -> Result<()> {
             files_keep_hours,
             files_min_free_bytes,
             downloads_dir,
+            update_url,
         } => {
             let files = hexactra_agent::files::FilesConfig {
                 files_keep_hours,
@@ -379,12 +430,27 @@ async fn main() -> Result<()> {
                 desktop: desktop_vnc,
                 files,
                 attended: hexactra_agent::files::AttendedEnv::from_process(downloads_dir),
+                // The bundled container is deployed with the console, never updated here.
+                auto_update: match mode {
+                    Some(HostMode::Container) => None,
+                    _ => Some(remote_daemon::AutoUpdate {
+                        cfg: updater_config(),
+                        release_url: update_url,
+                    }),
+                },
             };
             // SIGTERM/SIGINT are handled inside: browsers are closed
             // gracefully so their cookies and storage reach the disk.
             remote_daemon::run(cfg).await
         }
     }
+}
+
+/// How this agent updates itself (#1296): into its own install directory
+/// when it can write there, else through the unattended node's root unit.
+fn updater_config() -> hexactra_agent::self_update::UpdaterConfig {
+    let exe = std::env::current_exe().unwrap_or_default();
+    hexactra_agent::self_update::UpdaterConfig::detect(&config_dir(), &exe)
 }
 
 /// The mode a host reports: the flag, else unattended when the agent

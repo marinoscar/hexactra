@@ -17,6 +17,7 @@ pub mod platform;
 pub mod pool;
 pub mod remote_daemon;
 pub mod save_dialog;
+pub mod self_update;
 pub mod signin;
 pub mod upload;
 

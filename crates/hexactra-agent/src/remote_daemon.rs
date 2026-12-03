@@ -56,6 +56,95 @@ pub struct DaemonConfig {
     /// mode takes its settings from the pool.
     pub files: crate::files::FilesConfig,
     pub attended: crate::files::AttendedEnv,
+    /// Automatic updates (#1296): how this agent installs a newer release,
+    /// and the release it checks. `None`: it reports its level only.
+    pub auto_update: Option<AutoUpdate>,
+}
+
+/// Where automatic updates come from (#1296).
+#[derive(Debug, Clone)]
+pub struct AutoUpdate {
+    pub cfg: crate::self_update::UpdaterConfig,
+    /// The release base URL (https), from the agent's own configuration.
+    pub release_url: String,
+}
+
+/// Starts the automatic updater (#1296). `installed` runs after an attended
+/// install: it stops the agent so its service restarts it into the new one.
+fn spawn_updater<F, Fut>(cfg: &DaemonConfig, installed: F)
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    let Some(au) = cfg.auto_update.clone() else {
+        return;
+    };
+    let release: Arc<dyn crate::self_update::Release> =
+        match crate::self_update::HttpRelease::new(&au.release_url) {
+            Ok(r) => Arc::new(r),
+            Err(e) => {
+                tracing::warn!(error = %e, "automatic updates off: the release URL is not usable");
+                return;
+            }
+        };
+    let updater = Arc::new(crate::self_update::Updater::new(
+        au.cfg,
+        crate::self_update::daemon_shared(),
+    ));
+    tokio::spawn(updater.run(release, installed));
+}
+
+/// The commit this agent was built from, for its poll (#1296).
+fn own_build(cfg: &DaemonConfig) -> Option<String> {
+    cfg.auto_update
+        .as_ref()
+        .and_then(|a| a.cfg.own())
+        .map(|b| b.commit.chars().take(12).collect())
+}
+
+/// Polls with the agent's level and update state, and hands the fabric's
+/// answer to the updater (#1296).
+async fn poll_node(
+    client: &HostClient,
+    host_id: Uuid,
+    status: &HostPollStatus,
+    build: &Option<String>,
+    wait: Duration,
+) -> Result<Option<HostWork>, ClientError> {
+    let shared = crate::self_update::daemon_shared();
+    let report = shared.report(build.clone());
+    let (work, hint) = client
+        .poll_node(host_id, status, Some(&report), wait)
+        .await?;
+    shared.polled(hint, report.updating);
+    let now = std::time::Instant::now();
+    match &work {
+        Some(HostWork::Operation(op)) => {
+            shared
+                .activity
+                .lock()
+                .unwrap()
+                .begin(op.id, Some(op.session_id), now)
+        }
+        Some(HostWork::Command { command }) => {
+            shared.activity.lock().unwrap().begin(command.id, None, now)
+        }
+        Some(HostWork::SessionClosed { session_closed }) => shared
+            .activity
+            .lock()
+            .unwrap()
+            .closed(session_closed.session_id, now),
+        None => {}
+    }
+    Ok(work)
+}
+
+fn finished(id: Uuid) {
+    crate::self_update::daemon_shared()
+        .activity
+        .lock()
+        .unwrap()
+        .end(id, std::time::Instant::now());
 }
 
 fn load_host_id(file: &Option<PathBuf>) -> Option<Uuid> {
@@ -102,6 +191,7 @@ async fn register(client: &HostClient, cfg: &DaemonConfig, previous: Option<Uuid
 }
 
 async fn report(client: &HostClient, host_id: Uuid, op_id: Uuid, result: &OperationResult) {
+    finished(op_id);
     for attempt in 0..3u32 {
         match client.report(host_id, op_id, result).await {
             Ok(()) => return,
@@ -151,6 +241,7 @@ pub fn attach_mode_refusal(command: &HostCommand) -> String {
 }
 
 async fn report_command(client: &HostClient, host_id: Uuid, id: Uuid, result: &OperationResult) {
+    finished(id);
     for attempt in 0..3u32 {
         match client.report_command(host_id, id, result).await {
             Ok(()) => return,
@@ -175,6 +266,10 @@ pub const HOST_CAPS: &[&str] = &[
     hexactra_core::remote::HOST_CAP_PRINT_PDF,
     hexactra_core::remote::HOST_CAP_SAVE_DIALOG,
 ];
+
+/// The exit code after an attended self-update: not 0, so a service with
+/// `Restart=on-failure` starts the new agent (EX_TEMPFAIL).
+pub const RESTART_EXIT_CODE: i32 = 75;
 
 /// Run until the process is stopped.
 pub async fn run(cfg: DaemonConfig) -> Result<()> {
@@ -422,6 +517,23 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
     spawn_attach_signin(&bridge, &client, &current, cfg.poll_wait);
+    let build = own_build(&cfg);
+    {
+        // An attended install: stop so the service starts the new agent
+        // (`Restart=on-failure`: a non-zero exit). The person's own Chrome
+        // is theirs and is not restarted.
+        let client = client.clone();
+        let current = current.clone();
+        spawn_updater(&cfg, move || {
+            let client = client.clone();
+            let current = current.clone();
+            async move {
+                announce_offline(&client, &current).await;
+                hexactra_otel::shutdown();
+                std::process::exit(RESTART_EXIT_CODE);
+            }
+        });
+    }
     let mut backoff = Duration::from_secs(1);
     let mut was_connected = false;
     loop {
@@ -451,7 +563,7 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 },
             )),
         };
-        match client.poll(host_id, &status, wait).await {
+        match poll_node(&client, host_id, &status, &build, wait).await {
             Ok(Some(HostWork::Command { command }))
                 if matches!(command.command, HostCommand::OpenDesktop { .. }) =>
             {
@@ -695,6 +807,24 @@ async fn run_launch_mode(
     }
     let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
     set_current(&current, host_id);
+    let build = own_build(&cfg);
+    {
+        // An attended install: close the browsers (they start again with the
+        // new extension, checked at their start, #1255) and stop so the
+        // service starts the new agent.
+        let client = client.clone();
+        let current = current.clone();
+        let pool = pool.clone();
+        spawn_updater(&cfg, move || {
+            let (client, current, pool) = (client.clone(), current.clone(), pool.clone());
+            async move {
+                announce_offline(&client, &current).await;
+                pool.shutdown().await;
+                hexactra_otel::shutdown();
+                std::process::exit(RESTART_EXIT_CODE);
+            }
+        });
+    }
     {
         // Every profile's offline check runs on the first round (agent start).
         let pool = pool.clone();
@@ -723,7 +853,7 @@ async fn run_launch_mode(
         };
         // Short polls keep the reported running profiles fresh.
         let wait = cfg.poll_wait.min(Duration::from_secs(10));
-        match client.poll(host_id, &status, wait).await {
+        match poll_node(&client, host_id, &status, &build, wait).await {
             Ok(Some(HostWork::Command { command }))
                 if matches!(command.command, HostCommand::OpenDesktop { .. }) =>
             {
@@ -1059,6 +1189,7 @@ mod tests {
                 home: dir.path().join("home"),
                 ..Default::default()
             },
+            auto_update: None,
         };
         // E57.9 (#1143): what the session staged and what it left in
         // `Hexactra/`, and another session's file beside them.
