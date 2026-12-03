@@ -93,6 +93,9 @@ jobs:
           check "app label is Hexactra Console" "application-label(-[a-zA-Z_]+)?:'Hexactra Console'" badging.txt
           check "a launcher entry (activity or alias)" "android.intent.category.LAUNCHER" manifest.txt
           check "the https host binding" "console\.example\.test" manifest.txt
+          # E59.4 (#1295): text-message codes receive a message as it arrives and never read the inbox.
+          check "receives text messages (sign-in codes, E59.4)" "android.permission.RECEIVE_SMS" manifest.txt
+          if grep -q "android.permission.READ_SMS" manifest.txt; then echo "::error::APK check failed: READ_SMS must not be requested"; fail=1; else echo "ok   never reads the SMS inbox"; fi
           exit $fail
 
       - name: Upload test reports

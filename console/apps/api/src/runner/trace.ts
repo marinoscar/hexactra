@@ -40,6 +40,8 @@ export interface AnswerFacts {
   withheld?: boolean | null;
   /** credentials (E58.15): the owner allowed this saved login here (the card's near match) instead of typing a sign-in. */
   nearMatch?: string | null;
+  /** E59.4: the code came from the owner's phone, from a text message of this site (the answer's `phone_sms.<site>` channel). */
+  phoneSite?: string | null;
 }
 
 const MAX_ANSWER = 300;
@@ -55,6 +57,7 @@ export function answerSummary(a: AnswerFacts): string {
   }
   if (a.input === 'credentials' && a.nearMatch) return `The owner allowed the saved login '${maskSensitive(a.nearMatch.replace(/\s+/g, ' ').slice(0, 80)).text}' on this address`;
   if (a.input === 'credentials') return 'The owner provided the sign-in';
+  if (a.input === 'secret' && a.phoneSite) return `Answered by your phone (a text message from ${a.phoneSite})`;
   if (a.input === 'secret') return 'The owner provided it';
   if (a.kind === 'confirmation' || a.input === 'confirm' || a.input === 'none' || a.input === 'takeover') {
     if (a.input === 'confirm' && a.value && a.value !== 'approve') return 'The owner declined';
