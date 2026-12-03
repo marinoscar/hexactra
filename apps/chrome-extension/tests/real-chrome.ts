@@ -33,7 +33,10 @@ export async function startChrome(binary: string, prefix: string, windowSize = '
     detached: true,
   });
   const chrome = { proc, profile, port: '', browserWs: '' };
-  for (let i = 0; i < 100 && !chrome.browserWs; i += 1) {
+  // Until Chrome writes its port, or exits. A first start on a cold runner took 7 to 10 s (#1313), so the bound is 30 s; a Chrome that
+  // exits is reported at once, with how it ended.
+  const exited = () => proc.exitCode !== null || proc.signalCode !== null;
+  for (let i = 0; i < 300 && !chrome.browserWs && !exited(); i += 1) {
     await sleep(100);
     try {
       const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
@@ -43,8 +46,9 @@ export async function startChrome(binary: string, prefix: string, windowSize = '
     }
   }
   if (!chrome.browserWs) {
+    const how = exited() ? `it exited (${proc.signalCode ?? `code ${proc.exitCode}`})` : 'in 30 s';
     await stopChrome(chrome);
-    throw new Error('Chrome did not open its DevTools port');
+    throw new Error(`Chrome did not open its DevTools port: ${how}`);
   }
   return chrome;
 }
