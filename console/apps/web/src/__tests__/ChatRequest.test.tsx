@@ -16,7 +16,7 @@ vi.mock('../live', () => ({
     return () => void live.chat.delete(id);
   },
   subscribeRun: () => () => undefined,
-  fetchRunScreenshot: async () => {
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => {
     live.shots += 1;
     return 'blob:frame';
   },

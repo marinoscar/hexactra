@@ -8,7 +8,7 @@ import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestPlatformHost, type TestApiRequest, type TestPlatformHost } from '@marinoscar/platform-web/testing';
 
 // The page's event stream is not under test here.
-vi.mock('../live', () => ({ subscribeChat: () => () => undefined, subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeChat: () => () => undefined, subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 vi.mock('@marinoscar/platform-web/shell/headless', async (original) => ({ ...(await original<object>()), useShellMainVariant: vi.fn() }));
 
 import { NewRunDialog } from '../components/NewRunDialog';

@@ -8,7 +8,7 @@ import { createTestPlatformHost, type TestApiRequest } from '@marinoscar/platfor
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../live', () => ({ subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 import { draftErrors, draftPatch, toDraft, type AppLimits, type AppPreflight, type ConnectedApp } from '../aiApps/types';
 import { applyStartedBy, startedByValue } from '../components/RunFilterControls';

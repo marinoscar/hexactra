@@ -231,6 +231,7 @@ export class RunLiveController {
       }, LIVE_CHECK_MS),
       setInterval(() => !closed && raw.write(liveMessage({ type: 'keepalive' })), LIVE_KEEPALIVE_MS),
     );
+    for (const t of timers) t.unref?.();
   }
 
   /**

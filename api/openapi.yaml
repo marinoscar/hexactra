@@ -4422,6 +4422,61 @@ components:
             - record_stop
       - type: object
         description: |-
+          The newest picture of the session's tab for the console's live view
+          (E59.9, #1300): the extension runs a CDP screencast of the tab while
+          someone asks (it stops on its own ~1.2 s after the last ask) and
+          answers with the first frame newer than `after`, waiting up to
+          `wait_ms`; when the page does not move it captures one, so a still
+          page still gives a frame a second. Result: `{ "seq": n, "mime":
+          "image/jpeg", "data": <base64>, "width", "height", "captured_at":
+          <ms epoch> }`, or `{ "seq": after, "withheld": true }` while a
+          sensitive value is being typed. **Not masked, like the live
+          screenshot it replaces** (it shows what the person watching would
+          see on the node); refused like a plain screenshot while a secret is
+          asked for or a provider's value is on its way. Never stored: the
+          bytes stay inline (no artifact) and the operation is forgotten as
+          soon as it is answered. It runs beside the session's other actions
+          (not in their order), so it never delays the run.
+        required:
+        - type
+        properties:
+          after:
+            type: integer
+            format: int64
+            description: 'The `seq` of the frame the caller already has (0: none).'
+            minimum: 0
+          max_width:
+            type:
+            - integer
+            - 'null'
+            format: int32
+            description: Widest frame, in CSS pixels (320-1920, default 1920).
+            minimum: 0
+          quality:
+            type:
+            - integer
+            - 'null'
+            format: int32
+            description: JPEG quality (10-100, default 85).
+            minimum: 0
+          tab_id:
+            type:
+            - integer
+            - 'null'
+            format: int64
+          type:
+            type: string
+            enum:
+            - live_frame
+          wait_ms:
+            type:
+            - integer
+            - 'null'
+            format: int32
+            description: Longest wait for a newer frame (100-2000 ms, default 800).
+            minimum: 0
+      - type: object
+        description: |-
           The session's downloads, with their state (E57.10, #1144). Answered
           by the browser extension from its registry; never another session's
           download. Result: [`crate::downloads::DownloadsPollResult`]
