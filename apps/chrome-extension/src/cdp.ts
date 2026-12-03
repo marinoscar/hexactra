@@ -313,8 +313,25 @@ export function pointerPath(from: Point | undefined, to: Point, random: () => nu
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Move the pointer to a point along a human path, then hover a moment (trusted `mouseMoved` events). */
+/** Whether a tab is shown in its window. A background tab draws no frames, so each mouse event to it waits up to a second for one. */
+async function shown(tabId: number): Promise<boolean> {
+  try {
+    const t = await chrome.tabs.get(tabId);
+    return t.active !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Move the pointer to a point along a human path, then hover a moment (trusted `mouseMoved` events). A tab in the background (nobody
+ * sees it, and it draws no frames) gets one move onto the point, as before E59.10.
+ */
 export async function moveTo(tabId: number, x: number, y: number, modifiers = 0) {
+  if (!(await shown(tabId))) {
+    await mouseEvent(tabId, 'mouseMoved', x, y, { button: 'none', modifiers });
+    return;
+  }
   for (const p of pointerPath(pointers.get(tabId), { x, y })) {
     await mouseEvent(tabId, 'mouseMoved', p.x, p.y, { button: 'none', modifiers });
     await wait(between(POINTER_STEP_MS, Math.random()));

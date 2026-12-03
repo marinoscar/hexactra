@@ -64,6 +64,7 @@ describe('clickAt with the human pointer', () => {
     resetCdp();
     events = [];
     vi.stubGlobal('chrome', {
+      tabs: { get: vi.fn(async (id: number) => ({ id, active: id !== 9 })) },
       debugger: {
         attach: vi.fn(async () => undefined),
         sendCommand: vi.fn(async (_t: unknown, method: string, p: Record<string, unknown>) => {
@@ -99,5 +100,11 @@ describe('clickAt with the human pointer', () => {
     await clickAt(7, 600, 200);
     expect(events[0]!.x).toBeGreaterThan(300);
     expect(events[0]!.x).toBeLessThan(600);
+  });
+
+  it('a tab in the background (it draws no frames) gets one move onto the point, then the press and the release', async () => {
+    await clickAt(9, 120, 80);
+    expect(events.map((e) => e.type)).toEqual(['mouseMoved', 'mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(events.every((e) => e.x === 120 && e.y === 80)).toBe(true);
   });
 });
