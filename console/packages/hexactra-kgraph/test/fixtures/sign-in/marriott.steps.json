@@ -1,0 +1,212 @@
+{
+ "about": "A clean Marriott sign-in with the saved login, as the owner's Folios run 594e8ec7 did it after the sign-in (email and password with React ids, Sign in, choose email, send the code, the emailed code, skip, verify), followed by the run's own work. Recorded step rows only. No value.",
+ "site": "marriott.com",
+ "login": "www.marriott.com",
+ "steps": [
+  {
+   "seq": 1,
+   "kind": "browser",
+   "action": "fresh_start",
+   "args": null,
+   "ok": true,
+   "summary": "Started with a fresh browser (restarted it and closed 1 old tab)"
+  },
+  {
+   "seq": 2,
+   "kind": "action",
+   "action": "connections_list",
+   "args": null,
+   "ok": true,
+   "summary": "listed 1 connection"
+  },
+  {
+   "seq": 3,
+   "kind": "action",
+   "action": "navigate",
+   "args": {
+    "url": "https://www.marriott.com/loyalty/myAccount/activity.mi"
+   },
+   "ok": true,
+   "summary": "at https://www.marriott.com/loyalty/earn.mi (query removed) — Earn Marriott Bonvoy Points | Loyalty Program"
+  },
+  {
+   "seq": 4,
+   "kind": "action",
+   "action": "saved_logins",
+   "args": null,
+   "ok": true,
+   "summary": "looked up saved logins: 1 match"
+  },
+  {
+   "seq": 5,
+   "kind": "note",
+   "action": "saved_login_phase",
+   "args": null,
+   "ok": true,
+   "summary": "typing the username of the saved login 'www.marriott.com' (username o•••@example.test)"
+  },
+  {
+   "seq": 6,
+   "kind": "note",
+   "action": "saved_login_phase",
+   "args": null,
+   "ok": true,
+   "summary": "typing the password of the saved login 'www.marriott.com' (username o•••@example.test)"
+  },
+  {
+   "seq": 7,
+   "kind": "action",
+   "action": "sign_in_with_saved_login",
+   "args": {
+    "ref": "login-1",
+    "submit": false,
+    "password_selector": "#\\:r9\\:-password",
+    "username_selector": "#\\:r9\\:-email"
+   },
+   "ok": true,
+   "summary": "signed in with the saved login 'www.marriott.com' (username o•••@example.test)"
+  },
+  {
+   "seq": 8,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "button[data-testid=\"sign-in-btn-submit\"]"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 9,
+   "kind": "note",
+   "action": "busy_wait",
+   "args": null,
+   "ok": true,
+   "summary": "Waited 2 s for the page to finish loading."
+  },
+  {
+   "seq": 10,
+   "kind": "action",
+   "action": "elements",
+   "args": {
+    "max_elements": 80
+   },
+   "ok": true,
+   "summary": "80 interactive elements"
+  },
+  {
+   "seq": 11,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "#email"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 12,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "button[data-testid=\"send-code-btn\"]"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 13,
+   "kind": "note",
+   "action": "busy_wait",
+   "args": null,
+   "ok": true,
+   "summary": "Waited 2 s for the page to finish loading."
+  },
+  {
+   "seq": 14,
+   "kind": "action",
+   "action": "type_email_code",
+   "args": {
+    "submit": false,
+    "selector": "#\\:rc\\:"
+   },
+   "ok": true,
+   "summary": "typed the code from an email from marriott.com (received 2026-12-01T13:27:10.000Z)"
+  },
+  {
+   "seq": 15,
+   "kind": "action",
+   "action": "elements",
+   "args": {
+    "max_elements": 80
+   },
+   "ok": true,
+   "summary": "80 interactive elements"
+  },
+  {
+   "seq": 16,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "#skip-verification"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 17,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "button[data-testid=\"verify-button\"]"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 18,
+   "kind": "note",
+   "action": "busy_wait",
+   "args": null,
+   "ok": true,
+   "summary": "Waited 5 s for the page to finish loading."
+  },
+  {
+   "seq": 19,
+   "kind": "action",
+   "action": "text",
+   "args": {
+    "selector": "body",
+    "max_chars": 6000
+   },
+   "ok": true,
+   "summary": "read 2254 characters"
+  },
+  {
+   "seq": 20,
+   "kind": "action",
+   "action": "click",
+   "args": {
+    "selector": "[aria-label=\"dropdown activity-filter\"]"
+   },
+   "ok": true,
+   "summary": "done"
+  },
+  {
+   "seq": 21,
+   "kind": "finish",
+   "action": null,
+   "args": null,
+   "ok": true,
+   "summary": "Signed in; the folios are listed."
+  },
+  {
+   "seq": 22,
+   "kind": "end",
+   "action": null,
+   "args": null,
+   "ok": true,
+   "summary": "The run ended: succeeded"
+  }
+ ]
+}
