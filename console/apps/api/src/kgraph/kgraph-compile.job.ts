@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { readStoredOutputs } from '../tasks/task-outputs.schemas';
 import { KgraphCompileService } from './kgraph-compile.service';
 import { declaredOutputs, readShapes } from './output-shapes';
+import { KgraphSignInRoutines } from './sign-in-routines.service';
 import { PrismaProcedureStore } from './prisma-procedure-store';
 import { KgraphSiteFactsService } from './site-facts.service';
 import { KGRAPH_SITE_FACTS_JOB, KGRAPH_SITE_FACTS_REASON } from './site-facts.job';
@@ -65,10 +66,13 @@ export class KgraphAfterRun {
     private readonly prisma: PrismaService,
     private readonly store: PrismaProcedureStore,
     @Optional() private readonly jobs?: JobsService,
+    @Optional() private readonly signInRoutines?: KgraphSignInRoutines,
   ) {}
 
   async finished(userId: string, runId: string, to: 'succeeded' | 'failed' | 'cancelled'): Promise<void> {
     await this.compareAudit(userId, runId, to);
+    // E59.1: a clean signed-in run teaches its site's sign-in routine (off with the Knowledge Graph off for the run; never fails it).
+    await this.signInRoutines?.afterRun(userId, runId, to);
     try {
       if (!this.jobs) return;
       if (to === 'succeeded' && (await this.prisma.forUser({ userId }).kgTrace.count({ where: { runId, userId } })) > 0) {

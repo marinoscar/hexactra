@@ -263,6 +263,7 @@ model KgSiteFact {
 
 extend model User {
   kgSiteFacts        KgSiteFact[]
+  kgSignInRoutines   KgSignInRoutine[]
   kgLedger           KgLedger[]
   kgTraces           KgTrace[]
   kgTaskSettings     KgTaskSettings[]
@@ -285,4 +286,32 @@ extend model Run {
   kg       KgRun?
   kgLedger KgLedger?
   kgTraces KgTrace[]
+}
+
+
+/// A site's sign-in routine (E59.1, #1292): the fields and controls of the owner's own clean sign-in on one site (registrable domain),
+/// learned from a successful run's recorded steps and replayed by the harness without a model call per step. Selectors, the click roles and
+/// the saved login's label only: never a value (the package's `checkSignInRoutine` refuses one). One per owner and site. Active without a
+/// review: it types only the saved login and a code from the owner's mailbox or authenticator, and clicks only sign-in controls.
+model KgSignInRoutine {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  site        String    @db.VarChar(253)
+  /// active | retired (3 replays in a row did not match: the next clean signed-in run learns it again)
+  state       String    @default("active") @db.VarChar(12)
+  /// The package's `SignInRoutine` (format 1).
+  routine     Json
+  /// The run it was learned from (kept when that run is deleted).
+  sourceRunId String?   @map("source_run_id") @db.Uuid
+  replays     Int       @default(0)
+  /// Replays in a row that did not match (reset by a clean one).
+  misses      Int       @default(0)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, site])
+  @@map("kg_sign_in_routines")
 }

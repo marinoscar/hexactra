@@ -34,7 +34,9 @@ import { KgraphAfterRun } from '../kgraph/kgraph-compile.job';
 import { KgraphEnabledService } from '../kgraph/kgraph-enabled.service';
 import { PrismaProcedureStore } from '../kgraph/prisma-procedure-store';
 import { KgraphSiteFactsService } from '../kgraph/site-facts.service';
+import { KgraphSignInRoutines } from '../kgraph/sign-in-routines.service';
 import { maybeReplay } from './host/kgraph/replay';
+import { bindSignInRoutines } from './host/kgraph/sign-in-routine';
 import type { HostDeps } from './host/deps';
 import { policySnapshot } from './host/policy-snapshot';
 import { RunRecorder, fabricRecorderCalls } from './host/run-recorder';
@@ -92,6 +94,8 @@ export class GoalRunnerService {
     @Optional() public kgraphAfterRun?: KgraphAfterRun,
     @Optional() public kgraphStore?: PrismaProcedureStore,
     @Optional() public kgraphSiteFacts?: KgraphSiteFactsService,
+    /** Site sign-in routines (E59.1): absent, and no run replays one. */
+    @Optional() public kgraphSignIn?: KgraphSignInRoutines,
     /** Web search and web_fetch (E50.7): absent without the web search module, and then no run is offered them. */
     @Optional() public webSearch?: WebSearchService,
     @Optional() public webFetch?: WebFetchService,
@@ -131,6 +135,7 @@ export class GoalRunnerService {
       kgraphAfterRun: this.kgraphAfterRun,
       kgraphStore: this.kgraphStore,
       kgraphSiteFacts: this.kgraphSiteFacts,
+      kgraphSignIn: this.kgraphSignIn,
       webSearch: this.webSearch,
       webFetch: this.webFetch,
       skills: this.skills,
@@ -206,6 +211,8 @@ export class GoalRunnerService {
     // The Knowledge Graph (E46.9): only a reuse-mode task run with a usable procedure replays it; anything else returns null at once.
     const replayed = await maybeReplay(deps, built, started);
     if (replayed) return replayed;
+    // Site sign-in routines (E59.1): bound only when the run uses the Knowledge Graph and its owner has one; otherwise nothing changes.
+    await bindSignInRoutines(deps, built, started);
     return loop.run(profile as never);
   }
 }
