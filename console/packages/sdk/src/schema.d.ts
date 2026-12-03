@@ -18128,6 +18128,26 @@ export interface components {
              * @enum {string}
              */
             signinReporting: "ok" | "fabric_outdated" | "not_reported";
+            /** @description The node agent against what this console needs (#1296); null from a fabric older than it */
+            node: {
+                /** @description The node agent's level; null for agents older than automatic updates */
+                level: number | null;
+                /** @description The commit the agent was built from */
+                build: string | null;
+                /** @description The lowest level this console needs */
+                requiredLevel: number;
+                /** @description The newest level this console knows */
+                latestLevel: number;
+                /** @enum {string} */
+                autoUpdate: "on" | "paused" | "unavailable";
+                /** @description The node's last automatic update check */
+                lastResult: ("current" | "waiting" | "installed" | "failed") | null;
+                lastAt: string | null;
+                /** @description Installing an update now: no new run is placed on the host */
+                updating: boolean;
+                /** @enum {string} */
+                status: "current" | "update_available" | "outdated";
+            } | null;
         };
         CreateEnrollmentDto: {
             name?: string;
