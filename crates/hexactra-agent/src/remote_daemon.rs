@@ -265,6 +265,7 @@ pub const HOST_CAPS: &[&str] = &[
     hexactra_core::remote::HOST_CAP_DOWNLOAD_PULL,
     hexactra_core::remote::HOST_CAP_PRINT_PDF,
     hexactra_core::remote::HOST_CAP_SAVE_DIALOG,
+    hexactra_core::remote::HOST_CAP_LIVE_FRAME,
 ];
 
 /// The exit code after an attended self-update: not 0, so a service with
@@ -479,6 +480,12 @@ fn spawn_open_desktop(
     });
 }
 
+/// What the attach-mode worker runs, in the order the control plane handed it out (#1300).
+enum Ordered {
+    Op(hexactra_core::remote::DispatchedOperation, Uuid),
+    Closed(hexactra_core::remote::SessionClosed, Uuid),
+}
+
 /// Attach mode: one browser (the operator's own Chrome) = the `default` profile.
 async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     let current: CurrentHost = Default::default();
@@ -512,164 +519,61 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
     // The pulls in flight and the transfers a failed one can resume (E57.11).
     let pulls = crate::download_pull::PullTracker::new();
     // The node's one keyboard, for the native file dialog of an upload.
-    let desktop_input = tokio::sync::Mutex::new(());
+    let desktop_input = Arc::new(tokio::sync::Mutex::new(()));
     let desktop = DesktopBridge::new(cfg.desktop.clone(), &cfg.control_url, &cfg.token);
-    let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
-    set_current(&current, host_id);
-    spawn_attach_signin(&bridge, &client, &current, cfg.poll_wait);
-    let build = own_build(&cfg);
+    // The person's actions run in the order the control plane handed them
+    // out, one at a time, on a worker of their own (#1300): the poll goes on
+    // while one runs, so the live view's frames still come.
+    let (ordered, mut ordered_rx) = tokio::sync::mpsc::unbounded_channel::<Ordered>();
     {
-        // An attended install: stop so the service starts the new agent
-        // (`Restart=on-failure`: a non-zero exit). The person's own Chrome
-        // is theirs and is not restarted.
-        let client = client.clone();
-        let current = current.clone();
-        spawn_updater(&cfg, move || {
-            let client = client.clone();
-            let current = current.clone();
-            async move {
-                announce_offline(&client, &current).await;
-                hexactra_otel::shutdown();
-                std::process::exit(RESTART_EXIT_CODE);
-            }
-        });
-    }
-    let mut backoff = Duration::from_secs(1);
-    let mut was_connected = false;
-    loop {
-        let connected = bridge.is_connected();
-        if connected != was_connected {
-            tracing::info!(connected, "browser extension connection changed");
-            was_connected = connected;
-        }
-        // Poll briefly while the extension is absent so the control plane
-        // learns quickly when it connects.
-        let wait = if connected {
-            cfg.poll_wait
-        } else {
-            Duration::from_secs(2)
-        };
-        let status = HostPollStatus {
-            browser_connected: connected,
-            on_demand: false,
-            accepts_commands: true,
-            session_events: true,
-            profiles: Some((
-                vec![DEFAULT_PROFILE.to_string()],
-                if connected {
-                    vec![DEFAULT_PROFILE.to_string()]
-                } else {
-                    vec![]
-                },
-            )),
-        };
-        match poll_node(&client, host_id, &status, &build, wait).await {
-            Ok(Some(HostWork::Command { command }))
-                if matches!(command.command, HostCommand::OpenDesktop { .. }) =>
-            {
-                backoff = Duration::from_secs(1);
-                spawn_open_desktop(&desktop, &client, host_id, command);
-            }
-            Ok(Some(HostWork::Command { command })) => {
-                backoff = Duration::from_secs(1);
-                tracing::info!(command_id = %command.id, kind = command.command.kind(), "refusing host command");
-                let result = failure(attach_mode_refusal(&command.command));
-                report_command(&client, host_id, command.id, &result).await;
-            }
-            Ok(Some(HostWork::SessionClosed { session_closed })) => {
-                backoff = Duration::from_secs(1);
-                // The session ended (#1142): the browser forgets its tabs.
-                let told = session_closed.profile == DEFAULT_PROFILE
-                    && bridge.session_closed(session_closed.session_id).await;
-                // And the node forgets its files (E57.9, #1143): what it
-                // staged and what it left in `Hexactra/`.
-                let files = files.clone();
-                let session = session_closed.session_id;
-                let swept = tokio::task::spawn_blocking(move || files.end_session(session))
-                    .await
-                    .unwrap_or_default();
-                // And its pulls let go of the transfers they left open
-                // (E57.11): the transfer store does not abort them itself.
-                let transfers_aborted = crate::download_pull::end_session(
-                    &pulls,
-                    &crate::download_pull::HostFabric {
-                        client: client.clone(),
-                        host_id,
-                    },
-                    session,
-                )
-                .await;
-                tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
-            }
-            Ok(Some(HostWork::Operation(op)))
-                if op.action.download_pull_id().is_some() && op.profile == DEFAULT_PROFILE =>
-            {
-                // The agent streams the file itself (E57.11), as a task of
-                // its own: a large pull does not hold up the next action.
-                backoff = Duration::from_secs(1);
-                let span = op_span(&op);
-                let (client, bridge, files) = (client.clone(), bridge.clone(), files.clone());
-                let ctx =
-                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
-                tokio::spawn(
-                    async move {
-                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
-                        let browser = crate::download_pull::BridgeBrowser {
-                            bridge: &bridge,
-                            session: op.session_id,
-                            allowed_domains: &op.allowed_domains,
-                        };
-                        let req = crate::download_pull::PullRequest {
-                            profile: DEFAULT_PROFILE,
-                            session: op.session_id,
-                            op_id: op.id,
-                            download_id: op.action.download_pull_id().unwrap_or_default(),
-                            deadline: op.deadline,
-                        };
-                        let result = crate::download_pull::run(&ctx, &browser, &files, &req).await;
-                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
-                        report(&client, host_id, op.id, &result).await;
+        let (client, bridge, files, pulls, desktop_input) = (
+            client.clone(),
+            bridge.clone(),
+            files.clone(),
+            pulls.clone(),
+            desktop_input.clone(),
+        );
+        tokio::spawn(async move {
+            while let Some(next) = ordered_rx.recv().await {
+                let (op, host_id) = match next {
+                    Ordered::Op(op, host_id) => (op, host_id),
+                    Ordered::Closed(session_closed, host_id) => {
+                        // The session ended (#1142): the browser forgets its tabs.
+                        let told = session_closed.profile == DEFAULT_PROFILE
+                            && bridge.session_closed(session_closed.session_id).await;
+                        // And the node forgets its files (E57.9, #1143): what it
+                        // staged and what it left in `Hexactra/`.
+                        let files = files.clone();
+                        let session = session_closed.session_id;
+                        let swept = tokio::task::spawn_blocking(move || files.end_session(session))
+                            .await
+                            .unwrap_or_default();
+                        // And its pulls let go of the transfers they left open
+                        // (E57.11): the transfer store does not abort them itself.
+                        let transfers_aborted = crate::download_pull::end_session(
+                            &pulls,
+                            &crate::download_pull::HostFabric {
+                                client: client.clone(),
+                                host_id,
+                            },
+                            session,
+                        )
+                        .await;
+                        tracing::info!(session_id = %session_closed.session_id, told, files_removed = swept.files_removed, transfers_aborted, "session closed");
+                        continue;
                     }
-                    .instrument(span),
-                );
-            }
-            Ok(Some(HostWork::Operation(op)))
-                if matches!(
-                    op.action,
-                    hexactra_core::remote::RemoteAction::SavePull { .. }
-                ) && op.profile == DEFAULT_PROFILE =>
-            {
-                // A saved file is streamed like a download (E57.14), as a
-                // task of its own.
-                backoff = Duration::from_secs(1);
-                let span = op_span(&op);
-                let (client, files) = (client.clone(), files.clone());
-                let ctx =
-                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
-                tokio::spawn(
-                    async move {
-                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
-                        let save_id = match op.action {
-                            hexactra_core::remote::RemoteAction::SavePull { save_id } => save_id,
-                            _ => Uuid::nil(),
-                        };
-                        let req = crate::save_dialog::SavePullRequest {
-                            profile: DEFAULT_PROFILE,
-                            session: op.session_id,
-                            save_id,
-                            deadline: op.deadline,
-                        };
-                        let result = crate::save_dialog::pull(&ctx, &files, &req).await;
-                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
-                        report(&client, host_id, op.id, &result).await;
-                    }
-                    .instrument(span),
-                );
-            }
-            Ok(Some(HostWork::Operation(op))) => {
-                backoff = Duration::from_secs(1);
+                };
                 let span = op_span(&op);
                 async {
+                    // Expired while an earlier action was still running: the
+                    // control plane has already given up on it (#382).
+                    if chrono::Utc::now() >= op.deadline {
+                        let result = failure(
+                            "expired while an earlier action on this browser was still running; it did not run",
+                        );
+                        report(&client, host_id, op.id, &result).await;
+                        return;
+                    }
                     tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
                     let result = if op.action.is_save_dialog() {
                         // The agent answers the native Save dialog itself
@@ -754,6 +658,172 @@ async fn run_attach_mode(cfg: DaemonConfig, client: HostClient) -> Result<()> {
                 }
                 .instrument(span)
                 .await;
+            }
+        });
+    }
+    let mut host_id = register(&client, &cfg, load_host_id(&cfg.host_id_file)).await;
+    set_current(&current, host_id);
+    spawn_attach_signin(&bridge, &client, &current, cfg.poll_wait);
+    let build = own_build(&cfg);
+    {
+        // An attended install: stop so the service starts the new agent
+        // (`Restart=on-failure`: a non-zero exit). The person's own Chrome
+        // is theirs and is not restarted.
+        let client = client.clone();
+        let current = current.clone();
+        spawn_updater(&cfg, move || {
+            let client = client.clone();
+            let current = current.clone();
+            async move {
+                announce_offline(&client, &current).await;
+                hexactra_otel::shutdown();
+                std::process::exit(RESTART_EXIT_CODE);
+            }
+        });
+    }
+    let mut backoff = Duration::from_secs(1);
+    let mut was_connected = false;
+    loop {
+        let connected = bridge.is_connected();
+        if connected != was_connected {
+            tracing::info!(connected, "browser extension connection changed");
+            was_connected = connected;
+        }
+        // Poll briefly while the extension is absent so the control plane
+        // learns quickly when it connects.
+        let wait = if connected {
+            cfg.poll_wait
+        } else {
+            Duration::from_secs(2)
+        };
+        let status = HostPollStatus {
+            browser_connected: connected,
+            on_demand: false,
+            accepts_commands: true,
+            session_events: true,
+            profiles: Some((
+                vec![DEFAULT_PROFILE.to_string()],
+                if connected {
+                    vec![DEFAULT_PROFILE.to_string()]
+                } else {
+                    vec![]
+                },
+            )),
+        };
+        match poll_node(&client, host_id, &status, &build, wait).await {
+            Ok(Some(HostWork::Command { command }))
+                if matches!(command.command, HostCommand::OpenDesktop { .. }) =>
+            {
+                backoff = Duration::from_secs(1);
+                spawn_open_desktop(&desktop, &client, host_id, command);
+            }
+            Ok(Some(HostWork::Command { command })) => {
+                backoff = Duration::from_secs(1);
+                tracing::info!(command_id = %command.id, kind = command.command.kind(), "refusing host command");
+                let result = failure(attach_mode_refusal(&command.command));
+                report_command(&client, host_id, command.id, &result).await;
+            }
+            Ok(Some(HostWork::SessionClosed { session_closed })) => {
+                backoff = Duration::from_secs(1);
+                // After the session's actions handed out before it (#1300).
+                let _ = ordered.send(Ordered::Closed(session_closed, host_id));
+            }
+            Ok(Some(HostWork::Operation(op)))
+                if op.action.download_pull_id().is_some() && op.profile == DEFAULT_PROFILE =>
+            {
+                // The agent streams the file itself (E57.11), as a task of
+                // its own: a large pull does not hold up the next action.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, bridge, files) = (client.clone(), bridge.clone(), files.clone());
+                let ctx =
+                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
+                tokio::spawn(
+                    async move {
+                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
+                        let browser = crate::download_pull::BridgeBrowser {
+                            bridge: &bridge,
+                            session: op.session_id,
+                            allowed_domains: &op.allowed_domains,
+                        };
+                        let req = crate::download_pull::PullRequest {
+                            profile: DEFAULT_PROFILE,
+                            session: op.session_id,
+                            op_id: op.id,
+                            download_id: op.action.download_pull_id().unwrap_or_default(),
+                            deadline: op.deadline,
+                        };
+                        let result = crate::download_pull::run(&ctx, &browser, &files, &req).await;
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
+            }
+            Ok(Some(HostWork::Operation(op)))
+                if op.action.is_live_frame() && op.profile == DEFAULT_PROFILE =>
+            {
+                // The live view's picture (#1300), as a task of its own: it
+                // waits up to two seconds for a frame and must not hold up
+                // the poll, nor the run's next action.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, bridge) = (client.clone(), bridge.clone());
+                tokio::spawn(
+                    async move {
+                        let result = bridge
+                            .execute_for(
+                                Some(op.session_id),
+                                op.id,
+                                &op.action,
+                                op.deadline,
+                                &op.allowed_domains,
+                            )
+                            .await;
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
+            }
+            Ok(Some(HostWork::Operation(op)))
+                if matches!(
+                    op.action,
+                    hexactra_core::remote::RemoteAction::SavePull { .. }
+                ) && op.profile == DEFAULT_PROFILE =>
+            {
+                // A saved file is streamed like a download (E57.14), as a
+                // task of its own.
+                backoff = Duration::from_secs(1);
+                let span = op_span(&op);
+                let (client, files) = (client.clone(), files.clone());
+                let ctx =
+                    crate::download_pull::PullCtx::new(client.clone(), host_id, pulls.clone());
+                tokio::spawn(
+                    async move {
+                        tracing::info!(op_id = %op.id, kind = op.action.kind(), "executing operation");
+                        let save_id = match op.action {
+                            hexactra_core::remote::RemoteAction::SavePull { save_id } => save_id,
+                            _ => Uuid::nil(),
+                        };
+                        let req = crate::save_dialog::SavePullRequest {
+                            profile: DEFAULT_PROFILE,
+                            session: op.session_id,
+                            save_id,
+                            deadline: op.deadline,
+                        };
+                        let result = crate::save_dialog::pull(&ctx, &files, &req).await;
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                        report(&client, host_id, op.id, &result).await;
+                    }
+                    .instrument(span),
+                );
+            }
+            Ok(Some(HostWork::Operation(op))) => {
+                backoff = Duration::from_secs(1);
+                // In order, one at a time, by the worker below: the poll goes
+                // on meanwhile, so a live frame (#1300) is not held up by a
+                // long action.
+                let _ = ordered.send(Ordered::Op(op, host_id));
             }
             Ok(None) => backoff = Duration::from_secs(1),
             Err(ClientError::Api { status: 404, .. }) => {
@@ -896,7 +966,11 @@ async fn run_launch_mode(
             }
             Ok(Some(HostWork::Operation(op))) => {
                 backoff = Duration::from_secs(1);
-                tracing::info!(op_id = %op.id, kind = op.action.kind(), profile = %op.profile, "executing operation");
+                if op.action.is_live_frame() {
+                    tracing::debug!(op_id = %op.id, profile = %op.profile, "live frame");
+                } else {
+                    tracing::info!(op_id = %op.id, kind = op.action.kind(), profile = %op.profile, "executing operation");
+                }
                 let pool = pool.clone();
                 let client = client.clone();
                 let span = op_span(&op);
@@ -984,7 +1058,9 @@ async fn run_launch_mode(
                             tracing::error!(error = %e, profile = %op.profile, "browser unavailable");
                         }
                     }
-                    tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                    if !op.action.is_live_frame() {
+                        tracing::info!(op_id = %op.id, ok = result.ok, "operation finished");
+                    }
                     report(&client, host_id, op.id, &result).await;
                 }.instrument(span));
             }

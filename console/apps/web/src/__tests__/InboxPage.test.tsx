@@ -11,7 +11,7 @@ import { mockViewport } from './matchMedia';
 
 // The run's browser thumbnail: no network in a test. Each test says what the fetch returns.
 const screenshot = vi.hoisted(() => ({ fetch: vi.fn<(id: string) => Promise<string | null>>() }));
-vi.mock('../live', () => ({ fetchRunScreenshot: (id: string) => screenshot.fetch(id) }));
+vi.mock('../live', () => ({ openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: (id: string) => screenshot.fetch(id) }));
 
 const base = {
   goal: 'Find a fare',

@@ -21,7 +21,7 @@ vi.mock('../live', () => ({
     };
   },
   subscribeRun: () => () => undefined,
-  fetchRunScreenshot: async () => null,
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null,
 }));
 
 // The shell's "fill <main>" request, recorded: the page is rendered here without the shell.

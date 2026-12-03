@@ -321,6 +321,9 @@ impl Default for RuntimeStore {
 }
 
 /// Content-free operation event payload (no action arguments).
+///
+/// A `live_frame` (#1300) emits none: the live view asks several times a
+/// second, which would push every other event out of the replay buffer.
 fn op_event(v: &OperationView) -> serde_json::Value {
     json!({
         "op_id": v.id,
@@ -435,6 +438,27 @@ impl HostEntry {
 }
 
 impl RuntimeStore {
+    /// An operation event, except for a `live_frame` (#1300): see [`op_event`].
+    fn op_log(&self, kind: &str, v: &OperationView) {
+        if !v.action.is_live_frame() {
+            self.log.emit(kind, op_event(v));
+        }
+    }
+
+    /// Forget a finished `live_frame` (#1300) once its caller has the
+    /// answer: a live picture is never kept, not even for the operation
+    /// retention window. Any other operation is left alone.
+    pub fn forget_live_frame(&self, id: Uuid) {
+        let mut inner = self.lock();
+        if inner
+            .operations
+            .get(&id)
+            .is_some_and(|o| o.view.action.is_live_frame() && o.view.state.is_terminal())
+        {
+            inner.operations.remove(&id);
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -934,7 +958,7 @@ impl RuntimeStore {
                             let op = inner.operations.get_mut(&op_id).expect("checked above");
                             op.view.state = OperationState::Dispatched;
                             let _ = op.tx.send(OperationState::Dispatched);
-                            self.log.emit("operation.dispatched", op_event(&op.view));
+                            self.op_log("operation.dispatched", &op.view);
                             found = Some(DispatchedOperation {
                                 id: op.view.id,
                                 session_id: op.view.session_id,
@@ -1198,7 +1222,7 @@ impl RuntimeStore {
                 op.view.error = Some("session ended".into());
                 op.view.completed_at = Some(now);
                 let _ = op.tx.send(OperationState::Cancelled);
-                self.log.emit("operation.cancelled", op_event(&op.view));
+                self.op_log("operation.cancelled", &op.view);
             }
         }
         self.log.emit(
@@ -1279,10 +1303,14 @@ impl RuntimeStore {
                 | RemoteAction::RecordPause { .. }
                 | RemoteAction::RecordStop { .. }
         );
+        // The live view's picture (#1300) is a plain screenshot by another
+        // road: the same rule, refused while a secret is asked for.
         let looks_only = recording_control
             || matches!(
                 action,
-                RemoteAction::Screenshot { marks: false, .. } | RemoteAction::DesktopScreenshot
+                RemoteAction::Screenshot { marks: false, .. }
+                    | RemoteAction::DesktopScreenshot
+                    | RemoteAction::LiveFrame { .. }
             );
         if let Some(h) = Self::pending_handoff(&inner, session_id) {
             if !looks_only || (!recording_control && Self::handoff_asks_secret(&inner, h)) {
@@ -1378,7 +1406,7 @@ impl RuntimeStore {
             .ok_or(StoreError::NotFound("host"))?;
         host.queue.push_back(view.id);
         host.notify.notify_one();
-        self.log.emit("operation.queued", op_event(&view));
+        self.op_log("operation.queued", &view);
         if let Some(handoff_id) = used_handoff {
             self.log.emit(
                 "handoff.secret_used",
@@ -1429,7 +1457,7 @@ impl RuntimeStore {
                 internal: true,
             },
         );
-        self.log.emit("operation.failed", op_event(&view));
+        self.op_log("operation.failed", &view);
         (view, rx)
     }
 
@@ -1525,8 +1553,8 @@ impl RuntimeStore {
                 internal: true,
             },
         );
-        self.log.emit("operation.queued", op_event(&view));
-        self.log.emit("operation.dispatched", op_event(&view));
+        self.op_log("operation.queued", &view);
+        self.op_log("operation.dispatched", &view);
         if inner.operations.len() > PRUNE_THRESHOLD {
             Self::prune(&mut inner, now);
         }
@@ -1563,13 +1591,13 @@ impl RuntimeStore {
         op.view.completed_at = Some(Utc::now());
         let _ = op.tx.send(state);
         super::metrics::operation_finished(&op.view);
-        self.log.emit(
+        self.op_log(
             if state == OperationState::Succeeded {
                 "operation.succeeded"
             } else {
                 "operation.failed"
             },
-            op_event(&op.view),
+            &op.view,
         );
         Ok(op.view.clone())
     }
@@ -1700,13 +1728,13 @@ impl RuntimeStore {
         op.view.completed_at = Some(Utc::now());
         let _ = op.tx.send(state);
         super::metrics::operation_finished(&op.view);
-        self.log.emit(
+        self.op_log(
             if state == OperationState::Succeeded {
                 "operation.succeeded"
             } else {
                 "operation.failed"
             },
-            op_event(&op.view),
+            &op.view,
         );
         let view = op.view.clone();
         if let Some(back) = give_back {
@@ -1780,7 +1808,7 @@ impl RuntimeStore {
             op.view.completed_at = Some(Utc::now());
             let _ = op.tx.send(OperationState::TimedOut);
             super::metrics::operation_finished(&op.view);
-            self.log.emit("operation.timed_out", op_event(&op.view));
+            self.op_log("operation.timed_out", &op.view);
         }
         Some(op.view.clone())
     }

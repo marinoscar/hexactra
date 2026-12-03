@@ -202,6 +202,14 @@ jobs:
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/recorder-real-chrome.test.ts 2>&1 | tee /tmp/recorder-real.log
           grep -q "1 passed" /tmp/recorder-real.log
+      # The live view (#1300): the extension's live_frame on a spinner and a still page, ≥5 fps while it moves, ≥0.9 fps still, a change
+      # shown in under a second, and the screencast stops when nobody asks. Headful.
+      - name: Run the live view test (real Chromium)
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          test -x "$CHROMIUM_PATH"
+          cd apps/chrome-extension && LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/live-view-real-chrome.test.ts 2>&1 | tee /tmp/live-view-real.log
+          grep -q "1 passed" /tmp/live-view-real.log
       # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
       - name: Run the upload e2e
         run: |

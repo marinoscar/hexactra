@@ -29,10 +29,22 @@ import { withCost } from '../tasks/run-cost';
 import { RUN_ARTIFACT_STORE, type RunArtifactStore } from '../tasks/run-delete.service';
 import { STEP_QUESTION_SELECT, stepView } from '../tasks/run-trace.view';
 import { FabricSession } from './fabric-session';
+import { fabricLiveFrameCall, LiveStreamHub, type LiveEvent } from './live-stream';
 
 const POLL_MS = 1_000;
 const HEARTBEAT_MS = 15_000;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
+/** How often an open live stream looks whether its run still has that browser. */
+const LIVE_CHECK_MS = 2_000;
+const LIVE_KEEPALIVE_MS = 15_000;
+
+/** One message of the live stream: a 4-byte big-endian header length, the JSON header, then `size` bytes (a frame's JPEG). */
+export function liveMessage(head: Record<string, unknown>, body?: Buffer): Buffer {
+  const json = Buffer.from(JSON.stringify(body ? { ...head, size: body.length } : head));
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(json.length, 0);
+  return body ? Buffer.concat([len, json, body]) : Buffer.concat([len, json]);
+}
 
 /**
  * 404 for a run that is not the caller's, BEFORE a stream's headers go out
@@ -59,11 +71,16 @@ export class RunOwnerGuard implements CanActivate {
 @ApiTags('Runs')
 @Controller('runs')
 export class RunLiveController {
+  /** The live streams (#1300): one feed per fabric session, shared by every page watching it. */
+  readonly live: LiveStreamHub;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly fabric: FabricClient,
     @Optional() @Inject(RUN_ARTIFACT_STORE) private readonly artifacts?: RunArtifactStore,
-  ) {}
+  ) {
+    this.live = new LiveStreamHub(fabricLiveFrameCall(fabric));
+  }
 
   private async ownRun(userId: string, id: string) {
     const run = await this.prisma.forUser({ userId }).run.findFirst({
@@ -161,6 +178,60 @@ export class RunLiveController {
       if (e instanceof FabricError) throw new ConflictException({ code: 'SCREENSHOT_FAILED', message: e.message });
       throw e;
     }
+  }
+
+  /**
+   * The run's browser as a live stream (E59.9, #1300): while the page reads it, the newest frame of the session's tab, up to 10 a
+   * second while the page moves and about one a second while it stands still. The owner only (404 otherwise), live runs only (409).
+   * The same picture as `GET /runs/:id/screenshot` (not masked; the fabric refuses it while a secret is asked for or typed), and
+   * never stored. A `fallback` message (then the end of the stream) tells the page to use the screenshot instead: the node's agent
+   * or extension, or the fabric, is older than the live stream. An `end` message: the run has no live browser any more.
+   * Body: `application/octet-stream`, messages framed as in `liveMessage`.
+   */
+  @Get(':id/live')
+  @UseGuards(RunOwnerGuard)
+  @Auth({ permissions: ['runs:read'] })
+  async liveStream(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Res() reply: FastifyReply): Promise<void> {
+    const run = await this.ownRun(userId, id);
+    const sessionId = run.sessionId;
+    if (!sessionId || TERMINAL.has(run.status)) {
+      throw new ConflictException({ code: 'RUN_NOT_LIVE', message: 'The run has no live browser' });
+    }
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff' });
+    let closed = false;
+    let unwatch: () => void = () => undefined;
+    const timers: NodeJS.Timeout[] = [];
+    const close = (last?: Record<string, unknown>) => {
+      if (closed) return;
+      closed = true;
+      unwatch();
+      for (const t of timers) clearInterval(t);
+      if (last && !raw.destroyed) raw.write(liveMessage(last));
+      raw.end();
+    };
+    raw.on('close', () => close());
+    unwatch = this.live.watch(sessionId, (e: LiveEvent) => {
+      if (closed) return;
+      if (e.kind === 'unsupported') return close({ type: 'fallback', reason: 'node_outdated' });
+      if (e.kind === 'withheld') return void raw.write(liveMessage({ type: 'withheld' }));
+      raw.write(liveMessage({ type: 'frame', seq: e.frame.seq, width: e.frame.width, height: e.frame.height, capturedAt: e.frame.capturedAt }, e.frame.bytes));
+    });
+    // The run ended, or its browser is another session now: this stream is over (the page opens a new one).
+    timers.push(
+      setInterval(() => {
+        void this.prisma
+          .forUser({ userId })
+          .run.findFirst({ where: { id }, select: { status: true, sessionId: true } })
+          .then((now) => {
+            if (!now || TERMINAL.has(now.status) || now.sessionId !== sessionId) close({ type: 'end' });
+          })
+          .catch(() => undefined);
+      }, LIVE_CHECK_MS),
+      setInterval(() => !closed && raw.write(liveMessage({ type: 'keepalive' })), LIVE_KEEPALIVE_MS),
+    );
+    for (const t of timers) t.unref?.();
   }
 
   /**

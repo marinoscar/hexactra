@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestApiError, createTestPlatformHost, type TestApiRequest, type TestPlatformHost } from '@marinoscar/platform-web/testing';
 
-vi.mock('../live', () => ({ subscribeChat: () => () => undefined, subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeChat: () => () => undefined, subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 import { draftOf } from '../components/ChatMessages';
 import { ChatPage } from '../pages/ChatPage';

@@ -10,7 +10,7 @@ import type { Question } from '../components/questions';
 import { QuestionPage } from '../pages/QuestionPage';
 import { ConfirmProvider } from '../ui';
 
-vi.mock('../live', () => ({ fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 const WARNING =
   "Warning: the agent was about to sign in with your saved login 'Shop login', but this page is not the site that login is saved for. The page is login.example.test.evil.example.net. The login is saved for login.example.test. Nothing was typed and the agent will not try another saved login.";

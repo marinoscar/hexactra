@@ -9,7 +9,7 @@ import { QuestionPage } from '../pages/QuestionPage';
 import { ConfirmProvider } from '../ui';
 
 // The run's browser thumbnail: no network in a test.
-vi.mock('../live', () => ({ fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 const pending: Question = {
   id: 'q1',

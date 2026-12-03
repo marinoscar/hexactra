@@ -1035,6 +1035,37 @@ pub enum RemoteAction {
     /// Stop the recording and return its last bytes, like `record_pull`, with
     /// `"done": true`. The screencast ends and the encoder is released.
     RecordStop { recording_id: String },
+    /// The newest picture of the session's tab for the console's live view
+    /// (E59.9, #1300): the extension runs a CDP screencast of the tab while
+    /// someone asks (it stops on its own ~1.2 s after the last ask) and
+    /// answers with the first frame newer than `after`, waiting up to
+    /// `wait_ms`; when the page does not move it captures one, so a still
+    /// page still gives a frame a second. Result: `{ "seq": n, "mime":
+    /// "image/jpeg", "data": <base64>, "width", "height", "captured_at":
+    /// <ms epoch> }`, or `{ "seq": after, "withheld": true }` while a
+    /// sensitive value is being typed. **Not masked, like the live
+    /// screenshot it replaces** (it shows what the person watching would
+    /// see on the node); refused like a plain screenshot while a secret is
+    /// asked for or a provider's value is on its way. Never stored: the
+    /// bytes stay inline (no artifact) and the operation is forgotten as
+    /// soon as it is answered. It runs beside the session's other actions
+    /// (not in their order), so it never delays the run.
+    LiveFrame {
+        /// The `seq` of the frame the caller already has (0: none).
+        #[serde(default)]
+        after: u64,
+        /// Longest wait for a newer frame (100-2000 ms, default 800).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wait_ms: Option<u32>,
+        /// Widest frame, in CSS pixels (320-1920, default 1920).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_width: Option<u32>,
+        /// JPEG quality (10-100, default 85).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quality: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab_id: Option<i64>,
+    },
     /// The session's downloads, with their state (E57.10, #1144). Answered
     /// by the browser extension from its registry; never another session's
     /// download. Result: [`crate::downloads::DownloadsPollResult`]
@@ -1476,6 +1507,12 @@ pub const HOST_CAP_PRINT_PDF: &str = "print_pdf";
 /// What a host agent that answers a native Save dialog and pulls the saved
 /// file names in its poll (`save_dialog_accept`, `save_pull`; E57.14).
 pub const HOST_CAP_SAVE_DIALOG: &str = "save_dialog";
+/// What a host agent that runs `live_frame` beside a session's other
+/// actions names in its poll (E59.9, #1300). An older agent would run it in
+/// the session's order (holding up the run), so it never gets one.
+pub const HOST_CAP_LIVE_FRAME: &str = "live_frame";
+/// Longest `wait_ms` of a `live_frame`.
+pub const MAX_LIVE_FRAME_WAIT_MS: u32 = 2_000;
 /// Longest a `download_pull` action may take: up to 500 MiB leave the node
 /// over a home line.
 pub const MAX_DOWNLOAD_PULL_TIMEOUT_MS: u64 = 30 * 60 * 1000;
@@ -1718,6 +1755,7 @@ impl RemoteAction {
             RemoteAction::RecordPull { .. } => "record_pull",
             RemoteAction::RecordPause { .. } => "record_pause",
             RemoteAction::RecordStop { .. } => "record_stop",
+            RemoteAction::LiveFrame { .. } => "live_frame",
             RemoteAction::DownloadsPoll { .. } => "downloads_poll",
             RemoteAction::DownloadUrl { .. } => "download_url",
             RemoteAction::DownloadCancel { .. } => "download_cancel",
@@ -1778,6 +1816,7 @@ impl RemoteAction {
             RemoteAction::SaveDialogAccept {} | RemoteAction::SavePull { .. } => {
                 Some(HOST_CAP_SAVE_DIALOG)
             }
+            RemoteAction::LiveFrame { .. } => Some(HOST_CAP_LIVE_FRAME),
             _ => None,
         }
     }
@@ -1858,7 +1897,15 @@ impl RemoteAction {
             RemoteAction::Screenshot { .. }
                 | RemoteAction::DesktopScreenshot
                 | RemoteAction::PrintPdf { .. }
+                | RemoteAction::LiveFrame { .. }
         )
+    }
+
+    /// `live_frame` (E59.9, #1300): a picture for the console's live view.
+    /// It runs beside the session's other actions, its bytes stay inline and
+    /// the control plane forgets the operation once it is answered.
+    pub fn is_live_frame(&self) -> bool {
+        matches!(self, RemoteAction::LiveFrame { .. })
     }
 
     /// The download actions (E57.10, #1144): answered by the browser
@@ -2081,6 +2128,29 @@ impl RemoteAction {
             RemoteAction::RecordStart {
                 max_width, quality, ..
             } => {
+                if let Some(w) = max_width {
+                    if !(320..=1920).contains(w) {
+                        return Err(ActionValidationError("max_width must be 320-1920".into()));
+                    }
+                }
+                if let Some(q) = quality {
+                    if !(10..=100).contains(q) {
+                        return Err(ActionValidationError("quality must be 10-100".into()));
+                    }
+                }
+                Ok(())
+            }
+            RemoteAction::LiveFrame {
+                wait_ms,
+                max_width,
+                quality,
+                ..
+            } => {
+                if let Some(w) = wait_ms {
+                    if !(100..=MAX_LIVE_FRAME_WAIT_MS).contains(w) {
+                        return Err(ActionValidationError("wait_ms must be 100-2000".into()));
+                    }
+                }
                 if let Some(w) = max_width {
                     if !(320..=1920).contains(w) {
                         return Err(ActionValidationError("max_width must be 320-1920".into()));
@@ -4045,6 +4115,42 @@ mod tests {
             json!({"type": "record_pull", "recording_id": ""}),
             json!({"type": "record_pull", "recording_id": "../etc"}),
             json!({"type": "record_stop", "recording_id": "x".repeat(65)}),
+        ] {
+            let a: RemoteAction = serde_json::from_value(bad.clone()).unwrap();
+            assert!(a.validate().is_err(), "{bad}");
+        }
+    }
+
+    // #1300: `live_frame` is a picture for the live view, behind a capability.
+    #[test]
+    fn live_frame_round_trips_is_a_picture_and_needs_a_capable_host() {
+        let a: RemoteAction = serde_json::from_value(json!({"type": "live_frame"})).unwrap();
+        assert_eq!(
+            a,
+            RemoteAction::LiveFrame {
+                after: 0,
+                wait_ms: None,
+                max_width: None,
+                quality: None,
+                tab_id: None
+            }
+        );
+        assert_eq!(a.kind(), "live_frame");
+        assert!(a.validate().is_ok());
+        assert!(a.is_live_frame());
+        assert!(a.pictures_page());
+        assert!(!a.returns_artifact(), "a live frame is never stored");
+        assert_eq!(a.required_host_cap(), Some(HOST_CAP_LIVE_FRAME));
+        let b: RemoteAction = serde_json::from_value(
+            json!({"type": "live_frame", "after": 9, "wait_ms": 800, "max_width": 1920, "quality": 85}),
+        )
+        .unwrap();
+        assert!(b.validate().is_ok());
+        for bad in [
+            json!({"type": "live_frame", "wait_ms": 50}),
+            json!({"type": "live_frame", "wait_ms": 5000}),
+            json!({"type": "live_frame", "max_width": 4000}),
+            json!({"type": "live_frame", "quality": 5}),
         ] {
             let a: RemoteAction = serde_json::from_value(bad.clone()).unwrap();
             assert!(a.validate().is_err(), "{bad}");

@@ -12,7 +12,7 @@ import { USE_SAVED_TASKS_LABEL, UseSavedTasksSwitch } from '../components/UseSav
 import { runTaskOf } from '../components/UsingTask';
 import type { ChatMessage, ChatRun } from '../types/chat';
 
-vi.mock('../live', () => ({ subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 configure({ asyncUtilTimeout: 5_000 });
 
 const TASK = '77777777-7777-4777-8777-777777777777';

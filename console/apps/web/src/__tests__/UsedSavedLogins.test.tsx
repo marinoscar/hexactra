@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 
 import { UsedSavedLogins } from '../pages/RunDetailPage';
 
-vi.mock('../live', () => ({ fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 describe('a run says which saved logins it used (E37.3)', () => {
   it('"Signed in with: …" names each login and its site, and nothing else', () => {

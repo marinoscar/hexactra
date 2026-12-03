@@ -928,6 +928,86 @@ mod tests {
         assert!(s.enqueue(sess, shot(), Duration::from_secs(1)).is_ok());
     }
 
+    fn live() -> RemoteAction {
+        RemoteAction::LiveFrame {
+            after: 0,
+            wait_ms: None,
+            max_width: None,
+            quality: None,
+            tab_id: None,
+        }
+    }
+
+    // #1300: the live view's frame follows the live screenshot's rule, needs a
+    // capable agent, emits no event and is forgotten once answered.
+    #[tokio::test]
+    async fn a_live_frame_follows_the_live_screenshot_rule_and_is_never_kept() {
+        let (s, sess) = setup();
+        let host = s.get_session(sess).unwrap().host_id;
+        // An agent that does not name the capability gets none: unsupported at once.
+        let (old, _) = s.enqueue(sess, live(), Duration::from_secs(1)).unwrap();
+        assert_eq!(old.state, hexactra_core::remote::OperationState::Failed);
+        assert!(old.error.as_deref().unwrap_or("").contains("live_frame"));
+        s.set_host_caps(
+            host,
+            vec![hexactra_core::remote::HOST_CAP_LIVE_FRAME.into()],
+        )
+        .unwrap();
+        // Refused while a secret is asked for, like a plain screenshot.
+        let (h, _) = s.create_handoff(sess, req(HandoffInput::Secret)).unwrap();
+        assert!(matches!(
+            s.enqueue(sess, live(), Duration::from_secs(1)),
+            Err(StoreError::HandoffPending(id)) if id == h.id
+        ));
+        s.respond_handoff(h.id, Responder::Operator, answer(Some("424242"), None))
+            .unwrap();
+        let (seq_before, _) = match s.log.subscribe_from(Some(0)).1 {
+            super::super::events::Replay::Events(e) => (e.len(), ()),
+            _ => panic!("gap"),
+        };
+        let (view, _) = s.enqueue(sess, live(), Duration::from_secs(5)).unwrap();
+        assert_eq!(view.state, hexactra_core::remote::OperationState::Queued);
+        let Some(HostWork::Operation(op)) = s
+            .next_work(host, true, false, Duration::from_millis(50))
+            .await
+            .unwrap()
+        else {
+            panic!("no work");
+        };
+        let done = s
+            .complete(
+                host,
+                op.id,
+                hexactra_core::remote::OperationResult {
+                    navigation_blocked: Vec::new(),
+                    downloads_started: Vec::new(),
+                    ok: true,
+                    result: Some(
+                        serde_json::json!({"seq": 1, "mime": "image/jpeg", "data": "/9j/AAAA"}),
+                    ),
+                    error: None,
+                },
+            )
+            .unwrap();
+        // The bytes stay inline: no artifact.
+        let r = done.result.unwrap();
+        assert_eq!(r["data"], "/9j/AAAA");
+        assert!(r.get("artifact_id").is_none());
+        // No operation event for it.
+        let super::super::events::Replay::Events(after) = s.log.subscribe_from(Some(0)).1 else {
+            panic!("gap");
+        };
+        let ops = after
+            .iter()
+            .skip(seq_before)
+            .filter(|e| e.kind.starts_with("operation."))
+            .count();
+        assert_eq!(ops, 0, "a live frame emits no operation event");
+        // Forgotten once answered.
+        s.forget_live_frame(view.id);
+        assert!(s.get_operation(view.id).is_err());
+    }
+
     // #882: a run recording withholds nothing. Every record action passes while
     // a secret is asked for, start included.
     #[tokio::test]

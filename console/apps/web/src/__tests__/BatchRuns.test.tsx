@@ -7,7 +7,7 @@ import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestApiError, createTestPlatformHost } from '@marinoscar/platform-web/testing';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../live', () => ({ subscribeRun: () => () => undefined, subscribeChat: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeRun: () => () => undefined, subscribeChat: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 import { BatchCard } from '../batches/BatchCard';
 import { RunForSeveralDialog } from '../batches/RunForSeveralDialog';
