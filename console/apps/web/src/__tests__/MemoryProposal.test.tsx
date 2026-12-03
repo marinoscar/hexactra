@@ -16,7 +16,7 @@ import { InboxPage } from '../pages/InboxPage';
 import { UsedMemories } from '../pages/RunDetailPage';
 import { ConfirmProvider } from '../ui';
 
-vi.mock('../live', () => ({ fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 

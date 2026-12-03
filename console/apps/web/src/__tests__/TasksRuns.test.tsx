@@ -17,7 +17,7 @@ vi.mock('../live', () => ({
     live.emit = on;
     return () => undefined;
   },
-  fetchRunScreenshot: async () => 'blob:shot',
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => 'blob:shot',
 }));
 
 const task: Task = {

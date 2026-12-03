@@ -25,7 +25,7 @@ vi.mock('../live', () => ({
     live.runs.set(id, onEvent);
     return () => void live.runs.delete(id);
   },
-  fetchRunScreenshot: async (id: string) => {
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async (id: string) => {
     live.shots.push(id);
     return live.shot;
   },

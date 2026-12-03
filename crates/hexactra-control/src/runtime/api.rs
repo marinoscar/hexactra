@@ -713,6 +713,15 @@ async fn run_action(
     req.action
         .validate()
         .map_err(|e| AppError(StatusCode::BAD_REQUEST, "invalid_action", e.0))?;
+    // A live picture (#1300) is only ever handed to the caller waiting for
+    // it: never left behind for a later `GET /v1/operations/{id}`.
+    if q.is_async && req.action.is_live_frame() {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "invalid_action",
+            "live_frame cannot be queued with async=true".into(),
+        ));
+    }
     // An upload first fetches its files on the node, so it may ask for longer.
     let max_timeout = req
         .action
@@ -757,10 +766,15 @@ async fn run_action(
         return Ok(Json(done).into_response());
     }
     let inline = req.inline_artifacts || q.inline_artifacts;
+    let live = req.action.is_live_frame();
     let (op, rx) = s
         .store
         .enqueue_with(session_id, req.action, timeout, inline)?;
-    tracing::info!(op_id = %op.id, %session_id, kind, "operation queued");
+    if live {
+        tracing::debug!(op_id = %op.id, %session_id, kind, "operation queued");
+    } else {
+        tracing::info!(op_id = %op.id, %session_id, kind, "operation queued");
+    }
     if q.is_async {
         // Expire the operation in the background so it cannot sit queued forever.
         let store = s.store.clone();
@@ -773,6 +787,10 @@ async fn run_action(
     let done = s.store.wait_for(op.id, rx, timeout, true).await?;
     if done.state == OperationState::TimedOut {
         tracing::warn!(op_id = %done.id, kind, "operation timed out");
+    }
+    // A live picture (#1300) goes to its caller and nowhere else.
+    if live {
+        s.store.forget_live_frame(done.id);
     }
     Ok(Json(done).into_response())
 }

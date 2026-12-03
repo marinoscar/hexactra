@@ -13,7 +13,7 @@ vi.mock('../live', () => ({
     live.emit = on;
     return () => undefined;
   },
-  fetchRunScreenshot: async () => null,
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null,
 }));
 
 import { RunBudgetMeter, RunStopReason, TaskSpendLine } from '../components/RunBudgetMeter';

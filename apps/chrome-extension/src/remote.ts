@@ -22,6 +22,7 @@
 import { applyAllowedDomains, currentAllowed, recordBlocked, takeBlocked, urlAllowed, urlHost, type BlockedNavigation } from './site-policy.js';
 import * as cdp from './cdp.js';
 import { recordPause, recordPull, recordStart, recordStop } from './recorder.js';
+import { liveFrame, sensitiveTyping } from './live-view.js';
 import { isGoogleAccountsUrl, reportSignin } from './signin.js';
 import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskText, pageClearMask, pageMask, pageNextFrame, type MaskPattern } from './mask.js';
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
@@ -74,6 +75,7 @@ export type RemoteAction =
   | { type: 'reload'; tab_id?: number }
   | { type: 'record_start'; max_width?: number; quality?: number; tab_id?: number }
   | { type: 'record_pull'; recording_id: string }
+  | { type: 'live_frame'; after?: number; wait_ms?: number; max_width?: number; quality?: number; tab_id?: number }
   | { type: 'record_pause'; recording_id: string; paused: boolean }
   | { type: 'record_stop'; recording_id: string }
   // Downloads (E57.10, #1144): answered from the registry in downloads.ts, always for the frame's session.
@@ -1913,6 +1915,11 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     }
     case 'record_pull':
       return viaRecorder(() => recordPull(action.recording_id));
+    case 'live_frame': {
+      // The console's live view (#1300): the newest picture of the tab, beside the session's other actions.
+      const tab = await resolveTab(action.tab_id);
+      return viaRecorder(() => liveFrame(tab.id!, { after: action.after, waitMs: action.wait_ms, maxWidth: action.max_width, quality: action.quality }));
+    }
     case 'record_pause':
       return viaRecorder(async () => recordPause(action.recording_id, action.paused));
     case 'record_stop':
@@ -1979,7 +1986,7 @@ export function answerBudget(deadline: number, now = Date.now()): number {
 const READS_PAGE = new Set<string>(['evaluate', 'text', 'elements']);
 
 /** The actions that resolve no tab of their own (`new_tab` is recorded from its result). */
-const NO_TAB = new Set<string>(['tabs', 'new_tab', 'record_pull', 'record_pause', 'record_stop', 'downloads_poll', 'download_url', 'download_cancel', 'download_release', 'save_dialog_state']);
+const NO_TAB = new Set<string>(['tabs', 'new_tab', 'live_frame', 'record_pull', 'record_pause', 'record_stop', 'downloads_poll', 'download_url', 'download_cancel', 'download_release', 'save_dialog_state']);
 
 /**
  * Record, for attribution (#1142), the tab the session's action lands on:
@@ -2023,7 +2030,12 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
   // Reported with this response: what was blocked since the last action and
   // during this one. Taken in `finally` so a failure reports them too.
   const session = readSessionId(req.session_id);
+  // A live frame (#1300) runs beside the session's actions: it never takes the blocked navigations or started downloads the next
+  // action reports.
+  const beside = req.action.type === 'live_frame';
+  let endSensitive: (() => void) | null = null;
   const withBlocked = async (r: BridgeResponse): Promise<BridgeResponse> => {
+    if (beside) return r;
     const nb = takeBlocked();
     const out = nb.length ? { ...r, navigation_blocked: nb } : r;
     if (session === undefined) return out;
@@ -2040,13 +2052,22 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
     const a = req.action;
     // A secret the fabric types is remembered, so a later read cannot hand it back (E49.3).
     if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) rememberTyped(a.text);
+    // And the live view keeps and captures no frame while it is typed (#1300).
+    if ((a.type === 'type' || a.type === 'type_keys') && a.sensitive) endSensitive = sensitiveTyping();
     const run = async () => {
       if (session !== undefined) await ownActionTab(session, a);
       const out = await executeAction(a, deadline, session);
       if (session !== undefined && a.type === 'new_tab') await ownCreatedTab(session, out);
       return out;
     };
-    const raw = await Promise.race([run(), late]);
+    const work = run();
+    // The typing may outlast its answer (a page that stopped responding): the live view waits for the typing itself.
+    if (endSensitive) {
+      const end = endSensitive;
+      endSensitive = null;
+      void work.then(end, end);
+    }
+    const raw = await Promise.race([work, late]);
     const result = READS_PAGE.has(a.type) ? scrubTyped(raw) : raw;
     return withBlocked({ type: 'response', id: req.id, ok: true, result });
   } catch (e) {
@@ -2054,6 +2075,7 @@ export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse>
     return withBlocked({ type: 'response', id: req.id, ok: false, error });
   } finally {
     clearTimeout(timer);
+    endSensitive?.();
   }
 }
 

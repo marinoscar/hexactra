@@ -513,6 +513,74 @@ try {
     await api('DELETE', `/v1/sessions/${sess.id}`);
   });
 
+  await step('live view (#1300): live_frame through the whole chain, ~10 fps while the page moves, beside a long action, a change shown in under a second', async () => {
+    const api = async (method, path, body) => {
+      const r = await fetch(`${controlUrl}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const sess = (await api('POST', '/v1/sessions', { label: 'live' })).body;
+    const act = async (action, timeout_ms = 30000) => {
+      const r = (await api('POST', `/v1/sessions/${sess.id}/actions`, { action, timeout_ms })).body;
+      assert.equal(r?.state, 'succeeded', `${action.type}: ${JSON.stringify(r)}`);
+      return r.result ?? {};
+    };
+    // Never kept: no async queueing of a live frame.
+    assert.equal((await api('POST', `/v1/sessions/${sess.id}/actions?async=true`, { action: { type: 'live_frame' } })).status, 400);
+    await act({ type: 'navigate', url: `${site}/` });
+    await act({ type: 'evaluate', script: `const d = document.createElement('div'); d.id = 'spin'; d.style.cssText = 'width:120px;height:120px;border:16px solid #ddd;border-top-color:#36c;border-radius:50%;animation:hxspin .8s linear infinite'; const st = document.createElement('style'); st.textContent = '@keyframes hxspin { to { transform: rotate(360deg) } }'; document.head.append(st); document.body.prepend(d); 1` });
+    let seq = 0;
+    const frames = [];
+    const ask = async () => {
+      const started = Date.now();
+      const r = await act({ type: 'live_frame', after: seq, wait_ms: 800, max_width: 1920, quality: 85 }, 5000);
+      assert.equal(r.artifact_id, undefined, 'a live frame is never stored as an artifact');
+      if (r.data && r.seq > seq) {
+        seq = r.seq;
+        frames.push({ at: Date.now(), captured: r.captured_at, data: r.data, width: r.width });
+        const left = 100 - (Date.now() - started);
+        if (left > 0) await sleep(left);
+      }
+      return r;
+    };
+    const watch = async (ms) => {
+      const from = frames.length;
+      const until = Date.now() + ms;
+      while (Date.now() < until) await ask();
+      return frames.slice(from);
+    };
+    await watch(800);
+    // A long action runs in the session meanwhile (a wait_for that never matches): the live view does not wait for it.
+    const long = api('POST', `/v1/sessions/${sess.id}/actions`, { action: { type: 'wait_for', selector: '#never-there', timeout_ms: 3500 }, timeout_ms: 15000 });
+    const moving = await watch(3000);
+    await long;
+    const fps = moving.length / 3;
+    const lat = moving.map((f) => f.at - f.captured).sort((a, b) => a - b);
+    await act({ type: 'evaluate', script: `document.getElementById('spin').remove(); 1` });
+    await watch(1200);
+    const changes = [];
+    for (let i = 0; i < 5; i++) {
+      const before = frames.at(-1).data;
+      const t0 = Date.now();
+      await act({ type: 'evaluate', script: `document.body.style.background = '${['#cfe', '#fce', '#ecf', '#efc', '#cef'][i]}'; 1` });
+      for (;;) {
+        await ask();
+        if (frames.at(-1).data !== before) break;
+        assert.ok(Date.now() - t0 < 5000, 'the change never showed');
+      }
+      changes.push(Date.now() - t0);
+    }
+    changes.sort((a, b) => a - b);
+    const kbps = Math.round(moving.reduce((n, f) => n + (f.data.length * 3) / 4, 0) / 3 / 1024);
+    console.log('live view through the fabric ' + JSON.stringify({ fps: +fps.toFixed(1), captureToConsoleMedianMs: lat[Math.floor(lat.length / 2)], captureToConsoleP90Ms: lat[Math.floor(lat.length * 0.9)], changeToFrameMs: changes, width: moving.at(-1)?.width, kbPerSec: kbps }));
+    assert.ok(fps >= 5, `only ${fps} fps while the page moves`);
+    assert.ok(changes[2] < 1000, `a change took ${changes[2]} ms to show`);
+    await api('DELETE', `/v1/sessions/${sess.id}`);
+  });
+
   await step('full powers (#366): JavaScript, trusted input by position, marked screenshots and the desktop', async () => {
     const mcp = mcpClient();
     await mcp.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '0' } });

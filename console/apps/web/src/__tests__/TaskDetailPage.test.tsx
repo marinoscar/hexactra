@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestApiError, createTestPlatformHost, type TestPlatformHost } from '@marinoscar/platform-web/testing';
 
-vi.mock('../live', () => ({ subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 // The chart library draws SVG that jsdom cannot measure; the page's own part (the tiles and the data table) is what is tested.
 vi.mock('../components/TaskStatsChart', () => ({ default: ({ days, describedBy }: { days: unknown[]; describedBy: string }) => <div data-testid="chart" data-days={days.length} aria-describedby={describedBy} /> }));
 

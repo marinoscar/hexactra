@@ -7,7 +7,7 @@ import { PlatformHostProvider, type PlatformApiClient } from '@marinoscar/platfo
 import { createTestApiError, createTestPlatformHost } from '@marinoscar/platform-web/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../live', () => ({ subscribeRun: () => () => undefined, fetchRunScreenshot: async () => null }));
+vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null }));
 
 import { BACKGROUND_POLL_MS, RunList } from '../components/RunList';
 import { NO_FILTERS, apiFilter, deleteFilter, filtersFromParams, filtersToParams, matchesFilters, rangeInstants } from '../components/runFilters';

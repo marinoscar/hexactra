@@ -83,6 +83,23 @@ interface Recording {
 
 const recordings = new Map<string, Recording>();
 let listening = false;
+/** Whether another user of the tab's screencast (the live view, #1300) still needs it: then the recorder never stops it. */
+let keepScreencast: (tabId: number) => boolean = () => false;
+
+export function setScreencastKeeper(fn: (tabId: number) => boolean): void {
+  keepScreencast = fn;
+}
+
+/** Whether a recording runs on this tab (its screencast then feeds the live view too). */
+export function recordingOnTab(tabId: number): boolean {
+  for (const r of recordings.values()) if (r.tabId === tabId && !r.ended) return true;
+  return false;
+}
+
+function stopScreencast(tabId: number): Promise<unknown> {
+  if (keepScreencast(tabId)) return Promise.resolve();
+  return cdp.send(tabId, 'Page.stopScreencast', undefined, 5_000).catch(() => undefined);
+}
 
 function suppressed(r: Recording): boolean {
   return r.paused;
@@ -202,7 +219,7 @@ async function watch(r: Recording): Promise<void> {
 function follow(r: Recording, tabId: number): void {
   if (r.ended || r.tabId === tabId) return;
   const old = r.tabId;
-  void cdp.send(old, 'Page.stopScreencast', undefined, 5_000).catch(() => undefined);
+  void stopScreencast(old);
   r.tabId = tabId;
   r.lastScreencast = 0;
   void rearm(r);
@@ -365,7 +382,7 @@ export async function recordStop(id: string) {
   const r = get(id);
   if (!r.ended) r.ended = 'stopped';
   if (r.watch) clearInterval(r.watch);
-  await cdp.send(r.tabId, 'Page.stopScreencast').catch(() => undefined);
+  await stopScreencast(r.tabId);
   if (r.pendingTimer) clearTimeout(r.pendingTimer);
   const t = await offscreen<Taken>({ cmd: 'close', id, ts: Date.now() - r.startedAt });
   recordings.delete(id);

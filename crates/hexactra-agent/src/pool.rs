@@ -491,6 +491,30 @@ impl BrowserPool {
                 .max(Duration::from_secs(1));
             return hexactra_desktop_input::xdotool::execute(action, left).await;
         }
+        // The live view's picture (#1300) runs beside the profile's actions,
+        // never in their order: it must not wait for a long action, nor hold
+        // up the next one. It never starts a browser either.
+        if action.is_live_frame() {
+            let running = self
+                .entries
+                .lock()
+                .await
+                .get(profile)
+                .map(|e| (e.launcher.clone(), e.bridge.clone()));
+            let Some((launcher, bridge)) = running else {
+                return failure(format!(
+                    "browser unavailable for profile {profile}: not running"
+                ));
+            };
+            if !launcher.is_running().await {
+                return failure(format!(
+                    "browser unavailable for profile {profile}: not running"
+                ));
+            }
+            return bridge
+                .execute_for(session_id, op_id, action, deadline, allowed_domains)
+                .await;
+        }
         let (launcher, bridge, busy) = match self.entry(profile).await {
             Ok(e) => e,
             Err(e) => return failure(format!("profile {profile}: {e:#}")),

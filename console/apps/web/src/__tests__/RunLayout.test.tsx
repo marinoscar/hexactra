@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../live', () => ({
   subscribeRun: () => () => undefined,
   // Any blob URL will do: the test fires the image's load event itself.
-  fetchRunScreenshot: async () => 'blob:frame',
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => 'blob:frame',
 }));
 
 import { ActionOverlay } from '../components/RunActivity';

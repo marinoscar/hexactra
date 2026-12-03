@@ -16,7 +16,7 @@ vi.mock('../live', () => ({
     return () => void live.chat.delete(id);
   },
   subscribeRun: () => () => undefined,
-  fetchRunScreenshot: async () => null,
+  openRunLiveStream: (_i: string, _m: unknown, close: (w: 'fallback') => void) => (queueMicrotask(() => close('fallback')), () => undefined), fetchRunScreenshot: async () => null,
 }));
 
 import { ChatPage } from '../pages/ChatPage';
