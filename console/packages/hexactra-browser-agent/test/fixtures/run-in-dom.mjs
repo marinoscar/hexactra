@@ -30,7 +30,11 @@ for (const el of w.document.querySelectorAll('button, a')) {
     e.preventDefault();
     const reveal = el.getAttribute('data-reveals');
     if (reveal) w.document.getElementById(reveal).removeAttribute('hidden');
+    // A toggle that keeps its label: a second click hides the text again.
+    const toggle = el.getAttribute('data-toggles');
+    if (toggle) w.document.getElementById(toggle).toggleAttribute('hidden');
   });
 }
-const value = await w.eval(input.script);
+// The script uses top-level await, as the extension's REPL-mode evaluate needs: here it is the body of an async function.
+const value = await w.eval(`(async () => (${input.script}))()`);
 process.stdout.write(JSON.stringify({ value, clicked }));
