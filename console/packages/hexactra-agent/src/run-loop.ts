@@ -73,6 +73,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
         aboutOwner: profile.aboutOwner,
         context: memory.context,
         contextLines: profile.contextLines(ctx),
+        notes: memory.notes,
         log: memory.log,
         logLines: LOG_LINES,
         confirmedTarget: memory.confirmedTarget,

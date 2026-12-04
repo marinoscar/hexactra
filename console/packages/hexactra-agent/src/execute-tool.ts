@@ -85,7 +85,8 @@ async function traced<C extends AnyContext>(ctx: C, tool: RunnerTool<C>, args: u
   const { telemetry } = ctx.ports;
   const meta: ToolCallMeta = { family: toolFamilyOf(tool) };
   // A tool that only runs other tools (E58.27): the observer sees each of those calls, not this one.
-  const observer = tool.runsTools ? undefined : ctx.ports.observer;
+  // A bookkeeping tool (E59.16, `notes`): its text is the run's own and is never captured.
+  const observer = tool.runsTools || tool.bookkeeping ? undefined : ctx.ports.observer;
   if (!observer) return telemetry.toolCall(tool.name, () => runGated(ctx, tool, args, pipeline, meta), meta);
   // 6. An observer (E46.5) sees the call after it returned. It never changes the result: a throw is caught and counted.
   return telemetry.toolCall(tool.name, async () => {

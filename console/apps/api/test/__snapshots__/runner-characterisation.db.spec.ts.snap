@@ -154,7 +154,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -2152,6 +2155,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
           "strict": true,
         },
         {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -2801,7 +2834,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -3829,6 +3865,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
               "selector",
               "submit",
               "parameter",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
             ],
             "type": "object",
           },
@@ -4924,7 +4990,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -5958,6 +6027,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
           "strict": true,
         },
         {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -6286,7 +6385,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -7416,6 +7518,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
           "strict": true,
         },
         {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -7757,7 +7889,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- browser_plan: when you know the next few actions on a page (fill a form, tick a box, then submit), send them as one plan instead of one call each; put the step that moves the page last.",
+- browser_plan: when you know the next few actions on a page (fill a form, tick a box, then submit), send them as one plan instead of one call each; put the step that moves the page last.
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -8837,6 +8970,36 @@ Tool notes:
           "strict": true,
         },
         {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -9186,7 +9349,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -10214,6 +10380,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
               "selector",
               "submit",
               "parameter",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
             ],
             "type": "object",
           },
@@ -11515,7 +11711,10 @@ What you know about the owner:
 
 When done, or when the goal is impossible, call finish with a short, factual result:
 - Say only what you saw. If the goal asked you to check something (an account, a profile, an amount, a name) and you did not check it, say that it was not checked.
-- If what the page showed differs from what the goal named (another name, another amount), say both.",
+- If what the page showed differs from what the goal named (another name, another amount), say both.
+
+Tool notes:
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -13285,6 +13484,36 @@ When done, or when the goal is impossible, call finish with a short, factual res
             "required": [
               "amount",
               "currency",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your working notes for this run, kept for you between rounds and shown at the start of every round. Save what you found as you go: facts with their source URL and when you read them, file handles, what is done and what is left. Most 24,000 characters; never a password, a code or a full card, account or Social Security number.",
+          "name": "notes",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "append adds text at the end; replace sets the whole notes (use it to condense, or "" to clear); read returns them.",
+                "enum": [
+                  "append",
+                  "replace",
+                  "read",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "The text to add or the full new notes; "" for read.",
+                "maxLength": 24000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "mode",
+              "text",
             ],
             "type": "object",
           },

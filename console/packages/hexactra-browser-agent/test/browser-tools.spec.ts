@@ -555,3 +555,18 @@ describe('save_screenshot (E41.4)', () => {
     expect(p.moments).toEqual([]);
   });
 });
+
+describe('run_javascript: a huge result is capped before the model reads it (E59.16, #1329)', () => {
+  it('cuts the value to observationChars and says so with the full length; the step keeps the length only', async () => {
+    const run = fakeBrowserRun();
+    run.browser.results.set('evaluate', { type: 'object', value: { text: 'x'.repeat(13_466_700) } });
+    const text = await call(run, browserTools.core.find((t) => t.name === 'run_javascript'), { script: '({text: document.body.innerText})', reason: 'read' });
+    expect(text.length).toBeLessThan(4_200);
+    expect(text.startsWith('object: {"text":"xxx')).toBe(true);
+    expect(text).toMatch(/… \[cut: the first 4,000 of 13,466,\d{3} characters\. Return only what you need: pick fields, or slice long text\.\]$/);
+    expect(run.store.rows().at(-1)!.summary).toMatch(/^returned object \(\d{8} characters\)$/);
+    // A small result reads as before.
+    run.browser.results.set('evaluate', { type: 'number', value: 4 });
+    expect(await call(run, browserTools.core.find((t) => t.name === 'run_javascript'), { script: '2+2', reason: 'sum' })).toBe('number: 4');
+  });
+});
