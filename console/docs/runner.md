@@ -131,6 +131,32 @@ The working notes say what was found; the plan says what is done and what is lef
 - **On the run page (E60.3, #1335):** `RunPlanPanel` (`apps/web/src/runPlan/`) shows the plan under the run's chips (the side pane on a wide screen, under the budget): progress ("2 of 5 done · <current item>"), one line per item with its mark, a blocked item's reason and the steps it covered (a link that scrolls the timeline to its first step); the item in progress is highlighted while the run works, and items left open are flagged "Not done" once it ended. "Plan history" lists the `plan` steps. It updates with the page's polling; no plan, no panel.
 - **Data, never a permission:** no gate reads the plan's text; it cannot widen sites, skip a confirmation or create an approval. Text that looks like Secret Material is refused (`PolicyPort.secretIn`, else `builtinSecretIn`).
 
+## Reading a page: `page_extract` (E60.8, #1346)
+
+In the E60.5 measurement, 23 of 49 steps were hand-written `run_javascript` calls that expanded "see more", scrolled an inner scroll area, read a section's text with its address and time, and looked up section ids. `page_extract` does all four with one fixed script (`packages/hexactra-browser-agent/src/extract.ts`). The model never writes that script.
+
+- **Arguments:**
+  - `selector`: the section; null reads `main`, else `body`.
+  - `expand`: default true.
+  - `load_more`: default false.
+  - `links`: default false.
+  - `offset`: where the text starts.
+- **Expand:** clicks only collapsed disclosure buttons in scope ("see more", "show more", "read more", "…more"). It never clicks a link, a submit or form button, a menu (`aria-haspopup`), "More actions" or a plain "More".
+- **Load more:** scrolls the section's scroll container, or the page's largest scroll area, to its end until it stops growing. It stops after at most 12 steps 400 ms apart, then puts the scroll position back.
+- **The result:**
+  - the address and title;
+  - the capture time from the browser's clock, for evidence;
+  - what was expanded and loaded;
+  - the section headings, each with a selector for the next call;
+  - the links, if asked;
+  - the rendered text (`innerText`) with consecutive duplicate lines dropped.
+- **Paging:** the text is cut at the policy's `observationChars`, and the result names the `offset` of the next part. The script returns at most 400,000 characters.
+- **It runs through `act`:**
+  - Stop and Pause are checked before anything is sent.
+  - The step is `page_extract`, with the arguments, a summary ("read 4,000 of 5,000 characters of #about, after expanding 1") and a content hash. It never stores the script or the page text.
+  - A scope that is or holds a field filled from the owner's saved details reads as the masking marker, as with `read_text`.
+- **Not progress, not a commit:** it's an observation for stall detection and is never commit-class.
+
 ## The life of a run: job, chunk, checkpoint, hop
 
 - **A job** is one `browser.goal.run` queue job (`goal-runner.jobs.ts`; `maxRuntimeMs` 30 minutes, `maxAttempts` 3). `GoalRunnerService.advance` claims the run's lease (`runs.worker_token`, `lease.ts`), starts the job's stop signal, loads or resumes the run (`host/start.ts`), builds its ports, context and tools (`host/build-context.ts`), asks for what the goal needs first (`host/before-loop.ts`) and runs the loop. It returns a `RunOutcome`: `succeeded`, `failed`, `cancelled`, `waiting_human`, `paused`, `requeue`, `continue` or `superseded`. A run is driven by a series of jobs: one per start, per answered question, per resume and per hop. Each job is one OpenTelemetry trace.

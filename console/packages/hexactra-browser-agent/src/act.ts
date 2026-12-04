@@ -9,6 +9,7 @@ import { afterStayClick, mayTickStayBox } from './stay-signed-in';
 import { codeBoxesNote } from './fill-report';
 import { changeNote, deltaResults, placeNote, unchangedAfter } from './page';
 import { hitText, missedSelectorHint } from './inspect-text';
+import { extractScript, extractText, type ExtractValue } from './extract';
 
 /** What the stall detector learns from a result beyond its arguments (#405): where the page is, and whether new content came back. */
 type StallExtra = { url?: string | null; title?: string | null; contentHash?: string; resultKey?: string };
@@ -48,7 +49,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
   const { browser, state: page, masking, observationChars } = ctx.ext;
   let op;
   try {
-    op = await browser.act(action, ACTION_TIMEOUT_MS, { signal: ctx.ports.control.abortSignal });
+    // page_extract (E60.8) is our own script, evaluated by the extension; the step records the tool's arguments, never the script.
+    const sent = type === 'page_extract' ? { type: 'evaluate', script: extractScript({ selector: typeof action.selector === 'string' ? action.selector : null, expand: action.expand !== false, load_more: action.load_more === true, links: action.links === true }), await_promise: true } : action;
+    op = await browser.act(sent, ACTION_TIMEOUT_MS, { signal: ctx.ports.control.abortSignal });
   } catch (e) {
     // Stop ended the wait (E38.1): the host finishes the action by itself, so its effect is not known.
     if (e instanceof BrowserAborted) {
@@ -96,6 +99,21 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     extra = { contentHash: digest(text) };
     summary = `read ${text.length} characters`;
     forModel = clip(text, observationChars);
+  }
+  if (type === 'page_extract') {
+    const v = (result.value ?? {}) as ExtractValue;
+    if (!v.ok) {
+      const msg = v.error ?? 'the page could not be read';
+      await ctx.record('action', type, action, false, msg, started, reason, undefined, intent);
+      return `Failed: ${msg}${typeof action.selector === 'string' ? ` (${action.selector})` : ''}. Call page_extract with selector null to read the whole page, and use a section's selector from its list.`;
+    }
+    // A scope that is or holds an input the host filled from the owner's saved details reads as the marker (E37.6), as read_text does.
+    const hidden = filledHere.length ? await masking.maskedText(typeof action.selector === 'string' ? action.selector : String(v.scope ?? 'main'), filledHere) : null;
+    const shown = hidden !== null ? { ...v, text: hidden, total: hidden.length, links: [] } : v;
+    const out = extractText(shown, typeof action.offset === 'number' ? action.offset : 0, observationChars);
+    extra = { url: v.url ?? null, title: v.title ?? null, contentHash: digest(shown.text ?? '') };
+    summary = `read ${out.shown.toLocaleString('en-US')} of ${out.total.toLocaleString('en-US')} characters of ${clip(String(v.scope ?? ''), 100)}${v.expanded ? `, after expanding ${v.expanded}` : ''}${v.loaded?.grew ? ', after loading more' : ''}`;
+    forModel = out.text;
   }
   if (type === 'elements') {
     let els = (result.elements as Array<Record<string, unknown>> | undefined) ?? [];

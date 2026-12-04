@@ -12,6 +12,7 @@ import { browserPlan } from './plan';
 import { saveScreenshot } from './save-screenshot';
 import { goBack, navigate, newTab, switchTab, tabs } from './navigate';
 import { observeElements, readText, runJavascript, waitFor } from './observe';
+import { pageExtract } from './extract';
 import { drag, hoverAt, scroll, scrollAt } from './pointer';
 import { requestHuman } from './request-human';
 import { key, pressKey, typeKeys, typeText } from './type';
@@ -24,6 +25,8 @@ export const browserTools = {
   core: [
     observeElements,
     readText,
+    // E60.8: reads a page or a section (expanding, loading, paging) without a model-written script.
+    pageExtract,
     navigate,
     click,
     typeText,

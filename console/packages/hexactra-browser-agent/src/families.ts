@@ -7,6 +7,7 @@ import type { ToolFamily } from '@marinoscar/hexactra-agent';
 export const HOW_TO_SEE = `How to see:
 - A round may start with a screenshot of the page, with interactive elements boxed and numbered, and their positions listed. Use it to understand the layout, what is visible, and what changed.
 - observe_elements lists interactive elements with CSS selectors; read_text reads the page text. Use them for exact targets and content.
+- page_extract reads a page or one section of it in full: it expands "see more", can load lazy content (load_more) and pages long text (offset). Use it to collect content instead of writing run_javascript.
 - look takes a fresh screenshot (screen "desktop" shows the whole computer screen). It ends your turn; the next turn starts with the image.`;
 
 /** How the agent acts on a page (moved unchanged, without the desktop bullet: the desktop is its own family). */
