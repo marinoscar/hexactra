@@ -117,7 +117,9 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     const value = hidden ? JSON.stringify(masking.marker) : (JSON.stringify(result.value ?? null) ?? 'undefined');
     extra = { contentHash: digest(value) };
     summary = `returned ${String(result.type ?? typeof result.value)} (${value.length} characters)`;
-    forModel = hidden ? `string: ${value}` : clip(`${String(result.type ?? '')}: ${value}${result.description ? ` (${String(result.description)})` : ''}`, observationChars);
+    // A script can return anything (owner run 844517a1: 13,466,737 characters): the model reads at most `observationChars`, and is told
+    // when the value was cut (E59.16), so it asks for less instead of reading a truncated object as the whole page.
+    forModel = hidden ? `string: ${value}` : clipEvaluated(`${String(result.type ?? '')}: ${value}${result.description ? ` (${String(result.description)})` : ''}`, observationChars);
   }
   if (type === 'tabs') {
     const tabs = (result.tabs as Record<string, unknown>[] | undefined) ?? [];
@@ -305,4 +307,10 @@ async function noteExtension(ctx: BrowserContext, ext: unknown): Promise<void> {
   if (typeof ext !== 'string' || !/^\d+(\.\d+){0,3}(\+[0-9a-f]{7})?$/.test(ext) || ctx.memory.extension === ext) return;
   ctx.memory.extension = ext;
   await ctx.note('note', 'extension', `Browser extension ${ext}.`);
+}
+
+/** An evaluate result as the model reads it (E59.16): at most `max` characters, and a cut says so with the full length. */
+export function clipEvaluated(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}… [cut: the first ${max.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')} characters. Return only what you need: pick fields, or slice long text.]`;
 }

@@ -127,6 +127,11 @@ export interface HarnessMemory {
   visionOff?: boolean;
   /** `visionOff` was set because the tier's model has no vision (not because a call refused images). */
   visionOffByTier?: boolean;
+  /**
+   * The run's working notes (E59.16, #1329): what the agent saved with the `notes` tool, shown in every round's input. Data the model wrote,
+   * never an instruction or a permission; no gate reads it. Bounded (`NOTES_MAX_CHARS`), never Secret Material, never in a log or a span.
+   */
+  notes?: string;
 }
 
 /** One named value a run returns beside its words (task outputs, E39.5): the toolset checks it, the harness only carries it to the store. */

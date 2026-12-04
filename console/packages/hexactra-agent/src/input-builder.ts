@@ -1,6 +1,7 @@
 // What the model reads each round (#406). The input is built so that the provider's prompt cache holds: the stable prefix (the goal,
 // the owner's memories, the context, the progress log) comes first, in an order that never changes; what changes every round (the
 // steps used, the owner's ask rules for the page) goes last, after the screenshots.
+import { notesBlock } from './notes';
 import { DEFAULT_FIRST_ROUND_HINT } from './tool-family';
 import type { GateTarget } from './types';
 
@@ -12,6 +13,8 @@ export interface RoundText {
   context?: string;
   /** Toolset lines of the stable prefix (for a browser: the allowed sites). */
   contextLines: string[];
+  /** The run's working notes (E59.16), or absent: then the text is exactly as before. */
+  notes?: string;
   /** The run's log, oldest first. */
   log: readonly string[];
   /** How many log lines the model reads. */
@@ -32,6 +35,8 @@ export function buildRoundText(r: RoundText): string {
     r.aboutOwner,
     r.context ? `Earlier in this conversation (context only, already done):\n${r.context}` : '',
     ...r.contextLines,
+    // After the stable lines and before the log (E59.16): it changes only when the agent writes, so the prefix above stays cacheable.
+    notesBlock(r.notes),
     r.log.length ? `Progress so far (latest last):\n${r.log.slice(-r.logLines).join('\n')}` : `Nothing has been done yet. ${r.firstRoundHint ?? DEFAULT_FIRST_ROUND_HINT}`,
     r.confirmedTarget
       ? r.confirmedTarget.category

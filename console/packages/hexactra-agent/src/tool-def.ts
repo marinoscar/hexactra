@@ -61,6 +61,11 @@ export interface RunnerTool<C extends AnyContext = AnyContext, P extends z.ZodTy
    * this one, so a procedure captured from it holds the real actions. Absent: an ordinary tool.
    */
   runsTools?: true;
+  /**
+   * The tool keeps the run's own records and acts on nothing outside it (E59.16, `notes`): the observer (E46.5, the Knowledge Graph's
+   * capture) never sees its calls, so its text is never captured or compiled into a procedure. Absent: an ordinary tool.
+   */
+  bookkeeping?: true;
   /** Which gates apply, and what each looks at. */
   gated?: Readonly<Record<string, GateRequestFn<C, P>>>;
   /** Hides the tool when it cannot be used (vision off, no desktop, a connection not enabled for this run). */

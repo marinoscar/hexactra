@@ -70,4 +70,9 @@ export interface PolicyPort {
   routing: TierRouting;
   /** Masks anything that looks like a secret in text a person or the model will read. */
   mask(text: string): string;
+  /**
+   * Which sensitive rule a text the agent wants to keep breaks (a pattern id), or null (E59.16, the run's working notes). Never returns the
+   * text. Absent: the harness's built-in check (a named secret, a full card or account number).
+   */
+  secretIn?(text: string): string | null;
 }

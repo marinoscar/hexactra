@@ -1,6 +1,7 @@
 // PolicyPort over the run's policy snapshot (#401): the loop reads limits, tiers and models only from here.
 import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
 import { maskSensitive } from '../../tasks/mask';
+import { secretIn } from '../../agent-files/document/document-secrets';
 import { PLATFORM_MAX_CALLS_PER_CHUNK } from '@marinoscar/hexactra-browser-agent/context-settings';
 import { computeEffectiveBudget, type ModelRoute, type PolicyPort } from '@marinoscar/hexactra-agent';
 import { fallbackRequest, sameTierRequest, tierHasVision, tierProblem, tierRequest, type TierRequest } from '../tier-request';
@@ -66,5 +67,7 @@ export function policyPort(snapshot: RunPolicySnapshot, tiersResolved: boolean):
         : {}),
     },
     mask: (text) => maskSensitive(text).text,
+    // The run's working notes (E59.16): the check a document the agent writes gets (the masking table's secret patterns, a named secret).
+    secretIn: (text) => secretIn(text),
   };
 }
