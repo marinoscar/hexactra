@@ -194,7 +194,7 @@ function AppShell() {
   return (
     <ShellLayout
       navigation={NAVIGATION}
-      // The phone bar: Home, Chat, Inbox and More (Tasks, Runs); the rest is in the user menu.
+      // The phone bar: Chat, Tasks, Runs and Inbox (#1353); the rest is in the user menu.
       bottomNav={<ShellBottomNav navigation={PHONE_NAVIGATION} />}
       brand={<BrandLogo label={APP_NAME} />}
       appBar={

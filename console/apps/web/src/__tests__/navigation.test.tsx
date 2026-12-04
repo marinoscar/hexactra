@@ -37,19 +37,19 @@ function renderNav(ui: React.ReactElement, inbox: unknown, permissions = PERMISS
 }
 
 describe('phone bottom bar', () => {
-  it('draws Chat, Inbox, Overview and "More" (Tasks and Runs are under it): chat is the home (#486, #713)', async () => {
+  it('draws Chat, Tasks, Runs and Inbox, and no "More": chat is the home, tasks and runs the main things (#713, #1353)', async () => {
     restore = mockViewport(390);
     renderNav(<ShellBottomNav navigation={PHONE_NAVIGATION} />, []);
     const tabs = await screen.findAllByRole('button');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Chat', 'Inbox', 'Overview', 'More']);
-    expect(screen.getByRole('button', { name: /More destinations/ })).toBeInTheDocument();
+    expect(tabs.map((t) => t.textContent)).toEqual(['Chat', 'Tasks', 'Runs', 'Inbox']);
+    expect(screen.queryByRole('button', { name: /More destinations/ })).not.toBeInTheDocument();
   });
 
-  it('without chat:read draws four tabs: Inbox, Overview, Tasks, Runs, and no "More"', async () => {
+  it('without chat:read draws Tasks, Runs and Inbox, and no "More"', async () => {
     restore = mockViewport(390);
     renderNav(<ShellBottomNav navigation={PHONE_NAVIGATION} />, [], PERMISSIONS.filter((p) => p !== 'chat:read'));
     const tabs = await screen.findAllByRole('button');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Inbox', 'Overview', 'Tasks', 'Runs']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Tasks', 'Runs', 'Inbox']);
     expect(screen.queryByRole('button', { name: /More destinations/ })).not.toBeInTheDocument();
   });
 
@@ -66,6 +66,12 @@ describe('phone bottom bar', () => {
     await waitFor(() => expect(host.requests.some((c) => c.path === '/inbox')).toBe(true));
     expect(screen.getByRole('button', { name: 'Inbox' })).toBeInTheDocument();
     expect(screen.queryByTestId('destination-badge')).not.toBeInTheDocument();
+  });
+});
+
+describe('the rail order (#1353)', () => {
+  it('lists Chat, Tasks, Runs and Inbox first', () => {
+    expect(NAVIGATION.destinations.map((d) => d.key).slice(0, 5)).toEqual(['chat', 'tasks', 'runs', 'inbox', 'overview']);
   });
 });
 
