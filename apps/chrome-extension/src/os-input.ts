@@ -25,17 +25,23 @@ export interface PageGeometry {
   frame?: boolean;
 }
 
-/** The last trusted pointer event the page got since the target was armed, in the page's client coordinates. */
+/**
+ * The last trusted pointer event the page got since the target was armed: where it was in the page (client CSS px) and on the screen
+ * (`screenX`/`screenY`, the screen's DIPs). One event holds both, so the viewport's origin on the screen follows from it exactly, whichever
+ * event of the pointer's path it is (E59.15, #1327).
+ */
 export interface LastPointer {
   cx: number;
   cy: number;
+  sx: number;
+  sy: number;
 }
 
 /**
  * The screen position, in the X display's pixels, of a point in the tab's viewport (CSS px), from the window's geometry: the window's
  * corner, the browser's own bars above the page (outer height minus the page's height), a side border when there is one, page zoom and
- * the screen's scale. A first guess: the agent moves the pointer there, then corrects it from where the page saw it land
- * (`correctedScreenPoint`).
+ * the screen's scale. A first guess: the agent moves the pointer there, then learns the exact offset from where the page saw it land
+ * (`viewportOrigin`).
  */
 export function screenPoint(p: { x: number; y: number }, g: PageGeometry, zoom = 1): { x: number; y: number } {
   const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
@@ -46,18 +52,36 @@ export function screenPoint(p: { x: number; y: number }, g: PageGeometry, zoom =
 }
 
 /**
- * Where to move the pointer to reach the viewport point `want`, after the pointer was moved to `at` (X pixels) and the page saw it at
- * `seen` (client CSS px): one CSS pixel is `dpr` device pixels, so the error is moved away. Exact whatever the bars, borders and zoom.
+ * X display pixels per screen DIP: the device pixel ratio without page zoom (1 on most nodes; 1.5 with a 150 % screen scale). A mouse
+ * event's `screenX` times this is where the X pointer was.
  */
-export function correctedScreenPoint(at: { x: number; y: number }, seen: LastPointer, want: { x: number; y: number }, dpr: number): { x: number; y: number } {
+export function screenScale(g: PageGeometry, zoom = 1): number {
+  const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
+  return g.dpr > 0 && Number.isFinite(g.dpr) ? g.dpr / z : 1;
+}
+
+/**
+ * The window's geometry as one key: an offset learned for the window (where its viewport starts on the screen) holds while this is the
+ * same. A moved or resized window, a bar shown or hidden above the page (an infobar, the bookmarks bar) and a zoom change it.
+ */
+export function geometryKey(windowId: number, g: PageGeometry): string {
+  return [windowId, g.sx, g.sy, g.ow, g.oh, g.iw, g.ih, g.dpr].join(':');
+}
+
+/**
+ * Where the viewport's top-left corner is on the X screen (in its pixels), from one trusted pointer event: the event's screen position
+ * (`screenX * scale`) minus its client position (`clientX * dpr`). Exact whatever the bars, borders, window position and zoom.
+ */
+export function viewportOrigin(seen: LastPointer, scale: number, dpr: number): { x: number; y: number } {
+  const s = scale > 0 && Number.isFinite(scale) ? scale : 1;
   const d = dpr > 0 && Number.isFinite(dpr) ? dpr : 1;
-  return { x: Math.round(at.x + (want.x - seen.cx) * d), y: Math.round(at.y + (want.y - seen.cy) * d) };
+  return { x: seen.sx * s - seen.cx * d, y: seen.sy * s - seen.cy * d };
 }
 
 /**
  * Arm the check that the agent's real pointer reached the target, and report the page's geometry. Remembers the target (a selector, or a
  * point for a click by position) in the isolated world, with the last trusted `mousemove`/`mousedown` the top window sees from now on
- * (its innermost target and client position: nothing else). Self-contained: Chrome serialises it into the page.
+ * (its innermost target, its client and screen position: nothing else). Self-contained: Chrome serialises it into the page.
  */
 export function pageOsArm(selector: string | null, x: number, y: number) {
   const g = globalThis as unknown as Record<string, unknown>;
@@ -72,7 +96,7 @@ export function pageOsArm(selector: string | null, x: number, y: number) {
       const st = g.__hexactraOs as { last: unknown } | undefined;
       if (!st) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      st.last = { t: (path[0] as EventTarget | undefined) ?? e.target, cx: e.clientX, cy: e.clientY };
+      st.last = { t: (path[0] as EventTarget | undefined) ?? e.target, cx: e.clientX, cy: e.clientY, sx: e.screenX, sy: e.screenY };
     };
     window.addEventListener('mousemove', record, { capture: true, passive: true });
     window.addEventListener('mousedown', record, { capture: true, passive: true });
@@ -82,12 +106,14 @@ export function pageOsArm(selector: string | null, x: number, y: number) {
 }
 
 /**
- * Whether the last trusted pointer event since `pageOsArm` landed on the target (the element, inside it, or its label; for a point, within
- * 3 px of it), and where the page saw it. Flags and a position only. Self-contained.
+ * Whether the last trusted pointer event since `pageOsArm` landed on the target (the element, inside it (also inside its open shadow
+ * roots: a web component's button), or its label; for a point, within 3 px of it), and where the page saw it. Flags and positions only.
+ * Self-contained.
  */
 export function pageOsCheck(selector: string | null) {
   const g = globalThis as unknown as Record<string, unknown>;
-  const st = g.__hexactraOs as { selector: string | null; x: number; y: number; last: { t: EventTarget | null; cx: number; cy: number } | null } | undefined;
+  type Last = { t: EventTarget | null; cx: number; cy: number; sx: number; sy: number };
+  const st = g.__hexactraOs as { selector: string | null; x: number; y: number; last: Last | null } | undefined;
   if (!st) return { armed: false, hovered: false, last: null };
   const last = st.last;
   let hovered = false;
@@ -96,13 +122,19 @@ export function pageOsCheck(selector: string | null) {
     if (sel) {
       const el = sel.includes('>>>') ? ((g.__hexactraDeep as ((s: string) => Element | null) | undefined)?.(sel) ?? null) : document.querySelector(sel);
       const t = last.t instanceof Node ? last.t : null;
-      const label = t instanceof Element ? (t.closest('label') as HTMLLabelElement | null) : null;
-      hovered = Boolean(el && t && (el === t || el.contains(t) || (label && (label.control === el || label.contains(el)))));
+      // `contains` stops at a shadow root: climb through each root to its host.
+      const inside = (node: Node | null, outer: Element): boolean => {
+        for (let n: Node | null = node; n; n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)) if (n === outer) return true;
+        return false;
+      };
+      const tEl = t instanceof Element ? t : (t?.parentElement ?? null);
+      const label = tEl ? (tEl.closest('label') as HTMLLabelElement | null) : null;
+      hovered = Boolean(el && t && (inside(t, el) || (label && (label.control === el || label.contains(el)))));
     } else {
       hovered = Math.abs(last.cx - st.x) <= 3 && Math.abs(last.cy - st.y) <= 3;
     }
   }
-  return { armed: true, hovered, last: last ? { cx: last.cx, cy: last.cy } : null };
+  return { armed: true, hovered, last: last ? { cx: last.cx, cy: last.cy, sx: last.sx, sy: last.sy } : null };
 }
 
 /** Forget the armed target (the end of an OS step). Self-contained. */

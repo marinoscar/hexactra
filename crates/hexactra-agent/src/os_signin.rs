@@ -45,6 +45,12 @@ pub const PRESS_HOLD_MS: (u64, u64) = (60, 120);
 pub const FOCUS_WAIT: Duration = Duration::from_millis(1500);
 /// The longest text typed this way (a username, a password, a code).
 pub const MAX_CHARS: usize = 128;
+/// How often, and how far apart in ms, the agent asks the page whether it saw the pointer's last move: a busy page (a bot sensor
+/// reading every move) sees it late (E59.15, #1327).
+pub const SEEN_POLLS: (usize, u64) = (30, 50);
+/// The OS clicks aimed before the agent gives up and lets the browser's mouse click (`pointer_missed`): the first, and one more after
+/// learning the viewport's exact place on the screen and reading the element's place again.
+pub const AIMS: usize = 2;
 
 /// The refusal when the field lost the focus part-way (as the extension's).
 pub const FIELD_LOST_FOCUS: &str = "the field lost the keyboard focus while it was typed: the rest was not typed and nothing was submitted";
@@ -158,6 +164,92 @@ struct Mode {
 #[derive(Default)]
 pub struct OsSignIn {
     modes: std::sync::Mutex<HashMap<String, Mode>>,
+    /// Where each window's viewport starts on the X screen (its pixels), learned from a mouse event the page saw, per profile and
+    /// window geometry (`os_target`'s `key`): a moved or resized window, a bar above the page or a zoom change is another key.
+    offsets: std::sync::Mutex<HashMap<String, (f64, f64)>>,
+}
+
+/// A trusted pointer event the page saw: where in the page (client CSS px) and where on the screen (`screenX`/`screenY`, DIPs).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Seen {
+    cx: f64,
+    cy: f64,
+    sx: f64,
+    sy: f64,
+}
+
+impl Seen {
+    fn of(v: &Value) -> Option<Self> {
+        Some(Self {
+            cx: v["cx"].as_f64()?,
+            cy: v["cy"].as_f64()?,
+            sx: v["sx"].as_f64()?,
+            sy: v["sy"].as_f64()?,
+        })
+    }
+
+    /// Whether this is the event of the pointer put at `at`: its screen position is whole DIPs, so within one DIP and a pixel.
+    fn is_at(&self, at: Point, scale: f64) -> bool {
+        let tol = scale.max(1.0) + 1.0;
+        (self.sx * scale - at.0 as f64).abs() <= tol && (self.sy * scale - at.1 as f64).abs() <= tol
+    }
+
+    /// Where the viewport's top-left corner is on the X screen. Exact when the event is the one of the pointer at `at` (the agent put it
+    /// there); otherwise from the event's own screen position, which is whole DIPs.
+    fn origin(&self, at: Option<Point>, scale: f64, dpr: f64) -> (f64, f64) {
+        let (x, y) = match at {
+            Some(p) => (p.0 as f64, p.1 as f64),
+            None => (self.sx * scale, self.sy * scale),
+        };
+        (x - self.cx * dpr, y - self.cy * dpr)
+    }
+}
+
+/// Where the element is, as `os_target` read it just now.
+struct Aim {
+    point: (f64, f64),
+    /// The extension's first guess of `point` on the screen (window geometry).
+    guess: Point,
+    dpr: f64,
+    scale: f64,
+    key: Option<String>,
+    disabled: bool,
+    /// The viewport's size (CSS px).
+    view: Option<(f64, f64)>,
+}
+
+impl Aim {
+    /// The middle of the viewport on the screen, as the window's geometry places it.
+    fn centre(&self) -> Option<Point> {
+        let (w, h) = self.view?;
+        let origin = (
+            self.guess.0 as f64 - self.point.0 * self.dpr,
+            self.guess.1 as f64 - self.point.1 * self.dpr,
+        );
+        Some((
+            (origin.0 + w / 2.0 * self.dpr).round() as i64,
+            (origin.1 + h / 2.0 * self.dpr).round() as i64,
+        ))
+    }
+
+    /// The point on the screen from a learned viewport origin.
+    fn at(&self, origin: (f64, f64)) -> Point {
+        (
+            (origin.0 + self.point.0 * self.dpr).round() as i64,
+            (origin.1 + self.point.1 * self.dpr).round() as i64,
+        )
+    }
+}
+
+/// What the page made of the pointer after a move.
+struct Look {
+    hovered: bool,
+    /// The last event the page saw since the target was armed.
+    last: Option<Seen>,
+    /// Whether `last` is the event of the pointer where the agent put it (not an earlier one of its path).
+    fresh: bool,
+    /// The page saw the pointer but did not say where on the screen (an extension before E59.15): its hover answer is all there is.
+    legacy: bool,
 }
 
 /// X key names for the keys the sign-in sequence presses.
@@ -181,6 +273,9 @@ struct Run<'a> {
     deadline: DateTime<Utc>,
     tab: i64,
     pid: u32,
+    /// The learned viewport origins (`OsSignIn::offsets`) and the profile their keys belong to.
+    offsets: &'a std::sync::Mutex<HashMap<String, (f64, f64)>>,
+    profile: &'a str,
     /// Navigations blocked and downloads started, reported by the steps.
     extra: OperationResult,
 }
@@ -233,9 +328,8 @@ impl Run<'_> {
         }
     }
 
-    /// Move the real pointer onto the target along a human path, and confirm
-    /// in the page that it is there; then the press. The viewport point.
-    async fn click(&mut self, target: &Target<'_>, expect: Option<&str>) -> Result<Value, Stop> {
+    /// Where the target is now (`os_target`: the element's rect read again, and the page's check armed afresh).
+    async fn target(&mut self, target: &Target<'_>, expect: Option<&str>) -> Result<Aim, Stop> {
         let mut ask = json!({"type": "os_target"});
         match target {
             Target::Selector(s) => ask["selector"] = json!(s),
@@ -255,70 +349,159 @@ impl Run<'_> {
         if t["frame"] == json!(true) {
             return Err(Stop::Fallback("in_frame".into()));
         }
-        let px = point["x"].as_f64().unwrap_or(0.0);
-        let py = point["y"].as_f64().unwrap_or(0.0);
         let dpr = t["dpr"].as_f64().filter(|d| *d > 0.0).unwrap_or(1.0);
-        let mut at: Point = (
-            t["screen"]["x"].as_i64().unwrap_or(0),
-            t["screen"]["y"].as_i64().unwrap_or(0),
-        );
-        let selector = match target {
-            Target::Selector(s) => json!(s),
-            Target::Point(..) => Value::Null,
-        };
+        Ok(Aim {
+            point: (
+                point["x"].as_f64().unwrap_or(0.0),
+                point["y"].as_f64().unwrap_or(0.0),
+            ),
+            guess: (
+                t["screen"]["x"].as_f64().unwrap_or(0.0).round() as i64,
+                t["screen"]["y"].as_f64().unwrap_or(0.0).round() as i64,
+            ),
+            dpr,
+            // An extension before E59.15 sends no scale: the screen's scale is then taken as 1.
+            scale: t["scale"].as_f64().filter(|d| *d > 0.0).unwrap_or(1.0),
+            key: t["key"].as_str().map(|k| format!("{}|{k}", self.profile)),
+            disabled: t["disabled"] == json!(true),
+            view: t["view"]["w"]
+                .as_f64()
+                .zip(t["view"]["h"].as_f64())
+                .filter(|(w, h)| *w > 0.0 && *h > 0.0),
+        })
+    }
+
+    fn learned(&self, key: &Option<String>) -> Option<(f64, f64)> {
+        let key = key.as_ref()?;
+        self.offsets
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .copied()
+    }
+
+    fn learn(&self, key: &Option<String>, origin: Option<(f64, f64)>) {
+        let Some(key) = key else { return };
+        let mut m = self.offsets.lock().unwrap_or_else(|e| e.into_inner());
+        match origin {
+            Some(o) => {
+                if m.len() >= 64 && !m.contains_key(key) {
+                    m.clear();
+                }
+                m.insert(key.clone(), o);
+            }
+            None => {
+                m.remove(key);
+            }
+        }
+    }
+
+    /// Move the real pointer to `at` along a human path from where it is. A pointer already there is moved off and back: the page
+    /// sees a move only when the pointer moves.
+    async fn move_to(&mut self, at: Point) -> Result<(), Stop> {
         let from = self.d.pointer().await;
+        let mut path = Vec::new();
+        if from == Some(at) {
+            path.push((at.0 + 3, at.1 + 2));
+        }
         let rnd = || self.d.random();
-        let path = os_input::pointer_path(from, at, rnd);
+        path.extend(os_input::pointer_path(from, at, rnd));
         let pauses = os_input::path_pauses(path.len(), || self.d.random());
         self.d
             .run(os_input::move_args(&path, &pauses))
             .await
-            .map_err(|e| Stop::Fallback(format!("pointer:{e}")))?;
-        let mut hovered = false;
-        for attempt in 0..2 {
+            .map_err(|e| Stop::Fallback(format!("pointer:{e}")))
+    }
+
+    /// Ask the page what it saw until it saw the pointer at `at` (a busy page sees the last move late), or the polls run out.
+    async fn look(&mut self, selector: &Value, at: Point, scale: f64) -> Result<Look, Stop> {
+        let mut look = Look {
+            hovered: false,
+            last: None,
+            fresh: false,
+            legacy: false,
+        };
+        for i in 0..SEEN_POLLS.0 {
+            if i > 0 {
+                self.d.pause(SEEN_POLLS.1).await;
+            }
             let c = self
                 .step(json!({"type": "os_check", "selector": selector}))
                 .await
                 .map_err(refusal_or_fallback)?;
-            if c["hovered"] == json!(true) {
-                hovered = true;
+            look.hovered = c["hovered"] == json!(true);
+            look.last = Seen::of(&c["last"]);
+            look.fresh = look.last.is_some_and(|l| l.is_at(at, scale));
+            look.legacy = c["last"].is_object() && look.last.is_none();
+            if look.fresh || look.legacy {
                 break;
             }
-            // Where the page saw the pointer tells the exact mapping (bars,
-            // borders, zoom): move by the difference, once.
-            let (Some(cx), Some(cy)) = (c["last"]["cx"].as_f64(), c["last"]["cy"].as_f64()) else {
-                break;
-            };
-            if attempt == 1 {
-                break;
+        }
+        Ok(look)
+    }
+
+    /// Move the real pointer onto the target along a human path, and confirm in the page that it is there; then the press. The
+    /// viewport point.
+    ///
+    /// The element's place is read just before each move, and the pointer goes where a viewport origin learned for this window puts
+    /// it (else where the window's geometry says). The page tells where it saw the pointer, in the page and on the screen, so a miss
+    /// teaches the exact origin: the element is read again and aimed at once more. Nothing is pressed unless the page saw the
+    /// pointer, where the agent put it, on the target (E59.15, #1327).
+    async fn click(&mut self, target: &Target<'_>, expect: Option<&str>) -> Result<Value, Stop> {
+        let selector = match target {
+            Target::Selector(s) => json!(s),
+            Target::Point(..) => Value::Null,
+        };
+        for aim_no in 0..AIMS {
+            let aim = self.target(target, expect).await?;
+            let at = self
+                .learned(&aim.key)
+                .map(|o| aim.at(o))
+                .unwrap_or(aim.guess);
+            if at.0 < 0 || at.1 < 0 {
+                self.learn(&aim.key, None);
+                continue;
             }
-            let next = (
-                (at.0 as f64 + (px - cx) * dpr).round() as i64,
-                (at.1 as f64 + (py - cy) * dpr).round() as i64,
-            );
-            if next.0 < 0 || next.1 < 0 {
-                break;
+            self.move_to(at).await?;
+            let mut put = at;
+            let mut look = self.look(&selector, put, aim.scale).await?;
+            if look.last.is_none() && !look.legacy {
+                // The page saw none of the path (it ran outside the page): put the pointer in the middle of the page as the window's
+                // geometry places it, and learn from that.
+                if let Some(centre) = aim.centre().filter(|c| *c != at && c.0 >= 0 && c.1 >= 0) {
+                    self.move_to(centre).await?;
+                    put = centre;
+                    look = self.look(&selector, put, aim.scale).await?;
+                }
             }
-            at = next;
-            self.d
-                .run(os_input::move_args(&[at], &[40]))
-                .await
-                .map_err(|e| Stop::Fallback(format!("pointer:{e}")))?;
+            let origin = look
+                .last
+                .map(|l| l.origin(l.is_at(put, aim.scale).then_some(put), aim.scale, aim.dpr));
+            if look.hovered && (look.fresh || look.legacy) {
+                self.learn(&aim.key, origin);
+                let hold = PRESS_HOLD_MS.0
+                    + (self.d.random() * (PRESS_HOLD_MS.1 - PRESS_HOLD_MS.0) as f64) as u64;
+                self.d
+                    .run(os_input::press_args(hold))
+                    .await
+                    .map_err(|e| Stop::Fallback(format!("press:{e}")))?;
+                let mut out = json!({
+                    "x": aim.point.0.round() as i64,
+                    "y": aim.point.1.round() as i64,
+                });
+                if aim.disabled {
+                    out["disabled"] = json!(true);
+                }
+                if aim_no > 0 {
+                    // The first aim missed (the element moved, or the window's geometry misled): said for the trace.
+                    out["os_aim"] = json!("retried");
+                }
+                return Ok(out);
+            }
+            // A miss: what the page saw tells where the viewport is; the next aim reads the element again.
+            self.learn(&aim.key, origin);
         }
-        if !hovered {
-            return Err(Stop::Fallback("pointer_missed".into()));
-        }
-        let hold =
-            PRESS_HOLD_MS.0 + (self.d.random() * (PRESS_HOLD_MS.1 - PRESS_HOLD_MS.0) as f64) as u64;
-        self.d
-            .run(os_input::press_args(hold))
-            .await
-            .map_err(|e| Stop::Fallback(format!("press:{e}")))?;
-        let mut out = json!({"x": px.round() as i64, "y": py.round() as i64});
-        if t["disabled"] == json!(true) {
-            out["disabled"] = json!(true);
-        }
-        Ok(out)
+        Err(Stop::Fallback("pointer_missed".into()))
     }
 
     /// The guard before a key: the node's keyboard is in the session's
@@ -564,6 +747,8 @@ impl OsSignIn {
             deadline,
             tab,
             pid,
+            offsets: &self.offsets,
+            profile,
             extra: OperationResult {
                 ok: true,
                 result: None,
@@ -758,28 +943,108 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// A browser that answers each step from a script and records them.
+    /// The page and the screen both fakes share: where the X pointer is, every place it was put since the target was armed, where the
+    /// viewport really starts on the screen, and where the element is.
+    struct World {
+        pointer: Point,
+        /// The pointer's places since `os_target` armed the check (what the page can have seen).
+        visits: Vec<Point>,
+        /// The viewport's real top-left corner on the X screen.
+        origin: (f64, f64),
+        dpr: f64,
+        scale: f64,
+        /// The element's rect (x, y, w, h, CSS px) now, and the one it moves to right after it was first read (a layout shift).
+        rect: (f64, f64, f64, f64),
+        shift_to: Option<(f64, f64, f64, f64)>,
+        /// The extension's guess of the viewport origin is off by this (bars and borders it cannot see).
+        guess_off: (f64, f64),
+        targets: usize,
+        /// The page sees each move only after this many checks (a busy page).
+        late_checks: usize,
+        /// The page never says the pointer is on the element.
+        never_hovered: bool,
+        checks_since_move: usize,
+    }
+
+    impl World {
+        fn new() -> Self {
+            Self {
+                pointer: (10, 10),
+                visits: Vec::new(),
+                origin: (0.0, 200.0),
+                dpr: 1.0,
+                scale: 1.0,
+                rect: (80.0, 30.0, 40.0, 40.0),
+                shift_to: None,
+                guess_off: (0.0, 0.0),
+                targets: 0,
+                late_checks: 0,
+                never_hovered: false,
+                checks_since_move: 0,
+            }
+        }
+        fn client(&self, p: Point) -> (f64, f64) {
+            (
+                (p.0 as f64 - self.origin.0) / self.dpr,
+                (p.1 as f64 - self.origin.1) / self.dpr,
+            )
+        }
+        /// The last move the page saw: one inside the viewport (and, on a busy page, not the latest one yet).
+        fn seen(&mut self) -> Option<Point> {
+            self.checks_since_move += 1;
+            let inside: Vec<Point> = self
+                .visits
+                .iter()
+                .copied()
+                .filter(|p| {
+                    let c = self.client(*p);
+                    c.0 >= 0.0 && c.1 >= 0.0 && c.0 < 1000.0 && c.1 < 700.0
+                })
+                .collect();
+            if self.checks_since_move <= self.late_checks && inside.len() >= 2 {
+                return Some(inside[inside.len() - 2]);
+            }
+            inside.last().copied()
+        }
+    }
+
+    type Shared = std::sync::Arc<Mutex<World>>;
+
+    /// A browser that answers each step from the shared world and records them.
     struct FakeBrowser {
+        world: Shared,
         steps: Mutex<Vec<Value>>,
         /// `os_check` answers for the field: focused until this many checks.
         focus_checks: Mutex<usize>,
         lose_focus_after: usize,
-        hovered: bool,
+        /// Answer as an extension before E59.15: no screen position, no scale, no key.
+        legacy: bool,
         landed: &'static str,
         origin: &'static str,
     }
 
-    impl FakeBrowser {
-        fn new() -> Self {
-            Self {
+    fn fakes() -> (FakeBrowser, FakeDesk) {
+        let world: Shared = std::sync::Arc::new(Mutex::new(World::new()));
+        (
+            FakeBrowser {
+                world: world.clone(),
                 steps: Mutex::new(Vec::new()),
                 focus_checks: Mutex::new(0),
                 lose_focus_after: usize::MAX,
-                hovered: true,
+                legacy: false,
                 landed: "holds",
                 origin: "https://signin.example.test",
-            }
-        }
+            },
+            FakeDesk {
+                world,
+                calls: Mutex::new(Vec::new()),
+                typed: Mutex::new(String::new()),
+                unavailable: false,
+            },
+        )
+    }
+
+    impl FakeBrowser {
         fn kinds(&self) -> Vec<String> {
             self.steps
                 .lock()
@@ -787,6 +1052,9 @@ mod tests {
                 .iter()
                 .map(|s| s["type"].as_str().unwrap().to_string())
                 .collect()
+        }
+        fn count(&self, kind: &str) -> usize {
+            self.kinds().iter().filter(|k| *k == kind).count()
         }
     }
 
@@ -806,13 +1074,49 @@ mod tests {
                     return err("origin_mismatch: the tab is no longer on the page the value was released for; nothing was typed".into());
                 }
             }
+            let mut w = self.world.lock().unwrap();
             match step["type"].as_str().unwrap() {
                 "os_begin" => okv(json!({"tab_id": 7, "window_id": 1, "origin": self.origin})),
-                "os_target" => okv(
-                    json!({"point": {"x": 100, "y": 50}, "screen": {"x": 100, "y": 250}, "dpr": 1}),
-                ),
+                "os_target" => {
+                    w.targets += 1;
+                    let r = w.rect;
+                    let point = (r.0 + r.2 / 2.0, r.1 + r.3 / 2.0);
+                    // The layout shift comes right after this read, while the pointer travels.
+                    if let Some(to) = w.shift_to.take() {
+                        w.rect = to;
+                    }
+                    w.visits.clear();
+                    let guess = (w.origin.0 + w.guess_off.0, w.origin.1 + w.guess_off.1);
+                    let mut v = json!({
+                        "point": {"x": point.0, "y": point.1},
+                        "screen": {"x": (guess.0 + point.0 * w.dpr).round() as i64, "y": (guess.1 + point.1 * w.dpr).round() as i64},
+                        "dpr": w.dpr,
+                    });
+                    if !self.legacy {
+                        v["scale"] = json!(w.scale);
+                        v["key"] = json!(format!("1:{}:{}", w.origin.0 - w.guess_off.0, w.dpr));
+                        v["view"] = json!({"w": 1000, "h": 700});
+                    }
+                    okv(v)
+                }
                 "os_check" => {
-                    let mut v = json!({"front": true, "hovered": self.hovered, "last": {"cx": 100, "cy": 50}});
+                    let seen = w.seen();
+                    let r = w.rect;
+                    let (hovered, last) = match seen {
+                        Some(p) => {
+                            let c = w.client(p);
+                            let on =
+                                c.0 >= r.0 && c.0 <= r.0 + r.2 && c.1 >= r.1 && c.1 <= r.1 + r.3;
+                            let mut last = json!({"cx": c.0.round(), "cy": c.1.round()});
+                            if !self.legacy {
+                                last["sx"] = json!((p.0 as f64 / w.scale).round());
+                                last["sy"] = json!((p.1 as f64 / w.scale).round());
+                            }
+                            (on && !w.never_hovered, last)
+                        }
+                        None => (false, Value::Null),
+                    };
+                    let mut v = json!({"front": true, "hovered": hovered, "last": last});
                     if step["focus"] == json!(true) {
                         let mut n = self.focus_checks.lock().unwrap();
                         *n += 1;
@@ -830,11 +1134,23 @@ mod tests {
         }
     }
 
-    #[derive(Default)]
     struct FakeDesk {
+        world: Shared,
         calls: Mutex<Vec<String>>,
         typed: Mutex<String>,
         unavailable: bool,
+    }
+
+    impl FakeDesk {
+        /// Where the presses happened.
+        fn presses(&self) -> usize {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.starts_with("mousedown"))
+                .count()
+        }
     }
 
     #[async_trait]
@@ -846,9 +1162,24 @@ mod tests {
             pid == 4242
         }
         async fn pointer(&self) -> Option<Point> {
-            Some((10, 10))
+            Some(self.world.lock().unwrap().pointer)
         }
         async fn run(&self, args: Vec<String>) -> Result<(), String> {
+            let mut w = self.world.lock().unwrap();
+            let mut i = 0;
+            while i < args.len() {
+                if args[i] == "mousemove" {
+                    let p = (args[i + 1].parse().unwrap(), args[i + 2].parse().unwrap());
+                    if p != w.pointer {
+                        w.visits.push(p);
+                        w.checks_since_move = 0;
+                    }
+                    w.pointer = p;
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            }
             self.calls.lock().unwrap().push(args.join(" "));
             Ok(())
         }
@@ -882,8 +1213,7 @@ mod tests {
     #[tokio::test]
     async fn a_secret_is_typed_with_the_node_keyboard_and_the_debugger_held_off() {
         let os = OsSignIn::new();
-        let b = FakeBrowser::new();
-        let d = FakeDesk::default();
+        let (b, d) = fakes();
         let Outcome::Done(r) = os
             .run("default", &b, &d, &secret_type(true), deadline())
             .await
@@ -926,8 +1256,7 @@ mod tests {
     #[tokio::test]
     async fn clicks_after_the_secret_use_the_node_mouse_until_the_sign_in_is_over() {
         let os = OsSignIn::new();
-        let b = FakeBrowser::new();
-        let d = FakeDesk::default();
+        let (b, d) = fakes();
         let click = RemoteAction::Click {
             selector: "#signin".into(),
             tab_id: None,
@@ -980,8 +1309,7 @@ mod tests {
     #[tokio::test]
     async fn a_page_that_left_the_origin_ends_the_sequence() {
         let os = OsSignIn::new();
-        let mut b = FakeBrowser::new();
-        let d = FakeDesk::default();
+        let (mut b, d) = fakes();
         assert!(matches!(
             os.run("default", &b, &d, &secret_type(false), deadline())
                 .await,
@@ -1002,9 +1330,8 @@ mod tests {
     #[tokio::test]
     async fn a_pointer_that_misses_falls_back_before_anything_is_typed() {
         let os = OsSignIn::new();
-        let mut b = FakeBrowser::new();
-        b.hovered = false;
-        let d = FakeDesk::default();
+        let (b, d) = fakes();
+        b.world.lock().unwrap().never_hovered = true;
         let Outcome::Fallback(why) = os
             .run("default", &b, &d, &secret_type(true), deadline())
             .await
@@ -1026,10 +1353,9 @@ mod tests {
     #[tokio::test]
     async fn focus_lost_part_way_stops_the_typing_and_never_falls_back() {
         let os = OsSignIn::new();
-        let mut b = FakeBrowser::new();
+        let (mut b, d) = fakes();
         // Focused for the click check, the first guard and two characters.
         b.lose_focus_after = 3;
-        let d = FakeDesk::default();
         let Outcome::Done(r) = os
             .run("default", &b, &d, &secret_type(true), deadline())
             .await
@@ -1051,9 +1377,8 @@ mod tests {
     #[tokio::test]
     async fn keys_that_did_not_land_are_refused_not_retyped() {
         let os = OsSignIn::new();
-        let mut b = FakeBrowser::new();
+        let (mut b, d) = fakes();
         b.landed = "unchanged";
-        let d = FakeDesk::default();
         let Outcome::Done(r) = os
             .run("default", &b, &d, &secret_type(true), deadline())
             .await
@@ -1072,9 +1397,8 @@ mod tests {
     #[tokio::test]
     async fn the_wrong_origin_types_nothing() {
         let os = OsSignIn::new();
-        let mut b = FakeBrowser::new();
+        let (mut b, d) = fakes();
         b.origin = "https://evil.example.test";
-        let d = FakeDesk::default();
         let Outcome::Done(r) = os
             .run("default", &b, &d, &secret_type(true), deadline())
             .await
@@ -1088,11 +1412,8 @@ mod tests {
     #[tokio::test]
     async fn no_desktop_leaves_it_to_the_extension() {
         let os = OsSignIn::new();
-        let b = FakeBrowser::new();
-        let d = FakeDesk {
-            unavailable: true,
-            ..Default::default()
-        };
+        let (b, mut d) = fakes();
+        d.unavailable = true;
         assert!(matches!(
             os.run("default", &b, &d, &secret_type(true), deadline())
                 .await,
@@ -1115,5 +1436,213 @@ mod tests {
         assert_eq!(r.result.unwrap()["os_fallback"], "pointer_missed");
         let e = annotate_fallback(err("x".into()), "no_desktop");
         assert!(e.result.is_none());
+    }
+
+    /// The secret typed (the sign-in begins), then `then` changes the page, then a click on the code's submit button in the same
+    /// sign-in.
+    async fn click_after_code(
+        os: &OsSignIn,
+        b: &FakeBrowser,
+        d: &FakeDesk,
+        then: impl FnOnce(&mut World),
+    ) -> OperationResult {
+        let typed = os
+            .run("default", b, d, &secret_type(false), deadline())
+            .await;
+        assert!(matches!(typed, Outcome::Done(ref r) if r.ok), "{typed:?}");
+        // As on a window the agent has learned nothing of yet.
+        os.offsets.lock().unwrap().clear();
+        then(&mut b.world.lock().unwrap());
+        let presses = d.presses();
+        b.steps.lock().unwrap().clear();
+        let click = RemoteAction::Click {
+            selector: "#enterCodeSendButton".into(),
+            tab_id: None,
+        };
+        match os.run("default", b, d, &click, deadline()).await {
+            Outcome::Done(r) => {
+                assert_eq!(d.presses(), presses + 1, "one press for the click");
+                r
+            }
+            Outcome::Fallback(why) => {
+                assert_eq!(d.presses(), presses, "nothing pressed before a fallback");
+                annotate_fallback(ok(json!({"method": "pointer"})), &why)
+            }
+            Outcome::NotMine => panic!("not the sign-in's"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_click_on_target_needs_one_aim() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |_| {}).await.result.unwrap();
+        assert_eq!(r["method"], "os");
+        assert!(r.get("os_aim").is_none());
+        assert_eq!(b.count("os_target"), 1);
+    }
+
+    #[tokio::test]
+    async fn an_element_that_moved_while_the_pointer_travelled_is_read_again_and_hit() {
+        // A notice above the button right after the code was typed (#1327, the owner's run `fb836c85`).
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| {
+            w.shift_to = Some((80.0, 120.0, 40.0, 40.0))
+        })
+        .await
+        .result
+        .unwrap();
+        assert_eq!(r["method"], "os", "{r}");
+        assert_eq!(r["os_aim"], "retried");
+        // Read again before the second aim: the button's new place.
+        assert_eq!(b.count("os_target"), 2);
+        assert_eq!(r["y"], 140);
+        assert_eq!(d.world.lock().unwrap().pointer, (100, 340));
+    }
+
+    #[tokio::test]
+    async fn a_wrong_guess_is_corrected_from_the_event_and_kept_for_the_window() {
+        // A bar the window's geometry does not show: the viewport is 40 px lower than the guess.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| w.guess_off = (0.0, -40.0))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["os_aim"], "retried", "{r}");
+        assert_eq!(d.world.lock().unwrap().pointer, (100, 250));
+        // The same window: the learned offset is used, no miss.
+        b.steps.lock().unwrap().clear();
+        let again = RemoteAction::Click {
+            selector: "#enterCodeSendButton".into(),
+            tab_id: None,
+        };
+        let Outcome::Done(r) = os.run("default", &b, &d, &again, deadline()).await else {
+            panic!("not done");
+        };
+        assert!(r.result.unwrap().get("os_aim").is_none());
+        assert_eq!(b.count("os_target"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_moved_window_is_another_key_and_its_offset_is_not_reused() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        click_after_code(&os, &b, &d, |w| w.guess_off = (0.0, -40.0)).await;
+        // The window moves (its geometry key changes) and its guess is right now: no stale offset sends the pointer astray.
+        {
+            let mut w = b.world.lock().unwrap();
+            w.origin = (150.0, 320.0);
+            w.guess_off = (0.0, 0.0);
+        }
+        b.steps.lock().unwrap().clear();
+        let again = RemoteAction::Click {
+            selector: "#enterCodeSendButton".into(),
+            tab_id: None,
+        };
+        let Outcome::Done(r) = os.run("default", &b, &d, &again, deadline()).await else {
+            panic!("not done");
+        };
+        assert!(r.result.unwrap().get("os_aim").is_none());
+        assert_eq!(d.world.lock().unwrap().pointer, (250, 370));
+    }
+
+    #[tokio::test]
+    async fn a_screen_scale_maps_events_into_x_pixels() {
+        // 150 % screen scale: screenX is in DIPs, the X pointer in pixels; the guess is 60 px short.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        {
+            let mut w = b.world.lock().unwrap();
+            w.dpr = 1.5;
+            w.scale = 1.5;
+            w.origin = (0.0, 300.0);
+        }
+        let r = click_after_code(&os, &b, &d, |w| w.guess_off = (0.0, -60.0))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["method"], "os", "{r}");
+        assert_eq!(d.world.lock().unwrap().pointer, (150, 375));
+    }
+
+    #[tokio::test]
+    async fn a_busy_page_is_waited_for_not_misread() {
+        // The page sees the last move only on the fourth look: no correction from an earlier event of the path.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| w.late_checks = 3)
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["method"], "os");
+        assert!(r.get("os_aim").is_none(), "{r}");
+        assert_eq!(b.count("os_target"), 1);
+        assert!(b.count("os_check") >= 4);
+    }
+
+    #[tokio::test]
+    async fn a_page_that_never_sees_the_last_move_is_not_clicked() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| w.late_checks = usize::MAX)
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["os_fallback"], "pointer_missed");
+        assert_eq!(b.count("os_target"), AIMS);
+    }
+
+    #[tokio::test]
+    async fn a_path_the_page_never_saw_is_learned_from_the_middle_of_the_page() {
+        // The guess puts the pointer on the toolbar: the page sees nothing until the pointer is in its middle.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| w.guess_off = (0.0, -150.0))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["method"], "os", "{r}");
+        assert_eq!(r["os_aim"], "retried");
+        assert_eq!(d.world.lock().unwrap().pointer, (100, 250));
+    }
+
+    #[tokio::test]
+    async fn a_miss_after_both_aims_falls_back_without_a_press() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let r = click_after_code(&os, &b, &d, |w| w.never_hovered = true)
+            .await
+            .result
+            .unwrap();
+        assert_eq!(r["os_fallback"], "pointer_missed");
+        assert_eq!(b.count("os_target"), AIMS);
+    }
+
+    #[tokio::test]
+    async fn an_older_extension_still_clicks_on_its_hover_answer() {
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.legacy = true;
+        let r = click_after_code(&os, &b, &d, |_| {}).await.result.unwrap();
+        assert_eq!(r["method"], "os", "{r}");
+    }
+
+    #[test]
+    fn an_event_gives_the_viewport_origin_on_the_screen() {
+        let seen = Seen {
+            cx: 100.0,
+            cy: 50.0,
+            sx: 237.0,
+            sy: 314.0,
+        };
+        // From the event's own screen position (DIPs times the screen's scale)...
+        assert_eq!(seen.origin(None, 1.0, 1.0), (137.0, 264.0));
+        assert_eq!(seen.origin(None, 1.5, 1.65), (355.5 - 165.0, 471.0 - 82.5));
+        // ...or exactly from where the agent put the pointer, when it is that event.
+        assert!(seen.is_at((237, 314), 1.0));
+        assert!(!seen.is_at((260, 314), 1.0));
+        assert_eq!(seen.origin(Some((238, 314)), 1.0, 1.0), (138.0, 264.0));
     }
 }
