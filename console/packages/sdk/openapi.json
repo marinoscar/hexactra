@@ -105026,6 +105026,108 @@
               }
             ]
           },
+          "plan": {
+            "description": "The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Grows with each change the agent made"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "p1, p2…"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "The item, masked"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked"
+                          ]
+                        },
+                        "note": {
+                          "description": "Why it is blocked (or a remark), masked; null when none",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "startSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when the item started, stamped by the server; null before"
+                        },
+                        "endSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when it was done or blocked; null while open"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                        "note",
+                        "startSeq",
+                        "endSeq"
+                      ]
+                    },
+                    "description": "In order"
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version",
+                  "items",
+                  "done",
+                  "total"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memoryIds": {
             "type": "array",
             "items": {
@@ -106303,6 +106405,108 @@
                           "note"
                         ]
                       }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "plan": {
+                  "description": "The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps.",
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Grows with each change the agent made"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "p1, p2…"
+                              },
+                              "text": {
+                                "type": "string",
+                                "description": "The item, masked"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "doing",
+                                  "done",
+                                  "blocked"
+                                ]
+                              },
+                              "note": {
+                                "description": "Why it is blocked (or a remark), masked; null when none",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "startSeq": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The step `seq` when the item started, stamped by the server; null before"
+                              },
+                              "endSeq": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The step `seq` when it was done or blocked; null while open"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "text",
+                              "status",
+                              "note",
+                              "startSeq",
+                              "endSeq"
+                            ]
+                          },
+                          "description": "In order"
+                        },
+                        "done": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "items",
+                        "done",
+                        "total"
+                      ]
                     },
                     {
                       "type": "null"
@@ -109644,6 +109848,108 @@
               }
             ]
           },
+          "plan": {
+            "description": "The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Grows with each change the agent made"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "p1, p2…"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "The item, masked"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked"
+                          ]
+                        },
+                        "note": {
+                          "description": "Why it is blocked (or a remark), masked; null when none",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "startSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when the item started, stamped by the server; null before"
+                        },
+                        "endSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when it was done or blocked; null while open"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                        "note",
+                        "startSeq",
+                        "endSeq"
+                      ]
+                    },
+                    "description": "In order"
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version",
+                  "items",
+                  "done",
+                  "total"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memoryIds": {
             "type": "array",
             "items": {
@@ -111355,6 +111661,108 @@
                     "note"
                   ]
                 }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "description": "The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Grows with each change the agent made"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "p1, p2…"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "The item, masked"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked"
+                          ]
+                        },
+                        "note": {
+                          "description": "Why it is blocked (or a remark), masked; null when none",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "startSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when the item started, stamped by the server; null before"
+                        },
+                        "endSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when it was done or blocked; null while open"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                        "note",
+                        "startSeq",
+                        "endSeq"
+                      ]
+                    },
+                    "description": "In order"
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version",
+                  "items",
+                  "done",
+                  "total"
+                ]
               },
               {
                 "type": "null"
@@ -122501,6 +122909,108 @@
                     "note"
                   ]
                 }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "description": "The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Grows with each change the agent made"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "p1, p2…"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "The item, masked"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked"
+                          ]
+                        },
+                        "note": {
+                          "description": "Why it is blocked (or a remark), masked; null when none",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "startSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when the item started, stamped by the server; null before"
+                        },
+                        "endSeq": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The step `seq` when it was done or blocked; null while open"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                        "note",
+                        "startSeq",
+                        "endSeq"
+                      ]
+                    },
+                    "description": "In order"
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version",
+                  "items",
+                  "done",
+                  "total"
+                ]
               },
               {
                 "type": "null"

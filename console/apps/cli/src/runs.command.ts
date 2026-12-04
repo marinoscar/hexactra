@@ -75,6 +75,16 @@ interface Run extends RunPolicyFields {
   /** What the run returned (E39.5): masked; null for a run without outputs. */
   outputs?: CliRunOutput[] | null;
   outputsComplete?: boolean | null;
+  /** The run plan (E60.4): the agent's checklist, masked; null when the run has none. */
+  plan?: { items: { id: string; text: string; status: 'pending' | 'doing' | 'done' | 'blocked'; note: string | null }[]; done: number; total: number } | null;
+}
+
+const PLAN_MARK = { pending: '[ ]', doing: '[>]', done: '[x]', blocked: '[!]' } as const;
+
+/** The plan as lines: a heading with the progress, then one line per item. Empty without a plan. */
+export function planLines(plan: Run['plan']): string[] {
+  if (!plan || plan.items.length === 0) return [];
+  return [`plan: ${plan.done} of ${plan.total} done`, ...plan.items.map((i) => `  ${PLAN_MARK[i.status]} ${i.text}${i.note ? ` (${i.note})` : ''}`)];
 }
 
 const label = (s: string) => (s === 'waiting_human' ? 'needs you' : s);
@@ -127,6 +137,7 @@ async function show(id: string, watch: boolean, asJson: boolean): Promise<void> 
       for (const l of runPolicyLines(r)) if (l.startsWith('cost') || l.startsWith('stopped') || l.startsWith('budget')) out(l);
       if (r.result) out(`result: ${r.result}`);
       for (const l of outputLines(r.outputs, r.outputsComplete)) out(l);
+      for (const l of planLines(r.plan)) out(l);
       if (r.error) out(`error: ${r.error}`);
       if (r.status === 'failed') process.exitCode = 1;
       return;

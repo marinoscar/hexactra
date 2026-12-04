@@ -282,6 +282,27 @@ export const runResponseSchema = z.object({
     .nullable()
     .optional()
     .describe("What the run returned (E39.5, #600), with the labels and types of the task's outputs as they were when the run started; sensitive values are `[hidden]`. Returned by `GET /runs/{id}` (and the run tools); a list row has only `outputsComplete`. Null for a run without outputs."),
+  plan: z
+    .object({
+      version: z.number().int().describe('Grows with each change the agent made'),
+      items: z
+        .array(
+          z.object({
+            id: z.string().describe('p1, p2…'),
+            text: z.string().describe('The item, masked'),
+            status: z.enum(['pending', 'doing', 'done', 'blocked']),
+            note: z.string().nullable().describe('Why it is blocked (or a remark), masked; null when none'),
+            startSeq: z.number().int().nullable().describe('The step `seq` when the item started, stamped by the server; null before'),
+            endSeq: z.number().int().nullable().describe('The step `seq` when it was done or blocked; null while open'),
+          }),
+        )
+        .describe('In order'),
+      done: z.number().int(),
+      total: z.number().int(),
+    })
+    .nullable()
+    .optional()
+    .describe("The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps."),
   memoryIds: z.array(z.uuid()).describe('The owner\'s memories this run used (#553): the ones its goal names. A deleted memory leaves its id.'),
   batchId: z.uuid().nullable().optional().describe('The batch this run is one row of (E51.1, #1006); null for a run outside a batch.'),
   batchSeq: z.number().int().nullable().optional().describe('The row of the batch (1..n); null outside a batch.'),
