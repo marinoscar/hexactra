@@ -50,12 +50,14 @@ export const EXPAND_TEXT = /^(?:(?:…|\.\.\.)\s*)?(?:(?:see|show|read|view)\s+m
 const BARE_MORE = /^more$/i;
 
 /**
- * The script the extension evaluates. It returns an `ExtractValue`. It is built from the options alone (JSON-encoded), never from page or
+ * The script the extension evaluates, as an expression with top-level `await` (the extension's REPL mode). It returns an `ExtractValue`. It is built from the options alone (JSON-encoded), never from page or
  * model text other than the selector, which is passed as a JSON string to `querySelector`.
  */
 export function extractScript(o: ExtractOptions): string {
   const opts = JSON.stringify({ ...o, maxText: EXTRACT_MAX_TEXT, maxSections: EXTRACT_MAX_SECTIONS, maxLinks: EXTRACT_MAX_LINKS, steps: EXTRACT_SCROLL_STEPS, wait: EXTRACT_SCROLL_WAIT_MS });
-  return `/* hexactra:page-extract */ (async (o) => {
+  // `await` first: the extension evaluates in REPL mode (`replMode: true`), where a returned Promise is awaited only through top-level await;
+  // without it the value is the pending Promise, serialised as `{}` (#1348).
+  return `/* hexactra:page-extract */ await (async (o) => {
   const EXPAND = ${EXPAND_TEXT.toString()};
   const BARE = ${BARE_MORE.toString()};
   let scope;
@@ -66,14 +68,17 @@ export function extractScript(o: ExtractOptions): string {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const textOf = (el) => (typeof el.innerText === 'string' ? el.innerText : el.textContent || '');
   const label = (el) => (textOf(el) || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  // Each button is clicked at most once per call: a second pass (after load_more) must not collapse what the first opened (#1348).
+  const clicked = new Set();
   const expandAll = async () => {
     let n = 0;
     for (const b of scope.querySelectorAll('button, [role="button"]')) {
-      if (b.closest('form') || b.getAttribute('type') === 'submit' || b.hasAttribute('aria-haspopup') || b.getAttribute('aria-expanded') === 'true' || b.disabled) continue;
+      if (clicked.has(b) || b.closest('form') || b.getAttribute('type') === 'submit' || b.hasAttribute('aria-haspopup') || b.getAttribute('aria-expanded') === 'true' || b.disabled) continue;
       if (b.tagName === 'A' || b.closest('a')) continue;
       const t = label(b);
       if (!t || t.length > 40 || /action|option|menu|filter|sort/i.test(t) || !EXPAND.test(t)) continue;
       if (BARE.test(t) && !/^(…|\\.\\.\\.)/.test(t)) continue;
+      clicked.add(b);
       b.click();
       n++;
     }

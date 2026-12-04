@@ -65,6 +65,19 @@ describe('the page_extract script', () => {
     expect(v.loaded!.steps).toBeGreaterThan(0);
   });
 
+  it('awaits its own work at the top level, as the extension\'s REPL-mode evaluate needs (#1348)', () => {
+    // Without the leading await, Runtime.evaluate with replMode returns the pending Promise, serialised as {} (run 2ac5c6ea).
+    expect(extractScript({ selector: null, expand: true, load_more: false, links: false })).toMatch(/^\/\* hexactra:page-extract \*\/ await \(async \(o\) => \{/);
+  });
+
+  it('clicks a toggle once per call, also with load_more (#1348)', () => {
+    const html = '<main><section id="s"><h2>S</h2><p id="t" hidden>Shown</p><button id="toggle" data-toggles="t">See more</button></section></main>';
+    const { value, clicked } = run(html, { load_more: true });
+    expect(clicked).toEqual(['toggle']);
+    expect(value.expanded).toBe(1);
+    expect(value.text).toContain('Shown');
+  });
+
   it('the disclosure words', () => {
     for (const t of ['see more', 'Show more', '…more', '… more', '...see more', 'read more']) expect(EXPAND_TEXT.test(t)).toBe(true);
     for (const t of ['Show more results', 'Show all 12 experiences', 'Send', 'Load more comments']) expect(EXPAND_TEXT.test(t)).toBe(false);
