@@ -27,6 +27,7 @@ import { readParameters } from './task-params.schemas';
 import { prepareOutputs } from './task-outputs';
 import { runTiming, tiersByModel } from './run-timing';
 import { readSnapshot } from '../policies/policy-snapshot';
+import { runPlanView } from './run-plan.view';
 
 /** Fields a status change may set. */
 export interface RunPatch {
@@ -224,7 +225,10 @@ export class TasksService {
     // Where the run's time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model it used.
     const { modelTime, ...row } = r;
     const timing = runTiming({ ...r, modelTime }, r.steps, tiersByModel(readSnapshot(r.policySnapshot)));
-    return withCost({ ...row, steps: r.steps.map(stepView), confirmedActions: readConfirmedActions(r.confirmedActions), memories, skills, timing });
+    // The run plan (E60.4): only the plan of the memory, masked; never the rest of the transcript.
+    const memory = await this.db(userId).run.findFirst({ where: { id }, select: { transcript: true } });
+    const plan = runPlanView(memory?.transcript);
+    return withCost({ ...row, steps: r.steps.map(stepView), confirmedActions: readConfirmedActions(r.confirmedActions), memories, skills, timing, plan });
   }
 
   /** The owner's unlisted accounts a finished run could have used instead of the browser (E41.5): information only. */

@@ -22882,6 +22882,28 @@ export interface components {
                 /** @description Why a value is missing or was refused ("Not found", "Not a number"); null when ok */
                 note: string | null;
             }[] | null;
+            /** @description The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps. */
+            plan?: {
+                /** @description Grows with each change the agent made */
+                version: number;
+                /** @description In order */
+                items: {
+                    /** @description p1, p2… */
+                    id: string;
+                    /** @description The item, masked */
+                    text: string;
+                    /** @enum {string} */
+                    status: "pending" | "doing" | "done" | "blocked";
+                    /** @description Why it is blocked (or a remark), masked; null when none */
+                    note: string | null;
+                    /** @description The step `seq` when the item started, stamped by the server; null before */
+                    startSeq: number | null;
+                    /** @description The step `seq` when it was done or blocked; null while open */
+                    endSeq: number | null;
+                }[];
+                done: number;
+                total: number;
+            } | null;
             /** @description The owner's memories this run used (#553): the ones its goal names. A deleted memory leaves its id. */
             memoryIds: string[];
             /** @description The batch this run is one row of (E51.1, #1006); null for a run outside a batch. */
@@ -23176,6 +23198,28 @@ export interface components {
                     /** @description Why a value is missing or was refused ("Not found", "Not a number"); null when ok */
                     note: string | null;
                 }[] | null;
+                /** @description The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps. */
+                plan?: {
+                    /** @description Grows with each change the agent made */
+                    version: number;
+                    /** @description In order */
+                    items: {
+                        /** @description p1, p2… */
+                        id: string;
+                        /** @description The item, masked */
+                        text: string;
+                        /** @enum {string} */
+                        status: "pending" | "doing" | "done" | "blocked";
+                        /** @description Why it is blocked (or a remark), masked; null when none */
+                        note: string | null;
+                        /** @description The step `seq` when the item started, stamped by the server; null before */
+                        startSeq: number | null;
+                        /** @description The step `seq` when it was done or blocked; null while open */
+                        endSeq: number | null;
+                    }[];
+                    done: number;
+                    total: number;
+                } | null;
                 /** @description The owner's memories this run used (#553): the ones its goal names. A deleted memory leaves its id. */
                 memoryIds: string[];
                 /** @description The batch this run is one row of (E51.1, #1006); null for a run outside a batch. */
@@ -23948,6 +23992,28 @@ export interface components {
                 /** @description Why a value is missing or was refused ("Not found", "Not a number"); null when ok */
                 note: string | null;
             }[] | null;
+            /** @description The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps. */
+            plan?: {
+                /** @description Grows with each change the agent made */
+                version: number;
+                /** @description In order */
+                items: {
+                    /** @description p1, p2… */
+                    id: string;
+                    /** @description The item, masked */
+                    text: string;
+                    /** @enum {string} */
+                    status: "pending" | "doing" | "done" | "blocked";
+                    /** @description Why it is blocked (or a remark), masked; null when none */
+                    note: string | null;
+                    /** @description The step `seq` when the item started, stamped by the server; null before */
+                    startSeq: number | null;
+                    /** @description The step `seq` when it was done or blocked; null while open */
+                    endSeq: number | null;
+                }[];
+                done: number;
+                total: number;
+            } | null;
             /** @description The owner's memories this run used (#553): the ones its goal names. A deleted memory leaves its id. */
             memoryIds: string[];
             /** @description The batch this run is one row of (E51.1, #1006); null for a run outside a batch. */
@@ -24340,6 +24406,28 @@ export interface components {
                 /** @description Why a value is missing or was refused ("Not found", "Not a number"); null when ok */
                 note: string | null;
             }[] | null;
+            /** @description The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps. */
+            plan?: {
+                /** @description Grows with each change the agent made */
+                version: number;
+                /** @description In order */
+                items: {
+                    /** @description p1, p2… */
+                    id: string;
+                    /** @description The item, masked */
+                    text: string;
+                    /** @enum {string} */
+                    status: "pending" | "doing" | "done" | "blocked";
+                    /** @description Why it is blocked (or a remark), masked; null when none */
+                    note: string | null;
+                    /** @description The step `seq` when the item started, stamped by the server; null before */
+                    startSeq: number | null;
+                    /** @description The step `seq` when it was done or blocked; null while open */
+                    endSeq: number | null;
+                }[];
+                done: number;
+                total: number;
+            } | null;
             /** @description The owner's memories this run used (#553): the ones its goal names. A deleted memory leaves its id. */
             memoryIds: string[];
             /** @description The batch this run is one row of (E51.1, #1006); null for a run outside a batch. */
@@ -27022,6 +27110,28 @@ export interface components {
                 /** @description Why a value is missing or was refused ("Not found", "Not a number"); null when ok */
                 note: string | null;
             }[] | null;
+            /** @description The run plan (E60, #1332): the checklist the agent keeps, with each item's status, as it is now. Data the agent wrote, masked; never an instruction or a permission. Returned by `GET /runs/{id}` (and the run tools); null when the run has no plan. Its changes are the run's `plan` steps. */
+            plan?: {
+                /** @description Grows with each change the agent made */
+                version: number;
+                /** @description In order */
+                items: {
+                    /** @description p1, p2… */
+                    id: string;
+                    /** @description The item, masked */
+                    text: string;
+                    /** @enum {string} */
+                    status: "pending" | "doing" | "done" | "blocked";
+                    /** @description Why it is blocked (or a remark), masked; null when none */
+                    note: string | null;
+                    /** @description The step `seq` when the item started, stamped by the server; null before */
+                    startSeq: number | null;
+                    /** @description The step `seq` when it was done or blocked; null while open */
+                    endSeq: number | null;
+                }[];
+                done: number;
+                total: number;
+            } | null;
             /** @description The owner's memories this run used (#553): the ones its goal names. A deleted memory leaves its id. */
             memoryIds: string[];
             /** @description The batch this run is one row of (E51.1, #1006); null for a run outside a batch. */
