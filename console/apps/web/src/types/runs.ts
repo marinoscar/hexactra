@@ -119,6 +119,8 @@ export interface Run {
   outputs?: RunOutput[] | null;
   /** Whether every output was returned and valid; null without outputs or before the run ends. Also on a list row. */
   outputsComplete?: boolean | null;
+  /** The run plan (E60, #1332): the agent's checklist as it is now, masked. On `GET /runs/{id}`; null when the run has none. */
+  plan?: RunPlan | null;
   /** USD spent on model calls; a lower bound while `costKnown` is false. */
   costUsd?: number | null;
   /** False once a call could not be priced: show `costUsd` as "at least". */
@@ -252,4 +254,25 @@ export interface RunTiming {
   parts: { modelMs: number | null; toolsMs: number; siteMs: number; ownerMs: number; otherMs: number };
   models: RunModelTime[];
   slowest: (RunModelTime & { slow: boolean }) | null;
+}
+
+/** A run plan item's state (E60). */
+export type RunPlanStatus = 'pending' | 'doing' | 'done' | 'blocked';
+
+/** One item of the run plan: `startSeq`/`endSeq` are the step `seq` it started and ended at, stamped by the server. */
+export interface RunPlanItem {
+  id: string;
+  text: string;
+  status: RunPlanStatus;
+  note: string | null;
+  startSeq: number | null;
+  endSeq: number | null;
+}
+
+/** The run plan (E60.4): the checklist the agent keeps, and its progress. */
+export interface RunPlan {
+  version: number;
+  items: RunPlanItem[];
+  done: number;
+  total: number;
 }

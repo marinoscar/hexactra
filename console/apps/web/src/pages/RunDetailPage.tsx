@@ -1,5 +1,6 @@
 import { RunInputs } from '../taskParams/RunInputs';
 import { RunOutputs } from '../taskOutputs/RunOutputs';
+import { RunPlanPanel } from '../runPlan/RunPlanPanel';
 import { SuggestedConnections } from '../components/SuggestedConnections';
 import { RunFindings } from '../components/RunFindings';
 import { ImproveTaskButton } from '../taskImprover/ImproveTask';
@@ -404,6 +405,8 @@ export function RunDetailPage() {
         {run.error && <Alert severity="error" sx={{ my: 2 }}>{run.error}</Alert>}
       </>
     );
+  // The run plan (E60.3): the agent's checklist and where it is, live; nothing for a run without one.
+  const planPanel = <RunPlanPanel plan={run.plan} live={isLive} steps={run.steps ?? []} />;
   // What the run returned (E39.5): once it has ended; a live run has nothing to show yet.
   const outputs = !isLive && <RunOutputs outputs={run.outputs} complete={run.outputsComplete} />;
   // Where the time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model.
@@ -567,6 +570,7 @@ export function RunDetailPage() {
               {pausedBanner}
               {activity}
               {meter}
+              {planPanel}
               {outcome}
               {findings}
               {timing}
@@ -589,6 +593,7 @@ export function RunDetailPage() {
     <PageContainer width="wide">
       {header}
       {chips}
+      {planPanel}
       {outcome}
       {findings}
       {timing}
