@@ -157,8 +157,11 @@ describe('the context knobs reach the model request (#406)', () => {
     const fabric = pageFabric();
     const m = chunkModel([['read_text', { selector: null }], ['run_javascript', { script: '1', reason: 'r' }], ['observe_elements', {}], ['finish', { success: true, result: 'ok' }]]);
     await new GoalRunnerService(app.get(PrismaService), app.get(TasksService), fabric.client, m.ai).advance(run.id, userId, null);
-    // 600 characters and the ellipsis.
-    for (const out of m.outputs.slice(0, 3)) expect(out.length).toBeLessThanOrEqual(601);
+    // 600 characters and the ellipsis; a cut script result also says so, with its full length (E59.16).
+    const [text, script, elements] = m.outputs;
+    for (const out of [text!, elements!]) expect(out.length).toBeLessThanOrEqual(601);
+    expect(script!.slice(0, 601).endsWith('…')).toBe(true);
+    expect(script!.slice(601)).toMatch(/^ \[cut: the first 600 of [\d,]+ characters\. Return only what you need: pick fields, or slice long text\.\]$/);
     expect(fabric.actions.find((a) => a.type === 'text')).toMatchObject({ max_chars: 600 });
     expect(fabric.actions.find((a) => a.type === 'elements')).toMatchObject({ max_elements: 8 });
   });
