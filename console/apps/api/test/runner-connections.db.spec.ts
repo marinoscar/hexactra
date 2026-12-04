@@ -525,7 +525,7 @@ describe('runs without a browser', () => {
     const modelN = scriptedModel([[FINISH]]);
     await kit.runner(modelN, fabricN).advance(never.run.id, never.userId, null);
     expect(fabricN.sessions()).toBe(0);
-    expect(modelN.offered[0]!.filter((n) => !CONNECTION_TOOLS.includes(n))).toEqual(['request_human', 'notes', 'finish']);
+    expect(modelN.offered[0]!.filter((n) => !CONNECTION_TOOLS.includes(n))).toEqual(['request_human', 'notes', 'plan', 'finish']);
     // Tool families (E41.2): no browser how-to, no browser line and no "Allowed sites" line; the account is named in the toolbox line.
     expect(modelN.requests[0]!.instructions).not.toContain('How to see');
     expect(modelN.requests[0]!.instructions).not.toContain('The browser:');

@@ -12,6 +12,7 @@
 //      changes; with one the call, its result and its steps are the same.
 import type { GatePipeline } from './gate-pipeline';
 import { runAsCommit } from './intent';
+import { planGate } from './plan';
 import type { ModelTool, ObservedStep, ToolCallMeta } from './ports';
 import type { AnyContext } from './run-context';
 import type { ToolRegistry } from './registry';
@@ -30,6 +31,9 @@ export async function executeTool<C extends AnyContext>(ctx: C, tool: RunnerTool
     ctx.state.stop ??= 'owner_pause';
     return PAUSED_TEXT;
   }
+  // 1a. The run plan's checks (E60.1): a success finish with open items, or a tool before the plan a task on planning `always` asks for.
+  const planRefusal = await planGate(ctx, tool, args);
+  if (planRefusal !== null) return planRefusal;
   // 1b. Several actions in one reply (E54.1): only when the policy allows more than one; otherwise nothing here runs.
   const perReply = ctx.ports.policy.policy.actionsPerReply ?? 1;
   if (perReply > 1) return inReply(ctx, tool, args, perReply, () => traced(ctx, tool, args, pipeline));

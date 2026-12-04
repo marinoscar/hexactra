@@ -81,6 +81,7 @@ const epicChildren = new Map([
   [1068, [1069, 1070, 1071, 1072, 1073, 1074, 1075]],
   // E57 agent files (epic #1133): E57.1 the spike and decision records, then storage and owner surfaces, fabric plumbing, downloads, uploads, reading and connections, concurrency and safety, the benchmark, the owner guide (order in the epic body; #1139 is a pull request).
   [1133, [1134, 1135, 1136, 1137, 1138, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149, 1150, 1151, 1152, 1153, 1154, 1155, 1156, 1157, 1158, 1159, 1160, 1161, 1162]],
+  [1332, [1333, 1334, 1335, 1336, 1337]],
 ]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

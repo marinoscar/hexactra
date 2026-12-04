@@ -37,6 +37,11 @@ export interface RunPolicy {
    * shadow roots and same-origin frames (deep selectors `host >>> inner`, E55.1), and each later E55 step adds to this mode only.
    */
   elements?: 'inspector';
+  /**
+   * The run plan (E60.1, #1333). Absent: on, the agent decides (the `plan` tool is offered). `always`: the task asks for a plan before
+   * acting. `off` (an agent policy's choice, for benchmarks): no plan tool and nothing in any round, exactly as before the epic.
+   */
+  planning?: 'always' | 'off';
   stall: StallSettings;
   effectiveBudget: EffectiveBudget;
 }

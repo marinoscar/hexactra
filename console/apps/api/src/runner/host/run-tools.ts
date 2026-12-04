@@ -2,7 +2,7 @@
 // (`build-context.ts`) and by the scenario kit (`test/replay/run-scenario.ts`), so what a scenario measures is what a run gets.
 import { browserFamilies } from '@marinoscar/hexactra-browser-agent/families';
 import { browserTools } from '@marinoscar/hexactra-browser-agent/tools';
-import { notesTool, ToolRegistry, type AnyContext, type RunnerTool, type ToolFamily } from '@marinoscar/hexactra-agent';
+import { notesTool, planTool, ToolRegistry, type AnyContext, type RunnerTool, type ToolFamily } from '@marinoscar/hexactra-agent';
 import { accountsFamily, connectionTools } from './tools/connections';
 import { typeEmailCode } from './tools/email-code';
 
@@ -79,6 +79,8 @@ export function registerRunTools<C extends AnyContext>(o: RunToolsOptions<C>): T
   if (o.files) registry.registerAll(o.files.tools);
   // The run's working notes (E59.16, #1329): offered to every run, a run without a browser and a benchmark trial too (they are the run's own).
   registry.register(notesTool as unknown as RunnerTool<C>);
+  // The run plan (E60.1, #1333): offered unless the run's policy switched planning off (`available`), a run without a browser too.
+  registry.register(planTool as unknown as RunnerTool<C>);
   registry.register(browserTools.finish as unknown as RunnerTool<C>);
   if (o.procedures) registry.registerAll(o.procedures.tools);
   const siteFacts = o.siteFacts && !noBrowser ? o.siteFacts : null;

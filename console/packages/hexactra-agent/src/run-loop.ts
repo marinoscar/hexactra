@@ -7,6 +7,7 @@ import { countCall } from './model-call';
 import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, respondToStall, takeOverInsteadOfFailing, wrapUp } from './outcomes';
 import { ModelUnavailable, type ModelRoute } from './ports';
 import type { RunContext } from './run-context';
+import { planStatusLines } from './plan';
 import { MAX_IDLE_CHUNKS, observePage, type StallSignal } from './stall';
 import { escalateBeforeGivingUp, maybeDeEscalate, routeNow } from './tiers';
 import { clip } from './text';
@@ -85,7 +86,10 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     const baseStatus = buildStatus({ stepCount: state.stepCount, actionsLimit: policy.effectiveBudget.limits.actions, askLine: (await ports.approvals?.askTopicsLine(observation.url)) ?? null });
     // The toolset's volatile lines (E41.4: the pictures the agent can attach), after the steps used.
     const extraStatus = (await profile.statusLines?.(ctx)) ?? [];
-    const status = extraStatus.length ? `${baseStatus}\n${extraStatus.join('\n')}` : baseStatus;
+    // The run plan (E60.1), recited last: the volatile end of the input, after the screenshots, so the cacheable prefix is unchanged.
+    const planLines = planStatusLines(ctx);
+    const statusLines = [...extraStatus, ...planLines];
+    const status = statusLines.length ? `${baseStatus}\n${statusLines.join('\n')}` : baseStatus;
     await ctx.setActivity('thinking');
     const tierRoute = routeNow(ctx);
     const callTools = (withImage: boolean, route: ModelRoute) =>

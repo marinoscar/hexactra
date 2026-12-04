@@ -5,6 +5,7 @@ import { BUDGET_ERROR } from './budget-errors';
 import { countCall } from './model-call';
 import type { LoopProfile } from './loop-profile';
 import { notesBlock } from './notes';
+import { planBlock } from './plan';
 import { noReportResult, stoppedResult } from './outcome-text';
 import type { RunContext } from './run-context';
 import { clearStallEvidence, lastActions, nudgeText, stallHandoffPrompt, stallWrapUpInstruction, type StallSignal } from './stall';
@@ -80,7 +81,7 @@ export async function wrapUp(ctx: Ctx, profile: Profile, cause: BudgetKey | Stal
   state.finished = null;
   state.wrappingUp = true;
   const finishTool = offerTools(ctx, profile.registry, profile.pipeline).filter((t) => t.name === 'finish');
-  const input = [`Goal: ${ctx.run.goal}`, notesBlock(memory.notes), memory.log.length ? `Progress so far (latest last):\n${memory.log.slice(-LOG_LINES).join('\n')}` : '', instruction, profile.wrapUpNote?.(ctx) ?? ''].filter(Boolean).join('\n\n');
+  const input = [`Goal: ${ctx.run.goal}`, notesBlock(memory.notes), memory.log.length ? `Progress so far (latest last):\n${memory.log.slice(-LOG_LINES).join('\n')}` : '', planBlock(memory.plan), instruction, profile.wrapUpNote?.(ctx) ?? ''].filter(Boolean).join('\n\n');
   await ctx.setActivity('thinking');
   try {
     await ports.telemetry.within(() =>

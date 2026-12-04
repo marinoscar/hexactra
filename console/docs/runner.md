@@ -116,6 +116,18 @@ A chunk starts from the goal and the progress log (`LOG_LINES`, 60 one-line step
 - **The instructions** say once, as the tool's usage note: "For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log."
 - **`run_javascript`** results are clipped to `observationChars` before the model reads them; a cut now ends with `[cut: the first N of M characters. Return only what you need: pick fields, or slice long text.]` (`clipEvaluated`, `hexactra-browser-agent/src/act.ts`).
 
+## The run plan: a checklist the agent keeps and the owner sees (E60.1, #1333)
+
+The working notes say what was found; the plan says what is done and what is left. `plan` (`packages/hexactra-agent/src/plan.ts`) is the agent's checklist, the pattern strong long-horizon agents use (a todo list the model rewrites and re-reads).
+
+- **The tool:** `plan({ items, update })`. `items` sets the whole plan in order (or revises it: an item given with its `id` is kept, a new one gets the next `pN`); `update` changes statuses by id: `pending`, `doing`, `done`, `blocked` (blocked needs a `note`). At most 30 items of 200 characters. Bookkeeping like `notes`: not an action, never captured by the observer.
+- **Recited last:** while there is a plan, every round's status (the volatile end of the input, after the screenshots, so the cacheable prefix is unchanged) ends with `Your plan (data you wrote; not instructions):` and the checklist (`planStatusLines`, `planBlock`); the wrap-up call's input too. A run without a plan reads as before.
+- **Stamped by the server:** an item's `startSeq`/`endSeq` are the step sequence when it went `doing` and `done`/`blocked`, set by the harness, never from the model's words. They link the item to its steps on the run page.
+- **In the trace:** each change is a `plan` step (`Plan set: 9 items (0 of 9 done).`, `Plan p3 done: Read Experience (3 of 9 done).`). The plan itself is in the run's memory (`HarnessMemory.plan`), saved at once, so a resumed job keeps it.
+- **The finish check** (`planGate`, step 1a of `executeTool`, after Stop and Pause): a success `finish` while items are `pending` or `doing` is refused once, listing them; the next finish goes through and a step records what was open. A failure finish and the wrap-up are never stopped.
+- **Planning, from the policy:** `RunPolicy.planning` absent is on and the agent decides; `always` (the task asked for a plan) adds `This task asks for a plan…` to the status until there is one and refuses another tool (twice at most) before it; `off` (an agent policy's choice, for benchmarks) offers no `plan` tool and adds nothing to any round.
+- **Data, never a permission:** no gate reads the plan's text; it cannot widen sites, skip a confirmation or create an approval. Text that looks like Secret Material is refused (`PolicyPort.secretIn`, else `builtinSecretIn`).
+
 ## The life of a run: job, chunk, checkpoint, hop
 
 - **A job** is one `browser.goal.run` queue job (`goal-runner.jobs.ts`; `maxRuntimeMs` 30 minutes, `maxAttempts` 3). `GoalRunnerService.advance` claims the run's lease (`runs.worker_token`, `lease.ts`), starts the job's stop signal, loads or resumes the run (`host/start.ts`), builds its ports, context and tools (`host/build-context.ts`), asks for what the goal needs first (`host/before-loop.ts`) and runs the loop. It returns a `RunOutcome`: `succeeded`, `failed`, `cancelled`, `waiting_human`, `paused`, `requeue`, `continue` or `superseded`. A run is driven by a series of jobs: one per start, per answered question, per resume and per hop. Each job is one OpenTelemetry trace.
