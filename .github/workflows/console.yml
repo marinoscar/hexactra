@@ -323,7 +323,8 @@ jobs:
       - name: Run the sign-in save e2e (headful Chrome under Xvfb)
         run: |
           LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME=/usr/bin/google-chrome xvfb-run -a npm run test:real-browser --workspace=api 2>&1 | tee /tmp/sign-in-e2e.log
-          grep -q "Tests:       1 passed, 1 total" /tmp/sign-in-e2e.log
+          # The sign-in save test (1) and page_extract through the extension's evaluate (2, #1348): all must run and pass.
+          grep -q "Tests:       3 passed, 3 total" /tmp/sign-in-e2e.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
