@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELD, HOLD_MAX_MS, hold, isHeld, isQuiet, quiet, release, resetCdp, send } from '../src/cdp';
-import { correctedScreenPoint, screenPoint } from '../src/os-input';
+import { geometryKey, screenPoint, screenScale, viewportOrigin } from '../src/os-input';
 
 let calls: string[];
 beforeEach(() => {
@@ -79,8 +79,29 @@ describe('a point of the page on the screen', () => {
     expect(screenPoint({ x: 100, y: 100 }, { ...g, iw: 1280 / 1.5, ih: 700 / 1.5, dpr: 1.5 }, 1.5)).toEqual({ x: 150, y: 350 });
   });
 
-  it('corrects the first guess from where the page saw the pointer land', () => {
-    expect(correctedScreenPoint({ x: 100, y: 250 }, { cx: 96, cy: 47 }, { x: 100, y: 50 }, 1)).toEqual({ x: 104, y: 253 });
-    expect(correctedScreenPoint({ x: 100, y: 250 }, { cx: 96, cy: 47 }, { x: 100, y: 50 }, 2)).toEqual({ x: 108, y: 256 });
+  it('learns the viewport origin exactly from one mouse event, whichever event of the path it is (E59.15, #1327)', () => {
+    // The window at 137,91 with 200 px of bars: the pointer at X 600,500 is client 463,209.
+    expect(viewportOrigin({ cx: 463, cy: 209, sx: 600, sy: 500 }, 1, 1)).toEqual({ x: 137, y: 291 });
+    // A 150 % screen scale: screenX is in the screen's DIPs (X 600 is 400), client px are 1.5 X pixels.
+    expect(viewportOrigin({ cx: 400, cy: 133, sx: 400, sy: 333 }, 1.5, 1.5)).toEqual({ x: 0, y: 499.5 - 199.5 });
+    // Page zoom 110 % on top: devicePixelRatio 1.65, the screen's scale still 1.5.
+    const o = viewportOrigin({ cx: 363, cy: 121, sx: 400, sy: 333 }, 1.5, 1.65);
+    expect(Math.abs(o.x)).toBeLessThan(1.5);
+    expect(Math.abs(o.y - 300)).toBeLessThan(1.5);
+  });
+
+  it('the screen scale is the device pixel ratio without page zoom', () => {
+    expect(screenScale({ ...g, dpr: 1.65 }, 1.1)).toBeCloseTo(1.5);
+    expect(screenScale({ ...g, dpr: 1 })).toBe(1);
+    expect(screenScale({ ...g, dpr: 0 }, 1)).toBe(1);
+  });
+
+  it('keys the learned offset by the window and its geometry: a moved window, a bar above the page or a zoom is another key', () => {
+    const k = geometryKey(4, g);
+    expect(geometryKey(4, { ...g })).toBe(k);
+    expect(geometryKey(5, g)).not.toBe(k);
+    expect(geometryKey(4, { ...g, sx: 10 })).not.toBe(k);
+    expect(geometryKey(4, { ...g, ih: 666 })).not.toBe(k);
+    expect(geometryKey(4, { ...g, dpr: 1.25 })).not.toBe(k);
   });
 });

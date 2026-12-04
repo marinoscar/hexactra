@@ -276,6 +276,13 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-concurrency.e2e.mjs
+      # The node's own mouse lands on what it aims at (E59.15, #1327): a code typed with the node's keyboard, then its submit
+      # button clicked with the X pointer, with the window moved, page zoom, a bar shown above the page, a layout shift while the
+      # pointer travels, a busy page, a shadow-root button and a 1.5 screen scale. A screen as big as a node's.
+      - name: Run the OS click e2e
+        run: |
+          CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
+          LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a -s '-screen 0 1920x1200x24' node tests/e2e/os-click.e2e.mjs
 
   container:
     name: Container stack e2e (Docker)
