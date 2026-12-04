@@ -165,7 +165,7 @@ export interface ActionObservation {
  * state (which exist, how many bytes each has, which files were stored) as `contentHash`. A round in which a download of the run made
  * progress therefore counts as progress, and a wait on a download that does not move is the same action again and stalls like any other.
  */
-export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'elements', 'inspect', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse', 'wait_for_download', 'files_list', 'file_info', 'file_read', 'file_view']);
+export const OBSERVATION_TYPES: ReadonlySet<string> = new Set(['text', 'page_extract', 'elements', 'inspect', 'evaluate', 'tabs', 'screenshot', 'look', 'wait_for', 'scroll', 'scroll_at', 'desktop_scroll', 'mouse', 'wait_for_download', 'files_list', 'file_info', 'file_read', 'file_view']);
 
 export function digest(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
