@@ -132,6 +132,27 @@ describe('run working notes: modes, the bound and Secret Material', () => {
     expect(await call(ctx as Ctx, { mode: 'append', text })).toMatch(/^Saved\./);
   });
 
+  it.each([
+    ['a downloaded file name', 'Portrait saved as 1695133109924.jpeg (file_4ee149fc67)'],
+    ['a 19-digit activity URN outside an address', 'Post urn:li:activity:7234567890123456789 — 2mo, edited'],
+    ['an id glued to letters', 'Image id D4E03AQ7234567890123 and post_7234567890123456789'],
+    ['a handle', 'Handle @user123456789012'],
+  ])('keeps %s: an identifier is a reference, not a number someone owns (#1342)', async (_what, text) => {
+    const { ctx } = fakeRun();
+    expect(await call(ctx as Ctx, { mode: 'append', text })).toMatch(/^Saved\./);
+  });
+
+  it.each([
+    ['a card number glued to a file extension', 'scan 4111111111111111.png'],
+    ['a card number in a URN', 'urn:x:card:4111111111111111'],
+    ['an account number glued to its name', 'acct123456789012'],
+    ['an account number after a colon', 'account:123456789012'],
+    ['a long number in prose', 'reference 1695133109924 on file'],
+  ])('still refuses %s (#1342)', async (_what, text) => {
+    const { ctx } = fakeRun();
+    expect(await call(ctx as Ctx, { mode: 'append', text })).toMatch(/^Not saved/);
+  });
+
   it("uses the host's check when it binds one", async () => {
     const run = fakeRun();
     const c = run.ctx as Ctx;

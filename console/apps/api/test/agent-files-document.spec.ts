@@ -185,6 +185,11 @@ describe('writeDocx', () => {
 });
 
 describe('the Secret Material check', () => {
+  it('keeps identifiers with long digit runs outside addresses, and still refuses numbers someone owns (#1342)', () => {
+    for (const ok of ['Portrait 1695133109924.jpeg', 'Post urn:li:activity:7234567890123456789 (2mo)', 'post_7234567890123456789']) expect(secretIn(ok)).toBeNull();
+    for (const bad of ['reference 1695133109924 on file', 'acct123456789012', 'scan 4111111111111111.png', 'account:123456789012']) expect(secretIn(bad)).not.toBeNull();
+  });
+
   it('refuses secrets and full numbers, and keeps emails, phone numbers, last four digits and long ids in addresses', () => {
     for (const bad of ['password: hunter2', 'api_key=abc', 'token sk-abcdefghijklmnop1', 'card 4111 1111 1111 1111', 'SSN 123-45-6789', 'account 12345678', '1234 5678 9012 3456 78', 'https://x.example/cb?token=abc']) expect(secretIn(bad)).not.toBeNull();
     for (const ok of ['jane@example.com', '+1 312 555 0142', 'card ending 4242', 'https://www.linkedin.com/feed/update/urn:li:activity:7123456789012345678/', 'Captured from https://www.linkedin.com/posts/jane_activity-7123456789012345678-abcd today', 'Grew revenue 120% in 2024']) expect(secretIn(ok)).toBeNull();
