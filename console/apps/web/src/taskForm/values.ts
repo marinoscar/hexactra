@@ -11,7 +11,7 @@ import { draftFromSchedule, draftToItem, newScheduleDraft, type ScheduleDraft, t
 import type { NeedsBrowser } from '../taskConnections/model';
 import { cleanOutputs, outputProblems, type TaskOutput } from '../taskOutputs/model';
 import { cleanParameters, syncParameters, type TaskParameter } from '../taskParams/model';
-import type { Task } from '../types/tasks';
+import type { Task, TaskPlanning } from '../types/tasks';
 
 export const NAME_MAX = 200;
 /** The name's counter shows from this length. */
@@ -59,6 +59,8 @@ export interface TaskFormValues {
   needsBrowser: NeedsBrowser;
   /** Record a video of each run's browser tab (epic #755). Off by default; the video is not masked. */
   recordVideo: boolean;
+  /** The run plan (E60.2): `always` asks for a plan before the run acts; `auto` (the default) lets the agent decide. */
+  planning: TaskPlanning;
   /** Each carries an optional `policyId` override. */
   schedules: ScheduleDraft[];
 }
@@ -74,7 +76,7 @@ export interface TaskWithSchedules extends Task {
 }
 
 export function emptyValues(): TaskFormValues {
-  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, schedules: [] };
+  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, planning: 'auto', schedules: [] };
 }
 
 /** The form values of a saved task. */
@@ -94,6 +96,7 @@ export function valuesFromTask(task: TaskWithSchedules): TaskFormValues {
     outputs: (task.outputs ?? []).map((o) => ({ ...o })),
     needsBrowser: task.needsBrowser ?? 'auto',
     recordVideo: task.recordVideo === true,
+    planning: task.planning === 'always' ? 'always' : 'auto',
     schedules: (task.summary?.schedules ?? []).map(draftFromSchedule),
   };
 }
@@ -198,6 +201,8 @@ export interface CreateTaskBody {
   needsBrowser?: NeedsBrowser;
   /** Present only when on (or changed). */
   recordVideo?: boolean;
+  /** Present only when `always` (or changed). */
+  planning?: TaskPlanning;
   /** Present only when the form has schedules. */
   schedules?: ScheduleItemInput[];
 }
@@ -207,7 +212,7 @@ export function savedParameters(values: Pick<TaskFieldValues, 'goal' | 'paramete
   return cleanParameters(syncParameters(values.goal.trim(), values.parameters).parameters);
 }
 
-function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | 'schedules' | 'parameters' | 'outputs' | 'needsBrowser' | 'recordVideo'> & { parameters: TaskParameter[]; outputs: TaskOutput[]; recordVideo: boolean } {
+function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | 'schedules' | 'parameters' | 'outputs' | 'needsBrowser' | 'recordVideo' | 'planning'> & { parameters: TaskParameter[]; outputs: TaskOutput[]; recordVideo: boolean; planning: TaskPlanning } {
   return {
     name: values.name.trim(),
     goal: values.goal.trim(),
@@ -221,6 +226,7 @@ function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | '
     parameters: savedParameters(values),
     outputs: cleanOutputs(values.outputs),
     recordVideo: values.recordVideo === true,
+    planning: values.planning === 'always' ? 'always' : 'auto',
   };
 }
 
@@ -230,12 +236,13 @@ export function scheduleItems(schedules: readonly ScheduleDraft[]): ScheduleItem
 
 /** The body of `POST /tasks`: the task and its schedules in one request. */
 export function createBody(values: TaskFormValues, options: { sendPolicy: boolean }): CreateTaskBody {
-  const { parameters, outputs, recordVideo, ...fields } = fieldBody(values);
+  const { parameters, outputs, recordVideo, planning, ...fields } = fieldBody(values);
   return {
     ...fields,
     ...(parameters.length > 0 ? { parameters } : {}),
     ...(outputs.length > 0 ? { outputs } : {}),
     ...(recordVideo ? { recordVideo } : {}),
+    ...(planning === 'always' ? { planning } : {}),
     ...(options.sendPolicy ? { policyId: values.policyId } : {}),
     ...(values.schedules.length > 0 ? { schedules: scheduleItems(values.schedules) } : {}),
   };
@@ -275,7 +282,7 @@ export interface MappedError {
   banner: string | null;
 }
 
-const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo'];
+const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo', 'planning'];
 
 /** `allowedDomains.2` (zod) and `schedules[1].cron` (the schedule checks) in one spelling: `a[2]`, `schedules[1].cron`. */
 export function normalizePath(path: unknown): string {

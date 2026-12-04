@@ -27,7 +27,7 @@ import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'rea
 
 import { createPolicy, duplicatePolicy, getCeilings, getModelSpeed, getPolicy, updatePolicy } from '../policies/api';
 import { BUDGET_LABEL, NO_HARD_STOP_WARNING, STALL_LABEL, ceilingText, copyName, sourceText, tierRank } from '../policies/format';
-import { ACTION_RESULTS_HELP, PLAN_ACTIONS_HELP, slowModelWarning, BUDGET_HELP, ELEMENTS_HELP, SCREENSHOT_WHEN_HELP, CONTEXT_HELP, MODELS_HELP, SECTION_HELP, STALL_HELP, budgetHelp, plain, type FieldHelp } from '../policies/help';
+import { ACTION_RESULTS_HELP, PLAN_ACTIONS_HELP, slowModelWarning, BUDGET_HELP, ELEMENTS_HELP, SCREENSHOT_WHEN_HELP, PLANNING_HELP, CONTEXT_HELP, MODELS_HELP, SECTION_HELP, STALL_HELP, budgetHelp, plain, type FieldHelp } from '../policies/help';
 import { ModelPicker, modelName } from '../policies/ModelPicker';
 import { modelFitReasons, unfitModelWarning } from '../policies/fit';
 import {
@@ -602,6 +602,29 @@ export function AgentPolicyEditorPage() {
                     <Typography variant="body2">New screenshot only when the page changed</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {plain(SCREENSHOT_WHEN_HELP)}
+                    </Typography>
+                  </Box>
+                }
+              />
+              <FormControlLabel
+                sx={{ gridColumn: '1 / -1' }}
+                control={
+                  <Switch
+                    checked={base?.context.planning !== 'off'}
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      if (!base) return;
+                      // On is written as absent, so a policy saved without changing it stays as it was (E60.1).
+                      const { planning: _was, ...rest } = base.context;
+                      setBase({ ...base, context: e.target.checked ? rest : { ...rest, planning: 'off' } });
+                    }}
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body2">Run plan</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {plain(PLANNING_HELP)}
                     </Typography>
                   </Box>
                 }

@@ -45,6 +45,8 @@ export interface AgentPolicySpec {
     actionResults?: 'plain' | 'delta';
     /** E54.3: absent or every_round = a picture every round. */
     screenshotWhen?: 'every_round' | 'on_change';
+    /** E60.1: absent or on = the plan tool is offered; off = no plan, as before. */
+    planning?: 'on' | 'off';
     /** E55: absent or basic = the marks as before. */
     elements?: 'basic' | 'inspector';
     /** E58.27: absent or true = plans of browser actions and the compact page delta (on by default); false = as before. */

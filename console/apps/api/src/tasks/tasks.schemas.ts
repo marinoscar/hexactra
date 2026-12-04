@@ -24,6 +24,10 @@ export type UnattendedPayments = (typeof UNATTENDED_PAYMENTS)[number];
 export const NEEDS_BROWSER = ['auto', 'always', 'never'] as const;
 export type NeedsBrowser = (typeof NEEDS_BROWSER)[number];
 
+/** `Task.planning` (E60.2): whether the task's runs plan. `auto` lets the agent decide; `always` asks for a plan first. */
+export const PLANNING = ['auto', 'always'] as const;
+export type Planning = (typeof PLANNING)[number];
+
 /** `Task.connectionsMode` (#967), deprecated by E50.17: accepted and ignored; every run gets what the owner switched on. */
 export const CONNECTIONS_MODE = ['all', 'listed'] as const;
 export type ConnectionsMode = (typeof CONNECTIONS_MODE)[number];
@@ -71,6 +75,11 @@ const taskFields = {
     .describe(
       "Whether the task's runs open a browser (E39.7). `auto` (the default): a run that has connections opens the browser when its first browser tool is called, so a job that needs only mail, a calendar or documents never allocates a node; a run with no connection opens it at the start, as before. `always`: open it at the start. `never`: no browser tool is offered and none is opened.",
     ),
+  planning: z
+    .enum(PLANNING)
+    .describe(
+      "Whether the task's runs keep a plan (E60.2): a checklist the agent writes, re-reads every round and the owner sees live on the run page. `auto` (the default): the agent makes one when the work has several steps. `always`: the run sets its plan before it acts; best for long research or multi-part tasks. An agent policy can switch planning off.",
+    ),
   connectionsMode: z
     .enum(CONNECTIONS_MODE)
     .meta({ deprecated: true })
@@ -106,6 +115,7 @@ export const createTaskSchema = z.object({
   useSavedCards: taskFields.useSavedCards.optional(),
   unattendedPayments: taskFields.unattendedPayments.default('ask'),
   needsBrowser: taskFields.needsBrowser.default('auto'),
+  planning: taskFields.planning.default('auto'),
   connectionsMode: taskFields.connectionsMode.optional(),
   connections: taskFields.connections.optional(),
   recordVideo: taskFields.recordVideo.default(false),

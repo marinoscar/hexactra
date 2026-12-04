@@ -44,6 +44,8 @@ export function policyPort(snapshot: RunPolicySnapshot, tiersResolved: boolean):
       ...(spec.context.screenshotWhen === 'on_change' ? { screenshotWhen: 'on_change' as const } : {}),
       // E55: absent or `basic` keeps the marks, the tools and the instructions as before.
       ...(spec.context.elements === 'inspector' ? { elements: 'inspector' as const } : {}),
+      // E60.1/E60.2: the policy's `off` takes the plan tool away (benchmarks); else the task's `always`; absent is on, the agent decides.
+      ...(spec.context.planning === 'off' ? { planning: 'off' as const } : snapshot.planning === 'always' ? { planning: 'always' as const } : {}),
       stall: spec.stall,
       effectiveBudget: snapshot.effectiveBudget ?? computeEffectiveBudget(spec.budget, null),
     },
