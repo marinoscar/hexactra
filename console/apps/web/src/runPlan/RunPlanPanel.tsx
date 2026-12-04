@@ -4,6 +4,8 @@
 //   the timeline to the item's first step.
 // - Once the run ended, items left open are flagged "Not done".
 // - The plan's history: its `plan` steps ("Plan changed at step 12: …"), folded.
+// - Live (#1355): the stream brings each plan change; the item in progress spins, the bar shows done and in progress, and a Live mark
+//   says the panel updates on its own. Animations stop for reduced motion.
 // The plan is data the agent wrote, masked by the server; nothing here acts on it. No plan, no panel: the page is as before.
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
@@ -11,9 +13,10 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlined';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import { Box, Button, Chip, Collapse, IconButton, LinearProgress, List, ListItem, ListItemIcon, ListItemText, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, Chip, CircularProgress, Collapse, IconButton, LinearProgress, List, ListItem, ListItemIcon, ListItemText, Paper, Stack, Typography } from '@mui/material';
 import { useId, useState } from 'react';
 
+import { LiveMark } from '../components/RunTimeBreakdown';
 import type { RunPlan, RunPlanItem, RunPlanStatus } from '../types/runs';
 
 const STATUS_TEXT: Record<RunPlanStatus, string> = { pending: 'To do', doing: 'In progress', done: 'Done', blocked: 'Blocked' };
@@ -21,7 +24,8 @@ const STATUS_TEXT: Record<RunPlanStatus, string> = { pending: 'To do', doing: 'I
 function Mark({ status, live }: { status: RunPlanStatus; live: boolean }) {
   if (status === 'done') return <CheckCircleIcon fontSize="small" color="success" />;
   if (status === 'blocked') return <WarningAmberIcon fontSize="small" color="warning" />;
-  if (status === 'doing') return <PlayCircleOutlineIcon fontSize="small" color={live ? 'primary' : 'action'} />;
+  if (status === 'doing' && live) return <CircularProgress size={18} thickness={5} data-testid="plan-doing-spinner" aria-hidden sx={{ m: '1px', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }} />;
+  if (status === 'doing') return <PlayCircleOutlineIcon fontSize="small" color="action" />;
   return <RadioButtonUncheckedIcon fontSize="small" color="disabled" />;
 }
 
@@ -61,13 +65,19 @@ export function RunPlanPanel({ plan, live, steps = [] }: RunPlanPanelProps) {
   if (!plan || plan.items.length === 0) return null;
   const changes = steps.filter((s) => s.kind === 'plan');
   const value = plan.total ? Math.round((plan.done / plan.total) * 100) : 0;
+  // While live, the buffer shows the item in progress on top of what is done.
+  const doing = live ? plan.items.filter((i) => i.status === 'doing').length : 0;
+  const buffer = plan.total ? Math.round(((plan.done + doing) / plan.total) * 100) : 0;
   return (
     <Paper variant="outlined" component="section" aria-labelledby={`${uid}-title`} data-testid="run-plan" sx={{ p: 1.5, my: 2 }}>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography variant="subtitle2" component="h2" id={`${uid}-title`}>
-            Plan
-          </Typography>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
+            <Typography variant="subtitle2" component="h2" id={`${uid}-title`}>
+              Plan
+            </Typography>
+            {live && <LiveMark />}
+          </Stack>
           <Typography variant="body2" color="text.secondary" data-testid="run-plan-progress" sx={{ overflowWrap: 'anywhere' }}>
             {planProgressText(plan)}
           </Typography>
@@ -76,7 +86,14 @@ export function RunPlanPanel({ plan, live, steps = [] }: RunPlanPanelProps) {
           {open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
         </IconButton>
       </Stack>
-      <LinearProgress variant="determinate" value={value} aria-label={`${plan.done} of ${plan.total} plan items done`} sx={{ mt: 1, borderRadius: 1 }} />
+      <LinearProgress
+        variant={live && doing ? 'buffer' : 'determinate'}
+        value={value}
+        {...(live && doing ? { valueBuffer: buffer } : {})}
+        aria-label={`${plan.done} of ${plan.total} plan items done`}
+        data-testid="run-plan-bar"
+        sx={{ mt: 1, height: 6, borderRadius: 1, '& .MuiLinearProgress-dashed': { '@media (prefers-reduced-motion: reduce)': { animation: 'none' } } }}
+      />
       <Collapse in={open} id={`${uid}-body`}>
         <List dense disablePadding sx={{ mt: 1 }}>
           {plan.items.map((item) => {

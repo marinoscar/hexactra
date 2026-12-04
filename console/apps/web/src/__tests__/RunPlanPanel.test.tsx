@@ -67,4 +67,17 @@ describe('RunPlanPanel', () => {
     expect(stepsText(PLAN.items[2]!)).toBe('step 9');
     expect(stepsText(PLAN.items[3]!)).toBeNull();
   });
+
+  it('live (#1355): a Live mark, a spinner on the item in progress and a bar with done and in progress; none of it once ended', () => {
+    const { rerender } = render(<RunPlanPanel plan={PLAN} live steps={STEPS} />);
+    expect(within(screen.getByTestId('run-plan')).getByTestId('live-mark')).toHaveTextContent('Live');
+    expect(within(screen.getByTestId('plan-item-p2')).getByTestId('plan-doing-spinner')).toBeInTheDocument();
+    const bar = screen.getByTestId('run-plan-bar');
+    expect(bar.className).toMatch(/MuiLinearProgress-buffer/);
+    rerender(<RunPlanPanel plan={PLAN} live={false} steps={STEPS} />);
+    expect(screen.queryByTestId('live-mark')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('plan-doing-spinner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('run-plan-bar').className).toMatch(/MuiLinearProgress-determinate/);
+  });
 });
+
