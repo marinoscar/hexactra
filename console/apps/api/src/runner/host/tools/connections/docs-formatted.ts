@@ -9,7 +9,7 @@
 // document that cannot be written is refused without a card.
 import { z } from 'zod';
 
-import { documentProblem, documentSchema, documentStats, documentTexts, fileErrorText, fileRef, FileToolError, isFileToolError, runsOf, type DocumentModel } from '@marinoscar/hexactra-files-agent';
+import { DOCUMENT_LIMITS, documentProblem, documentSchema, documentStats, documentTexts, fileErrorText, fileRef, FileToolError, isFileToolError, runsOf, type DocumentModel } from '@marinoscar/hexactra-files-agent';
 
 import { DOCX_TYPE } from '../../../../agent-files/document/docx-writer';
 import { documentFileName, renderDocument, type PictureSources } from '../../../../agent-files/document/render';
@@ -27,17 +27,23 @@ const CARD_BODY_MAX = 20_000;
 const parameters = documentSchema
   .omit({ name: true })
   .extend({
+    name: z
+      .string()
+      .min(1)
+      .max(DOCUMENT_LIMITS.nameChars)
+      .nullable()
+      .describe("The file's name in the drive, without an extension; follow any name the goal gives (as for document_create's name). null: the title"),
     connection: z.string().max(100).nullable().describe('The account: its label or reference from connections_list. null: the only account that can do this; with more than one you must ask the owner which.'),
     folder_id: z.string().max(512).nullable().describe("A folder id from docs_search or folder_create, or the folder's link; null: the top of the drive"),
   });
 
 type Args = z.infer<typeof parameters>;
 
-/** The document model of a call: the title is the file's name. */
+/** The document model of a call: the file is named `name`, or after the title without one (#1343). */
 function modelOf(a: Args): DocumentModel {
   const ref = (f: string | null): string | null => (f === null ? null : (fileRef(f) ?? f));
   return {
-    name: a.title,
+    name: a.name?.trim() || a.title,
     title: a.title,
     subtitle: a.subtitle,
     title_image: a.title_image ? { ...a.title_image, file: ref(a.title_image.file) } : null,
@@ -94,7 +100,7 @@ function cardText(doc: DocumentModel): string {
 
 const stepArgsOf = (conn: { label: string }, doc: DocumentModel, size: number | null, folder: string | null) => {
   const s = documentStats(doc);
-  return { connection: conn.label, title: clip(doc.title, 200), blocks: s.blocks, headings: s.headings, tables: s.tables, images: s.images, links: s.links, characters: s.characters, text_hash: shortHash(documentTexts(doc).join('\n')), ...(size !== null ? { size } : {}), ...(folder ? { folder_id: folder } : {}) };
+  return { connection: conn.label, ...(doc.name !== doc.title ? { name: clip(doc.name, 200) } : {}), title: clip(doc.title, 200), blocks: s.blocks, headings: s.headings, tables: s.tables, images: s.images, links: s.links, characters: s.characters, text_hash: shortHash(documentTexts(doc).join('\n')), ...(size !== null ? { size } : {}), ...(folder ? { folder_id: folder } : {}) };
 };
 
 export const docsCreateFormatted = defineRunnerTool<HostContext, typeof parameters>({
@@ -102,7 +108,7 @@ export const docsCreateFormatted = defineRunnerTool<HostContext, typeof paramete
   group: 'connection',
   family: 'accounts',
   description:
-    "Create a formatted document in the owner's files: a Google Doc (Google) or a Word document (Microsoft OneDrive). It takes the same document as document_create: a title (with an optional picture beside it), headings, paragraphs with bold, italic and linked runs, bullets, tables, pictures (a PNG or JPEG file in agent storage, or a masked screenshot of a step of this job), captions, dividers and page breaks, and a header and footer with page numbers. Returns the new file's id and link. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Create a formatted document in the owner's files: a Google Doc (Google) or a Word document (Microsoft OneDrive). It takes the same document as document_create: a file name (null: the title), a title (with an optional picture beside it), headings, paragraphs with bold, italic and linked runs, bullets, tables, pictures (a PNG or JPEG file in agent storage, or a masked screenshot of a step of this job), captions, dividers and page breaks, and a header and footer with page numbers. Returns the new file's id and link. Needs read and write access to the account. Set the fields that do not apply to null.",
   parameters,
   commits: true,
   gated: {
@@ -120,14 +126,15 @@ export const docsCreateFormatted = defineRunnerTool<HostContext, typeof paramete
         connectionId: picked.live.id,
         connectionLabel: picked.live.label,
         tool: TOOL,
-        summary: `create the ${kind} "${clip(doc.title, 80)}" in ${picked.live.label}`,
+        summary: `create the ${kind} "${clip(doc.name, 80)}" in ${picked.live.label}`,
         lines: [
+          ...(doc.name !== doc.title ? [{ label: 'File name', value: clip(doc.name, 300) }] : []),
           { label: 'Title', value: clip(doc.title, 300) },
           { label: 'Contents', value: `${s.headings} heading${s.headings === 1 ? '' : 's'}, ${s.tables} table${s.tables === 1 ? '' : 's'}, ${s.images} picture${s.images === 1 ? '' : 's'}, ${s.links} link${s.links === 1 ? '' : 's'}` },
           ...(a.folder_id ? [{ label: 'Folder', value: a.folder_id }] : []),
         ],
         body: body.slice(0, CARD_BODY_MAX),
-        hash: hashArgs({ tool: TOOL, connection: picked.live.id, title: doc.title, document: shortHash(JSON.stringify(doc)), folder: a.folder_id }),
+        hash: hashArgs({ tool: TOOL, connection: picked.live.id, ...(doc.name !== doc.title ? { name: doc.name } : {}), title: doc.title, document: shortHash(JSON.stringify(doc)), folder: a.folder_id }),
       };
       return { tool: TOOL, connection: { id: picked.live.id, label: picked.live.label, provider: picked.live.provider }, capability: 'docs_write', action, summary: `Create documents with ${picked.live.label}` };
     },
@@ -152,13 +159,13 @@ export const docsCreateFormatted = defineRunnerTool<HostContext, typeof paramete
       decision,
       capability: 'docs_write',
       stepArgs: stepArgsOf(conn, doc, bytes.length, a.folder_id),
-      what: `create the ${kind} "${clip(doc.title, 80)}" in ${conn.label}`,
+      what: `create the ${kind} "${clip(doc.name, 80)}" in ${conn.label}`,
       check: 'look for it with docs_search',
-      // Google keeps the title as the Doc's name (it converts the file); OneDrive keeps the Word file under its .docx name.
-      call: (d) => d.uploadFile({ name: google ? clip(doc.title, 255) : documentFileName(doc.title), contentType: DOCX_TYPE, bytes, convertTo: 'document', ...(a.folder_id ? { folderId: a.folder_id } : {}) }),
+      // Google keeps the name as the Doc's name (it converts the file); OneDrive keeps the Word file under its .docx name.
+      call: (d) => d.uploadFile({ name: google ? clip(doc.name.replace(/\.docx$/i, ''), 255) : documentFileName(doc.name), contentType: DOCX_TYPE, bytes, convertTo: 'document', ...(a.folder_id ? { folderId: a.folder_id } : {}) }),
       done: (f) => {
         noteCreated(ctx, { connectionId: conn.id, id: f.id, name: f.name, size: bytes.length });
-        return { summary: `created the ${kind} "${clip(doc.title, 80)}" in ${conn.label}`, text: `Created the ${kind} (file_id ${f.id}${f.webUrl ? `, link ${f.webUrl}` : ''}).` };
+        return { summary: `created the ${kind} "${clip(doc.name, 80)}" in ${conn.label}`, text: `Created the ${kind} (file_id ${f.id}${f.webUrl ? `, link ${f.webUrl}` : ''}).` };
       },
     });
   },
