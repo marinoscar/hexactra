@@ -779,6 +779,7 @@ describe('the tools one by one', () => {
     const doc = {
       connection: null,
       folder_id: null,
+      name: null,
       title: 'Jane Doe',
       subtitle: 'Chief Operating Officer',
       title_image: null,
@@ -807,6 +808,30 @@ describe('the tools one by one', () => {
     const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'docs_create_formatted', ok: true } });
     expect(step.args).toMatchObject({ connection: 'Work', title: 'Jane Doe', blocks: 3, headings: 1, tables: 1, links: 1 });
     expect(JSON.stringify(step.args)).not.toContain('Example Corp');
+  });
+
+  it('#1343: docs_create_formatted names the file from name, and keeps the title inside the document', async () => {
+    const r = await setup('docs-formatted-name', [['Work', ALL, 'read_write']]);
+    const a = kit.fake.account(r.conns[0]!.id);
+    const doc = {
+      connection: null,
+      folder_id: null,
+      name: 'Executive Profile - Jane Doe - 2026-12-04',
+      title: 'Jane Doe',
+      subtitle: null,
+      title_image: null,
+      header: null,
+      footer: null,
+      page_numbers: null,
+      blocks: [{ type: 'heading', level: 1, text: 'Experience' }],
+    };
+    const model = scriptedModel([[['docs_create_formatted', doc], FINISH]]);
+    expect(await approveAll(r, kit.runner(model, fakeFabric()))).toBe('succeeded');
+    const uploads = kit.fake.callsOf('documents.uploadFile').filter((c) => c.connectionId === r.conns[0]!.id);
+    expect(uploads[0]!.args[0]).toMatchObject({ name: 'Executive Profile - Jane Doe - 2026-12-04' });
+    expect(a.files.find((f) => f.name === 'Executive Profile - Jane Doe - 2026-12-04')!.kind).toBe('document');
+    const step = await kit.prisma.runStep.findFirstOrThrow({ where: { runId: r.run.id, action: 'docs_create_formatted', ok: true } });
+    expect(step.args).toMatchObject({ name: 'Executive Profile - Jane Doe - 2026-12-04', title: 'Jane Doe' });
   });
 
   it('E58.16: folder_create makes a folder without asking, and a second run finds it instead of making another', async () => {
