@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { DEFAULT_CAPABILITY_LIMITS, outgoingAttachment, outgoingMail, type OutgoingAttachment } from '../../../../connections/capabilities';
+import { mailBodies } from '../../../../connections/mail-format';
 import { connectionFileCode } from '../../../../connections/files/connection-file-port';
 import type { QuestionAction } from '../../../../questions/questions.contract';
 import { clip, defineRunnerTool, STOPPED_TEXT, type RunnerTool } from '@marinoscar/hexactra-agent';
@@ -371,7 +372,7 @@ export const mailDraft = tool({
   group: 'connection',
   family: 'accounts',
   description:
-    "Save a draft in the owner's mailbox. Nothing is sent: the owner can read and send it themselves, or you may send it later with mail_send(draft_id). An attachment is a stored file's handle or one of this job's artifacts, as for mail_send. Needs read and write access to the account. Set the fields that do not apply to null.",
+    "Save a draft in the owner's mailbox. Nothing is sent: the owner can read and send it themselves, or you may send it later with mail_send(draft_id). An attachment is a stored file's handle or one of this job's artifacts, as for mail_send. Needs read and write access to the account. Set the fields that do not apply to null. The body is Markdown or plain text: it is sent formatted as HTML (headings, lists, tables, links, bold) with the text as the plain alternative; HTML tags in it are shown as text.",
   parameters: z.object(draftFields),
   available: (ctx) => offers(ctx, 'mail_modify', true),
   execute: async (ctx, a) => {
@@ -384,7 +385,7 @@ export const mailDraft = tool({
     if (typeof planned === 'string') return planned.replace('Nothing was sent.', 'No draft was saved.');
     const loaded = await attachmentBytes(ctx, planned);
     if (typeof loaded === 'string') return loaded.replace('Nothing was sent.', 'No draft was saved.');
-    const parsed = outgoingMail.safeParse({ to: a.to.map((x) => ({ address: x })), ...(a.cc ? { cc: a.cc.map((x) => ({ address: x })) } : {}), ...(a.bcc ? { bcc: a.bcc.map((x) => ({ address: x })) } : {}), subject: a.subject, text: a.body, ...(a.reply_to_message_id ? { inReplyTo: a.reply_to_message_id } : {}), ...(loaded.length ? { attachments: loaded } : {}) });
+    const parsed = outgoingMail.safeParse({ to: a.to.map((x) => ({ address: x })), ...(a.cc ? { cc: a.cc.map((x) => ({ address: x })) } : {}), ...(a.bcc ? { bcc: a.bcc.map((x) => ({ address: x })) } : {}), subject: a.subject, ...mailBodies(a.body), ...(a.reply_to_message_id ? { inReplyTo: a.reply_to_message_id } : {}), ...(loaded.length ? { attachments: loaded } : {}) });
     if (!parsed.success) return `The draft is not valid (${[...new Set(parsed.error.issues.map((i) => i.path.join('.') || 'message'))].join(', ')}). Fix it and retry.`;
     noteCall(ctx, picked.live.provider, 'mail_modify', 'write');
     const stepArgs = { connection: picked.live.label, to: lower(a.to), cc: lower(a.cc), bcc: lower(a.bcc), subject: clip(a.subject, 200), body_length: a.body.length, body_hash: shortHash(a.body), ...(planned.step.length ? { attachments: planned.step } : {}) };
@@ -453,7 +454,7 @@ async function planSend(ctx: HostContext, a: SendArgs): Promise<SendPlan | strin
   const planned = await planAttachments(ctx, draftId ? null : a.attachments);
   if (typeof planned === 'string') return planned;
   const artifacts = planned.items.flatMap((x) => (x.kind === 'artifact' ? [x.file] : []));
-  const parsed = outgoingMail.safeParse({ to: to.map((x) => ({ address: x })), cc: cc.map((x) => ({ address: x })), bcc: bcc.map((x) => ({ address: x })), subject, text: body, ...(a.reply_to_message_id ? { inReplyTo: a.reply_to_message_id } : {}), ...(artifacts.length ? { attachments: artifacts } : {}) });
+  const parsed = outgoingMail.safeParse({ to: to.map((x) => ({ address: x })), cc: cc.map((x) => ({ address: x })), bcc: bcc.map((x) => ({ address: x })), subject, ...mailBodies(body), ...(a.reply_to_message_id ? { inReplyTo: a.reply_to_message_id } : {}), ...(artifacts.length ? { attachments: artifacts } : {}) });
   if (!parsed.success) return `The message is not valid (${[...new Set(parsed.error.issues.map((i) => i.path.join('.') || 'message'))].join(', ')}). Fix it and retry.`;
   if (!draftId) shown = planned.shown;
   const recipients = [...new Set([...to, ...cc, ...bcc])];
@@ -488,7 +489,8 @@ export const mailSend = tool({
     "Send an email from one of the owner's accounts: a new message (to, subject, body) or a draft this run saved (draft_id). It is sent from the account's own address. " +
     "An attachment is a stored file's handle (file_ and ten characters), one of this job's saved screenshots or its PDF report, or, with run \"previous\", the last job of this chat's (its final screenshot when no step is given). " +
     `One attachment may be at most ${formatBytes(ATTACHMENT_MAX_BYTES)} and all of them ${formatBytes(MESSAGE_MAX_BYTES)}; for a larger file, save it to the owner's drive with file_upload and send its link. ` +
-    'Never put a secret in a message. Needs read and write access to the account. Set the fields that do not apply to null.',
+    'Never put a secret in a message. Needs read and write access to the account. Set the fields that do not apply to null.' +
+    " The body is Markdown or plain text: it is sent formatted as HTML (headings, lists, tables, links, bold) with the text as the plain alternative; HTML tags in it are shown as text.",
   parameters: sendParameters,
   commits: true,
   gated: {

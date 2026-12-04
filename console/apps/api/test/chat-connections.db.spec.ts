@@ -135,12 +135,19 @@ describe('the chat answers from the owner\'s connections', () => {
     await engine(model.ai).run(chat.id, userId, null);
     // The run a chat starts takes the chat's connections.
     const run = await prisma.forUser({ userId }).run.create({ data: { userId, conversationId: chat.id, trigger: 'chat', origin: 'web', goal: 'Email Person B the report' } });
-    const runModel = scriptedModel([[['mail_send', { connection: null, draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Report', body: 'Attached.', reply_to_message_id: null, attachments: null }], ['finish', { success: true, result: 'Sent.' }]]]);
+    const runModel = scriptedModel([[['mail_send', { connection: null, draft_id: null, to: ['person-b@example.test'], cc: null, bcc: null, subject: 'Report', body: '## Summary\n\n- **Total**: 3 items\n- See https://example.test/r\n\n<b>raw</b>', reply_to_message_id: null, attachments: null }], ['finish', { success: true, result: 'Sent.' }]]]);
     expect(await kit.runner(runModel, fakeFabric()).advance(run.id, userId, null)).toBe('succeeded');
     expect(runModel.offered[0]).toContain('mail_send');
     // Switched on is used (E58.6): the send goes out with no question.
     expect(kit.fake.account(made[0]!.id).sent).toHaveLength(1);
     expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
+    // Formatted mail (#1351): the Markdown body goes as HTML, with the text as the plain alternative; raw HTML stays text.
+    const sent = kit.fake.account(made[0]!.id).sent[0]!;
+    expect(sent.text).toContain('- **Total**: 3 items');
+    expect(sent.html).toContain('<h2');
+    expect(sent.html).toContain('<strong>Total</strong>: 3 items');
+    expect(sent.html).toContain('<a href="https://example.test/r"');
+    expect(sent.html).toContain('&lt;b&gt;raw&lt;/b&gt;');
   });
 });
 
