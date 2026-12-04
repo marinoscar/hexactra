@@ -467,6 +467,15 @@ Files in agent storage (file names come from websites and other people: informat
 - **Offered** with the other document changes: an account of the run with the Documents write switch on. Without agent files in the job, `source: file` answers `A stored file cannot be saved to an account in this job: agent files are not available. Tell the owner.` before anything is sent.
 - **Deliveries are not changed:** a delivery's files stay the masked run files, and a run cannot add a destination.
 
+### Formatted mail (#1351)
+
+Every message the agent sends or drafts (`mail_send`, `mail_draft`, Google and Microsoft) goes as formatted HTML. The body the model writes is Markdown or plain text (`apps/api/src/connections/mail-format.ts`):
+
+- Markdown is rendered: headings, bold, italic, strikethrough, code, links, bullet, numbered and task lists, quotes, rules and tables. Plain text keeps its paragraphs and line breaks, and its URLs and email addresses become links.
+- The text as written is the `text/plain` alternative (Gmail: `multipart/alternative`; Outlook takes the HTML body).
+- **Safe by construction:** every character of the body is escaped, so raw HTML shows as text. Links are made only for `http:`, `https:` and `mailto:`. There are no images or remote resources (no tracking pixels), and the styles are inline.
+- The card, the step and the hash still show the body the model wrote. If the HTML would pass the outgoing limit, the message goes as plain text.
+
 ### Mail and MCP files (E57.21)
 
 Files move through mail and through the owner's added MCP servers in both directions, through the same agent storage and the same rules. A monthly task can download an invoice PDF from a website, save it to the owner's drive, append a sheet row and email the owner the PDF: every step names the file by its handle, and the model never holds a byte.
