@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hexactra Fixture Enter Code</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; }
+  form { width: 300px; margin: 40px; display: grid; gap: 12px; }
+  input, button { height: 40px; font-size: 16px; }
+  #notice { height: 90px; background: #fde68a; display: grid; place-items: center; }
+</style>
+</head>
+<body>
+  <!-- A step-up sign-in page like AT&T's "Enter the code we sent" (E59.15, #1327): the code field `#codeValue` and its submit
+       button `#enterCodeSendButton`. Query switches make it behave as the real page can:
+         ?shift=1   once the code is complete, the first real pointer move schedules a notice above the button, 60 ms later
+                    (a validation message that pushes the button down while the pointer travels to it);
+         ?busy=<ms> every real pointer move keeps the page busy that long (a bot sensor reading the pointer);
+         ?shadow=1  the button is drawn inside an open shadow root of `#enterCodeSendButton` (a web component).
+       It notes every click: trusted or not, on which element, where. -->
+  <form id="f">
+    <label for="codeValue">Enter the code we sent</label>
+    <input id="codeValue" name="code" type="text" inputmode="numeric" autocomplete="one-time-code">
+    <div id="slot"></div>
+    <button id="enterCodeSendButton" type="submit">Continue</button>
+  </form>
+  <p id="state">waiting</p>
+  <script>
+    const q = new URLSearchParams(location.search);
+    window.__clicks = [];
+    window.__moves = 0;
+    if (q.get('shadow') === '1') {
+      const old = document.getElementById('enterCodeSendButton');
+      const host = document.createElement('x-send');
+      host.id = 'enterCodeSendButton';
+      host.style.display = 'block';
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<button type="button" style="width:100%;height:40px;font-size:16px"><span>Continue</span></button>';
+      root.querySelector('button').addEventListener('click', () => document.getElementById('f').requestSubmit());
+      old.replaceWith(host);
+    }
+    const busy = Number(q.get('busy') || 0);
+    let shifted = false;
+    addEventListener('mousemove', (e) => {
+      if (!e.isTrusted) return;
+      window.__moves += 1;
+      if (q.get('shift') === '1' && !shifted && document.getElementById('codeValue').value.length >= 6) {
+        shifted = true;
+        setTimeout(() => {
+          const n = document.createElement('div');
+          n.id = 'notice';
+          n.textContent = 'Checking the code…';
+          document.getElementById('slot').append(n);
+        }, 60);
+      }
+      if (busy > 0) {
+        const t = performance.now();
+        while (performance.now() - t < busy) {}
+      }
+    }, true);
+    addEventListener('click', (e) => {
+      const t = e.composedPath()[0];
+      window.__clicks.push({ trusted: e.isTrusted, on: e.target.id || e.target.tagName, inner: t.tagName, x: e.clientX, y: e.clientY });
+    }, true);
+    document.getElementById('f').addEventListener('submit', (e) => {
+      e.preventDefault();
+      document.getElementById('state').textContent = 'code sent: ' + document.getElementById('codeValue').value.length + ' digits';
+    });
+  </script>
+</body>
+</html>

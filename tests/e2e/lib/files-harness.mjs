@@ -191,8 +191,11 @@ export async function createHarness({ prefix = 'hexactra-files-e2e-', handlers =
   const nodeEnv = (name) => ({ HEXACTRA_BRIDGE_SOCKET: join(work, 'run', name, 'bridge.sock'), XDG_CONFIG_HOME: join(work, name, 'config') });
 
   // --- an unattended node: the agent launches Chromium on profiles it owns --------------------------------------------
-  /** `extraEnv`: more environment for the agent (and so for the Chromium it starts), e.g. a locale. */
-  async function startUnattendedNode({ name = 'files-e2e-node', maxBrowsers = 1, extraEnv = {} } = {}) {
+  /**
+   * `extraEnv`: more environment for the agent (and so for the Chromium it starts), e.g. a locale. `browserArgs`: more
+   * Chromium arguments (e.g. a device scale factor); never a headless one (the agent refuses it).
+   */
+  async function startUnattendedNode({ name = 'files-e2e-node', maxBrowsers = 1, extraEnv = {}, browserArgs = [] } = {}) {
     // Each node has a directory of its own: a node stages uploads beside its profiles directory (#1174), and two nodes
     // whose profiles directories shared a parent would share (and sweep) one staging directory.
     const profiles = join(work, name, 'profiles');
@@ -207,6 +210,7 @@ export async function createHarness({ prefix = 'hexactra-files-e2e-', handlers =
       '--files-min-free-bytes', '1048576',
       '--browser-arg=--disable-gpu',
       '--browser-arg=--window-size=1280,1000',
+      ...browserArgs.map((a) => `--browser-arg=${a}`),
     ];
     if (process.getuid?.() === 0) args.push('--browser-arg=--no-sandbox');
     const agent = start(`agent-${name}`, join(binDir, 'hexactra-agent'), args, { ...nodeEnv(name), ...extraEnv });

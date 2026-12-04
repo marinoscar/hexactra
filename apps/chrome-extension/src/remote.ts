@@ -27,7 +27,7 @@ import { isGoogleAccountsUrl, reportSignin } from './signin.js';
 import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskText, pageClearMask, pageMask, pageNextFrame, type MaskPattern } from './mask.js';
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
 import { rememberTyped, scrubTyped } from './typed-secrets.js';
-import { pageOsArm, pageOsCheck, pageOsDisarm, screenPoint, type PageGeometry } from './os-input.js';
+import { geometryKey, pageOsArm, pageOsCheck, pageOsDisarm, screenPoint, screenScale, type PageGeometry } from './os-input.js';
 import { own, readSessionId, sessionClosed, startSessionTabs } from './session-tabs.js';
 import {
   cancelDownload,
@@ -103,7 +103,8 @@ export type RemoteAction =
  * agent does, through the node's display, with this tab's debugger held off (cdp.ts, `hold`).
  * - `os_begin`: the debugger off the tab, the tab in front and its window focused; for a secret, the live view keeps no frame until
  *   `os_end`, and `remember` is scrubbed from later reads as a fabric-typed secret is.
- * - `os_target`: where the element (or a viewport point) is on the screen, and arm the check that the real pointer reached it.
+ * - `os_target`: where the element (or a viewport point) is on the screen, and arm the check that the real pointer reached it; with
+ *   the screen's scale and the window's geometry key, so the agent can learn the viewport's exact place from a mouse event (E59.15).
  * - `os_check`: the origin guard, whether the tab is in front, whether the pointer reached the target, whether the field has the focus;
  *   with `landed`, what the field holds now (flags only), as a trusted typing checks it.
  * - `os_end`: the debugger may attach again; `quiet_ms`: screenshots of this tab keep off the debugger that long (the sign-in goes on).
@@ -2084,7 +2085,9 @@ async function osStep(action: OsAction, deadline: number): Promise<unknown> {
       }
       const g = (await inPage(tabId, pageOsArm, [action.selector ?? null, point.x, point.y])) as PageGeometry;
       const zoom = await chrome.tabs.getZoom(tabId).catch(() => 1);
-      return { point, screen: screenPoint(point, g, zoom), dpr: g.dpr, disabled, ...(g.frame ? { frame: true } : {}) };
+      // `scale` and `key` let the agent turn a mouse event's screen position into the viewport's exact place on the screen, and keep
+      // it for this window while its geometry holds (E59.15, #1327).
+      return { point, screen: screenPoint(point, g, zoom), dpr: g.dpr, scale: screenScale(g, zoom), key: geometryKey(tab.windowId, g), view: { w: g.iw, h: g.ih }, disabled, ...(g.frame ? { frame: true } : {}) };
     }
     case 'os_check': {
       assertTabOrigin(tab, action.expect_origin, action.after_typing ? ORIGIN_MISMATCH_AFTER_TYPING : ORIGIN_MISMATCH);
@@ -2096,7 +2099,7 @@ async function osStep(action: OsAction, deadline: number): Promise<unknown> {
       }
       const front = tab.active !== false && focusedWindow !== false;
       const sel = action.selector ?? null;
-      const seen = (await inPage(tabId, pageOsCheck, [sel]).catch(() => ({ armed: false, hovered: false, last: null }))) as { hovered: boolean; last: { cx: number; cy: number } | null };
+      const seen = (await inPage(tabId, pageOsCheck, [sel]).catch(() => ({ armed: false, hovered: false, last: null }))) as { hovered: boolean; last: { cx: number; cy: number; sx: number; sy: number } | null };
       const focus = action.focus && sel ? ((await inPage(tabId, pageTypeFocused, [sel]).catch(() => ({ focused: false }))) as { focused: boolean }).focused : undefined;
       const attached = await cdp.debuggerAttached(tabId);
       const out: Record<string, unknown> = { front, hovered: seen.hovered, last: seen.last, debugger_attached: attached };
