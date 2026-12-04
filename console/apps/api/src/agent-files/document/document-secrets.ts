@@ -3,12 +3,11 @@
 // as `password: …` or `token=…`. A document is a file the owner sends on, so it never holds a password, a code, a token or a full card,
 // account, IBAN, routing or Social Security number. Email addresses and phone numbers are ordinary facts of a profile and stay. Pure: no I/O.
 import { documentTexts, type DocumentModel } from '@marinoscar/hexactra-files-agent';
+import { longDigitsIn, maskIdentifiers } from '@marinoscar/hexactra-agent';
 import { SENSITIVE_PATTERNS, type PatternId, type SensitivePattern } from '@app/shared/sensitive-patterns';
 
 const SECRET_PAIR = /(^|[^\p{L}])(pass(word|wd|code|phrase)?|pin|otp|one[ _-]?time[ _-]?(code|password)|cvv2?|cvc2?|csc|security[ _-]?(answer|code)|token|secret|api[ _-]?key|private[ _-]?key|2fa|mfa|totp)\s*[:=]\s*\S/iu;
 const REFUSED: readonly PatternId[] = ['token', 'iban', 'card', 'ssn', 'routing', 'account'];
-/** A run of 12 or more digits that is not an international phone number is a full account number. */
-const LONG_DIGITS = /(?<![\d+])\d(?:[ -]?\d){11,}(?!\d)/;
 const PATTERNS: readonly SensitivePattern[] = SENSITIVE_PATTERNS.filter((p) => REFUSED.includes(p.id));
 
 function matches(p: SensitivePattern, text: string): boolean {
@@ -29,10 +28,12 @@ export function secretIn(text: string): string | null {
     if (SECRET_PAIR.test(m[0])) return 'key';
     for (const p of TOKEN) if (matches(p, m[0])) return p.id;
   }
-  const rest = text.replace(URL_IN_TEXT, ' ');
+  // An identifier's digits (a URN, a file name) are blanked first: a 19-digit post id is not a card even when it passes Luhn (#1342).
+  const rest = maskIdentifiers(text.replace(URL_IN_TEXT, ' '));
   if (SECRET_PAIR.test(rest)) return 'key';
   for (const p of PATTERNS) if (matches(p, rest)) return p.id;
-  if (LONG_DIGITS.test(rest)) return 'digits';
+  // A run of 12 or more digits left in the text is a full account number.
+  if (longDigitsIn(rest)) return 'digits';
   return null;
 }
 

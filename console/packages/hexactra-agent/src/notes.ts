@@ -33,14 +33,51 @@ export function notesBlock(notes: string | undefined | null): string {
 /** A secret written as a named value: the word, then `:` or `=`, then something (the check documents and skills use). */
 const SECRET_PAIR = /(^|[^\p{L}])(pass(word|wd|code|phrase)?|pin|otp|one[ _-]?time[ _-]?(code|password)|cvv2?|cvc2?|csc|security[ _-]?(answer|code)|token|secret|api[ _-]?key|private[ _-]?key|2fa|mfa|totp)\s*[:=]\s*\S/iu;
 /** A run of 12 or more digits that is not an international phone number: a full card or account number. */
-const LONG_DIGITS = /(?<![\d+])\d(?:[ -]?\d){11,}(?!\d)/;
+const LONG_DIGITS = /(?<![\d+])\d(?:[ -]?\d){11,}(?!\d)/g;
 /** An address in the text: read for a named secret only, since a page's address often holds a long numeric id (a post, a profile). */
 const URL_IN_TEXT = /\b(?:https?:\/\/|mailto:)[^\s<>"]+/gi;
+/** Text right before a digit run that makes it part of an identifier: a letter, `_`, `/` or `@` glued to it, or a URN (`urn:li:activity:`). */
+const ID_BEFORE = /(?:[\p{L}_/@]|[\p{L}\d_-]+:[\p{L}\d_-]+:)$/u;
+/** A word glued to a digit run that names what the number is: `acct123456789012` stays a number someone owns. */
+const OWNED_BEFORE = /(?:acc(?:oun)?ts?|acct|card|iban|ssn|routing|checking|savings|number|no)[_#:/-]?$/i;
+/** Text right after a digit run that makes it a file name (`1695133109924.jpeg`) or part of an identifier (`…_n`, `…abc`). */
+const ID_AFTER = /^(?:\.[\p{L}][\p{L}\d]{0,4}(?![\p{L}\d])|[\p{L}_])/u;
+
+/** The Luhn check of a card number. */
+function luhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = digits.charCodeAt(digits.length - 1 - i) - 48;
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * The text with each long digit run that is part of an identifier blanked to `x` (#1342): a URN (`urn:li:activity:7…`), a file name
+ * (`1695133109924.jpeg`), a handle or an id glued to letters is a reference, not a number someone owns. A run named as a number someone owns
+ * (`acct123456789012`, `card:4111…`) stays, and so does one of 13 to 16 digits passing the Luhn check (a card glued to a name); a 19-digit
+ * id is blanked even when it passes Luhn, which one in ten does. A run in prose stays. Addresses are left out by the caller.
+ */
+export function maskIdentifiers(text: string): string {
+  return text.replace(LONG_DIGITS, (run: string, at: number) => {
+    const before = text.slice(Math.max(0, at - 64), at);
+    const id = /^\d+$/.test(run) && !OWNED_BEFORE.test(before) && (ID_BEFORE.test(before) || ID_AFTER.test(text.slice(at + run.length, at + run.length + 8)));
+    if (!id || (run.length >= 13 && run.length <= 16 && luhn(run))) return run;
+    return 'x'.repeat(run.length);
+  });
+}
+
+/** Whether the text holds a long digit run outside an identifier: a full card or account number. */
+export function longDigitsIn(text: string): boolean {
+  return /(?<![\d+])\d(?:[ -]?\d){11,}(?!\d)/.test(maskIdentifiers(text));
+}
 
 /** The built-in check, for a host that binds no `secretIn`: a named secret, or a full card or account number. Never returns the text. */
 export function builtinSecretIn(text: string): string | null {
   if (SECRET_PAIR.test(text)) return 'key';
-  if (LONG_DIGITS.test(text.replace(URL_IN_TEXT, ' '))) return 'digits';
+  if (longDigitsIn(text.replace(URL_IN_TEXT, ' '))) return 'digits';
   return null;
 }
 
