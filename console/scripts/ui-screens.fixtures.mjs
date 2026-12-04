@@ -110,6 +110,17 @@ const run = (id, status, extra = {}) => ({
   createdAt: iso(-600_000), finishedAt: null, steps, ...extra,
 });
 const liveRun = run(IDS.liveRun, 'running', {
+  // The run plan (E60.3): the checklist, one item in progress, one blocked with a long reason (wrapping at 360 px).
+  plan: {
+    version: 5, done: 2, total: 5,
+    items: [
+      { id: 'p1', text: 'Open the fare search and set the dates', status: 'done', note: null, startSeq: 2, endSeq: 6 },
+      { id: 'p2', text: 'List the fares of the five carriers', status: 'done', note: null, startSeq: 7, endSeq: 18 },
+      { id: 'p3', text: 'Choose the cheapest fare in the list', status: 'doing', note: null, startSeq: 19, endSeq: null },
+      { id: 'p4', text: 'Check the baggage rules of the chosen fare', status: 'blocked', note: 'The baggage page asks for a booking reference that the search does not show', startSeq: 21, endSeq: 21 },
+      { id: 'p5', text: 'Report the fare, its rules and the link', status: 'pending', note: null, startSeq: null, endSeq: null },
+    ],
+  },
   activity: { phase: 'acting', action: 'click_at', args: { x: 612, y: 340 }, reason: 'Choose the cheapest fare in the list', startedAt: iso(-4_000), timeoutMs: 45_000, target: { x: 612, y: 340 }, note: 'On Frontier: the click did not land twice.' },
 });
 const finishedRun = run(IDS.finishedRun, 'failed', {
