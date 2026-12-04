@@ -15,6 +15,7 @@ export * from './instructions';
 export * from './loop-profile';
 export * from './moments';
 export * from './notes';
+export * from './plan';
 export * from './outcome-text';
 export type * from './ports';
 export { ModelUnavailable } from './ports';

@@ -132,6 +132,32 @@ export interface HarnessMemory {
    * never an instruction or a permission; no gate reads it. Bounded (`NOTES_MAX_CHARS`), never Secret Material, never in a log or a span.
    */
   notes?: string;
+  /** The run plan (E60.1, #1333): the agent's checklist, recited at the end of every round and shown to the owner. Data, never a permission. */
+  plan?: RunPlan;
+  /** A success `finish` with open plan items was refused once (E60.1): the next one goes through. */
+  planFinishWarned?: boolean;
+  /** How many times a tool was refused because a run on planning `always` had no plan yet (two at most). */
+  planAsks?: number;
+}
+
+/** A plan item's state (E60.1). */
+export type PlanStatus = 'pending' | 'doing' | 'done' | 'blocked';
+
+/** One item of the run plan. `startSeq`/`endSeq` are the server's step sequence when it started and ended, stamped by the harness. */
+export interface PlanItem {
+  id: string;
+  text: string;
+  status: PlanStatus;
+  /** Why it is blocked (or a short remark the model added). */
+  note?: string;
+  startSeq?: number;
+  endSeq?: number;
+}
+
+/** The run plan: its items in order, and a version that grows with each change. */
+export interface RunPlan {
+  version: number;
+  items: PlanItem[];
 }
 
 /** One named value a run returns beside its words (task outputs, E39.5): the toolset checks it, the harness only carries it to the store. */

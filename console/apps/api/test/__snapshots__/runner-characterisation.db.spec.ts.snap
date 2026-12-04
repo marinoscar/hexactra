@@ -157,7 +157,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -2185,6 +2186,127 @@ Tool notes:
           "strict": true,
         },
         {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -2837,7 +2959,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -3895,6 +4018,127 @@ Tool notes:
             "required": [
               "mode",
               "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
             ],
             "type": "object",
           },
@@ -4993,7 +5237,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -6057,6 +6302,127 @@ Tool notes:
           "strict": true,
         },
         {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -6388,7 +6754,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -7548,6 +7915,127 @@ Tool notes:
           "strict": true,
         },
         {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -7890,7 +8378,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 
 Tool notes:
 - browser_plan: when you know the next few actions on a page (fill a form, tick a box, then submit), send them as one plan instead of one call each; put the step that moves the page last.
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -9000,6 +9489,127 @@ Tool notes:
           "strict": true,
         },
         {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
           "description": "End the run with a short factual result.",
           "name": "finish",
           "parameters": {
@@ -9352,7 +9962,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -10410,6 +11021,127 @@ Tool notes:
             "required": [
               "mode",
               "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
             ],
             "type": "object",
           },
@@ -11714,7 +12446,8 @@ When done, or when the goal is impossible, call finish with a short, factual res
 - If what the page showed differs from what the goal named (another name, another amount), say both.
 
 Tool notes:
-- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.",
+- For long tasks, save what you have found with notes as you go; your earlier tool results are not kept between rounds, only your notes and a short log.
+- For work with three or more distinct steps, set a plan first and keep it current; finishing with open items needs a reason.",
         "maxSteps": 10,
         "toolTimeoutMs": 600000,
       },
@@ -13514,6 +14247,127 @@ Tool notes:
             "required": [
               "mode",
               "text",
+            ],
+            "type": "object",
+          },
+          "strict": true,
+        },
+        {
+          "description": "Your checklist for this run, shown to you at the end of every round and to the owner live. Set it with items (one per page, section or deliverable, in order; at most 30); then update item statuses as you go: doing when you start one, done when it is finished, blocked with a note when it cannot be done. Never a password, a code or a full card or account number.",
+          "name": "plan",
+          "parameters": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 8,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Keep an existing item by its id (p1, p2…); null for a new item.",
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "pending",
+                                "doing",
+                                "done",
+                                "blocked",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "null: pending, or kept for an existing item.",
+                        },
+                        "text": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The whole plan, in order: sets it, or replaces it when the work changed. null to only update statuses.",
+              },
+              "update": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 8,
+                          "type": "string",
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Why, for blocked; null otherwise.",
+                        },
+                        "status": {
+                          "enum": [
+                            "pending",
+                            "doing",
+                            "done",
+                            "blocked",
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "note",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 30,
+                    "type": "array",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "Status changes by item id; null when none.",
+              },
+            },
+            "required": [
+              "items",
+              "update",
             ],
             "type": "object",
           },

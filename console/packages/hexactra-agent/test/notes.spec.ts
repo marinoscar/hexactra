@@ -33,7 +33,7 @@ const finish = defineRunnerTool({
   },
 });
 
-const FACT = 'Arthur Borges: CEO at Example Corp since 2021 (https://www.linkedin.com/in/arthur-borges-9843b01/, read 2026-12-04T03:18Z).';
+const FACT = 'Jane Example: CEO at Example Corp since 2021 (https://www.linkedin.com/in/jane-example/, read 2026-12-04T03:18Z).';
 const tools = [echo as never, notesTool as never, finish as never];
 const call = (ctx: Ctx, args: unknown) => executeTool(ctx, notesTool as never, args, new GatePipeline<Ctx>());
 
