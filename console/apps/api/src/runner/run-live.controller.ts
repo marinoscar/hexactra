@@ -104,8 +104,8 @@ export class RunLiveController {
   }
 
   /** The run's plan (#1355): `transcript->'plan'` only, never the rest of the memory, masked as `GET /runs/:id` returns it. */
-  private async livePlan(id: string): Promise<RunPlanView | null> {
-    const rows = await this.prisma.$queryRaw<{ plan: unknown }[]>(Prisma.sql`SELECT transcript->'plan' AS plan FROM runs WHERE id = ${id}::uuid`);
+  private async livePlan(userId: string, id: string): Promise<RunPlanView | null> {
+    const rows = await this.prisma.$queryRaw<{ plan: unknown }[]>(Prisma.sql`SELECT transcript->'plan' AS plan FROM runs WHERE id = ${id}::uuid AND user_id = ${userId}::uuid`);
     return runPlanView(rows[0]?.plan ? { plan: rows[0].plan } : null);
   }
 
@@ -151,7 +151,7 @@ export class RunLiveController {
           // The plan (#1355): the harness saves it with each step, so it is read again only when steps arrived (and at the start).
           let planChanged = false;
           if (steps.length > 0 || lastPlan === '') {
-            const plan = await this.livePlan(id);
+            const plan = await this.livePlan(userId, id);
             const key = JSON.stringify(plan);
             if (key !== lastPlan) {
               view.plan = plan;
