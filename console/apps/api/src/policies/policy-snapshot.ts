@@ -47,6 +47,11 @@ export interface RunPolicySnapshot {
    * switched provider fallback off). Absent: every model is fit or unknown, and the run is exactly as before.
    */
   browserFit?: SnapshotBrowserFit;
+  /**
+   * E60.2 (#1334): the task asked for a plan before the run acts (`tasks.planning: always`), fixed when the run first advanced. Absent:
+   * planning is `auto` (or the policy switched it off), and the run is as before.
+   */
+  planning?: 'always';
   /** ISO time the snapshot was taken. */
   takenAt: string;
   /**

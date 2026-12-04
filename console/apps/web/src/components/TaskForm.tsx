@@ -716,6 +716,18 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
           </FormControl>
         </Section>
 
+        <Section title="Planning" id={`${uid}-planning`}>
+          <Box data-field="planning">
+            <FormControlLabel
+              control={<Switch checked={fields.planning === 'always'} disabled={busy} onChange={(e) => setFields({ planning: e.target.checked ? 'always' : 'auto' })} slotProps={{ input: { 'aria-describedby': `${uid}-planning-help` } }} />}
+              label="Plan before acting"
+            />
+            <FormHelperText sx={{ mt: 0 }} id={`${uid}-planning-help`}>
+              The agent writes a checklist first and works through it; you see it live on the run page. Best for long research or multi-part tasks. Off: the agent makes a plan when it decides the work needs one.
+            </FormHelperText>
+          </Box>
+        </Section>
+
         <Section title="Recording" id={`${uid}-recording`}>
           <Box data-field="recordVideo">
             <FormControlLabel

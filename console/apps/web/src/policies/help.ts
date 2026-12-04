@@ -33,6 +33,9 @@ export function slowModelWarning(tierLabel: string, avgMs: number): string {
 /** E54.3: the `context.screenshotWhen` choice. */
 export const SCREENSHOT_WHEN_HELP = 'E54.3: when a round takes a new screenshot. Absent or every_round: each round, as before. on_change: only when the page changed since the last picture (or the model asked to look), so an unchanged page sends no new image.';
 
+/** E60.1: the `context.planning` choice. */
+export const PLANNING_HELP = 'E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).';
+
 /** E55: the `context.elements` choice. */
 export const ELEMENTS_HELP = "E55: how the page's elements are identified. Absent or basic: the numbered marks as before. inspector: the marks also reach elements inside web components (open shadow roots) and same-origin frames, with deep selectors (`host >>> inner`) every selector action accepts.";
 

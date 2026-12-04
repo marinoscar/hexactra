@@ -5,7 +5,7 @@ import { IDENTITY_DEFAULT_FIELDS, MAX_PARAMETERS, MAX_VALUE_LENGTH } from '@app/
 import { DELIVERY_KINDS, DELIVERY_WHEN } from '../deliveries/deliveries.constants';
 import { taskOutputsField } from '../tasks/task-outputs.schemas';
 import { taskInputsField } from '../tasks/task-params.schemas';
-import { domainSchema, NEEDS_BROWSER, UNATTENDED_PAYMENTS } from '../tasks/tasks.schemas';
+import { domainSchema, NEEDS_BROWSER, PLANNING, UNATTENDED_PAYMENTS } from '../tasks/tasks.schemas';
 import { profileNameSchema } from '../fleet/fleet.schemas';
 
 /** The file's kind and the version this build writes and the newest it reads (#1257). */
@@ -79,6 +79,7 @@ export const taskFileSchema = z
         useSavedCards: z.boolean().default(false),
         unattendedPayments: z.enum(UNATTENDED_PAYMENTS).default('ask'),
         needsBrowser: z.enum(NEEDS_BROWSER).default('auto'),
+        planning: z.enum(PLANNING).default('auto'),
         recordVideo: z.boolean().default(false),
         policy: filePolicySchema.nullable().default(null),
         parameters: z.array(fileParameterSchema).max(MAX_PARAMETERS).default([]),

@@ -88276,6 +88276,14 @@
                       "inspector"
                     ]
                   },
+                  "planning": {
+                    "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                    "type": "string",
+                    "enum": [
+                      "on",
+                      "off"
+                    ]
+                  },
                   "observationChars": {
                     "type": "integer",
                     "minimum": 500,
@@ -89508,6 +89516,14 @@
                             "inspector"
                           ]
                         },
+                        "planning": {
+                          "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                          "type": "string",
+                          "enum": [
+                            "on",
+                            "off"
+                          ]
+                        },
                         "observationChars": {
                           "type": "integer",
                           "minimum": 500,
@@ -90089,6 +90105,14 @@
                       "inspector"
                     ]
                   },
+                  "planning": {
+                    "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                    "type": "string",
+                    "enum": [
+                      "on",
+                      "off"
+                    ]
+                  },
                   "observationChars": {
                     "type": "integer",
                     "minimum": 500,
@@ -90455,6 +90479,14 @@
                     "enum": [
                       "basic",
                       "inspector"
+                    ]
+                  },
+                  "planning": {
+                    "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                    "type": "string",
+                    "enum": [
+                      "on",
+                      "off"
                     ]
                   },
                   "observationChars": {
@@ -98727,6 +98759,14 @@
             ],
             "description": "Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"
           },
+          "planning": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"
+          },
           "recordVideo": {
             "type": "boolean",
             "description": "Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only"
@@ -99352,6 +99392,7 @@
           "useSavedCards",
           "unattendedPayments",
           "needsBrowser",
+          "planning",
           "recordVideo",
           "connectionsMode",
           "connections",
@@ -99460,6 +99501,14 @@
                     "never"
                   ],
                   "description": "Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"
+                },
+                "planning": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "always"
+                  ],
+                  "description": "Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"
                 },
                 "recordVideo": {
                   "type": "boolean",
@@ -100086,6 +100135,7 @@
                 "useSavedCards",
                 "unattendedPayments",
                 "needsBrowser",
+                "planning",
                 "recordVideo",
                 "connectionsMode",
                 "connections",
@@ -100433,6 +100483,14 @@
               "never"
             ],
             "description": "Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"
+          },
+          "planning": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"
           },
           "recordVideo": {
             "type": "boolean",
@@ -101059,6 +101117,7 @@
           "useSavedCards",
           "unattendedPayments",
           "needsBrowser",
+          "planning",
           "recordVideo",
           "connectionsMode",
           "connections",
@@ -101430,6 +101489,15 @@
             ],
             "description": "Whether the task's runs open a browser (E39.7). `auto` (the default): a run that has connections opens the browser when its first browser tool is called, so a job that needs only mail, a calendar or documents never allocates a node; a run with no connection opens it at the start, as before. `always`: open it at the start. `never`: no browser tool is offered and none is opened."
           },
+          "planning": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): a checklist the agent writes, re-reads every round and the owner sees live on the run page. `auto` (the default): the agent makes one when the work has several steps. `always`: the run sets its plan before it acts; best for long research or multi-part tasks. An agent policy can switch planning off."
+          },
           "connectionsMode": {
             "type": "string",
             "enum": [
@@ -101648,6 +101716,14 @@
               "never"
             ],
             "description": "Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"
+          },
+          "planning": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"
           },
           "recordVideo": {
             "type": "boolean",
@@ -101974,6 +102050,7 @@
           "useSavedCards",
           "unattendedPayments",
           "needsBrowser",
+          "planning",
           "recordVideo",
           "connectionsMode",
           "connections",
@@ -102336,6 +102413,14 @@
             ],
             "description": "Whether the task's runs open a browser (E39.7). `auto` (the default): a run that has connections opens the browser when its first browser tool is called, so a job that needs only mail, a calendar or documents never allocates a node; a run with no connection opens it at the start, as before. `always`: open it at the start. `never`: no browser tool is offered and none is opened."
           },
+          "planning": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): a checklist the agent writes, re-reads every round and the owner sees live on the run page. `auto` (the default): the agent makes one when the work has several steps. `always`: the run sets its plan before it acts; best for long research or multi-part tasks. An agent policy can switch planning off."
+          },
           "connectionsMode": {
             "type": "string",
             "enum": [
@@ -102562,6 +102647,14 @@
               "never"
             ],
             "description": "Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"
+          },
+          "planning": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always"
+            ],
+            "description": "Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"
           },
           "recordVideo": {
             "type": "boolean",
@@ -103197,6 +103290,7 @@
           "useSavedCards",
           "unattendedPayments",
           "needsBrowser",
+          "planning",
           "recordVideo",
           "connectionsMode",
           "connections",
@@ -107365,6 +107459,14 @@
                             "enum": [
                               "basic",
                               "inspector"
+                            ]
+                          },
+                          "planning": {
+                            "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                            "type": "string",
+                            "enum": [
+                              "on",
+                              "off"
                             ]
                           },
                           "observationChars": {
@@ -134304,6 +134406,9 @@
                             },
                             "elements": {
                               "type": "string"
+                            },
+                            "planning": {
+                              "type": "string"
                             }
                           },
                           "description": "The policy's context settings."
@@ -137561,6 +137666,9 @@
                                   "type": "string"
                                 },
                                 "elements": {
+                                  "type": "string"
+                                },
+                                "planning": {
                                   "type": "string"
                                 }
                               },

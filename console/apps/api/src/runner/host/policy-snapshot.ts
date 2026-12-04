@@ -52,7 +52,7 @@ export async function ceilings(d: HostDeps): Promise<BudgetCeilings> {
    */
 export async function policySnapshot(
   d: HostDeps,
-  db: ReturnType<PrismaService['forUser']>, run: { id: string; userId: string; taskId: string | null; conversationId?: string | null; policyRef: string | null; policySource: RunPolicySnapshot['source'] | null; policySnapshot: Prisma.JsonValue | null; appLimits?: Prisma.JsonValue | null; trigger?: string | null; context?: Prisma.JsonValue | null; task: { policyRef: string | null } | null }, memory: RunMemory, orgId: string | null = null): Promise<RunPolicySnapshot> {
+  db: ReturnType<PrismaService['forUser']>, run: { id: string; userId: string; taskId: string | null; conversationId?: string | null; policyRef: string | null; policySource: RunPolicySnapshot['source'] | null; policySnapshot: Prisma.JsonValue | null; appLimits?: Prisma.JsonValue | null; trigger?: string | null; context?: Prisma.JsonValue | null; task: { policyRef: string | null; planning?: string | null } | null }, memory: RunMemory, orgId: string | null = null): Promise<RunPolicySnapshot> {
     const stored = readSnapshot(run.policySnapshot);
     if (stored) {
       // Upgrade an older snapshot once, then never change it: the effective budget (#404) and the model tiers (#403).
@@ -98,6 +98,8 @@ export async function policySnapshot(
     // Agent files (E57.12): storage set up and `files.enabled` on means offered, decided now and fixed for the run. Absent: off, and nothing changes.
     const files = await runFiles(d, run, appLimits);
     if (files) snapshot = { ...snapshot, files };
+    // The run plan (E60.2): a task on `always` asks for a plan first; fixed for the run. Absent: `auto`.
+    if (run.task?.planning === 'always') snapshot = { ...snapshot, planning: 'always' };
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).
     const { count } = await db.run.updateMany({
       where: { id: run.id, policySnapshot: { equals: Prisma.DbNull } },

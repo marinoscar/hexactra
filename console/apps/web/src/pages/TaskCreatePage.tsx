@@ -48,6 +48,7 @@ export function valuesFromBuilderDraft(draft: TaskBuilderDraft): TaskFormValues 
     ...base,
     unattendedPayments: draft.unattendedPayments === 'allow' ? 'allow' : 'ask',
     recordVideo: draft.recordVideo === true,
+    planning: 'auto',
     schedules,
   };
 }

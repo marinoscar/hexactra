@@ -28,6 +28,7 @@ export const policySettingsSchema = z
         actionResults: z.string().optional(),
         screenshotWhen: z.string().optional(),
         elements: z.string().optional(),
+        planning: z.string().optional(),
       })
       .describe("The policy's context settings."),
     summary: z.array(z.string()).describe('The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default.'),
@@ -52,11 +53,13 @@ export function policySettingsOf(snapshot: unknown): PolicySettings | null {
     ...(str(c.actionResults) ? { actionResults: str(c.actionResults) } : {}),
     ...(str(c.screenshotWhen) ? { screenshotWhen: str(c.screenshotWhen) } : {}),
     ...(str(c.elements) ? { elements: str(c.elements) } : {}),
+    ...(str(c.planning) ? { planning: str(c.planning) } : {}),
   };
   const summary: string[] = [];
   if ((context.actionsPerReply ?? 1) > 1) summary.push(`actions per reply ${context.actionsPerReply}`);
   if (context.actionResults === 'delta') summary.push('what changed after each action');
   if (context.screenshotWhen === 'on_change') summary.push('screenshot only on change');
   if (context.elements === 'inspector') summary.push('inspector');
+  if (context.planning === 'off') summary.push('no plan');
   return { policyVersion: s.version, startTier: s.spec.models.startTier, maxTier: s.spec.models.maxTier, context, summary };
 }

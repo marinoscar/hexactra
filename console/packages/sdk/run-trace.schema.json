@@ -952,6 +952,14 @@
                         "inspector"
                       ]
                     },
+                    "planning": {
+                      "description": "E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).",
+                      "type": "string",
+                      "enum": [
+                        "on",
+                        "off"
+                      ]
+                    },
                     "observationChars": {
                       "type": "integer",
                       "minimum": 500,

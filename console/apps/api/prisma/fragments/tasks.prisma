@@ -118,6 +118,9 @@ model Task {
   /// Which of the owner's connections the task's runs may use (#967): `all` (the default) every active connection, at what the owner
   /// switched on for it (an account's capabilities, an MCP server's enabled tools); `listed` only the `task_connections` rows, each at its access.
   connectionsMode String  @default("all") @map("connections_mode") @db.VarChar(8)
+  /// The run plan (E60.2, #1334): `auto` (the default) offers the `plan` tool and the agent decides; `always` asks for a plan before
+  /// the run acts (long research tasks). An agent policy's `context.planning: off` overrides both. Fixed for a run in its policy snapshot.
+  planning       String   @default("auto") @db.VarChar(8)
   /// Record a video of the run's browser tab (epic #755, docs/recordings.md): an opt-in, off by default. The video is NOT masked,
   /// owner-only and never exported. A run copies it to `runs.record_video` when it is created.
   recordVideo    Boolean  @default(false) @map("record_video")

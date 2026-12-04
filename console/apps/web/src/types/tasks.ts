@@ -7,6 +7,9 @@ import type { TaskParameter } from '@app/shared/task-params';
 import type { TaskSpend } from '../components/runBudget';
 import type { ConnectionSelectionView, ConnectionsMode, NeedsBrowser } from '../taskConnections/model';
 
+/** `Task.planning` (E60.2). */
+export type TaskPlanning = 'auto' | 'always';
+
 /** A task, as `GET /api/tasks` returns it. */
 export interface Task {
   id: string;
@@ -41,6 +44,8 @@ export interface Task {
   needsBrowser?: NeedsBrowser;
   /** Record a video of each run's browser tab (epic #755); absent from an older console: off. The video is not masked. */
   recordVideo?: boolean;
+  /** The run plan (E60.2): `always` asks for a plan before the run acts; absent or `auto`: the agent decides. */
+  planning?: TaskPlanning;
   createdAt?: string;
   /** When the task was last edited. */
   updatedAt?: string;

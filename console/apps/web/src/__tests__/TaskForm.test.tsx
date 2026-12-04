@@ -184,6 +184,18 @@ describe('creating a task', () => {
     expect((sent('POST', '/tasks')[0]!.body as { recordVideo?: boolean }).recordVideo).toBe(true);
   });
 
+  it('has Plan before acting in a Planning section, off (auto) by default, sending planning only when switched on (E60.2)', async () => {
+    const { sent } = mount('/tasks/new');
+    await fill();
+    const sw = within(screen.getByRole('region', { name: 'Planning' })).getByRole('switch', { name: 'Plan before acting' });
+    expect(sw).not.toBeChecked();
+    fireEvent.click(sw);
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
+    await waitFor(() => expect(sent('POST', '/tasks')).toHaveLength(1));
+    expect((sent('POST', '/tasks')[0]!.body as { planning?: string }).planning).toBe('always');
+  });
+
   it('without agent_policies:read has no Model and budget section and sends no policyId', async () => {
     const { sent } = mount('/tasks/new', {}, ['tasks:read', 'tasks:write']);
     await fill();

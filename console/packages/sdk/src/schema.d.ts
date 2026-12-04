@@ -18478,6 +18478,11 @@ export interface components {
                      * @enum {string}
                      */
                     elements?: "basic" | "inspector";
+                    /**
+                     * @description E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).
+                     * @enum {string}
+                     */
+                    planning?: "on" | "off";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -18754,6 +18759,11 @@ export interface components {
                          * @enum {string}
                          */
                         elements?: "basic" | "inspector";
+                        /**
+                         * @description E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).
+                         * @enum {string}
+                         */
+                        planning?: "on" | "off";
                         /** @description Most characters of one page observation sent to the model. */
                         observationChars: number;
                         /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -18918,6 +18928,11 @@ export interface components {
                      * @enum {string}
                      */
                     elements?: "basic" | "inspector";
+                    /**
+                     * @description E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).
+                     * @enum {string}
+                     */
+                    planning?: "on" | "off";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -19030,6 +19045,11 @@ export interface components {
                      * @enum {string}
                      */
                     elements?: "basic" | "inspector";
+                    /**
+                     * @description E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).
+                     * @enum {string}
+                     */
+                    planning?: "on" | "off";
                     /** @description Most characters of one page observation sent to the model. */
                     observationChars: number;
                     /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -21051,6 +21071,11 @@ export interface components {
              * @enum {string}
              */
             needsBrowser: "auto" | "always" | "never";
+            /**
+             * @description Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts
+             * @enum {string}
+             */
+            planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
             /**
@@ -21266,6 +21291,11 @@ export interface components {
                  * @enum {string}
                  */
                 needsBrowser: "auto" | "always" | "never";
+                /**
+                 * @description Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts
+                 * @enum {string}
+                 */
+                planning: "auto" | "always";
                 /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
                 recordVideo: boolean;
                 /**
@@ -21536,6 +21566,11 @@ export interface components {
              * @enum {string}
              */
             needsBrowser: "auto" | "always" | "never";
+            /**
+             * @description Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts
+             * @enum {string}
+             */
+            planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
             /**
@@ -21827,6 +21862,12 @@ export interface components {
              */
             needsBrowser?: "auto" | "always" | "never";
             /**
+             * @description Whether the task's runs keep a plan (E60.2): a checklist the agent writes, re-reads every round and the owner sees live on the run page. `auto` (the default): the agent makes one when the work has several steps. `always`: the run sets its plan before it acts; best for long research or multi-part tasks. An agent policy can switch planning off.
+             * @default auto
+             * @enum {string}
+             */
+            planning?: "auto" | "always";
+            /**
              * @deprecated
              * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
              * @enum {string}
@@ -21919,6 +21960,11 @@ export interface components {
              * @enum {string}
              */
             needsBrowser: "auto" | "always" | "never";
+            /**
+             * @description Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts
+             * @enum {string}
+             */
+            planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
             /**
@@ -22134,6 +22180,11 @@ export interface components {
              */
             needsBrowser?: "auto" | "always" | "never";
             /**
+             * @description Whether the task's runs keep a plan (E60.2): a checklist the agent writes, re-reads every round and the owner sees live on the run page. `auto` (the default): the agent makes one when the work has several steps. `always`: the run sets its plan before it acts; best for long research or multi-part tasks. An agent policy can switch planning off.
+             * @enum {string}
+             */
+            planning?: "auto" | "always";
+            /**
              * @deprecated
              * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
              * @enum {string}
@@ -22229,6 +22280,11 @@ export interface components {
              * @enum {string}
              */
             needsBrowser: "auto" | "always" | "never";
+            /**
+             * @description Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts
+             * @enum {string}
+             */
+            planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
             /**
@@ -23390,6 +23446,11 @@ export interface components {
                          * @enum {string}
                          */
                         elements?: "basic" | "inspector";
+                        /**
+                         * @description E60.1: the run plan. Absent or on: the agent is offered `plan`, a checklist it keeps and re-reads every round and the owner sees live (a task can ask for a plan first with `planning: always`). off: no plan tool and nothing about a plan in any round, exactly as before (for benchmarks).
+                         * @enum {string}
+                         */
+                        planning?: "on" | "off";
                         /** @description Most characters of one page observation sent to the model. */
                         observationChars: number;
                         /** @description Most mail messages a run may read through the owner's connections (E39.7). Default 25. */
@@ -29956,6 +30017,7 @@ export interface components {
                         actionResults?: string;
                         screenshotWhen?: string;
                         elements?: string;
+                        planning?: string;
                     };
                     /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
                     summary: string[];
@@ -30757,6 +30819,7 @@ export interface components {
                             actionResults?: string;
                             screenshotWhen?: string;
                             elements?: string;
+                            planning?: string;
                         };
                         /** @description The settings that differ from the defaults, in words (e.g. `inspector`, `actions per reply 3`); empty: all default. */
                         summary: string[];
