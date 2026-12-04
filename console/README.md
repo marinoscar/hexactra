@@ -765,7 +765,7 @@ Operators: [docs/runbooks/run-retention.md](docs/runbooks/run-retention.md). The
 
 ### On a phone, a tablet and a desktop
 
-Every page above works at any width, and none scrolls sideways. On a phone the bottom bar has Chat, Inbox, Overview and **More** (Tasks and Runs; Fleet, Settings and Administration are in the user menu), tables are cards, a page's main action stays in reach, and filters fold behind a **Filters** button. The breakpoints, what is pinned where and how it is checked (`npm run ui:screens`) are in [Responsive rules](#responsive-rules).
+Every page above works at any width, and none scrolls sideways. On a phone the bottom bar has **Chat, Tasks, Runs and Inbox** (Overview, Files, Fleet, Settings and Administration are in the user menu), tables are cards, a page's main action stays in reach, and filters fold behind a **Filters** button. The breakpoints, what is pinned where and how it is checked (`npm run ui:screens`) are in [Responsive rules](#responsive-rules).
 
 ## Layout
 
@@ -812,7 +812,7 @@ Every page works on a phone, a tablet and a desktop. The breakpoints are MUI's a
 
 | Width | Navigation | Layout |
 |---|---|---|
-| below 600 px (`xs`) | The bottom bar: **Chat, Inbox, Overview** and **More** (Tasks, Runs). Fleet, Settings and Administration are in the user menu (the avatar). | One column. Secondary actions fold into a menu; tap targets are at least 44 px. |
+| below 600 px (`xs`) | The bottom bar: **Chat, Tasks, Runs, Inbox**. Overview, Files, Fleet, Settings and Administration are in the user menu (the avatar). | One column. Secondary actions fold into a menu; tap targets are at least 44 px. |
 | 600 to 899 px (`sm`) | The rail, collapsed, with every destination. | One column. |
 | 900 to 1199 px (`md`) | The rail. | One column; a run's live frame is capped at 60% of the window height. |
 | 1200 px and up (`lg`) | The rail, expanded. | A live run is two panes: the browser on the left, status, budget and timeline on the right. |

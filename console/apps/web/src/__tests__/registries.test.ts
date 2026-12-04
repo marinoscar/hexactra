@@ -63,20 +63,20 @@ describe('shell navigation', () => {
     expect(destination?.permission).toBe('fleet:read');
   });
 
-  it('pins the phone bottom bar: Chat, Inbox, Overview, then Tasks and Runs under More, the first five destinations in that order', () => {
+  it('pins the phone bottom bar: Chat, Tasks, Runs and Inbox, the first four destinations in that order (#1353)', () => {
     // The shell draws at most four tabs; with more destinations it draws the first
-    // three and "More", which lists the others. Chat is the home (#486, #713), so
-    // Tasks and Runs are under "More".
-    expect([...PHONE_BAR_KEYS]).toEqual(['chat', 'inbox', 'overview', 'tasks', 'runs']);
-    expect(NAVIGATION.destinations.slice(0, 5).map((d) => d.key)).toEqual([...PHONE_BAR_KEYS]);
-    expect(PHONE_NAVIGATION.destinations.map((d) => d.label)).toEqual(['Chat', 'Inbox', 'Overview', 'Tasks', 'Runs']);
+    // three and "More". Four keys means four tabs and no "More": Chat is the home
+    // (#713), Tasks and Runs the main things, Inbox the agent's questions.
+    expect([...PHONE_BAR_KEYS]).toEqual(['chat', 'tasks', 'runs', 'inbox']);
+    expect(NAVIGATION.destinations.slice(0, 4).map((d) => d.key)).toEqual([...PHONE_BAR_KEYS]);
+    expect(PHONE_NAVIGATION.destinations.map((d) => d.label)).toEqual(['Chat', 'Tasks', 'Runs', 'Inbox']);
     // Active state still resolves against every destination's routes.
     expect(PHONE_NAVIGATION.destinationRoutes).toBe(NAVIGATION.destinationRoutes);
   });
 
   it('keeps Fleet, Settings and Administration in the full table the user menu and the rail draw', () => {
     // The Knowledge Graph (E46.20) shows only while the `kgraph` feature is on (both switches), behind what GET /api/kgraph/procedures enforces.
-    // Files (E57.5, #1138) comes after the daily five, behind what GET /api/files enforces.
+    // Files (E57.5, #1138) comes after the daily five (the phone's four and Overview), behind what GET /api/files enforces.
     expect(NAVIGATION.destinations.slice(5).map((d) => d.key)).toEqual(['files', 'kgraph', 'fleet', 'settings', 'console']);
     const files = NAVIGATION.destinations.find((d) => d.key === 'files');
     expect([files?.path, files?.permission]).toEqual(['/files', 'files:read']);

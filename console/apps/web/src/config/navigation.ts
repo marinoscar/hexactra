@@ -26,11 +26,12 @@ export const NAVIGATION: ShellNavigation<'chat' | 'overview' | 'inbox' | 'tasks'
   destinations: [
     // Chat is the home (#713): `/` is a new chat, and every chat is under `/chat`.
     { key: 'chat', label: 'Chat', compactLabel: 'Chat', Icon: ChatBubbleOutlineIcon, path: '/', permission: 'chat:read' },
+    // Chat, Tasks and Runs are the console's main things (#1353): first on the rail and the phone bar.
+    { key: 'tasks', label: 'Tasks', compactLabel: 'Tasks', Icon: AssignmentOutlinedIcon, path: '/tasks', permission: 'tasks:read' },
+    { key: 'runs', label: 'Runs', compactLabel: 'Runs', Icon: PlayCircleOutlineIcon, path: '/runs', permission: 'runs:read' },
     { key: 'inbox', label: 'Inbox', compactLabel: 'Inbox', Icon: InboxOutlinedIcon, path: '/inbox', permission: 'runs:read', badge: useInboxBadge },
     // The dashboard of runs that was the home page until #713.
     { key: 'overview', label: 'Overview', compactLabel: 'Overview', Icon: DashboardIcon, path: '/overview' },
-    { key: 'tasks', label: 'Tasks', compactLabel: 'Tasks', Icon: AssignmentOutlinedIcon, path: '/tasks', permission: 'tasks:read' },
-    { key: 'runs', label: 'Runs', compactLabel: 'Runs', Icon: PlayCircleOutlineIcon, path: '/runs', permission: 'runs:read' },
     // Agent files (E57.5, #1138): `files:read` is what GET /api/files enforces. On a phone it is in the user menu, as Fleet is.
     { key: 'files', label: 'Files', compactLabel: 'Files', Icon: FolderOutlinedIcon, path: '/files', permission: 'files:read' },
     // The Knowledge Graph (E46.20): only while the deployment's and the viewer's own switch are on (the `kgraph` feature, App.tsx).
@@ -55,18 +56,18 @@ export const NAVIGATION: ShellNavigation<'chat' | 'overview' | 'inbox' | 'tasks'
   console: { prefix: '/admin', sections: ADMIN_SECTIONS },
 };
 
-/** The daily destinations of the phone bottom bar (below `sm`), in this order: the first three are tabs, the rest are under "More". */
-export const PHONE_BAR_KEYS = ['chat', 'inbox', 'overview', 'tasks', 'runs'] as const;
+/** The daily destinations of the phone bottom bar (below `sm`), in this order: four tabs, so there is no "More" (#1353). */
+export const PHONE_BAR_KEYS = ['chat', 'tasks', 'runs', 'inbox'] as const;
 
 /**
- * What the phone bottom bar draws: Chat, Inbox, Overview and "More" (#486,
- * #713). The shell's bar shows `maxItems` (4) destinations, and with more than
- * that it draws the first three and a "More" tab that lists the others: Tasks
- * and Runs. Chat comes first because it is the home: where a job starts and
- * where the agent's requests for that job are answered. Fleet, Settings and
- * Administration stay reachable on a phone from the user menu, which lists
- * every destination of `NAVIGATION`. The routes table is the full one, so on
- * `/fleet` no tab is marked active.
+ * What the phone bottom bar draws: Chat, Tasks, Runs and Inbox (#486, #713,
+ * #1353). The shell's bar shows `maxItems` (4) destinations, so all four are
+ * tabs and there is no "More". Chat comes first because it is the home; Tasks
+ * and Runs are the console's main things; Inbox carries the badge of what the
+ * agent is waiting for. Overview, Files, Fleet, Settings and Administration
+ * stay reachable on a phone from the user menu, which lists every destination
+ * of `NAVIGATION`. The routes table is the full one, so on `/overview` no tab
+ * is marked active.
  */
 export const PHONE_NAVIGATION: typeof NAVIGATION = {
   ...NAVIGATION,
