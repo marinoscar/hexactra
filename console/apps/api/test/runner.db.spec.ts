@@ -28,7 +28,7 @@ import { lastValueFrom, toArray } from 'rxjs';
 import { RunLiveController } from '../src/runner/run-live.controller';
 import { z } from 'zod';
 import { browserTools } from '@marinoscar/hexactra-browser-agent/tools';
-import { notesTool } from '@marinoscar/hexactra-agent';
+import { notesTool, planTool } from '@marinoscar/hexactra-agent';
 import type { TaskOutput } from '@app/shared/task-fields';
 import { fakeFabric as kitFakeFabric, scriptedAi as kitScriptedAi, type ScriptedCall } from './replay/fake-fabric';
 
@@ -1783,7 +1783,7 @@ describe('task outputs (E39.5, #600)', () => {
     expect(await runnerOf(prisma, ai, fakeFabric()).advance(run.id, userId, null)).toBe('succeeded');
     const [first] = reqs(runTools);
     // The default policy has plans of actions on (E58.27): its tool note follows the instructions, as for any run; then the working notes' (E59.16).
-    expect(first!.instructions).toBe(`${INSTRUCTIONS}\n\nTool notes:\n- ${browserTools.core.find((t) => t.name === 'browser_plan')!.usage}\n- ${notesTool.usage}`);
+    expect(first!.instructions).toBe(`${INSTRUCTIONS}\n\nTool notes:\n- ${browserTools.core.find((t) => t.name === 'browser_plan')!.usage}\n- ${notesTool.usage}\n- ${planTool.usage}`);
     expect(z.toJSONSchema(first!.tools.find((t) => t.tool.name === 'finish')!.tool.parameters)).toEqual(z.toJSONSchema(z.object({ success: z.boolean(), result: z.string().min(1).max(4000) })));
     expect(await db.run.findFirstOrThrow({ where: { id: run.id } })).toMatchObject({ outputs: null, outputsComplete: null });
   });
