@@ -1,6 +1,6 @@
 # Fast decision models in the Hexactra agent loop
 
-**White paper. Status: draft for the owner's review (revision 2). Proposal, not shipped capability.**
+**White paper. Status: draft for the owner's review (revision 3). Proposal, not shipped capability.**
 Date: 2026-12-05. Scope: the console goal runner (`console/packages/hexactra-agent`, `console/packages/hexactra-browser-agent`, `console/apps/api/src/runner/`).
 
 > **How to read the evidence.** Revision 2 (2026-12-05) is built from **primary sources read in full**:
@@ -31,9 +31,9 @@ Prove it offline on the owner's real runs first, then on the benchmark, before a
 | **Why** | Model time dominates a step. Every browser action waits on a 2–5 s hosted call, about 17 s on a local model (`console/docs/runner.md`, "Plans of browser actions"). Measured on agent decision states, decision models answer in a median of **27–225 ms**. Jev 1.13's median is 206 ms and its p95 291 ms *(preprint)*. Jev billed **$0.13 per 1,000 agent decision states**, about 1/73 of a reasoning model's cost *(preprint)*. |
 | **The upside if it works** | Most steps in a run are routine: banners, "Next", menus, "did the page load?", "is this a sign-in page?". On MiniWoB++, Jev acting **alone** solved **16 of 30** small web tasks at ≥ 80%, almost all of them clicking and choosing. It failed (0%) the typing, form and reading tasks *(preprint)*. That is exactly the split this paper proposes. A framework that sends a workflow's routine decision points to a 4B decision model, with a fallback below a calibrated threshold, **kept task success** while cutting episode cost by **75–91%** and model-call time by **63–92%** *(preprint, AnyS1)*. |
 | **Why not "always pick the next action"** | **A decision model acting alone finishes few multi-step tasks.** In System1-Arena, the decision model was the only decider (no planner). Three models at the same **67.8%** step accuracy finished **5.7–26.5%** of episodes; no fast decider, decision model or LLM without reasoning, passed 32.9% *(preprint)*. These models fail at choosing the next **sub-goal**, not at reading the page: 73% of Jev's errors came after it read every fact correctly *(preprint)*. **Hybrids work.** Letting an LLM step in on loops raised success over Jev alone by **21–60%** *(preprint, LoopRoute)*. So the LLM keeps the plan, and the reflex tier acts only within the current plan item. |
-| **Build or buy** | The **Jev request format is now a de facto standard**: Cloudflare Clef and Databricks `ai_decide` accept it as is. Build our port on that format, and any of these backends can be plugged in: <br>• **Cloudflare Clef-Flash** (start here): 9B, reads images, Apache-2.0 open weights, hosted on Workers AI with a no-retention guarantee, or self-hosted on one GPU. <br>• **OpenAI Decisions** (`gpt-6-luna`), which **your account already has**: our first test measured a **157 ms median** on Hexactra-style mark lists, with every clear pick correct, including against an injected instruction (§4.3). <br>• **Jev:** hosted only. <br>• **Kev-9B:** Apache-2.0, 98 ms median on one H100. <br>A purpose-built decision model is faster than reading answer probabilities from a plain Qwen. Qwen3.5-9B read that way: 317 ms median, 2.5 s p95 *(preprint)*. So revision 1's "do it yourself on Qwen" is no longer the recommendation. |
+| **Which backend first** | **OpenAI Decisions** (`gpt-6-luna`), owner's decision on 2026-12-05. **Why:** <br>• it's already on the owner's account, the key is in the research environment, and it has been called successfully; <br>• our first test measured a **157 ms median** on Hexactra-style mark lists, with every clear pick right in both option orders and an injected instruction ignored (§4.3); <br>• it accepts a run's recent steps (messages, tool calls, results) as the state; <br>• the owner's runs already send page text to OpenAI, so the data terms are familiar. <br>**The interface stays vendor-neutral.** Our port carries the shared question types (Choice, Score, yes/no). OpenAI is the first adapter; the Jev format (Cloudflare Clef, Jev, Databricks) is the second. **Cloudflare Clef-Flash** (9B, reads images, Apache-2.0, hosted or self-hosted) is the **second arm** of the offline test, so keeping OpenAI is a measured choice. Revision 1's do-it-yourself Qwen readout is dropped: purpose-built models are faster (Kev-9B 98 ms median against 317 ms for a Qwen3.5-9B readout, both on an H100) *(preprint)*. |
 | **How it differs from today** | Today **every** decision, trivial or hard, is a full LLM round. With a decision model, the LLM still makes the plan and every hard or risky decision; recognising steps go to a calibrated fast model; the gates and `executeTool` don't change. Walkthrough with one task done both ways: §5.1–5.4. |
-| **Cost to find out** | About 3–4 weeks to a go/no-go (§10). The offline phase can start now on OpenAI Decisions, which your account already has. Nothing changes for any run until the benchmark says so. |
+| **Cost to find out** | About 3–4 weeks to a go/no-go (§10). The offline phase starts on OpenAI Decisions, with nothing to set up. Nothing changes for any run until the benchmark says so. |
 
 ---
 
@@ -416,17 +416,22 @@ export interface DecisionPort {
 
 ### 7.4 Backends behind the port
 
-**The port speaks the Jev request format**, with a small adapter for OpenAI's.
-- **On the wire:** `state`, plus `questions` (each with `type` `choice` | `score` | `noul`, `instructions`, and `criteria` for the options), returning a `probabilities` map per question.
-- **Why that format:** Jev, Clef on Workers AI and Databricks `ai_decide` all accept it, and a self-hosted open model can be served behind it. Changing backend is a configuration change, not code.
+**The port is vendor-neutral; each backend is an adapter.** `DecisionPort` (§7.3) carries the shared question types. Two adapters cover every backend in this paper:
+
+| Adapter | Wire format | Backends |
+|---|---|---|
+| **OpenAI** (first) | `POST /v1/decisions`: `model`, `input` (a string, or messages with tool calls and their outputs), `questions` (`predicate` / `choice` with `choices: [{value, description}]` / `score`); answers with `probability` or `probabilities` and `confidence` | OpenAI Decisions (`gpt-6-luna`) |
+| **Jev format** (second) | `POST /v1/systemone`: `model`, `state`, `questions` map (`noul` / `choice` with `criteria` / `score`) | Cloudflare Clef and Clef-Flash (Workers AI), TypeSafe Jev, Databricks `ai_decide`, a self-hosted open model behind a small service |
+
+The mapping between them is mechanical: predicate ↔ noul, `choices` ↔ `criteria`, `input` ↔ `state`. Changing backend is configuration, not code.
 
 | Backend | How | Pros | Cons |
 |---|---|---|---|
-| **A. Cloudflare Clef-Flash, hosted** (start here) | Workers AI REST, Jev format | Nothing to operate; reads images; Cloudflare "doesn't read, store, or train on" requests *(vendor)*; global edge, so low network latency; the same weights can later be self-hosted | Masked page text leaves the deployment (as with today's LLM providers); a Cloudflare account |
-| **A′. OpenAI Decisions API, hosted** (available to the owner's account today) | `POST /v1/decisions`, `gpt-6-luna`; its own format: `input` plus `questions` (`predicate` / `choice` / `score`), close to Jev's | **Measured by us: 157 ms median** (§4.3). Accepts **conversation history with tool calls and their outputs**, so a run's recent steps can be the state. Up to 400 questions per request; images; prompt caching. Regional processing in the US and Europe; zero data retention for eligible customers. $0.10 per million input tokens, output free | Hosted only; one model; the least stable under reordered options in SO-Arena *(preprint)*; lost 6 points of closed-loop success against its own base model in System1-Arena *(preprint)* |
-| **B. Self-hosted open decision model** (Clef-Flash, Kev-9B or Eikos-27B) | The model's own server code on one GPU, behind a small service speaking the Jev format | Page content stays in the deployment; versions pinned; no vendor drift; can be fine-tuned on our masked data (Apache/MIT licences) | We run a GPU service; the release servers are research-grade (some fail on the longest states, §3.2) |
-| **C. TypeSafe Jev, hosted** | REST, Jev format | The reference model; the best docs | Hosted only; no fine-tuning; zero data retention only for enterprise; US West Coast only; early-access terms |
-| ~~D. Plain Qwen, read by answer probabilities~~ | (revision 1's recommendation) | Simple | **Dropped:** slower (317 ms median, 2.5 s p95 on an H100) and worse calibrated than purpose-built models *(preprint)* |
+| **A. OpenAI Decisions API, hosted** (**first**: on the owner's account today) | `POST /v1/decisions`, `gpt-6-luna`; its own format: `input` plus `questions` (`predicate` / `choice` / `score`), close to Jev's | **Measured by us: 157 ms median** (§4.3). Accepts **conversation history with tool calls and their outputs**, so a run's recent steps can be the state. Up to 400 questions per request; images; prompt caching. Regional processing in the US and Europe; zero data retention for eligible customers. $0.10 per million input tokens, output free | Hosted only; one model; the least stable under reordered options in SO-Arena *(preprint)*; lost 6 points of closed-loop success against its own base model in System1-Arena *(preprint)* |
+| **B. Cloudflare Clef-Flash, hosted** (second arm) | Workers AI REST, Jev format | Nothing to operate; reads images; Cloudflare "doesn't read, store, or train on" requests *(vendor)*; global edge, so low network latency; the same weights can later be self-hosted | Masked page text leaves the deployment (as with today's LLM providers); a Cloudflare account |
+| **C. Self-hosted open decision model** (Clef-Flash, Kev-9B or Eikos-27B) | The model's own server code on one GPU, behind a small service speaking the Jev format | Page content stays in the deployment; versions pinned; no vendor drift; can be fine-tuned on our masked data (Apache/MIT licences) | We run a GPU service; the release servers are research-grade (some fail on the longest states, §3.2) |
+| **D. TypeSafe Jev, hosted** (optional reference) | REST, Jev format | The reference model; the best docs | Hosted only; no fine-tuning; zero data retention only for enterprise; US West Coast only; early-access terms |
+| ~~E. Plain Qwen, read by answer probabilities~~ | (revision 1's recommendation) | Simple | **Dropped:** slower (317 ms median, 2.5 s p95 on an H100) and worse calibrated than purpose-built models *(preprint)* |
 
 **Platform constraint.**
 - **The rule:** the console must not import a provider SDK; AI calls go through the platform AI service (`console/AGENTS.md`, "Platform invariants", rule 2).
@@ -504,7 +509,7 @@ Hexactra's invariants (`AGENTS.md`) apply unchanged. The reflex tier adds **no n
 | **Commit-class actions** | Never eligible for the reflex tier. Enforced in the harness gate *and* checked against intent recording: any action that would record an intent under a gate target goes to the LLM. Architecture test: no reflex step row has `phase: intent`. |
 | **Prompt injection** (HiddenLayer, DICE) | Page text in the state is **data**, quoted between fixed lines, as for the LLM. The adapters (state template, question templates, answer reader) are **our code with fixed templates**: no model or page text becomes a question, an option *label we act on*, or a threshold. A decision model can be tilted into a wrong *routine* click. The gates, the allowed sites and the commit-class exclusion bound what a wrong click can do: the same residual risk as today, at a lower cost per step. Shuffling the options and the run limit of N reflex steps in a row reduce sustained steering. |
 | **Secret Material** | The state text is the **masked** mark list (names and placeholders masked as in E55; a field's value never becomes its name). The reflex tier never types a secret: `type_secret` is commit-class and goes to the LLM, and the fabric does the typing. |
-| **Data leaving the deployment** | Self-hosted (B): none. Hosted (A, A′, C): masked page text goes to the vendor, on the same terms as today's LLM providers. Cloudflare states no reading, storing or training; OpenAI offers zero data retention and US/EU processing to eligible customers; TypeSafe offers zero data retention to enterprise customers only. The administrator's choice of backend is that decision; the docs say it plainly. |
+| **Data leaving the deployment** | Self-hosted (C): none. Hosted (A, B, D): masked page text goes to the vendor, on the same terms as today's LLM providers. Cloudflare states no reading, storing or training; OpenAI offers zero data retention and US/EU processing to eligible customers; TypeSafe offers zero data retention to enterprise customers only. The administrator's choice of backend is that decision; the docs say it plainly. |
 | **Model drift** | Each backend is called with a **pinned model version**, and the thresholds are stored with that version. A version change re-runs the offline replay (phase 1) before the new thresholds ship. |
 | **The audit trail** | Each reflex decision is a step with `decider: reflex`, the backend label, the question type, the chosen option id and its p, never the state text. Telemetry gets counts and latencies only. |
 | **Benchmark isolation** | Unchanged: a trial reads nothing from the owner's account. A reflex policy is just another policy column. |
@@ -540,7 +545,7 @@ No price or speed in this paper is a Hexactra fact until our benchmark measured 
 | Phase | Duration | What | Go rule |
 |---|---|---|---|
 | **0. Capture the state** | ~1 week | The run dataset records the action and its outcome per step, but **not the mark list the model saw**. Add an opt-in, **masked** record of each round's state text (marks only: no screenshots, no typed values), kept like the trace and dropped by retention, **off unless the owner turns on "help improve the agent"**. Alternative with no new data: build states by replaying benchmark runs only | The masked state is in the dataset for ≥ 300 steps |
-| **1. Offline replay** | ~1 week | For each recorded round, ask OpenAI Decisions (available now), Clef-Flash (hosted or self-hosted) and, if a key is available, Jev, the questions D1/D2/D3. Compare with the LLM's action and with the step's `ok`. Fit the temperatures on 70% of runs and test on 30%. Plot coverage against accuracy | At least **50% of steps at p ≥ τ with ≥ 97% agreement** with the LLM where the LLM's step succeeded; latency **p50 ≤ 300 ms, p95 ≤ 800 ms**; expected calibration error ≤ 0.05 |
+| **1. Offline replay** | ~1 week | For each recorded round, ask **OpenAI Decisions** the questions D1/D2/D3 (each choice twice, options shuffled). When it passes, run **Clef-Flash** on the same rounds as the second arm (Jev too, if early access arrives). Compare with the LLM's action and with the step's `ok`. Fit the temperatures on 70% of runs and test on 30%. Plot coverage against accuracy | At least **50% of steps at p ≥ τ with ≥ 97% agreement** with the LLM where the LLM's step succeeded; latency **p50 ≤ 300 ms, p95 ≤ 800 ms**; expected calibration error ≤ 0.05 |
 | **2. Shadow in the benchmark** | ~1 week | A policy with reflex in **shadow**: it asks and logs, the LLM still acts. Measure agreement in closed loop | Same as phase 1, on the benchmark suite |
 | **3. Live in the benchmark** | ~1 week | A policy with reflex **on**, against the same policy with it off, over several trials | **Success is not worse** (within the benchmark's noise band); model time per run ≥ 30% lower; cost per success lower; no reflex step on a commit-class action |
 | **4. Owner opt-in** | n/a | `context.reflex: 'on'` in a copy of Balanced, for the owner's own runs | Weekly run review: no rise in failures or "unknown" steps |
@@ -557,14 +562,15 @@ Stop at the first phase that misses its rule. Phases 0–1 can run on the decisi
 | Calibration doesn't transfer to new sites | Medium | Thresholds per question type; "none" and low p escalate; refit on new runs each week |
 | Platform AI service lacks label probabilities or decision endpoints | Medium | Seam request upstream; a workaround in our own code meanwhile |
 | GPU availability for a self-hosted model | Low | Not needed to start: OpenAI Decisions (available now) and Clef on Workers AI are hosted. A GPU is needed only for the self-hosted option. Model calls belong to the console, not the node |
-| Vendor churn (the category is three months old) | High | The port is vendor-neutral; question types are the shared standard |
-| The owner doesn't want page text going to another vendor | n/a | A self-hosted open model (B), same port |
+| Vendor churn (the category is three months old) | High | The port is vendor-neutral; question types are the shared standard; a second adapter (Jev format) is planned from the start |
+| **Starting on one vendor (OpenAI)** | Medium | `gpt-6-luna` is the only model, hosted, versioned by OpenAI: log the model and version on every call and re-run phase 1 when it changes. It was the least stable under reordered options in SO-Arena: every choice is asked twice with the options shuffled. Clef-Flash is measured on the same states before any live use |
+| The owner doesn't want page text going to another vendor | n/a | A self-hosted open model (C), same port |
 | The state capture of phase 0 feels like surveillance | Low | Opt-in, masked, retention-bound, never screenshots or values |
 
 **Questions for the owner:**
 1. Is phase 0's opt-in masked state capture acceptable, or should phase 1 use benchmark runs only?
-2. Is a Cloudflare account available for Clef on Workers AI? It's the open-weights option with no GPU of our own. Is a GPU available later for self-hosting?
-3. Should we request Jev early access for the comparison arm? OpenAI Decisions is already available on your account.
+2. For the second arm: is a Cloudflare account available for Clef-Flash on Workers AI? It's the open-weights option with no GPU of our own.
+3. Should we request Jev early access as an optional reference? It isn't needed to start.
 
 ---
 
@@ -579,7 +585,7 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | **E6x.1 Decision port and fake** | `DecisionPort` in `hexactra-agent/ports`, a deterministic fake, conformance cases | Port in the built output; the import scan passes; the fake answers every question type |
 | **E6x.2 Masked state capture (opt-in)** | Per-round masked mark-list text in the run dataset, behind an owner switch | Off by default; a planted card number is found nowhere (like `run-dataset.db.spec.ts`); retention deletes it |
 | **E6x.3 Offline replay harness** | Script under `scripts/runs/` that replays dataset rounds against a backend and prints coverage, accuracy, ECE and latency | Runs on a sample file; numbers reproducible with a fixed seed |
-| **E6x.4 Backends** | Adapters for the Jev format (Clef, Jev) and for OpenAI Decisions, through the platform AI service or the seam workaround; a pinned version per backend; thresholds stored per version | p50 ≤ 300 ms; ECE ≤ 0.05 on held-out runs; same answers through every adapter on a fixed set of states |
+| **E6x.4 Backends** | The OpenAI Decisions adapter first, then the Jev-format adapter (Clef, Jev), through the platform AI service or the seam workaround; a pinned version per backend; thresholds stored per version | p50 ≤ 300 ms; ECE ≤ 0.05 on held-out runs; same answers through every adapter on a fixed set of states |
 | **E6x.5 Platform seam request** | EnterpriseAppBase issue for label probabilities / decision endpoints | Filed with the template; workaround documented |
 | **E6x.6 Reflex gate in the harness (shadow mode)** | Eligibility, thresholds, shuffling the options, the commit-class exclusion, handback log line, `decider: reflex` steps | Off is byte-identical (characterisation spec unchanged); architecture test: no reflex step is commit-class; Stop is honoured between reflex steps |
 | **E6x.7 D3 page type + D5 replay judge** | The first live decision points (low risk) | Benchmark: success not worse; fewer `fast`-tier calls |
@@ -601,6 +607,8 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | Latency estimate of 100–250 ms for a self-hosted model | Measured medians: Kev-9B 98 ms, Clef 131 ms, Jev 1.13 206 ms (Reading Right); OpenAI Decisions 157 ms in our own test (§4.3) |
 | OpenAI Decisions pricing unclear | $0.10 per million uncached input tokens, output free, `gpt-6-luna` only (OpenAI guide) |
 | No web-specific evidence | Jev on MiniWoB++ and WebShop (System1-Arena, Table 5); our own smoke test (§4.3) |
+
+**Revision 3 (2026-12-05):** OpenAI Decisions is the first backend, by the owner's decision. Clef-Flash is the second arm of the offline test, and Jev an optional reference. The port is vendor-neutral, with two adapters (§7.4).
 
 ### Read in full for revision 2
 
