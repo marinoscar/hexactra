@@ -229,6 +229,31 @@ describe('the run recorder (#759)', () => {
     expect(await prisma.runRecording.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: 'failed', note: 'start_failed' });
   });
 
+  it('keeps a busy screencast as the reason, and adopts the recording a tab already has (#1359)', async () => {
+    const busy = await newRun();
+    const c1 = fakeCalls([]);
+    c1.startError = new RecordingCallError('screencast_busy');
+    const rec1 = (await RunRecorder.start(deps(memoryStore()), c1, busy.runId, busy.userId, { everyMs }))!;
+    await rec1.tick();
+    expect(await prisma.runRecording.findUniqueOrThrow({ where: { runId: busy.runId } })).toMatchObject({ status: 'recording', note: 'screencast_busy' });
+    // The next tick tries again, and once the start works the recording runs.
+    c1.startError = undefined;
+    await rec1.tick();
+    const starts = c1.log.filter((l) => l.startsWith('start')).length;
+    expect((await prisma.runRecording.findUniqueOrThrow({ where: { runId: busy.runId } })).fabricId).toBe(`rec-${starts}`);
+    await rec1.endJob();
+
+    const lost = await newRun();
+    const c2 = fakeCalls([{ bytes: header(), seq: 0, frames: 0 }]);
+    c2.startError = new RecordingCallError('recording_active', undefined, 'rec-0123456789abcdef01234567');
+    const rec2 = (await RunRecorder.start(deps(memoryStore()), c2, lost.runId, lost.userId, { everyMs }))!;
+    await rec2.tick();
+    const row = await prisma.runRecording.findUniqueOrThrow({ where: { runId: lost.runId } });
+    expect(row).toMatchObject({ status: 'recording', fabricId: 'rec-0123456789abcdef01234567' });
+    expect(c2.log).toContain('pull rec-0123456789abcdef01234567');
+    await rec2.endJob();
+  });
+
   it('finalizes a recording whose run ended outside a job, and fails an empty one', async () => {
     const store = memoryStore();
     const svc = new RecordingsService(prisma, store);

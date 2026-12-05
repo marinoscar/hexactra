@@ -63,4 +63,14 @@ describe('run recording calls (#755)', () => {
     await expect(recordStart(hangs, 'sess', {}, 20)).rejects.toBeInstanceOf(RecordingCallError);
     await expect(recordStart(hangs, 'sess', {}, 20)).rejects.toMatchObject({ code: 'unavailable' });
   });
+
+  it('names a busy screencast, and the recording a tab already has (#1359)', async () => {
+    const busy = fakeSession(() => ({ state: 'failed', error: 'cannot record this tab: Page.startScreencast: Screencast is already active' }));
+    await expect(recordStart(busy, 'sess')).rejects.toMatchObject({ code: 'screencast_busy', recordingId: null });
+    const active = fakeSession(() => ({ state: 'failed', error: 'recording_active: this tab is already recorded (rec-0123456789abcdef01234567)' }));
+    await expect(recordStart(active, 'sess')).rejects.toMatchObject({ code: 'recording_active', recordingId: 'rec-0123456789abcdef01234567' });
+    // Only the extension's own id shape is taken.
+    const odd = fakeSession(() => ({ state: 'failed', error: 'recording_active: this tab is already recorded (../../etc)' }));
+    await expect(recordStart(odd, 'sess')).rejects.toMatchObject({ code: 'recording_active', recordingId: null });
+  });
 });

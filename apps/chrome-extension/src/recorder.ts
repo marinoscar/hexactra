@@ -331,7 +331,14 @@ export async function recordStart(tabId: number, maxWidth = DEFAULT_MAX_WIDTH, q
   recordings.set(id, r);
   listen();
   try {
-    await cdp.send(tabId, 'Page.startScreencast', screencastParams(r));
+    // One screencast per tab: the live view (#1300) may run one already, when the owner watched the run from its start (#1359). Chrome then
+    // refuses a second ("Screencast is already active"): stop it and start the recording's own; the live view takes its frames from it.
+    if (keepScreencast(tabId)) await cdp.send(tabId, 'Page.stopScreencast', undefined, 5_000).catch(() => undefined);
+    await cdp.send(tabId, 'Page.startScreencast', screencastParams(r)).catch(async (e: unknown) => {
+      if (!/already active/i.test(e instanceof Error ? e.message : String(e))) throw e;
+      await cdp.send(tabId, 'Page.stopScreencast', undefined, 5_000).catch(() => undefined);
+      await cdp.send(tabId, 'Page.startScreencast', screencastParams(r));
+    });
   } catch (e) {
     recordings.delete(id);
     await offscreen({ cmd: 'close', id, ts: 0 }).catch(() => undefined);

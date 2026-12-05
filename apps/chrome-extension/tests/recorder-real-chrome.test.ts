@@ -11,6 +11,7 @@
 // The scenario is the one the owner's recordings skipped on: a CSS spinner, a cross-site navigation, a page that does not move, a new tab in
 // front, a JavaScript dialog, and the `Page.enable`/`Page.disable` an upload makes on the extension's session. The video's timeline (the
 // timestamps of the encoded frames, which are the WebM's) must have no gap over 1.5 s.
+// Also (#1359): a run watched live from its start (the live view holds the screencast first) is recorded, and the view keeps its frames.
 // Skipped without HEXACTRA_REAL_CHROME (CI runs it in the "Remote control e2e (real Chromium)" job).
 import { createServer, type Server } from 'node:http';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { join } from 'node:path';
 import { startChrome, stopChrome, TEARDOWN_MS, type RealChrome } from './real-chrome';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetCdp } from '../src/cdp';
+import { liveFrame, resetLiveView } from '../src/live-view';
 import { recordPull, recordStart, recordStop, resetRecorder } from '../src/recorder';
 import { FRAME_HEADER_BYTES, RECORDING_MAGIC } from '../src/recording-format';
 
@@ -376,5 +378,48 @@ describe.skipIf(!CHROME)('a run recording keeps a steady timeline, in real headf
     expect(stream.readUInt16BE(4)).toBeGreaterThanOrEqual(Math.floor(viewport / 2) * 2);
     expect(mbPerMin).toBeLessThan(8);
     expect(last.longest_gap_ms).toBeLessThanOrEqual(1_500);
+  }, 90_000);
+
+  // #1359: the owner watched the run live from the start, so the live view's screencast ran on the tab before the recorder started.
+  // The recording must start, its video must have frames with no gap over 1.5 s, and the live view must keep getting frames.
+  it('a run watched live from the start is recorded too, and the live view keeps its frames (#1359)', async () => {
+    resetRecorder();
+    resetLiveView();
+    const tab = [...tabs.values()].at(-1)!;
+    await navigate(tab, `${origin}/`);
+    // The run page asks for frames before the recorder starts.
+    let liveSeq = 0;
+    for (let i = 0; i < 4; i += 1) liveSeq = ((await within('live_frame', liveFrame(tab.id, { after: liveSeq, waitMs: 800 }))) as { seq: number }).seq;
+    const started = await within('record_start while watched', recordStart(tab.id));
+    const parts: Buffer[] = [];
+    let watching = true;
+    const seen: number[] = [];
+    const watcher = (async () => {
+      while (watching) {
+        const f = (await liveFrame(tab.id, { after: liveSeq, waitMs: 800 }).catch(() => null)) as { seq: number } | null;
+        if (f && f.seq > liveSeq) {
+          liveSeq = f.seq;
+          seen.push(Date.now());
+        }
+      }
+    })();
+    await sleep(3_000);
+    parts.push(Buffer.from(((await within('record_pull', recordPull(started.recording_id))) as { data: string }).data, 'base64'));
+    await navigate(tab, `${crossOrigin}/still`);
+    await sleep(3_000);
+    // The page is closed: the live view stops asking, and the recording goes on.
+    watching = false;
+    await watcher;
+    const liveFrames = seen.length;
+    await navigate(tab, `${origin}/`);
+    await sleep(3_000);
+    const last = (await within('record_stop', recordStop(started.recording_id), 30_000)) as { data: string; frames: number };
+    parts.push(Buffer.from(last.data, 'base64'));
+    const times = frameTimes(Buffer.concat(parts));
+    const gaps = times.slice(1).map((t, i) => t - times[i]!);
+    process.stdout.write('watched recording ' + JSON.stringify({ frames: times.length, durationMs: times.at(-1), longestGapMs: Math.max(...gaps), liveFrames }) + '\n');
+    expect(times.length).toBeGreaterThan(30);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(1_500);
+    expect(liveFrames).toBeGreaterThan(5);
   }, 90_000);
 });
