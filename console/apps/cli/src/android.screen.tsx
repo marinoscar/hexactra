@@ -3,12 +3,12 @@ import { textColor, useTuiTheme, type TuiScreenProps } from '@marinoscar/platfor
 import { Box, Text, useInput } from 'ink';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 
-import { applyAndroidCheckout, missingDependenciesMessage, nestedCheckoutNote, noCheckoutMessage } from './android-checkout.js';
+import { applyAndroidCheckout, cloneOfThisCli, missingDependenciesMessage, nestedCheckoutNote, noCheckoutMessage } from './android-checkout.js';
 
 /** What the folder check found, as the notice to show before the platform's screen (#478). */
 export function androidScreenNotice(ctx: Parameters<typeof applyAndroidCheckout>[0] = {}): { problem?: string; note?: string } {
   const checkout = applyAndroidCheckout(ctx);
-  if (checkout.root === undefined) return { problem: noCheckoutMessage(checkout, ctx.cwd ?? process.cwd()) };
+  if (checkout.root === undefined) return { problem: noCheckoutMessage(checkout, ctx.cwd ?? process.cwd(), cloneOfThisCli(ctx)) };
   const problem = missingDependenciesMessage(checkout.root, ctx);
   return {
     ...(problem !== undefined ? { problem } : {}),

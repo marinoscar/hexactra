@@ -1,5 +1,5 @@
-import { statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { CLI_NAME } from '@app/shared';
 import { envVar } from '@marinoscar/platform-cli';
@@ -110,13 +110,48 @@ export function nestedCheckoutNote(root: string): string {
   return `Using the Android app in ${root} (the console is the ${CONSOLE_DIR}/ directory of the repository).`;
 }
 
-/** Said when there is no Android app here at all. */
-export function noCheckoutMessage(checkout: AndroidCheckout, cwd: string): string {
-  return checkout.explicit
-    ? `${repoRootEnvVar()} does not point at the hexactra repository: no ${ANDROID_APP_DIR} or ${join(CONSOLE_DIR, ANDROID_APP_DIR)} in it. ` +
-        `Set it to your clone, or unset it and run ${CLI_NAME} from inside the clone.`
-    : `${cwd} is not inside the hexactra repository, so there is no Android app to build here. ` +
-        `Run ${CLI_NAME} from your clone (its root or its ${CONSOLE_DIR}/ directory), or set ${repoRootEnvVar()} to the clone.`;
+/**
+ * The clone this CLI itself runs from, when it is a link into one (`npm link`,
+ * a global install of the checkout): the best guess at the folder to go to.
+ * `undefined` when the CLI was installed from a registry or the path is unknown.
+ */
+export function cloneOfThisCli(ctx: AndroidCheckoutContext & { cliPath?: string | undefined } = {}): string | undefined {
+  const cliPath = ctx.cliPath ?? process.argv[1];
+  if (!cliPath) return undefined;
+  let real: string;
+  try {
+    real = realpathSync(cliPath);
+  } catch {
+    return undefined;
+  }
+  const found = locateAndroidCheckout({ ...ctx, cwd: dirname(real), env: {} });
+  if (found.root === undefined) return undefined;
+  // The repository root (the folder that holds console/) is what people clone and cd into.
+  return basename(found.root) === CONSOLE_DIR ? dirname(found.root) : found.root;
+}
+
+/** Said when there is no Android app here at all: the problem, then the steps to fix it. */
+export function noCheckoutMessage(checkout: AndroidCheckout, cwd: string, cloneHint?: string): string {
+  const where = cloneHint ?? '<path to your hexactra clone>';
+  const consoleAt = join(where, CONSOLE_DIR);
+  const steps = [
+    '',
+    'What to do:',
+    `  1. Go to your hexactra clone (the folder that contains ${CONSOLE_DIR}/):`,
+    `       cd ${where}`,
+    `  2. Install the console's dependencies, once per clone (Node 24):`,
+    `       cd ${consoleAt} && npm ci`,
+    `  3. Run it again from the clone:`,
+    `       ${CLI_NAME} android`,
+    '',
+    `Or stay in this folder and point ${CLI_NAME} at the clone:`,
+    `  ${repoRootEnvVar()}=${where} ${CLI_NAME} android`,
+  ];
+  const problem = checkout.explicit
+    ? `${repoRootEnvVar()} does not point at the hexactra repository: no ${ANDROID_APP_DIR} or ${join(CONSOLE_DIR, ANDROID_APP_DIR)} in it.`
+    : `${cwd} is not inside the hexactra repository, so there is no Android app to build here.`;
+  const unset = checkout.explicit ? [`(Or unset ${repoRootEnvVar()} and run ${CLI_NAME} from inside the clone.)`] : [];
+  return [problem, ...steps, ...unset].join('\n');
 }
 
 /**
@@ -146,7 +181,7 @@ export function androidPreflight(subcommand: string, ctx: AndroidCheckoutContext
   const checkout = applyAndroidCheckout(ctx);
   if (checkout.root === undefined) {
     // Only the doctor goes on without a checkout; the others stop with the platform's own error.
-    if (subcommand === 'doctor') warn(`⚠ ${noCheckoutMessage(checkout, cwd)}`);
+    if (subcommand === 'doctor') warn(`⚠ ${noCheckoutMessage(checkout, cwd, cloneOfThisCli(ctx))}`);
     return;
   }
   if (checkout.nested && !checkout.explicit) warn(nestedCheckoutNote(checkout.root));
