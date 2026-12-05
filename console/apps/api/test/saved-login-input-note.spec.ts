@@ -13,3 +13,15 @@ describe('inputNote (E59.13)', () => {
     expect(inputNote(['shell'])).toBe('');
   });
 });
+
+describe('inputNote: why the node keyboard was not used (#1369)', () => {
+  it('names the reason code after the browser keys, once', () => {
+    expect(inputNote(['keys', 'fallback:window_not_focused', 'fallback:window_not_focused'])).toBe(" (input: keys; not the node's keyboard and mouse: window_not_focused)");
+  });
+
+  it('says nothing more without a fallback, and drops a reason that is not a bare code', () => {
+    expect(inputNote(['os'])).toBe(' (input: os)');
+    expect(inputNote(['keys', 'fallback:Sign in now!'])).toBe(' (input: keys)');
+    expect(inputNote(['fallback:pointer_missed'])).toBe('');
+  });
+});
