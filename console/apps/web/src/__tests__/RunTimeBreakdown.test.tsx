@@ -1,5 +1,6 @@
 // Where a run's time went (E58.27, #1278), on the run page: the parts as totals and one bar, and the slowest model.
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { RunTimeBreakdown, slowestText } from '../components/RunTimeBreakdown';
 import type { RunTiming } from '../types/runs';
@@ -35,5 +36,32 @@ describe('RunTimeBreakdown', () => {
     expect(container).toBeEmptyDOMElement();
     render(<RunTimeBreakdown timing={{ ...timing, parts: { ...timing.parts, modelMs: null } }} live={false} />);
     expect(screen.getByTestId('time-model')).toHaveTextContent('Model thinking: not measured');
+  });
+
+  it('live (#1355): "Measuring…" before the first measure, then "so far" with a Live mark and a total that ticks between refreshes', () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<RunTimeBreakdown timing={null} live />);
+      expect(screen.getByTestId('time-measuring')).toHaveTextContent('Where the time is going: measuring…');
+      expect(screen.getByRole('progressbar', { name: 'Measuring where the time is going' })).toBeInTheDocument();
+      expect(screen.getByTestId('live-mark')).toHaveTextContent('Live');
+      rerender(<RunTimeBreakdown timing={{ ...timing, totalMs: 60_000 }} live />);
+      expect(screen.getByTestId('time-total')).toHaveTextContent('Where the time went so far: 1 min');
+      expect(screen.getByTestId('live-mark')).toHaveTextContent('Live · updates every 10 s');
+      act(() => void vi.advanceTimersByTime(5_000));
+      expect(screen.getByTestId('time-total')).toHaveTextContent('Where the time went so far: 1 min 5 s');
+      // A fresh measure resets the tick.
+      rerender(<RunTimeBreakdown timing={{ ...timing, totalMs: 70_000 }} live />);
+      expect(screen.getByTestId('time-total')).toHaveTextContent('so far: 1 min 10 s');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('once the run ended: no Live mark, and no "Measuring…" card without timing', () => {
+    const { container } = render(<RunTimeBreakdown timing={null} live={false} />);
+    expect(container).toBeEmptyDOMElement();
+    render(<RunTimeBreakdown timing={timing} live={false} />);
+    expect(screen.queryByTestId('live-mark')).not.toBeInTheDocument();
   });
 });

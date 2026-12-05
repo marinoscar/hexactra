@@ -170,3 +170,69 @@ describe('GET /runs/:id/live', () => {
     expect(anonymous.statusCode).toBe(401);
   });
 });
+
+// The run page live (#1355): the `run` events of GET /runs/:id/stream carry the plan (when it changes) and where the time went.
+describe('the run stream carries the plan and the timing (#1355)', () => {
+  const planOf = (done: number) => ({
+    version: done + 1,
+    items: [
+      { id: 'p1', text: 'Read the profile', status: done >= 1 ? 'done' : 'doing', startSeq: 1, endSeq: done >= 1 ? 1 : null },
+      { id: 'p2', text: 'Write the document', status: done >= 1 ? 'doing' : 'pending', startSeq: done >= 1 ? 2 : null, endSeq: null },
+    ],
+  });
+
+  it('sends the plan and the timing at once, then a plan change as soon as the step that made it is saved', async () => {
+    const { id: userId } = await login('plan');
+    const run = await prisma.run.create({ data: { userId, goal: 'Plan me', status: 'running', startedAt: new Date(Date.now() - 65_000), transcript: { plan: planOf(0), secret: 'never sent' } as never } });
+    const controller = app.get(RunLiveController);
+    const runs: Array<Record<string, unknown>> = [];
+    const sub = controller.stream(userId, run.id).subscribe((e) => {
+      if (e.type === 'run') runs.push(e.data as Record<string, unknown>);
+    });
+    try {
+      await waitUntil(() => runs.length >= 1);
+      const first = runs[0]!;
+      expect((first.plan as { done: number; total: number }).total).toBe(2);
+      expect((first.plan as { done: number }).done).toBe(0);
+      expect(JSON.stringify(first)).not.toContain('never sent');
+      const timing = first.timing as { totalMs: number; parts: object };
+      expect(timing.totalMs).toBeGreaterThanOrEqual(65_000);
+      expect(timing.parts).toBeDefined();
+
+      // The harness saves the plan with the step that changed it.
+      await prisma.$transaction([
+        prisma.run.update({ where: { id: run.id }, data: { transcript: { plan: planOf(1) } as never, stepCount: 1 } }),
+        prisma.runStep.create({ data: { runId: run.id, seq: 1, kind: 'plan', summary: 'Plan p1 done: Read the profile (1 of 2 done).' } }),
+      ]);
+      await waitUntil(() => runs.some((r) => (r.plan as { done?: number } | undefined)?.done === 1));
+      const changed = runs.find((r) => (r.plan as { done?: number } | undefined)?.done === 1)!;
+      expect((changed.plan as { items: Array<{ status: string }> }).items.map((i) => i.status)).toEqual(['done', 'doing']);
+    } finally {
+      sub.unsubscribe();
+    }
+  });
+
+  it('a run without a plan sends plan null once, and the run event still has its live columns', async () => {
+    const { id: userId } = await login('noplan');
+    const run = await prisma.run.create({ data: { userId, goal: 'No plan', status: 'running', startedAt: new Date() } });
+    const runs: Array<Record<string, unknown>> = [];
+    const sub = app.get(RunLiveController).stream(userId, run.id).subscribe((e) => {
+      if (e.type === 'run') runs.push(e.data as Record<string, unknown>);
+    });
+    try {
+      await waitUntil(() => runs.length >= 1);
+      expect(runs[0]!.plan).toBeNull();
+      expect(runs[0]!.status).toBe('running');
+    } finally {
+      sub.unsubscribe();
+    }
+  });
+});
+
+async function waitUntil(ok: () => boolean, ms = 8_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}

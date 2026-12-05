@@ -373,6 +373,8 @@ The run page and the export file (`timing`) split a run's time, from facts the s
 | Waiting for you | the time the run was not running: a question, a takeover, a pause (`total - active_ms`) |
 | Other | the rest of the running time: starting up, screenshots, saving |
 
+**Live (#1355).** While a run works, its stream (`GET /runs/:id/stream`) sends `timing` in a `run` event every 10 s (`TIMING_MS`) and once more at the end. Between measures the page ticks the total each second and shows "Live · updates every 10 s"; before the first measure it shows a "Measuring…" card, so a working run never looks stuck.
+
 The owner watching a still browser sees that it was waiting, mostly for the model. The page also names the slowest model the run used, the tier it
 served and its seconds per call, from `runs.model_time` (calls and milliseconds per `provider:model`, added at each checkpoint; a run from before
 it that used one model reads its totals). Above 8 s per call the model is called slow, and the policy editor warns under each tier whose model

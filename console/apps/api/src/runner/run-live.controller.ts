@@ -19,6 +19,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
 import type { FastifyReply } from 'fastify';
+import { Prisma } from '@prisma/client';
 import { Observable } from 'rxjs';
 
 import { FabricClient, FabricError, type FabricHost } from '../fabric/fabric.client';
@@ -26,6 +27,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { readSnapshot, snapshotBudgetView } from '../policies/policy-snapshot';
 import { runTierView } from '../policies/run-tier-view';
 import { withCost } from '../tasks/run-cost';
+import { runPlanView, type RunPlanView } from '../tasks/run-plan.view';
+import { runTiming, tiersByModel, type RunTiming } from '../tasks/run-timing';
 import { RUN_ARTIFACT_STORE, type RunArtifactStore } from '../tasks/run-delete.service';
 import { STEP_QUESTION_SELECT, stepView } from '../tasks/run-trace.view';
 import { FabricSession } from './fabric-session';
@@ -33,6 +36,8 @@ import { fabricLiveFrameCall, LiveStreamHub, type LiveEvent } from './live-strea
 
 const POLL_MS = 1_000;
 const HEARTBEAT_MS = 15_000;
+/** How often a live run's `run` event carries a fresh "Where the time went" (#1355). */
+export const TIMING_MS = 10_000;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 /** How often an open live stream looks whether its run still has that browser. */
 const LIVE_CHECK_MS = 2_000;
@@ -98,10 +103,27 @@ export class RunLiveController {
     return { ...rest, budget: snapshotBudgetView(snapshot, run), tier: runTierView(snapshot, run) };
   }
 
+  /** The run's plan (#1355): `transcript->'plan'` only, never the rest of the memory, masked as `GET /runs/:id` returns it. */
+  private async livePlan(userId: string, id: string): Promise<RunPlanView | null> {
+    const rows = await this.prisma.$queryRaw<{ plan: unknown }[]>(Prisma.sql`SELECT transcript->'plan' AS plan FROM runs WHERE id = ${id}::uuid AND user_id = ${userId}::uuid`);
+    return runPlanView(rows[0]?.plan ? { plan: rows[0].plan } : null);
+  }
+
+  /** Where the run's time went so far (#1355): the same `runTiming` as `GET /runs/:id`. */
+  private async liveTiming(userId: string, id: string, nowMs: number): Promise<RunTiming | null> {
+    const r = await this.prisma.forUser({ userId }).run.findFirst({
+      where: { id },
+      select: { startedAt: true, finishedAt: true, createdAt: true, activeMs: true, activeSince: true, modelMs: true, modelCalls: true, models: true, modelTime: true, policySnapshot: true, steps: { orderBy: { seq: 'asc' }, select: { kind: true, action: true, durationMs: true, summary: true, createdAt: true } } },
+    });
+    return r ? runTiming(r, r.steps, tiersByModel(readSnapshot(r.policySnapshot)), nowMs) : null;
+  }
+
   /**
    * `run` events (status changes and what it is doing now, #379) and `step` events (each new step), then
    * the stream ends once the run is final. Reconnecting replays the current
-   * state and every step, so a client simply renders what arrives.
+   * state and every step, so a client simply renders what arrives. A `run` event
+   * also carries the plan when it changed and, every `TIMING_MS`, where the
+   * time went so far (#1355); the page merges what an event has.
    */
   @Sse(':id/stream')
   @UseGuards(RunOwnerGuard)
@@ -112,6 +134,8 @@ export class RunLiveController {
       let lastState = '';
       let closed = false;
       let sinceBeat = 0;
+      let lastPlan = '';
+      let timingAt = -Infinity;
       const tick = async () => {
         if (closed) return;
         try {
@@ -123,10 +147,29 @@ export class RunLiveController {
             observer.next({ type: 'step', id: `step-${s.seq}`, data: s });
             lastSeq = s.seq;
           }
-          const view = this.liveView(run);
+          const view: ReturnType<RunLiveController['liveView']> & { plan?: RunPlanView | null; timing?: RunTiming | null } = this.liveView(run);
+          // The plan (#1355): the harness saves it with each step, so it is read again only when steps arrived (and at the start).
+          let planChanged = false;
+          if (steps.length > 0 || lastPlan === '') {
+            const plan = await this.livePlan(userId, id);
+            const key = JSON.stringify(plan);
+            if (key !== lastPlan) {
+              view.plan = plan;
+              planChanged = true;
+              lastPlan = key;
+            }
+          }
+          // Where the time went so far (#1355): every TIMING_MS while the run is live, and once more at its end.
+          const now = Date.now();
+          let timingDue = false;
+          if (now - timingAt >= TIMING_MS || TERMINAL.has(run.status)) {
+            view.timing = await this.liveTiming(userId, id, now);
+            timingAt = now;
+            timingDue = true;
+          }
           // Not the budget itself: its active time moves every tick (the page ticks it on its own).
           const state = JSON.stringify([run.status, run.stepCount, run.result, run.error, run.handoffId, run.cancelRequested, run.activity, run.costUsd, run.modelCalls, run.stopReason, run.inputTokens, run.outputTokens, view.tier, run.currentTier, run.escalations, view.budget?.over ?? null]);
-          if (state !== lastState) {
+          if (state !== lastState || planChanged || timingDue) {
             observer.next({ type: 'run', data: view });
             lastState = state;
             sinceBeat = 0;
