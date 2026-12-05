@@ -124,7 +124,8 @@ Signed release builds in CI are an owner step. See section 9 of the platform run
 | `The console's dependencies are not installed`, or Gradle's `platform-core not found` | `npm ci` was never run in `console/` of this clone | `cd console && npm ci`, then run the command again |
 | `EXDEV: cross-device link not permitted` during `android doctor --fix` | An older CLI staged the SDK download in `/tmp`, on another filesystem than the SDK | Update the CLI. It stages inside the SDK directory when the two differ, and says so |
 | Codes from texts are not typed | The feature is off, Android's permission was withdrawn, or the text does not name the site (or came more than 10 minutes after the run asked) | Open **Text-message codes**: it says what is off. A text that does not name the site is left for you in the Inbox, by design |
-| `409 RELEASE_VERSION_EXISTS` | That `versionCode` is already published | `hexactra android version --bump patch`, then rebuild |
+| `409 RELEASE_VERSION_EXISTS` | That `versionCode` is already published, usually by a release made from another checkout or never committed | `hexactra android release` now raises `version.properties` to the server's newest release before it bumps, so run it again. `hexactra android releases` lists what is published |
+| `hexactra android setup` says the SDK failed | An older CLI judged the SDK step by `doctor --fix`'s exit code, which is non-zero while the keystore is missing | Update the CLI (1.247.1+). The step now passes when the SDK checks pass; then run `hexactra android keystore init` |
 
 ## 7. Connections on a phone (E39.10)
 

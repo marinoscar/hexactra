@@ -210,9 +210,15 @@ export function withAndroidPreflight(register: (program: Command) => void): (pro
         const { androidSetupAction } = await import('./android-setup.command.js');
         await androidSetupAction(options);
       });
-    group?.hook('preAction', (_this, action) => {
+    group?.hook('preAction', async (_this, action) => {
       const subcommand = subcommandUnder(group, action);
       androidPreflight(subcommand);
+      if (subcommand === 'release') {
+        // Before the platform bumps: a server ahead of this checkout would refuse the upload after the build.
+        const root = locateAndroidCheckout().root;
+        const line = root === undefined ? undefined : await (await import('./android-version-sync.js')).syncVersionWithServer(root);
+        if (line !== undefined) process.stderr.write(`${line}\n`);
+      }
       // `doctor --fix` downloads the SDK: keep its staging on the SDK's filesystem (#480).
       const options = action.opts<{ fix?: boolean; dryRun?: boolean }>();
       if (subcommand === 'doctor' && options.fix === true && options.dryRun !== true) {
