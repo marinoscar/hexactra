@@ -39,6 +39,8 @@ A recording withholds nothing (the owner's decision, #882). Every frame of the t
 
 The recording is held (no frame kept) only while the owner has paused the run; it goes on while the run waits for the owner's answer.
 
+**Watched live (#1359).** The live view (#1300) and the recording share the tab's one screencast. If the owner watches the run from its start, the live view's screencast runs first; the recorder stops it and starts its own, and the live view takes its frames from the recording. Before this fix, Chrome refused the second screencast ("Screencast is already active") and the video failed with `start_failed`. A start that still fails keeps its reason: `screencast_busy` (a node whose extension predates the fix; its next automatic update fixes it) or `start_failed`. A recording the tab already has (a start whose answer was lost) is adopted (`recording_active`). Real-Chrome test: `apps/chrome-extension/tests/recorder-real-chrome.test.ts`.
+
 **Limits.** The recording follows the tab that was active when it started; a page the agent opens in a new tab is not in the video. A run whose browser restarted (a new session) continues in a new recording, and the video skips the time in between (`note: restarted`).
 
 ### When there is no video

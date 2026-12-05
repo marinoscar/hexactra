@@ -35,6 +35,7 @@ const NOTES: Record<string, string> = {
   storage_error: 'Part of the video could not be saved.',
   empty: 'Nothing was recorded.',
   node_outdated: "The browser node that ran this can't record video yet: its agent or extension is older than this console. On that machine run `hexactra agent update`, then restart its browser (or wait for Chrome to update the extension), and run again.",
+  screencast_busy: "The video did not start because the run's live view held the browser's screen capture. The node's next automatic update fixes this; until then, open the run page after the run has started recording.",
   start_failed: 'The browser node did not start recording. If this repeats, run `hexactra agent update` on the node and restart its browser.',
   unreadable: 'The recorded video could not be read.',
   no_storage: 'This console has no file storage, so the video could not be saved.',

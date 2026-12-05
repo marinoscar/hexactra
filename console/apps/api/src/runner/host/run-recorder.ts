@@ -142,7 +142,11 @@ export class RunRecorder {
     if (this.row.fabricId && this.recordingSession !== '?' && this.recordingSession !== sessionId) await this.forget('restarted');
     if (!this.row.fabricId) {
       try {
-        const id = await this.calls.start(sessionId);
+        const id = await this.calls.start(sessionId).catch((e: unknown) => {
+          // The tab already has a recording (a start whose answer was lost): adopt it rather than fail all run (#1359).
+          if (e instanceof RecordingCallError && e.code === 'recording_active' && e.recordingId) return e.recordingId;
+          throw e;
+        });
         this.row.fabricId = id;
         this.recordingSession = sessionId;
         this.paused = false;
@@ -152,9 +156,14 @@ export class RunRecorder {
         // The node's agent or extension predates the record actions (#900): say so, and stop asking.
         else if (e instanceof RecordingCallError && e.code === 'unsupported') await this.fail('node_outdated');
         // Anything else (a busy host, a page between loads): kept as the reason, and the next tick tries again.
-        else if (this.lastNote !== 'start_failed') {
-          this.lastNote = 'start_failed';
-          await this.db().runRecording.update({ where: { id: this.row.id }, data: { note: 'start_failed' } }).catch(() => undefined);
+        else {
+          // The reason is kept (#1359): the live view holding the tab's screencast (an extension from before #1359), or anything else.
+          const note = e instanceof RecordingCallError && e.code === 'screencast_busy' ? 'screencast_busy' : 'start_failed';
+          if (this.lastNote !== note) {
+            this.lastNote = note;
+            this.d.log.warn(`run ${this.runId}: the recording did not start (${e instanceof RecordingCallError ? e.code : 'error'})`);
+            await this.db().runRecording.update({ where: { id: this.row.id }, data: { note } }).catch(() => undefined);
+          }
         }
         return;
       }

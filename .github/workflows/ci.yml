@@ -222,7 +222,7 @@ jobs:
           CHROME_PATH=$(command -v google-chrome)
           test -x "$CHROME_PATH" && "$CHROME_PATH" --version
           cd apps/chrome-extension && LC_ALL=C.UTF-8 HEXACTRA_REAL_CHROME="$CHROME_PATH" xvfb-run -a npx vitest run tests/recorder-real-chrome.test.ts 2>&1 | tee /tmp/recorder-real.log
-          grep -q "1 passed" /tmp/recorder-real.log
+          grep -q "2 passed" /tmp/recorder-real.log
       # The live view (#1300): the extension's live_frame on a spinner and a still page, ≥5 fps while it moves, ≥0.9 fps still, a change
       # shown in under a second, and the screencast stops when nobody asks. Headful.
       - name: Run the live view test (real Chromium)

@@ -11,11 +11,14 @@ import type { ActSession, ArtifactFetcher } from './vision';
 export const RECORDING_CALL_TIMEOUT_MS = 20_000;
 
 /** Why a recording call failed, as a short code the host stores (never page text). */
-export type RecordingFailure = 'recording_not_found' | 'recording_active' | 'encoder_unavailable' | 'encoder_failed' | 'unsupported' | 'unavailable';
+export type RecordingFailure = 'recording_not_found' | 'recording_active' | 'encoder_unavailable' | 'encoder_failed' | 'screencast_busy' | 'unsupported' | 'unavailable';
 
 export class RecordingCallError extends Error {
-  constructor(readonly code: RecordingFailure, detail?: string) {
+  /** For `recording_active`: the recording the tab already has (the extension names it), which the caller can adopt (#1359). */
+  readonly recordingId: string | null;
+  constructor(readonly code: RecordingFailure, detail?: string, recordingId?: string | null) {
     super(`recording: ${code}${detail ? ` (${detail})` : ''}`);
+    this.recordingId = recordingId ?? null;
   }
 }
 
@@ -39,8 +42,10 @@ function failure(message: string | null | undefined): RecordingCallError {
   const text = message ?? '';
   // A host agent or an extension older than the record actions (#900): the node needs an update.
   if (/unsupported action|unknown variant/i.test(text)) return new RecordingCallError('unsupported');
-  const code = CODES.find((c) => text.includes(c)) ?? 'unavailable';
-  return new RecordingCallError(code);
+  const code = CODES.find((c) => text.includes(c)) ?? (/screencast is already active/i.test(text) ? 'screencast_busy' : 'unavailable');
+  // "recording_active: this tab is already recorded (rec-…)": the extension's own id, 'rec-' and 24 hex characters, nothing else.
+  const id = code === 'recording_active' ? (/\((rec-[0-9a-f]{24})\)/.exec(text)?.[1] ?? null) : null;
+  return new RecordingCallError(code, undefined, id);
 }
 
 async function call(session: ActSession, sessionId: string, action: Record<string, unknown>, timeoutMs: number): Promise<Record<string, unknown>> {
