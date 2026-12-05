@@ -1,0 +1,339 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:"Space Grotesk";font-weight:700;src:url(node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff2)}
+@font-face{font-family:"Space Grotesk";font-weight:500;src:url(node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:url(node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2)}
+:root{--p:#8C8CFF;--pl:#4B4BE8;--a:#FF8A6E;--bg:#0D0E17;--sf:#181A28;--tx:#ECEDF7;--mu:#A3A7BD;--dv:#2A2D42;--ok:#5fd27a;--warn:#f5a524}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--tx)}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;
+ background:radial-gradient(1100px 700px at 18% 8%,rgba(75,75,232,.28),transparent 65%),radial-gradient(900px 600px at 88% 96%,rgba(255,138,110,.10),transparent 60%),var(--bg)}
+.scene{position:absolute;inset:0;display:none}
+h1,h2,.sg{font-family:"Space Grotesk",sans-serif;font-weight:700;letter-spacing:-.02em}
+.cap{position:absolute;left:0;right:0;bottom:64px;text-align:center;font-family:"Space Grotesk";font-weight:700;font-size:64px;letter-spacing:-.02em;line-height:1.1}
+.cap b{color:var(--p);font-weight:700}
+.cap .dot{display:inline-block;width:22px;height:22px;border-radius:50%;background:var(--a);margin-right:22px;vertical-align:middle;position:relative;top:-6px}
+.abs{position:absolute}
+.card{background:var(--sf);border:1px solid var(--dv);border-radius:18px}
+.chip{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 14px;font-size:20px;font-weight:600;border:1px solid var(--dv);color:var(--tx);white-space:nowrap}
+.chip.ok{background:var(--ok);color:#0b2a14;border-color:transparent}
+.chip.out{color:var(--ok);border-color:var(--ok)}
+  .chip.big{font-size:32px;padding:16px 28px;background:var(--sf)}
+.chip.big i{width:12px;height:12px;border-radius:50%;background:var(--a);display:inline-block}
+/* chrome window */
+.win{position:absolute;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px #33364d}
+.win .tabs{height:44px;background:#dee1e6;display:flex;align-items:flex-end;padding-left:16px;gap:8px}
+.win .lights{display:flex;gap:8px;align-self:center;margin-right:10px}
+.win .lights i{width:13px;height:13px;border-radius:50%;background:#ff5f57}.win .lights i:nth-child(2){background:#febc2e}.win .lights i:nth-child(3){background:#28c840}
+.win .tab{background:#fff;border-radius:10px 10px 0 0;height:34px;padding:0 16px;display:flex;align-items:center;font-size:15px;color:#333;gap:8px;min-width:230px}
+.win .tab i{width:14px;height:14px;border-radius:3px;background:#4B4BE8;display:inline-block}
+.win .bar{height:46px;background:#fff;border-bottom:1px solid #e3e4ef;display:flex;align-items:center;padding:0 16px;gap:14px;color:#777;font-size:18px}
+.win .url{flex:1;background:#f1f3f4;border-radius:999px;height:32px;display:flex;align-items:center;padding:0 16px;font-size:16px;color:#222;gap:8px}
+.win .view{position:relative;overflow:hidden;background:#f4f2ee}
+.win .view img{position:absolute;left:0;top:0;width:100%}
+.blur{position:absolute;backdrop-filter:blur(9px);background:rgba(255,255,255,.35)}
+.cursor{position:absolute;width:26px;height:26px;border-radius:50%;background:var(--a);box-shadow:0 0 0 8px rgba(255,138,110,.25),0 4px 14px rgba(0,0,0,.4);z-index:50;transform:translate(-50%,-50%)}
+/* console frame */
+.con{position:absolute;background:var(--bg);border-radius:18px;overflow:hidden;box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px var(--dv)}
+.con .hd{height:64px;display:flex;align-items:center;padding:0 24px;gap:12px;border-bottom:1px solid var(--dv);font-family:"Space Grotesk";font-weight:700;font-size:28px}
+.con .hd svg{width:34px;height:34px}
+.con .hd .av{margin-left:auto;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#8C8CFF,#4B4BE8);font:600 15px Inter;display:flex;align-items:center;justify-content:center;color:#fff}
+.con .side{position:absolute;left:0;top:64px;bottom:0;width:86px;border-right:1px solid var(--dv);padding-top:14px}
+.con .side div{font-size:13px;color:var(--mu);text-align:center;padding:11px 0}
+.con .side div:before{content:"";display:block;width:22px;height:22px;border:2px solid var(--mu);border-radius:6px;margin:0 auto 5px}
+.con .side .on{color:var(--p);background:rgba(140,140,255,.14);border-radius:12px;margin:0 8px}
+.con .side .on:before{border-color:var(--p)}
+.con .main{position:absolute;left:86px;top:64px;right:0;bottom:0;padding:30px 36px}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--p);color:#12131C;font-weight:600;border-radius:10px;padding:10px 20px;font-size:20px}
+.btn.ghost{background:none;color:var(--p);border:1px solid var(--dv)}
+.mut{color:var(--mu)}
+/* S1 */
+.bcard{position:absolute;background:#fff;color:#1b1d2a;border-radius:16px;padding:34px 38px;width:520px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.bcard h3{font:600 30px Inter;margin-bottom:10px}.bcard p{font-size:21px;color:#5A5E72;line-height:1.4}
+.bcard .x{width:54px;height:54px;border-radius:50%;background:#fde8e4;color:#C2412A;font:700 32px Inter;display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+.bcard .cb{display:flex;align-items:center;gap:18px;border:2px solid #d5d7e2;border-radius:10px;padding:20px;font:500 26px Inter}
+.bcard .cb i{width:36px;height:36px;border:3px solid #9a9db0;border-radius:6px;display:block}
+/* plan */
+.plan li{list-style:none;display:flex;align-items:center;gap:16px;font-size:25px;padding:14px 14px;border-radius:10px;color:var(--tx)}
+.plan li i{width:26px;height:26px;border-radius:50%;border:2px solid var(--mu);flex:none;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px;color:#0b2a14;font-weight:700}
+.plan li.done i{background:var(--ok);border-color:var(--ok)}
+.plan li.doing{background:#262a40}.plan li.doing i{border-color:var(--p);border-top-color:transparent}
+.pbar{height:8px;border-radius:4px;background:var(--dv);overflow:hidden}.pbar i{display:block;height:100%;background:var(--p)}
+/* site */
+.site{position:absolute;inset:0;background:#f3f6f5;color:#16302b;font-family:Inter}
+.site .nav{height:66px;background:#0f4c3f;color:#fff;display:flex;align-items:center;padding:0 34px;font:600 25px "Space Grotesk";gap:12px}
+.site .nav i{width:26px;height:26px;border-radius:7px;background:#7fe0c3;display:block}
+.site .nav span{margin-left:auto;font:400 16px Inter;opacity:.8}
+.site .box{position:absolute;left:50%;top:104px;width:480px;margin-left:-240px;background:#fff;border-radius:16px;padding:36px;box-shadow:0 8px 30px rgba(15,76,63,.12)}
+.site h4{font:700 30px "Space Grotesk";margin-bottom:6px}.site p{color:#5b6f6a;font-size:17px;margin-bottom:22px}
+.site label{font-size:14px;font-weight:600;color:#3d524d;display:block;margin-bottom:6px}
+.site .in{height:52px;border:2px solid #cfdad7;border-radius:10px;padding:0 14px;display:flex;align-items:center;font-size:20px;margin-bottom:18px;background:#fff}
+.site .in.f{border-color:#0f4c3f;box-shadow:0 0 0 4px rgba(15,76,63,.12)}
+.site .go{height:54px;border-radius:10px;background:#0f4c3f;color:#fff;font:600 20px Inter;display:flex;align-items:center;justify-content:center}
+.site .otp{display:flex;gap:12px;margin-bottom:22px}.site .otp div{flex:1;height:68px;border:2px solid #cfdad7;border-radius:10px;font:700 34px "Space Grotesk";display:flex;align-items:center;justify-content:center}
+.ev{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:14px;background:#1f2234;border:1px solid var(--dv);margin-bottom:14px;font-size:21px;line-height:1.3}
+.ev i{width:14px;height:14px;border-radius:50%;background:var(--a);margin-top:7px;flex:none}
+.ev small{display:block;color:var(--mu);font-size:17px;margin-top:3px}
+.phone{position:absolute;width:330px;height:600px;border-radius:44px;background:#05060c;border:3px solid #3a3e5c;box-shadow:0 30px 90px rgba(0,0,0,.7);padding:18px}
+.phone .scr{width:100%;height:100%;border-radius:30px;background:linear-gradient(160deg,#23264a,#0d0e17);padding:54px 14px}
+.phone .nt{background:rgba(255,255,255,.95);color:#12131C;border-radius:18px;padding:14px 16px;font-size:16px}
+.phone .nt b{display:block;font-size:13px;color:#5A5E72;margin-bottom:4px;font-weight:600}
+.phone .nt strong{font:700 30px "Space Grotesk";letter-spacing:.12em;display:block;margin-top:6px}
+.stat{position:absolute;width:400px;height:190px;padding:28px 32px}
+.stat b{font:700 68px "Space Grotesk";letter-spacing:-.02em;display:block;color:var(--tx)}
+.stat span{font-size:24px;color:var(--mu)}
+.node{position:absolute;width:524px;padding:26px 28px}
+.node h5{font:700 30px "Space Grotesk";display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.node .chip{font-size:15px;padding:4px 10px}
+.node p{font-size:19px;margin:6px 0}
+.tog{display:inline-block;width:46px;height:26px;border-radius:13px;background:var(--pl);position:relative;vertical-align:middle;margin-right:10px}
+.tog:after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--p)}
+.ctl{position:absolute;display:flex;justify-content:space-around;padding:16px 10px;border-radius:18px;background:#262a40;border:1px solid var(--dv)}
+.ctl div{text-align:center;font-size:20px;color:var(--p);width:170px;padding:10px 0;border-radius:12px}
+.ctl div:before{content:"";display:block;width:26px;height:26px;border:3px solid currentColor;border-radius:50%;margin:0 auto 8px}
+.ctl .red{color:#ff6b5e}
+#s3b>.abs,#s3b>svg{margin-top:100px}
+</style></head><body>
+<div id="stage">
+
+<!-- S1 blocked -->
+<div class="scene" id="s1">
+ <div class="bcard" id="b1" style="left:170px;top:190px"><div class="cb"><i></i>Verify you are human</div><p style="margin-top:16px">Checking your browser before you continue…</p></div>
+ <div class="bcard" id="b2" style="left:700px;top:120px"><div class="x">!</div><h3>Unusual activity detected</h3><p>Automated access is not allowed. Sign in from a recognised device.</p></div>
+ <div class="bcard" id="b3" style="left:1230px;top:230px"><div class="x">×</div><h3>Access denied</h3><p>Requests from this network are blocked. Error 403.</p></div>
+ <div class="cap" id="c1" style="bottom:200px;font-size:84px">Most AI agents get<br><b style="color:var(--a)">stopped at the door.</b></div>
+</div>
+
+<!-- S2 logo -->
+<div class="scene" id="s2">
+ <svg id="mark2" class="abs" style="left:810px;top:210px;width:300px;height:300px" viewBox="0 0 120 120"><path id="mp2" pathLength="1" d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1"/><circle id="md2" cx="60" cy="60" r="12" fill="#ff8a6e"/></svg>
+ <div id="wm2" class="abs sg" style="left:0;right:0;top:540px;text-align:center;font-size:120px">hexactra</div>
+ <div class="cap" id="c2" style="bottom:170px;font-size:76px">It walks in <b>as you.</b></div>
+</div>
+
+<!-- S3a real chrome -->
+<div class="scene" id="s3a">
+ <div class="win" id="w3a" style="left:150px;top:70px;width:1060px;height:760px">
+  <div class="tabs"><div class="lights"><i></i><i></i><i></i></div><div class="tab"><i></i>Profile</div></div>
+  <div class="bar">← → ↻<div class="url">🔒 linkedin.com/in/…</div></div>
+  <div class="view" style="height:670px"><img class="rec"><div class="blur m1"></div><div class="blur m2"></div></div>
+ </div>
+ <div class="abs" id="ch3a" style="left:1270px;top:240px;display:flex;flex-direction:column;gap:26px;align-items:flex-start">
+  <div class="chip big"><i></i>A visible, full browser</div>
+  <div class="chip big"><i></i>Real mouse and keyboard input</div>
+  <div class="chip big"><i></i>Your persistent profile</div>
+  <div class="chip big"><i></i>Pages render as you see them</div>
+ </div>
+ <div class="cap"><span class="dot"></span>A real Chrome. <b>Never headless.</b></div>
+</div>
+
+<!-- S3b machine / network -->
+<div class="scene" id="s3b">
+ <svg class="abs" style="left:0;top:0" width="1920" height="1080"><path id="ln3b" pathLength="1" d="M580 370 H725 M1195 370 H1340" fill="none" stroke="#8c8cff" stroke-width="6" stroke-linecap="round" stroke-dasharray="1" stroke-dashoffset="1"/><circle id="dt3b" r="13" cx="580" cy="370" fill="#ff8a6e"/></svg>
+ <div class="card abs" id="n3b1" style="left:110px;top:230px;width:470px;padding:38px;zoom:1.0"><div class="sg" style="font-size:42px;margin-bottom:12px">home-node</div><span class="chip ok">Online</span> <span class="chip">Unattended</span><p class="mut" style="font-size:25px;margin-top:16px">Your own computer.<br>Your home connection.</p></div>
+ <div class="card abs" id="n3b2" style="left:725px;top:290px;width:470px;padding:38px;text-align:center"><div class="sg" style="font-size:42px">hexactra console</div><p class="mut" style="font-size:25px;margin-top:10px">Outbound HTTPS only</p></div>
+ <div class="card abs" id="n3b3" style="left:1340px;top:230px;width:470px;padding:38px"><div class="sg" style="font-size:42px;margin-bottom:12px">You</div><span class="chip">Phone</span> <span class="chip">Web</span> <span class="chip">CLI</span> <span class="chip">MCP</span><p class="mut" style="font-size:25px;margin-top:16px">Start, watch and stop<br>from anywhere.</p></div>
+ <div class="abs" id="ch3b" style="left:0;right:0;top:660px;display:flex;gap:26px;justify-content:center">
+  <div class="chip big"><i></i>No data-center address</div><div class="chip big"><i></i>Self-hosted</div><div class="chip big"><i></i>Sites see a normal visitor: you</div></div>
+ <div class="cap"><span class="dot"></span>Your machine. <b>Your network.</b></div>
+</div>
+
+<!-- S3c sign-in + code -->
+<div class="scene" id="s3c">
+ <div class="win" id="w3c" style="left:110px;top:60px;width:1020px;height:780px">
+  <div class="tabs"><div class="lights"><i></i><i></i><i></i></div><div class="tab"><i style="background:#0f4c3f"></i>Northlake Bank</div></div>
+  <div class="bar">← → ↻<div class="url"><span>🔒 northlake.example/<span id="path3c">sign-in</span></span></div></div>
+  <div class="view" style="height:690px">
+   <div class="site" id="pg1"><div class="nav"><i></i>Northlake Bank<span>Personal · Business · Help</span></div>
+    <div class="box"><h4>Sign in</h4><p>Welcome back. Enter your details to continue.</p>
+     <label>Email</label><div class="in" id="em"></div><label>Password</label><div class="in" id="pw"></div><div class="go" id="go1">Sign in</div>
+     <p style="margin:18px 0 0;text-align:center;font-size:15px">Forgot password? · Create account</p></div></div>
+   <div class="site" id="pg2"><div class="nav"><i></i>Northlake Bank<span>Personal · Business · Help</span></div>
+    <div class="box"><h4>Check your phone</h4><p>Enter the 6-digit code we sent to the number ending in 42.</p>
+     <div class="otp" id="otp"><div></div><div></div><div></div><div></div><div></div><div></div></div><div class="go">Verify</div>
+     <p style="margin:18px 0 0;text-align:center;font-size:15px">Didn't get it? Send again</p></div></div>
+   <div class="site" id="pg3"><div class="nav"><i></i>Northlake Bank<span>Alex R. · Sign out</span></div>
+    <div class="box" style="width:760px;margin-left:-380px"><h4>Good evening, Alex</h4><p>You're signed in.</p>
+     <div style="display:flex;gap:18px"><div style="flex:1;background:#eaf3f0;border-radius:12px;padding:22px"><label>Everyday account</label><div style="font:700 36px 'Space Grotesk'">$4,218.07</div></div><div style="flex:1;background:#eaf3f0;border-radius:12px;padding:22px"><label>Latest statement</label><div style="font:700 36px 'Space Grotesk'">November</div></div></div></div></div>
+  </div>
+  <div class="cursor" id="cur3c"></div>
+ </div>
+ <div class="card abs" style="left:1180px;top:60px;width:630px;height:780px;padding:28px">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:22px"><svg width="34" height="34" viewBox="0 0 120 120"><path d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="60" r="12" fill="#ff8a6e"/></svg><span class="sg" style="font-size:28px">hexactra</span><span class="chip out" style="margin-left:auto">● Live</span></div>
+  <div class="ev" id="e1"><i></i><div>Sign-in page found<small>northlake.example, read from the browser</small></div></div>
+  <div class="ev" id="e2"><i></i><div>Saved login used: Northlake<small>alex@example.com</small></div></div>
+  <div class="ev" id="e3"><i></i><div>Password typed by hexactra<small>The model sees: ••••••••••</small></div></div>
+  <div class="ev" id="e4"><i></i><div>The site asked for a code</div></div>
+  <div class="ev" id="e5"><i></i><div>Code read on your phone, typed by hexactra<small>The model sees: ••••••</small></div></div>
+  <div class="ev" id="e6" style="border-color:var(--ok)"><i style="background:var(--ok)"></i><div>Signed in. Run continues.</div></div>
+ </div>
+ <div class="phone" id="ph3c" style="left:830px;top:300px"><div class="scr"><div class="nt"><b>Messages · now</b>Northlake: your sign-in code is<strong>482 915</strong></div></div></div>
+ <div class="cap" style="font-size:56px"><span class="dot"></span>Passwords and one-time codes. <b>Never shown to the model.</b></div>
+</div>
+
+<!-- S4 start a task -->
+<div class="scene" id="s4">
+ <div class="con" id="con4" style="left:260px;top:60px;width:1400px;height:790px">
+  <div class="hd"><svg viewBox="0 0 120 120"><path d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="60" r="12" fill="#ff8a6e"/></svg>hexactra<div class="av">AR</div></div>
+  <div class="side"><div>Chat</div><div class="on">Tasks</div><div>Runs</div><div>Inbox</div><div>Files</div><div>Learned</div><div>Fleet</div></div>
+  <div class="main">
+   <div style="display:flex;align-items:center;gap:14px"><h1 style="font-size:52px">Tasks</h1><span style="margin-left:auto" class="btn ghost">✦ Build with AI</span><span class="btn">+ New task</span></div>
+   <p class="mut" style="font-size:22px;margin:6px 0 24px">What your agents do, and when.</p>
+   <div class="card" style="padding:26px 30px;margin-bottom:18px"><div style="font:600 27px Inter">LinkedIn Executive Profile</div><p class="mut" style="font-size:20px;margin:8px 0 14px;line-height:1.4">Research the person at {{Profile URL}} and produce a professionally formatted executive profile. Read only: never connect, follow or message.</p><span class="chip ok">✓ succeeded</span> <span class="mut" style="font-size:18px;margin-left:8px">1 h ago · Research policy</span><span class="btn" id="run4" style="float:right">Run now</span></div>
+   <div class="card" style="padding:26px 30px;margin-bottom:18px"><div style="font:600 27px Inter">Download my last utility bill</div><p class="mut" style="font-size:20px;margin:8px 0 14px">Sign in, save the latest bill to Drive and log the amount in a sheet.</p><span class="chip">Scheduled · monthly</span><span class="btn ghost" style="float:right">Run now</span></div>
+   <div class="card" style="padding:26px 30px"><div style="font:600 27px Inter">Keep my loyalty account active</div><p class="mut" style="font-size:20px;margin:8px 0 14px">Sign in once a month and confirm the points balance. Change nothing.</p><span class="chip">Scheduled · monthly</span><span class="btn ghost" style="float:right">Run now</span></div>
+  </div>
+  <div id="dim4" class="abs" style="inset:0;background:rgba(5,6,12,.72)"></div>
+  <div class="card abs" id="dlg4" style="left:330px;top:210px;width:740px;padding:34px"><div class="sg" style="font-size:32px;margin-bottom:22px">Run “LinkedIn Executive Profile”</div><div style="border:2px solid var(--p);border-radius:10px;padding:16px 18px;font-size:24px;height:64px" id="url4"></div><div style="text-align:right;margin-top:24px"><span class="btn ghost" style="border:none">Cancel</span> <span class="btn" id="st4">Start</span></div></div>
+  <div class="cursor" id="cur4"></div>
+ </div>
+ <div class="cap"><span class="dot"></span>Describe a task once. <b>Run it from anywhere.</b></div>
+</div>
+
+<!-- S5 watch it work -->
+<div class="scene" id="s5">
+ <div class="card abs" style="left:90px;top:60px;width:660px;height:790px;padding:28px 26px">
+  <div style="display:flex;align-items:center;gap:12px"><span class="sg" style="font-size:30px">Plan</span><span class="chip out">● Live</span><span class="mut" style="margin-left:auto;font-size:21px" id="pc5"></span></div>
+  <div class="pbar" style="margin:14px 0 12px"><i id="pb5"></i></div>
+  <ul class="plan" id="pl5"></ul>
+  <div style="display:flex;gap:26px;margin-top:14px;font-size:21px" class="mut"><span>Steps <b id="st5" style="color:var(--tx)"></b></span><span>Questions asked <b style="color:var(--tx)">0</b></span></div>
+ </div>
+ <div class="win" id="w5" style="left:800px;top:60px;width:1030px;height:790px">
+  <div class="tabs"><div class="lights"><i></i><i></i><i></i></div><div class="tab"><i></i>Profile</div></div>
+  <div class="bar">← → ↻<div class="url">🔒 linkedin.com/in/…</div></div>
+  <div class="view" style="height:700px"><img class="rec"><div class="blur m1"></div><div class="blur m2"></div>
+   <div id="fl5" class="abs" style="inset:0;background:#fff;opacity:0"></div>
+   <div id="ts5" class="abs chip" style="left:24px;bottom:24px;background:#12131C;font-size:19px;opacity:0">◉ Saved a masked picture of the page</div></div>
+ </div>
+ <div class="cap"><span class="dot"></span>It plans. It reads. <b>It keeps evidence.</b></div>
+</div>
+
+<!-- S6 control -->
+<div class="scene" id="s6">
+ <div class="con" style="left:310px;top:44px;width:1300px;height:820px">
+  <div class="hd"><svg viewBox="0 0 120 120"><path d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="60" r="12" fill="#ff8a6e"/></svg>hexactra<div class="av">AR</div></div>
+  <div class="abs" style="left:30px;top:80px;right:30px;display:flex;align-items:center;gap:14px"><span class="sg" style="font-size:30px">← home-node: desktop</span><span class="chip ok">Connected</span></div>
+  <div id="bn6" class="abs" style="left:30px;right:30px;top:132px;height:44px;border-radius:10px;padding:0 16px;display:flex;align-items:center;font-size:20px"></div>
+  <div class="abs" style="left:30px;top:188px;width:1240px;height:500px;overflow:hidden;border-radius:10px;background:#f4f2ee"><img class="rec" style="position:absolute;left:220px;top:0;width:800px"><div class="blur m1"></div><div class="blur m2"></div></div>
+  <div class="ctl" style="left:30px;right:30px;bottom:18px"><div class="red">Cancel</div><div id="k6p">Pause</div><div>Stop watching</div><div id="k6t">Take over</div><div>Export</div></div>
+  <div class="cursor" id="cur6"></div>
+ </div>
+ <div class="cap"><span class="dot"></span>Watch live. <b>Step in any time.</b></div>
+</div>
+
+<!-- S7 result -->
+<div class="scene" id="s7">
+ <div class="card abs" id="dc7" style="left:110px;top:70px;width:900px;height:770px;padding:20px">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:22px"><span class="chip ok">✓ succeeded</span><b>Executive Profile.docx</b><span class="mut" style="margin-left:auto">Word file + Google Doc</span></div>
+  <div style="position:relative;height:678px;overflow:hidden;border-radius:10px;background:#e8e8ea"><img id="doc7" style="position:absolute;left:-130px;top:0;width:1150px"></div>
+ </div>
+ <div class="card stat" id="q1" style="left:1070px;top:70px"><b id="v1"></b><span>start to finish</span></div>
+ <div class="card stat" id="q2" style="left:1490px;top:70px;width:330px"><b id="v2"></b><span>steps</span></div>
+ <div class="card stat" id="q3" style="left:1070px;top:290px"><b id="v3"></b><span>total model cost</span></div>
+ <div class="card stat" id="q4" style="left:1490px;top:290px;width:330px"><b id="v4">0</b><span>questions asked</span></div>
+ <div class="card abs" id="q5" style="left:1070px;top:510px;width:750px;padding:28px 32px;font-size:24px;line-height:1.5"><span class="mut">Result</span><br>10 of 10 plan items done. Evidence screenshots attached. Saved to Drive. The site was read only.</div>
+ <div class="cap"><span class="dot"></span>A finished document. <b>Not a chat reply.</b></div>
+</div>
+
+<!-- S8 fleet -->
+<div class="scene" id="s8">
+ <div class="con" style="left:60px;top:44px;width:1800px;height:800px">
+  <div class="hd"><svg viewBox="0 0 120 120"><path d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="60" r="12" fill="#ff8a6e"/></svg>hexactra<div class="av">AR</div></div>
+  <div class="side"><div>Chat</div><div>Tasks</div><div>Runs</div><div>Inbox</div><div>Files</div><div>Learned</div><div class="on">Fleet</div></div>
+  <div class="main"><div style="display:flex;align-items:center"><h1 style="font-size:52px">Fleet</h1><span class="btn" style="margin-left:auto">+ Enroll host</span></div>
+   <div id="nodes8"></div></div>
+ </div>
+ <div class="cap" style="font-size:58px"><span class="dot"></span>Replay every run. Schedule it. <b>Scale to a fleet.</b></div>
+</div>
+
+<!-- S9 end -->
+<div class="scene" id="s9">
+ <svg class="abs" style="left:560px;top:330px;width:200px;height:200px" viewBox="0 0 120 120"><path id="mp9" pathLength="1" d="M60 60V108L18.4 84V36L60 12L101.6 36V84L80 96.5" fill="none" stroke="#8c8cff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1"/><circle cx="60" cy="60" r="12" fill="#ff8a6e"/></svg>
+ <div id="wm9" class="abs sg" style="left:800px;top:345px;font-size:150px">hexactra</div>
+ <div id="tg9" class="abs sg" style="left:0;right:0;top:600px;text-align:center;font-size:54px;font-weight:500">An agent that uses the web <b style="color:var(--p);font-weight:700">the way you do.</b></div>
+ <div id="ft9" class="abs mut" style="left:0;right:0;top:720px;text-align:center;font-size:28px">Real browser · Your machine · Your logins · You in control</div>
+</div>
+
+</div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const eo=x=>1-Math.pow(1-cl(x),3);
+const eio=x=>{x=cl(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const sg=(t,a,d=.5)=>eo((t-a)/d);          // 0→1 starting at a over d
+const lerp=(a,b,k)=>a+(b-a)*k;
+const pop=(el,k,dy=40)=>{el.style.opacity=k;el.style.transform=`translateY(${(1-k)*dy}px)`};
+const pad=n=>String(n).padStart(4,'0');
+const pending=[];
+function setImg(img,src){if(img.dataset.s!==src){img.dataset.s=src;img.src=src;pending.push(img.decode().catch(()=>{}))}}
+// footage: rec frames at 15fps, usable source time 6.3..32.3
+function rec(scope,srcT){srcT=cl(srcT,6.3,32.3);const f=Math.round(srcT*15)+1;
+  $$(scope+' .rec').forEach(i=>setImg(i,'rec/'+pad(f)+'.jpg'));
+  $$(scope+' .rec').forEach(img=>{const w=parseFloat(img.style.width)||img.parentElement.clientWidth,s=w/792,ox=parseFloat(img.style.left)||0;
+    const p=img.parentElement,m1=p.querySelector('.m1'),m2=p.querySelector('.m2');
+    const put=(el,x,y,ww,h,on)=>{el.style.cssText+=`;left:${ox+x*s}px;top:${y*s}px;width:${ww*s}px;height:${h*s}px;display:${on?'block':'none'}`};
+    put(m1,14,416,380,40,srcT<10.9);put(m2,268,150,70,60,srcT>=20.3);});}
+const PLAN=['Validate profile; capture top and About','Read experience','Read education','Read certifications if listed','Read top 15 skills','Read languages and honors if listed','Read 10 most recent posts','Download profile photo and evidence notes','Write factual analysis and build the document','Create Word document and matching Google Doc'];
+$('#pl5').innerHTML=PLAN.map(p=>`<li><i></i>${p}</li>`).join('');
+const NODES=[['home-node','Browser running','alex@example.com'],['laptop-node','Browser stopped','alex@example.com'],['studio-mini','Browser running','alex@example.com'],['office-desktop','Browser stopped','team@example.com'],['travel-laptop','Browser running','alex@example.com'],['media-pc','Browser stopped','alex@example.com']];
+$('#nodes8').innerHTML=NODES.map((n,i)=>`<div class="card node" style="left:${36+(i%3)*548}px;top:${110+Math.floor(i/3)*290}px"><h5>${n[0]} <span class="chip ok">Online</span><span class="chip">Unattended</span><span class="chip out">Agent current</span></h5><p>default · ${n[1]}</p><p><span class="chip ok" style="font-size:15px">✓ Signed in</span> <span class="mut">Signed in as ${n[2]}</span></p><p style="margin-top:16px"><span class="tog"></span>Enabled <span style="color:#ff6b5e;margin-left:18px;font-size:17px">Revoke</span></p></div>`).join('');
+const type=(el,str,k,mask)=>{const n=Math.round(cl(k)*str.length);el.textContent=mask?'•'.repeat(n):str.slice(0,n)};
+const cur=(el,pts,t)=>{ // pts [[t,x,y],...]
+  let i=0;while(i<pts.length-1&&t>pts[i+1][0])i++;const a=pts[i],b=pts[Math.min(i+1,pts.length-1)];
+  const k=b[0]>a[0]?eio((t-a[0])/(b[0]-a[0])):1;el.style.left=lerp(a[1],b[1],k)+'px';el.style.top=lerp(a[2],b[2],k)+'px'};
+const press=(el,t,at)=>{const k=cl(1-Math.abs(t-at)/.18);el.style.transform=`scale(${1-.06*k})`;el.style.filter=`brightness(${1+.25*k})`};
+
+const S={
+ s1:[0,4.6,t=>{[['#b1',.15,-5],['#b2',.55,3],['#b3',.95,6]].forEach(([id,a,r])=>{const k=sg(t,a,.55),el=$(id);el.style.opacity=k;el.style.transform=`translateY(${(1-k)*-160}px) rotate(${r}deg)`});
+   pop($('#c1'),sg(t,1.5,.6))}],
+ s2:[4.6,9.2,t=>{const d=sg(t,.1,.4);$('#md2').setAttribute('r',12*d*(1+.25*Math.sin(cl(t/.6)*Math.PI)));
+   $('#mp2').style.strokeDashoffset=1-eio((t-.4)/1.3);pop($('#wm2'),sg(t,1.4,.6),30);pop($('#c2'),sg(t,2.2,.6))}],
+ s3a:[9.2,13.2,t=>{const k=sg(t,0,.7);$('#w3a').style.transform=`translateY(${(1-k)*60}px) scale(${.96+.04*k})`;rec('#s3a',6.3+t*1.1);
+   $$('#ch3a .chip').forEach((c,i)=>pop(c,sg(t,.5+i*.35,.45),0)||(c.style.transform=`translateX(${(1-sg(t,.5+i*.35,.45))*50}px)`))}],
+ s3b:[13.2,16.8,t=>{pop($('#n3b1'),sg(t,0,.5));pop($('#n3b2'),sg(t,.3,.5));pop($('#n3b3'),sg(t,.6,.5));
+   const k=eio((t-.7)/1.5);$('#ln3b').style.strokeDashoffset=1-k;$('#dt3b').setAttribute('cx',580+760*k);
+   $$('#ch3b .chip').forEach((c,i)=>pop(c,sg(t,1.5+i*.3,.45)))}],
+ s3c:[16.8,27,t=>{
+   $('#pg1').style.display=t<3.9?'block':'none';$('#pg2').style.display=(t>=3.9&&t<8.2)?'block':'none';$('#pg3').style.display=t>=8.2?'block':'none';
+   $('#path3c').textContent=t<3.9?'sign-in':t<8.2?'verify':'accounts';
+   type($('#em'),'alex@example.com',(t-1.1)/.9);type($('#pw'),'xxxxxxxxxxxx',(t-2.3)/.9,true);
+   $('#em').className='in'+(t>1&&t<2.2?' f':'');$('#pw').className='in'+(t>=2.2&&t<3.4?' f':'');press($('#go1'),t,3.7);
+   const code='482915';$$('#otp div').forEach((d,i)=>{const on=t>6.3+i*.22;d.textContent=on?code[i]:'';d.style.borderColor=on?'#0f4c3f':'#cfdad7'});
+   cur($('#cur3c'),[[0,900,640],[1,560,352],[2.2,560,442],[3.5,510,520],[4.4,420,520],[6.2,335,372],[7.5,685,372],[7.9,510,455],[8.6,820,330]],t);
+   [['#e1',.5],['#e2',1.2],['#e3',2.6],['#e4',4.2],['#e5',6.4],['#e6',8.4]].forEach(([id,a])=>pop($(id),sg(t,a,.4),20));
+   const pk=sg(t,4.6,.6)*(1-sg(t,8.3,.5));const ph=$('#ph3c');ph.style.opacity=cl(pk*1.5);ph.style.transform=`translateY(${(1-pk)*380}px) rotate(-4deg)`;
+   ph.querySelector('.nt').style.opacity=sg(t,5.2,.3)}],
+ s4:[27,32,t=>{const d=sg(t,1.15,.3)*(1-sg(t,3.7,.3));$('#dim4').style.opacity=d;const g=$('#dlg4');g.style.opacity=d;g.style.transform=`scale(${.94+.06*d})`;
+   press($('#run4'),t,1.05);press($('#st4'),t,3.55);type($('#url4'),'https://www.linkedin.com/in/…',(t-1.6)/1.2);
+   cur($('#cur4'),[[0,700,600],[.95,1255,345],[1.5,700,330],[2.9,700,330],[3.45,1010,405],[4.2,1100,560]],t)}],
+ s5:[32,46,t=>{const prog=cl((t-.6)/12.2)*10,done=Math.floor(prog);
+   $$('#pl5 li').forEach((li,i)=>{li.className=i<done?'done':i===done?'doing':'';li.firstChild.textContent=i<done?'✓':''});
+   $('#pb5').style.width=prog*10+'%';$('#pc5').textContent=`${done} of 10 done`;$('#st5').textContent=Math.round(cl((t-.6)/12.2)*24);
+   rec('#s5',6.3+cl(t/13.2)*26);
+   let f=0,ts=0;[2.2,5.0,7.6,10.4].forEach(a=>{f=Math.max(f,cl(1-Math.abs(t-a)/.14));ts=Math.max(ts,cl((t-a)/.15)*cl((a+1.5-t)/.3))});
+   $('#fl5').style.opacity=f*.75;$('#ts5').style.opacity=ts}],
+ s6:[46,53,t=>{rec('#s6',22+t*.6);const on=t>2.1&&t<5.2,b=$('#bn6');
+   b.textContent=on?'⚠ You are controlling home-node; the agent is paused until you release it.':t>=5.2?'✓ Released. The agent continues.':'You are watching. Take over to use the mouse and keyboard.';
+   b.style.background=on?'rgba(245,165,36,.16)':t>=5.2?'rgba(95,210,122,.14)':'transparent';b.style.color=on?'#f5a524':t>=5.2?'#5fd27a':'#A3A7BD';
+   const k=$('#k6t');k.style.background=on?'#f5a524':'transparent';k.style.color=on?'#12131C':'';k.textContent=on?'Release':'Take over';press(k,t,2.05);
+   cur($('#cur6'),[[0,400,300],[1.9,905,765],[2.6,700,560],[3.4,930,610],[4.2,780,650],[5.1,905,765],[6,1100,600]],t)}],
+ s7:[53,61,t=>{pop($('#dc7'),sg(t,0,.6));setImg($('#doc7'),'doc/'+pad(1+Math.round(cl(t/7.6)*195))+'.jpg');
+   ['#q1','#q2','#q3','#q4','#q5'].forEach((q,i)=>pop($(q),sg(t,.6+i*.3,.5)));
+   const c=eo((t-.9)/1.6),s=Math.round(388*c);$('#v1').textContent=`${Math.floor(s/60)} min ${s%60} s`;$('#v2').textContent=Math.round(24*c);$('#v3').textContent='$'+(0.64*c).toFixed(2)}],
+ s8:[61,67.4,t=>{$$('#nodes8 .node').forEach((n,i)=>{const k=sg(t,.3+i*.22,.5);n.style.opacity=k;n.style.transform=`translateY(${(1-k)*50}px)`})}],
+ s9:[67.4,72,t=>{$('#mp9').style.strokeDashoffset=1-eio((t-.1)/1.1);pop($('#wm9'),sg(t,.5,.6),0);$('#wm9').style.transform=`translateX(${(1-sg(t,.5,.6))*40}px)`;pop($('#tg9'),sg(t,1.3,.6));pop($('#ft9'),sg(t,1.9,.6))}]
+};
+const FADE=.35,END=72;
+window.render=async function(T){
+  for(const id in S){const [a,b,fn]=S[id],el=document.getElementById(id);
+    if(T>=a-1e-6&&T<b){el.style.display='block';const t=T-a;
+      el.style.opacity=Math.min(cl(t/FADE),id==='s9'?1:cl((b-T)/FADE));
+      el.querySelectorAll('.cap').forEach(c=>{if(!c.id){const k=sg(t,.25,.5);c.style.opacity=k;c.style.transform=`translateY(${(1-k)*30}px)`}});
+      fn(t);}
+    else el.style.display='none';}
+  await Promise.all(pending.splice(0));await document.fonts.ready;
+};
+</script></body></html>

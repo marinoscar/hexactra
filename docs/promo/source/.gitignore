@@ -1,0 +1,9 @@
+node_modules/
+rec/
+doc/
+fr/
+frv/
+stills/
+out/
+*.wav
+promo-v.html
