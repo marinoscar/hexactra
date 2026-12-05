@@ -77,6 +77,18 @@ describe('typeFromProvider', () => {
     }
   });
 
+  it('says why the node keyboard was not used, its code only (#1369)', async () => {
+    for (const [fallback, want] of [
+      ['window_not_focused', { typed: true, method: 'keys', osFallback: 'window_not_focused' }],
+      ['pointer:xdotool exited 1', { typed: true, method: 'keys', osFallback: 'pointer' }],
+      ['Sign in!', { typed: true, method: 'keys' }],
+      [undefined, { typed: true, method: 'keys' }],
+    ] as const) {
+      const { session } = fake(() => ok({ typed: true, method: 'keys', ...(fallback ? { os_fallback: fallback } : {}) }));
+      expect(await session.typeFromProvider('s1', { itemId: 'i1', field: 'password', selector: '#pw' })).toEqual(want);
+    }
+  });
+
   it('targets a point, with a purpose', async () => {
     const { calls, session } = fake(() => ok({ typed: true }));
     await session.typeFromProvider('s1', { itemId: 'i1', field: 'username', point: { x: 3, y: 4 }, purpose: 'signup', clear: false, tabId: 9, timeoutMs: 5_000 });
