@@ -9,7 +9,8 @@ A site that signs you in with a code by text message (AT&T, Marriott, your bank)
 3. Tap **Let Hexactra read sign-in codes from text messages**.
    - Android asks whether the app may receive text messages: allow it.
    - The app opens the console to approve this phone (the device flow): check the code it shows and approve. The app gets a personal access token, kept encrypted on the phone.
-   - The screen says **On**.
+   - Come back to the screen (from the shortcut or the recent apps). The approval is picked up even if you left the screen; the screen says **On**, and the console lists the phone (`GET /api/phone-codes/devices`). While it waits, the button reopens the same approval page; it never starts a second one (#1381).
+   - If the screen offers **Keep this working when the app is unused**, tap it and switch off Android's **Manage app if unused** (Pause app activity if unused). Otherwise Android may remove the text-message permission after a few months and codes stop.
 4. **Turn off** on the same screen removes the phone from the console, revokes its token and stops looking at messages. Revoking the token in the console (Settings → Access tokens) stops it too.
 
 Nothing is read until step 3, and nothing is read after you turn it off.

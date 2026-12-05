@@ -7,14 +7,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.marinoscar.platform.android.core.PlatformIdentity
 import io.github.marinoscar.platform.android.core.config.ServerConfig
-import io.github.marinoscar.platform.android.core.pairing.PairingEvent
-import io.github.marinoscar.platform.android.core.pairing.PairingResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,7 +24,8 @@ import kotlinx.coroutines.launch
  * The permission screen (E59.4): "Let Hexactra read sign-in codes from text messages". Nothing is read until the owner turns it on here:
  * Android's own permission prompt for receiving text messages, then the owner approves this phone in the console (the device flow).
  * "Turn off" removes the phone on the console, revokes its token and stops looking at messages. Opened from the app's shortcut
- * ("Text-message codes") or the `<scheme>://sms-codes` link. Plain framework views, as the setup screen.
+ * ("Text-message codes") or the `<scheme>://sms-codes` link. Plain framework views, as the setup screen. The pairing itself is held by
+ * [SmsPairing], not by this screen: the owner leaves it for the approval page and may come back to a new copy (#1381).
  */
 class SmsCodesActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -33,6 +33,7 @@ class SmsCodesActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var turnOn: Button
     private lateinit var turnOff: Button
+    private lateinit var keep: Button
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +68,10 @@ class SmsCodesActivity : Activity() {
             text = "Turn off"
             setOnClickListener { stop() }
         }
+        keep = Button(this).apply {
+            text = "Keep this working when the app is unused"
+            setOnClickListener { SmsKeep.open(this@SmsCodesActivity) }
+        }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
@@ -76,9 +81,11 @@ class SmsCodesActivity : Activity() {
             addView(status)
             addView(turnOn)
             addView(turnOff)
+            addView(keep)
         }
         setContentView(ScrollView(this).apply { addView(column) })
         render()
+        scope.launch { SmsPairing.state.collect { render() } }
     }
 
     override fun onResume() {
@@ -93,13 +100,22 @@ class SmsCodesActivity : Activity() {
 
     private fun render(message: String? = null) {
         val on = codes.active()
+        val pairing = SmsPairing.state.value
+        val busy = this.busy || SmsPairing.busy()
         status.text = message ?: when {
             on -> "On. A code texted by the site a run is signing in to is typed for you."
+            pairing is SmsPairing.State.Waiting ->
+                "Approve this phone in ${PlatformIdentity.productName}. Check that it shows the code ${pairing.userCode}. " +
+                    "Tap the button again to reopen the page."
+            pairing is SmsPairing.State.Registering -> "Approved. Turning it on…"
+            pairing is SmsPairing.State.Failed -> pairing.message
             codes.enabled && !codes.permissionGranted() -> "Android no longer allows this app to receive text messages. Turn it on again."
             else -> "Off. Nothing is read."
         }
-        turnOn.isEnabled = !busy && !on
+        turnOn.isEnabled = !on && pairing !is SmsPairing.State.Registering && !this.busy
+        turnOn.text = if (pairing is SmsPairing.State.Waiting) "Open the approval page again" else "Let ${PlatformIdentity.productName} read sign-in codes from text messages"
         turnOff.isEnabled = !busy && (codes.enabled || codes.tokens.isPaired)
+        keep.visibility = if (on && SmsKeep.mayBeRemoved(this)) View.VISIBLE else View.GONE
     }
 
     /** The owner's tap: Android's permission first, then the pairing. */
@@ -121,33 +137,13 @@ class SmsCodesActivity : Activity() {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) pair() else render("Android did not allow it. Nothing is read.")
     }
 
+    /** The pairing runs in the app's process (SmsPairing), so leaving this screen for the approval page does not lose it (#1381). */
     private fun pair() {
-        if (codes.tokens.isPaired && codes.tokens.deviceId != null) {
-            codes.enabled = true
-            render()
-            return
+        val app = applicationContext
+        SmsPairing.start(app) { url ->
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
-        busy = true
-        render("Approve this phone in ${PlatformIdentity.productName}…")
-        scope.launch {
-            val result = codes.pairing().pair { event ->
-                if (event is PairingEvent.CodeReady) {
-                    runOnUiThread {
-                        render("Approve this phone in ${PlatformIdentity.productName}. Check that it shows the code ${event.grant.userCode}.")
-                        val url = event.grant.verificationUriComplete ?: event.grant.verificationUri
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    }
-                }
-            }
-            busy = false
-            when (result) {
-                is PairingResult.Paired -> {
-                    codes.enabled = true
-                    render()
-                }
-                is PairingResult.Failed -> render(result.message)
-            }
-        }
+        render()
     }
 
     private fun stop() {
@@ -156,6 +152,7 @@ class SmsCodesActivity : Activity() {
         scope.launch {
             codes.enabled = false
             codes.pairing().unpair(forgetLocallyOnFailure = true)
+            SmsPairing.clear()
             busy = false
             render()
         }
