@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/promo/hexactra-promo.mp4"><img src="docs/promo/hexactra-teaser.gif" alt="hexactra promo: an agent that signs in with your saved login and a one-time code, in a real browser" width="720"></a>
+  <a href="docs/promo/hexactra-promo.mp4"><img src="docs/promo/hexactra-promo.gif" alt="hexactra promo: an agent that works in a real browser on your machine, signs in with your saved login and a one-time code, and delivers a finished document" width="720"></a>
   <br>
   <a href="docs/promo/hexactra-promo.mp4"><b>▶ Watch the promo (72 s, with sound)</b></a> ·
   <a href="docs/promo/hexactra-teaser.mp4">teaser (24 s)</a> ·

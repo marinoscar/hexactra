@@ -1,0 +1,12 @@
+{
+  "name": "hexactra-promo-source",
+  "private": true,
+  "description": "Source of the hexactra promo videos (docs/promo). See README.md.",
+  "scripts": {
+    "build": "bash build.sh"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0"
+  }
+}
