@@ -312,6 +312,45 @@ mod x {
                 .filter(|p| *p != 0)
         }
 
+        /// The largest viewable, non-dialog window of process `pid` (#1370):
+        /// the browser window a person would click to type into it.
+        pub fn main_window_of(&self, pid: u32) -> Option<Window> {
+            let mut best: Option<(u32, Window)> = None;
+            let mut level = vec![self.root];
+            let mut seen = 0usize;
+            for _ in 0..MAX_DEPTH {
+                let mut next = Vec::new();
+                for parent in level {
+                    for w in self.children(parent) {
+                        seen += 1;
+                        if seen > MAX_WINDOWS {
+                            return best.map(|b| b.1);
+                        }
+                        if self.pid(w) == Some(pid)
+                            && self.viewable(w)
+                            && !self
+                                .prop32(w, self.net_wm_window_type)
+                                .contains(&self.dialog)
+                        {
+                            let area = self
+                                .conn
+                                .get_geometry(w)
+                                .ok()
+                                .and_then(|c| c.reply().ok())
+                                .map(|g| u32::from(g.width) * u32::from(g.height))
+                                .unwrap_or(0);
+                            if area > 1 && best.is_none_or(|b| area > b.0) {
+                                best = Some((area, w));
+                            }
+                        }
+                        next.push(w);
+                    }
+                }
+                level = next;
+            }
+            best.map(|b| b.1)
+        }
+
         /// The viewable dialogs of process `pid` that are transient for a
         /// window of the same process, oldest first.
         pub fn dialogs_of(&self, pid: u32) -> Vec<Window> {
@@ -608,6 +647,24 @@ pub async fn focus_owner() -> Result<Option<(u32, bool)>, DialogError> {
     Err(DialogError::Unavailable(
         "the desktop is only driven on Linux (X11)".into(),
     ))
+}
+
+/// Give the keyboard to process `pid`'s main window (#1370): the session's
+/// Chrome after a restart may not hold the focus, and the node's own
+/// keyboard types only into a focused window. `windowactivate` with a
+/// window manager, `windowfocus` without one; an argument vector, no shell.
+/// `true` once that window (or one inside it) holds the focus.
+#[cfg(target_os = "linux")]
+pub async fn focus_window_of(pid: u32) -> bool {
+    match with_display(move |d| d.main_window_of(pid)).await {
+        Ok(Some(w)) => focus(w).await,
+        _ => false,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn focus_window_of(_pid: u32) -> bool {
+    false
 }
 
 #[cfg(target_os = "linux")]
