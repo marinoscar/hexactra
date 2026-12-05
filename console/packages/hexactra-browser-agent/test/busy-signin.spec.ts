@@ -83,7 +83,7 @@ describe('a busy page after a submit (E58.9)', () => {
   it('the busy script names only a reason, and reads no page text out', () => {
     const s = busyScript();
     expect(s.startsWith('/* hexactra:page-busy */')).toBe(true);
-    expect(s).not.toMatch(/innerText|textContent|value/);
+    expect(s).not.toMatch(/innerText|textContent|\.value\b/);
   });
 });
 

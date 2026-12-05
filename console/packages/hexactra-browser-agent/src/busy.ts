@@ -14,6 +14,12 @@ import { noteSignInBlocked } from './sign-in-typing';
 export const BUSY_WAIT_MS = 180_000;
 /** How often a busy page is asked again. */
 export const BUSY_POLL_MS = 2_000;
+/**
+ * A loading sign on a page that does not change at all for this long is not loading (#1361): the address, the DOM (no node added, removed or its text
+ * rewritten), the element count and the network requests all stay the same. Not for a document still loading, and not on a sign-in (a password field showing, or a host a saved
+ * login was typed on), where a stuck spinner is the site refusing the sign-in and keeps the whole wait.
+ */
+export const STATIC_BUSY_MS = 15_000;
 
 /**
  * The page script that says whether the page is busy: the document still loading, a visible `aria-busy`, a progress bar, or a visible
@@ -22,28 +28,44 @@ export const BUSY_POLL_MS = 2_000;
  */
 export function busyScript(): string {
   return `/* hexactra:page-busy */(() => {
-  const shown = (el) => { const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity || 1) > 0; };
-  if (document.readyState === 'loading') return { busy: true, why: 'loading' };
-  for (const el of document.querySelectorAll('[aria-busy="true"]')) if (shown(el)) return { busy: true, why: 'aria-busy' };
-  for (const el of document.querySelectorAll('[role=progressbar], progress')) if (shown(el)) return { busy: true, why: 'progress' };
+  const vw = window.innerWidth || document.documentElement.clientWidth || 0, vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const shown = (el) => { const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; if (vw > 0 && vh > 0 && (r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw)) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity || 1) > 0; };
+  const indeterminate = (el) => el.tagName === 'PROGRESS' ? !el.hasAttribute('value') : !el.hasAttribute('aria-valuenow');
+  const sig = () => { let pw = false; for (const el of document.querySelectorAll('input[type=password]')) if (shown(el)) { pw = true; break; } if (!window.__hexactraBusyMut) { window.__hexactraBusyMut = { n: 0 }; new MutationObserver((m) => { window.__hexactraBusyMut.n += m.length; }).observe(document, { subtree: true, childList: true, characterData: true }); } return { sig: [location.href, window.__hexactraBusyMut.n, document.getElementsByTagName('*').length, performance.getEntriesByType('resource').length].join('|'), pw }; };
+  const out = (why) => Object.assign({ busy: true, why }, sig());
+  if (document.readyState === 'loading') return out('loading');
+  for (const el of document.querySelectorAll('[aria-busy="true"]')) if (shown(el)) return out('aria-busy');
+  for (const el of document.querySelectorAll('[role=progressbar], progress')) if (indeterminate(el) && shown(el)) return out('progress');
   const word = /(^|[-_\\s])(spinner|spinning|loading|loader|busy)([-_\\s]|$)/i;
   for (const el of document.querySelectorAll('[class], [id]')) {
     const cls = typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '');
-    if ((word.test(cls) || word.test(el.id || '')) && shown(el)) return { busy: true, why: 'spinner' };
+    if ((word.test(cls) || word.test(el.id || '')) && shown(el)) return out('spinner');
   }
   return { busy: false, why: null };
 })()`;
 }
 
-/** Whether the page is busy now, and why. Null when the page cannot be asked (never claim what is not known). Not an action. */
-export async function pageBusy(ctx: BrowserContext): Promise<string | null> {
+/** A busy sign as read: why, the page's signature (address, DOM mutation, element and resource counts; never page text) and whether a password field shows. */
+interface BusyRead {
+  why: string | null;
+  sig: string | null;
+  password: boolean;
+}
+
+async function readBusy(ctx: BrowserContext): Promise<BusyRead> {
   try {
     const op = await ctx.ext.browser.act({ type: 'evaluate', script: busyScript(), await_promise: false }, ACTION_TIMEOUT_MS);
-    const v = op.state === 'succeeded' ? (op.result?.value as { busy?: unknown; why?: unknown } | null | undefined) : null;
-    return v && v.busy === true ? (typeof v.why === 'string' ? v.why.slice(0, 20) : 'busy') : null;
+    const v = op.state === 'succeeded' ? (op.result?.value as { busy?: unknown; why?: unknown; sig?: unknown; pw?: unknown } | null | undefined) : null;
+    if (!v || v.busy !== true) return { why: null, sig: null, password: false };
+    return { why: typeof v.why === 'string' ? v.why.slice(0, 20) : 'busy', sig: typeof v.sig === 'string' ? v.sig.slice(0, 2000) : null, password: v.pw === true };
   } catch {
-    return null;
+    return { why: null, sig: null, password: false };
   }
+}
+
+/** Whether the page is busy now, and why. Null when the page cannot be asked (never claim what is not known). Not an action. */
+export async function pageBusy(ctx: BrowserContext): Promise<string | null> {
+  return (await readBusy(ctx)).why;
 }
 
 /** What a run remembers of a busy page between tool calls and jobs (E58.9): the page's host, the time waited, and whether it retried. */
@@ -124,8 +146,8 @@ export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRet
   waiting.add(ctx.memory);
   let stuck: Stuck;
   try {
-    const first = await pageBusy(ctx);
-    if (!first) {
+    const first = await readBusy(ctx);
+    if (!first.why) {
       delete ctx.memory.busy;
       return '';
     }
@@ -147,7 +169,7 @@ export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRet
 }
 
 /** The wait itself: '' (stopped), the model's sentence when the page finished, or what is known of a page still busy after the whole wait. */
-async function waitFor(ctx: BrowserContext, first: string): Promise<string | Stuck> {
+async function waitFor(ctx: BrowserContext, first: BusyRead): Promise<string | Stuck> {
   const clock = ctx.ports.clock;
   const place = await activeTab(ctx);
   const host = hostOf(place.url);
@@ -156,15 +178,32 @@ async function waitFor(ctx: BrowserContext, first: string): Promise<string | Stu
   await ctx.setActivity('acting', { action: { type: 'wait_for' }, reason: 'the page is loading', timeoutMs: Math.max(0, BUSY_WAIT_MS - mem.waitedMs) });
   const started = clock.now();
   const startWaited = mem.waitedMs;
-  let why: string | null = first;
+  let read: BusyRead = first;
+  let why: string | null = first.why;
+  // The static check (#1361): since when the page's signature has not changed.
+  const signIn = ctx.ext.state.signIn && ctx.ext.state.signIn.host === host;
+  let sigSince = clock.now();
+  let still = false;
   while (why && mem.waitedMs < BUSY_WAIT_MS) {
     if (ctx.ports.control.requested || ctx.ports.control.pauseRequested) return '';
     await sleepFor(ctx, BUSY_POLL_MS);
     mem.waitedMs = startWaited + (clock.now() - started);
-    why = await pageBusy(ctx);
+    const next = await readBusy(ctx);
+    if (next.sig === null || next.sig !== read.sig) sigSince = clock.now();
+    read = next;
+    why = next.why;
+    if (why && why !== 'loading' && read.sig !== null && !read.password && !signIn && clock.now() - sigSince >= STATIC_BUSY_MS) {
+      still = true;
+      break;
+    }
   }
   await ctx.setActivity('thinking');
   const seconds = Math.round((mem.waitedMs - startWaited) / 1000);
+  if (still) {
+    delete ctx.memory.busy;
+    await ctx.note('note', 'busy_wait', `Waited ${seconds} s: the page showed a loading sign (${why}) but did not change for ${STATIC_BUSY_MS / 1000} s, so it was treated as loaded.`);
+    return ` (The page showed a loading sign for ${seconds} s but nothing on it changed: look at it now.)`;
+  }
   if (!why) {
     delete ctx.memory.busy;
     // One step of the trace: the harness's own words, never page text. Not an action: no budget and no stall.
