@@ -392,6 +392,10 @@ pub struct ProviderTypedResult {
     /// older node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
+    /// Why the node's own keyboard was not used (#1377): the node's short
+    /// code (`window_not_focused`, `pointer_missed`, ...), nothing after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os_fallback: Option<String>,
 }
 
 /// `result` of `select_from_provider`: that an option was chosen. Never the
@@ -4812,6 +4816,7 @@ mod tests {
             typed: true,
             expires_at: None,
             method: None,
+            os_fallback: None,
         };
         assert_eq!(serde_json::to_value(&t).unwrap(), json!({"typed": true}));
         assert_eq!(

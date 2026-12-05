@@ -1088,12 +1088,13 @@ impl Run {
         // 5. Type it with trusted input, which the extension runs only while
         //    the tab is still on `origin`; the store holds the text apart from
         //    the operation (which shows `[secret]`) and zeroizes it.
-        let method = self.type_into(&value, &target, tab, &origin).await?;
+        let (method, os_fallback) = self.type_into(&value, &target, tab, &origin).await?;
         drop(value);
         Ok(json!(ProviderTypedResult {
             typed: true,
             expires_at,
             method,
+            os_fallback,
         }))
     }
 
@@ -1364,7 +1365,7 @@ impl Run {
         target: &Target,
         tab: i64,
         expect: &Origin,
-    ) -> Result<Option<String>, Fail> {
+    ) -> Result<(Option<String>, Option<String>), Fail> {
         let expect_origin = Some(expect.to_string());
         let text = || {
             secret_text(value)
@@ -1385,7 +1386,10 @@ impl Run {
                     code::TYPING_FAILED,
                 )
                 .await?;
-            return Ok(input_method(done.result.as_ref()));
+            return Ok((
+                input_method(done.result.as_ref()),
+                fallback_code(done.result.as_ref()),
+            ));
         }
         let Some(p) = target.point else {
             return Err(Fail::new(code::TYPING_FAILED, "no target"));
@@ -1439,7 +1443,7 @@ impl Run {
             .await?;
         }
         // `type_keys` is trusted keys through the browser, always.
-        Ok(Some("keys".into()))
+        Ok((Some("keys".into()), None))
     }
 }
 
@@ -1448,6 +1452,19 @@ impl Run {
 fn input_method(result: Option<&Value>) -> Option<String> {
     let m = result?.get("method")?.as_str()?;
     matches!(m, "os" | "keys" | "synthetic").then(|| m.to_string())
+}
+
+/// Why the node did not type with its own keyboard (#1377): the leading
+/// `[a-z_]` code of the node's `os_fallback`, at most 40 characters. What
+/// follows the code may quote the browser and is never passed on.
+fn fallback_code(result: Option<&Value>) -> Option<String> {
+    let s = result?.get("os_fallback")?.as_str()?;
+    let code: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+        .take(40)
+        .collect();
+    (!code.is_empty()).then_some(code)
 }
 
 /// How long a save may take (the provider's own deadline is shorter).
@@ -1818,6 +1835,24 @@ pub(super) fn start(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_node_fallback_reason_passes_as_its_code_only() {
+        // #1377: the reason reaches the run's step; nothing after the code (it may quote the browser).
+        use serde_json::json;
+        let r = |v: serde_json::Value| super::fallback_code(Some(&v));
+        assert_eq!(
+            r(json!({"method": "keys", "os_fallback": "field_not_focused"})).as_deref(),
+            Some("field_not_focused")
+        );
+        assert_eq!(
+            r(json!({"os_fallback": "begin:Sign in to AT&T"})).as_deref(),
+            Some("begin")
+        );
+        assert_eq!(r(json!({"os_fallback": "Sign in"})), None);
+        assert_eq!(r(json!({"method": "os"})), None);
+        assert_eq!(super::fallback_code(None), None);
+    }
+
     use super::*;
     use hexactra_credential_resolver::test_provider::TestProvider;
 
