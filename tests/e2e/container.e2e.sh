@@ -64,7 +64,13 @@ chromium_running && fail "browser started before it was needed"
 pass "host registered on demand with its viewer; browser not running yet"
 
 hx session create >/dev/null
-hx --timeout-ms 60000 navigate http://fixture/persist.html | grep -q 'Hexactra Fixture Persist' || fail "navigate failed"
+# The navigate's own output can be read before the page sets its title (#1367): check that navigate succeeded, then
+# read the page until it shows the first visit (at most 15 s).
+hx --timeout-ms 60000 navigate http://fixture/persist.html >/dev/null || fail "navigate failed"
+for _ in $(seq 1 15); do
+    hx text --selector '#visits' 2>/dev/null | grep -q 'visits: 1' && break
+    sleep 1
+done
 hx text --selector '#visits' | grep -q 'visits: 1' || fail "first visit not recorded"
 chromium_running || fail "browser not running after the first action"
 # The sandbox is really on: renderers live in their own PID namespace and

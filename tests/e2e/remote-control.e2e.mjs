@@ -164,11 +164,14 @@ async function ok(...args) {
   return r.out;
 }
 
-async function until(what, fn, timeoutMs = 30_000) {
+async function until(what, fn, timeoutMs = 30_000, last = () => undefined) {
   const end = Date.now() + timeoutMs;
   for (;;) {
     if (await fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    if (Date.now() > end) {
+      const seen = last();
+      throw new Error(`timed out waiting for ${what}${seen === undefined ? '' : `; last seen: ${JSON.stringify(seen)}`}`);
+    }
     await sleep(500);
   }
 }
@@ -1032,10 +1035,13 @@ try {
     // 1. An attachment link, pressed with a real click in A's tab: rule `request_tab`.
     await act(a.id, { type: 'click', selector: '#attachment', tab_id: tabA });
     let report;
+    // 60 s, and the last state seen on a timeout (#1367): a slow runner once missed the 30 s with nothing to go on.
+    let seenA;
     await until('the attachment download is complete', async () => {
-      report = (await poll(a.id)).downloads.find((d) => d.name === 'report.csv');
+      seenA = (await poll(a.id)).downloads;
+      report = seenA.find((d) => d.name === 'report.csv');
       return report?.state === 'complete';
-    }, 30_000);
+    }, 60_000, () => seenA?.map((d) => ({ name: d.name, state: d.state, rule: d.rule, error: d.error })));
     assert.equal(report.rule, 'request_tab');
     assert.equal(report.mime, 'text/csv');
     assert.equal(report.total_bytes, DOWNLOAD_BODY.length);
@@ -1050,10 +1056,12 @@ try {
     // 2. A blob the page makes on a real click: no network response, rule `page_origin`.
     await act(a.id, { type: 'click', selector: '#blob', tab_id: tabA });
     let exported;
+    let seenB;
     await until('the blob download is complete', async () => {
-      exported = (await poll(a.id)).downloads.find((d) => d.name === 'export.csv');
+      seenB = (await poll(a.id)).downloads;
+      exported = seenB.find((d) => d.name === 'export.csv');
       return exported?.state === 'complete';
-    }, 30_000);
+    }, 60_000, () => seenB?.map((d) => ({ name: d.name, state: d.state, rule: d.rule, error: d.error })));
     assert.equal(exported.rule, 'page_origin');
     assert.equal(exported.path, join(downloadDir, 'Hexactra', a.id, String(exported.download_id), 'export.csv'));
     assert.equal(readFileSync(exported.path, 'utf8'), 'name,amount\nexport,42\n');
