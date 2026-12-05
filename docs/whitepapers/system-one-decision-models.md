@@ -1,6 +1,6 @@
 # Fast decision models in the Hexactra agent loop
 
-**White paper. Status: draft for the owner's review (revision 3). Proposal, not shipped capability.**
+**White paper. Status: draft for the owner's review (revision 4). Proposal, not shipped capability.**
 Date: 2026-12-05. Scope: the console goal runner (`console/packages/hexactra-agent`, `console/packages/hexactra-browser-agent`, `console/apps/api/src/runner/`).
 
 > **How to read the evidence.** Revision 2 (2026-12-05) is built from **primary sources read in full**:
@@ -33,6 +33,7 @@ Prove it offline on the owner's real runs first, then on the benchmark, before a
 | **Why not "always pick the next action"** | **A decision model acting alone finishes few multi-step tasks.** In System1-Arena, the decision model was the only decider (no planner). Three models at the same **67.8%** step accuracy finished **5.7–26.5%** of episodes; no fast decider, decision model or LLM without reasoning, passed 32.9% *(preprint)*. These models fail at choosing the next **sub-goal**, not at reading the page: 73% of Jev's errors came after it read every fact correctly *(preprint)*. **Hybrids work.** Letting an LLM step in on loops raised success over Jev alone by **21–60%** *(preprint, LoopRoute)*. So the LLM keeps the plan, and the reflex tier acts only within the current plan item. |
 | **Which backend first** | **OpenAI Decisions** (`gpt-6-luna`), owner's decision on 2026-12-05. **Why:** <br>• it's already on the owner's account, the key is in the research environment, and it has been called successfully; <br>• our first test measured a **157 ms median** on Hexactra-style mark lists, with every clear pick right in both option orders and an injected instruction ignored (§4.3); <br>• it accepts a run's recent steps (messages, tool calls, results) as the state; <br>• the owner's runs already send page text to OpenAI, so the data terms are familiar. <br>**The interface stays vendor-neutral.** Our port carries the shared question types (Choice, Score, yes/no). OpenAI is the first adapter; the Jev format (Cloudflare Clef, Jev, Databricks) is the second. **Cloudflare Clef-Flash** (9B, reads images, Apache-2.0, hosted or self-hosted) is the **second arm** of the offline test, so keeping OpenAI is a measured choice. Revision 1's do-it-yourself Qwen readout is dropped: purpose-built models are faster (Kev-9B 98 ms median against 317 ms for a Qwen3.5-9B readout, both on an H100) *(preprint)*. |
 | **How it differs from today** | Today **every** decision, trivial or hard, is a full LLM round. With a decision model, the LLM still makes the plan and every hard or risky decision; recognising steps go to a calibrated fast model; the gates and `executeTool` don't change. Walkthrough with one task done both ways: §5.1–5.4. |
+| **Two ways to run, compared** | The decision model is a **separate agent mode, switched on per task**; today's agent stays as it is, **proven unchanged** by the existing characterisation test. A task in **Compare** mode alternates between the two modes run by run, or runs both back to back on demand. A comparison page shows outcome, time, cost and who decided each step, side by side (§7.5). |
 | **Cost to find out** | About 3–4 weeks to a go/no-go (§10). The offline phase starts on OpenAI Decisions, with nothing to set up. Nothing changes for any run until the benchmark says so. |
 
 ---
@@ -450,12 +451,77 @@ Clef-Flash should be near Kev-9B (same backbone); measure it in phase 1. Our sta
 
 **Fine-tuning, later.** Clef and Kev are open weights, and Cloudflare offers Clef fine-tuning with reinforcement learning. Once phase 0 has collected masked states with their outcomes, a model tuned on Hexactra's own steps is the most likely way to raise how many steps the decision model can take over. AnyS1 trained its 4B decision model on states collected from running procedures, the same kind of data.
 
-### 7.5 Policy and settings
+### 7.5 Agent modes per task, and comparing them side by side
 
-- One new policy field: `context.reflex: 'off' | 'on'`, **absent = off**.
-- With it off, every built-in policy is **byte-identical**: `runner-characterisation.db.spec.ts` passes unchanged.
-- The thresholds aren't settings. They are calibrated constants shipped with each backend version (simple by default: no knobs for the owner).
-- The backend is chosen by the administrator in the deployment's AI settings. The owner sees one switch at most.
+The owner's requirement:
+- the agent that works today stays exactly as it is;
+- the decision model is a **second way to run**, switched on per task;
+- the two can be **compared on the owner's own tasks**, run against run.
+
+**Why a mode, not a second agent.** Hexactra has one agent loop, and every tool goes through `executeTool` (`AGENTS.md`). A second agent would duplicate Stop, Pause, the gates, intent recording and the audit trail, and its results wouldn't be comparable. So the new way is a **mode of the same loop**: one gate before the LLM call (§7.2). What keeps today's agent safe is **proof, not a separate copy**:
+- With the mode off, `runner-characterisation.db.spec.ts` passes **unchanged**: same instructions, tool list, round input, fabric actions, step rows and run row.
+- An architecture test fails if Standard mode can reach `DecisionPort`.
+
+#### The switch
+
+| Level | Setting | Default | Who |
+|---|---|---|---|
+| Deployment | **Decision model (experimental)** on or off, plus the backend (OpenAI Decisions first) | Off | Administrator |
+| Task | **Agent mode**: `Standard` · `Decision model` · `Compare` (below) | `Standard` | Owner, in the task form; shown only when the deployment switch is on |
+| Run | The same choice on **Run now** and in the API (`agentMode`), overriding the task for that run | The task's | Owner |
+
+- **Where it's stored:** new tables only, keyed by `task_id` and `run_id`, as the Knowledge Graph does: `dm_task_settings`, `dm_runs`, `dm_comparisons`. No existing table, response or MCP tool changes shape.
+- **How the runner sees it:** the mode is copied into the run's **policy snapshot** at its first step. The runner reads only the snapshot, never the task row (`console/AGENTS.md`, "Agent run policies").
+- **What it changes:** whether the round asks the decision model first, and nothing else. The task's allowed sites, confirmation setting, budgets and model tiers are unchanged. A mode **never** widens anything.
+- **Why a setting at all** ("simple by default" asks for a reason): it is the owner's explicit request for a controlled experiment. It is off by default, invisible until the administrator turns the deployment switch on, and is meant to be removed or made the default once the decision is made.
+
+#### Two ways to compare
+
+| | **Alternate** (recommended default for `Compare`) | **Paired** (on demand) |
+|---|---|---|
+| What happens | Each new run of the task takes the **other** mode from the last one: A, B, A, B… | **Compare now** starts two runs of the task **back to back**, with the same parameter values and the same node and profile: one Standard, one Decision model |
+| Extra runs | None: scheduled runs just alternate | One extra run per comparison |
+| Side effects | Exactly as today: the task runs as often as before | **The task acts twice.** Allowed only for a task the owner marks **safe to run twice**, and in the second run every commit-class step (send, payment, upload, account write) **asks the owner first**. No saved approval covers it: a real safety stop, so a comparison can't pay or send twice by accident |
+| Order effects | Balanced over time | The second run starts warm (already signed in, pages cached). The order **alternates between comparisons** (Standard first, then Decision model first), and the comparison view says which ran first |
+| Best for | Scheduled and recurring tasks: real evidence at no extra cost | Reading and downloading tasks you want an answer on now |
+
+Both runs of a comparison are ordinary runs: own run page, trace, Stop, findings, audit trail. They are simply linked by a `comparison_id` and labelled with their mode.
+
+**Not at the same time.**
+- Two runs on one node share the Chrome profile and its sign-ins, and many sites end or flag a second session.
+- Two different nodes would differ in network and machine, and the comparison would measure the nodes as much as the modes.
+
+Back to back on the same node is the fair test.
+
+#### The comparison view
+
+A **Compare** page for a comparison, and a **Modes** tab on the task with the totals over all its runs:
+
+| Measure | Source (already recorded unless marked new) |
+|---|---|
+| Outcome: succeeded or failed; the stop reason; the task outputs, **equal or different** | `runs`, task outputs |
+| Working time, and **model time** | `runs.working_ms`, `runs.model_ms` ("Where the time went") |
+| Model calls, tokens (input, cached, output), cost | `runs` |
+| Steps, and **who decided each one**: LLM, decision model, procedure replay | step rows; `decider` (**new**, §8) |
+| Decision-model **hand-backs to the LLM**, and why: low probability, the two orders disagreed, commit-class, stall | **new**, counts only |
+| Stalls, escalations, questions asked of the owner, takeovers | `runs`, findings |
+| Findings ("What happened") | E52.6 |
+| The two timelines side by side, step by step, with each step's decider | the run pages |
+
+- **Across runs**, the Modes tab shows each measure per mode with its spread, and reads the difference as **better, worse, or within noise**, the benchmark's own rule (`console/docs/benchmark.md`, "Compare"). Nothing is called a win on one pair.
+- **The run dataset** gains `agent_mode`, `comparison_id`, and decider counts per run, so `scripts/runs/analyze-dataset.mjs` and the weekly run review can split by mode.
+
+#### How this relates to the benchmark
+
+The benchmark already compares **policies on a fixed challenge suite** in isolation (§10, phases 2–3). The per-task modes answer the other question: **does it work on the owner's own sites and tasks?** Both are needed:
+- the benchmark is controlled but synthetic;
+- the task comparison is real but noisier.
+
+The decision model is made a default only when both agree.
+
+#### The settings the decision model itself needs
+- **None for the owner.** The thresholds are calibrated constants stored per backend and model version, never knobs.
+- The policy-level field `context.reflex: 'off' | 'on'` (absent = off) stays for the benchmark, so a benchmark can compare "Balanced" with "Balanced + decision model". The task's agent mode sets the same field in the run's snapshot.
 
 ### 7.6 Asking simpler questions
 
@@ -510,6 +576,7 @@ Hexactra's invariants (`AGENTS.md`) apply unchanged. The reflex tier adds **no n
 | **Prompt injection** (HiddenLayer, DICE) | Page text in the state is **data**, quoted between fixed lines, as for the LLM. The adapters (state template, question templates, answer reader) are **our code with fixed templates**: no model or page text becomes a question, an option *label we act on*, or a threshold. A decision model can be tilted into a wrong *routine* click. The gates, the allowed sites and the commit-class exclusion bound what a wrong click can do: the same residual risk as today, at a lower cost per step. Shuffling the options and the run limit of N reflex steps in a row reduce sustained steering. |
 | **Secret Material** | The state text is the **masked** mark list (names and placeholders masked as in E55; a field's value never becomes its name). The reflex tier never types a secret: `type_secret` is commit-class and goes to the LLM, and the fabric does the typing. |
 | **Data leaving the deployment** | Self-hosted (C): none. Hosted (A, B, D): masked page text goes to the vendor, on the same terms as today's LLM providers. Cloudflare states no reading, storing or training; OpenAI offers zero data retention and US/EU processing to eligible customers; TypeSafe offers zero data retention to enterprise customers only. The administrator's choice of backend is that decision; the docs say it plainly. |
+| **Paired comparisons act twice** | Only for a task the owner marks safe to run twice; in the second run every commit-class step asks the owner, and no saved approval covers it; the two runs never run at the same time (§7.5). |
 | **Model drift** | Each backend is called with a **pinned model version**, and the thresholds are stored with that version. A version change re-runs the offline replay (phase 1) before the new thresholds ship. |
 | **The audit trail** | Each reflex decision is a step with `decider: reflex`, the backend label, the question type, the chosen option id and its p, never the state text. Telemetry gets counts and latencies only. |
 | **Benchmark isolation** | Unchanged: a trial reads nothing from the owner's account. A reflex policy is just another policy column. |
@@ -548,7 +615,8 @@ No price or speed in this paper is a Hexactra fact until our benchmark measured 
 | **1. Offline replay** | ~1 week | For each recorded round, ask **OpenAI Decisions** the questions D1/D2/D3 (each choice twice, options shuffled). When it passes, run **Clef-Flash** on the same rounds as the second arm (Jev too, if early access arrives). Compare with the LLM's action and with the step's `ok`. Fit the temperatures on 70% of runs and test on 30%. Plot coverage against accuracy | At least **50% of steps at p ≥ τ with ≥ 97% agreement** with the LLM where the LLM's step succeeded; latency **p50 ≤ 300 ms, p95 ≤ 800 ms**; expected calibration error ≤ 0.05 |
 | **2. Shadow in the benchmark** | ~1 week | A policy with reflex in **shadow**: it asks and logs, the LLM still acts. Measure agreement in closed loop | Same as phase 1, on the benchmark suite |
 | **3. Live in the benchmark** | ~1 week | A policy with reflex **on**, against the same policy with it off, over several trials | **Success is not worse** (within the benchmark's noise band); model time per run ≥ 30% lower; cost per success lower; no reflex step on a commit-class action |
-| **4. Owner opt-in** | n/a | `context.reflex: 'on'` in a copy of Balanced, for the owner's own runs | Weekly run review: no rise in failures or "unknown" steps |
+| **4. The owner's own tasks, compared** | 4+ weeks | The owner sets chosen tasks to **Agent mode: Compare** (§7.5). Scheduled tasks **alternate** modes run by run; reading and downloading tasks marked safe to run twice get **paired** comparisons on demand. The Modes tab and the run dataset split every measure by mode | Per task, over ≥ 10 runs of each mode: **success not worse** (within noise), no rise in "unknown" steps, owner questions or takeovers; model time lower. Only then can a task be set to **Decision model** alone |
+| **5. Default** | n/a | If phases 3 and 4 agree across tasks, make Decision model the default for new tasks, keeping Standard one switch away, and retire Compare | The owner's decision, on the benchmark and the Modes data |
 
 Stop at the first phase that misses its rule. Phases 0–1 can run on the decision points D3 and D5 first (classification, replay `judge`), which are cheaper and safer than D1, as an early signal.
 
@@ -590,6 +658,9 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | **E6x.6 Reflex gate in the harness (shadow mode)** | Eligibility, thresholds, shuffling the options, the commit-class exclusion, handback log line, `decider: reflex` steps | Off is byte-identical (characterisation spec unchanged); architecture test: no reflex step is commit-class; Stop is honoured between reflex steps |
 | **E6x.7 D3 page type + D5 replay judge** | The first live decision points (low risk) | Benchmark: success not worse; fewer `fast`-tier calls |
 | **E6x.8 D1/D2 live behind the policy switch** | `context.reflex: 'on'` | Phase 3 go rule met on the benchmark |
+| **E6x.10 Agent mode per task** | Deployment switch; the task's **Agent mode** (`Standard` / `Decision model` / `Compare`) and the run override (`agentMode`), in new `dm_` tables; copied into the policy snapshot at the first step; task form, Run now, API, CLI, SDK | Standard is byte-identical (characterisation spec unchanged); architecture test: Standard can't reach `DecisionPort`; the mode never changes sites, confirmation, budgets or tiers; hidden while the deployment switch is off |
+| **E6x.11 Alternate and paired comparisons** | Alternate: each run takes the other mode. Paired: **Compare now** starts two back-to-back runs on the same node and profile with the same values, the order alternating between comparisons; `comparison_id`; "safe to run twice" flag | Paired is refused without the flag; in the second run every commit-class step asks the owner, and no saved approval covers it; Stop on one run of a pair stops the other; a run is never started twice |
+| **E6x.12 Comparison view and dataset fields** | The **Compare** page (two timelines with each step's decider, the measures of §7.5) and the task's **Modes** tab (per-mode totals, better / worse / within noise); `agent_mode`, `comparison_id` and decider counts in the run dataset | Verified at the console's six widths; numbers equal the run rows; the analyzer splits by mode |
 | **E6x.9 Docs and threat model** | `console/docs/reflex.md`, a section in `security-*.md`, decision record | Reviewed by the owner |
 
 ---
@@ -607,6 +678,8 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | Latency estimate of 100–250 ms for a self-hosted model | Measured medians: Kev-9B 98 ms, Clef 131 ms, Jev 1.13 206 ms (Reading Right); OpenAI Decisions 157 ms in our own test (§4.3) |
 | OpenAI Decisions pricing unclear | $0.10 per million uncached input tokens, output free, `gpt-6-luna` only (OpenAI guide) |
 | No web-specific evidence | Jev on MiniWoB++ and WebShop (System1-Arena, Table 5); our own smoke test (§4.3) |
+
+**Revision 4 (2026-12-05):** agent modes per task (Standard, Decision model, Compare) with alternate and paired comparisons and a comparison view (§7.5), phase 4 of the plan, stories E6x.10–12.
 
 **Revision 3 (2026-12-05):** OpenAI Decisions is the first backend, by the owner's decision. Clef-Flash is the second arm of the offline test, and Jev an optional reference. The port is vendor-neutral, with two adapters (§7.4).
 
