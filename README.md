@@ -11,6 +11,14 @@
   <a href="https://github.com/marinoscar/hexactra/actions/workflows/console-android.yml"><img src="https://github.com/marinoscar/hexactra/actions/workflows/console-android.yml/badge.svg" alt="Android CI"></a>
 </p>
 
+<p align="center">
+  <a href="docs/promo/hexactra-promo.mp4"><img src="docs/promo/hexactra-teaser.gif" alt="hexactra promo: an agent that signs in with your saved login and a one-time code, in a real browser" width="720"></a>
+  <br>
+  <a href="docs/promo/hexactra-promo.mp4"><b>▶ Watch the promo (72 s, with sound)</b></a> ·
+  <a href="docs/promo/hexactra-teaser.mp4">teaser (24 s)</a> ·
+  <a href="docs/promo/hexactra-teaser-vertical.mp4">vertical teaser</a>
+</p>
+
 **hexactra** is a self-hosted personal agent that works with its owner's powers. It operates real, visible Chrome browsers with your sign-ins, your Google and Microsoft accounts, your files and the tools you connect, and picks the right one for each job. It learns a task once so the next run is faster and cheaper. You give it work from a chat, a saved task, a schedule, your phone, a terminal or another AI app, and you can watch and stop every step.
 
 - **Your powers, on your machines.** Real Google Chrome, never headless, with persistent profiles that keep their sign-ins. It runs on **nodes** you own, such as a mini PC on your home network, because many sites block datacenter IPs. A node connects out over HTTPS with no inbound ports, runs **unattended** (its own desktop) or **attended** (your desktop and Chrome), and updates itself between runs. See [docs/nodes.md](docs/nodes.md).
