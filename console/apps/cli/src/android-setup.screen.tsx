@@ -9,6 +9,7 @@ import {
   sudoWithoutPassword,
   type SetupContext,
   type SetupResult,
+  type SetupRunOptions,
 } from './android-setup.js';
 
 const TAIL_LINES = 12;
@@ -19,7 +20,7 @@ const TAIL_LINES = 12;
  * output; Esc goes back. A step that needs a sudo password is not started here:
  * the screen says to run `hexactra android setup` in a terminal instead.
  */
-export function AndroidSetupScreen({ onDone, ctx }: TuiScreenProps & { ctx?: SetupContext }): ReactNode {
+export function AndroidSetupScreen({ onDone, ctx, run }: TuiScreenProps & { ctx?: SetupContext; run?: SetupRunOptions['run'] }): ReactNode {
   const theme = useTuiTheme();
   // The plan is read once on mount, as the platform's Android screen reads the checkout.
   const plan = useMemo(() => planAndroidSetup(ctx), [ctx]);
@@ -30,7 +31,7 @@ export function AndroidSetupScreen({ onDone, ctx }: TuiScreenProps & { ctx?: Set
   const start = () => {
     setPhase('running');
     const push = (line: string) => setLines((current) => [...current, line].slice(-TAIL_LINES));
-    void runAndroidSetup(plan, { onLine: push, sudoWithoutPassword: sudoWithoutPassword() })
+    void runAndroidSetup(plan, { onLine: push, sudoWithoutPassword: sudoWithoutPassword(), run })
       .then((outcome) => {
         setResult(outcome);
         setPhase('done');
