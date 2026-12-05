@@ -39,6 +39,8 @@ export interface BrowserMemory extends HarnessMemory {
   busy?: BusyMemory | null;
   /** The browser extension version the trace last noted (E58.14). */
   extension?: string;
+  /** E59.19: the selectors of checkboxes this run ticked (newest last): a later click on one still ticked is not sent. */
+  ticked?: string[];
   /** E58.25: whether the sign-in the owner last gave was typed with the page's check (absent until a sign-in card). */
   signInTyping?: SignInTypingMemory;
   /** E58.28: a saved login was typed and checked, and its sign-in was blocked by a dialog over Sign in or a page that kept loading. */
