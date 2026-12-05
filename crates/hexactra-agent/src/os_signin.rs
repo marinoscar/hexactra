@@ -43,6 +43,8 @@ pub const KEY_PAUSE_MS: (u64, u64) = (45, 120);
 pub const PRESS_HOLD_MS: (u64, u64) = (60, 120);
 /// The pause before a secret's second attempt with the node's keyboard (#1377).
 pub const RETRY_PAUSE_MS: u64 = 400;
+/// How long the agent waits for a clicked field to hold the focus (#1379).
+pub const FIELD_FOCUS_WAIT: Duration = Duration::from_millis(1500);
 /// How long the agent waits for the session's window to hold the focus.
 pub const FOCUS_WAIT: Duration = Duration::from_millis(1500);
 /// The longest text typed this way (a username, a password, a code).
@@ -525,6 +527,21 @@ impl Run<'_> {
     /// The guard before a key: the node's keyboard is in the session's
     /// Chrome, the tab is on `expect` and in front, and (with a field) the
     /// field has the focus.
+    /// The field holds the keyboard focus within [`FIELD_FOCUS_WAIT`]
+    /// (#1379): asked again every 100 ms while only the field's focus is
+    /// missing; any other stop ends the wait at once.
+    async fn wait_field(&mut self, selector: &str, expect: Option<&str>) -> Result<(), Stop> {
+        let end = Instant::now() + FIELD_FOCUS_WAIT;
+        loop {
+            match self.guard(Some(selector), expect, false).await {
+                Err(Stop::Fallback(why)) if why == "field_not_focused" && Instant::now() < end => {
+                    self.d.pause(100).await;
+                }
+                other => return other,
+            }
+        }
+    }
+
     async fn guard(
         &mut self,
         selector: Option<&str>,
@@ -920,9 +937,14 @@ impl OsSignIn {
         if left < needed {
             return Err(Stop::Fallback("no_time".into()));
         }
-        // 3. A real click on the field, where a person clicks it.
+        // 3. A real click on the field, where a person clicks it. A busy page
+        //    (a bot sensor on every event) gives the field its focus late:
+        //    wait for it, and click once more before giving up (#1379).
         run.click(&Target::Selector(selector), expect).await?;
-        run.guard(Some(selector), expect, false).await?;
+        if run.wait_field(selector, expect).await.is_err() {
+            run.click(&Target::Selector(selector), expect).await?;
+            run.wait_field(selector, expect).await?;
+        }
         if clear {
             run.d
                 .run(os_input::key_args(&["ctrl+a", "BackSpace"]))
@@ -1071,6 +1093,8 @@ mod tests {
         /// `os_check` answers for the field: focused until this many checks.
         focus_checks: Mutex<usize>,
         lose_focus_after: usize,
+        /// The field is not focused for this many checks first (#1379).
+        focus_after: usize,
         /// Answer as an extension before E59.15: no screen position, no scale, no key.
         legacy: bool,
         landed: &'static str,
@@ -1087,6 +1111,7 @@ mod tests {
                 steps: Mutex::new(Vec::new()),
                 focus_checks: Mutex::new(0),
                 lose_focus_after: usize::MAX,
+                focus_after: 0,
                 legacy: false,
                 landed: "holds",
                 origin: "https://signin.example.test",
@@ -1196,7 +1221,7 @@ mod tests {
                     if step["focus"] == json!(true) {
                         let mut n = self.focus_checks.lock().unwrap();
                         *n += 1;
-                        v["focused"] = json!(*n <= self.lose_focus_after);
+                        v["focused"] = json!(*n > self.focus_after && *n <= self.lose_focus_after);
                     }
                     if step.get("landed").is_some() {
                         v["landed"] = json!(self.landed);
@@ -1407,6 +1432,41 @@ mod tests {
         assert!(why.starts_with("begin:"), "{why}");
         assert!(d.typed.lock().unwrap().is_empty());
         assert_eq!(b.count("os_begin"), 2);
+    }
+
+    #[tokio::test]
+    async fn a_field_that_takes_its_focus_late_is_waited_for_and_typed_with_the_node_keyboard() {
+        // #1379: AT&T's password field reported no focus right after the node's click; the password went to the debugger.
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.focus_after = 4;
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.result.unwrap()["method"], "os");
+        assert_eq!(*d.typed.lock().unwrap(), "p4ss!");
+        assert_eq!(d.presses(), 1, "one click was enough");
+    }
+
+    #[tokio::test]
+    async fn a_field_that_never_takes_the_focus_is_clicked_twice_then_falls_back_untyped() {
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.focus_after = usize::MAX - 1;
+        let out = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await;
+        let Outcome::Fallback(why) = out else {
+            panic!("not a fallback: {out:?}");
+        };
+        assert_eq!(why, "field_not_focused");
+        assert!(d.typed.lock().unwrap().is_empty());
+        // Two clicks per attempt, and the secret is tried twice (#1377).
+        assert_eq!(d.presses(), 4);
     }
 
     #[tokio::test]
