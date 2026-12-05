@@ -6,6 +6,10 @@ The build, versioning and releases go through the console CLI's `android` group.
 
 ## 1. Prerequisites
 
+- **One command sets all of this up:** `hexactra android setup` (also **Android setup: check and install dependencies** in the TUI, and `i` on the Android screen).
+  - It checks Node 24, the console's dependencies, the JDK and the Android SDK, prints the plan, and installs what is missing: `npm ci` in `console/`, `openjdk-17-jdk` with `apt-get` on Debian and Ubuntu (it asks for your `sudo` password; elsewhere it says what to install), and the SDK through `android doctor --fix`. `--dry-run` prints the plan only.
+  - It never creates the release keystore: run `hexactra android keystore init` once after it.
+  - The TUI cannot answer a `sudo` password prompt: it says to run the command in a terminal for that step.
 - JDK 17 or newer, and the Android SDK (platform 36, build-tools 36.0.0).
   - `hexactra android doctor` checks both.
   - `hexactra android doctor --fix` installs the SDK pieces. It never installs a JDK.

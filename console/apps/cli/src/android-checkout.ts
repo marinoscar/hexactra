@@ -141,8 +141,8 @@ export function noCheckoutMessage(checkout: AndroidCheckout, cwd: string, cloneH
     `       cd ${where}`,
     `  2. Install the console's dependencies, once per clone (Node 24):`,
     `       cd ${consoleAt} && npm ci`,
-    `  3. Run it again from the clone:`,
-    `       ${CLI_NAME} android`,
+    `  3. Check and install the rest (JDK, Android SDK):`,
+    `       ${CLI_NAME} android setup`,
     '',
     `Or stay in this folder and point ${CLI_NAME} at the clone:`,
     `  ${repoRootEnvVar()}=${where} ${CLI_NAME} android`,
@@ -203,6 +203,13 @@ export function withAndroidPreflight(register: (program: Command) => void): (pro
   return (program) => {
     register(program);
     const group = program.commands.find((command) => command.name() === 'android');
+    group?.command('setup')
+      .description('Check and install everything the Android build needs: console dependencies, a JDK and the Android SDK')
+      .option('--dry-run', 'Print the plan and run nothing')
+      .action(async (options: { dryRun?: boolean }) => {
+        const { androidSetupAction } = await import('./android-setup.command.js');
+        await androidSetupAction(options);
+      });
     group?.hook('preAction', (_this, action) => {
       const subcommand = subcommandUnder(group, action);
       androidPreflight(subcommand);

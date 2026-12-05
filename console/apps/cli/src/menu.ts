@@ -109,6 +109,15 @@ export const HEXACTRA_TUI_MENU: readonly TuiMenuNode[] = [
     order: 10,
     requiresLogin: false,
   },
+  {
+    kind: 'entry',
+    id: 'android-setup',
+    parent: 'developer-group',
+    route: 'android-setup',
+    label: 'Android setup: check and install dependencies',
+    order: 15,
+    requiresLogin: false,
+  },
   { kind: 'entry', id: 'invoke', parent: 'developer-group', route: 'invoke', label: 'Call an API endpoint', ellipsis: true, order: 20, loggedOut: false },
 
   // --- Account: logged in only ----------------------------------------------
