@@ -73,6 +73,9 @@ pub trait OsDesk: Send + Sync {
     async fn available(&self) -> bool;
     /// Whether the keyboard focus is in a (non-dialog) window of `pid`.
     async fn focused(&self, pid: u32) -> bool;
+    /// Give the keyboard to `pid`'s main window once (#1370): `true` when it
+    /// holds the focus after.
+    async fn raise(&self, pid: u32) -> bool;
     /// Where the pointer is.
     async fn pointer(&self) -> Option<Point>;
     /// Run `xdotool` with an argument vector that holds no text.
@@ -126,6 +129,9 @@ impl OsDesk for XDesk {
     }
     async fn focused(&self, pid: u32) -> bool {
         os_input::focus_is_process(pid).await
+    }
+    async fn raise(&self, pid: u32) -> bool {
+        hexactra_desktop_input::file_dialog::focus_window_of(pid).await
     }
     async fn pointer(&self) -> Option<Point> {
         os_input::pointer_location().await
@@ -311,8 +317,12 @@ impl Run<'_> {
     }
 
     /// The session's window holds the keyboard, and the tab is in front.
+    /// Not focused within [`FOCUS_WAIT`]: the window is given the keyboard
+    /// once (#1370; a freshly restarted browser need not have it) and the
+    /// wait runs again before the extension's keys are used instead.
     async fn wait_front(&mut self) -> Result<(), Stop> {
-        let end = Instant::now() + FOCUS_WAIT;
+        let mut raised = false;
+        let mut end = Instant::now() + FOCUS_WAIT;
         loop {
             let c = self
                 .step(json!({"type": "os_check"}))
@@ -322,7 +332,13 @@ impl Run<'_> {
                 return Ok(());
             }
             if Instant::now() >= end {
-                return Err(Stop::Fallback("window_not_focused".into()));
+                if raised || c["front"] != json!(true) {
+                    return Err(Stop::Fallback("window_not_focused".into()));
+                }
+                raised = true;
+                let _ = self.d.raise(self.pid).await;
+                end = Instant::now() + FOCUS_WAIT;
+                continue;
             }
             self.d.pause(100).await;
         }
@@ -1040,8 +1056,20 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 typed: Mutex::new(String::new()),
                 unavailable: false,
+                focus: Mutex::new(Focus::Held),
+                raises: Mutex::new(0),
             },
         )
+    }
+
+    /// Where the fake desktop's keyboard focus is (#1370).
+    #[derive(Clone, Copy, PartialEq)]
+    enum Focus {
+        Held,
+        /// Elsewhere until the window is raised.
+        UntilRaised,
+        /// Elsewhere, and a raise does not help.
+        Never,
     }
 
     impl FakeBrowser {
@@ -1139,6 +1167,8 @@ mod tests {
         calls: Mutex<Vec<String>>,
         typed: Mutex<String>,
         unavailable: bool,
+        focus: Mutex<Focus>,
+        raises: Mutex<usize>,
     }
 
     impl FakeDesk {
@@ -1159,7 +1189,15 @@ mod tests {
             !self.unavailable
         }
         async fn focused(&self, pid: u32) -> bool {
-            pid == 4242
+            pid == 4242 && *self.focus.lock().unwrap() == Focus::Held
+        }
+        async fn raise(&self, pid: u32) -> bool {
+            *self.raises.lock().unwrap() += 1;
+            let mut f = self.focus.lock().unwrap();
+            if pid == 4242 && *f == Focus::UntilRaised {
+                *f = Focus::Held;
+            }
+            *f == Focus::Held
         }
         async fn pointer(&self) -> Option<Point> {
             Some(self.world.lock().unwrap().pointer)
@@ -1251,6 +1289,55 @@ mod tests {
             .filter(|s| s["focus"] == json!(true) && s.get("landed").is_none())
             .count();
         assert!(guards >= 6, "{guards}");
+    }
+
+    #[tokio::test]
+    async fn an_unfocused_window_is_given_the_keyboard_once_and_the_secret_is_typed_with_the_node_keyboard(
+    ) {
+        // #1370: a freshly restarted browser's window need not hold the focus; the node asks for it instead of falling back.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        *d.focus.lock().unwrap() = Focus::UntilRaised;
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.result.unwrap()["method"], "os");
+        assert_eq!(*d.raises.lock().unwrap(), 1);
+        assert_eq!(*d.typed.lock().unwrap(), "p4ss!");
+    }
+
+    #[tokio::test]
+    async fn a_window_that_cannot_get_the_keyboard_falls_back_before_any_key() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        *d.focus.lock().unwrap() = Focus::Never;
+        let out = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await;
+        let Outcome::Fallback(why) = out else {
+            panic!("not a fallback: {out:?}");
+        };
+        assert_eq!(why, "window_not_focused");
+        assert_eq!(*d.raises.lock().unwrap(), 1);
+        assert!(d.typed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_focused_window_is_not_raised() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok);
+        assert_eq!(*d.raises.lock().unwrap(), 0);
     }
 
     #[tokio::test]
