@@ -44,6 +44,10 @@ export class FakeBrowser implements BrowserPort {
 
   /** Whether the page is busy (E58.9), asked at each check: a reason (`spinner`) or null. Not busy by default. */
   busy: () => string | null = () => null;
+  /** The page's signature at each busy check (#1361): null leaves the static check out (a page that cannot say). */
+  busySig: () => string | null = () => null;
+  /** Whether a password field shows at each busy check (#1361). */
+  busyPassword = false;
   /** How many times the page was asked whether it is busy. */
   busyReads = 0;
   /** Whether the page has an unticked "keep me signed in" box (E58.9). */
@@ -61,7 +65,7 @@ export class FakeBrowser implements BrowserPort {
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) {
       this.busyReads += 1;
       const why = this.busy();
-      return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why } } };
+      return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why, sig: this.busySig(), pw: this.busyPassword } } };
     }
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayBox } } };
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-confirm */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayConfirm.shift() ?? false } } };
