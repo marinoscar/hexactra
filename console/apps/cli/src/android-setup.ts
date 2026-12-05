@@ -55,6 +55,27 @@ export interface SetupStep {
   sudo?: boolean | undefined;
   /** A failure of this step stops the setup (the check at the end only reports). */
   blocking: boolean;
+  /**
+   * When the command exits non-zero, decide by this instead: `doctor --fix` exits non-zero
+   * for any failed check, a missing keystore included, though the SDK it installed is complete.
+   */
+  recheck?: { command: SetupCommand; passes: (stdout: string) => boolean } | undefined;
+}
+
+/** The doctor checks the SDK step is responsible for. */
+const SDK_CHECK_IDS = ['sdk', 'cmdline-tools', 'platform', 'build-tools', 'licenses'];
+
+/** Whether `android doctor --json` reports every SDK check as passing. */
+export function sdkChecksPass(stdout: string): boolean {
+  const start = stdout.indexOf('{');
+  if (start < 0) return false;
+  try {
+    const report = JSON.parse(stdout.slice(start)) as { checks?: { id: string; status: string }[] };
+    const checks = report.checks ?? [];
+    return SDK_CHECK_IDS.every((id) => checks.find((check) => check.id === id)?.status === 'pass');
+  } catch {
+    return false;
+  }
 }
 
 export interface SetupContext extends AndroidCheckoutContext {
@@ -161,6 +182,7 @@ export function planAndroidSetup(ctx: SetupContext = {}): SetupPlan {
       note: 'Installing what is missing: command-line tools, licences, platform and build-tools (nothing when they are there).',
       command: { file: self.file, args: [...self.args, 'android', 'doctor', '--fix'], cwd: root },
       blocking: true,
+      recheck: { command: { file: self.file, args: [...self.args, 'android', 'doctor', '--json'], cwd: root }, passes: sdkChecksPass },
     },
     {
       id: 'check',
@@ -194,6 +216,8 @@ export interface SetupRunOptions {
   /** Whether `sudo` can run without asking (cached credentials); the TUI cannot answer a prompt. */
   sudoWithoutPassword?: boolean | undefined;
   run?: ((command: SetupCommand, onLine?: (line: string) => void) => Promise<number>) | undefined;
+  /** Runs a command and returns its stdout (for a recheck). */
+  capture?: ((command: SetupCommand) => Promise<string>) | undefined;
 }
 
 export interface SetupStepResult {
@@ -226,6 +250,9 @@ const defaultRun: NonNullable<SetupRunOptions['run']> = (command, onLine) =>
     child.on('error', () => resolve(127));
     child.on('close', (code) => resolve(code ?? 1));
   });
+
+const defaultCapture: NonNullable<SetupRunOptions['capture']> = async (command) =>
+  spawnSync(command.file, command.args, { cwd: command.cwd, encoding: 'utf8' }).stdout ?? '';
 
 /** Whether `sudo` is usable without a password prompt. */
 export function sudoWithoutPassword(probe: NonNullable<SetupContext['probe']> = defaultProbe): boolean {
@@ -268,9 +295,15 @@ export async function runAndroidSetup(plan: SetupPlan, options: SetupRunOptions 
     const code = await run(step.command, options.onLine);
     if (code === 0) {
       results.push({ id: step.id, outcome: 'ran' });
+    } else if (step.recheck !== undefined && step.recheck.passes(await (options.capture ?? defaultCapture)(step.recheck.command))) {
+      // The checks this step owns pass; the non-zero exit was another check (a keystore not made yet).
+      results.push({ id: step.id, outcome: 'ran', detail: `complete (doctor exited with ${code} for a check outside this step)` });
+    } else if (!step.blocking) {
+      // The final check reports what is left; its exit code is not a failure of the setup.
+      results.push({ id: step.id, outcome: 'ran', detail: 'reported items to fix above' });
     } else {
       results.push({ id: step.id, outcome: 'failed', detail: `exited with code ${code}` });
-      if (step.blocking) stopped = `${step.title} failed`;
+      stopped = `${step.title} failed`;
     }
   }
   const blocking = (id: SetupStepId) => plan.steps.find((s) => s.id === id)?.blocking === true;

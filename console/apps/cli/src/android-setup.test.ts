@@ -13,6 +13,7 @@ import {
   formatSetupPlan,
   formatSetupResult,
   parseJavaMajor,
+  sdkChecksPass,
   planAndroidSetup,
   runAndroidSetup,
   type SetupCommand,
@@ -146,6 +147,28 @@ describe('running the Android setup', () => {
     expect(result.ok).toBe(false);
     expect(result.steps.map((s) => s.outcome)).toEqual(['done', 'failed', 'skipped', 'skipped', 'skipped']);
     expect(formatSetupResult(plan, result)).toContain('Not ready yet');
+  });
+
+  it('judges the SDK step by the SDK checks, not by doctor exiting non-zero for the keystore', async () => {
+    clone(true);
+    const plan = planAndroidSetup(ctx());
+    const report = (keystore: string, buildTools = 'pass') =>
+      JSON.stringify({
+        checks: [
+          ...['sdk', 'cmdline-tools', 'platform', 'licenses'].map((id) => ({ id, status: 'pass' })),
+          { id: 'build-tools', status: buildTools },
+          { id: 'keystore', status: keystore },
+        ],
+      });
+    const exit6 = async () => 6;
+    const ok = await runAndroidSetup(plan, { run: exit6, capture: async () => report('fail') });
+    expect(ok.steps.find((s) => s.id === 'sdk')).toMatchObject({ outcome: 'ran' });
+    expect(ok.steps.find((s) => s.id === 'check')).toMatchObject({ outcome: 'ran', detail: 'reported items to fix above' });
+    expect(ok.ok).toBe(true);
+    const bad = await runAndroidSetup(plan, { run: exit6, capture: async () => report('fail', 'fail') });
+    expect(bad.ok).toBe(false);
+    expect(bad.steps.find((s) => s.id === 'sdk')?.outcome).toBe('failed');
+    expect(sdkChecksPass('no json here')).toBe(false);
   });
 
   it('does not fail the setup when only the final check reports problems', async () => {
