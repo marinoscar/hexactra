@@ -11,33 +11,72 @@
   <a href="https://github.com/marinoscar/hexactra/actions/workflows/console-android.yml"><img src="https://github.com/marinoscar/hexactra/actions/workflows/console-android.yml/badge.svg" alt="Android CI"></a>
 </p>
 
-**hexactra** is a self-hosted computer-use runtime. It lets AI agents operate real, visible Chrome browsers with persistent sign-ins, the way a person would: they click, type, read the page and wait for you when they need a human. You assign the work from the web, your phone, a terminal or your own agent framework, and you watch every step.
+**hexactra** is a self-hosted personal agent that works with its owner's powers. It operates real, visible Chrome browsers with your sign-ins, your Google and Microsoft accounts, your files and the tools you connect, and picks the right one for each job. It learns a task once so the next run is faster and cheaper. You give it work from a chat, a saved task, a schedule, your phone, a terminal or another AI app, and you can watch and stop every step.
 
-- **Real browsers, never headless.** Real, headful Google Chrome with persistent profiles that keep their cookies and sign-ins.
-- **On machines you own, at home.** Browsers run on **nodes**, such as a mini PC on your residential network, because many sites block or challenge datacenter IPs. A node connects out over HTTPS to your console, with no inbound ports and no VPN, and runs **unattended** (its own desktop, nobody logged in) or **attended** (your own desktop and Chrome). See [docs/nodes.md](docs/nodes.md).
-- **A human in the loop by design.** CAPTCHAs, one-time codes, sign-ins and purchases come to you as handoffs; your answer resumes the run.
-- **The model never sees secrets.** You type codes and passwords into a handoff, and the runner types them into the page.
-- **One capability, every surface.** Web app (installable PWA), Android app, CLI and TUI, REST with a TypeScript SDK, and MCP for agent frameworks.
+- **Your powers, on your machines.** Real Google Chrome, never headless, with persistent profiles that keep their sign-ins. It runs on **nodes** you own, such as a mini PC on your home network, because many sites block datacenter IPs. A node connects out over HTTPS with no inbound ports, runs **unattended** (its own desktop) or **attended** (your desktop and Chrome), and updates itself between runs. See [docs/nodes.md](docs/nodes.md).
+- **Chat, tasks and runs.** Ask in chat. Save what works as a task with parameters and a schedule. Every run is a durable, stoppable record with a live plan of what the agent is doing.
+- **Secrets it uses but never sees.** Saved logins, identity details and cards come from the built-in store or Vault. Text-message codes are relayed by the Android app. The fabric types them into the page, and the model never sees them.
+- **It learns.** The Knowledge Graph turns a task's recorded steps into a procedure it can replay without the model, and repairs it with AI when a site changes. Memories and saved approvals keep what you taught it.
+- **You stay in control.** Stop takes effect before the next action. You can also pause, take over the browser, read a masked trace, record a run on video, and set per-task limits (allowed sites, confirmation before purchases).
+- **One capability, every surface.** Web app (installable PWA), Android app, CLI and TUI, REST with a TypeScript SDK, and MCP for agent frameworks and for ChatGPT and Claude.
 
 ---
 
 ## What you can do with it
 
+### Run work
+
 | Capability | What it means |
 |---|---|
-| **Tasks** | Save a goal with a browser profile, an agent policy, the sites it may visit, and confirmation before purchases. |
-| **Agent policies** | Choose which models a run uses (Fast, Standard or Frontier tiers, escalating when it is stuck) and how much it may spend: budgets for actions, model calls, time, tokens and cost, each optionally unlimited. Four built-ins, a default per user, JSON export and import, and a live budget meter on every run. See [Agent policies](console/README.md#agent-policies). |
-| **Runs (the AI goal runner)** | Start a task and the server-side runner works the browser step by step: observe, reason, act, verify. Every run is a durable state machine you can cancel at any time. |
-| **Connections and web search** | Connect your Google and Microsoft accounts and MCP servers, and let the agent search the web and read public pages without the browser. What you switch on is available to every task and chat; each send or change still asks you. Every connection and search provider has a Test that says what is wrong and how to fix it. |
-| **Live run view** | Watch steps stream in with a live screenshot, and take over the browser yourself when you want to. |
+| **Chat** | Ask, clarify, run, and save the result as a task, all in one thread. The chat finds the right saved task and can run a task over a batch of inputs. See [chat](console/docs/chat.md). |
+| **Tasks** | A goal with parameters, the node and profile it runs on, an agent policy, allowed sites, confirmation before purchases, a schedule in your time zone, and deliveries after the run. The [task builder](console/docs/task-builder.md) drafts one by interviewing you, and ["Improve this task"](console/docs/task-improver.md) refines it from its runs. |
+| **Runs (the AI goal runner)** | The server-side runner works step by step: observe, reason, act, verify. It keeps a **plan** you watch live. Every run is a durable state machine you can stop at any time. See [runner](console/docs/runner.md) and [runs](console/docs/runs.md). |
+| **Live run view** | The browser as a live stream, the plan with the item in progress, where the time is going, and **Take over** when you want the browser yourself. |
 | **Inbox (handoffs)** | Everything agents are waiting for (a CAPTCHA, a code, a sign-in, a confirmation) in one place. Answer it and the run continues. |
-| **Schedules** | Run tasks on a cron schedule in your time zone. |
-| **Notifications** | Run results and handoffs by web notification, email, Web Push and the Android app. Stop a run or approve a step straight from the notification. |
+| **Files** | Download from sites, keep files for 24 hours, upload to sites and accounts, read PDF, Word and Excel, and write formatted documents. See [files](console/docs/files.md). |
+| **Web search and skills** | Swappable search providers with their keys in the Vault ([web search](console/docs/web-search.md)), and [skills](console/docs/skills.md) you write once and every run can read. |
+
+### Know you
+
+| Capability | What it means |
+|---|---|
+| **Secrets** | Saved logins, identity details and cards from the built-in store or HashiCorp Vault. A secret is released only for the exact site open in the browser, and a card only with your approval per merchant and amount. See [secrets](console/docs/secrets.md), [text-message codes](console/docs/phone-codes.md). |
+| **Memories and saved approvals** | Facts about you that runs reuse, and approvals you ticked once (a site, a category, a label). Only your own act creates either. See [memories](console/docs/memories.md), [approvals](console/docs/approvals.md). |
+| **Knowledge Graph** | Learns a task's procedure from what the server recorded, replays it without the model, reuses it across goals on the same site, keeps site facts, and repairs it with AI. Off by default. See [knowledge graph](console/docs/knowledge-graph.md). |
+
+### Act across your accounts
+
+| Capability | What it means |
+|---|---|
+| **Connections** | Your Google and Microsoft accounts (mail, calendar, documents, sheets, Drive) and MCP servers over HTTPS. Mail is sent as formatted HTML. What you switch on is available to every task and chat, and a write the goal needs goes ahead; switch a capability off to stop it. Every connection has a Test and Diagnostics. See [connections](console/docs/connections.md). |
+| **Deliveries and notifications** | Results after a run to recipients you fixed, plus web notifications, email, Web Push and the Android app. Stop a run or approve a step straight from a notification. See [deliveries](console/docs/deliveries.md). |
 | **Webhooks and alerts** | Signed outbound webhooks for run and schedule events. Alerts fire for an offline browser host, a schedule failing several times in a row, or a user over a token or budget limit. |
 | **External agents** | Your own agent drives a browser through the console, and the console records it as a run: you see each step, can stop it, and answer its handoffs. |
-| **Fleet** | Enroll browser hosts, run several named profiles per host, drain, revoke and restart them, and open a gated web viewer on any browser. |
+
+### Trust and control
+
+| Capability | What it means |
+|---|---|
+| **Stop, Pause and crash safety** | Every tool goes through one wrapper that checks Stop and Pause first. A payment, a typed secret or a send is recorded as an intent before it happens and is never repeated when its outcome is unknown. |
+| **Trace, export and recordings** | A masked step-by-step trace with JSON and PDF export, and an opt-in video of a run that only its owner can play, with an admin retention setting. See [recordings](console/docs/recordings.md). |
+| **Agent policies** | Choose which models a run uses (Fast, Standard or Frontier tiers, escalating when it is stuck) and how much it may spend: budgets for actions, model calls, time, tokens and cost, each optionally unlimited. See [Agent policies](console/README.md#agent-policies). |
+| **Reliability** | Sign-in routines and health checks, a pre-flight before a run, a model guard, and a weekly review of your runs. See [runs](console/docs/runs.md#health-checks). |
+
+### Measure
+
+| Capability | What it means |
+|---|---|
+| **Usage and cost** | Token and cost reporting per run, task, model and user, with rollups and price overrides. See [usage](console/docs/usage.md). |
+| **Run analytics** | A runs dashboard (yours and, for admins, everyone's), run statistics, and a dataset export for analysis. See [runs](console/docs/runs.md#exporting-runs-as-a-dataset). |
+| **Benchmarks** | A challenge site run under several agent policies on a real node, graded from the site's state, with a scorecard of success, tokens and cost. See [benchmark](console/docs/benchmark.md). |
+
+### Operate
+
+| Capability | What it means |
+|---|---|
+| **Fleet** | Enroll nodes, run several named profiles per node, drain, revoke and restart them, and open a gated web viewer on any browser. Nodes update themselves between runs. |
 | **Standalone extension** | The Chrome extension is also an AI browser assistant on its own: side-panel chat with your own OpenAI-compatible provider, no server required. |
-| **Operations** | Sign-in with roles and personal access tokens, an encrypted credential store, OpenTelemetry traces and metrics with a browser-agent dashboard, the admin Doctor, database backup and restore. |
+| **Operations** | Sign-in with roles and personal access tokens, OpenTelemetry traces and metrics with a browser-agent dashboard, the admin Doctor, database backup and restore. |
 
 ## Use it from anywhere
 
@@ -88,7 +127,10 @@ flowchart LR
 
 ## Get started
 
-**Install the `hexactra` CLI** (Node 24; it updates in place when re-run):
+**1. Run the console on a server** (console and fabric in one Compose stack, with an optional bundled browser host):
+[console/docs/runbooks/vps-stack.md](console/docs/runbooks/vps-stack.md)
+
+**2. Install the `hexactra` CLI** (Node 24; it updates in place when re-run):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/marinoscar/hexactra/main/install.sh | bash
@@ -106,18 +148,16 @@ Re-running the same command updates the CLI. It prints the current and the new v
 
 Install options, commands and screenshots: [console/apps/cli/README.md](console/apps/cli/README.md).
 
-
-**Run the console on a server** (console and fabric in one Compose stack, with an optional bundled browser host):
-[console/docs/runbooks/vps-stack.md](console/docs/runbooks/vps-stack.md)
-
-**Add a node at home** (the primary way to run browsers). On a Linux machine on your home network, with the CLI logged in to your console:
+**3. Add a node at home** (the primary way to run browsers). On a Linux machine on your home network, with the CLI logged in to your console:
 
 ```bash
-hexactra agent install                       # today: a browser host in your desktop session
-# planned (epic #333): hexactra agent install --mode unattended|attended|both
+hexactra agent install --mode unattended   # its own desktop from boot; or --mode attended (your desktop and Chrome), or both
+hexactra agent update                      # once: after that the node updates itself between runs
 ```
 
-The node model, modes, security and troubleshooting: [docs/nodes.md](docs/nodes.md).
+The node model, modes, automatic updates, security and troubleshooting: [docs/nodes.md](docs/nodes.md).
+
+### For developers
 
 **Drive your own signed-in Chrome on a Linux desktop**, from the `hexactra-fabric` CLI or the `hexactra-mcp` MCP server:
 
@@ -190,7 +230,7 @@ pnpm --filter @hexactra/sdk --filter @hexactra/chrome-extension test
 python3 scripts/ci/validate-contracts.py
 
 # Console (Node 24)
-cd console && npm ci && npm run platform:check && npm run typecheck && npm test && npm run build
+cd console && npm ci && npm run platform:check && npm run build:packages && npm run typecheck && npm test && npm run build
 ```
 
 CI runs all of the above (`.github/workflows/ci.yml`, `console.yml`), plus the Android build (`console-android.yml`).
@@ -201,12 +241,18 @@ Work is tracked in GitHub issues (epics `[EPIC Exx]` with child tasks). Contribu
 
 The agent works with its owner's full powers on the owner's own machines ([VISION.MD §27](VISION.MD)), so the controls are the owner's: Stop, takeover, a durable record of every step, and per-task opt-ins (allowed sites, confirmation before purchases). Hosted assistants (ChatGPT, Claude) connect with OAuth and get only the scopes the owner ticks; on the public internet the console rate limits `/api/mcp`, has one switch that cuts every external app off, asks the owner to approve an app's sensitive browser actions (secrets, password and payment forms, sensitive sites, the desktop, network-reaching JavaScript) where they are signed in, never hands a token to a model, and keeps an audit trail of every app's tool calls. How to expose only what must be public: [console/docs/runbooks/public-exposure.md](console/docs/runbooks/public-exposure.md); the threat model: [console/docs/security-hosted-clients.md](console/docs/security-hosted-clients.md). The fabric's own security: [docs/security.md](docs/security.md).
 
+**Secrets.** A stored secret is fetched and typed by the fabric. It never enters a model's context, a step, a log, a span, a screenshot or an export. It is released only for the exact site open in the browser at the moment of typing, and a card needs your approval per merchant with an amount limit. An unreachable secrets provider makes the agent ask you; it never fails a run on its own. Threat model: [console/docs/security-secrets.md](console/docs/security-secrets.md).
+
 ## Documentation
 
 | Topic | Read |
 |---|---|
 | Product vision and architecture | [VISION.MD](VISION.MD) |
 | Console: features, layout, run it locally | [console/README.md](console/README.md) |
+| Chat, tasks and runs: the runner, the run plan, the run page, export | [console/docs/chat.md](console/docs/chat.md), [console/docs/runner.md](console/docs/runner.md), [console/docs/runs.md](console/docs/runs.md) |
+| Connections, deliveries and files | [console/docs/connections.md](console/docs/connections.md), [console/docs/deliveries.md](console/docs/deliveries.md), [console/docs/files.md](console/docs/files.md) |
+| Knowledge Graph, memories and approvals | [console/docs/knowledge-graph.md](console/docs/knowledge-graph.md), [console/docs/memories.md](console/docs/memories.md), [console/docs/approvals.md](console/docs/approvals.md) |
+| Usage, cost and benchmarks | [console/docs/usage.md](console/docs/usage.md), [console/docs/benchmark.md](console/docs/benchmark.md) |
 | Console operations, capacity, VPS stack, Android app | [console/docs/runbooks/](console/docs/runbooks/) |
 | MCP and agent-framework recipes | [console/docs/mcp.md](console/docs/mcp.md), [console/docs/agent-frameworks.md](console/docs/agent-frameworks.md) |
 | Hosted AI apps on the public internet: exposure runbook, threat model | [console/docs/runbooks/public-exposure.md](console/docs/runbooks/public-exposure.md), [console/docs/security-hosted-clients.md](console/docs/security-hosted-clients.md) |
