@@ -41,6 +41,8 @@ pub const SIGN_IN_FOR: Duration = Duration::from_secs(300);
 pub const KEY_PAUSE_MS: (u64, u64) = (45, 120);
 /// How long the button is held for a click, in ms.
 pub const PRESS_HOLD_MS: (u64, u64) = (60, 120);
+/// The pause before a secret's second attempt with the node's keyboard (#1377).
+pub const RETRY_PAUSE_MS: u64 = 400;
 /// How long the agent waits for the session's window to hold the focus.
 pub const FOCUS_WAIT: Duration = Duration::from_millis(1500);
 /// The longest text typed this way (a username, a password, a code).
@@ -677,7 +679,43 @@ impl OsSignIn {
 
     /// Run `action` with the node's keyboard and mouse, if it is one of this
     /// path's and the node can. The caller holds the node's desktop lock.
+    ///
+    /// A secret whose first attempt stopped before its first character
+    /// (`Fallback`: nothing was typed) is tried once more from the start
+    /// (#1377): a password typed with the browser's debugger is the one
+    /// way bot-protected sign-ins refuse, so the debugger is the last resort.
     pub async fn run(
+        &self,
+        profile: &str,
+        b: &dyn OsBrowser,
+        d: &dyn OsDesk,
+        action: &RemoteAction,
+        deadline: DateTime<Utc>,
+    ) -> Outcome {
+        let first = self.run_once(profile, b, d, action, deadline).await;
+        let Outcome::Fallback(why) = first else {
+            return first;
+        };
+        let sensitive = matches!(
+            action,
+            RemoteAction::Type {
+                sensitive: true,
+                ..
+            }
+        );
+        if !sensitive || why == "browser_process_unknown" || why == "long_text" || why == "no_time"
+        {
+            return Outcome::Fallback(why);
+        }
+        tracing::info!(why = %why, "the node's keyboard did not start; trying it once more");
+        d.pause(RETRY_PAUSE_MS).await;
+        match self.run_once(profile, b, d, action, deadline).await {
+            Outcome::Fallback(again) => Outcome::Fallback(again),
+            other => other,
+        }
+    }
+
+    async fn run_once(
         &self,
         profile: &str,
         b: &dyn OsBrowser,
@@ -1037,6 +1075,8 @@ mod tests {
         legacy: bool,
         landed: &'static str,
         origin: &'static str,
+        /// `os_begin` fails this many times first (#1377).
+        begin_fails: Mutex<usize>,
     }
 
     fn fakes() -> (FakeBrowser, FakeDesk) {
@@ -1050,6 +1090,7 @@ mod tests {
                 legacy: false,
                 landed: "holds",
                 origin: "https://signin.example.test",
+                begin_fails: Mutex::new(0),
             },
             FakeDesk {
                 world,
@@ -1104,7 +1145,14 @@ mod tests {
             }
             let mut w = self.world.lock().unwrap();
             match step["type"].as_str().unwrap() {
-                "os_begin" => okv(json!({"tab_id": 7, "window_id": 1, "origin": self.origin})),
+                "os_begin" => {
+                    let mut n = self.begin_fails.lock().unwrap();
+                    if *n > 0 {
+                        *n -= 1;
+                        return err("busy".into());
+                    }
+                    okv(json!({"tab_id": 7, "window_id": 1, "origin": self.origin}))
+                }
                 "os_target" => {
                     w.targets += 1;
                     let r = w.rect;
@@ -1322,8 +1370,43 @@ mod tests {
             panic!("not a fallback: {out:?}");
         };
         assert_eq!(why, "window_not_focused");
-        assert_eq!(*d.raises.lock().unwrap(), 1);
+        // Once per attempt: the secret is tried twice (#1377).
+        assert_eq!(*d.raises.lock().unwrap(), 2);
         assert!(d.typed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_secret_whose_first_attempt_did_not_start_is_typed_with_the_node_keyboard_on_the_second(
+    ) {
+        // #1377: the password fell back to the debugger after one failed start; the node tries its own keyboard once more first.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        *b.begin_fails.lock().unwrap() = 1;
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.result.unwrap()["method"], "os");
+        assert_eq!(*d.typed.lock().unwrap(), "p4ss!");
+    }
+
+    #[tokio::test]
+    async fn a_secret_that_cannot_start_twice_falls_back_with_the_reason_and_nothing_typed() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        *b.begin_fails.lock().unwrap() = 2;
+        let out = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await;
+        let Outcome::Fallback(why) = out else {
+            panic!("not a fallback: {out:?}");
+        };
+        assert!(why.starts_with("begin:"), "{why}");
+        assert!(d.typed.lock().unwrap().is_empty());
+        assert_eq!(b.count("os_begin"), 2);
     }
 
     #[tokio::test]
