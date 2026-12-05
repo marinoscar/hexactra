@@ -11,7 +11,9 @@ import {
   androidPreflight,
   applyAndroidCheckout,
   locateAndroidCheckout,
+  cloneOfThisCli,
   missingDependenciesMessage,
+  noCheckoutMessage,
   repoRootEnvVar,
 } from './android-checkout.js';
 import { androidScreenNotice } from './android.screen.js';
@@ -161,6 +163,32 @@ describe('`android release` through the CLI (#478)', () => {
     expect(err).toContain(`cd ${consoleDir} && npm ci`);
     const { readFileSync } = await import('node:fs');
     expect(readFileSync(versionFile, 'utf8')).toBe('versionName=1.0.0\nversionCode=1\n');
+  });
+});
+
+describe('the wrong-folder instructions', () => {
+  const outside = { root: undefined, nested: false, explicit: false };
+
+  it('lists the steps with the clone this CLI runs from', () => {
+    const message = noCheckoutMessage(outside, '/tmp/elsewhere', '/home/me/git/hexactra');
+    expect(message).toContain('/tmp/elsewhere is not inside the hexactra repository');
+    expect(message).toContain('cd /home/me/git/hexactra');
+    expect(message).toContain(`cd ${join('/home/me/git/hexactra', 'console')} && npm ci`);
+    expect(message).toContain(`${repoRootEnvVar()}=/home/me/git/hexactra`);
+  });
+
+  it('uses a placeholder when the clone is unknown, and tells how to fix a bad override', () => {
+    expect(noCheckoutMessage(outside, '/tmp/x')).toContain('cd <path to your hexactra clone>');
+    const explicit = noCheckoutMessage({ ...outside, explicit: true }, '/tmp/x');
+    expect(explicit).toContain(`${repoRootEnvVar()} does not point at the hexactra repository`);
+    expect(explicit).toContain(`unset ${repoRootEnvVar()}`);
+  });
+
+  it('finds the clone from where the CLI lives', () => {
+    clone({ installed: true });
+    expect(cloneOfThisCli({ cliPath: join(consoleDir, 'apps', 'android', 'version.properties') })).toBe(repo);
+    expect(cloneOfThisCli({ cliPath: join(tree, 'elsewhere') })).toBeUndefined();
+    expect(cloneOfThisCli({ cliPath: join(tree, 'missing', 'cli.js') })).toBeUndefined();
   });
 });
 

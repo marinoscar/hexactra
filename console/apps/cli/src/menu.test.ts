@@ -69,7 +69,7 @@ describe('the TUI menu', () => {
       'Deploy: install, update, doctor, status',
       'Server status: URL, signed-in user, token expiry',
     ]);
-    expect(rows('developer-group', true)).toEqual(['Android app: doctor, bump, build, publish, releases', 'Call an API endpoint…']);
+    expect(rows('developer-group', true)).toEqual(['Android app: doctor, bump, build, publish, releases', 'Android setup: check and install dependencies', 'Call an API endpoint…']);
     expect(rows('account-group', true)).toEqual(['Switch account or server…', 'Log out']);
   });
 
@@ -77,23 +77,26 @@ describe('the TUI menu', () => {
     expect(rows('agent-group', false)).toEqual(['This machine as a browser node: dashboard, install, logs, doctor']);
     expect(rows('worker-group', false)).toEqual(['Worker node on this machine: dashboard, doctor, logs, enroll']);
     expect(rows('server-group', false)).toEqual(['Deploy the console on this server', 'Server status: URL, signed-in user, token expiry']);
-    expect(rows('developer-group', false)).toEqual(['Android app: doctor, bump, build, publish, releases']);
+    expect(rows('developer-group', false)).toEqual([
+      'Android app: doctor, bump, build, publish, releases',
+      'Android setup: check and install dependencies',
+    ]);
     expect(rows('account-group', false)).toEqual([]);
   });
 
   it('reaches every screen once logged in, and synthesises none at the root', () => {
     const routes = allScreens().map((screen) => screen.route);
-    expect(routes).toHaveLength(12);
+    expect(routes).toHaveLength(13);
     expect(new Set(reachable(true))).toEqual(new Set(routes));
     expect(tree.entries.filter((entry) => entry.synthesised)).toEqual([]);
   });
 
   it('logged out, reaches only what works without a server', () => {
-    expect(reachable(false).sort()).toEqual(['agent', 'android', 'deploy', 'login', 'node', 'status']);
+    expect(reachable(false).sort()).toEqual(['agent', 'android', 'android-setup', 'deploy', 'login', 'node', 'status']);
   });
 
   it('does not login-gate the entries shown logged out', () => {
-    for (const route of ['login', 'agent', 'node', 'deploy', 'status', 'android']) {
+    for (const route of ['login', 'agent', 'node', 'deploy', 'status', 'android', 'android-setup']) {
       expect(tuiRouteRequiresLogin(route, tree), route).toBe(false);
     }
     for (const route of ['inbox', 'runs', 'fleet', 'jobs', 'invoke', 'logout']) {

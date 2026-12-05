@@ -10,6 +10,7 @@ import { BRAND_TUI_MENU_ROOT, BRAND_TUI_THEME } from './brand.js';
 import { agentCommand } from './agent/agent.command.js';
 import { agentScreen } from './agent/agent.tui.js';
 import { withAndroidPreflight } from './android-checkout.js';
+import { androidSetupScreen } from './android-setup.tui.js';
 import { androidScreen } from './android.tui.js';
 import { devCommand } from './dev.command.js';
 import { EDGE_WEBSOCKETS_STEPS } from './edge-websockets.step.js';
@@ -100,7 +101,7 @@ export const APP_CLI_OPTIONS: CreateCliOptions = {
   // `android`: build, version and release the Android app (apps/android) through the platform's group,
   // behind this app's folder check (#478): the app is in console/, and a build needs `npm ci` there.
   extraCommands: [bundledHostCommand, devCommand, fabricCommand, fleetCommand, agentCommand, runsCommand, insightsCommands, policiesCommand, usageCommand, benchmarksCommand, memoriesCommand, skillsCommand, filesCommand, kgraphCommand, connectionsCommand, webSearchCommand, appsCommand, inboxCommand, questionsCommand, mcpCommand, withAndroidPreflight(androidCommand({ identity: ANDROID_IDENTITY_SOURCE }))],
-  tuiScreens: [inboxScreen, runsScreen, fleetScreen, agentScreen, androidScreen],
+  tuiScreens: [inboxScreen, runsScreen, fleetScreen, agentScreen, androidScreen, androidSetupScreen],
   // The hexactra brand (docs/brand): its colours, and the Trace mark with the wordmark atop the menu.
   tuiTheme: BRAND_TUI_THEME,
   tuiMenuRoot: BRAND_TUI_MENU_ROOT,
