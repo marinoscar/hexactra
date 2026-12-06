@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const round = (n) => Math.round(n * 1000) / 1000;
 import { fileURLToPath } from 'node:url';
 
-import { analyze, elementsOf, reportLines, spread, summaryKey, tablesOf } from './analyze-dataset.mjs';
+import { analyze, byModeOf, elementsOf, reportLines, spread, summaryKey, tablesOf } from './analyze-dataset.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./analyze-dataset.mjs', import.meta.url));
 const run = (id, over = {}) => ({ run_id: id, status: 'succeeded', stop_reason: 'finished', task_id: 't1', task_name: 'Check fares', steps: 10, total_tokens: 1000, cost_usd: 0.01, cost_known: true, working_ms: 60_000, ...over });
@@ -166,4 +166,53 @@ test('the report prints the finding section, and says when the file has no mark 
   assert.ok(i > 0);
   assert.match(lines[i + 1], /steps spent finding elements .* selectors that matched nothing/);
   assert.match(lines[i + 2], /No mark coverage in this file/);
+});
+
+/** E62.13: a file with the decision-model columns: two comparisons and one run of each mode on its own. */
+function modeFixture() {
+  const f = fixture();
+  const dm = (id, over) => run(id, { agent_mode: 'standard', agent_mode_source: 'task', comparison_id: null, steps_by_llm: 10, steps_by_decision_model: 0, steps_by_procedure: 0, decision_model_calls: 0, decision_model_cost_usd_estimate: 0, ...over });
+  f.datasets.runs.rows = [
+    dm('s1', { comparison_id: 'c1', steps: 10, cost_usd: 0.1, working_ms: 100_000 }),
+    dm('d1', { agent_mode: 'decision_model', comparison_id: 'c1', steps: 8, cost_usd: 0.04, working_ms: 40_000, steps_by_llm: 3, steps_by_decision_model: 4, steps_by_procedure: 1, decision_model_calls: 6, decision_model_cost_usd_estimate: 0.0004 }),
+    dm('s2', { comparison_id: 'c2', status: 'failed', stop_reason: 'stalled', steps: 20, cost_usd: 0.2 }),
+    dm('d2', { agent_mode: 'decision_model', comparison_id: 'c2', steps: 6, cost_usd: 0.03, steps_by_llm: 2, steps_by_decision_model: 4, decision_model_cost_usd_estimate: 0.0002 }),
+    // A run from before the decision model (its cells say standard) and a live decision-model run (left out).
+    dm('s3', { steps: 12, cost_usd: 0.1 }),
+    dm('d3', { agent_mode: 'decision_model', status: 'running', stop_reason: null }),
+  ];
+  return f;
+}
+
+test('by mode (E62.13): null without the agent_mode column', () => {
+  assert.equal(analyze(fixture()).byMode, null);
+  assert.equal(byModeOf([{ run_id: 'x', status: 'succeeded' }]), null);
+});
+
+test('by mode (E62.13): per mode over the finished runs, with the deciders and the comparisons', () => {
+  const b = analyze(modeFixture()).byMode;
+  const [std, dm] = b.modes;
+  assert.deepEqual([std.mode, std.runs, std.succeeded, std.successRate, std.costUsd, std.decisionModelCostUsdEstimate], ['standard', 3, 2, 0.667, 0.4, 0]);
+  assert.deepEqual([dm.mode, dm.runs, dm.succeeded, dm.successRate, dm.costUsd, dm.decisionModelCostUsdEstimate], ['decision_model', 2, 2, 1, 0.07, 0.0006]);
+  assert.equal(dm.costPerSuccessUsd, 0.0353);
+  assert.deepEqual(dm.deciders, { llm: 5, decision_model: 8, procedure: 1 });
+  assert.equal(dm.decisionModelShare, round(8 / 14));
+  assert.equal(dm.stepsP50, 7);
+  assert.equal(std.stepsP50, 12);
+  assert.deepEqual([b.comparisons.count, b.comparisons.bothSucceeded, b.comparisons.onlyDecisionModelSucceeded, b.comparisons.onlyStandardSucceeded, b.comparisons.neither], [2, 1, 1, 0, 0]);
+  assert.deepEqual(b.comparisons.items.map((c) => [c.comparisonId, c.standard.runId, c.decisionModel.runId]), [['c1', 's1', 'd1'], ['c2', 's2', 'd2']]);
+});
+
+test('by mode (E62.13): the report prints the section from the command line', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hx-analyze-mode-'));
+  const file = join(dir, 'runs.json');
+  writeFileSync(file, JSON.stringify(modeFixture()));
+  const lines = execFileSync(process.execPath, [SCRIPT, file], { encoding: 'utf8' }).split('\n');
+  const i = lines.indexOf("By agent mode (finished runs; the decision model's cost is an estimate):");
+  assert.ok(i > 0);
+  assert.match(lines[i + 1], /^  Standard\s+3 runs\s+67% ok\s+\$0\.4000 \+ \$0\.0000 est\..*steps by LLM 30, decision model 0, procedure 0$/);
+  assert.match(lines[i + 2], /^  Decision model\s+2 runs\s+100% ok\s+\$0\.0700 \+ \$0\.0006 est\..*steps by LLM 5, decision model 8, procedure 1$/);
+  assert.equal(lines[i + 3], '  Comparisons: 2 (both succeeded 1, only the decision model 1, only Standard 0, neither 0)');
+  // A file without the columns prints no such section.
+  assert.ok(!reportLines(analyze(fixture())).some((l) => l.startsWith('By agent mode')));
 });
