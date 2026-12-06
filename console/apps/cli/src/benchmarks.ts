@@ -112,13 +112,28 @@ export interface ScorecardView {
   k: number;
   totals: { costUsd: number; costKnown: boolean; inputTokens: number; outputTokens: number; cachedInputTokens: number; totalTokens: number; modelCalls: number; counts: ScoreMetricsView['counts'] };
   ranking: { rank: number; ref: string; label: string }[];
-  policies: { ref: string; label: string; rank: number; metrics: ScoreMetricsView; score?: ScoreView; categories: { category: string; label: string; metrics: ScoreMetricsView }[] }[];
+  policies: { ref: string; label: string; rank: number; metrics: ScoreMetricsView; score?: ScoreView; categories: { category: string; label: string; metrics: ScoreMetricsView }[]; decisionModel?: DecisionArmView }[];
   /** Absent on a console older than the Benchmark Score (#871). */
   scoring?: { defaultPreset: string; presets: { id: string; label: string; weights: Record<string, number> }[] };
   /** The Files line (#1161): the file challenges per policy; null without a file challenge, absent from an older console. */
   files?: FilesLineView | null;
   /** The Regressions section (E61.1): the lessons challenges per policy; null without one, absent from an older console. */
   regressions?: RegressionsView | null;
+}
+
+/** A benchmark arm's agent mode and the decision model's numbers (E62.17, #1460); absent for a plain Standard arm and from an older console. */
+export interface DecisionArmView {
+  agentMode: 'standard' | 'decision_model';
+  reason: 'admin_off' | 'no_key' | 'user_off' | 'compare' | null;
+  live: string[];
+  trials: { decisionModel: number; forcedStandard: number; reasons: Partial<Record<'admin_off' | 'no_key', number>> };
+  calls: number;
+  failures: number;
+  estimatedCostUsd: number;
+  latencyMs: { p50: number | null; p95: number | null };
+  acted: number;
+  d1: { agreement: RateView };
+  wouldAct: { rounds: number; d1: number; d3: number; agreement: RateView };
 }
 
 /** The Regressions section of a scorecard (E61.1, #1386): each lessons challenge per policy, with its origin. */
@@ -304,6 +319,33 @@ export function regressionsText(s: Pick<ScorecardView, 'regressions' | 'policies
   return lines;
 }
 
+const ARM_REASONS: Record<NonNullable<DecisionArmView['reason']>, string> = {
+  admin_off: 'the administrator had turned the decision model off',
+  no_key: 'the decision backend had no key',
+  user_off: 'your own decision model switch was off',
+  compare: 'its policy says Compare, and a benchmark arm runs one mode',
+};
+
+/** The Decision model block (E62.17): each arm whose policy asked for the decision model. Empty for an all-Standard benchmark. */
+export function decisionModelText(s: Pick<ScorecardView, 'policies'>): string[] {
+  const arms = s.policies.filter((p) => p.decisionModel);
+  if (!arms.length) return [];
+  const lines = ['', 'Decision model  (estimated cost, not in the cost above; agreement: D1 against the LLM\'s own step in that round)'];
+  for (const p of arms) {
+    const a = p.decisionModel!;
+    if (a.agentMode === 'standard') {
+      lines.push(`  ${p.label.slice(0, 22).padEnd(22)} Standard: ${a.reason ? ARM_REASONS[a.reason] : 'its policy says Standard'}`);
+      continue;
+    }
+    const forced = a.trials.forcedStandard ? `; ${a.trials.forcedStandard} trial(s) ran Standard (${Object.entries(a.trials.reasons).map(([r, n]) => `${r} ${n}`).join(', ')})` : '';
+    const ms = (v: number | null) => (v === null ? '-' : `${Math.round(v)} ms`);
+    lines.push(`  ${p.label.slice(0, 22).padEnd(22)} Decision model, ${a.live.length ? `live points: ${a.live.join(', ')}` : 'shadow'}${forced}`);
+    lines.push(`      ${int(a.calls)} calls (${a.failures} failed), p50 ${ms(a.latencyMs.p50)}, p95 ${ms(a.latencyMs.p95)}, ${usd(a.estimatedCostUsd)} estimated; D1 agreed with the LLM ${a.d1.agreement.n ? rate(a.d1.agreement) : 'n/a'}`);
+    lines.push(`      would have decided ${a.wouldAct.rounds} round(s) (D1 ${a.wouldAct.d1}, D3 ${a.wouldAct.d3})${a.wouldAct.agreement.n ? `, agreeing ${rate(a.wouldAct.agreement, false)}` : ''}; took ${a.acted} step(s)`);
+  }
+  return lines;
+}
+
 /** Why an unsupported trial was not attempted: its capability check's sentence (#1159), or null. */
 export const unsupportedReason = (t: Pick<BenchmarkTrialView, 'verdict' | 'checks'>): string | null => (t.verdict === 'unsupported' ? (t.checks?.find((c) => c.name === 'capability' && !c.pass)?.detail ?? null) : null);
 
@@ -357,6 +399,7 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
     }
   }
   lines.push(...filesText(s));
+  lines.push(...decisionModelText(s));
   return lines;
 }
 

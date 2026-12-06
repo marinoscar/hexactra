@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { benchmarkRequest, benchmarksCommand, setBenchmarkExportTarget, setBenchmarkPollMs } from './benchmarks.command.js';
-import { comparisonText, deltaLine, exportFilename, filesText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
+import { comparisonText, decisionModelText, deltaLine, exportFilename, filesText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
 import { setConsoleApiFactory } from './console-api.js';
 
 resetCliForTests();
@@ -700,5 +700,36 @@ describe('hexactra benchmarks', () => {
     const { out } = await run('benchmarks', 'cancel', ID);
     expect(seen[0]!.method).toBe('POST');
     expect(out).toContain('cancelled: 2/4 passed, 8 skipped, $1.50 spent');
+  });
+});
+
+describe('the Decision model block (E62.17, #1460)', () => {
+  const arm = (o: Partial<NonNullable<ScorecardView['policies'][number]['decisionModel']>> = {}): NonNullable<ScorecardView['policies'][number]['decisionModel']> => ({
+    agentMode: 'decision_model',
+    reason: null,
+    live: [],
+    trials: { decisionModel: 2, forcedStandard: 1, reasons: { admin_off: 1 } },
+    calls: 1234,
+    failures: 2,
+    estimatedCostUsd: 0.0123,
+    latencyMs: { p50: 180, p95: 420.4 },
+    acted: 0,
+    d1: { agreement: r(24, 30) },
+    wouldAct: { rounds: 12, d1: 10, d3: 2, agreement: r(9, 10) },
+    ...o,
+  });
+
+  it("prints each arm's mode and the decision model's numbers, and nothing for a Standard-only benchmark", () => {
+    const card = scorecard();
+    const policies = [{ ...card.policies[0]!, label: 'Balanced ( Decision )', decisionModel: arm() }, { ...card.policies[0]!, ref: 'p2', label: 'Economy', decisionModel: arm({ agentMode: 'standard', reason: 'compare' }) }];
+    const lines = decisionModelText({ policies });
+    expect(lines[1]).toMatch(/^Decision model {2}\(estimated cost/);
+    expect(lines[2]).toBe('  Balanced ( Decision )  Decision model, shadow; 1 trial(s) ran Standard (admin_off 1)');
+    expect(lines[3]).toMatch(/^ {6}1,234 calls \(2 failed\), p50 180 ms, p95 420 ms, \$0\.01\d* estimated; D1 agreed with the LLM 80%/);
+    expect(lines[4]).toMatch(/^ {6}would have decided 12 round\(s\) \(D1 10, D3 2\), agreeing 90% \(9\/10\); took 0 step\(s\)$/);
+    expect(lines[5]).toBe('  Economy                Standard: its policy says Compare, and a benchmark arm runs one mode');
+    expect(decisionModelText(card)).toEqual([]);
+    // In `show`, last; a Standard-only benchmark prints exactly as before.
+    expect(scorecardText(benchmark(), { ...card, policies }).slice(-lines.length)).toEqual(lines);
   });
 });

@@ -9,6 +9,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { cancelBenchmark, getBenchmark, getScorecard, listBenchmarks, listTrials } from '../benchmarks/api';
 import { AskedPersonSection } from '../benchmarks/AskedPerson';
 import { BenchmarkStatusChip } from '../benchmarks/BenchmarkChips';
+import { DecisionModelArms } from '../benchmarks/DecisionModelArms';
 import { confirmAndDeleteBenchmarks } from '../benchmarks/DeleteBenchmarks';
 import { BenchmarkExportButton } from '../components/BenchmarkExportMenu';
 import { BENCHMARKS_PATH, comparePath, isLiveBenchmark, money, ofText, recordedPoliciesText, tokens } from '../benchmarks/format';
@@ -228,6 +229,8 @@ export function BenchmarkPage() {
         <TotalsStrip b={b} scorecard={scorecard} />
 
         {scorecard && <ScorecardView scorecard={scorecard} />}
+
+        {scorecard && <DecisionModelArms scorecard={scorecard} />}
 
         <Paper variant="outlined" component="section" aria-label="Compare with" sx={{ p: { xs: 1.5, sm: 2 } }}>
           <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
