@@ -67,6 +67,10 @@ One of:
    action, position clicks, selectors that matched nothing, clicks in JavaScript, and what the numbered marks covered. Read 2-3 example runs per top pattern (`exampleRuns`) with
    `hexactra runs diagnostics <run>` and `hexactra runs export <run> --no-screenshots` before concluding anything.
 
+   When the dataset has a `round_states` table (the owner's "Help improve the agent" switch, E62.3), the same file can measure a fast
+   decision model on those rounds offline: `node scripts/runs/replay-decisions.mjs "$SCRATCH/runs.json" --backend fake` checks it for
+   free, and `--backend openai` asks OpenAI Decisions (`console/docs/benchmark.md`, "Replaying a decision backend offline").
+
 4. **Map each pattern to code**, with `file:line` evidence. Where to look:
 
    | Pattern (finding code, stop reason, tool) | Start in |
