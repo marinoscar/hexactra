@@ -199,6 +199,15 @@ Rides on the task capabilities; the registry row it adds is `tasks.health`.
 |---|---|---|---|---|---|---|---|
 | Health checks: a task's keep-alive runs double as health checks, with the last check per task and "signed in as of" per site (`tasks.health`, #1293, [runs.md](runs.md#health-checks)) | **Implemented.** `GET /api/tasks/health`, `PUT /api/tasks/{id}/health` | **Not offered, because** a failed check reaches the owner as a notification and the switch is the owner's | **Implemented.** `hexactra tasks health [<task> --on\|--off\|--default] [--json]` | **Not offered, because** the TUI is for watching and answering | Typed through `hx.api` | **Implemented.** The Tasks page's Health column, the task page's Health check switch, Home's Health checks block | The notification `tasks.health_check_failed`; the rest through the web app |
 
+## What the decision model added (E62)
+
+The decision model's settings (E62.15, #1412; owner guide [decision-model.md](decision-model.md)). Experimental and off by default at every level; no MCP tool is added and none changes shape.
+
+| Capability (registry id) | REST | MCP | CLI | TUI | SDK | Web | Android |
+|---|---|---|---|---|---|---|---|
+| Your switch and default way of running (`decision_model.settings`, #1412) | **Implemented.** `GET /api/me/decision-model`, `PUT /api/me/decision-model` (`user_settings:read` / `:write`; 409 `DECISION_MODEL_OFF` while the administrator's switch is off) | **Not offered, because** the switches are the owner's, set in the console or the CLI | **Implemented.** `hexactra settings decision-model show [--json]`, `settings decision-model set --enabled on\|off --default-mode standard\|decision_model\|compare` | **Not offered, because** the TUI is for watching and answering | **Implemented.** `hx.decisionModel.get()`, `hx.decisionModel.set()` | **Implemented.** Settings, Decision model (`/settings/decision-model`), shown only while the administrator's switch is on | Through the web app |
+| The deployment's switch (a kill switch), backend, model, key status and Test (`decision_model.admin`, #1412) | **Implemented.** `GET /api/admin/decision-model`, `PUT /api/admin/decision-model`, `POST /api/admin/decision-model/test` (`system_settings:read` / `:write`; every change audited as `decision_model.settings.changed`) | **Not offered, because** no hosted AI app or MCP client changes a deployment setting | **Implemented.** `hexactra settings decision-model admin [--enabled on\|off] [--backend <id>] [--model <id>] [--json]`, `settings decision-model test` | **Not offered, because** deployment settings are set in the web app | **Implemented.** `hx.decisionModel.admin()`, `hx.decisionModel.setAdmin()`, `hx.decisionModel.test()` | **Implemented.** Administration, Settings, Decision model (`/admin/settings/decision-model`) | Through the web app |
+
 ## The Android column
 
 The Android app opens the console in a Trusted Web Activity, so every page above is there.
