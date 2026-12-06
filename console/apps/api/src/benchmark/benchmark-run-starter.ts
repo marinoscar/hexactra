@@ -133,7 +133,7 @@ export class BenchmarkRunStarter {
         // Fixed on the run when it is created (epic #755): the benchmark owner's opt-in for this trial's policy (#841, #845).
         recordVideo: recordsVideo(config, trial.policyRef),
         // The fixtures are named like files the owner gives a run (#1140); a trial with none carries the same context as before (#1159).
-        context: withGivenFiles(benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true, useLearned: config.useLearned === true }), given) as unknown as Prisma.InputJsonValue,
+        context: withGivenFiles(benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true, useLearned: config.useLearned === true, captureRounds: config.captureRounds === true }), given) as unknown as Prisma.InputJsonValue,
       },
       select: { id: true },
     });

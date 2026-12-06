@@ -8,6 +8,7 @@ import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, re
 import { ModelUnavailable, type ModelRoute } from './ports';
 import type { RunContext } from './run-context';
 import { planStatusLines } from './plan';
+import { recordRoundState } from './round-state';
 import { MAX_IDLE_CHUNKS, observePage, type StallSignal } from './stall';
 import { escalateBeforeGivingUp, maybeDeEscalate, routeNow } from './tiers';
 import { clip } from './text';
@@ -90,6 +91,8 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     const planLines = planStatusLines(ctx);
     const statusLines = [...extraStatus, ...planLines];
     const status = statusLines.length ? `${baseStatus}\n${statusLines.join('\n')}` : baseStatus;
+    // E62.3: the owner's opt-in masked record of what this round shows the model. No port bound: nothing is built or called.
+    if (ports.roundStates) await recordRoundState(ctx, profile, observation);
     await ctx.setActivity('thinking');
     const tierRoute = routeNow(ctx);
     const callTools = (withImage: boolean, route: ModelRoute) =>
