@@ -18,6 +18,7 @@ import { outputLines, outputsCsv, outputsTable, type CliOutputsPage, type CliRun
 import { healthLine, healthLines, type CliTaskHealth, type CliTaskHealthList } from './task-health.js';
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
 import { parseAgentMode } from './settings.command.js';
+import { comparisonReportLines, taskModesLines, type CliComparisonReport, type CliTaskModes } from './comparison-report.js';
 
 let targetFactory: (() => ReportTarget) | null = null;
 
@@ -338,9 +339,26 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable); both runs get the same values", collectInput, [])
     .option('--param <name=value>', 'the same as --input', collectInput, [])
     .option('--stop <comparison>', 'stop a comparison instead (its id): the live run is cancelled and no run of it starts any more')
+    .option('--report <comparison>', "show a comparison's report instead (its id): both runs side by side, who decided each step, hand-backs, stalls and questions")
+    .option('--steps', 'with --report: also list each run\'s steps with who decided each')
+    .option('--modes', "show the task's runs per mode instead: each measure per mode, read as better, worse or within noise")
+    .option('--last <n>', 'with --modes: how many of the newest finished runs to read (2 to 200, default 50)')
     .option('--json', 'print JSON')
-    .action(async (ref: string, o: { input?: string[]; param?: string[]; stop?: string; json?: boolean }) => {
+    .action(async (ref: string, o: { input?: string[]; param?: string[]; stop?: string; report?: string; steps?: boolean; modes?: boolean; last?: string; json?: boolean }) => {
       const task = await findTask(ref);
+      // E62.13: the report of one comparison, or the task's runs per mode. Both read only.
+      if (o.report) {
+        const r = await consoleApi().get<CliComparisonReport>(`/decision-model/comparisons/${o.report}/report`);
+        if (o.json) return json(r);
+        for (const l of comparisonReportLines(r, o.steps === true)) out(l);
+        return;
+      }
+      if (o.modes) {
+        const m = await consoleApi().get<CliTaskModes>(`/tasks/${task.id}/decision-model/modes${o.last ? `?last=${encodeURIComponent(o.last)}` : ''}`);
+        if (o.json) return json(m);
+        for (const l of taskModesLines(m)) out(l);
+        return;
+      }
       const c = o.stop
         ? await consoleApi().post<CliComparison>(`/decision-model/comparisons/${o.stop}/stop`, {})
         : await consoleApi().post<CliComparison>(`/tasks/${task.id}/decision-model/compare`, (() => {
