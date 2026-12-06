@@ -2658,6 +2658,28 @@
         "/tasks/:id",
         "/tasks/:id/edit"
       ]
+    },
+    {
+      "id": "decision_model.compare",
+      "description": "Compare the two agent modes on a task (experimental, E62.12): Compare now runs it twice back to back, once in each mode, with the same values, node and profile (only with the task's Safe to run twice on; in the second run every send, payment, upload or account write asks you), a task in Compare mode alternates, and Stop stops the pair",
+      "rest": [
+        "POST /api/tasks/{id}/decision-model/compare",
+        "GET /api/tasks/{id}/decision-model/comparisons",
+        "GET /api/decision-model/comparisons/{id}",
+        "POST /api/decision-model/comparisons/{id}/stop"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes runs the owner's task twice and is the owner's act, in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a comparison is started in the web app or the CLI"
+      },
+      "web": [
+        "/tasks/:id"
+      ]
     }
   ]
 }

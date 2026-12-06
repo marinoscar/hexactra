@@ -3,6 +3,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
+import { taskInputsField } from '../tasks/task-params.schemas';
 import { AGENT_MODES, TASK_AGENT_MODES } from './resolve-agent-mode';
 
 /** The optional `agentMode` of `POST /api/runs` and `POST /api/tasks/{id}/runs`: this run only, over the task's and your default. */
@@ -35,3 +36,34 @@ export const putTaskAgentModeSchema = z
 
 export class TaskAgentModeResponseDto extends createZodDto(taskAgentModeSchema) {}
 export class PutTaskAgentModeDto extends createZodDto(putTaskAgentModeSchema) {}
+
+// Comparisons (E62.12, #1407): `POST /api/tasks/{id}/decision-model/compare`, `GET /api/tasks/{id}/decision-model/comparisons`,
+// `GET /api/decision-model/comparisons/{id}` and `POST /api/decision-model/comparisons/{id}/stop`. Ids and codes only.
+const comparisonRunSchema = z.object({
+  runId: z.uuid().nullable().describe("The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started."),
+  mode: z.enum(['standard', 'decision_model']).describe('The mode this arm runs.'),
+  status: z.string().nullable().describe("The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends)."),
+});
+
+export const comparisonSchema = z.object({
+  id: z.uuid(),
+  taskId: z.uuid(),
+  kind: z.enum(['alternate', 'paired']).describe('`alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.'),
+  order: z.enum(['standard_first', 'decision_model_first']).describe('Which mode ran first; a paired comparison takes the other order from the last one.'),
+  status: z
+    .string()
+    .describe('alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`.'),
+  stopReason: z.string().nullable().describe('Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`.'),
+  first: comparisonRunSchema,
+  second: comparisonRunSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const compareNowSchema = z
+  .object({ inputs: taskInputsField.optional().describe('Values for both runs (the second run gets the values the first one ran with).') })
+  .strict();
+
+export class ComparisonResponseDto extends createZodDto(comparisonSchema) {}
+export class ComparisonListResponseDto extends createZodDto(z.object({ items: z.array(comparisonSchema) })) {}
+export class CompareNowDto extends createZodDto(compareNowSchema) {}
