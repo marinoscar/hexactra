@@ -8,6 +8,7 @@ import { strict as assert } from 'node:assert';
 
 import { offeredValues, readAnswer, validDecisionResult } from '../decision';
 import type { DecisionAnswer, DecisionPort, DecisionQuestion, DecisionResult } from '../ports/decision';
+import type { DecisionThresholdsLookup } from '../decision-thresholds';
 
 /** What the fake answers for one question id: the value, its probability (default 0.9) and, optionally, the whole distribution. */
 export interface FakeDecisionAnswer {
@@ -253,3 +254,10 @@ export function fakeDecisionScenario(scenario: DecisionBackendScenario): Decisio
   if (scenario === 'hang') fake.always = { delayMs: 60_000 };
   return fake;
 }
+
+/**
+ * TEST ONLY (E62.10): a thresholds lookup with a NON-provisional row for the fake's default version (`openai/gpt-6-luna`), so a test can
+ * prove a live point acts. Production uses the calibrated table (`decisionThresholdsFor`), whose rows stay provisional until E62.7 measures them.
+ */
+export const TEST_DECISION_THRESHOLDS: DecisionThresholdsLookup = (backend, modelVersion) =>
+  backend === 'openai' && modelVersion === 'gpt-6-luna' ? { d1: 0.91, d3: 0.91, judge: 0.91, provisional: false, source: 'test only' } : null;

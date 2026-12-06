@@ -2,16 +2,22 @@
 // "Shadow first"): what the host binds so the loop asks a fast decision model before the LLM call. Absent (every Standard run), the loop
 // does exactly what it did before epic E62: nothing here is built or called.
 import type { DecisionPort } from './decision';
+import type { DecisionThresholdsLookup } from '../decision-thresholds';
 
 /**
- * A decision point (white paper §6): D1 the next routine action, D2 did the last action land, D3 the page type; `judge` is reserved for a
- * later issue. A point is **live** only when the run's snapshot names it; otherwise it runs in shadow (asked and recorded, never acted on).
+ * A decision point (white paper §6): D1 the next routine action, D2 did the last action land, D3 the page type; `judge` is D5, the Knowledge
+ * Graph replay (its `judge` step, the recovery ladder's re-find, and the class of a mismatch; E62.10). A point is **live** only when the
+ * run's snapshot names it AND the answering model version's thresholds are calibrated for it; otherwise it runs in shadow (asked and
+ * recorded, never acted on).
  */
 export type DecisionPoint = 'd1' | 'd2' | 'd3' | 'judge';
 export const DECISION_POINTS = ['d1', 'd2', 'd3', 'judge'] as const satisfies readonly DecisionPoint[];
 
-/** The question a record row is about: the three points, and D1's companion yes/no (`fits`). */
-export type DecisionRecordPoint = 'd1' | 'fits' | 'd2' | 'd3';
+/**
+ * The question a record row is about: the three points, D1's companion yes/no (`fits`), and D5's questions (E62.10): a replay's `judge`
+ * step, the re-find choice (`refind`) and its companion yes/no (`rf_fits`), and the class of a mismatch (`mismatch`).
+ */
+export type DecisionRecordPoint = 'd1' | 'fits' | 'd2' | 'd3' | 'judge' | 'refind' | 'rf_fits' | 'mismatch';
 
 /**
  * Why a round the decision model was asked about went to the LLM (a closed list; never page or model text):
@@ -25,7 +31,7 @@ export type DecisionRecordPoint = 'd1' | 'fits' | 'd2' | 'd3';
  * - `orders_disagree`: the two shuffled orders chose different options;
  * - `fits_low`: the companion yes/no was below its band;
  * - `low_p`: D1's probability was below the version's threshold;
- * - `not_routine`: the option maps to no routine action of the run;
+ * - `not_routine`: the option maps to no routine action of the run (or the existing behaviour a page type starts did not apply);
  * - `commit_class`: the action would be commit-class (a commit tool, or an intent the harness would record): never run.
  */
 export type DecisionHandBack = 'shadow' | 'not_calibrated' | 'no_answer' | 'not_landed' | 'page_type' | 'no_options' | 'none' | 'orders_disagree' | 'fits_low' | 'low_p' | 'not_routine' | 'commit_class';
@@ -77,6 +83,8 @@ export interface DecisionGatePort {
   identity?: { backend: string; model: string; modelVersion: string };
   /** A benchmark's baseline arm: never eligible. */
   baseline?: boolean;
+  /** How the gate finds a version's thresholds (default `decisionThresholdsFor`, the calibrated table). A test passes its own; never a setting. */
+  thresholds?: DecisionThresholdsLookup;
 }
 
 /** The default deadline of one call (2 s, the same as the adapters' and the threat model's): after it the round goes to the LLM. */

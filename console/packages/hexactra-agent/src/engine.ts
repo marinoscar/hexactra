@@ -7,3 +7,4 @@ export * from './outcomes';
 export * from './run-loop';
 export * from './create-run-loop';
 export { DECISION_STREAK_MAX, unsureLine, decisionIneligible, decisionMemory, decisionRound, lastDecisionIneligible, noteDecisionStall, aroundLlmRound } from './decision-gate';
+export { askDecisionPoint, decisionPointsBound, recordDecisionPoint } from './decision-point';

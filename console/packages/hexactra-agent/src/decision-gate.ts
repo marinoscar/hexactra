@@ -10,16 +10,18 @@
 //      progress); and the administrator's kill switch on (read every round). Stop and Pause are the loop's own checks, made before this.
 //   2. One call: D1 in two shuffled orders, its companion yes/no, D2 (when there was a last action) and D3, from the toolset's fixed
 //      templates. A call that fails is null: logged, counted, and the round goes to the LLM.
-//   3. The rules: D2 yes for the last decision-model step; D3 ordinary content (a `loading` page may route to the wait); D1 not "none", both
-//      orders agreeing, the companion's yes ≥ 0.7, p ≥ the version's τ; the option a routine action of the run, never commit-class.
-//   4. Live only for points the snapshot marks live AND a version with stored thresholds; otherwise shadow: recorded, the LLM decides.
+//   3. The rules: D2 yes for the last decision-model step; D3 ordinary content, or a page type the toolset routes to an existing behaviour
+//      (E62.10: a `loading` page to the wait, a banner to its own close control, a sign-in page to the learned sign-in routine); D1 not
+//      "none", both orders agreeing, the companion's yes ≥ 0.7, p ≥ the version's τ; the option a routine action of the run, never commit-class.
+//   4. Live only for points the snapshot marks live AND a version whose thresholds are calibrated (not provisional) for that point
+//      (`isPointCalibrated`); otherwise shadow: recorded, the LLM decides.
 //   5. Acting runs the action through `executeTool` (Stop, Pause, the gates, the span, the step row). An action that would open an intent
 //      (commit-class) is refused before anything is sent, and the round goes to the LLM.
 // No gate reads an answer; the answer reader accepts only an id from the offered set; no page or model text becomes an option id.
 import { NONE_OPTION_ID, type DecisionAnswer, type DecisionChoiceQuestion, type DecisionQuestion, type DecisionResult, type DecisionYesNoQuestion } from './ports/decision';
 import { DECISION_ASK_TIMEOUT_MS, type DecisionGatePort, type DecisionHandBack, type DecisionPoint, type DecisionRecord, type DecisionRecordPoint } from './ports/decision-gate';
 import { offeredValues, readAnswer, safeAsk, shuffledIds, shuffleOptions } from './decision';
-import { DECISION_SHADOW_TAU, DECISION_YES_MIN, decisionThresholdsFor, type DecisionThresholds } from './decision-thresholds';
+import { DECISION_SHADOW_TAU, DECISION_YES_MIN, decisionThresholdsFor, isPointCalibrated, type DecisionThresholds } from './decision-thresholds';
 import { executeTool } from './execute-tool';
 import type { LoopProfile, Observation } from './loop-profile';
 import { currentPlanItem } from './plan';
@@ -72,9 +74,12 @@ export interface DecisionRoundQuestions {
   fitsMin?: number;
 }
 
-/** A routine action an option maps to. */
+/**
+ * A routine action an option maps to. `start` (E62.10) starts an existing behaviour of the host instead of running one tool (the learned
+ * sign-in routine, which runs at the next chunk boundary with every action through `executeTool`, exactly as it does after a navigation).
+ */
 export interface DecisionRoutineAction<C extends AnyContext = AnyContext> {
-  kind: 'click' | 'scroll' | 'wait';
+  kind: 'click' | 'scroll' | 'wait' | 'start';
   /** The tool's name: the run's own tool of that name is used (one the run is offered). */
   name: string;
   args: unknown;
@@ -84,6 +89,8 @@ export interface DecisionRoutineAction<C extends AnyContext = AnyContext> {
   mark?: number | null;
   /** Handed back as `lastTarget` next round (what the click was on, as the previous page showed it). Kept in this job only. */
   target?: unknown;
+  /** Only for `start`: starts the behaviour; true when it applied and will run. Must not throw (a throw is false). It runs no tool itself. */
+  start?: (ctx: C) => Promise<boolean>;
 }
 
 /** What a toolset gives the gate (`LoopProfile.decision`): its fixed templates and its mapping from an option to a routine action. */
@@ -326,20 +333,37 @@ async function gateRound<C extends AnyContext>(ctx: C, profile: LoopProfile<C>, 
   // Stop or Pause while asking: nothing is acted on or recorded.
   if (control.requested || control.pauseRequested) return 'halt';
   if (!result) dm.errors += 1;
-  const thresholds = result ? decisionThresholdsFor(result.backend, result.modelVersion) : null;
+  const thresholds = result ? lookupThresholds(gate, result.backend, result.modelVersion) : null;
   const verdict = judge(q, { a, b }, result, dm, thresholds ?? { d1: DECISION_SHADOW_TAU, d3: DECISION_SHADOW_TAU });
   const livePoint = (p: DecisionPoint | null) => p !== null && gate.live.includes(p);
   const mapped = verdict.option !== null ? safeAction(hook, ctx, verdict.option) : null;
-  const tool = mapped ? resolveTool(ctx, profile, mapped) : null;
+  const starts = mapped?.kind === 'start' && typeof mapped.start === 'function';
+  const tool = mapped && !starts ? resolveTool(ctx, profile, mapped) : null;
   let handBack: DecisionHandBack | null = verdict.handBack;
-  if (handBack === null && (!mapped || !tool)) handBack = 'not_routine';
+  if (handBack === null && (!mapped || (!starts && !tool))) handBack = 'not_routine';
   if (handBack === null && tool && tool.commits === true) handBack = 'commit_class';
-  if (handBack === null && !thresholds) handBack = 'not_calibrated';
+  if (handBack === null && !isPointCalibrated(thresholds, verdict.point)) handBack = 'not_calibrated';
   if (handBack === null && !livePoint(verdict.point)) handBack = 'shadow';
 
   let acted = false;
   let seq = ctx.state.seq + 1;
-  if (handBack === null && mapped && tool) {
+  if (handBack === null && mapped && starts) {
+    // An existing behaviour (E62.10): it runs at the next chunk boundary, each action through `executeTool`. No D2 about it next round.
+    let started = false;
+    try {
+      started = (await mapped.start!(ctx)) === true;
+    } catch {
+      started = false;
+    }
+    if (!started) handBack = 'not_routine';
+    else {
+      acted = true;
+      dm.streak += 1;
+      if (dm.last) v.recent = [...v.recent, { tool: dm.last.tool, mark: dm.last.mark, ok: dm.last.ok }].slice(-RECENT_MAX);
+      dm.last = null;
+      v.lastTarget = undefined;
+    }
+  } else if (handBack === null && mapped && tool) {
     const ran = await runDecided(ctx, profile, tool, mapped);
     if (ran.commit) handBack = 'commit_class';
     else {
@@ -360,10 +384,19 @@ async function gateRound<C extends AnyContext>(ctx: C, profile: LoopProfile<C>, 
   return acted ? 'acted' : 'llm';
 }
 
+/** The version's row through the gate's lookup (the calibrated table by default); null on any error. */
+function lookupThresholds(gate: DecisionGatePort, backend: string, modelVersion: string): DecisionThresholds | null {
+  try {
+    return (gate.thresholds ?? decisionThresholdsFor)(backend, modelVersion) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function safeAction<C extends AnyContext>(hook: DecisionProfile<C>, ctx: C, option: string): DecisionRoutineAction<C> | null {
   try {
     const a = hook.action(ctx, option);
-    return a && (a.kind === 'click' || a.kind === 'scroll' || a.kind === 'wait') ? a : null;
+    return a && (a.kind === 'click' || a.kind === 'scroll' || a.kind === 'wait' || a.kind === 'start') ? a : null;
   } catch {
     return null;
   }

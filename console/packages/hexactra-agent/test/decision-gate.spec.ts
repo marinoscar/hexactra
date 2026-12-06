@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { defineRunnerTool, planTool, type DecisionProfile, type DecisionRoundInput, type DecisionRoundQuestions, type HarnessMemory, type LoopProfile, type RunContext } from '../src';
 import { decisionIneligible, DECISION_STREAK_MAX, lastDecisionIneligible, runLoop } from '../src/engine';
 import type { DecisionGatePort, DecisionPoint, DecisionPort, DecisionRecord } from '../src/ports';
-import { FakeDecisionPort, fakeRun, ScriptedModel, textProfile } from '../src/testing';
+import { FakeDecisionPort, fakeRun, ScriptedModel, TEST_DECISION_THRESHOLDS, textProfile } from '../src/testing';
 
 type Ctx = RunContext<HarnessMemory, Record<string, never>>;
 
@@ -142,6 +142,8 @@ function gateOf(port: DecisionPort, live: DecisionPoint[] = [], extra: Partial<D
       return state.on;
     },
     record: (r) => void rows.push(...r),
+    // E62.10: a live point acts only on a calibrated (non-provisional) row; the production rows are provisional until E62.7.
+    thresholds: TEST_DECISION_THRESHOLDS,
     ...extra,
   };
   return { gate, rows, state };
