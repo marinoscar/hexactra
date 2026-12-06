@@ -2,5 +2,6 @@
 // second host's tests run on.
 export * from './conformance';
 export * from './context';
+export * from './decision';
 export * from './fake-host';
 export * from './fakes';

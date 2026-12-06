@@ -3,6 +3,8 @@
 export type { ApprovalPort, SavedApproval } from './approvals';
 export type { ClockPort, IdPort } from './clock';
 export type { ControlPort } from './control';
+export type { DecisionAnswer, DecisionChoiceQuestion, DecisionOption, DecisionPort, DecisionQuestion, DecisionResult, DecisionScoreQuestion, DecisionYesNoQuestion } from './decision';
+export { NONE_OPTION_ID } from './decision';
 export type { EventsPort } from './events';
 export type { ModelPort, ModelRequest, ModelResult, ModelRoute, ModelStep, ModelTool } from './model';
 export { ModelUnavailable } from './model';
