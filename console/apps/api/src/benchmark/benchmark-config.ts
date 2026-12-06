@@ -45,15 +45,18 @@ export function publicConfig(config: StoredBenchmarkConfig): BenchmarkConfig {
 }
 
 /**
- * The order trials run in: attempt by attempt, challenge by challenge, and within a challenge one policy after the other. The policies
- * alternate, so a drift in the node or the provider over an hour is spread over all of them instead of landing on the last one.
+ * The order trials run in: attempt by attempt, challenge by challenge, and within a challenge and attempt the policies by their stored
+ * slot (#1461: a seeded, balanced order, `arm-order.ts`). A benchmark started before slots has none: its policies run in the order they
+ * are listed, as they always did. The policies alternate, so a drift in the node or the provider over an hour is spread over all of
+ * them instead of landing on the last one.
  */
-export function trialRank(config: { challengeIds: readonly string[]; policies: readonly { ref: string }[] }, t: { challengeId: string; policyRef: string; trialIndex: number }): [number, number, number] {
+export function trialRank(config: { challengeIds: readonly string[]; policies: readonly { ref: string }[] }, t: { challengeId: string; policyRef: string; trialIndex: number; slot?: number | null }): [number, number, number] {
   const at = (i: number) => (i < 0 ? Number.MAX_SAFE_INTEGER : i);
-  return [t.trialIndex, at(config.challengeIds.indexOf(t.challengeId)), at(config.policies.findIndex((p) => p.ref === t.policyRef))];
+  const arm = typeof t.slot === 'number' ? t.slot : config.policies.findIndex((p) => p.ref === t.policyRef);
+  return [t.trialIndex, at(config.challengeIds.indexOf(t.challengeId)), at(arm)];
 }
 
-export function inRunOrder<T extends { challengeId: string; policyRef: string; trialIndex: number }>(config: { challengeIds: readonly string[]; policies: readonly { ref: string }[] }, trials: readonly T[]): T[] {
+export function inRunOrder<T extends { challengeId: string; policyRef: string; trialIndex: number; slot?: number | null }>(config: { challengeIds: readonly string[]; policies: readonly { ref: string }[] }, trials: readonly T[]): T[] {
   return [...trials].sort((a, b) => {
     const [x, y] = [trialRank(config, a), trialRank(config, b)];
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];

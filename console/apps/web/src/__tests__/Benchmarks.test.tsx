@@ -13,7 +13,7 @@ import { BenchmarkComparePage } from '../pages/BenchmarkComparePage';
 import { BenchmarkNewPage } from '../pages/BenchmarkNewPage';
 import { BenchmarkPage } from '../pages/BenchmarkPage';
 import { BenchmarksPage } from '../pages/BenchmarksPage';
-import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, FilesLine, MetricDelta, Regressions, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
+import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, FilesLine, MetricDelta, OrderEffect, Regressions, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 
@@ -539,6 +539,63 @@ describe('a benchmark', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel benchmark' }));
     await waitFor(() => expect(host.requests.some((r) => r.method === 'POST' && r.path === `/benchmarks/${ID}/cancel`)).toBe(true));
+  });
+});
+
+describe('the Order effect line (#1461)', () => {
+  const side = (k: number, n: number, mean: number | null) => ({ trials: n, successRate: rate(k, n), meanInputTokens: mean === null ? null : mean - 100, meanTotalTokens: mean, medianTotalTokens: mean });
+  const ORDER: OrderEffect = {
+    arms: 2,
+    minTrials: 10,
+    provisional: true,
+    policies: [
+      { ref: 'builtin:economy', label: 'Economy', first: side(3, 3, 10_000), later: side(2, 3, 10_600), tokensChange: 0.06, successChange: -0.3333 },
+      { ref: 'builtin:thorough', label: 'Thorough', first: side(3, 3, 20_000), later: side(3, 3, 21_000), tokensChange: 0.05, successChange: 0 },
+    ],
+    all: { first: side(6, 6, 15_000), later: side(5, 6, 15_800), tokensChange: 0.0533, successChange: -0.1667 },
+  };
+  const responses = (orderEffect: OrderEffect | null | undefined) => ({
+    [`GET /benchmarks/${ID}`]: benchmark(),
+    [`GET /benchmarks/${ID}/trials`]: { items: trials },
+    [`GET /benchmarks/${ID}/scorecard`]: { ...scorecard(), ...(orderEffect === undefined ? {} : { orderEffect }) },
+    'GET /benchmarks': { items: [benchmark()], total: 1 },
+  });
+
+  it('shows each policy first against second, and every policy together, marked provisional with few trials', async () => {
+    restore = mockViewport(1440);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(ORDER));
+    const panel = await screen.findByTestId('order-effect-panel');
+    expect(within(panel).getByRole('heading', { name: 'Order effect (provisional)' })).toBeInTheDocument();
+    expect(panel).toHaveTextContent('fewer than 10 judged trials');
+    const table = within(panel).getByRole('table', { name: 'Order effect, per policy' });
+    expect(within(table).getByRole('columnheader', { name: 'Success when second' })).toBeInTheDocument();
+    const eco = within(table).getByRole('row', { name: /Economy/ });
+    expect(eco.querySelector('[data-order="successFirst"]')).toHaveTextContent('100% · 3 of 3');
+    expect(eco.querySelector('[data-order="successLater"]')).toHaveTextContent('67% · 2 of 3');
+    expect(eco.querySelector('[data-order="successChange"]')).toHaveTextContent('-33.3 pts');
+    expect(eco.querySelector('[data-order="tokensFirst"]')).toHaveTextContent('10k (3 trials)');
+    expect(eco.querySelector('[data-order="tokensLater"]')).toHaveTextContent('10.6k (3 trials)');
+    expect(eco.querySelector('[data-order="tokensChange"]')).toHaveTextContent('+6.0%');
+    expect(within(table).getByRole('row', { name: /Every policy/ }).querySelector('[data-order="tokensChange"]')).toHaveTextContent('+5.3%');
+  });
+
+  it('is a card per policy on a phone, and reads "later" with more than two policies and no "provisional" with enough trials', async () => {
+    restore = mockViewport(360);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses({ ...ORDER, arms: 3, provisional: false }));
+    const cards = await screen.findByTestId('order-effect-cards');
+    const eco = within(cards).getByRole('article', { name: 'Order effect, Economy' });
+    expect(eco).toHaveTextContent('Success when later');
+    expect(within(screen.getByTestId('order-effect-panel')).getByRole('heading', { name: 'Order effect' })).toBeInTheDocument();
+  });
+
+  it('shows no Order effect panel for a benchmark without slots, or an older scorecard', async () => {
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(null));
+    await screen.findByTestId('scorecard');
+    expect(screen.queryByTestId('order-effect-panel')).toBeNull();
+    cleanup();
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(undefined));
+    await screen.findByTestId('scorecard');
+    expect(screen.queryByTestId('order-effect-panel')).toBeNull();
   });
 });
 

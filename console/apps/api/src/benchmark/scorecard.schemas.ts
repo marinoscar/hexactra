@@ -271,6 +271,35 @@ export const regressionsSchema = z.object({
 });
 export type Regressions = z.infer<typeof regressionsSchema>;
 
+/**
+ * The Order effect line (#1461): each policy's trials when it ran first in its challenge-and-attempt group against when it ran later, on
+ * a benchmark whose trials carry a slot. With a balanced order each side covers the same challenges, so a gap is the order's, not the
+ * challenges'. Provisional while a side has fewer than `minTrials` judged trials.
+ */
+export const orderSideSchema = z.object({
+  trials: z.number().int().describe('Trials on this side that ran (their tokens count).'),
+  successRate: rateSchema.describe('Passes over judged trials on this side.'),
+  meanInputTokens: z.number().nullable().describe('Mean input tokens per trial that ran; null without one.'),
+  meanTotalTokens: z.number().nullable().describe('Mean input + output tokens per trial that ran; null without one.'),
+  medianTotalTokens: z.number().nullable().describe('Median input + output tokens per trial that ran; null without one.'),
+});
+export type OrderSide = z.infer<typeof orderSideSchema>;
+export const orderEffectGroupSchema = z.object({
+  first: orderSideSchema.describe('The trials that ran first (slot 0).'),
+  later: orderSideSchema.describe('The trials that ran after another policy\'s trial of the same challenge and attempt (slot 1 or more): with two policies, second.'),
+  tokensChange: z.number().nullable().describe('(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.'),
+  successChange: z.number().nullable().describe('later - first of the success rate, -1 to 1. Null when a side has no judged trial.'),
+});
+export type OrderEffectGroup = z.infer<typeof orderEffectGroupSchema>;
+export const orderEffectSchema = z.object({
+  arms: z.number().int().describe('How many policies take turns.'),
+  minTrials: z.number().int().describe('Judged trials each side of each policy needs before the line is more than provisional.'),
+  provisional: z.boolean().describe('True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only.'),
+  policies: z.array(orderEffectGroupSchema.extend({ ref: z.string(), label: z.string() })).describe("In the benchmark's policy order."),
+  all: orderEffectGroupSchema.describe('Every policy together.'),
+});
+export type OrderEffect = z.infer<typeof orderEffectSchema>;
+
 export const scorecardSchema = z.object({
   format: z.literal(SCORECARD_FORMAT),
   version: z.number().int().describe('The scorecard format. A cached summary of another version is recomputed.'),
@@ -292,6 +321,10 @@ export const scorecardSchema = z.object({
   matrix: z.array(matrixRowSchema).describe('One row per challenge, in the benchmark\'s order.'),
   files: filesLineSchema.nullable().describe('The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge.'),
   regressions: regressionsSchema.nullable().describe('The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge.'),
+  orderEffect: orderEffectSchema
+    .nullable()
+    .optional()
+    .describe('The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it.'),
 });
 export class ScorecardResponseDto extends createZodDto(scorecardSchema) {}
 export type Scorecard = z.infer<typeof scorecardSchema>;

@@ -133682,6 +133682,24 @@
                       "default": false,
                       "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                       "type": "boolean"
+                    },
+                    "armOrder": {
+                      "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                      "type": "object",
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "description": "`williams/1`: a seeded, balanced Latin square."
+                        },
+                        "seed": {
+                          "type": "string",
+                          "description": "The seed the order is built from: the same seed gives the same order."
+                        }
+                      },
+                      "required": [
+                        "method",
+                        "seed"
+                      ]
                     }
                   },
                   "required": [
@@ -133960,6 +133978,24 @@
                 "default": false,
                 "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                 "type": "boolean"
+              },
+              "armOrder": {
+                "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "description": "`williams/1`: a seeded, balanced Latin square."
+                  },
+                  "seed": {
+                    "type": "string",
+                    "description": "The seed the order is built from: the same seed gives the same order."
+                  }
+                },
+                "required": [
+                  "method",
+                  "seed"
+                ]
               }
             },
             "required": [
@@ -134289,6 +134325,19 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "0-based attempt of this challenge under this policy."
+                },
+                "slot": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order."
                 },
                 "status": {
                   "type": "string",
@@ -134650,6 +134699,7 @@
                 "policyRef",
                 "policyLabel",
                 "trialIndex",
+                "slot",
                 "status",
                 "verdict",
                 "failureReason",
@@ -137380,6 +137430,449 @@
               }
             ],
             "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
+          },
+          "orderEffect": {
+            "description": "The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "arms": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "How many policies take turns."
+                  },
+                  "minTrials": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Judged trials each side of each policy needs before the line is more than provisional."
+                  },
+                  "provisional": {
+                    "type": "boolean",
+                    "description": "True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only."
+                  },
+                  "policies": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "first": {
+                          "type": "object",
+                          "properties": {
+                            "trials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials on this side that ran (their tokens count)."
+                            },
+                            "successRate": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "How many counted (the numerator)."
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Out of how many (the denominator)."
+                                },
+                                "value": {
+                                  "description": "k / n, 0 to 1; null when n is 0.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "description": "Lower bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "description": "Upper bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Passes over judged trials on this side."
+                            },
+                            "meanInputTokens": {
+                              "description": "Mean input tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "meanTotalTokens": {
+                              "description": "Mean input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "medianTotalTokens": {
+                              "description": "Median input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "trials",
+                            "successRate",
+                            "meanInputTokens",
+                            "meanTotalTokens",
+                            "medianTotalTokens"
+                          ],
+                          "description": "The trials that ran first (slot 0)."
+                        },
+                        "later": {
+                          "type": "object",
+                          "properties": {
+                            "trials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials on this side that ran (their tokens count)."
+                            },
+                            "successRate": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "How many counted (the numerator)."
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Out of how many (the denominator)."
+                                },
+                                "value": {
+                                  "description": "k / n, 0 to 1; null when n is 0.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "description": "Lower bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "description": "Upper bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Passes over judged trials on this side."
+                            },
+                            "meanInputTokens": {
+                              "description": "Mean input tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "meanTotalTokens": {
+                              "description": "Mean input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "medianTotalTokens": {
+                              "description": "Median input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "trials",
+                            "successRate",
+                            "meanInputTokens",
+                            "meanTotalTokens",
+                            "medianTotalTokens"
+                          ],
+                          "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                        },
+                        "tokensChange": {
+                          "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "successChange": {
+                          "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "first",
+                        "later",
+                        "tokensChange",
+                        "successChange",
+                        "ref",
+                        "label"
+                      ]
+                    },
+                    "description": "In the benchmark's policy order."
+                  },
+                  "all": {
+                    "type": "object",
+                    "properties": {
+                      "first": {
+                        "type": "object",
+                        "properties": {
+                          "trials": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Trials on this side that ran (their tokens count)."
+                          },
+                          "successRate": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "How many counted (the numerator)."
+                              },
+                              "n": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Out of how many (the denominator)."
+                              },
+                              "value": {
+                                "description": "k / n, 0 to 1; null when n is 0.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "low": {
+                                "description": "Lower bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "high": {
+                                "description": "Upper bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "n",
+                              "value",
+                              "low",
+                              "high"
+                            ],
+                            "description": "Passes over judged trials on this side."
+                          },
+                          "meanInputTokens": {
+                            "description": "Mean input tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "meanTotalTokens": {
+                            "description": "Mean input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "medianTotalTokens": {
+                            "description": "Median input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "trials",
+                          "successRate",
+                          "meanInputTokens",
+                          "meanTotalTokens",
+                          "medianTotalTokens"
+                        ],
+                        "description": "The trials that ran first (slot 0)."
+                      },
+                      "later": {
+                        "type": "object",
+                        "properties": {
+                          "trials": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Trials on this side that ran (their tokens count)."
+                          },
+                          "successRate": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "How many counted (the numerator)."
+                              },
+                              "n": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Out of how many (the denominator)."
+                              },
+                              "value": {
+                                "description": "k / n, 0 to 1; null when n is 0.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "low": {
+                                "description": "Lower bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "high": {
+                                "description": "Upper bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "n",
+                              "value",
+                              "low",
+                              "high"
+                            ],
+                            "description": "Passes over judged trials on this side."
+                          },
+                          "meanInputTokens": {
+                            "description": "Mean input tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "meanTotalTokens": {
+                            "description": "Mean input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "medianTotalTokens": {
+                            "description": "Median input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "trials",
+                          "successRate",
+                          "meanInputTokens",
+                          "meanTotalTokens",
+                          "medianTotalTokens"
+                        ],
+                        "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                      },
+                      "tokensChange": {
+                        "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "successChange": {
+                        "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "first",
+                      "later",
+                      "tokensChange",
+                      "successChange"
+                    ],
+                    "description": "Every policy together."
+                  }
+                },
+                "required": [
+                  "arms",
+                  "minTrials",
+                  "provisional",
+                  "policies",
+                  "all"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -138064,6 +138557,24 @@
                     "default": false,
                     "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                     "type": "boolean"
+                  },
+                  "armOrder": {
+                    "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "description": "`williams/1`: a seeded, balanced Latin square."
+                      },
+                      "seed": {
+                        "type": "string",
+                        "description": "The seed the order is built from: the same seed gives the same order."
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "seed"
+                    ]
                   }
                 },
                 "required": [
@@ -140935,6 +141446,449 @@
                   }
                 ],
                 "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
+              },
+              "orderEffect": {
+                "description": "The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it.",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "arms": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "How many policies take turns."
+                      },
+                      "minTrials": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Judged trials each side of each policy needs before the line is more than provisional."
+                      },
+                      "provisional": {
+                        "type": "boolean",
+                        "description": "True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only."
+                      },
+                      "policies": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "first": {
+                              "type": "object",
+                              "properties": {
+                                "trials": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Trials on this side that ran (their tokens count)."
+                                },
+                                "successRate": {
+                                  "type": "object",
+                                  "properties": {
+                                    "k": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "How many counted (the numerator)."
+                                    },
+                                    "n": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "Out of how many (the denominator)."
+                                    },
+                                    "value": {
+                                      "description": "k / n, 0 to 1; null when n is 0.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "low": {
+                                      "description": "Lower bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "high": {
+                                      "description": "Upper bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "k",
+                                    "n",
+                                    "value",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "description": "Passes over judged trials on this side."
+                                },
+                                "meanInputTokens": {
+                                  "description": "Mean input tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "meanTotalTokens": {
+                                  "description": "Mean input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "medianTotalTokens": {
+                                  "description": "Median input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "trials",
+                                "successRate",
+                                "meanInputTokens",
+                                "meanTotalTokens",
+                                "medianTotalTokens"
+                              ],
+                              "description": "The trials that ran first (slot 0)."
+                            },
+                            "later": {
+                              "type": "object",
+                              "properties": {
+                                "trials": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Trials on this side that ran (their tokens count)."
+                                },
+                                "successRate": {
+                                  "type": "object",
+                                  "properties": {
+                                    "k": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "How many counted (the numerator)."
+                                    },
+                                    "n": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "Out of how many (the denominator)."
+                                    },
+                                    "value": {
+                                      "description": "k / n, 0 to 1; null when n is 0.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "low": {
+                                      "description": "Lower bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "high": {
+                                      "description": "Upper bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "k",
+                                    "n",
+                                    "value",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "description": "Passes over judged trials on this side."
+                                },
+                                "meanInputTokens": {
+                                  "description": "Mean input tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "meanTotalTokens": {
+                                  "description": "Mean input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "medianTotalTokens": {
+                                  "description": "Median input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "trials",
+                                "successRate",
+                                "meanInputTokens",
+                                "meanTotalTokens",
+                                "medianTotalTokens"
+                              ],
+                              "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                            },
+                            "tokensChange": {
+                              "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "successChange": {
+                              "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "first",
+                            "later",
+                            "tokensChange",
+                            "successChange",
+                            "ref",
+                            "label"
+                          ]
+                        },
+                        "description": "In the benchmark's policy order."
+                      },
+                      "all": {
+                        "type": "object",
+                        "properties": {
+                          "first": {
+                            "type": "object",
+                            "properties": {
+                              "trials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials on this side that ran (their tokens count)."
+                              },
+                              "successRate": {
+                                "type": "object",
+                                "properties": {
+                                  "k": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "How many counted (the numerator)."
+                                  },
+                                  "n": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Out of how many (the denominator)."
+                                  },
+                                  "value": {
+                                    "description": "k / n, 0 to 1; null when n is 0.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "low": {
+                                    "description": "Lower bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "high": {
+                                    "description": "Upper bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "k",
+                                  "n",
+                                  "value",
+                                  "low",
+                                  "high"
+                                ],
+                                "description": "Passes over judged trials on this side."
+                              },
+                              "meanInputTokens": {
+                                "description": "Mean input tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "meanTotalTokens": {
+                                "description": "Mean input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "medianTotalTokens": {
+                                "description": "Median input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "trials",
+                              "successRate",
+                              "meanInputTokens",
+                              "meanTotalTokens",
+                              "medianTotalTokens"
+                            ],
+                            "description": "The trials that ran first (slot 0)."
+                          },
+                          "later": {
+                            "type": "object",
+                            "properties": {
+                              "trials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials on this side that ran (their tokens count)."
+                              },
+                              "successRate": {
+                                "type": "object",
+                                "properties": {
+                                  "k": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "How many counted (the numerator)."
+                                  },
+                                  "n": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Out of how many (the denominator)."
+                                  },
+                                  "value": {
+                                    "description": "k / n, 0 to 1; null when n is 0.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "low": {
+                                    "description": "Lower bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "high": {
+                                    "description": "Upper bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "k",
+                                  "n",
+                                  "value",
+                                  "low",
+                                  "high"
+                                ],
+                                "description": "Passes over judged trials on this side."
+                              },
+                              "meanInputTokens": {
+                                "description": "Mean input tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "meanTotalTokens": {
+                                "description": "Mean input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "medianTotalTokens": {
+                                "description": "Median input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "trials",
+                              "successRate",
+                              "meanInputTokens",
+                              "meanTotalTokens",
+                              "medianTotalTokens"
+                            ],
+                            "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                          },
+                          "tokensChange": {
+                            "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "successChange": {
+                            "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "first",
+                          "later",
+                          "tokensChange",
+                          "successChange"
+                        ],
+                        "description": "Every policy together."
+                      }
+                    },
+                    "required": [
+                      "arms",
+                      "minTrials",
+                      "provisional",
+                      "policies",
+                      "all"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -141008,6 +141962,19 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "0-based attempt of this challenge under this policy."
+                },
+                "slot": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order."
                 },
                 "status": {
                   "type": "string",
@@ -141383,6 +142350,7 @@
                 "policyRef",
                 "policyLabel",
                 "trialIndex",
+                "slot",
                 "status",
                 "verdict",
                 "failureReason",
