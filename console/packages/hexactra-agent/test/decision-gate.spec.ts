@@ -7,9 +7,9 @@
 import { z } from 'zod';
 
 import { defineRunnerTool, planTool, type DecisionProfile, type DecisionRoundInput, type DecisionRoundQuestions, type HarnessMemory, type LoopProfile, type RunContext } from '../src';
-import { decisionIneligible, DECISION_STREAK_MAX, lastDecisionIneligible, runLoop } from '../src/engine';
+import { decisionIneligible, DECISION_STREAK_MAX, handBackLine, lastDecisionIneligible, runLoop } from '../src/engine';
 import type { DecisionGatePort, DecisionPoint, DecisionPort, DecisionRecord } from '../src/ports';
-import { FakeDecisionPort, fakeRun, ScriptedModel, textProfile } from '../src/testing';
+import { FakeDecisionPort, fakeRun, ScriptedModel, TEST_DECISION_THRESHOLDS, textProfile } from '../src/testing';
 
 type Ctx = RunContext<HarnessMemory, Record<string, never>>;
 
@@ -142,6 +142,8 @@ function gateOf(port: DecisionPort, live: DecisionPoint[] = [], extra: Partial<D
       return state.on;
     },
     record: (r) => void rows.push(...r),
+    // E62.10: a live point acts only on a calibrated (non-provisional) row; the production rows are provisional until E62.7.
+    thresholds: TEST_DECISION_THRESHOLDS,
     ...extra,
   };
   return { gate, rows, state };
@@ -322,7 +324,7 @@ describe('every hand-back reason sends the round to the LLM', () => {
     // 14 is not offered by this hook: the answer is read as no answer. Use an offered pair instead.
     expect(r.rows.find((x) => x.point === 'd1')!.handBack).toBe('no_answer');
     const s = await oneRound(new FakeDecisionPort({ backend: 'openai', modelVersion: 'gpt-6-luna', answers: { d1_next: { value: '4', p: 0.62, dist: { '4': 0.62, '7': 0.3, scroll: 0.05, '9999': 0.99 } }, d1_fits: { value: 'yes' }, d3_page_type: { value: 'content' } } }));
-    expect(s.log).toContain('The decision model was unsure (p=0.62) between [4] and [7].');
+    expect(s.log).toContain('The decision model was unsure (p=0.62) between [4] and [7]: its confidence was below its threshold.');
     expect(s.log.join('\n')).not.toContain('Mark ');
     // In shadow the LLM reads nothing new.
     const shadow = await oneRound(new FakeDecisionPort({ backend: 'openai', modelVersion: 'gpt-6-luna', answers: { d1_next: { value: '4', p: 0.62 }, d1_fits: { value: 'yes' }, d3_page_type: { value: 'content' } } }), []);
@@ -495,5 +497,153 @@ describe('Stop and Pause', () => {
     expect(await runLoop(s.ctx, s.profile as never)).toBe('paused');
     expect(fired).toEqual([]);
     expect(rows).toEqual([]);
+  });
+});
+
+// ---- E62.11 (#1406): live next-step decisions (D1, D2): one log line per hand-back, naming its reason; each recorded ----
+
+const dmLines = (log: string[]) => log.filter((l) => l.startsWith('The decision model'));
+
+describe('E62.11: each hand-back gives the LLM exactly one line naming its reason, and is recorded', () => {
+  const cases: [string, () => DecisionPort, string, RegExp][] = [
+    ['low p', () => confident('3', { d1_next: { value: '3', p: 0.62, dist: { '3': 0.62, '4': 0.2 } } as never }), 'low_p', /^The decision model was unsure \(p=0\.62\) between \[3\] and \[4\]: its confidence was below its threshold\.$/],
+    ['the two orders disagree', () => confident('3', { 'd1_next#a': { value: '3' }, 'd1_next#b': { value: '4' } }), 'orders_disagree', /: it chose differently when the options were reordered\.$/],
+    ['the companion says it does not fit', () => confident('3', { d1_fits: { value: 'yes', p: 0.55 } }), 'fits_low', /: it was not sure its choice fits the current plan item\.$/],
+    ['none fits', () => confident('none'), 'none', /^The decision model found no routine option that fits the current plan item\.$/],
+    ['a commit-class tool', () => confident('50'), 'commit_class', /^The decision model left the next step to you: it submits a form or commits/],
+    ['an action that would open an intent', () => confident('51'), 'commit_class', /^The decision model left the next step to you: it submits a form or commits/],
+  ];
+  it.each(cases)('%s', async (_name, port, reason, line) => {
+    const r = await oneRound(port());
+    expect(r.fired).toEqual([]);
+    expect(r.requests).toBe(2);
+    expect(r.rows.find((x) => x.point === 'd1')).toMatchObject({ acted: false, handBack: reason, live: true });
+    expect(dmLines(r.log)).toHaveLength(1);
+    expect(dmLines(r.log)[0]).toMatch(line);
+    // Ids and numbers only: never an option's label.
+    expect(r.log.join('\n')).not.toContain('Mark ');
+  });
+
+  it('in shadow, none of them tells the LLM anything', async () => {
+    for (const [, port] of cases) expect(dmLines((await oneRound(port(), [])).log)).toEqual([]);
+  });
+
+  it('every reason has its own line', () => {
+    const lines = (['low_p', 'orders_disagree', 'fits_low', 'none', 'commit_class', 'not_landed', 'stall'] as const).map((r) => handBackLine(r, { p: 0.5, options: ['[1]', '[2]'], mark: 4 }));
+    expect(new Set(lines).size).toBe(7);
+    expect(handBackLine('not_landed', { mark: 4 })).toBe("The decision model's last step ([4]) did not seem to land: look at the page and decide the next step.");
+    expect(handBackLine('stall', { mark: 4 })).toBe("The decision model's steps ([4]) made no progress on the page: it waits until you next update the plan.");
+  });
+
+  it('did not land: one line naming the step, a not_landed row, and no decision-model step until the LLM acts', async () => {
+    let n = 0;
+    const fake = confident('3');
+    const h = hook(() => {
+      n += 1;
+      fake.answer('d1_next', { value: String(n), p: 0.97 });
+      fake.answer('d2_landed', { value: n === 2 ? 'no' : 'yes', p: 0.9 });
+    });
+    const { gate, rows } = gateOf(fake, ['d1', 'd2']);
+    // Round 3 (after "no"): the LLM only updates its plan (no action). Round 4: not asked (still not landed). The LLM then clicks; round 5
+    // is the decision model's again.
+    const NOTE = ['plan', { items: null, update: [{ id: 'p1', status: 'doing', note: 'Looking again' }] }] as const;
+    const s = setup([[PLAN], [NOTE], [['click_mark', { n: 8, double: false, reason: 'x' }]], [DONE, FINISH]] as never, gate, h);
+    let after = 0;
+    // The kill switch is read on rounds 2, 3 and 5 (round 4 is not eligible, so it is not read); off on round 6: the LLM finishes.
+    gate.enabled = async () => ++after <= 3;
+    await runLoop(s.ctx, s.profile as never);
+    expect(fired).toEqual(['click 1', 'click 8', 'click 3']);
+    expect(rows.filter((r) => r.point === 'd2').map((r) => r.answer)).toEqual(['no', 'yes']);
+    expect(rows.filter((r) => r.point === 'd1').map((r) => [r.round, r.handBack, r.acted])).toEqual([
+      [2, null, true],
+      [3, 'not_landed', false],
+      [5, null, true],
+    ]);
+    expect(dmLines(s.ctx.memory.log)).toEqual(["The decision model's last step ([1]) did not seem to land: look at the page and decide the next step."]);
+  });
+
+  it('a stall on the decision model\'s own steps: one line, one stall row, and no step until the plan is updated', async () => {
+    const fake = confident('3');
+    const { gate, rows } = gateOf(fake, ['d1']);
+    const s = setup([[PLAN], [DONE, FINISH]] as never, gate);
+    await runLoop(s.ctx, s.profile as never);
+    expect(lastDecisionIneligible(s.ctx)).toBe('stall');
+    const stall = rows.filter((r) => r.handBack === 'stall');
+    expect(stall).toEqual([expect.objectContaining({ point: 'd1', answer: null, p: null, acted: false, live: true, tool: null, latencyMs: 0 })]);
+    expect(dmLines(s.ctx.memory.log)).toEqual(["The decision model's steps ([3]) made no progress on the page: it waits until you next update the plan."]);
+  });
+
+  it('a stall on the LLM\'s own steps is not a decision-model hand-back', async () => {
+    const fake = confident('none');
+    const { gate, rows } = gateOf(fake, ['d1']);
+    const click = ['click_mark', { n: 1, double: false, reason: 'x' }] as const;
+    const s = setup([[PLAN, click], [click], [click], [click], [click], [DONE, FINISH]] as never, gate);
+    await runLoop(s.ctx, s.profile as never);
+    expect(rows.filter((r) => r.handBack === 'stall')).toEqual([]);
+    expect(dmLines(s.ctx.memory.log).every((l) => !l.includes('no progress'))).toBe(true);
+  });
+});
+
+describe('E62.11: the page is read once more before a live click', () => {
+  function withCheck(check: () => Promise<boolean>) {
+    const base = hook();
+    const calls = { n: 0 };
+    return {
+      calls,
+      h: {
+        ...base,
+        action: (c: Ctx, id: string) => {
+          const a = base.action(c, id);
+          return a && a.kind === 'click' && a.name === 'click_mark'
+            ? {
+                ...a,
+                stillRoutine: async () => {
+                  calls.n += 1;
+                  return check();
+                },
+              }
+            : a;
+        },
+      } as DecisionProfile<Ctx>,
+    };
+  }
+
+  it('a target that submits a form or commits hands back as commit_class: nothing is sent, one line', async () => {
+    for (const check of [async () => false, async () => Promise.reject(new Error('page gone'))]) {
+      const { h, calls } = withCheck(check);
+      const { gate, rows } = gateOf(confident('3'), ['d1']);
+      const s = setup([[PLAN], [DONE, FINISH]] as never, gate, h);
+      let once = true;
+      gate.enabled = async () => {
+        const on = once;
+        once = false;
+        return on;
+      };
+      await runLoop(s.ctx, s.profile as never);
+      expect(fired).toEqual([]);
+      expect(calls.n).toBe(1);
+      expect(rows.find((r) => r.point === 'd1')).toMatchObject({ acted: false, handBack: 'commit_class', tool: 'click_mark' });
+      expect(dmLines(s.ctx.memory.log)).toEqual(['The decision model left the next step ([3]) to you: it submits a form or commits, which the decision model never does.']);
+    }
+  });
+
+  it('a routine target is clicked; in shadow the page is never read for it', async () => {
+    const live = withCheck(async () => true);
+    const a = gateOf(confident('3'), ['d1']);
+    let once = true;
+    a.gate.enabled = async () => {
+      const on = once;
+      once = false;
+      return on;
+    };
+    const s = setup([[PLAN], [DONE, FINISH]] as never, a.gate, live.h);
+    await runLoop(s.ctx, s.profile as never);
+    expect(fired).toEqual(['click 3']);
+    expect(live.calls.n).toBe(1);
+    const shadow = withCheck(async () => true);
+    const b = gateOf(confident('3'), []);
+    const t = setup([[PLAN], [DONE, FINISH]] as never, b.gate, shadow.h);
+    await runLoop(t.ctx, t.profile as never);
+    expect(shadow.calls.n).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import { DECISION_POINTS, type DecisionPoint } from '@marinoscar/hexactra-agent'
 
 import { PrismaService } from '../prisma/prisma.service';
 import { alternateNext, armMode, comparisonArmOf, type ComparisonArm, type ComparisonKind, type ConcreteMode } from './comparisons';
+import { resolveLivePoints } from './live-points';
 import { AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
 import { TaskAgentModeService } from './task-agent-mode.service';
 
@@ -20,12 +21,16 @@ export interface SnapshotDecisionModel {
   source: AgentModeSource;
   /**
    * The decision points that act in this run (E62.9): absent or empty, every point runs in shadow (asked and recorded, the LLM decides).
-   * Written by the issues that turn a point live (E62.10, E62.11); never by a page, a model or the owner's text.
+   * Resolved at the run's first advance (E62.10, `resolveLivePoints`): the mode `decision_model`, the point in `LIVE_POINTS` and the
+   * backend version's thresholds calibrated for it. Never written from a page, a model or the owner's text.
    */
   live?: DecisionPoint[];
   comparisonId?: string;
   arm?: ComparisonArm;
 }
+
+/** A resolved mode with the run's live points (E62.10), as the run's first advance gives it. */
+export type RunStartAgentMode = RunModeResolution;
 
 const SOURCES: readonly AgentModeSource[] = ['run', 'task', 'user', 'forced_standard'];
 
@@ -45,16 +50,29 @@ export function readSnapshotDecisionModel(snapshot: { decisionModel?: unknown } 
   return { mode: v.mode, source: v.source as AgentModeSource, ...(live.length ? { live } : {}), ...comparison };
 }
 
-/** A run's mode as the run start resolved it (E62.12): always a concrete mode, and the comparison it is an arm of, if any. */
+/**
+ * A run's mode as the run start resolved it (E62.12): always a concrete mode, the comparison it is an arm of, if any, and the run's live
+ * points (E62.10), only for `decision_model`.
+ */
 export interface RunModeResolution extends ResolvedAgentMode {
   mode: ConcreteMode;
   comparison?: { id: string; kind: ComparisonKind; arm: ComparisonArm };
+  live?: DecisionPoint[];
 }
 
-/** The snapshot field for a resolved mode: absent (undefined) for Standard, a Standard arm of a comparison included. */
-export function snapshotDecisionModelOf(resolved: ResolvedAgentMode & { comparison?: RunModeResolution['comparison'] }): SnapshotDecisionModel | undefined {
+/**
+ * The snapshot field for a resolved mode: absent (undefined) for Standard, a Standard arm of a comparison included. `live` only when the
+ * run has a live point (E62.10); `comparisonId` and `arm` only for an arm of a comparison (E62.12).
+ */
+export function snapshotDecisionModelOf(resolved: ResolvedAgentMode & { comparison?: RunModeResolution['comparison']; live?: DecisionPoint[] }): SnapshotDecisionModel | undefined {
   if (resolved.mode !== 'decision_model') return undefined;
-  return { mode: resolved.mode, source: resolved.source, ...(resolved.comparison ? { comparisonId: resolved.comparison.id, arm: resolved.comparison.arm } : {}) };
+  const live = Array.isArray(resolved.live) ? DECISION_POINTS.filter((p) => resolved.live!.includes(p)) : [];
+  return {
+    mode: resolved.mode,
+    source: resolved.source,
+    ...(live.length ? { live } : {}),
+    ...(resolved.comparison ? { comparisonId: resolved.comparison.id, arm: resolved.comparison.arm } : {}),
+  };
 }
 
 /** The run facts the resolution reads. */
@@ -125,7 +143,11 @@ export class RunAgentModeService {
         const row = { agentMode: out.mode, source: out.source, reason: out.reason ?? null };
         await db.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, ...row }, update: row });
       }
-      return out;
+      if (out.mode !== 'decision_model') return out;
+      // E62.10: the points that act in this run, from the server's list and the backend version's calibrated thresholds.
+      const admin = await this.modes.adminSettings();
+      const live = resolveLivePoints({ mode: out.mode, backend: admin.backend, model: admin.model });
+      return live.length ? { ...out, live } : out;
     } catch (err) {
       this.log.warn(`run ${run.id}: agent mode not resolved, running Standard: ${err instanceof Error ? err.name : 'error'}`);
       return { mode: 'standard', source: 'forced_standard' };

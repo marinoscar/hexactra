@@ -66,7 +66,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     const boundaryStall = observePage(ctx.stall, policy.stall, observation.page);
     if (boundaryStall) {
       // E62.9: no decision-model step until the LLM next updates the plan (nothing happens without `ports.decision`).
-      noteDecisionStall(ctx);
+      await noteDecisionStall(ctx);
       const out = await respondToStall(ctx, profile, boundaryStall);
       if (out) return out;
       // The new tier's model may not take images.
@@ -244,7 +244,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
       }
     }
     if (stalled) {
-      noteDecisionStall(ctx);
+      await noteDecisionStall(ctx);
       const out = await respondToStall(ctx, profile, stalled);
       if (out) return out;
       await ctx.checkpoint();

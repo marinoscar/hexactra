@@ -7,7 +7,7 @@
 // - Standard: no port, no row.
 import type { AiService } from '@marinoscar/platform-api/ai';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { FakeDecisionPort } from '@marinoscar/hexactra-agent/testing';
+import { FakeDecisionPort, TEST_DECISION_THRESHOLDS } from '@marinoscar/hexactra-agent/testing';
 
 import { DecisionGateService } from '../src/decision-model/decision-gate.service';
 import { DecisionKeyStatusService } from '../src/decision-model/decision-key-status';
@@ -116,6 +116,8 @@ async function runOnce(userId: string, spec: RunSpec) {
       enabled: (orgId) => gateService.enabled(orgId),
       record: (who, rows) => gateService.record(who, rows),
     };
+    // E62.10: a live point acts only on calibrated thresholds; the production row is provisional until E62.7 (test-only table here).
+    (real as GateDeps & { thresholds?: unknown }).thresholds = TEST_DECISION_THRESHOLDS;
     runner.decisionGate = { ...real, ...(spec.wrap?.(real) ?? {}) } as never;
     // The run's snapshot, taken as its first advance takes it, with the live points this spec asks for (E62.10/E62.11 write them).
     const db = prisma.forUser({ userId });
