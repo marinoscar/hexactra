@@ -16,7 +16,9 @@ export interface DecisionModelAdminView {
   backend: string;
   model: string;
   keyPresent: boolean;
-  backends: { id: string; label: string; models: { id: string; label: string }[]; defaultModel: string; keyProvider: string }[];
+  /** E62.6: whether the backend has every setting it needs (absent from an older server). */
+  configured?: boolean;
+  backends: { id: string; label: string; models: { id: string; label: string }[]; defaultModel: string; keyProvider: string; keySource?: 'ai_provider' | 'service_credential' }[];
 }
 /** `POST /api/admin/decision-model/test`: a code and the latency only. */
 export interface DecisionModelTestView {
@@ -54,7 +56,11 @@ export function meText(s: DecisionModelMeView): string {
 export function adminText(s: DecisionModelAdminView): string {
   const backend = s.backends.find((b) => b.id === s.backend);
   const model = backend?.models.find((m) => m.id === s.model);
-  return [`enabled  ${onOff(s.enabled)}`, `backend  ${backend?.label ?? s.backend} (${s.backend})`, `model    ${model?.label ?? s.model} (${s.model})`, `key      ${s.keyPresent ? 'set' : `none: add an organization ${backend?.keyProvider ?? ''} key in Administration → AI → Organization keys`}`].join('\n');
+  // A Jev-format backend's key is a service credential set on the console's Decision model page (E62.6).
+  const noKey = backend?.keySource === 'service_credential' ? `none: add the ${backend.label} key in Administration → Settings → Decision model` : `none: add an organization ${backend?.keyProvider ?? ''} key in Administration → AI → Organization keys`;
+  const lines = [`enabled  ${onOff(s.enabled)}`, `backend  ${backend?.label ?? s.backend} (${s.backend})`, `model    ${model?.label ?? s.model} (${s.model})`, `key      ${s.keyPresent ? 'set' : noKey}`];
+  if (s.configured === false) lines.push('settings missing: add the Cloudflare account id or the service address in Administration → Settings → Decision model');
+  return lines.join('\n');
 }
 
 export function testText(t: DecisionModelTestView): string {
