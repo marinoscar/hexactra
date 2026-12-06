@@ -1114,6 +1114,8 @@ const kgReview = { id: '7e000000-0000-4000-8000-000000000001', versionId: 'kgv-u
 RESPONSES['GET /admin/decision-model'] = { enabled: true, backend: 'openai', model: 'gpt-6-luna', keyPresent: true, backends: [{ id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: 'GPT-6 Luna (decision model)' }], defaultModel: 'gpt-6-luna', keyProvider: 'openai' }] };
 RESPONSES['POST /admin/decision-model/test'] = { ok: true, code: 'ok', latencyMs: 152, backend: 'openai', model: 'gpt-6-luna' };
 RESPONSES['GET /me/decision-model'] = { adminEnabled: true, available: true, enabled: true, defaultMode: 'compare' };
+// E62.8 (#1403): the task's Agent section on its page and its edit page: "Use my default", which is Compare from the user's settings.
+RESPONSES[`GET /tasks/${IDS.task}/decision-model`] = { taskId: IDS.task, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'compare', source: 'user', reason: 'default' } };
 RESPONSES['GET /kgraph/status'] = { deployment: true, user: true, available: true, everyday: true, autoApproveFacts: true };
 RESPONSES['GET /kgraph/procedures'] = { enabled: true, procedures: kgProcedures };
 RESPONSES[`GET /kgraph/procedures/${KG_PROC}`] = { ...kgProcedures[0], enabled: true, versions: 3, activeVersion: { ...kgVersion(3, 'active', 'structural', 'kgv-ui-2', 3_600_000), steps: kgSteps, parameters: [{ name: 'week', type: 'string', sensitive: false, required: true }], outputs: [{ name: 'due', sensitive: false }], sites: ['portal.example.test'], accounts: [], savedLogins: [{ kind: 'login', label: 'Supplier portal' }] } };
