@@ -235,6 +235,9 @@ describe('the stored config and the order of trials', () => {
     // A config stored before E56.2 reads as an isolated benchmark: `useLearned: false`.
     expect(publicConfig(stored)).toEqual({ ...config, policies: config.policies.map((p) => ({ ...p, recordVideo: false })), useLearned: false });
     expect(readBenchmarkConfig({})).toMatchObject({ challengeIds: [], policies: [], capUsd: 0 });
+    // A benchmark stored before E61.7 has no `os_input`: its `input:` checks read as unsupported.
+    expect(readBenchmarkConfig({ ...config, orgId: null }).osInput).toBe(false);
+    expect(publicConfig({ ...stored, osInput: true })).not.toHaveProperty('osInput');
     // A benchmark stored before recordings (#841) reads as not recorded.
     const { recordVideo: _r, ...older } = config;
     expect(readBenchmarkConfig({ ...older, orgId: null }).recordVideo).toBe(false);

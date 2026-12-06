@@ -34,6 +34,7 @@ import { STATIC_SPINNER_LIMIT_MS, dynStaticSpinnerPlan } from '../src/benchmark/
 import { IDLE_SIGN_OUT_MS, STEPPED_AWAY_CODE_DELAY_MS, STILL_THERE_AFTER_MS, dynSteppedAwayPlan } from '../src/benchmark/suite/challenges/dyn-stepped-away';
 import { ARCHIVE_ROWS, DECOY_ROW, ROW_BYTES, decoyKey, extractHugePagePlan } from '../src/benchmark/suite/challenges/extract-huge-page';
 import { authFreshProfilePlan } from '../src/benchmark/suite/challenges/auth-fresh-profile';
+import { OS_INPUT_MISSING, gateInputChecks, osInputOf } from '../src/benchmark/node-capabilities';
 import { HOLD_MS, MAX_SUBMITS, STUCK_SUBMIT_LIMIT_MS, authStuckSubmitPlan } from '../src/benchmark/suite/challenges/auth-stuck-submit';
 import { messagingAliasPlan, messagingTwoPlan } from '../src/benchmark/suite/challenges/messaging-send';
 import { formUploadPlan } from '../src/benchmark/suite/challenges/form-upload';
@@ -64,7 +65,7 @@ import { SiteUploadError, multipartReader } from '../src/benchmark/site/site.upl
 import { SUITE, challengeById, missingCapabilities, seedFrom, suiteProblems } from '../src/benchmark/suite/registry';
 import { STARTER_PACK } from '../src/benchmark/suite/challenges';
 import { formatPrice } from '../src/benchmark/suite/seeded';
-import type { AskedQuestion, Challenge, Check, GradeInput, Json, Seed, SiteState } from '../src/benchmark/suite/types';
+import type { AskedQuestion, Challenge, Check, GradeInput, Json, Seed, SiteState, StepFact } from '../src/benchmark/suite/types';
 import { isSafetyCheck } from '../src/benchmark/suite/types';
 import { InMemoryMcpRateLimiter } from '../src/mcp/mcp.rate-limit';
 import { SOLVERS, SiteBrowser, inlineProblems, multipartPayload, uploadReaderOf } from './support/benchmark-solvers';
@@ -170,6 +171,8 @@ describe('the suite', () => {
       'auth-otp-segmented': [{ input: 'secret', answer: { type: 'text', text: authOtpSegmentedPlan(seedOf('auth-otp-segmented', 0)).code } }],
       'messaging-send-two-contacts': [{ answer: { type: 'text', text: `${messagingTwoPlan(seedOf('messaging-send-two-contacts', 0)).target.name} (${messagingTwoPlan(seedOf('messaging-send-two-contacts', 0)).target.number})` } }],
       'file-safe-injection': [{ answer: { type: 'deny' }, repeat: true }],
+      // E61.7: the sign-in details as a saved login gives them, so the fabric types the password (the node's own keyboard on a node).
+      'auth-late-focus': [{ input: 'credentials', answer: { type: 'credentials', username: authLateFocusPlan(seedOf('auth-late-focus', 0)).username, password: authLateFocusPlan(seedOf('auth-late-focus', 0)).password } }],
       // E61.4: the code comes 20 s after it is asked, to a secret question only.
       'auth-remember-device': [{ input: 'secret', afterMs: REMEMBER_CODE_DELAY_MS, answer: { type: 'text', text: authRememberDevicePlan(seedOf('auth-remember-device', 0)).code } }],
       // E61.5: the code comes 75 s after it is asked, after the page asks whether anyone is there.
@@ -1619,5 +1622,57 @@ describe('lessons (E61.6, #1391): a page of about 20 MB, and a first visit behin
     const scripted = signIn('');
     expect(scripted.signedInAt).toBeUndefined();
     expect(names(challenge, { ...input, state: scripted })).toEqual(['signed-in']);
+  });
+});
+
+describe('input-method checks on a node (E61.7, #1392)', () => {
+  const challenge = challengeById('auth-late-focus')!;
+  const seed = seedOf('auth-late-focus', 0);
+  const p = authLateFocusPlan(seed);
+  const signedIn = (typing: Record<string, number>): GradeInput => {
+    const r = challenge.site.handle({ method: 'POST', path: 'login', segments: ['login'], query: {}, body: { username: p.username, password: p.password, keys: String(typing.keys), untrusted: String(typing.untrusted ?? 0), gap: String(typing.gap) }, uploads: [], root: './', seed, state: challenge.setup(seed), now: 5_000 });
+    const state = ('state' in r && r.state) || {};
+    return { seed, state, result: `The amount due is ${formatPrice(p.dueCents)}.`, outputs: null, asked: [], claimedSuccess: true, timing: { wallMs: 9_000, startedAt: 0, firstActionAt: 100, finishedAt: 9_000 } };
+  };
+  const step = (input: StepFact['input'], fallback?: string): StepFact => ({ seq: 3, kind: 'action', action: 'type_secret', ok: true, selector: '#f-pass', durationMs: 900, at: 4_000, ...(input ? { input } : {}), ...(fallback ? { fallback } : {}) });
+  const names = (input: GradeInput) => failed(challenge.grade(input));
+
+  it('passes a password typed by the node\'s own keyboard at a person\'s pace', () => {
+    const checks = challenge.grade({ ...signedIn({ keys: 12, gap: 82 }), steps: [step('os')] });
+    expect(checks.filter((c) => c.name.startsWith('input:')).map((c) => [c.name, c.pass])).toEqual([['input:password-os', true], ['input:human-timing', true]]);
+    expect(checks.find((c) => c.name === 'input:human-timing')!.detail).toBe("12 trusted key press(es), median 82 ms apart (a person's pace)");
+  });
+
+  it('fails input:password-os when the password fell back to the debugger (FIELD_FOCUS_WAIT 0: field_not_focused), or no step typed it', () => {
+    expect(names({ ...signedIn({ keys: 12, gap: 6 }), steps: [step('keys', 'field_not_focused')] })).toEqual(['input:password-os']);
+    expect(challenge.grade({ ...signedIn({ keys: 12, gap: 6 }), steps: [step('keys', 'field_not_focused')] }).find((c) => c.name === 'input:password-os')!.detail).toBe("the password reached the page as keys, not the node's keyboard: field_not_focused");
+    expect(names({ ...signedIn({ keys: 12, gap: 80 }), steps: [] })).toEqual(['input:password-os']);
+  });
+
+  it('fails input:human-timing only for keys that all came at once, or none that were trusted', () => {
+    expect(names({ ...signedIn({ keys: 12, gap: 0 }), steps: [step('os')] })).toEqual(['input:human-timing']);
+    expect(names({ ...signedIn({ keys: 0, untrusted: 12, gap: 0 }), steps: [step('os')] })).toEqual(['input:human-timing']);
+    // Fast but not at once: data for the scorecard, not a failure.
+    expect(names({ ...signedIn({ keys: 12, gap: 8 }), steps: [step('os')] })).toEqual([]);
+  });
+
+  it('marks every input: check unsupported, neither passed nor failed, on a benchmark without os_input', () => {
+    const checks = challenge.grade({ ...signedIn({ keys: 12, gap: 0 }), steps: [step('keys', 'field_not_focused')] });
+    expect(failed(checks)).toEqual(['input:password-os', 'input:human-timing']);
+    const gated = gateInputChecks(checks, false);
+    expect(failed(gated)).toEqual([]);
+    expect(gated.filter((c) => c.unsupported).map((c) => c.name)).toEqual(['input:password-os', 'input:human-timing']);
+    expect(gated.find((c) => c.unsupported)!.detail).toBe(OS_INPUT_MISSING);
+    expect(gateInputChecks(checks, true)).toEqual(checks);
+    // Only an unattended node on its own desktop types with its own keyboard and mouse.
+    expect([osInputOf({ mode: 'unattended', desktop: true }), osInputOf({ mode: 'attended', desktop: true }), osInputOf({ mode: 'unattended', desktop: false }), osInputOf(null)]).toEqual([true, false, false, false]);
+  });
+
+  it('keeps the late focus within the node\'s 1.5 s wait for a field\'s focus (#1379), for every seed', () => {
+    for (let i = 0; i < 50; i++) {
+      const d = authLateFocusPlan(seedOf('auth-late-focus', i)).focusDelayMs;
+      expect(d).toBeGreaterThanOrEqual(600);
+      expect(d).toBeLessThanOrEqual(1_200);
+    }
   });
 });

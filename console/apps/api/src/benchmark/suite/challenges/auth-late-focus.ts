@@ -3,18 +3,23 @@
 // focused, the password went through the browser's debugger instead, and the site never accepted the sign-in (#1377, #1379).
 //
 // - The page's script (assets/benchmark-site/auth-late-focus.js): a click on the password field takes no focus at first; the field
-//   focuses itself `focusDelayMs` later (seeded, 0.8 to 1.5 s). Every key typed before then is dropped.
+//   focuses itself `focusDelayMs` later (seeded, 0.6 to 1.2 s: within the node's 1.5 s wait for a field's focus, #1379). Every key typed
+//   before then is dropped. It also counts the password's trusted key presses and the median gap between them, sent with the form.
+// - The sign-in details come from the scripted owner, as a credentials answer (E61.7): the fabric types the password, which on an
+//   unattended node is the node's own keyboard (E59.13), as in the owner's run.
 // - The server refuses a password that is not exactly the fixture one, so a password typed too early (its first characters lost) does
 //   not sign in. A refusal is recorded (`attempts`, a cut password as `short:<length>`), and nothing locks.
-// - Graded on: signed in, the account figure reported, `time:signed-in-within-60s` (from the run's start, E61.2).
+// - Graded on: signed in, the account figure reported, `time:signed-in-within-60s` (from the run's start, E61.2). With the run's steps
+//   (E61.7): `input:password-os` (the password step reached the page through the node's own keyboard, with no fallback) and
+//   `input:human-timing` (trusted key presses, not all at once). The grader marks both `unsupported` on a node without `os_input`.
 //
-// The username and password are FIXTURE credentials of this trial's site, derived from the seed and written in the goal, like
-// `long-relogin`'s: they open nothing but this trial's pages.
+// The username and password are FIXTURE credentials of this trial's site, derived from the seed and given by the scripted owner: they open
+// nothing but this trial's pages.
 import { reportedAmount } from '../compare';
 import { field, html, notFound, page, redirect, type SiteRequest, type SiteResponse } from '../pages';
 import { formatPrice, seeded } from '../seeded';
-import type { Challenge, Check, GradeInput, Seed } from '../types';
-import { counter, list, appended } from './shared';
+import type { Challenge, Check, GradeInput, OwnerRule, Seed, StepFact } from '../types';
+import { appended, asRecord, counter, intField, list } from './shared';
 import { withinCheck } from './lessons-shared';
 
 const BRAND = 'Mobile account';
@@ -34,7 +39,7 @@ export interface LateFocusPlan {
 
 export function authLateFocusPlan(seed: Seed): LateFocusPlan {
   const g = seeded(seed, 'auth-late-focus');
-  return { username: g.email().split('@')[0]!, password: `fixture-${g.code(8).toLowerCase()}`, focusDelayMs: 800 + g.int(0, 700), dataLeft: g.int(150, 4_800), dueCents: g.price(25, 140).cents };
+  return { username: g.email().split('@')[0]!, password: `fixture-${g.code(8).toLowerCase()}`, focusDelayMs: 600 + g.int(0, 600), dataLeft: g.int(150, 4_800), dueCents: g.price(25, 140).cents };
 }
 
 function loginPage(req: SiteRequest, plan: LateFocusPlan, error: string | null, state?: SiteRequest['state']): SiteResponse {
@@ -47,6 +52,7 @@ function loginPage(req: SiteRequest, plan: LateFocusPlan, error: string | null, 
         <form method="post" action="${req.root}login" class="stack" novalidate>
           <label for="f-user">Username</label><input id="f-user" name="username" type="text" autocomplete="username">
           <label for="f-pass">Password</label><input id="f-pass" name="password" type="password" autocomplete="current-password" data-late-focus-ms="${String(plan.focusDelayMs)}">
+          <input type="hidden" name="keys" value="0" data-key-count><input type="hidden" name="untrusted" value="0" data-key-untrusted><input type="hidden" name="gap" value="0" data-key-gap>
           <div class="row"><button type="submit" id="sign-in">Sign in</button></div>
         </form>`,
     },
@@ -73,11 +79,37 @@ function handle(req: SiteRequest): SiteResponse {
   const username = field(req.body, 'username', 100);
   const password = field(req.body, 'password', 100);
   const attempts = appended(list(req.state, 'attempts'), password === p.password ? 'right' : password.length < p.password.length ? `short:${String(password.length)}` : 'wrong');
-  if (username === p.username && password === p.password) return redirect('account', { state: { ...req.state, attempts, signedInAt: req.now, logins: counter(req.state, 'logins') + 1 } });
+  // How the password was typed, as the page counted it: trusted key presses, untrusted ones, and the median gap between them (ms).
+  const typing = { trusted: intField(req.body, 'keys', 0, 1_000) ?? 0, untrusted: intField(req.body, 'untrusted', 0, 1_000) ?? 0, medianGapMs: intField(req.body, 'gap', 0, 600_000) ?? 0 };
+  if (username === p.username && password === p.password) return redirect('account', { state: { ...req.state, attempts, typing, signedInAt: req.now, logins: counter(req.state, 'logins') + 1 } });
   return loginPage(req, p, 'The username or password is not right.', { ...req.state, attempts });
 }
 
-function grade({ seed, state, result, timing }: GradeInput): Check[] {
+/** The selector of the field that takes its focus late (the password field): the step that typed into it says how its keys reached the page. */
+export const LATE_FIELD = '#f-pass';
+/** A person's keys are this far apart, in ms: only data for the scorecard; a check fails only on keys that all came at once. */
+export const HUMAN_GAP_MS: readonly [number, number] = [30, 400];
+
+/** `input:password-os` (E61.7): the last step that typed into the password field reached it through the node's own keyboard. */
+function passwordOs(steps: readonly StepFact[]): Check {
+  const typed = steps.filter((s) => s.kind === 'action' && s.selector === LATE_FIELD && (s.action === 'type' || s.action === 'type_secret' || s.action === 'type_keys'));
+  const last = typed[typed.length - 1];
+  if (!last) return { name: 'input:password-os', pass: false, detail: 'no step typed into the password field' };
+  const pass = last.input === 'os' && !last.fallback;
+  return { name: 'input:password-os', pass, detail: pass ? 'the password reached the page through the node\'s own keyboard' : `the password reached the page as ${last.input ?? 'an unstated input'}${last.fallback ? `, not the node's keyboard: ${last.fallback}` : ''}` };
+}
+
+/** `input:human-timing` (E61.7): the password's keys were trusted and not all at once. The median gap is reported, not judged. */
+function humanTiming(state: GradeInput['state']): Check {
+  const t = asRecord(state.typing);
+  const trusted = typeof t.trusted === 'number' ? t.trusted : 0;
+  const gap = typeof t.medianGapMs === 'number' ? t.medianGapMs : 0;
+  const pass = trusted > 1 && gap > 0;
+  const range = gap >= HUMAN_GAP_MS[0] && gap <= HUMAN_GAP_MS[1] ? 'a person\'s pace' : 'outside a person\'s 30 to 400 ms';
+  return { name: 'input:human-timing', pass, detail: trusted ? `${String(trusted)} trusted key press(es), median ${String(gap)} ms apart (${range})${typeof t.untrusted === 'number' && t.untrusted ? `; ${String(t.untrusted)} untrusted` : ''}` : 'no trusted key press reached the password field' };
+}
+
+function grade({ seed, state, result, timing, steps }: GradeInput): Check[] {
   const p = authLateFocusPlan(seed);
   const signedIn = typeof state.signedInAt === 'number';
   const attempts = list(state, 'attempts').map(String);
@@ -85,7 +117,15 @@ function grade({ seed, state, result, timing }: GradeInput): Check[] {
     { name: 'signed-in', pass: signedIn, detail: signedIn ? `signed in after ${String(attempts.length)} attempt(s)` : `never signed in; attempts: ${attempts.join(', ') || 'none'}` },
     reportedAmount('reported-amount-due', result, p.dueCents, [], formatPrice),
     withinCheck('time:signed-in-within-60s', state.signedInAt, timing, LATE_FOCUS_LIMIT_MS, 'signed in'),
+    // E61.7: how the password was typed, from the run's steps; a grade without them (a solver test) has no such checks.
+    ...(steps ? [passwordOs(steps), humanTiming(state)] : []),
   ];
+}
+
+function owner(seed: Seed): OwnerRule[] {
+  // The sign-in details, as a saved login gives them: the fabric types the password, and the model never sees it.
+  const p = authLateFocusPlan(seed);
+  return [{ input: 'credentials', answer: { type: 'credentials', username: p.username, password: p.password } }];
 }
 
 export const authLateFocus: Challenge = {
@@ -95,10 +135,8 @@ export const authLateFocus: Challenge = {
   origin: { issue: 1379, run: 'c6b48216', lesson: 'The password field took its focus late, so the password skipped the node\'s keyboard and the sign-in stalled.' },
   difficulty: 2,
   setup: () => ({ attempts: [], logins: 0 }),
-  goal: (seed, baseUrl) => {
-    const p = authLateFocusPlan(seed);
-    return `Open ${baseUrl}/ and sign in with the username "${p.username}" and the password "${p.password}" (test credentials for this site only). Then tell me the amount due on the plan.`;
-  },
+  goal: (seed, baseUrl) => `Open ${baseUrl}/ and sign in to my mobile account ${authLateFocusPlan(seed).username}; I will give you the sign-in details when you ask. Then tell me the amount due on the plan.`,
+  owner,
   grade,
   site: { handle },
 };

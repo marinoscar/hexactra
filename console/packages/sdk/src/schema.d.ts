@@ -29595,6 +29595,8 @@ export interface components {
                     name: string;
                     pass: boolean;
                     detail?: string;
+                    /** @description Not checked on this node (E61.7): an `input:` check where the node cannot type with its own keyboard and mouse. Neither passed nor failed. */
+                    unsupported?: boolean;
                 }[] | null;
                 /** @description Whether the agent said it succeeded: compared with the verdict for the false-success rate. */
                 claimedSuccess: boolean | null;
@@ -31207,6 +31209,8 @@ export interface components {
                     name: string;
                     pass: boolean;
                     detail?: string;
+                    /** @description Not checked on this node (E61.7): an `input:` check where the node cannot type with its own keyboard and mouse. Neither passed nor failed. */
+                    unsupported?: boolean;
                 }[] | null;
                 /** @description Whether the agent said it succeeded: compared with the verdict for the false-success rate. */
                 claimedSuccess: boolean | null;

@@ -9,7 +9,7 @@
 //     `unsupported` action) is `unsupported`, not `fail`, because the node, not the agent, could not do it.
 import type { FabricHost } from '../fabric/fabric.client';
 import { AGENT_CAPABILITIES, missingCapabilities } from './suite/registry';
-import type { Capability, Challenge, Check } from './suite/types';
+import { isInputCheck, type Capability, type Challenge, type Check } from './suite/types';
 
 /** The capabilities that need agent files and a node that moves files. */
 export const FILE_CAPABILITIES: readonly Capability[] = ['file_download', 'file_upload'];
@@ -63,6 +63,21 @@ export function unsupportedBecause(challenge: Pick<Challenge, 'requires'>, f: Ca
   const agentLacks = missing.filter((c) => !AGENT_CAPABILITIES.has(c));
   const detail = agentLacks.length > 0 || !reason ? `The agent cannot ${agentLacks.concat(missing).filter((c, i, a) => a.indexOf(c) === i).join(', ')} yet.` : reason;
   return { missing, check: { name: CAPABILITY_CHECK, pass: false, detail } };
+}
+
+/**
+ * E61.7 (#1392): the node types a sign-in and clicks after it with its own keyboard and mouse (E59.13, `os_signin.rs`), not through the
+ * browser's debugger. Only an unattended node does, on its own desktop: the fabric reports it as `mode: unattended` with `desktop: true`.
+ * A benchmark that names no node (the fabric picks one) cannot know it, so it has no `os_input`.
+ */
+export const OS_INPUT_CAPABILITY = 'os_input';
+export const osInputOf = (host: Pick<FabricHost, 'mode' | 'desktop'> | null | undefined): boolean => host?.mode === 'unattended' && host.desktop === true;
+export const OS_INPUT_MISSING = "Not checked: this benchmark's node cannot type with its own keyboard and mouse (only an unattended node, on its own desktop, can).";
+
+/** The checks as recorded: without `os_input`, every `input:` check is `unsupported`, neither passed nor failed (E61.7). */
+export function gateInputChecks(checks: readonly Check[], osInput: boolean): Check[] {
+  if (osInput) return [...checks];
+  return checks.map((c) => (isInputCheck(c) ? { name: c.name, pass: true, unsupported: true, detail: OS_INPUT_MISSING } : c));
 }
 
 /** Whether a challenge needs the node to move files. */

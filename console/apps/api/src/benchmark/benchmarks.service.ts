@@ -22,7 +22,7 @@ import { BenchmarkSiteAddress } from './benchmark-site-address';
 import { ScorecardService } from './scorecard.service';
 import { BENCHMARK_LIMITS } from './benchmark.settings';
 import { BENCHMARK_MAX_POLICIES, type BenchmarkProgress, type BenchmarkSuiteView, type BenchmarkTotals, type BenchmarkTrialView, type BenchmarkView, type BenchmarksDeleted, type CreateBenchmarkInput } from './benchmarks.schemas';
-import { unsupportedBecause, type CapabilityFacts } from './node-capabilities';
+import { osInputOf, unsupportedBecause, type CapabilityFacts } from './node-capabilities';
 import type { BenchmarkFilesSettings } from './policy-settings';
 import { SUITE, challengeById, seedFrom } from './suite/registry';
 import { CATEGORIES, CATEGORY_LABELS } from './suite/types';
@@ -158,6 +158,8 @@ export class BenchmarksService {
       useLearned: dto.useLearned === true,
       orgId,
       files: facts.filesAvailable ? await this.filesSettings() : null,
+      // E61.7: `input:` checks are graded only on a named unattended node with its own desktop.
+      osInput: osInputOf(host),
     });
     const id = randomUUID();
     const name = dto.name ?? `Benchmark ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
