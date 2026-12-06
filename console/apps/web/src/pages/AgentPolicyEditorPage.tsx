@@ -45,6 +45,7 @@ import {
 } from '../policies/types';
 import { errorText, usePolicyCatalog } from '../policies/usePolicyCatalog';
 import { ErrorBanner, PageContainer, PageHeader } from '../ui';
+import { PolicyAgentModeControl } from '../decisionModel/PolicyAgentModeControl';
 
 /** The text of a "No limit" switch turned off when the field was never set. */
 const SUGGESTED: Record<BudgetLimitKey, string> = {
@@ -359,6 +360,9 @@ export function AgentPolicyEditorPage() {
           Built-in policies are read-only. Duplicate one to edit a copy.
         </Alert>
       )}
+
+      {/* The decision model (E62.16): the user's own setting for this policy, built-ins included; saves on its own; nothing unless it is on for them. */}
+      {policy && <PolicyAgentModeControl policyId={policy.id} mb={2} />}
 
       <Stack spacing={2} component="form" noValidate aria-label="Policy editor" onSubmit={(e) => (e.preventDefault(), void save())}>
         <Section title="General" id="sec-general">

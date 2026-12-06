@@ -11534,11 +11534,39 @@ export interface paths {
         get: operations["decisionModelMe_get"];
         /**
          * Change your decision model settings
-         * @description The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your tasks' choices.
+         * @description The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your policies' choices.
          *
          *     **Requires:** authentication, plus permission `user_settings:write`.
          */
         put: operations["decisionModelMe_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent-policies/{id}/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A policy's agent mode
+         * @description Your setting for this policy (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), and what a run under it takes with where that comes from. `id` is `builtin:<key>` or the id of one of your policies. A run's mode is: its own `agentMode`, else this setting of the policy the run resolved to, else your default. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:read`.
+         */
+        get: operations["policyAgentMode_get"];
+        /**
+         * Set a policy's agent mode
+         * @description Your own setting: a built-in policy stays read-only, and the policy's spec, version and export do not change. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes a run's sites, confirmation, budgets or models. Every change is audited (`decision_model.policy_mode_changed`).
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:write`.
+         */
+        put: operations["policyAgentMode_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -11554,15 +11582,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A task's agent mode
-         * @description The task's setting (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), its Safe to run twice flag, and what its next run takes with where that comes from. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
+         * A task's decision model settings
+         * @description The task's Safe to run twice flag, the policy its next run uses, and what that run takes with where that comes from (the policy's setting, your default, or Standard forced by a switch). A task has no agent mode of its own: set the policy's (`PUT /api/agent-policies/{id}/decision-model`). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
          *
          *     **Requires:** authentication, plus permission `tasks:read`.
          */
         get: operations["taskAgentMode_get"];
         /**
-         * Set a task's agent mode
-         * @description The fields sent change; the others keep their value. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes the task's sites, confirmation, budgets or models. Every change is audited (`decision_model.task_mode_changed`).
+         * Set a task's Safe to run twice
+         * @description `safeToRunTwice` only (an `agentMode` is refused: the mode is the policy's). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. Every change is audited (`decision_model.task_settings_changed`).
          *
          *     **Requires:** authentication, plus permission `tasks:write`.
          */
@@ -27513,7 +27541,7 @@ export interface components {
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. A `file` parameter's value goes in `inputs`, not here. */
             fileIds?: string[];
             /**
-             * @description This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default.
+             * @description This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default.
              * @enum {string}
              */
             agentMode?: "standard" | "decision_model" | "compare";
@@ -27535,7 +27563,7 @@ export interface components {
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
             /**
-             * @description This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default.
+             * @description This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default.
              * @enum {string}
              */
             agentMode?: "standard" | "decision_model" | "compare";
@@ -31884,7 +31912,7 @@ export interface components {
             /** @description Your own switch: use the decision model for your runs. Off by default. */
             enabled: boolean;
             /**
-             * @description Your default way of running, for every run whose task says "Use my default". Standard by default.
+             * @description Your default way of running, for every run whose policy says "Use my default". Standard by default.
              * @enum {string}
              */
             defaultMode: "standard" | "decision_model" | "compare";
@@ -31898,28 +31926,64 @@ export interface components {
              */
             defaultMode?: "standard" | "decision_model" | "compare";
         };
-        TaskAgentModeResponseDto: {
-            /** Format: uuid */
-            taskId: string;
+        PolicyAgentModeResponseDto: {
+            /** @description The policy: `builtin:<key>` or the id of one of your own. */
+            policyId: string;
+            /** @description The policy's name. */
+            policyName: string;
             /**
-             * @description The task's setting: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent).
+             * @description Your setting for this policy: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent).
              * @enum {string}
              */
             agentMode: "default" | "standard" | "decision_model" | "compare";
-            /** @description The owner says this task can run twice back to back (a paired comparison needs it). Off by default. */
-            safeToRunTwice: boolean;
-            /** @description What the task's next run takes, after the switches and your default. */
+            /** @description What a run under this policy takes, after the switches and your default. */
             effective: {
                 /**
-                 * @description The mode the next run of this task takes (without a run override).
+                 * @description The mode a run takes (without a run override).
                  * @enum {string}
                  */
                 mode: "standard" | "decision_model" | "compare";
                 /**
-                 * @description Where it comes from: the task, your default (`user`), or Standard forced by a switch or a missing key.
+                 * @description Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key.
                  * @enum {string}
                  */
-                source: "task" | "user" | "forced_standard";
+                source: "policy" | "user" | "forced_standard";
+                /**
+                 * @description Why: `default` when it is your default way of running; `no_key` when the backend has no key.
+                 * @enum {string}
+                 */
+                reason?: "admin_off" | "no_key" | "user_off" | "default";
+            };
+        };
+        PutPolicyAgentModeDto: {
+            /**
+             * @description `default`, `decision_model`, `standard` or `compare`.
+             * @enum {string}
+             */
+            agentMode: "default" | "standard" | "decision_model" | "compare";
+        };
+        TaskAgentModeResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            /** @description The owner says this task can run twice back to back (a paired comparison needs it). Off by default. */
+            safeToRunTwice: boolean;
+            /** @description The policy the task's next run uses (the task's own, else your default policy), whose setting decides its mode. */
+            policy: {
+                id: string;
+                name: string;
+            };
+            /** @description What the task's next run takes (without a run override), after the switches, its policy's setting and your default. */
+            effective: {
+                /**
+                 * @description The mode a run takes (without a run override).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model" | "compare";
+                /**
+                 * @description Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key.
+                 * @enum {string}
+                 */
+                source: "policy" | "user" | "forced_standard";
                 /**
                  * @description Why: `default` when it is your default way of running; `no_key` when the backend has no key.
                  * @enum {string}
@@ -31928,11 +31992,6 @@ export interface components {
             };
         };
         PutTaskAgentModeDto: {
-            /**
-             * @description `default`, `decision_model`, `standard` or `compare`.
-             * @enum {string}
-             */
-            agentMode?: "default" | "standard" | "decision_model" | "compare";
             /** @description This task can run twice back to back. */
             safeToRunTwice?: boolean;
         };
@@ -68178,6 +68237,110 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DecisionModelMeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policyAgentMode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policyAgentMode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutPolicyAgentModeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyAgentModeResponseDto"];
                     };
                 };
             };

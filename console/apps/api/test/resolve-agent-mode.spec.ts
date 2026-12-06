@@ -1,7 +1,7 @@
 // E62.15 (#1412): the one rule that resolves a run's agent mode, over every combination of the administrator's switch, the key, the user's
-// switch and default, the task's setting and the run's override; the readers that feed it (tolerant of a sibling key, failing to Standard);
+// switch and default, the policy's setting (E62.16) and the run's override; the readers that feed it (tolerant of a sibling key, failing to Standard);
 // and the kill switch, read fresh on every call.
-import { AGENT_MODES, AgentModeService, TASK_AGENT_MODES, resolveAgentMode, type AgentMode, type ResolvedAgentMode, type TaskAgentMode } from '../src/decision-model/resolve-agent-mode';
+import { AGENT_MODES, AgentModeService, POLICY_AGENT_MODES, resolveAgentMode, type AgentMode, type ResolvedAgentMode, type PolicyAgentMode } from '../src/decision-model/resolve-agent-mode';
 import { DecisionKeyStatusService } from '../src/decision-model/decision-key-status';
 import { readDecisionModelSystemSettings, readDecisionModelUserSettings, DECISION_MODEL_USER_SETTINGS } from '../src/decision-model/decision-model.settings';
 import { DECISION_BACKENDS, decisionBackendOf } from '../src/decision-model/backends';
@@ -9,42 +9,42 @@ import { UnavailableDecisionBackendTester } from '../src/decision-model/decision
 
 const BOOLS = [false, true] as const;
 const RUNS: (AgentMode | null)[] = [null, ...AGENT_MODES];
-const TASKS: (TaskAgentMode | null)[] = [null, ...TASK_AGENT_MODES];
+const POLICIES: (PolicyAgentMode | null)[] = [null, ...POLICY_AGENT_MODES];
 
 /** The rule written out the long way, case by case, to check the function against. */
-function expected(adminOn: boolean, key: boolean, userOn: boolean, userDefault: AgentMode, task: TaskAgentMode | null, run: AgentMode | null): ResolvedAgentMode {
+function expected(adminOn: boolean, key: boolean, userOn: boolean, userDefault: AgentMode, policy: PolicyAgentMode | null, run: AgentMode | null): ResolvedAgentMode {
   if (!adminOn) return { mode: 'standard', source: 'forced_standard', reason: 'admin_off' };
   if (!key) return { mode: 'standard', source: 'forced_standard', reason: 'no_key' };
   if (!userOn) return { mode: 'standard', source: 'forced_standard', reason: 'user_off' };
   if (run) return { mode: run, source: 'run' };
-  if (task === 'standard' || task === 'decision_model' || task === 'compare') return { mode: task, source: 'task' };
+  if (policy === 'standard' || policy === 'decision_model' || policy === 'compare') return { mode: policy, source: 'policy' };
   return { mode: userDefault, source: 'user', reason: 'default' };
 }
 
 describe('resolveAgentMode', () => {
-  const cases: [boolean, boolean, boolean, AgentMode, TaskAgentMode | null, AgentMode | null][] = [];
-  for (const a of BOOLS) for (const k of BOOLS) for (const u of BOOLS) for (const d of AGENT_MODES) for (const t of TASKS) for (const r of RUNS) cases.push([a, k, u, d, t, r]);
+  const cases: [boolean, boolean, boolean, AgentMode, PolicyAgentMode | null, AgentMode | null][] = [];
+  for (const a of BOOLS) for (const k of BOOLS) for (const u of BOOLS) for (const d of AGENT_MODES) for (const t of POLICIES) for (const r of RUNS) cases.push([a, k, u, d, t, r]);
 
-  it('covers every combination (2 x 2 x 2 x 3 user defaults x 5 task settings x 4 run overrides)', () => {
+  it('covers every combination (2 x 2 x 2 x 3 user defaults x 5 policy settings x 4 run overrides)', () => {
     expect(cases).toHaveLength(2 * 2 * 2 * 3 * 5 * 4);
   });
 
-  it.each(cases)('admin %s, key %s, user %s, default %s, task %s, run %s', (a, k, u, d, t, r) => {
-    expect(resolveAgentMode({ admin: { enabled: a, keyPresent: k }, user: { enabled: u, defaultMode: d }, task: t, run: r })).toEqual(expected(a, k, u, d, t, r));
+  it.each(cases)('admin %s, key %s, user %s, default %s, policy %s, run %s', (a, k, u, d, t, r) => {
+    expect(resolveAgentMode({ admin: { enabled: a, keyPresent: k }, user: { enabled: u, defaultMode: d }, policy: t, run: r })).toEqual(expected(a, k, u, d, t, r));
   });
 
   const on = { admin: { enabled: true, keyPresent: true }, user: { enabled: true, defaultMode: 'compare' as AgentMode } };
-  it('puts the run over the task, the task over the user default, and the user default under "Use my default"', () => {
-    expect(resolveAgentMode({ ...on, task: 'standard', run: 'decision_model' })).toEqual({ mode: 'decision_model', source: 'run' });
-    expect(resolveAgentMode({ ...on, task: 'decision_model', run: null })).toEqual({ mode: 'decision_model', source: 'task' });
-    expect(resolveAgentMode({ ...on, task: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
-    expect(resolveAgentMode({ ...on, task: null, run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
+  it('puts the run over the policy, the policy over the user default, and the user default under "Use my default"', () => {
+    expect(resolveAgentMode({ ...on, policy: 'standard', run: 'decision_model' })).toEqual({ mode: 'decision_model', source: 'run' });
+    expect(resolveAgentMode({ ...on, policy: 'decision_model', run: null })).toEqual({ mode: 'decision_model', source: 'policy' });
+    expect(resolveAgentMode({ ...on, policy: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
+    expect(resolveAgentMode({ ...on, policy: null, run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
   });
 
   it('forces Standard in the order administrator, key, user, whatever the run asks', () => {
-    expect(resolveAgentMode({ admin: { enabled: false, keyPresent: false }, user: { enabled: false, defaultMode: 'compare' }, task: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
-    expect(resolveAgentMode({ admin: { enabled: true, keyPresent: false }, user: { enabled: false, defaultMode: 'compare' }, task: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'no_key' });
-    expect(resolveAgentMode({ admin: { enabled: true, keyPresent: true }, user: { enabled: false, defaultMode: 'compare' }, task: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
+    expect(resolveAgentMode({ admin: { enabled: false, keyPresent: false }, user: { enabled: false, defaultMode: 'compare' }, policy: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
+    expect(resolveAgentMode({ admin: { enabled: true, keyPresent: false }, user: { enabled: false, defaultMode: 'compare' }, policy: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'no_key' });
+    expect(resolveAgentMode({ admin: { enabled: true, keyPresent: true }, user: { enabled: false, defaultMode: 'compare' }, policy: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
   });
 });
 
@@ -120,10 +120,10 @@ describe('AgentModeService', () => {
 
   it('resolveFor reads the switches and applies the rule', async () => {
     const on = { enabled: true, backend: 'openai', model: 'gpt-6-luna' };
-    expect(await service({ system: on, user: { decisionModel: { enabled: true, defaultMode: 'decision_model', captureRounds: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', task: 'default', run: null })).toEqual({ mode: 'decision_model', source: 'user', reason: 'default' });
-    expect(await service({ system: on, user: { decisionModel: { enabled: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', task: 'compare', run: 'standard' })).toEqual({ mode: 'standard', source: 'run' });
-    expect(await service({ system: on, user: {}, source: 'org' }).svc.resolveFor({ userId: 'u', task: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
-    expect(await service({ system: on, user: { decisionModel: { enabled: true } }, source: null }).svc.resolveFor({ userId: 'u', task: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'no_key' });
-    expect(await service({ system: undefined, user: { decisionModel: { enabled: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', task: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
+    expect(await service({ system: on, user: { decisionModel: { enabled: true, defaultMode: 'decision_model', captureRounds: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', policy: 'default', run: null })).toEqual({ mode: 'decision_model', source: 'user', reason: 'default' });
+    expect(await service({ system: on, user: { decisionModel: { enabled: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', policy: 'compare', run: 'standard' })).toEqual({ mode: 'standard', source: 'run' });
+    expect(await service({ system: on, user: {}, source: 'org' }).svc.resolveFor({ userId: 'u', policy: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
+    expect(await service({ system: on, user: { decisionModel: { enabled: true } }, source: null }).svc.resolveFor({ userId: 'u', policy: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'no_key' });
+    expect(await service({ system: undefined, user: { decisionModel: { enabled: true } }, source: 'org' }).svc.resolveFor({ userId: 'u', policy: 'compare', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
   });
 });

@@ -4,8 +4,8 @@ import { DECISION_POINTS, type DecisionPoint } from '@marinoscar/hexactra-agent'
 import { PrismaService } from '../prisma/prisma.service';
 import { alternateNext, armMode, comparisonArmOf, type ComparisonArm, type ComparisonKind, type ConcreteMode } from './comparisons';
 import { resolveLivePoints } from './live-points';
-import { AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
-import { TaskAgentModeService } from './task-agent-mode.service';
+import { PolicyAgentModeService } from './policy-agent-mode.service';
+import { AGENT_MODE_SOURCES, AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
 
 /**
  * What a run's policy snapshot keeps of its agent mode (E62.8, #1403): written only when the mode is NOT Standard, so a Standard run's
@@ -32,7 +32,7 @@ export interface SnapshotDecisionModel {
 /** A resolved mode with the run's live points (E62.10), as the run's first advance gives it. */
 export type RunStartAgentMode = RunModeResolution;
 
-const SOURCES: readonly AgentModeSource[] = ['run', 'task', 'user', 'forced_standard'];
+const SOURCES: readonly AgentModeSource[] = AGENT_MODE_SOURCES;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,17 +94,17 @@ export class RunAgentModeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly modes: AgentModeService,
-    private readonly tasks: TaskAgentModeService,
+    private readonly policyModes: PolicyAgentModeService,
   ) {}
 
   /**
-   * A start's `agentMode`, checked before anything is written: absent is null (the task's setting, then the default); present, it is
+   * A start's `agentMode`, checked before anything is written: absent is null (the policy's setting, then the default); present, it is
    * refused with `400 AGENT_MODE_UNAVAILABLE` while the administrator's switch or the user's own is off, or the backend has no key.
    */
   async checkOverride(userId: string, orgId: string | null, agentMode: AgentMode | null | undefined): Promise<ResolvedAgentMode | null> {
     if (agentMode === undefined || agentMode === null) return null;
     if (!(AGENT_MODES as readonly string[]).includes(agentMode)) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'agentMode: unknown mode' });
-    const resolved = await this.modes.resolveFor({ userId, orgId, task: null, run: agentMode });
+    const resolved = await this.modes.resolveFor({ userId, orgId, policy: null, run: agentMode });
     if (resolved.source !== 'run') {
       throw new BadRequestException({ code: 'AGENT_MODE_UNAVAILABLE', message: resolved.reason === 'user_off' ? 'Turn on the decision model in your settings first' : resolved.reason === 'no_key' ? 'The decision model has no key: ask your administrator' : 'The decision model is turned off by your administrator' });
     }
@@ -118,23 +118,23 @@ export class RunAgentModeService {
 
   /**
    * The run's mode, resolved once at its first advance (the policy snapshot): the run's own override (recorded at its start), else the
-   * task's setting, else the user's default; Standard while a switch is off. Recorded in `dm_runs` unless the administrator's switch is
+   * user's setting of the policy the run resolved to (`policyRef`, the snapshot's `ref`; E62.16), else the user's default; Standard while a switch is off. Recorded in `dm_runs` unless the administrator's switch is
    * off (then nothing is written: the feature is off for the deployment). Never throws: an error is Standard.
    *
    * `compare` (E62.12) is turned into a concrete mode here, before anything reads it: a run of a paired comparison was given its arm when
-   * it was created (`dm_runs`, source `run`); any other run of a task in Compare mode alternates ({@link alternate}). A run with no task
+   * it was created (`dm_runs`, source `run`); any other run of a task whose mode resolves to Compare alternates ({@link alternate}). A run with no task
    * has nothing to alternate with and runs Standard.
    */
-  async forRunStart(run: AgentModeRun, orgId: string | null): Promise<RunModeResolution> {
+  async forRunStart(run: AgentModeRun, orgId: string | null, policyRef: string | null = null): Promise<RunModeResolution> {
     try {
       const db = this.prisma.forUser({ userId: run.userId });
       const recorded = await db.dmRun.findFirst({ where: { runId: run.id }, select: { agentMode: true, source: true, comparisonId: true } });
       const override = recorded?.source === 'run' && (AGENT_MODES as readonly string[]).includes(recorded.agentMode) ? (recorded.agentMode as AgentMode) : null;
-      const task = run.taskId ? await this.tasks.taskMode(run.userId, run.taskId) : null;
-      const resolved = await this.modes.resolveFor({ userId: run.userId, orgId, task, run: override });
+      const policy = override === null ? await this.policyModes.policyMode(run.userId, policyRef) : null;
+      const resolved = await this.modes.resolveFor({ userId: run.userId, orgId, policy, run: override });
       let out: RunModeResolution;
       if (resolved.mode === 'compare') {
-        out = run.taskId ? { ...resolved, ...(await this.alternate(run as AgentModeRun & { taskId: string })) } : { ...resolved, mode: 'standard' };
+        out = run.taskId ? { ...resolved, ...(await this.alternate(run as AgentModeRun & { taskId: string }, resolved.source)) } : { ...resolved, mode: 'standard' };
       } else {
         const comparison = recorded?.comparisonId ? await this.comparisonOf(run.userId, recorded.comparisonId, run.id) : null;
         out = { ...resolved, mode: resolved.mode, ...(comparison ? { comparison } : {}) };
@@ -162,11 +162,11 @@ export class RunAgentModeService {
   }
 
   /**
-   * Alternate (E62.12, the default of Compare): each run of the task takes the other mode from the task's last alternate run, A, B, A, B,
+   * Alternate (E62.12, the default of Compare): each run of a task under Compare takes the other mode from the task's last alternate run, A, B, A, B,
    * scheduled runs included. Two consecutive runs make one `alternate` comparison. Decided under a lock on the task, so two runs starting
    * at once never take the same turn, and once per run: a retried start finds the run's own comparison and keeps its arm.
    */
-  private async alternate(run: AgentModeRun & { taskId: string }): Promise<{ mode: ConcreteMode; comparison: NonNullable<RunModeResolution['comparison']> }> {
+  private async alternate(run: AgentModeRun & { taskId: string }, source: AgentModeSource): Promise<{ mode: ConcreteMode; comparison: NonNullable<RunModeResolution['comparison']> }> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`dm-alternate:${run.taskId}`}, 0))`;
       const mine = await tx.dmComparison.findFirst({ where: { userId: run.userId, kind: 'alternate', OR: [{ firstRunId: run.id }, { secondRunId: run.id }] } });
@@ -186,7 +186,7 @@ export class RunAgentModeService {
         const created = await tx.dmComparison.create({ data: { userId: run.userId, taskId: run.taskId, kind: 'alternate', order: next.order, status: 'open', firstRunId: run.id } });
         comparisonId = created.id;
       }
-      await tx.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, agentMode: next.mode, source: 'task', comparisonId }, update: { comparisonId } });
+      await tx.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, agentMode: next.mode, source, comparisonId }, update: { comparisonId } });
       return { mode: next.mode, comparison: { id: comparisonId, kind: 'alternate' as const, arm: next.arm } };
     });
   }

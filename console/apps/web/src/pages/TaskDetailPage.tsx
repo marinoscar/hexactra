@@ -521,7 +521,7 @@ export function TaskDetailPage() {
           {/* The Knowledge Graph (E46.20, #1031): right after the goal; nothing without `kgraph:read`. */}
           <TaskKgraphControl taskId={task.id} />
 
-          {/* The agent mode (E62.8): what the next run takes and where that comes from; nothing unless the decision model is on for the owner. */}
+          {/* The agent mode (E62.8; E62.16: set on the policy): what the next run takes and where that comes from, Compare now; nothing unless the decision model is on for the owner. */}
           <TaskAgentModeControl taskId={task.id} />
 
           {/* Health check (E59.2, #1293): on by default for a keep-alive. */}

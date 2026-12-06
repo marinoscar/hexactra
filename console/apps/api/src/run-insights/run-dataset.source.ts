@@ -278,7 +278,7 @@ const RUN_COLUMNS: ExportTable['columns'] = [
  */
 export const DECISION_MODEL_RUN_COLUMNS: ExportTable['columns'] = [
   { key: 'agent_mode', label: 'Agent mode (standard or decision_model)', type: 'string' },
-  { key: 'agent_mode_source', label: 'Agent mode decided by (run, task, user or forced_standard)', type: 'string' },
+  { key: 'agent_mode_source', label: 'Agent mode decided by (run, policy, user or forced_standard; task on a run from before E62.16)', type: 'string' },
   { key: 'comparison_id', label: 'Comparison id', type: 'string' },
   { key: 'steps_by_llm', label: 'Steps decided by the LLM', type: 'number' },
   { key: 'steps_by_decision_model', label: 'Steps decided by the decision model', type: 'number' },

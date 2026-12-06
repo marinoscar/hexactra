@@ -58282,7 +58282,7 @@
         }
       },
       "put": {
-        "description": "The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your tasks' choices.\n\n**Requires:** authentication, plus permission `user_settings:write`.",
+        "description": "The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your policies' choices.\n\n**Requires:** authentication, plus permission `user_settings:write`.",
         "operationId": "decisionModelMe_put",
         "parameters": [],
         "requestBody": {
@@ -58366,9 +58366,187 @@
         }
       }
     },
+    "/api/agent-policies/{id}/decision-model": {
+      "get": {
+        "description": "Your setting for this policy (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), and what a run under it takes with where that comes from. `id` is `builtin:<key>` or the id of one of your policies. A run's mode is: its own `agentMode`, else this setting of the policy the run resolved to, else your default. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.\n\n**Requires:** authentication, plus permission `agent_policies:read`.",
+        "operationId": "policyAgentMode_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PolicyAgentModeResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A policy's agent mode",
+        "tags": [
+          "Decision model"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "agent_policies:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "Your own setting: a built-in policy stays read-only, and the policy's spec, version and export do not change. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes a run's sites, confirmation, budgets or models. Every change is audited (`decision_model.policy_mode_changed`).\n\n**Requires:** authentication, plus permission `agent_policies:write`.",
+        "operationId": "policyAgentMode_put",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutPolicyAgentModeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PolicyAgentModeResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Set a policy's agent mode",
+        "tags": [
+          "Decision model"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "agent_policies:write"
+          ]
+        }
+      }
+    },
     "/api/tasks/{id}/decision-model": {
       "get": {
-        "description": "The task's setting (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), its Safe to run twice flag, and what its next run takes with where that comes from. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.\n\n**Requires:** authentication, plus permission `tasks:read`.",
+        "description": "The task's Safe to run twice flag, the policy its next run uses, and what that run takes with where that comes from (the policy's setting, your default, or Standard forced by a switch). A task has no agent mode of its own: set the policy's (`PUT /api/agent-policies/{id}/decision-model`). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.\n\n**Requires:** authentication, plus permission `tasks:read`.",
         "operationId": "taskAgentMode_get",
         "parameters": [
           {
@@ -58438,7 +58616,7 @@
             "PAT-auth": []
           }
         ],
-        "summary": "A task's agent mode",
+        "summary": "A task's decision model settings",
         "tags": [
           "Decision model"
         ],
@@ -58451,7 +58629,7 @@
         }
       },
       "put": {
-        "description": "The fields sent change; the others keep their value. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes the task's sites, confirmation, budgets or models. Every change is audited (`decision_model.task_mode_changed`).\n\n**Requires:** authentication, plus permission `tasks:write`.",
+        "description": "`safeToRunTwice` only (an `agentMode` is refused: the mode is the policy's). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. Every change is audited (`decision_model.task_settings_changed`).\n\n**Requires:** authentication, plus permission `tasks:write`.",
         "operationId": "taskAgentMode_put",
         "parameters": [
           {
@@ -58531,7 +58709,7 @@
             "PAT-auth": []
           }
         ],
-        "summary": "Set a task's agent mode",
+        "summary": "Set a task's Safe to run twice",
         "tags": [
           "Decision model"
         ],
@@ -124561,7 +124739,7 @@
               "decision_model",
               "compare"
             ],
-            "description": "This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default."
+            "description": "This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default."
           }
         }
       },
@@ -124621,7 +124799,7 @@
               "decision_model",
               "compare"
             ],
-            "description": "This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default."
+            "description": "This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default."
           }
         },
         "required": [
@@ -142098,7 +142276,7 @@
               "decision_model",
               "compare"
             ],
-            "description": "Your default way of running, for every run whose task says \"Use my default\". Standard by default."
+            "description": "Your default way of running, for every run whose policy says \"Use my default\". Standard by default."
           }
         },
         "required": [
@@ -142127,13 +142305,16 @@
         },
         "additionalProperties": false
       },
-      "TaskAgentModeResponseDto": {
+      "PolicyAgentModeResponseDto": {
         "type": "object",
         "properties": {
-          "taskId": {
+          "policyId": {
             "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            "description": "The policy: `builtin:<key>` or the id of one of your own."
+          },
+          "policyName": {
+            "type": "string",
+            "description": "The policy's name."
           },
           "agentMode": {
             "type": "string",
@@ -142143,11 +142324,7 @@
               "decision_model",
               "compare"
             ],
-            "description": "The task's setting: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent)."
-          },
-          "safeToRunTwice": {
-            "type": "boolean",
-            "description": "The owner says this task can run twice back to back (a paired comparison needs it). Off by default."
+            "description": "Your setting for this policy: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent)."
           },
           "effective": {
             "type": "object",
@@ -142159,16 +142336,16 @@
                   "decision_model",
                   "compare"
                 ],
-                "description": "The mode the next run of this task takes (without a run override)."
+                "description": "The mode a run takes (without a run override)."
               },
               "source": {
                 "type": "string",
                 "enum": [
-                  "task",
+                  "policy",
                   "user",
                   "forced_standard"
                 ],
-                "description": "Where it comes from: the task, your default (`user`), or Standard forced by a switch or a missing key."
+                "description": "Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key."
               },
               "reason": {
                 "description": "Why: `default` when it is your default way of running; `no_key` when the backend has no key.",
@@ -142185,29 +142362,112 @@
               "mode",
               "source"
             ],
-            "description": "What the task's next run takes, after the switches and your default."
+            "description": "What a run under this policy takes, after the switches and your default."
           }
         },
         "required": [
-          "taskId",
+          "policyId",
+          "policyName",
           "agentMode",
-          "safeToRunTwice",
           "effective"
         ]
       },
-      "PutTaskAgentModeDto": {
+      "PutPolicyAgentModeDto": {
         "type": "object",
         "properties": {
           "agentMode": {
-            "description": "`default`, `decision_model`, `standard` or `compare`.",
             "type": "string",
             "enum": [
               "default",
               "standard",
               "decision_model",
               "compare"
-            ]
+            ],
+            "description": "`default`, `decision_model`, `standard` or `compare`."
+          }
+        },
+        "required": [
+          "agentMode"
+        ],
+        "additionalProperties": false
+      },
+      "TaskAgentModeResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
+          "safeToRunTwice": {
+            "type": "boolean",
+            "description": "The owner says this task can run twice back to back (a paired comparison needs it). Off by default."
+          },
+          "policy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "description": "The policy the task's next run uses (the task's own, else your default policy), whose setting decides its mode."
+          },
+          "effective": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "decision_model",
+                  "compare"
+                ],
+                "description": "The mode a run takes (without a run override)."
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "policy",
+                  "user",
+                  "forced_standard"
+                ],
+                "description": "Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key."
+              },
+              "reason": {
+                "description": "Why: `default` when it is your default way of running; `no_key` when the backend has no key.",
+                "type": "string",
+                "enum": [
+                  "admin_off",
+                  "no_key",
+                  "user_off",
+                  "default"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "source"
+            ],
+            "description": "What the task's next run takes (without a run override), after the switches, its policy's setting and your default."
+          }
+        },
+        "required": [
+          "taskId",
+          "safeToRunTwice",
+          "policy",
+          "effective"
+        ]
+      },
+      "PutTaskAgentModeDto": {
+        "type": "object",
+        "properties": {
           "safeToRunTwice": {
             "description": "This task can run twice back to back.",
             "type": "boolean"

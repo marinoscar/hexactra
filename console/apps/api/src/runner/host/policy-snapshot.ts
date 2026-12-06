@@ -102,9 +102,9 @@ export async function policySnapshot(
     // The run plan (E60.2): a task on `always` asks for a plan first; fixed for the run. Absent: `auto`.
     if (run.task?.planning === 'always') snapshot = { ...snapshot, planning: 'always' };
     // The agent mode (E62.8): resolved once, here, and recorded in `dm_runs`. Present only when it is not Standard, so a Standard run's
-    // snapshot is as before. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue).
+    // snapshot is as before. It follows the setting of the policy the run resolved to (E62.16), never the policy's spec. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue).
     if (!isolated && d.agentModes) {
-      const decisionModel = snapshotDecisionModelOf(await d.agentModes.forRunStart(run, orgId));
+      const decisionModel = snapshotDecisionModelOf(await d.agentModes.forRunStart(run, orgId, snapshot.ref));
       if (decisionModel) snapshot = { ...snapshot, decisionModel };
     }
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).

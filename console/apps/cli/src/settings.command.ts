@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import type { CliCommandRegistration } from '@marinoscar/platform-cli/core';
 
 import { consoleApi } from './console-api.js';
+import { resolvePolicyId } from './policies.js';
 
 /** `GET|PUT /api/me/decision-model` (E62.15, #1412). */
 export interface DecisionModelMeView {
@@ -31,20 +32,35 @@ export interface DecisionModelTestView {
 
 export const DEFAULT_MODES = ['standard', 'decision_model', 'compare'] as const;
 
-/** `GET|PUT /api/tasks/{id}/decision-model` (E62.8, #1403). */
-export interface TaskAgentModeView {
-  taskId: string;
-  agentMode: 'default' | 'standard' | 'decision_model' | 'compare';
-  safeToRunTwice: boolean;
-  effective: { mode: 'standard' | 'decision_model' | 'compare'; source: 'task' | 'user' | 'forced_standard'; reason?: string };
+/** What a run takes without an override, and where it comes from (`policy`: the policy's setting, E62.16). */
+export interface EffectiveAgentMode {
+  mode: 'standard' | 'decision_model' | 'compare';
+  source: 'policy' | 'user' | 'forced_standard';
+  reason?: string;
 }
 
-/** The task toggle's words (the web's): `default` Use my default, `on` the decision model, `off` today's agent, and `compare`. */
-export const TASK_MODE_WORDS: Record<string, TaskAgentModeView['agentMode']> = { default: 'default', on: 'decision_model', off: 'standard', compare: 'compare', decision_model: 'decision_model', standard: 'standard' };
+/** `GET|PUT /api/agent-policies/{id}/decision-model` (E62.16, #1452): your setting for a policy, built-ins included. */
+export interface PolicyAgentModeView {
+  policyId: string;
+  policyName: string;
+  agentMode: 'default' | 'standard' | 'decision_model' | 'compare';
+  effective: EffectiveAgentMode;
+}
 
-/** `--mode` of `settings decision-model task`: default, on, off or compare (or the stored names). */
-export function parseTaskMode(value: string): TaskAgentModeView['agentMode'] {
-  const mode = TASK_MODE_WORDS[value.trim().toLowerCase()];
+/** `GET|PUT /api/tasks/{id}/decision-model` (E62.8; E62.16: no agent mode of its own, the policy's decides). */
+export interface TaskAgentModeView {
+  taskId: string;
+  safeToRunTwice: boolean;
+  policy: { id: string; name: string };
+  effective: EffectiveAgentMode;
+}
+
+/** The policy toggle's words (the web's): `default` Use my default, `on` the decision model, `off` today's agent, and `compare`. */
+export const POLICY_MODE_WORDS: Record<string, PolicyAgentModeView['agentMode']> = { default: 'default', on: 'decision_model', off: 'standard', compare: 'compare', decision_model: 'decision_model', standard: 'standard' };
+
+/** `--mode` of `settings decision-model policy`: default, on, off or compare (or the stored names). */
+export function parsePolicyMode(value: string): PolicyAgentModeView['agentMode'] {
+  const mode = POLICY_MODE_WORDS[value.trim().toLowerCase()];
   if (!mode) throw new Error('--mode takes default, on, off or compare');
   return mode;
 }
@@ -57,11 +73,20 @@ export function parseAgentMode(value: string | undefined): (typeof DEFAULT_MODES
   return v as (typeof DEFAULT_MODES)[number];
 }
 
-const SOURCE_WORDS: Record<TaskAgentModeView['effective']['source'], string> = { task: 'from this task', user: 'from your settings', forced_standard: 'forced: the decision model is off' };
+/** Where the effective mode comes from, in words; `policy` names the policy. */
+export function sourceText(e: EffectiveAgentMode, policyName: string): string {
+  if (e.source === 'policy') return `from the ${policyName} policy`;
+  if (e.source === 'user') return 'from your settings';
+  return e.reason === 'no_key' ? 'forced: the decision model has no key' : 'forced: the decision model is off';
+}
+
+export function policyModeText(p: PolicyAgentModeView): string {
+  const setting = { default: 'Use my default', decision_model: 'On (decision model)', standard: "Off (today's agent)", compare: "Compare with today's agent" }[p.agentMode];
+  return [`policy    ${p.policyName} (${p.policyId})`, `setting   ${setting}`, `runs      ${p.effective.mode} (${sourceText(p.effective, p.policyName)})`].join('\n');
+}
 
 export function taskModeText(t: TaskAgentModeView): string {
-  const setting = { default: 'Use my default', decision_model: 'On (decision model)', standard: "Off (today's agent)", compare: "Compare with today's agent" }[t.agentMode];
-  return [`setting            ${setting}`, `next run           ${t.effective.mode} (${SOURCE_WORDS[t.effective.source]})`, `safe to run twice  ${onOff(t.safeToRunTwice)}`].join('\n');
+  return [`policy             ${t.policy.name}`, `next run           ${t.effective.mode} (${sourceText(t.effective, t.policy.name)})`, `safe to run twice  ${onOff(t.safeToRunTwice)}`].join('\n');
 }
 
 const out = (s: string): void => {
@@ -82,7 +107,7 @@ export function meText(s: DecisionModelMeView): string {
   if (!s.adminEnabled) lines.push('Decision model off: turned off by your administrator. Every run is Standard; your choices are kept.');
   else if (!s.available) lines.push('Decision model not ready: the backend has no key. Every run is Standard.');
   else if (!s.enabled) lines.push('Decision model available: run `hexactra settings decision-model set --enabled on` to use it.');
-  else lines.push(`Decision model on: a task set to "Use my default" runs as ${s.defaultMode}.`);
+  else lines.push(`Decision model on: a run whose policy is set to "Use my default" runs as ${s.defaultMode}.`);
   return lines.join('\n');
 }
 
@@ -129,17 +154,25 @@ export const settingsCommand: CliCommandRegistration = (program: Command) => {
       const s = await consoleApi().put<DecisionModelMeView>('/me/decision-model', body);
       out(o.json ? JSON.stringify(s, null, 2) : meText(s));
     });
-  dm.command('task <task>')
-    .description("A task's agent mode (by id, id prefix or name): Use my default, on, off or compare. With no option, shows it")
+  dm.command('policy <policy>')
+    .description("Your agent mode for a policy (built-in or your own; by id, key, id prefix or name): Use my default, on, off or compare. A run's mode follows its policy's. With no option, shows it")
     .option('--mode <mode>', 'default (use my default), on (decision model), off (today\'s agent) or compare')
+    .option('--json', 'print JSON')
+    .action(async (ref: string, o: { mode?: string; json?: boolean }) => {
+      const body = o.mode !== undefined ? { agentMode: parsePolicyMode(o.mode) } : null;
+      const path = `/agent-policies/${await resolvePolicyId(ref)}/decision-model`;
+      const p = body ? await consoleApi().put<PolicyAgentModeView>(path, body) : await consoleApi().get<PolicyAgentModeView>(path);
+      out(o.json ? JSON.stringify(p, null, 2) : policyModeText(p));
+    });
+  dm.command('task <task>')
+    .description("A task's decision model settings (by id, id prefix or name): Safe to run twice, and what its next run takes from its policy. With no option, shows them")
     .option('--safe-to-run-twice <on|off>', 'this task can run twice back to back (a paired comparison needs it)')
     .option('--json', 'print JSON')
-    .action(async (ref: string, o: { mode?: string; safeToRunTwice?: string; json?: boolean }) => {
+    .action(async (ref: string, o: { safeToRunTwice?: string; json?: boolean }) => {
       const tasks = await consoleApi().get<{ id: string; name: string }[]>('/tasks');
       const matches = tasks.filter((t) => t.id === ref || t.id.startsWith(ref) || t.name === ref);
       if (matches.length !== 1) throw new Error(matches.length ? `"${ref}" matches several tasks; use the id` : `No task matches "${ref}"`);
-      const body: { agentMode?: TaskAgentModeView['agentMode']; safeToRunTwice?: boolean } = {};
-      if (o.mode !== undefined) body.agentMode = parseTaskMode(o.mode);
+      const body: { safeToRunTwice?: boolean } = {};
       if (o.safeToRunTwice !== undefined) body.safeToRunTwice = parseOnOff(o.safeToRunTwice, '--safe-to-run-twice');
       const path = `/tasks/${matches[0]!.id}/decision-model`;
       const t = Object.keys(body).length ? await consoleApi().put<TaskAgentModeView>(path, body) : await consoleApi().get<TaskAgentModeView>(path);

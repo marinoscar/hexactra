@@ -65,7 +65,7 @@ export function DecisionModelSettingsPage() {
                 sx={{ minHeight: 44 }}
               />
               <Typography variant="body2" color="text.secondary">
-                Off by default. Turning it off makes all your runs Standard and keeps your tasks&apos; choices.
+                Off by default. Turning it off makes all your runs Standard and keeps your policies&apos; choices.
               </Typography>
             </Box>
             {!status.available && (
@@ -77,7 +77,7 @@ export function DecisionModelSettingsPage() {
                   Default way of running
                 </FormLabel>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  For every run whose task says &quot;Use my default&quot;: new tasks, one-off runs, and runs started from chat, an AI app or MCP.
+                  For every run whose policy says &quot;Use my default&quot;: tasks, one-off runs, and runs started from chat, an AI app or MCP.
                 </Typography>
                 <RadioGroup aria-labelledby={`${uid}-mode`} value={status.defaultMode} onChange={(e) => void change({ defaultMode: e.target.value as DecisionModelMode }, 'Default way of running saved')}>
                   {MODES.map((m) => (

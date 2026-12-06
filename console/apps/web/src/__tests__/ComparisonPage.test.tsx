@@ -169,7 +169,7 @@ function mountTask(available: boolean, entry = `/tasks/${TASK_ID}`) {
       [`GET /tasks/${TASK_ID}/mail-triggers`]: [],
       'GET /schedules': [],
       'GET /me/decision-model': { adminEnabled: available, available, enabled: available, defaultMode: 'standard' },
-      [`GET /tasks/${TASK_ID}/decision-model`]: { taskId: TASK_ID, agentMode: 'compare', safeToRunTwice: true, effective: { mode: 'compare', source: 'task' } },
+      [`GET /tasks/${TASK_ID}/decision-model`]: { taskId: TASK_ID, safeToRunTwice: true, policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'compare', source: 'policy' } },
       [`GET /tasks/${TASK_ID}/decision-model/comparisons`]: { items: [PAIR] },
       [`GET /tasks/${TASK_ID}/decision-model/modes`]: MODES,
     },
@@ -230,7 +230,7 @@ describe('Compare now links to the Compare page (E62.13)', () => {
       permissions: ['tasks:read', 'tasks:write', 'runs:write', 'user_settings:read'],
       responses: {
         'GET /me/decision-model': { adminEnabled: true, available: true, enabled: true, defaultMode: 'standard' },
-        [`GET /tasks/${TASK_ID}/decision-model`]: { taskId: TASK_ID, agentMode: 'compare', safeToRunTwice: true, effective: { mode: 'compare', source: 'task' } },
+        [`GET /tasks/${TASK_ID}/decision-model`]: { taskId: TASK_ID, safeToRunTwice: true, policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'compare', source: 'policy' } },
         [`GET /tasks/${TASK_ID}/decision-model/comparisons`]: { items: [PAIR] },
       },
     });

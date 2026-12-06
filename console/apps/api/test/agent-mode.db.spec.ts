@@ -1,6 +1,10 @@
-// E62.8 (#1403) against a real database: a task's agent mode and a run's override, resolved once into the run's policy snapshot.
-//  - `GET|PUT /api/tasks/{id}/decision-model`: the owner's own tasks only, refused (409 DECISION_MODEL_OFF) while the administrator's or the
-//    user's switch is off, "Use my default" follows the user's default, every change audited.
+// E62.8 (#1403) and E62.16 (#1452) against a real database: a policy's agent mode (per user) and a run's override, resolved once into the
+// run's policy snapshot.
+//  - `GET|PUT /api/agent-policies/{id}/decision-model`: any policy the user can use, built-ins included; another user's policy is a 404;
+//    refused (409 DECISION_MODEL_OFF) while the administrator's or the user's switch is off; "Use my default" follows the user's default;
+//    every change audited; the policy's spec, version and export never change; deleting a policy deletes its setting.
+//  - `GET|PUT /api/tasks/{id}/decision-model`: the task's Safe to run twice flag and what its next run takes (from its policy); no agent
+//    mode of its own (`agentMode` is a 400).
 //  - `agentMode` on `POST /api/runs` and `POST /api/tasks/{id}/runs`: refused (400 AGENT_MODE_UNAVAILABLE, nothing written) while a switch is
 //    off; recorded in `dm_runs` with the run.
 //  - The snapshot: `decisionModel` only when the mode is not Standard, the source recorded in `dm_runs`; a benchmark trial stays Standard.
@@ -9,6 +13,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { DecisionKeyStatusService } from '../src/decision-model/decision-key-status';
+import { POLICY_AGENT_MODE_CHANGED_AUDIT_ACTION } from '../src/decision-model/policy-agent-mode.service';
 import { TASK_AGENT_MODE_CHANGED_AUDIT_ACTION } from '../src/decision-model/task-agent-mode.service';
 import { createApp } from '../src/main';
 import type { RunPolicySnapshot } from '../src/policies/policy-snapshot';
@@ -48,7 +53,7 @@ async function login(name: string, role: 'contributor' | 'admin' = 'contributor'
   return { token, userId: me.json<{ data: { id: string } }>().data.id };
 }
 type Res<T> = { statusCode: number; data: T; code?: string; body: string };
-async function call<T = Record<string, unknown>>(s: Session, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown): Promise<Res<T>> {
+async function call<T = Record<string, unknown>>(s: Session, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown): Promise<Res<T>> {
   const res = await app.inject({ method, url: `/api${url}`, headers: { authorization: `Bearer ${s.token}` }, ...(payload === undefined ? {} : { payload: payload as object }) });
   const body = res.body ? res.json<{ data?: T; code?: string; error?: { code?: string } }>() : undefined;
   return { statusCode: res.statusCode, data: body?.data as T, code: body?.code ?? body?.error?.code, body: res.body };
@@ -64,14 +69,25 @@ async function userSwitch(s: Session, enabled: boolean, defaultMode?: 'standard'
   const r = await call(s, 'PUT', '/me/decision-model', { enabled, ...(defaultMode ? { defaultMode } : {}) });
   expect(r.statusCode).toBe(200);
 }
-async function task(s: Session, name: string) {
-  return prisma.forUser({ userId: s.userId }).task.create({ data: { userId: s.userId, name: `${name} ${stamp}`, goal: 'Download the latest bill', allowedDomains: ['bills.example.test'], confirmRiskyActions: true } });
+async function policyMode(s: Session, ref: string, agentMode: 'default' | 'standard' | 'decision_model' | 'compare') {
+  const r = await call(s, 'PUT', `/agent-policies/${ref}/decision-model`, { agentMode });
+  expect(r.statusCode).toBe(200);
+  return r;
+}
+async function ownPolicy(s: Session, name: string): Promise<string> {
+  const r = await call<{ id: string }>(s, 'POST', '/agent-policies/builtin:balanced/duplicate', { name: `${name} ${stamp}` });
+  expect(r.statusCode).toBe(201);
+  return r.data.id;
+}
+async function task(s: Session, name: string, policyRef: string | null = null) {
+  return prisma.forUser({ userId: s.userId }).task.create({ data: { userId: s.userId, name: `${name} ${stamp}`, policyRef, goal: 'Download the latest bill', allowedDomains: ['bills.example.test'], confirmRiskyActions: true } });
 }
 /** The run's snapshot, taken as its first advance takes it. */
 async function snapshotOf(s: Session, runId: string): Promise<RunPolicySnapshot> {
   const db = prisma.forUser({ userId: s.userId });
   const run = await db.run.findFirstOrThrow({ where: { id: runId } });
-  return runner.policySnapshot(db, { ...run, task: { policyRef: null } } as never, { log: [], chunks: 0 } as never, null);
+  const task = run.taskId ? await db.task.findFirst({ where: { id: run.taskId }, select: { policyRef: true } }) : null;
+  return runner.policySnapshot(db, { ...run, task: { policyRef: task?.policyRef ?? null } } as never, { log: [], chunks: 0 } as never, null);
 }
 async function dmRun(s: Session, runId: string) {
   return prisma.forUser({ userId: s.userId }).dmRun.findFirst({ where: { runId }, select: { agentMode: true, source: true, reason: true, comparisonId: true } });
@@ -93,10 +109,12 @@ describe('everything off (the default): nothing is offered, nothing changes', ()
     owner = await login('off');
   });
 
-  it('the task routes are refused and the override is refused with nothing written', async () => {
+  it('the task and policy routes are refused and the override is refused with nothing written', async () => {
     const t = await task(owner, 'Off');
     expect(await call(owner, 'GET', `/tasks/${t.id}/decision-model`)).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
-    expect(await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'decision_model' })).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
+    expect(await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: true })).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
+    expect(await call(owner, 'GET', '/agent-policies/builtin:balanced/decision-model')).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
+    expect(await call(owner, 'PUT', '/agent-policies/builtin:balanced/decision-model', { agentMode: 'decision_model' })).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
     const before = await runCount(owner);
     expect(await startTaskRun(owner, t.id, { agentMode: 'decision_model' })).toMatchObject({ statusCode: 400, code: 'AGENT_MODE_UNAVAILABLE' });
     expect(await startRun(owner, { agentMode: 'compare' })).toMatchObject({ statusCode: 400, code: 'AGENT_MODE_UNAVAILABLE' });
@@ -104,12 +122,13 @@ describe('everything off (the default): nothing is offered, nothing changes', ()
     expect(await startRun(owner, { agentMode: 'standard' })).toMatchObject({ statusCode: 400, code: 'AGENT_MODE_UNAVAILABLE' });
     expect(await runCount(owner)).toBe(before);
     expect(await prisma.forUser({ userId: owner.userId }).dmTaskSettings.count({ where: { userId: owner.userId } })).toBe(0);
+    expect(await prisma.forUser({ userId: owner.userId }).dmPolicySettings.count({ where: { userId: owner.userId } })).toBe(0);
   });
 
   it("a run's snapshot has no decisionModel field, no dm_runs row is written and no port is bound", async () => {
     const t = await task(owner, 'Off run');
-    // A stored task choice from when it was on is kept and unused.
-    await prisma.forUser({ userId: owner.userId }).dmTaskSettings.create({ data: { taskId: t.id, userId: owner.userId, agentMode: 'decision_model' } });
+    // A stored policy choice from when it was on is kept and unused.
+    await prisma.forUser({ userId: owner.userId }).dmPolicySettings.create({ data: { policyRef: 'builtin:balanced', userId: owner.userId, agentMode: 'decision_model' } });
     const r = await startTaskRun(owner, t.id);
     expect(r.statusCode).toBe(201);
     const snap = await snapshotOf(owner, r.data.id);
@@ -150,46 +169,99 @@ describe('both switches on', () => {
     await userSwitch(owner, true, 'standard');
   });
 
-  it('the task route: owner only, "Use my default" first, the effective mode and its source, audited', async () => {
-    const t = await task(owner, 'Routes');
-    const first = await call(owner, 'GET', `/tasks/${t.id}/decision-model`);
-    expect(first).toMatchObject({ statusCode: 200, data: { taskId: t.id, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'standard', source: 'user', reason: 'default' } } });
-    // Another user's task is a 404 like a missing one (the other user has the switches on too).
-    await userSwitch(other, true);
-    expect(await call(other, 'GET', `/tasks/${t.id}/decision-model`)).toMatchObject({ statusCode: 404, code: 'DECISION_MODEL_TASK_NOT_FOUND' });
-    expect(await call(other, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'standard' })).toMatchObject({ statusCode: 404 });
-    expect(await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'sometimes' })).toMatchObject({ statusCode: 400 });
+  it('the policy route: any policy, built-ins included, "Use my default" first, owner only, audited; the policy itself never changes', async () => {
+    const mine = await ownPolicy(owner, 'Mine');
+    const first = await call(owner, 'GET', '/agent-policies/builtin:economy/decision-model');
+    expect(first).toMatchObject({ statusCode: 200, data: { policyId: 'builtin:economy', policyName: 'Economy', agentMode: 'default', effective: { mode: 'standard', source: 'user', reason: 'default' } } });
+    const builtinBefore = await call(owner, 'GET', '/agent-policies/builtin:economy');
+    const mineBefore = await call(owner, 'GET', `/agent-policies/${mine}`);
+    const exportBefore = await app.inject({ method: 'GET', url: `/api/agent-policies/export?ids=${mine}`, headers: { authorization: `Bearer ${owner.token}` } });
 
-    const on = await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'decision_model' });
-    expect(on.data).toEqual({ taskId: t.id, agentMode: 'decision_model', safeToRunTwice: false, effective: { mode: 'decision_model', source: 'task' } });
-    const flag = await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: true });
-    expect(flag.data).toMatchObject({ agentMode: 'decision_model', safeToRunTwice: true });
-    const audits = await prisma.auditEvent.findMany({ where: { action: TASK_AGENT_MODE_CHANGED_AUDIT_ACTION, targetId: t.id }, orderBy: { createdAt: 'asc' }, select: { actorUserId: true, meta: true } });
+    const on = await policyMode(owner, 'builtin:economy', 'decision_model');
+    expect(on.data).toEqual({ policyId: 'builtin:economy', policyName: 'Economy', agentMode: 'decision_model', effective: { mode: 'decision_model', source: 'policy' } });
+    await policyMode(owner, mine, 'compare');
+    expect((await call(owner, 'GET', `/agent-policies/${mine}/decision-model`)).data).toMatchObject({ policyId: mine, agentMode: 'compare', effective: { mode: 'compare', source: 'policy' } });
+    expect(await call(owner, 'PUT', `/agent-policies/${mine}/decision-model`, { agentMode: 'sometimes' })).toMatchObject({ statusCode: 400 });
+    expect(await call(owner, 'PUT', `/agent-policies/${mine}/decision-model`, { agentMode: 'compare', spec: {} })).toMatchObject({ statusCode: 400 });
+    expect(await call(owner, 'GET', '/agent-policies/builtin:nothing/decision-model')).toMatchObject({ statusCode: 404, code: 'POLICY_NOT_FOUND' });
+
+    // Another user's policy is a 404 like a missing one (the other user has the switches on too), and their built-in setting is their own.
+    await userSwitch(other, true);
+    expect(await call(other, 'GET', `/agent-policies/${mine}/decision-model`)).toMatchObject({ statusCode: 404, code: 'POLICY_NOT_FOUND' });
+    expect(await call(other, 'PUT', `/agent-policies/${mine}/decision-model`, { agentMode: 'standard' })).toMatchObject({ statusCode: 404 });
+    expect((await call(other, 'GET', '/agent-policies/builtin:economy/decision-model')).data).toMatchObject({ agentMode: 'default' });
+
+    // The policy's spec, version and export are unchanged: the setting is the user's, not the policy's.
+    expect((await call(owner, 'GET', '/agent-policies/builtin:economy')).data).toEqual(builtinBefore.data);
+    expect((await call(owner, 'GET', `/agent-policies/${mine}`)).data).toEqual(mineBefore.data);
+    const exportAfter = await app.inject({ method: 'GET', url: `/api/agent-policies/export?ids=${mine}`, headers: { authorization: `Bearer ${owner.token}` } });
+    const file = (r: { body: string }) => {
+      const { exportedAt: _e, ...rest } = JSON.parse(r.body) as Record<string, unknown>;
+      return rest;
+    };
+    expect(exportAfter.statusCode).toBe(200);
+    expect(file(exportAfter)).toEqual(file(exportBefore));
+    expect(exportAfter.body).not.toContain('decision');
+
+    const audits = await prisma.auditEvent.findMany({ where: { action: POLICY_AGENT_MODE_CHANGED_AUDIT_ACTION, actorUserId: owner.userId }, orderBy: { createdAt: 'asc' }, select: { targetType: true, targetId: true, meta: true } });
     expect(audits).toEqual([
-      { actorUserId: owner.userId, meta: { taskId: t.id, from: { agentMode: 'default', safeToRunTwice: false }, to: { agentMode: 'decision_model', safeToRunTwice: false } } },
-      { actorUserId: owner.userId, meta: { taskId: t.id, from: { agentMode: 'decision_model', safeToRunTwice: false }, to: { agentMode: 'decision_model', safeToRunTwice: true } } },
+      { targetType: 'agent_policy', targetId: 'builtin:economy', meta: { policyId: 'builtin:economy', from: 'default', to: 'decision_model' } },
+      { targetType: 'agent_policy', targetId: mine, meta: { policyId: mine, from: 'default', to: 'compare' } },
     ]);
 
     // Turning the user's switch off hides it and keeps the stored value.
     await userSwitch(owner, false);
-    expect(await call(owner, 'GET', `/tasks/${t.id}/decision-model`)).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
-    await userSwitch(owner, true);
-    expect((await call(owner, 'GET', `/tasks/${t.id}/decision-model`)).data).toMatchObject({ agentMode: 'decision_model', safeToRunTwice: true });
+    expect(await call(owner, 'GET', '/agent-policies/builtin:economy/decision-model')).toMatchObject({ statusCode: 409, code: 'DECISION_MODEL_OFF' });
+    await userSwitch(owner, true, 'standard');
+    expect((await call(owner, 'GET', '/agent-policies/builtin:economy/decision-model')).data).toMatchObject({ agentMode: 'decision_model' });
+
+    // Deleting a policy deletes its setting.
+    expect((await call(owner, 'DELETE', `/agent-policies/${mine}`)).statusCode).toBe(204);
+    expect(await prisma.forUser({ userId: owner.userId }).dmPolicySettings.findFirst({ where: { policyRef: mine } })).toBeNull();
+    expect(await prisma.forUser({ userId: owner.userId }).dmPolicySettings.findFirst({ where: { policyRef: 'builtin:economy' } })).not.toBeNull();
+    await policyMode(owner, 'builtin:economy', 'default');
   });
 
-  it('"Use my default" follows the user default; On and Off override it; the run records the source', async () => {
+  it('the task route: Safe to run twice and what the next run takes, from its policy; no agent mode of its own', async () => {
+    const mine = await ownPolicy(owner, 'Task policy');
+    const t = await task(owner, 'Routes');
+    const first = await call(owner, 'GET', `/tasks/${t.id}/decision-model`);
+    expect(first).toMatchObject({ statusCode: 200, data: { taskId: t.id, safeToRunTwice: false, policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'standard', source: 'user', reason: 'default' } } });
+    expect(Object.keys(first.data)).not.toContain('agentMode');
+    // The task's agent mode is gone (E62.16): the field is refused.
+    expect(await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'decision_model' })).toMatchObject({ statusCode: 400 });
+    await userSwitch(other, true);
+    expect(await call(other, 'GET', `/tasks/${t.id}/decision-model`)).toMatchObject({ statusCode: 404, code: 'DECISION_MODEL_TASK_NOT_FOUND' });
+    expect(await call(other, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: true })).toMatchObject({ statusCode: 404 });
+
+    await policyMode(owner, 'builtin:balanced', 'decision_model');
+    expect((await call(owner, 'GET', `/tasks/${t.id}/decision-model`)).data).toMatchObject({ policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'decision_model', source: 'policy' } });
+    // A task with its own policy takes that policy's setting.
+    const own = await task(owner, 'Own policy', mine);
+    await policyMode(owner, mine, 'compare');
+    expect((await call(owner, 'GET', `/tasks/${own.id}/decision-model`)).data).toMatchObject({ policy: { id: mine }, effective: { mode: 'compare', source: 'policy' } });
+
+    const flag = await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: true });
+    expect(flag.data).toMatchObject({ safeToRunTwice: true });
+    await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: true });
+    const audits = await prisma.auditEvent.findMany({ where: { action: TASK_AGENT_MODE_CHANGED_AUDIT_ACTION, targetId: t.id }, select: { actorUserId: true, meta: true } });
+    expect(audits).toEqual([{ actorUserId: owner.userId, meta: { taskId: t.id, from: { safeToRunTwice: false }, to: { safeToRunTwice: true } } }]);
+    await policyMode(owner, 'builtin:balanced', 'default');
+  });
+
+  it("\"Use my default\" follows the user default; the policy's On and Off override it; the run records the source", async () => {
     const t = await task(owner, 'Resolution');
     // Compare is never a snapshot's mode (E62.12): the task's first compare run is the Standard arm of an alternate comparison.
-    const cases: { userDefault: 'standard' | 'decision_model' | 'compare'; taskMode: string | null; snapshot: object | undefined; row: object; compared?: boolean }[] = [
-      { userDefault: 'standard', taskMode: null, snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' } },
-      { userDefault: 'decision_model', taskMode: null, snapshot: { mode: 'decision_model', source: 'user' }, row: { agentMode: 'decision_model', source: 'user', reason: 'default' } },
-      { userDefault: 'compare', taskMode: 'default', snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' }, compared: true },
-      { userDefault: 'decision_model', taskMode: 'standard', snapshot: undefined, row: { agentMode: 'standard', source: 'task', reason: null } },
-      { userDefault: 'standard', taskMode: 'decision_model', snapshot: { mode: 'decision_model', source: 'task' }, row: { agentMode: 'decision_model', source: 'task', reason: null } },
+    const cases: { userDefault: 'standard' | 'decision_model' | 'compare'; policyMode: 'default' | 'standard' | 'decision_model' | null; snapshot: object | undefined; row: object; compared?: boolean }[] = [
+      { userDefault: 'standard', policyMode: null, snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' } },
+      { userDefault: 'decision_model', policyMode: null, snapshot: { mode: 'decision_model', source: 'user' }, row: { agentMode: 'decision_model', source: 'user', reason: 'default' } },
+      { userDefault: 'compare', policyMode: 'default', snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' }, compared: true },
+      { userDefault: 'decision_model', policyMode: 'standard', snapshot: undefined, row: { agentMode: 'standard', source: 'policy', reason: null } },
+      { userDefault: 'standard', policyMode: 'decision_model', snapshot: { mode: 'decision_model', source: 'policy' }, row: { agentMode: 'decision_model', source: 'policy', reason: null } },
     ];
     for (const c of cases) {
       await userSwitch(owner, true, c.userDefault);
-      if (c.taskMode) expect((await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: c.taskMode })).statusCode).toBe(200);
+      if (c.policyMode) await policyMode(owner, 'builtin:balanced', c.policyMode);
       const r = await startTaskRun(owner, t.id);
       expect(r.statusCode).toBe(201);
       const snap = await snapshotOf(owner, r.data.id);
@@ -197,12 +269,45 @@ describe('both switches on', () => {
       if (!c.snapshot) expect('decisionModel' in snap).toBe(false);
       expect(await dmRun(owner, r.data.id)).toEqual({ ...c.row, comparisonId: c.compared ? expect.any(String) : null });
     }
+    await policyMode(owner, 'builtin:balanced', 'default');
   });
 
-  it('the run override wins over the task and the default, on both start routes, and is recorded with the run', async () => {
+  it("the mode follows the policy the run resolved to: the task's, a run's own policy, and a run with no task", async () => {
+    await userSwitch(owner, true, 'standard');
+    const fast = await ownPolicy(owner, 'Fast');
+    await policyMode(owner, fast, 'decision_model');
+    // A task with its own policy.
+    const t = await task(owner, 'Task policy run', fast);
+    const r = await startTaskRun(owner, t.id);
+    const snap = await snapshotOf(owner, r.data.id);
+    expect(snap.ref).toBe(fast);
+    expect(snap.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    // A one-off run under the default policy (Balanced, "Use my default") follows the user default; under the run's own policy, that one's setting.
+    const plain = await startRun(owner);
+    expect('decisionModel' in (await snapshotOf(owner, plain.data.id))).toBe(false);
+    const chosen = await startRun(owner, { policyId: fast });
+    expect(chosen.statusCode).toBe(201);
+    expect((await snapshotOf(owner, chosen.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    expect(await dmRun(owner, chosen.data.id)).toEqual({ agentMode: 'decision_model', source: 'policy', reason: null, comparisonId: null });
+    // A run with no task under a Compare policy runs Standard (nothing to alternate with).
+    await policyMode(owner, fast, 'compare');
+    const compare = await startRun(owner, { policyId: fast });
+    expect('decisionModel' in (await snapshotOf(owner, compare.data.id))).toBe(false);
+    expect(await dmRun(owner, compare.data.id)).toEqual({ agentMode: 'standard', source: 'policy', reason: null, comparisonId: null });
+    // A task under a Compare policy alternates, per task.
+    const a = await startTaskRun(owner, t.id);
+    const b = await startTaskRun(owner, t.id);
+    const modes = [await snapshotOf(owner, a.data.id), await snapshotOf(owner, b.data.id)].map((x) => x.decisionModel?.mode ?? 'standard');
+    expect([...modes].sort()).toEqual(['decision_model', 'standard']);
+    const rows = [await dmRun(owner, a.data.id), await dmRun(owner, b.data.id)];
+    expect(rows.map((x) => x!.source)).toEqual(['policy', 'policy']);
+    expect(rows[0]!.comparisonId).toBe(rows[1]!.comparisonId);
+  });
+
+  it('the run override wins over the policy and the default, on both start routes, and is recorded with the run', async () => {
     await userSwitch(owner, true, 'decision_model');
+    await policyMode(owner, 'builtin:balanced', 'standard');
     const t = await task(owner, 'Override');
-    await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'standard' });
     const r = await startTaskRun(owner, t.id, { agentMode: 'compare' });
     expect(r.statusCode).toBe(201);
     // The response is the run as before: no new field.
@@ -212,16 +317,17 @@ describe('both switches on', () => {
     expect((await snapshotOf(owner, r.data.id)).decisionModel).toBeUndefined();
     expect(await dmRun(owner, r.data.id)).toEqual({ agentMode: 'standard', source: 'run', reason: null, comparisonId: expect.any(String) });
 
-    const s = await startRun(owner, { agentMode: 'standard' });
+    const s = await startRun(owner, { agentMode: 'decision_model' });
     expect(s.statusCode).toBe(201);
-    const snap = await snapshotOf(owner, s.data.id);
-    expect('decisionModel' in snap).toBe(false);
-    expect(await dmRun(owner, s.data.id)).toEqual({ agentMode: 'standard', source: 'run', reason: null, comparisonId: null });
+    expect((await snapshotOf(owner, s.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'run' });
+    expect(await dmRun(owner, s.data.id)).toEqual({ agentMode: 'decision_model', source: 'run', reason: null, comparisonId: null });
 
-    // An ad-hoc run without an override follows the user's default.
+    // An ad-hoc run without an override follows its policy's setting (Off), over the user's default.
     const d = await startRun(owner);
-    expect((await snapshotOf(owner, d.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'user' });
+    expect('decisionModel' in (await snapshotOf(owner, d.data.id))).toBe(false);
+    expect(await dmRun(owner, d.data.id)).toEqual({ agentMode: 'standard', source: 'policy', reason: null, comparisonId: null });
     expect(await startRun(owner, { agentMode: 'fast' })).toMatchObject({ statusCode: 400 });
+    await policyMode(owner, 'builtin:balanced', 'default');
   });
 
   it('a switch turned off between the start and the first advance forces Standard (the kill switch wins)', async () => {
@@ -238,15 +344,16 @@ describe('both switches on', () => {
     }
   });
 
-  it('the snapshot is resolved once: a later change of the task or the switches never changes a live run', async () => {
+  it('the snapshot is resolved once: a later change of the policy setting or the switches never changes a live run', async () => {
     await userSwitch(owner, true, 'standard');
     const t = await task(owner, 'Once');
-    await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'decision_model' });
+    await policyMode(owner, 'builtin:balanced', 'decision_model');
     const r = await startTaskRun(owner, t.id);
     const first = await snapshotOf(owner, r.data.id);
-    await call(owner, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'standard' });
+    await policyMode(owner, 'builtin:balanced', 'standard');
     expect(await snapshotOf(owner, r.data.id)).toEqual(first);
-    expect(first.decisionModel).toEqual({ mode: 'decision_model', source: 'task' });
+    expect(first.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    await policyMode(owner, 'builtin:balanced', 'default');
   });
 
   it('a benchmark trial stays Standard and records nothing, whatever the user default', async () => {

@@ -2639,8 +2639,28 @@
       ]
     },
     {
+      "id": "decision_model.policy",
+      "description": "Your agent mode for a policy (experimental, E62.16), built-in or your own: Use my default, On (the decision model), Off (today's agent) or Compare with today's agent, and what a run under it takes; a run's mode follows the policy it runs under (a task's, a chat's or a one-off run's). Your own setting: the policy's spec, version and export never change. Shown and accepted only while the administrator's switch and yours are on",
+      "rest": [
+        "GET /api/agent-policies/{id}/decision-model",
+        "PUT /api/agent-policies/{id}/decision-model"
+      ],
+      "cli": [
+        "settings decision-model policy"
+      ],
+      "mcp": {
+        "none": "Deliberate: the agent mode is the owner's choice, set in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a policy's agent mode is set in the web app or the CLI"
+      },
+      "web": [
+        "/settings/agent-policies/:id"
+      ]
+    },
+    {
       "id": "decision_model.task",
-      "description": "A task's agent mode (experimental, E62.8): Use my default, On (the decision model), Off (today's agent) or Compare with today's agent, the task's Safe to run twice flag, and what its next run takes with where that comes from; shown and accepted only while the administrator's switch and yours are on",
+      "description": "A task's decision model settings (experimental, E62.8): its Safe to run twice flag (a paired comparison needs it) and what its next run takes with where that comes from (\"Decision model, from the Balanced policy\"). A task has no agent mode of its own since E62.16: its policy's setting decides. Shown and accepted only while the administrator's switch and yours are on",
       "rest": [
         "GET /api/tasks/{id}/decision-model",
         "PUT /api/tasks/{id}/decision-model"
@@ -2649,19 +2669,18 @@
         "settings decision-model task"
       ],
       "mcp": {
-        "none": "Deliberate: the agent mode is the owner's choice, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+        "none": "Deliberate: the task's flag is the owner's choice, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
       },
       "tui": {
-        "none": "The TUI is for watching and answering; a task's agent mode is set in the web app or the CLI"
+        "none": "The TUI is for watching and answering; a task's decision model settings are set in the web app or the CLI"
       },
       "web": [
-        "/tasks/:id",
-        "/tasks/:id/edit"
+        "/tasks/:id"
       ]
     },
     {
       "id": "decision_model.compare",
-      "description": "Compare the two agent modes on a task (experimental, E62.12): Compare now runs it twice back to back, once in each mode, with the same values, node and profile (only with the task's Safe to run twice on; in the second run every send, payment, upload or account write asks you), a task in Compare mode alternates, and Stop stops the pair",
+      "description": "Compare the two agent modes on a task (experimental, E62.12): Compare now runs it twice back to back, once in each mode, with the same values, node and profile (only with the task's Safe to run twice on; in the second run every send, payment, upload or account write asks you), the runs of a task whose policy is in Compare mode alternate, and Stop stops the pair",
       "rest": [
         "POST /api/tasks/{id}/decision-model/compare",
         "GET /api/tasks/{id}/decision-model/comparisons",

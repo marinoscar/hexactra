@@ -25,22 +25,32 @@ CLI: `hexactra settings decision-model admin [--enabled on|off] [--backend <id>]
 
 `/settings/decision-model` (`GET|PUT /api/me/decision-model`). It is shown only while the administrator's switch is on.
 
-- **Use the decision model.** Off by default. Turning it off makes all your runs Standard and keeps your tasks' choices.
-- **Default way of running.** Standard (the default), Decision model, or Compare. It is shown only while your switch is on. It applies to every run whose task says "Use my default": new tasks, one-off runs, and runs started from chat, an AI app or MCP.
+- **Use the decision model.** Off by default. Turning it off makes all your runs Standard and keeps your policies' choices.
+- **Default way of running.** Standard (the default), Decision model, or Compare. It is shown only while your switch is on. It applies to every run whose policy says "Use my default": tasks, one-off runs, and runs started from chat, an AI app or MCP.
 
 CLI: `hexactra settings decision-model show` and `hexactra settings decision-model set --enabled on --default-mode compare`.
 
+### Policy
+
+A run's mode follows the **agent policy** it runs under (E62.16, #1452; it was the task's in E62.8). For each policy, built-in or your own, you choose one of: **Use my default** (the initial value), **On** (the decision model), **Off** (today's agent), or **Compare with today's agent**, under the toggle. A task gets the decision model by using a policy that has it, and so does a chat or a one-off run: whichever policy the run resolves to (the run's, the schedule's, the task's, your default policy or Balanced) decides.
+
+The policy's page (`/settings/agent-policies/{id}`) shows it in an **Agent** section above the editor, with what a run under the policy takes and where that comes from ("Decision model, from the Balanced policy", "Compare, from your settings"). Built-in policies show it too: it is your own setting, not an edit of the policy, so a built-in stays read-only and a policy's spec, version, export and import never change. The section is shown only while the administrator's switch and yours are on; otherwise it is hidden, and your choice is kept (unused) for when they are turned back on. It saves on its own. Deleting a policy deletes its setting.
+
+- REST: `GET|PUT /api/agent-policies/{id}/decision-model` (`agent_policies:read` / `agent_policies:write`): `{ policyId, policyName, agentMode, effective: { mode, source, reason? } }`, where `agentMode` is `default`, `decision_model`, `standard` or `compare`. `id` is `builtin:<key>` or the id of one of your policies (another user's is `404 POLICY_NOT_FOUND`); `409 DECISION_MODEL_OFF` while the administrator's switch or yours is off. Every change is audited as `decision_model.policy_mode_changed`.
+- CLI: `hexactra settings decision-model policy <policy> [--mode default|on|off|compare] [--json]` (by id, key such as `balanced`, id prefix or name).
+- SDK: `hx.decisionModel.policy(ref)`, `hx.decisionModel.setPolicy(ref, { agentMode })`.
+
 ### Task
 
-Each task chooses one of: **Use my default** (the initial value), **On** (the decision model), **Off** (today's agent), or **Compare with today's agent**, under the toggle (E62.8, #1403). The task's page and its edit page show it in an **Agent** section, with what the next run takes and where that comes from ("Compare, from your settings", "Decision model, from this task"). The section is shown only while the administrator's switch and yours are on; otherwise it is hidden, and the task's choice is kept (unused) for when they are turned back on. It saves on its own, like the Knowledge Graph's control; the task's own routes and responses are unchanged.
+A task has no agent mode of its own. The task's page shows an **Agent** section (while the administrator's switch and yours are on) that says what its next run takes and why, for example "Next run: Decision model, from the Balanced policy", with a link to that policy, and under it **Safe to run twice** and **Compare now** (E62.12), which stay on the task: whether a task is safe to run twice is a property of its goal, and Compare now is an action on it. The task form has no Agent section.
 
-- REST: `GET|PUT /api/tasks/{id}/decision-model` (`tasks:read` / `tasks:write`): `{ taskId, agentMode, safeToRunTwice, effective: { mode, source, reason? } }`, where `agentMode` is `default`, `decision_model`, `standard` or `compare`. Your own tasks only (another user's is `404 DECISION_MODEL_TASK_NOT_FOUND`); `409 DECISION_MODEL_OFF` while the administrator's switch or yours is off. Every change is audited as `decision_model.task_mode_changed`. `safeToRunTwice` (off by default) is the flag a paired comparison needs (E62.12).
-- CLI: `hexactra settings decision-model task <task> [--mode default|on|off|compare] [--safe-to-run-twice on|off] [--json]`.
-- SDK: `hx.decisionModel.task(id)`, `hx.decisionModel.setTask(id, { agentMode })`.
+- REST: `GET|PUT /api/tasks/{id}/decision-model` (`tasks:read` / `tasks:write`): `{ taskId, safeToRunTwice, policy: { id, name }, effective: { mode, source, reason? } }`; `policy` is the one the next run uses (the task's, else your default policy). `PUT` takes only `safeToRunTwice`. Your own tasks only (another user's is `404 DECISION_MODEL_TASK_NOT_FOUND`); `409 DECISION_MODEL_OFF` while a switch is off. A change is audited as `decision_model.task_settings_changed`.
+- CLI: `hexactra settings decision-model task <task> [--safe-to-run-twice on|off] [--json]`.
+- SDK: `hx.decisionModel.task(id)`, `hx.decisionModel.setTask(id, { safeToRunTwice })`.
 
 ### One run
 
-A run can be started in another mode, for that run only: `agentMode` (`standard`, `decision_model` or `compare`) on `POST /api/runs` and `POST /api/tasks/{id}/runs`, `--agent-mode` on `hexactra tasks run` and `hexactra runs start`, and `agentMode` on `hx.tasks.run` and `hx.runs.start`. It is refused with `400 AGENT_MODE_UNAVAILABLE`, before anything is written, while the administrator's switch or yours is off (or the backend has no key). The run's response is unchanged. A batch's rows, scheduled runs, and runs started from chat, an AI app or MCP take no override: they follow the task's setting, then your default.
+A run can be started in another mode, for that run only: `agentMode` (`standard`, `decision_model` or `compare`) on `POST /api/runs` and `POST /api/tasks/{id}/runs`, `--agent-mode` on `hexactra tasks run` and `hexactra runs start`, and `agentMode` on `hx.tasks.run` and `hx.runs.start`. It is refused with `400 AGENT_MODE_UNAVAILABLE`, before anything is written, while the administrator's switch or yours is off (or the backend has no key). The run's response is unchanged. A batch's rows, scheduled runs, and runs started from chat, an AI app or MCP take no override: they follow their policy's setting, then your default.
 
 ## Backends
 
@@ -68,7 +78,7 @@ These hold in every mode, for every backend, and no setting changes them (decisi
 - **It never stops a run by failing.** A timeout, an error or an unsure answer hands the round back to the agent's model; nothing fails a run.
 - **It never acts before it is calibrated.** A point acts only when it is in the server's list of live points and the backend version's threshold for it is not provisional; until then it runs in shadow (asks and records, the agent's model decides).
 - **It never changes a Standard run.** With the decision model off at any level, a run is byte-identical to one before epic E62 (`apps/api/test/runner-characterisation.db.spec.ts`).
-- **It is never reached from MCP or a hosted AI app.** The switches, the task's mode and comparisons are set only in the console, the CLI or the SDK.
+- **It is never reached from MCP or a hosted AI app.** The switches, a policy's mode and comparisons are set only in the console, the CLI or the SDK.
 - **It never runs in a benchmark trial's baseline.** A benchmark trial is Standard unless a benchmark sets a mode per arm.
 
 ## Status and evidence
@@ -80,7 +90,7 @@ The code is complete; the evidence that decides the default is not yet collected
 | 1 (E62.7) | ≥ 300 recorded rounds replayed offline: ≥ 50% coverage at ≥ 97% agreement, p50 ≤ 300 ms, p95 ≤ 800 ms, ECE ≤ 0.05 | Waiting for recorded rounds (Settings → Run history → **Help improve the agent: keep a masked record of what the agent saw**, on a deployed console) |
 | 2 | Shadow agreement in closed loop on the benchmark suite | Waiting for phase 1 and a real node |
 | 3 | Decision model on against off, several trials | Waiting for phase 2 |
-| 4 | Your chosen tasks in Compare mode, ≥ 10 runs per mode each | Waiting for phase 3 |
+| 4 | Your chosen tasks under a policy in Compare mode, ≥ 10 runs per mode each | Waiting for phase 3 |
 | 5 | The default way of running | Your decision, from the reports |
 
 Until phase 1 passes, every threshold is provisional, so every point runs in shadow: turning the decision model on records what it would have done and changes no step.
@@ -91,9 +101,9 @@ Until phase 1 passes, every threshold is provisional, so every point runs in sha
 
 1. If the administrator's switch is off, or the backend has no key or lacks a setting it needs, the run is **Standard**.
 2. If your own switch is off, the run is **Standard**.
-3. Otherwise the run's own override wins, then the task's setting, then your default way of running.
+3. Otherwise the run's own override wins, then your setting for the policy the run resolved to, then your default way of running.
 
-The run records which of these decided it (`run`, `task`, `user`, or `forced_standard` with the reason) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the task or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue). During the run, only the administrator's kill switch is read again, before every decision-model step.
+The run records which of these decided it (`run`, `policy`, `user`, or `forced_standard` with the reason; a run resolved before E62.16 may read `task`) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the policy's setting or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue). During the run, only the administrator's kill switch is read again, before every decision-model step.
 
 ## In a run: the decision gate (E62.9)
 
@@ -125,9 +135,9 @@ A run whose mode is `decision_model` (a Decision-model arm of a comparison inclu
 
 Compare runs the two modes side by side on your own task (E62.12, #1407; decision record, "Comparing the modes"). Compare is never a mode a run runs: each run of a comparison is either Standard or Decision model, decided when it starts. A run of a comparison is an ordinary run, with its own run page, trace, findings and audit trail. Both kinds are recorded in `dm_comparisons` (`id`, the task, `kind` `alternate` or `paired`, `order` `standard_first` or `decision_model_first`, `status`, `stopReason`, the two run ids, `createdAt`), and each run's `dm_runs.comparison_id` names its comparison.
 
-### Alternate (a task in Compare mode)
+### Alternate (a task whose policy is in Compare mode)
 
-Each new run of the task takes the other mode from the task's last one: Standard, Decision model, Standard, Decision model. Scheduled runs alternate too. Two consecutive runs make one alternate comparison. The turn is decided under a lock on the task, so two runs starting at once never take the same mode, and a retried start keeps its turn. A run with no task (a one-off run with `agentMode: compare`) has nothing to alternate with and runs Standard.
+Each new run of a task whose mode resolves to Compare takes the other mode from the task's last one: Standard, Decision model, Standard, Decision model. Scheduled runs alternate too. Two consecutive runs make one alternate comparison. The turn is decided under a lock on the task, so two runs starting at once never take the same mode, and a retried start keeps its turn. A run with no task (a one-off run or a chat under a Compare policy, or with `agentMode: compare`) has nothing to alternate with and runs Standard.
 
 ### Paired: Compare now
 

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CLI_OPTIONS } from './app.js';
 import { setConsoleApiFactory } from './console-api.js';
 import { runsCommand } from './runs.command.js';
-import { adminText, meText, parseAgentMode, parseOnOff, parseTaskMode, settingsCommand, taskModeText, testText, type DecisionModelAdminView, type TaskAgentModeView } from './settings.command.js';
+import { adminText, meText, parseAgentMode, parseOnOff, parsePolicyMode, policyModeText, settingsCommand, taskModeText, testText, type DecisionModelAdminView, type PolicyAgentModeView, type TaskAgentModeView } from './settings.command.js';
 
 resetCliForTests();
 createCli(APP_CLI_OPTIONS);
@@ -117,30 +117,47 @@ describe('hexactra settings decision-model', () => {
   });
 });
 
-// E62.8 (#1403): a task's agent mode, and `--agent-mode` on `tasks run` and `runs start`.
+// E62.8 (#1403) and E62.16 (#1452): a policy's agent mode, a task's settings, and `--agent-mode` on `tasks run` and `runs start`.
 const TASK_ID = '6f1c2f9e-0000-4000-8000-000000000001';
-const TASK_MODE: TaskAgentModeView = { taskId: TASK_ID, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'decision_model', source: 'user', reason: 'default' } };
+const POLICY_ID = '7a1c2f9e-0000-4000-8000-000000000002';
+const TASK_MODE: TaskAgentModeView = { taskId: TASK_ID, safeToRunTwice: false, policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'decision_model', source: 'user', reason: 'default' } };
+const POLICY_MODE: PolicyAgentModeView = { policyId: 'builtin:balanced', policyName: 'Balanced', agentMode: 'default', effective: { mode: 'decision_model', source: 'user', reason: 'default' } };
 
-describe('a task agent mode (E62.8)', () => {
+describe('a policy agent mode and a task\'s settings (E62.16)', () => {
   it('reads the toggle words and the run modes', () => {
-    expect(parseTaskMode('on')).toBe('decision_model');
-    expect(parseTaskMode('OFF')).toBe('standard');
-    expect(parseTaskMode('default')).toBe('default');
-    expect(parseTaskMode('compare')).toBe('compare');
-    expect(() => parseTaskMode('sometimes')).toThrow('--mode takes default, on, off or compare');
+    expect(parsePolicyMode('on')).toBe('decision_model');
+    expect(parsePolicyMode('OFF')).toBe('standard');
+    expect(parsePolicyMode('default')).toBe('default');
+    expect(parsePolicyMode('compare')).toBe('compare');
+    expect(() => parsePolicyMode('sometimes')).toThrow('--mode takes default, on, off or compare');
     expect(parseAgentMode(undefined)).toBeUndefined();
     expect(parseAgentMode('decision_model')).toBe('decision_model');
     expect(() => parseAgentMode('on')).toThrow('--agent-mode must be one of standard, decision_model, compare');
     expect(taskModeText(TASK_MODE)).toContain('decision_model (from your settings)');
+    expect(taskModeText({ ...TASK_MODE, effective: { mode: 'standard', source: 'policy' } })).toContain('standard (from the Balanced policy)');
+    expect(policyModeText(POLICY_MODE)).toContain('Use my default');
   });
 
-  it('shows and sets a task mode by name', async () => {
+  it('shows and sets a policy mode by key and by name', async () => {
+    let calls = fakeApi({ 'GET /agent-policies/builtin:balanced/decision-model': POLICY_MODE });
+    expect(await run('settings', 'decision-model', 'policy', 'builtin:balanced')).toContain('Use my default');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /agent-policies/builtin:balanced/decision-model']);
+    const mine = { ...POLICY_MODE, policyId: POLICY_ID, policyName: 'Fast', agentMode: 'decision_model' as const, effective: { mode: 'decision_model' as const, source: 'policy' as const } };
+    calls = fakeApi({ 'GET /agent-policies': [{ id: 'builtin:balanced', name: 'Balanced', builtin: true }, { id: POLICY_ID, name: 'Fast', builtin: false }], [`PUT /agent-policies/${POLICY_ID}/decision-model`]: mine });
+    expect(await run('settings', 'decision-model', 'policy', 'Fast', '--mode', 'on')).toContain('decision_model (from the Fast policy)');
+    expect(calls[1]).toEqual({ method: 'PUT', path: `/agent-policies/${POLICY_ID}/decision-model`, body: { agentMode: 'decision_model' } });
+  });
+
+  it("shows a task's settings and sets Safe to run twice; the task has no --mode", async () => {
     let calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`GET /tasks/${TASK_ID}/decision-model`]: TASK_MODE });
-    expect(await run('settings', 'decision-model', 'task', 'Bills')).toContain('Use my default');
+    expect(await run('settings', 'decision-model', 'task', 'Bills')).toContain('Balanced');
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /tasks', `GET /tasks/${TASK_ID}/decision-model`]);
-    calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`PUT /tasks/${TASK_ID}/decision-model`]: { ...TASK_MODE, agentMode: 'standard', effective: { mode: 'standard', source: 'task' } } });
-    expect(await run('settings', 'decision-model', 'task', 'Bills', '--mode', 'off', '--safe-to-run-twice', 'on')).toContain('standard (from this task)');
-    expect(calls[1]).toEqual({ method: 'PUT', path: `/tasks/${TASK_ID}/decision-model`, body: { agentMode: 'standard', safeToRunTwice: true } });
+    calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`PUT /tasks/${TASK_ID}/decision-model`]: { ...TASK_MODE, safeToRunTwice: true } });
+    expect(await run('settings', 'decision-model', 'task', 'Bills', '--safe-to-run-twice', 'on')).toContain('safe to run twice  on');
+    expect(calls[1]).toEqual({ method: 'PUT', path: `/tasks/${TASK_ID}/decision-model`, body: { safeToRunTwice: true } });
+    calls = fakeApi({});
+    await expect(run('settings', 'decision-model', 'task', 'Bills', '--mode', 'off')).rejects.toThrow();
+    expect(calls).toEqual([]);
   });
 
   it('sends --agent-mode on runs start, and nothing without it', async () => {

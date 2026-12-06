@@ -266,6 +266,8 @@ export class PoliciesService {
         await tx.taskSchedule.updateMany({ where: { userId, policyRef: policy.id }, data: { policyRef: reassignTo } });
       }
       await tx.agentPolicy.deleteMany({ where: { id: policy.id, userId } });
+      // The user's decision-model setting for the policy (E62.16) goes with it.
+      await tx.dmPolicySettings.deleteMany({ where: { userId, policyRef: policy.id } });
     });
   }
 
