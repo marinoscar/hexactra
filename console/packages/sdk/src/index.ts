@@ -97,8 +97,10 @@ export type DecisionModelSettings = Schema<'DecisionModelMeResponseDto'>;
 export type DecisionModelAdminSettings = Schema<'DecisionModelAdminResponseDto'>;
 /** A Test of the decision backend: pass or fail, a closed code and the latency. */
 export type DecisionModelTest = Schema<'DecisionModelTestResponseDto'>;
-/** A task's agent mode (`GET|PUT /api/tasks/{id}/decision-model`, E62.8): its setting, Safe to run twice and what its next run takes. */
+/** A task's decision model settings (`GET|PUT /api/tasks/{id}/decision-model`, E62.8): Safe to run twice, and what its next run takes from its policy (E62.16). */
 export type TaskAgentMode = Schema<'TaskAgentModeResponseDto'>;
+/** Your agent mode for a policy (`GET|PUT /api/agent-policies/{id}/decision-model`, E62.16): your setting and what a run under it takes. */
+export type PolicyAgentMode = Schema<'PolicyAgentModeResponseDto'>;
 /** A run's agent mode (E62.8): today's agent, the decision model, or the two compared. */
 export type AgentMode = 'standard' | 'decision_model' | 'compare';
 /** A comparison of the two agent modes on a task (E62.12): its two runs (ids, modes, statuses) and its status. */
@@ -119,9 +121,16 @@ export interface DecisionModelClient {
   setAdmin(body: Schema<'PutDecisionModelAdminDto'>): Promise<DecisionModelAdminSettings>;
   /** One synthetic question to the backend (the saved one, or the one given). */
   test(body?: Schema<'DecisionModelTestBodyDto'>): Promise<DecisionModelTest>;
-  /** A task's agent mode (E62.8). 409 `DECISION_MODEL_OFF` while the administrator's switch or yours is off. */
+  /**
+   * Your agent mode for a policy (E62.16): `builtin:<key>` or the id of one of your policies. A run's mode is its own `agentMode`, else
+   * the setting of the policy it runs under, else your default. 409 `DECISION_MODEL_OFF` while the administrator's switch or yours is off.
+   */
+  policy(policyId: string): Promise<PolicyAgentMode>;
+  /** Set your agent mode for a policy (`default`, `decision_model`, `standard`, `compare`); built-ins included, and the policy itself is unchanged. */
+  setPolicy(policyId: string, body: Schema<'PutPolicyAgentModeDto'>): Promise<PolicyAgentMode>;
+  /** A task's settings (E62.8): Safe to run twice, and what its next run takes from its policy. 409 `DECISION_MODEL_OFF` while a switch is off. */
   task(taskId: string): Promise<TaskAgentMode>;
-  /** Set a task's agent mode (`default`, `decision_model`, `standard`, `compare`) or its Safe to run twice flag; the fields not given keep their value. */
+  /** Set a task's Safe to run twice flag. A task has no agent mode of its own (E62.16): set its policy's with {@link setPolicy}. */
   setTask(taskId: string, body: Schema<'PutTaskAgentModeDto'>): Promise<TaskAgentMode>;
   /**
    * Compare now (E62.12): the task runs twice, back to back, once in each mode, with the same values, node and profile; the second run is
@@ -427,6 +436,8 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
     admin: () => data(api.GET('/api/admin/decision-model')) as never,
     setAdmin: (body) => data(api.PUT('/api/admin/decision-model', { body })) as never,
     test: (body) => data(api.POST('/api/admin/decision-model/test', { body: body ?? {} })) as never,
+    policy: (id) => data(api.GET('/api/agent-policies/{id}/decision-model', { params: { path: { id } } })) as never,
+    setPolicy: (id, body) => data(api.PUT('/api/agent-policies/{id}/decision-model', { params: { path: { id } }, body })) as never,
     task: (id) => data(api.GET('/api/tasks/{id}/decision-model', { params: { path: { id } } })) as never,
     setTask: (id, body) => data(api.PUT('/api/tasks/{id}/decision-model', { params: { path: { id } }, body })) as never,
     compare: (id, o) => data(api.POST('/api/tasks/{id}/decision-model/compare', { params: { path: { id } }, body: o ?? {} } as never)) as never,
