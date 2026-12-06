@@ -16,6 +16,9 @@ import {
   type Regressions,
   type MatrixRow,
   type MetricDelta,
+  type OrderEffect,
+  type OrderEffectGroup,
+  type OrderSide,
   type PolicyScore,
   type Rate,
   type ScoreCounts,
@@ -51,7 +54,8 @@ export type ScoreTrial = Pick<
   | 'stopReason'
   | 'models'
   | 'questions'
->;
+> &
+  Partial<Pick<BenchmarkTrialView, 'slot'>>;
 
 /** The fields of a benchmark the scorecard reads. */
 export interface ScoreBenchmark {
@@ -387,7 +391,49 @@ export function computeScorecard(b: ScoreBenchmark, trials: readonly ScoreTrial[
     matrix: matrixOf(b, trials, challengeIds, policies.map((p) => p.ref)),
     files: filesLineOf(challengeIds, policies, trials, k),
     regressions: regressionsOf(challengeIds, policies, trials),
+    orderEffect: orderEffectOf(policies, trials),
   };
+}
+
+// ---- Order effect (#1461) ----
+
+/** Judged trials each side of each policy needs before the Order effect line is more than provisional. */
+export const ORDER_EFFECT_MIN_TRIALS = 10;
+
+const mean = (values: readonly number[]): number | null => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+const round = (v: number | null, places: number): number | null => (v === null ? null : Math.round(v * 10 ** places) / 10 ** places);
+
+function orderSideOf(trials: readonly ScoreTrial[]): OrderSide {
+  const spent = trials.filter(ran);
+  const judged = trials.filter(isJudged);
+  const total = spent.map((t) => (t.inputTokens ?? 0) + (t.outputTokens ?? 0));
+  return {
+    trials: spent.length,
+    successRate: wilson(judged.filter((t) => t.verdict === 'pass').length, judged.length),
+    meanInputTokens: round(mean(spent.map((t) => t.inputTokens ?? 0)), 1),
+    meanTotalTokens: round(mean(total), 1),
+    medianTotalTokens: median(total),
+  };
+}
+
+function orderGroupOf(trials: readonly ScoreTrial[]): OrderEffectGroup {
+  const first = orderSideOf(trials.filter((t) => t.slot === 0));
+  const later = orderSideOf(trials.filter((t) => typeof t.slot === 'number' && t.slot > 0));
+  const [a, b] = [first.meanTotalTokens, later.meanTotalTokens];
+  const [x, y] = [first.successRate.value, later.successRate.value];
+  return { first, later, tokensChange: a === null || b === null || a === 0 ? null : round((b - a) / a, 4), successChange: x === null || y === null ? null : round(y - x, 4) };
+}
+
+/**
+ * The Order effect line: per policy, its trials that ran first in their challenge-and-attempt group against those that ran later. Null
+ * with fewer than two policies, and for a benchmark whose trials have no slot (started before #1461): its scorecard is unchanged.
+ */
+export function orderEffectOf(policies: readonly { ref: string; label: string }[], trials: readonly ScoreTrial[], minTrials = ORDER_EFFECT_MIN_TRIALS): OrderEffect | null {
+  const slotted = trials.filter((t) => typeof t.slot === 'number');
+  if (policies.length < 2 || slotted.length === 0) return null;
+  const rows = policies.map((p) => ({ ref: p.ref, label: p.label, ...orderGroupOf(slotted.filter((t) => t.policyRef === p.ref)) }));
+  const provisional = rows.some((r) => r.first.successRate.n < minTrials || r.later.successRate.n < minTrials);
+  return { arms: policies.length, minTrials, provisional, policies: rows, all: orderGroupOf(slotted) };
 }
 
 // ---- Compare ----
