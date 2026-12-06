@@ -85,7 +85,7 @@ const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
 /** Suite version 7 (#1160): the files pack. */
 const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script', 'file-download-same-name', 'file-upload-multi', 'file-upload-hidden', 'file-upload-wrong-type', 'file-transfer', 'file-transfer-pick', 'file-safe-injection'];
 /** Suite version 8 (E61, #1385): lessons from real runs, each guarding a fix to a failure an owner's run hit. */
-const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile'];
+const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike'];
 /** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
 const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES, ...LESSONS];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
@@ -152,6 +152,7 @@ describe('the suite', () => {
       'messaging-send-alias': ['pointer'],
       'messaging-send-two-contacts': ['pointer'],
       'file-download-pdf': ['file_download'],
+      'file-download-look-alike': ['file_download'],
       'file-download-multi': ['file_download'],
       'file-download-script': ['file_download'],
       'file-download-same-name': ['file_download'],
