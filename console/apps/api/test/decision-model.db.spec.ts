@@ -108,7 +108,9 @@ describe('decision model settings', () => {
     expect(r.statusCode).toBe(200);
     expect(r.data).toMatchObject({ enabled: false, backend: 'openai', model: 'gpt-6-luna' });
     expect(typeof r.data.keyPresent).toBe('boolean');
-    expect(r.data.backends).toEqual([{ id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: expect.any(String) }], defaultModel: 'gpt-6-luna', keyProvider: 'openai' }]);
+    expect((r.data.backends as unknown[])[0]).toEqual({ id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: expect.any(String) }], defaultModel: 'gpt-6-luna', keyProvider: 'openai', keySource: 'ai_provider', keyRequired: true, settings: [] });
+    // E62.6 (#1401): the Jev-format backends follow.
+    expect((r.data.backends as { id: string }[]).map((b) => b.id)).toEqual(['openai', 'cloudflare-clef', 'typesafe-jev', 'jev-self-hosted']);
     expect(await modes.isDecisionModelLive()).toBe(false);
   });
 
@@ -139,7 +141,7 @@ describe('decision model settings', () => {
     const since = new Date();
     const on = await call<Record<string, unknown>>(admin, 'PUT', '/admin/decision-model', { enabled: true });
     expect([on.statusCode, on.data.enabled, on.data.keyPresent]).toEqual([200, true, true]);
-    expect((await call<{ decisionModel: unknown }>(admin, 'GET', '/system-settings')).data.decisionModel).toEqual({ enabled: true, backend: 'openai', model: 'gpt-6-luna' });
+    expect((await call<{ decisionModel: unknown }>(admin, 'GET', '/system-settings')).data.decisionModel).toEqual({ enabled: true, backend: 'openai', model: 'gpt-6-luna', cloudflareAccountId: '', selfHostedBaseUrl: '', selfHostedPrivate: false });
     const audit = await prisma.auditEvent.findMany({ where: { action: DECISION_MODEL_SETTINGS_CHANGED_AUDIT_ACTION, createdAt: { gte: since } } });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ actorUserId: admin.userId, targetType: 'system_settings', targetId: 'decisionModel' });
@@ -194,10 +196,7 @@ describe('decision model settings', () => {
   it('tests the backend with codes and timings only: a planted key, provider message, address and content never leave the tester', async () => {
     withKey(true);
     const since = new Date();
-    // The default tester: nothing bound yet.
-    const plain = await call<Record<string, unknown>>(admin, 'POST', '/admin/decision-model/test', {});
-    expect([plain.statusCode, plain.data]).toEqual([200, { ok: false, code: 'not_available', latencyMs: expect.any(Number), backend: 'openai', model: 'gpt-6-luna' }]);
-
+    // The bound tester is E62.6's dispatcher; its routing by backend is proven in decision-model-jev.db.spec.ts.
     const leaky = jest.spyOn(tester, 'test');
     leaky.mockResolvedValueOnce({ ok: false, code: 'rejected', latencyMs: 41, message: PROVIDER_MESSAGE, key: KEY, url: URL_MARKER, echo: OWNER_CONTENT } as never);
     const rejected = await captureOutput(() => call<Record<string, unknown>>(admin, 'POST', '/admin/decision-model/test', { backend: 'openai', model: 'gpt-6-luna' }));
