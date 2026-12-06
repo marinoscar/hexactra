@@ -100,3 +100,34 @@ Each new run of the task takes the other mode from the task's last one: Standard
 - MCP: nothing. Comparing the modes is your act, in the console, the CLI or the SDK.
 
 In a policy snapshot, the Decision-model arm of a comparison carries `decisionModel: { mode: 'decision_model', source, comparisonId, arm }` (`arm` is `first` or `second`). The Standard arm has **no** `decisionModel` field at all: its snapshot is exactly a Standard run's, and its arm is recorded only in `dm_runs` and `dm_comparisons`.
+
+## The comparison view (E62.13)
+
+Every number here is the server's, computed from the run rows (`runs`, `run_steps`, `questions`, `dm_runs`, `dm_decisions`); nothing is asked of a model and nothing is stored for it.
+
+### A comparison's Compare page
+
+**Open the comparison** next to the pair's status in the task's Agent section (and each comparison on the task's Modes tab) opens `/decision-model/comparisons/{id}`: the two runs side by side, with for each its outcome, working time, model time, model calls, tokens (in, out, cached), the LLM's cost, the decision model's calls and cost (always an **estimate**, from its published price), steps, who decided each step, the hand-backs to the LLM by reason, stalls, escalations, questions to you (and takeovers), the findings, and whether the task's outputs are equal (keys only, never a value). Below, the two timelines: side by side on a wide screen, one under the other on a narrow one, each step with its decider. Step summaries are masked as in the run trace. A queued second run shows as not started; a deleted run as deleted.
+
+**Who decided a step:**
+
+- **Decision model:** a `dm_decisions` row for the run that acted (`acted`) has the step's seq.
+- **Procedure:** a Knowledge Graph replay (or `run_procedure`) ran the step. The replay notes the seqs of the steps it runs in the run's memory (`kgraphStepSeqs` in `runs.transcript`); a run from before E62.13 has none, so its replayed steps count as the LLM's.
+- **LLM:** any other action, observation, finish or handoff step. Notes, routing and the end step are no one's.
+
+### A task's Modes tab
+
+On the task page, a **Modes** tab appears next to Overview while the decision model is available to you (`?tab=modes` opens it). It reads the task's newest finished runs (50 by default, 2 to 200; benchmark trials excluded; a run with no decision-model record counts as Standard) and shows, per mode, the success rate and the median of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers, each with its spread, then the decision model's change against Standard in the **benchmark's words**: better, worse, no change or within noise. Below it, the task's comparisons, each linking to its Compare page.
+
+The rule is the benchmark's (`apps/api/src/benchmark/scorecard.ts`): a success rate has its 95% Wilson interval; when the two intervals overlap the change is **within noise**, otherwise better or worse by its sign; a zero change is no change. For a median the interval is the middle half of the runs (25th to 75th percentile, nearest rank); a mode with fewer than 2 runs has no interval, so its change reads within noise: one pair is never a win.
+
+### The run dataset and the analyzer
+
+While at least one run of the export has a decision-model record, the run dataset (`run-dataset` export) adds the columns `agent_mode`, `agent_mode_source`, `comparison_id`, `steps_by_llm`, `steps_by_decision_model`, `steps_by_procedure`, `decision_model_calls` and `decision_model_cost_usd_estimate`. With none, its columns are exactly what they were. `node scripts/runs/analyze-dataset.mjs <file>` prints "By agent mode" (finished runs per mode: success, median time, model calls, cost, the decision model's estimated cost and the steps by decider) and the number of comparisons.
+
+### Clients
+
+- REST: `GET /api/decision-model/comparisons/{id}/report` (`runs:read`), `GET /api/tasks/{id}/decision-model/modes?last=50` (`tasks:read`, `runs:read`). Another user's comparison or task answers `404`.
+- CLI: `hexactra tasks compare <task> --report <comparison> [--steps]`, `hexactra tasks compare <task> --modes [--last <n>]` (`--json` for the raw answer).
+- SDK: `hx.decisionModel.comparisonReport(id)`, `hx.decisionModel.modes(taskId, { last })`.
+- MCP: nothing.
