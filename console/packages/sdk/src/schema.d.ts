@@ -11490,6 +11490,272 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The decision model deployment settings
+         * @description Whether the decision model (experimental) is allowed on this deployment, its backend and model (the system setting `decisionModel`), whether the backend has a key (never the key), and the backends this build has.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["decisionModelAdmin_get"];
+        /**
+         * Change the decision model deployment settings
+         * @description The fields sent change; the others keep their value. A backend sent alone takes its default model. Turning it on needs a key for the backend (409 DECISION_MODEL_NO_KEY); an unknown backend or model is 400 DECISION_BACKEND_UNKNOWN or DECISION_MODEL_UNKNOWN. Turning it off is a kill switch: runs in progress hand their next round to the LLM, and users' and tasks' choices are kept. Every change is audited.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        put: operations["decisionModelAdmin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/decision-model/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the decision backend
+         * @description Sends one synthetic question (no owner data) to the backend and model given, or the saved ones, and answers pass or fail, a closed code and the latency. Never content, a provider message or a key.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["decisionModelAdmin_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your decision model settings
+         * @description Your administrator's switch, whether the decision model is available, your own switch (off by default) and your default way of running (Standard by default).
+         *
+         *     **Requires:** authentication, plus permission `user_settings:read`.
+         */
+        get: operations["decisionModelMe_get"];
+        /**
+         * Change your decision model settings
+         * @description The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your policies' choices.
+         *
+         *     **Requires:** authentication, plus permission `user_settings:write`.
+         */
+        put: operations["decisionModelMe_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent-policies/{id}/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A policy's agent mode
+         * @description Your setting for this policy (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), and what a run under it takes with where that comes from. `id` is `builtin:<key>` or the id of one of your policies. A run's mode is: its own `agentMode`, else this setting of the policy the run resolved to, else your default. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:read`.
+         */
+        get: operations["policyAgentMode_get"];
+        /**
+         * Set a policy's agent mode
+         * @description Your own setting: a built-in policy stays read-only, and the policy's spec, version and export do not change. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes a run's sites, confirmation, budgets or models. Every change is audited (`decision_model.policy_mode_changed`).
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:write`.
+         */
+        put: operations["policyAgentMode_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's decision model settings
+         * @description The task's Safe to run twice flag, the policy its next run uses, and what that run takes with where that comes from (the policy's setting, your default, or Standard forced by a switch). A task has no agent mode of its own: set the policy's (`PUT /api/agent-policies/{id}/decision-model`). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
+         *
+         *     **Requires:** authentication, plus permission `tasks:read`.
+         */
+        get: operations["taskAgentMode_get"];
+        /**
+         * Set a task's Safe to run twice
+         * @description `safeToRunTwice` only (an `agentMode` is refused: the mode is the policy's). Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. Every change is audited (`decision_model.task_settings_changed`).
+         *
+         *     **Requires:** authentication, plus permission `tasks:write`.
+         */
+        put: operations["taskAgentMode_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare now
+         * @description Runs the task twice, back to back, once with the decision model and once with today's agent: the second run is queued until the first ends, never at the same time, with the same values, node and profile. The order alternates between comparisons. Refused with `409 COMPARE_NOT_SAFE` unless the task's Safe to run twice is on, `409 COMPARISON_LIVE` while a comparison of the task runs, and `400 AGENT_MODE_UNAVAILABLE` while the decision model is off for you. In the second run every commit-class step (a send, a payment, an upload, an account write) asks you, and no saved approval covers it.
+         *
+         *     **Requires:** authentication, plus permission `runs:write`.
+         */
+        post: operations["comparisons_compare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's comparisons
+         * @description Paired (Compare now) and alternate (a task in Compare mode) comparisons of the task, newest first, at most 20.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decision-model/comparisons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A comparison
+         * @description Its two runs (ids, modes and statuses) and its status: `first_running` means the second run is queued.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decision-model/comparisons/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a comparison
+         * @description Stops the pair: its live run is cancelled and no run of it starts any more. Stop on either run of a pair stops the pair too.
+         *
+         *     **Requires:** authentication, plus permission `runs:write`.
+         */
+        post: operations["comparisons_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decision-model/comparisons/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A comparison's report
+         * @description Both runs side by side (E62.13): outcome, stop reason and whether the task outputs are equal (values never returned); working and model time; model calls, tokens and cost, with the decision model's cost from `dm_run_usage` as an estimate; steps and who decided each (`llm`, `decision_model`, `procedure`); hand-backs by reason; stalls, escalations, questions to you, takeovers and findings; and the two timelines with each step's decider (summaries masked like the trace). Every number is computed from the run rows, never from the model's words. Your own comparisons only (404 `COMPARISON_NOT_FOUND`).
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model/modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's runs per agent mode
+         * @description Each measure per mode over the task's newest finished runs (E62.13; `last`, 2 to 200, default 50; benchmark runs left out): the success rate with its Wilson 95% interval, and the median with its spread (25th to 75th percentile) of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers. The decision model's change against Standard is read by the benchmark's rule: `within_noise` when the two intervals overlap (or a side has fewer than 2 runs), else `better` or `worse`; `same` for no change. A run with no decision-model record ran Standard. 404 `TASK_NOT_FOUND` for a task that is not yours.
+         *
+         *     **Requires:** authentication, plus permissions `tasks:read` and `runs:read`.
+         */
+        get: operations["comparisons_modes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11716,6 +11982,17 @@ export interface components {
              * @example TASK_BUILDER_ARCHIVED
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
+             * @example DECISION_BACKEND_UNKNOWN
+             * @example DECISION_MODEL_UNKNOWN
+             * @example DECISION_MODEL_NO_KEY
+             * @example DECISION_MODEL_OFF
+             * @example DECISION_MODEL_NOT_CONFIGURED
+             * @example DECISION_BASE_URL_INVALID
+             * @example DECISION_MODEL_TASK_NOT_FOUND
+             * @example AGENT_MODE_UNAVAILABLE
+             * @example COMPARE_NOT_SAFE
+             * @example COMPARISON_LIVE
+             * @example COMPARISON_NOT_FOUND
              * @example INVALID_DELIVERY
              * @example DELIVERY_NOT_FOUND
              * @example TOO_MANY_DELIVERIES
@@ -12749,6 +13026,19 @@ export interface components {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
             };
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
+            };
             secrets?: {
                 /**
                  * @description Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.
@@ -12911,6 +13201,19 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
             };
             secrets?: {
                 /**
@@ -13075,6 +13378,17 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled?: boolean;
+            } | null;
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
             } | null;
             secrets?: {
                 /** @enum {string} */
@@ -13267,6 +13581,20 @@ export interface components {
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate: boolean;
             };
             secrets: {
                 agentUse: {
@@ -13636,6 +13964,20 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel?: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate: boolean;
             };
             secrets?: {
                 agentUse: {
@@ -14011,6 +14353,20 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel?: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled?: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend?: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model?: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId?: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl?: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate?: boolean;
             };
             secrets?: {
                 agentUse?: {
@@ -14633,6 +14989,19 @@ export interface components {
                 skills?: {
                     /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                     enabled: boolean;
+                };
+                decisionModel?: {
+                    /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                    enabled?: boolean;
+                    /**
+                     * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                     * @enum {string}
+                     */
+                    defaultMode?: "standard" | "decision_model" | "compare";
+                    /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                    captureRounds?: boolean;
+                } & {
+                    [key: string]: unknown;
                 };
                 secrets?: {
                     /**
@@ -27199,6 +27568,11 @@ export interface components {
             record?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. A `file` parameter's value goes in `inputs`, not here. */
             fileIds?: string[];
+            /**
+             * @description This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default.
+             * @enum {string}
+             */
+            agentMode?: "standard" | "decision_model" | "compare";
         };
         StartRunDto: {
             goal: string;
@@ -27216,6 +27590,11 @@ export interface components {
             record?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
+            /**
+             * @description This run's agent mode (experimental, E62), over its policy's setting and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the setting of the policy the run uses, then your default.
+             * @enum {string}
+             */
+            agentMode?: "standard" | "decision_model" | "compare";
         };
         BatchResponseDto: {
             /** Format: uuid */
@@ -31469,6 +31848,742 @@ export interface components {
             sites?: string[];
             /** @description Off: the skill is kept but not offered to a run or a chat. */
             enabled?: boolean;
+        };
+        DecisionModelAdminResponseDto: {
+            /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+            enabled: boolean;
+            /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+            backend: string;
+            /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+            model: string;
+            /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+            cloudflareAccountId: string;
+            /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+            selfHostedBaseUrl: string;
+            /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+            selfHostedPrivate: boolean;
+            /** @description Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's (true for a backend that needs none). Never the key. */
+            keyPresent: boolean;
+            /** @description Whether the chosen backend has every setting it needs (the Cloudflare account id, the self-hosted address). */
+            configured: boolean;
+            /** @description The backends this build has. OpenAI Decisions is the default; Cloudflare Clef, TypeSafe Jev and a self-hosted service speak the Jev format. */
+            backends: {
+                /** @description The backend id, as stored in `backend`. */
+                id: string;
+                /** @description Its name. */
+                label: string;
+                /** @description Its models. */
+                models: {
+                    /** @description A pinned model id, as stored in `model`. */
+                    id: string;
+                    label: string;
+                }[];
+                /** @description The model chosen when the backend is. */
+                defaultModel: string;
+                /** @description Whose key pays: the AI provider (`keySource: ai_provider`, the organisation's or the deployment's key, Administration → AI), or the name of the service credential `decision_model.<keyProvider>` (`keySource: service_credential`). */
+                keyProvider: string;
+                /**
+                 * @description Where the key comes from: the AI service's provider keys, or a service credential set on the Decision model page.
+                 * @enum {string}
+                 */
+                keySource: "ai_provider" | "service_credential";
+                /** @description False only for a self-hosted service, which may take no key. */
+                keyRequired: boolean;
+                /** @description The settings this backend needs besides its model. */
+                settings: ("cloudflareAccountId" | "selfHostedBaseUrl")[];
+            }[];
+        };
+        PutDecisionModelAdminDto: {
+            /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+            enabled?: boolean;
+            /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+            backend?: string;
+            /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+            model?: string;
+            /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+            cloudflareAccountId?: string;
+            /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+            selfHostedBaseUrl?: string;
+            /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+            selfHostedPrivate?: boolean;
+        };
+        DecisionModelTestResponseDto: {
+            /** @description Whether the synthetic question was answered. */
+            ok: boolean;
+            /**
+             * @description A closed code: never a provider message.
+             * @enum {string}
+             */
+            code: "ok" | "not_available" | "no_key" | "not_configured" | "unknown_backend" | "unknown_model" | "timeout" | "rejected" | "unavailable" | "failed";
+            /** @description How long the test took, in milliseconds. */
+            latencyMs: number;
+            backend: string;
+            model: string;
+        };
+        DecisionModelTestBodyDto: {
+            /** @description The backend to test; the saved one when absent. */
+            backend?: string;
+            /** @description The model to test; the saved one (or the backend's default) when absent. */
+            model?: string;
+            /** @description The Cloudflare account id to test with; the saved one when absent. */
+            cloudflareAccountId?: string;
+            /** @description The self-hosted address to test with; the saved one when absent. */
+            selfHostedBaseUrl?: string;
+            /** @description Whether that address is on your private network; the saved value when absent. */
+            selfHostedPrivate?: boolean;
+        };
+        DecisionModelMeResponseDto: {
+            /** @description Your administrator's switch. While it is off every run is Standard and these settings are hidden. */
+            adminEnabled: boolean;
+            /** @description The administrator's switch is on and the backend has a key: your switch takes effect. */
+            available: boolean;
+            /** @description Your own switch: use the decision model for your runs. Off by default. */
+            enabled: boolean;
+            /**
+             * @description Your default way of running, for every run whose policy says "Use my default". Standard by default.
+             * @enum {string}
+             */
+            defaultMode: "standard" | "decision_model" | "compare";
+        };
+        PutDecisionModelMeDto: {
+            /** @description Use the decision model for your runs. */
+            enabled?: boolean;
+            /**
+             * @description Your default way of running: standard, decision_model or compare.
+             * @enum {string}
+             */
+            defaultMode?: "standard" | "decision_model" | "compare";
+        };
+        PolicyAgentModeResponseDto: {
+            /** @description The policy: `builtin:<key>` or the id of one of your own. */
+            policyId: string;
+            /** @description The policy's name. */
+            policyName: string;
+            /**
+             * @description Your setting for this policy: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent).
+             * @enum {string}
+             */
+            agentMode: "default" | "standard" | "decision_model" | "compare";
+            /** @description What a run under this policy takes, after the switches and your default. */
+            effective: {
+                /**
+                 * @description The mode a run takes (without a run override).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model" | "compare";
+                /**
+                 * @description Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key.
+                 * @enum {string}
+                 */
+                source: "policy" | "user" | "forced_standard";
+                /**
+                 * @description Why: `default` when it is your default way of running; `no_key` when the backend has no key.
+                 * @enum {string}
+                 */
+                reason?: "admin_off" | "no_key" | "user_off" | "default";
+            };
+        };
+        PutPolicyAgentModeDto: {
+            /**
+             * @description `default`, `decision_model`, `standard` or `compare`.
+             * @enum {string}
+             */
+            agentMode: "default" | "standard" | "decision_model" | "compare";
+        };
+        TaskAgentModeResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            /** @description The owner says this task can run twice back to back (a paired comparison needs it). Off by default. */
+            safeToRunTwice: boolean;
+            /** @description The policy the task's next run uses (the task's own, else your default policy), whose setting decides its mode. */
+            policy: {
+                id: string;
+                name: string;
+            };
+            /** @description What the task's next run takes (without a run override), after the switches, its policy's setting and your default. */
+            effective: {
+                /**
+                 * @description The mode a run takes (without a run override).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model" | "compare";
+                /**
+                 * @description Where it comes from: the policy's setting, your default (`user`), or Standard forced by a switch or a missing key.
+                 * @enum {string}
+                 */
+                source: "policy" | "user" | "forced_standard";
+                /**
+                 * @description Why: `default` when it is your default way of running; `no_key` when the backend has no key.
+                 * @enum {string}
+                 */
+                reason?: "admin_off" | "no_key" | "user_off" | "default";
+            };
+        };
+        PutTaskAgentModeDto: {
+            /** @description This task can run twice back to back. */
+            safeToRunTwice?: boolean;
+        };
+        ComparisonResponseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            /**
+             * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+             * @enum {string}
+             */
+            kind: "alternate" | "paired";
+            /**
+             * @description Which mode ran first; a paired comparison takes the other order from the last one.
+             * @enum {string}
+             */
+            order: "standard_first" | "decision_model_first";
+            /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+            status: string;
+            /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+            stopReason: string | null;
+            first: {
+                /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                runId: string | null;
+                /**
+                 * @description The mode this arm runs.
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                status: string | null;
+            };
+            second: {
+                /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                runId: string | null;
+                /**
+                 * @description The mode this arm runs.
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                status: string | null;
+            };
+            createdAt: string;
+            updatedAt: string;
+        };
+        CompareNowDto: {
+            /** @description Values for both runs (the second run gets the values the first one ran with). */
+            inputs?: {
+                [key: string]: string | number;
+            };
+        };
+        ComparisonListResponseDto: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                taskId: string;
+                /**
+                 * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+                 * @enum {string}
+                 */
+                kind: "alternate" | "paired";
+                /**
+                 * @description Which mode ran first; a paired comparison takes the other order from the last one.
+                 * @enum {string}
+                 */
+                order: "standard_first" | "decision_model_first";
+                /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+                status: string;
+                /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+                stopReason: string | null;
+                first: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                second: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                createdAt: string;
+                updatedAt: string;
+            }[];
+        };
+        ComparisonReportResponseDto: {
+            comparison: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                taskId: string;
+                /**
+                 * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+                 * @enum {string}
+                 */
+                kind: "alternate" | "paired";
+                /**
+                 * @description Which mode ran first; a paired comparison takes the other order from the last one.
+                 * @enum {string}
+                 */
+                order: "standard_first" | "decision_model_first";
+                /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+                status: string;
+                /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+                stopReason: string | null;
+                first: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                second: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                createdAt: string;
+                updatedAt: string;
+            };
+            outputs: {
+                declared: boolean;
+                /** @description Whether both runs stored the same outputs; null while either has not. */
+                equal: boolean | null;
+                /** @description Per output, equal or different. Values are never returned. */
+                keys: {
+                    key: string;
+                    label: string;
+                    equal: boolean | null;
+                }[];
+            };
+            first: {
+                /** @enum {string} */
+                arm: "first" | "second";
+                /**
+                 * @description The mode this arm ran (or will run).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                runId: string | null;
+                /** @description False while the run does not exist yet (the second run of a pair, queued) or after it was deleted. */
+                exists: boolean;
+                status: string | null;
+                stopReason: string | null;
+                startedAt: string | null;
+                finishedAt: string | null;
+                /** @description `runs.active_ms`. */
+                workingMs: number;
+                /** @description `runs.model_ms`. */
+                modelMs: number;
+                wallMs: number | null;
+                modelCalls: number;
+                inputTokens: number;
+                cachedInputTokens: number;
+                outputTokens: number;
+                totalTokens: number;
+                /** @description The LLM's cost (`runs.cost_usd`). */
+                costUsd: number;
+                costKnown: boolean;
+                decisionModel: {
+                    calls: number;
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill. */
+                    estimatedCostUsd: number;
+                    /**
+                     * @description Always true: the decision-model cost is an estimate.
+                     * @constant
+                     */
+                    estimate: true;
+                };
+                /** @description `runs.step_count`. */
+                steps: number;
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+                /** @description Rounds the decision model was asked and handed to the LLM, by closed reason code. */
+                handBacks: {
+                    reason: string;
+                    count: number;
+                }[];
+                stalls: number;
+                /** @description `runs.escalations`. */
+                escalations: number;
+                /** @description Questions asked of the owner (`questions`). */
+                questions: number;
+                /** @description Of those, the ones that asked the owner to take over the browser. */
+                takeovers: number;
+                /** @description What happened (E52.6), from the step rows. */
+                findings: {
+                    code: string;
+                    /** @enum {string} */
+                    severity: "info" | "warn";
+                    title: string;
+                }[];
+                timeline: {
+                    seq: number;
+                    kind: string;
+                    action: string | null;
+                    ok: boolean;
+                    phase: string;
+                    at: string;
+                    durationMs: number | null;
+                    /** @description Who decided the step; null for a note, a routing step or the end, which decide nothing. */
+                    decider: ("llm" | "decision_model" | "procedure") | null;
+                    /** @description The step summary, masked like the run trace and clipped. */
+                    summary: string;
+                }[];
+                timelineTruncated: boolean;
+            };
+            second: {
+                /** @enum {string} */
+                arm: "first" | "second";
+                /**
+                 * @description The mode this arm ran (or will run).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                runId: string | null;
+                /** @description False while the run does not exist yet (the second run of a pair, queued) or after it was deleted. */
+                exists: boolean;
+                status: string | null;
+                stopReason: string | null;
+                startedAt: string | null;
+                finishedAt: string | null;
+                /** @description `runs.active_ms`. */
+                workingMs: number;
+                /** @description `runs.model_ms`. */
+                modelMs: number;
+                wallMs: number | null;
+                modelCalls: number;
+                inputTokens: number;
+                cachedInputTokens: number;
+                outputTokens: number;
+                totalTokens: number;
+                /** @description The LLM's cost (`runs.cost_usd`). */
+                costUsd: number;
+                costKnown: boolean;
+                decisionModel: {
+                    calls: number;
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill. */
+                    estimatedCostUsd: number;
+                    /**
+                     * @description Always true: the decision-model cost is an estimate.
+                     * @constant
+                     */
+                    estimate: true;
+                };
+                /** @description `runs.step_count`. */
+                steps: number;
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+                /** @description Rounds the decision model was asked and handed to the LLM, by closed reason code. */
+                handBacks: {
+                    reason: string;
+                    count: number;
+                }[];
+                stalls: number;
+                /** @description `runs.escalations`. */
+                escalations: number;
+                /** @description Questions asked of the owner (`questions`). */
+                questions: number;
+                /** @description Of those, the ones that asked the owner to take over the browser. */
+                takeovers: number;
+                /** @description What happened (E52.6), from the step rows. */
+                findings: {
+                    code: string;
+                    /** @enum {string} */
+                    severity: "info" | "warn";
+                    title: string;
+                }[];
+                timeline: {
+                    seq: number;
+                    kind: string;
+                    action: string | null;
+                    ok: boolean;
+                    phase: string;
+                    at: string;
+                    durationMs: number | null;
+                    /** @description Who decided the step; null for a note, a routing step or the end, which decide nothing. */
+                    decider: ("llm" | "decision_model" | "procedure") | null;
+                    /** @description The step summary, masked like the run trace and clipped. */
+                    summary: string;
+                }[];
+                timelineTruncated: boolean;
+            };
+        };
+        TaskModesResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            /** @description How many of the newest finished runs were read. */
+            last: number;
+            standard: {
+                runs: number;
+                succeeded: number;
+                /** @description With its Wilson 95% interval. */
+                successRate: {
+                    k: number;
+                    n: number;
+                    value: number | null;
+                    low: number | null;
+                    high: number | null;
+                };
+                costKnown: boolean;
+                measures: {
+                    workingMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelCalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    totalTokens: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    costUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    /** @description An estimate. */
+                    decisionModelCostUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    steps: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    stalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    escalations: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    questions: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    takeovers: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                };
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+            };
+            decisionModel: {
+                runs: number;
+                succeeded: number;
+                /** @description With its Wilson 95% interval. */
+                successRate: {
+                    k: number;
+                    n: number;
+                    value: number | null;
+                    low: number | null;
+                    high: number | null;
+                };
+                costKnown: boolean;
+                measures: {
+                    workingMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelCalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    totalTokens: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    costUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    /** @description An estimate. */
+                    decisionModelCostUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    steps: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    stalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    escalations: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    questions: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    takeovers: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                };
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+            };
+            deltas: {
+                measure: string;
+                /** @enum {string} */
+                better: "higher" | "lower";
+                standard: number | null;
+                decisionModel: number | null;
+                /** @description Decision model − Standard. */
+                delta: number | null;
+                /** @description The benchmark's rule: within noise when the two intervals overlap (or a side has fewer than 2 runs); null when a side has none. */
+                verdict: ("better" | "worse" | "same" | "within_noise") | null;
+            }[];
         };
     };
     responses: never;
@@ -66955,6 +68070,773 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["SkillResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelAdminResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDecisionModelAdminDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelAdminResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionModelTestBodyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelTestResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelMe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelMeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelMe_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDecisionModelMeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelMeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policyAgentMode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policyAgentMode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutPolicyAgentModeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskAgentMode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskAgentMode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTaskAgentModeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_compare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompareNowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonListResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonReportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_modes: {
+        parameters: {
+            query?: {
+                /** @description How many of the task's newest finished runs to read (2 to 200) */
+                last?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskModesResponseDto"];
                     };
                 };
             };

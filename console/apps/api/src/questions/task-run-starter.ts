@@ -49,6 +49,11 @@ export interface StartTaskRunOptions {
   fileIds?: readonly string[] | null;
   /** Files already checked by the caller (a chat's attached files), given like `fileIds`. */
   files?: readonly GivenFile[];
+  /**
+   * The machine and profile instead of the task's (E62.12, a paired comparison): the second run of a pair runs where the first did.
+   * Absent: the task's `profile`, `hostId` and `hostFallback`, as always.
+   */
+  pin?: { profile: string; hostId: string | null; hostFallback: boolean };
   /** Why the run job is queued. */
   reason: GoalRunReason;
   /** The owner's time zone (today and tomorrow); defaults to their profile zone. */
@@ -159,9 +164,9 @@ export class TaskRunStarter {
       ...opts.data,
       userId,
       taskId: task.id,
-      profile: task.profile,
-      hostId: task.hostId,
-      hostFallback: task.hostFallback,
+      profile: opts.pin ? opts.pin.profile : task.profile,
+      hostId: opts.pin ? opts.pin.hostId : task.hostId,
+      hostFallback: opts.pin ? opts.pin.hostFallback : task.hostFallback,
       // Fixed here, from the task or the owner's request: nothing the run reads can change it (#755).
       recordVideo: opts.record ?? task.recordVideo,
       ...(inputs ? { inputs: inputs as unknown as Prisma.InputJsonValue } : {}),

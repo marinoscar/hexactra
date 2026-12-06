@@ -90,6 +90,10 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'RunRecording', category: 'browser-tasks' },
   // The files the agent holds (epic E57, #1135): with the runs and chats that made them.
   { model: 'AgentFile', category: 'browser-tasks' },
+  // The masked round record of the runs (E62.3, #1398): with the runs it was taken from.
+  { model: 'DmRoundState', category: 'browser-tasks' },
+  // The decision gate's record of the runs (E62.9, #1404): with the runs it was asked in.
+  { model: 'DmDecision', category: 'browser-tasks' },
   // The Knowledge Graph (epic E46).
   { model: 'KgTaskSettings', category: 'kgraph' },
   { model: 'KgRun', category: 'kgraph' },
@@ -103,12 +107,21 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'KgLedger', category: 'kgraph' },
   { model: 'KgSiteFact', category: 'kgraph' },
   { model: 'KgSignInRoutine', category: 'kgraph' },
+  // The decision model (epic E62): a task's Safe to run twice, a policy's agent mode (per user, E62.16) and each run's resolved mode,
+  // with the tasks, policies and runs.
+  { model: 'DmTaskSettings', category: 'browser-tasks' },
+  { model: 'DmPolicySettings', category: 'browser-tasks' },
+  { model: 'DmRun', category: 'browser-tasks' },
+  { model: 'DmComparison', category: 'browser-tasks' },
   // The guided profile sign-ins a person started (E48.4): host, profile and outcome, no email.
   { model: 'ProfileSigninSession', category: 'browser-tasks' },
   // AI usage summed per hour (#732): the same category as the ledger it sums (`AiUsageEvent`).
   { model: 'AiUsageHourly', category: 'ai' },
   // Web search counts per day and provider (E50.5): with the AI usage they sit next to.
   { model: 'WebSearchUsage', category: 'ai' },
+  // Decision model counts per day and per run (E62.5): with the AI usage they sit next to.
+  { model: 'DmUsageDaily', category: 'ai' },
+  { model: 'DmRunUsage', category: 'ai' },
 ];
 
 /** Narrow scopes, such as "delete my notes" (none by default: the built-in scopes cover every category). */

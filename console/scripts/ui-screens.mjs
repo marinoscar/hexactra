@@ -435,6 +435,17 @@ export const ROUTES = [
   ['settings-kgraph', '/settings/kgraph'],
   ['settings-kgraph-delete', '/settings/kgraph', { viewport: true, action: pressButton('Delete everything learned') }],
   ['admin-kgraph', '/admin/settings/kgraph'],
+  // E62.15 (#1412): the decision model's settings, the administrator's (with a Test result) and the user's (default way of running shown).
+  ['admin-decision-model', '/admin/settings/decision-model'],
+  ['admin-decision-model-test', '/admin/settings/decision-model', { action: pressButton('Test') }],
+  ['settings-decision-model', '/settings/decision-model'],
+  // E62.8 (#1403): a task's Agent section (Use my default, On, Off, Compare); task-detail and task-edit show it too.
+  ['task-edit-agent-mode', '/tasks/{task}/edit', { viewport: true, action: async (page) => page.getByTestId('task-agent-mode').scrollIntoViewIfNeeded({ timeout: 5_000 }) }],
+  // E62.12 (#1407): Compare now in the Agent section, with Safe to run twice next to it and the pair's status (first running, second queued).
+  ['task-compare-now', '/tasks/{task}/edit', { viewport: true, action: async (page) => page.getByTestId('task-compare').scrollIntoViewIfNeeded({ timeout: 5_000 }) }],
+  // E62.13 (#1408): a finished pair's Compare page (timelines side by side from md, stacked below) and the task's Modes tab.
+  ['decision-model-comparison', '/decision-model/comparisons/c1000000-0000-4000-8000-000000000002'],
+  ['task-modes', '/tasks/{task}?tab=modes'],
   ['inbox-account-approvals', '/inbox', {
     action: async (page) => {
       await page.getByRole('button', { name: 'Show all' }).first().click({ timeout: 5_000 });

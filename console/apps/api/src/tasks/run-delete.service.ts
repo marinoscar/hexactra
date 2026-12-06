@@ -305,6 +305,9 @@ export class RunDeleteService {
         await tx.passkeyCredential.updateMany({ where: { ownerUserId: userId, createdByRunId: { in: goneIds } }, data: { createdByRunId: null } });
         // What a mail trigger did with a message (E39.8) outlives the run it started: the row forgets which run it was.
         await tx.mailTriggerEvent.updateMany({ where: { userId, runId: { in: goneIds } }, data: { runId: null } });
+        // A comparison (E62.12) keeps its kind, order and status with the run gone; its report reads a missing arm as no run.
+        await tx.dmComparison.updateMany({ where: { userId, firstRunId: { in: goneIds } }, data: { firstRunId: null } });
+        await tx.dmComparison.updateMany({ where: { userId, secondRunId: { in: goneIds } }, data: { secondRunId: null } });
         // The files the agent stored in the run (E57.3, #1136) go with it: the rows become `deleted` and forget the run here, their
         // objects are removed after the commit. A row keeps its key until its object is gone (the files retention job retries).
         files = await tx.agentFile.findMany({ where: { userId, runId: { in: goneIds }, storageKey: { not: null } }, select: { id: true, storageKey: true } });

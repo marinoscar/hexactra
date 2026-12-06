@@ -2612,6 +2612,132 @@
         "/files",
         "/runs/:id"
       ]
+    },
+    {
+      "id": "decision_model.settings",
+      "description": "Your decision model settings (experimental, E62): whether your runs may use it (off by default) and your default way of running (Standard, Decision model or Compare); hidden while the administrator's switch is off",
+      "rest": [
+        "GET /api/me/decision-model",
+        "PUT /api/me/decision-model"
+      ],
+      "cli": [
+        "settings decision-model show",
+        "settings decision-model set"
+      ],
+      "mcp": {
+        "none": "Deliberate: the switches are the owner's, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the decision model is set in the web app or the CLI"
+      },
+      "web": [
+        "/settings/decision-model"
+      ]
+    },
+    {
+      "id": "decision_model.admin",
+      "description": "Allow or stop the decision model for the whole deployment (a kill switch), choose its backend (OpenAI Decisions by default) and model, see whether the backend has a key, and test it (administrators)",
+      "rest": [
+        "GET /api/admin/decision-model",
+        "PUT /api/admin/decision-model",
+        "POST /api/admin/decision-model/test"
+      ],
+      "cli": [
+        "settings decision-model admin",
+        "settings decision-model test"
+      ],
+      "mcp": {
+        "none": "Deliberate: no hosted AI app or MCP client changes a deployment setting"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; deployment settings are set in the web app"
+      },
+      "web": [
+        "/admin/settings/decision-model"
+      ]
+    },
+    {
+      "id": "decision_model.policy",
+      "description": "Your agent mode for a policy (experimental, E62.16), built-in or your own: Use my default, On (the decision model), Off (today's agent) or Compare with today's agent, and what a run under it takes; a run's mode follows the policy it runs under (a task's, a chat's or a one-off run's). Your own setting: the policy's spec, version and export never change. Shown and accepted only while the administrator's switch and yours are on",
+      "rest": [
+        "GET /api/agent-policies/{id}/decision-model",
+        "PUT /api/agent-policies/{id}/decision-model"
+      ],
+      "cli": [
+        "settings decision-model policy"
+      ],
+      "mcp": {
+        "none": "Deliberate: the agent mode is the owner's choice, set in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a policy's agent mode is set in the web app or the CLI"
+      },
+      "web": [
+        "/settings/agent-policies/:id"
+      ]
+    },
+    {
+      "id": "decision_model.task",
+      "description": "A task's decision model settings (experimental, E62.8): its Safe to run twice flag (a paired comparison needs it) and what its next run takes with where that comes from (\"Decision model, from the Balanced policy\"). A task has no agent mode of its own since E62.16: its policy's setting decides. Shown and accepted only while the administrator's switch and yours are on",
+      "rest": [
+        "GET /api/tasks/{id}/decision-model",
+        "PUT /api/tasks/{id}/decision-model"
+      ],
+      "cli": [
+        "settings decision-model task"
+      ],
+      "mcp": {
+        "none": "Deliberate: the task's flag is the owner's choice, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a task's decision model settings are set in the web app or the CLI"
+      },
+      "web": [
+        "/tasks/:id"
+      ]
+    },
+    {
+      "id": "decision_model.compare",
+      "description": "Compare the two agent modes on a task (experimental, E62.12): Compare now runs it twice back to back, once in each mode, with the same values, node and profile (only with the task's Safe to run twice on; in the second run every send, payment, upload or account write asks you), the runs of a task whose policy is in Compare mode alternate, and Stop stops the pair",
+      "rest": [
+        "POST /api/tasks/{id}/decision-model/compare",
+        "GET /api/tasks/{id}/decision-model/comparisons",
+        "GET /api/decision-model/comparisons/{id}",
+        "POST /api/decision-model/comparisons/{id}/stop"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes runs the owner's task twice and is the owner's act, in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a comparison is started in the web app or the CLI"
+      },
+      "web": [
+        "/tasks/:id"
+      ]
+    },
+    {
+      "id": "decision_model.comparison_view",
+      "description": "See the two agent modes side by side (experimental, E62.13): a comparison's report (outcome, time, model calls, tokens, cost with the decision model's as an estimate, steps and who decided each, hand-backs, stalls, questions, findings and the two timelines) and a task's runs per mode, read as better, worse or within noise; computed from the run rows",
+      "rest": [
+        "GET /api/decision-model/comparisons/{id}/report",
+        "GET /api/tasks/{id}/decision-model/modes"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes is the owner's experiment, read in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the comparison view is in the web app and the CLI"
+      },
+      "web": [
+        "/decision-model/comparisons/:id",
+        "/tasks/:id"
+      ]
     }
   ]
 }

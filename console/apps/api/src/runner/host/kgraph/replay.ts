@@ -5,17 +5,18 @@
 import type { RunOutcome } from '@marinoscar/hexactra-agent';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
 import { abortableSleep, resolveFingerprint, type ElementFingerprint } from '@marinoscar/hexactra-browser-agent/surface';
-import { breaker, checkOutcome, isAuditRun, noopTelemetry, RecoveryLadder, registrableDomain, type ProcedureVersion, type RunVerdict } from '@marinoscar/hexactra-kgraph';
+import { breaker, checkOutcome, isAuditRun, noopTelemetry, RecoveryLadder, registrableDomain, withDecisionModel, type DecisionKgraphPort, type ProcedureVersion, type RecoveryOptions, type RunVerdict } from '@marinoscar/hexactra-kgraph';
 import { randomUUID } from 'node:crypto';
 
 import { interruptStrategy, type InterruptSeen, type SiteMemory } from './interrupts';
-import { hostRungs } from './recovery';
-import { harnessJudge, harnessProbe, harnessToolInvoker, replayPhase, watchCalls, type ReplayMemory, type ReplayResult } from '@marinoscar/hexactra-kgraph/harness';
+import { hostRungs, mismatchRequest } from './recovery';
+import { harnessDecisions, harnessJudge, harnessProbe, harnessToolInvoker, replayPhase, watchCalls, type ReplayMemory, type ReplayResult } from '@marinoscar/hexactra-kgraph/harness';
 
 import { declaredOutputs, learnShapes, readShapes } from '../../../kgraph/output-shapes';
 import { INTERRUPT_FIRING_NODE } from '../../../kgraph/site-facts.service';
 import { readRunInputs } from '../../../tasks/task-params.schemas';
 import type { BuiltRun } from '../build-context';
+import { notingProcedureSeqs } from './procedure-seqs';
 import { fingerprintOf, surfaceInvoker } from './surface';
 import type { HostDeps } from '../deps';
 import type { RunStart } from '../start';
@@ -83,7 +84,11 @@ export async function maybeReplay(d: HostDeps, built: BuiltRun, s: RunStart): Pr
     if (!host) return null;
     return ((await d.prisma.forUser({ userId }).kgNode.findFirst({ where: { userId, type: 'Site', key: registrableDomain(host) } }))?.props ?? null) as SiteMemory | null;
   };
-  const judge = harnessJudge(ctx, ctx.ports.policy.routing.route('fast'));
+  // E62.10 (D5): in a run whose agent mode is `decision_model` (the host bound `ports.decision`), the judge step and the re-find ask the
+  // decision model first, and a mismatch is classified; null everywhere else, and the judge is the `fast`-tier one, unchanged.
+  const decisions = harnessDecisions(ctx);
+  const judge = withDecisionModel(harnessJudge(ctx, ctx.ports.policy.routing.route('fast')), decisions);
+  const ladderOptions = mismatchClassifier(decisions, ctx.ext.browser, v);
   const propose = async (p: { step: string; element: string; rung: string; selector: string }) => {
     await d.prisma.forUser({ userId }).kgNode.create({ data: { id: `kgn-${ctx.ports.ids.uuid()}`, userId, type: 'FingerprintProposal', key: `${v.id}:${p.step}:${run.id}`.slice(0, 500), label: p.rung, props: { ...p, versionId: v.id, runId: run.id } } });
   };
@@ -91,13 +96,14 @@ export async function maybeReplay(d: HostDeps, built: BuiltRun, s: RunStart): Pr
   /** One walk of the procedure (from its start, a restart point, or a later segment), with every port bound to this run. */
   const replayOnce = async (fromStep?: string): Promise<ReplayResult | null> => {
     const original = ctx.ports.observer;
-    const { observer, watch } = watchCalls(original);
+    // E62.13: each replayed step's number is noted in the memory, so the comparison view names its decider `procedure`.
+    const { observer, watch } = watchCalls(notingProcedureSeqs(ctx.memory, original));
     (ctx.ports as { observer?: typeof observer }).observer = observer;
     try {
       const base = harnessToolInvoker(ctx, profile, watch);
       const overrides = new Map<string, string>();
       const result = await replayPhase({
-        recovery: new RecoveryLadder([interruptStrategy({ browser: ctx.ext.browser, invoke: base, site: siteOf, seen: (i) => recordInterrupt(d, userId, run.id, i, ctx.state.seq) }), ...hostRungs({ browser: ctx.ext.browser, version: v, overrides, judge, signal: ctx.ports.control.haltSignal, propose })]),
+        recovery: new RecoveryLadder([interruptStrategy({ browser: ctx.ext.browser, invoke: base, site: siteOf, seen: (i) => recordInterrupt(d, userId, run.id, i, ctx.state.seq) }), ...hostRungs({ browser: ctx.ext.browser, version: v, overrides, judge, signal: ctx.ports.control.haltSignal, propose })], undefined, ladderOptions),
         ctx,
         version: v,
         inputs,
@@ -162,6 +168,17 @@ export async function maybeReplay(d: HostDeps, built: BuiltRun, s: RunStart): Pr
     };
   }
   return null;
+}
+
+/** The ladder's mismatch classifier (E62.10): only with the decision model bound; otherwise no option, and the ladder is as before. */
+export function mismatchClassifier(decisions: DecisionKgraphPort | null, browser: Parameters<typeof mismatchRequest>[0]['browser'], version: ProcedureVersion): RecoveryOptions | undefined {
+  if (!decisions) return undefined;
+  return {
+    classify: async (f) => {
+      const req = await mismatchRequest({ browser, version }, f);
+      return req ? decisions.classify(req) : null;
+    },
+  };
 }
 
 /** At most this many hand-backs from the agent to a later segment in one run. */

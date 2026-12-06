@@ -5,6 +5,7 @@ The Hexactra browser toolset for [`@marinoscar/hexactra-agent`](../hexactra-agen
 - **Tools** (`/tools`): observe, navigate, click, type, pointer, desktop, look, `request_human`, `type_handoff_secret`, `finish`, in the order the model is offered them (the order is part of the cached prompt prefix: never sorted).
 - **Gates** (`/gates`): the site gate (allowed sites) and the risk gate (the confirmation gate and saved approvals) with the target classification in `/policy`. They implement the harness's `Gate` interface; the host plugs them into its pipeline.
 - **Vision** (`/vision`, `/round`, `/context-settings`): screenshots with numbered marks, the screenshot window, how a round is shown to the model.
+- **Decision questions** (`/decision`, E62.4): the decision model's fixed question templates (`buildDecisionState`, `d1NextMarkQuestion`, `fitsQuestion`, `d2LandedQuestion`, `d3PageTypeQuestion`, the question ids and kinds) and which marks are routine (`routineMark`). One module, shared by the offline replay (`scripts/runs/replay-decisions.mjs`) and the live gate; no page or model text becomes a prompt or an option id.
 - **Instructions** (`/instructions`): the browser agent's system instructions, composed from sections.
 - **`BrowserPort`** (`/browser-port`): the browser as a port: `act`, `typeSecret`, `capture`, `captureTrace`. The host binds it to its fabric session; this package never imports a fabric client.
 - **`/testing`**: `FakeBrowser`, a scriptable fake site, and `fakeBrowserRun()`, a browser context over the harness fakes.

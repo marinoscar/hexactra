@@ -7,6 +7,7 @@ import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestPlatformHost, type TestApiRequest } from '@marinoscar/platform-web/testing';
 import type { ReactElement } from 'react';
 
+import { CAPTURE_ROUNDS_LABEL } from '../components/CaptureRoundsSwitch';
 import { RunHistorySettingsPage, previewLine } from '../pages/RunHistorySettingsPage';
 import { RunRetentionCeilingPage } from '../pages/RunRetentionCeilingPage';
 import type { RetentionPreview, RetentionSettings } from '../types/retention';
@@ -34,6 +35,7 @@ const user = (settings: Partial<RetentionSettings> = {}, preview: Partial<Retent
   renderPage(<RunHistorySettingsPage />, {
     'GET /runs/retention': { ...SETTINGS, ...settings },
     'GET /runs/retention/preview': { ...PREVIEW, ...preview },
+    'GET /user-settings': { version: 1, decisionModel: { enabled: true, defaultMode: 'compare' } },
     'PATCH /user-settings': (r: TestApiRequest) => ({ version: 2, ...(r.body as object) }),
     'POST /runs/retention/apply': { jobId: '11111111-1111-4111-8111-111111111111' },
     ...more,
@@ -195,5 +197,28 @@ describe('Run history limit (admin)', () => {
     renderPage(<RunRetentionCeilingPage />, { 'GET /system-settings': doc(365) }, ['system_settings:read']);
     expect(await screen.findByRole('spinbutton', { name: 'Most days runs are kept' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+});
+
+// E62.3 (#1398): the owner's opt-in masked round record, on the Run history page (the closest page to Settings → Browser agent).
+describe('Help improve the agent', () => {
+  it('is off by default and saves only its own key when switched on', async () => {
+    const host = user();
+    const toggle = await screen.findByRole('switch', { name: CAPTURE_ROUNDS_LABEL });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    const patch = host.requests.find((r) => r.method === 'PATCH')!;
+    // Only `captureRounds`: the namespace's merge keeps `enabled` and `defaultMode` (E62.15) as they are.
+    expect(patch).toMatchObject({ path: '/user-settings', body: { decisionModel: { captureRounds: true } } });
+    expect(patch.body).toEqual({ decisionModel: { captureRounds: true } });
+  });
+
+  it('shows a saved choice and cannot be changed without user_settings:write', async () => {
+    renderPage(<RunHistorySettingsPage />, { 'GET /runs/retention': SETTINGS, 'GET /runs/retention/preview': PREVIEW, 'GET /user-settings': { version: 3, decisionModel: { captureRounds: true } } }, ['runs:delete']);
+    const toggle = await screen.findByRole('switch', { name: CAPTURE_ROUNDS_LABEL });
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(toggle).toBeDisabled();
   });
 });

@@ -52,6 +52,14 @@ const inbox = await hx.data(hx.api.GET('/api/inbox')); // what the agent is wait
   const usage = await hx.files.usage();                                  // { enabled, files, bytes, quotaBytes, maxFileBytes, keepHours }
   ```
   A file's `name` is text a web page may have chosen: show it as text and never build a path from it. Routes and error codes: [docs/files.md](../../docs/files.md#the-files-api).
+- **`hx.decisionModel`** (E62.15, experimental) reads and changes the decision model's settings: yours (`get`, `set`), and the deployment's for an administrator (`admin`, `setAdmin`, `test`). It never returns a key, only whether one is set:
+  ```ts
+  await hx.decisionModel.set({ enabled: true, defaultMode: 'compare' }); // 409 DECISION_MODEL_OFF while the administrator's switch is off
+  const t = await hx.decisionModel.test();                               // { ok, code, latencyMs, backend, model }
+  ```
+  A policy's agent mode (E62.16, your own setting, built-ins included): `hx.decisionModel.policy('builtin:balanced')` and `hx.decisionModel.setPolicy(ref, { agentMode: 'decision_model' })` (`default` is "Use my default"); a run's mode follows the policy it runs under. A task has no mode of its own: `hx.decisionModel.task(id)` says what its next run takes and from which policy, and `setTask(id, { safeToRunTwice: true })` sets its Safe to run twice; one run in another mode with `hx.tasks.run(id, { agentMode: 'compare' })` or `hx.runs.start({ goal, agentMode })` (400 `AGENT_MODE_UNAVAILABLE` while the decision model is off for you).
+  Compare the modes (E62.12): `hx.decisionModel.compare(taskId)` runs the task twice, back to back (it needs the task's `safeToRunTwice`; 409 `COMPARE_NOT_SAFE` otherwise), `hx.decisionModel.comparison(id)`, `hx.decisionModel.comparisons(taskId)` and `hx.decisionModel.stopComparison(id)`.
+  A comparison's report and a task's runs per mode (E62.13): `hx.decisionModel.comparisonReport(id)` (both runs side by side, who decided each step, the decision model's cost as an estimate) and `hx.decisionModel.modes(taskId, { last: 50 })` (each measure per mode, read as `better`, `worse`, `same` or `within_noise`).
 - **`hx.api`** is an [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) client over the whole API, including the platform's routes (personal access tokens, notifications, …).
 - **Diagnostics** (E50.10 to E50.13) are typed through `hx.api`. A report is ordered stages with closed codes; the words for a code are in `packages/shared/diagnostics.json` (`DIAGNOSTIC_REMEDIES` of `@app/shared`), never in the report. Run one and print the failing stage:
   ```ts

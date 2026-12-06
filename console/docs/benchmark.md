@@ -683,6 +683,27 @@ npx jest --config ./test/jest.config.js benchmark-site                          
 npx jest --config ./test/jest.config.js --testRegex 'benchmark-site\.db\.spec\.ts$' --runInBand   # over HTTP, real Postgres
 ```
 
+## Replaying a decision backend offline (E62.4, #1399)
+
+Before a decision model (epic E62, [decision record](decisions/decision-model.md)) is asked anything in a live run, it is measured on recorded rounds (white paper §10, phase 1). `scripts/runs/replay-decisions.mjs` reads a run dataset that holds [the masked round record](runs.md#the-masked-round-record-e623-1398) (`round_states`), asks a backend, per round, the questions the live gate will ask, and compares its answers with what the LLM did in that round and with whether that step succeeded. It is an offline tool: no run, no node, no console. A benchmark measures the agent on the real product; the replay measures a backend's answers before it gets near one.
+
+```bash
+cd console && npm ci && npm run build:packages && cd ..          # the questions come from the built packages
+hexactra runs dataset export --from 30d --status all --steps --format json -o runs.json   # with "Help improve the agent" on
+node scripts/runs/replay-decisions.mjs runs.json --backend fake                     # free, deterministic: checks the dataset and the harness
+OPENAI_API_KEY=... node scripts/runs/replay-decisions.mjs runs.json --backend openai --out report.json
+DECISIONS_API_KEY=... node scripts/runs/replay-decisions.mjs runs.json --backend jev --base-url https://<host> --model <model>
+```
+
+Options: `--seed N` (default 1: the option orders and the 70/30 split), `--limit N` (rounds), `--out report.json`, `--json` (print the report instead of the summary), `--model` (default `gpt-6-luna` for `openai`), `--base-url`, `--timeout-ms` (default 5000) and `--usd-per-mtok` (the price per million input tokens, default 0.10). The key is read from the environment and never printed or written. In a sandbox whose HTTPS goes through a proxy, Node's `fetch` uses it only with `NODE_USE_ENV_PROXY=1`.
+
+- **The questions** are `@marinoscar/hexactra-browser-agent/decision`, the module the live gate (E62.9) uses, never a copy: `buildDecisionState` (the address without its query, the plan item and the page's marks each between fixed lines, the steps before the last action as facts, and the last action with what it clicked, never its outcome), D1 `d1NextMarkQuestion` (a routine mark, `scroll`, `wait` or none: never a field, a disabled control, a mark in a cross-origin frame, a file chooser, a control the risk gate calls a commitment, or one with the sign-in routine's never-click words), its companion `fitsQuestion`, D2 `d2LandedQuestion` and D3 `d3PageTypeQuestion`. No page or model text becomes a prompt or an option id.
+- **One call per round:** D1 in two shuffled option orders (`askTwiceShuffled`), the companion, D2 (when the run had a previous action) and D3.
+- **What it compares with.** The steps of round *r* are `seq` from its `seq` to the next round's (E62.3's key); the LLM's step is the first action step. D1's truth is the mark it clicked (by the mark's centre or selector), `scroll`, `wait`, or none (anything else, or a mark D1 does not offer). The companion's truth is whether that was an offered mark; D2's is the previous action step's `ok`. D3 has no truth in the dataset: its answers are counted only.
+- **The report** (JSON, and a short summary): coverage against agreement at thresholds 0.5 to 0.99 over the rounds whose LLM step succeeded (the backend acts when both orders agree on something other than none, the lower `p` is at least the threshold and the companion's yes is at least 0.7); the lowest threshold with at least 97% agreement; ECE (10 bins) per question type on the test runs before and after a temperature fitted on the training runs (70/30, split by run, seeded); how often the two orders disagree; p50 and p95 latency and the error codes; input tokens and an **estimated** cost; and the go rule as booleans: coverage ≥ 50% at that threshold, p50 ≤ 300 ms, p95 ≤ 800 ms, ECE ≤ 0.05 for every question type. The report holds counts and rates, never a page text, a plan item or a mark list.
+- **Backends** (`scripts/runs/decision-backends.mjs`): `fake` (seeded, built on the harness's `FakeDecisionPort`, no network: its numbers measure the harness, not a model), `openai` (OpenAI Decisions, `POST /v1/decisions`) and `jev` (the Jev format, `POST <base>/v1/systemone`). Every failure is a closed code (`timeout`, `network`, `rate_limited`, `unavailable`, `bad_response`, `refused`, `auth`, `no_key`), never the provider's text. The console's adapter (`apps/api/src/decision-model/`, E62.5) is the production path; this client exists so a script can run without the app.
+- **Tests:** `node --test scripts/runs/replay-decisions.test.mjs` (the fake backend on the synthetic fixture `scripts/runs/fixtures/decision-replay.dataset.json`, pinned numbers, the report's fields, the backends on a stubbed `fetch`), in the console workflow after `build:packages`; the templates' own tests are `packages/hexactra-browser-agent/test/decision-templates.spec.ts`.
+
 ## Tests
 
 | Spec (`apps/api/test/` unless it says) | What it proves |

@@ -3,6 +3,7 @@ export {
   clickRole,
   describeStep,
   learnSignInRoutine,
+  NEVER_CLICK_WORDS,
   replayLine,
   replaySignInRoutine,
   routineProblems,

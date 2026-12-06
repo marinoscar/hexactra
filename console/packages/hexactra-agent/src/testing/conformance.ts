@@ -14,6 +14,8 @@ import { GatePipeline } from '../gate-pipeline';
 import type { ControlPort, QuestionPort, RunStorePort } from '../ports';
 import { defineRunnerTool } from '../tool-def';
 import { fakeRun } from './context';
+import { decisionPortConformance, type DecisionBackendScenario } from './decision';
+import type { DecisionPort } from '../ports/decision';
 
 /** One job's bindings of the three ports the suite exercises. */
 export interface HostedJob {
@@ -47,6 +49,11 @@ export interface HarnessHost {
   open(): Promise<HostedRun>;
   /** How long a Stop pressed from outside may take to reach the job's `control` (the guarantee is "about a second"). Default 5000. */
   stopWithinMs?: number;
+  /**
+   * The host's decision port (E62.2), optional: absent is the default, and then no decision case runs. When present, `decisionPortConformance`
+   * runs against it: the host returns its adapter bound to a backend that behaves as the scenario says (a stubbed HTTP backend in a test).
+   */
+  decision?: (scenario: DecisionBackendScenario) => DecisionPort | Promise<DecisionPort>;
 }
 
 const usage: UsageDelta = { modelCalls: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0, costKnown: true, byModel: {}, modelMs: 0 };
@@ -63,14 +70,15 @@ async function until(check: () => boolean, ms: number): Promise<boolean> {
 export function runHarnessHostConformance(host: HarnessHost): void {
   const stopWithin = host.stopWithinMs ?? 5000;
   let run: HostedRun;
-  beforeEach(async () => {
-    run = await host.open();
-  });
-  afterEach(async () => {
-    await run.close();
-  });
 
   describe(`harness host conformance: ${host.name}`, () => {
+    beforeEach(async () => {
+      run = await host.open();
+    });
+    afterEach(async () => {
+      await run.close();
+    });
+
     it('a checkpoint survives a simulated crash: the next job finds the memory, the steps and the intent left open', async () => {
       const { store } = run.job;
       expect(await store.holdsRun()).toBe(true);
@@ -149,4 +157,11 @@ export function runHarnessHostConformance(host: HarnessHost): void {
       expect(await run.answer(key)).toBe(false);
     });
   });
+
+  const decision = host.decision;
+  if (decision) {
+    describe(`harness host conformance: ${host.name}: decision port`, () => {
+      for (const c of decisionPortConformance(decision)) it(c.name, () => c.run());
+    });
+  }
 }

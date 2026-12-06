@@ -1110,6 +1110,65 @@ const kgSteps = [
 const kgVersion = (number, state, changeClass, parentId, ageMs) => ({ id: `kgv-ui-${number}`, number, state, changeClass, parentId, sourceRunId: IDS.finishedRun, createdAt: iso(-ageMs), health: state === 'active' ? 'healthy' : 'unknown', counts: kgCounts(number * 3, 1, number - 1), steps: 6 });
 const kgVersions = [kgVersion(3, 'active', 'structural', 'kgv-ui-2', 3_600_000), kgVersion(2, 'retired', 'structural', 'kgv-ui-1', 5 * 86_400_000), kgVersion(1, 'retired', 'initial', null, 12 * 86_400_000)];
 const kgReview = { id: '7e000000-0000-4000-8000-000000000001', versionId: 'kgv-ui-4', procedureId: KG_PROC, status: 'pending', changes: [{ reason: 'recipient', text: 'Step 5 would send the spreadsheet to a new recipient: p***@example.test' }, { reason: 'new_site', text: 'Step 2 would open a site it did not use before: billing.example.test' }], createdAt: iso(-7_200_000), expiresAt: iso(28 * 86_400_000) };
+// E62.15 (#1412): the decision model's settings, on, with a key; the user's switch on so the default way of running shows.
+RESPONSES['GET /admin/decision-model'] = {
+  enabled: true, backend: 'cloudflare-clef', model: 'clef-flash', keyPresent: true, configured: true, cloudflareAccountId: '0123456789abcdef0123456789abcdef', selfHostedBaseUrl: '', selfHostedPrivate: false,
+  backends: [
+    { id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: 'GPT-6 Luna (decision model)' }], defaultModel: 'gpt-6-luna', keyProvider: 'openai', keySource: 'ai_provider', keyRequired: true, settings: [] },
+    { id: 'cloudflare-clef', label: 'Cloudflare Clef (Workers AI)', models: [{ id: 'clef-flash', label: 'Clef-Flash (9B, decision model)' }, { id: 'clef', label: 'Clef (27B, decision model)' }], defaultModel: 'clef-flash', keyProvider: 'cloudflare_clef', keySource: 'service_credential', keyRequired: true, settings: ['cloudflareAccountId'] },
+    { id: 'typesafe-jev', label: 'TypeSafe Jev', models: [{ id: 'jev-1.14.0', label: 'Jev 1.14.0 (pinned)' }, { id: 'jev-1.13.0', label: 'Jev 1.13.0 (pinned)' }], defaultModel: 'jev-1.14.0', keyProvider: 'typesafe_jev', keySource: 'service_credential', keyRequired: true, settings: [] },
+    { id: 'jev-self-hosted', label: 'Self-hosted (Jev format)', models: [{ id: 'clef-flash', label: 'Clef-Flash (open weights)' }, { id: 'clef', label: 'Clef (open weights)' }], defaultModel: 'clef-flash', keyProvider: 'jev_self_hosted', keySource: 'service_credential', keyRequired: false, settings: ['selfHostedBaseUrl'] },
+  ],
+};
+RESPONSES['POST /admin/decision-model/test'] = { ok: true, code: 'ok', latencyMs: 152, backend: 'openai', model: 'gpt-6-luna' };
+RESPONSES['GET /me/decision-model'] = { adminEnabled: true, available: true, enabled: true, defaultMode: 'compare' };
+// E62.8 (#1403): the task's Agent section on its page and its edit page: "Use my default", which is Compare from the user's settings.
+RESPONSES[`GET /tasks/${IDS.task}/decision-model`] = { taskId: IDS.task, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'compare', source: 'user', reason: 'default' } };
+// E62.12 (#1407): Compare now under it: the task is Safe to run twice and its last pair runs its first run, the second queued.
+RESPONSES[`GET /tasks/${IDS.task}/decision-model`].safeToRunTwice = true;
+RESPONSES[`GET /tasks/${IDS.task}/decision-model/comparisons`] = { items: [{ id: 'c1000000-0000-4000-8000-000000000001', taskId: IDS.task, kind: 'paired', order: 'standard_first', status: 'first_running', stopReason: null, first: { runId: IDS.liveRun, mode: 'standard', status: 'running' }, second: { runId: 'r1000000-0000-4000-8000-000000000002', mode: 'decision_model', status: null }, createdAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' }] };
+// E62.13 (#1408): a finished pair's Compare page (both runs, the deciders on each step, an output that differs) and the task's Modes tab.
+const CMP_DONE = 'c1000000-0000-4000-8000-000000000002';
+const cmpPair = { id: CMP_DONE, taskId: IDS.task, kind: 'paired', order: 'standard_first', status: 'done', stopReason: null, first: { runId: IDS.finishedRun, mode: 'standard', status: 'succeeded' }, second: { runId: 'r1000000-0000-4000-8000-000000000003', mode: 'decision_model', status: 'succeeded' }, createdAt: iso(-86_400_000), updatedAt: iso(-86_000_000) };
+RESPONSES[`GET /tasks/${IDS.task}/decision-model/comparisons`].items.push(cmpPair);
+const cmpSteps = (deciders) => [
+  ['navigate', 'Opened https://www.a-very-long-airline-name-for-narrow-screens.example.test/fares/search?from=LIS&to=SJO&month=march'],
+  ['type', 'Typed Lisbon into From'],
+  ['type', 'Typed San José into To'],
+  ['click', 'Clicked Search flights'],
+  ['scroll', 'Scrolled the results'],
+  ['click', 'Sorted the results by price'],
+  ['observe', 'Read the cheapest fare from the list'],
+  [null, 'The cheapest fare is EUR 612 on 10 March'],
+].map(([action, summary], i) => ({ seq: i + 1, kind: action === 'observe' ? 'observe' : action ? 'action' : 'finish', action, ok: true, phase: 'done', at: iso(-86_400_000 + i * 6_000), durationMs: action ? 900 + i * 120 : null, decider: deciders[i], summary }));
+const cmpSide = (arm, over) => ({ arm, runId: null, exists: true, status: 'succeeded', stopReason: 'finished', startedAt: iso(-86_400_000), finishedAt: iso(-86_200_000), wallMs: 200_000, cachedInputTokens: 0, costKnown: true, stalls: 0, escalations: 0, questions: 0, takeovers: 0, findings: [], timelineTruncated: false, ...over });
+RESPONSES[`GET /decision-model/comparisons/${CMP_DONE}/report`] = {
+  comparison: cmpPair,
+  outputs: { declared: true, equal: false, keys: [{ key: 'fare', label: 'Cheapest fare', equal: false }, { key: 'date', label: 'Date', equal: true }] },
+  first: cmpSide('first', { mode: 'standard', runId: IDS.finishedRun, workingMs: 141_000, modelMs: 82_000, modelCalls: 9, inputTokens: 41_200, outputTokens: 2_350, totalTokens: 43_550, costUsd: 0.128, decisionModel: { calls: 0, failures: 0, inputTokens: 0, estimatedCostUsd: 0, estimate: true }, steps: 8, deciders: { llm: 8, decision_model: 0, procedure: 0 }, handBacks: [], stalls: 1, timeline: cmpSteps(Array(8).fill('llm')) }),
+  second: cmpSide('second', { mode: 'decision_model', runId: cmpPair.second.runId, workingMs: 96_000, modelMs: 31_000, modelCalls: 4, inputTokens: 12_800, outputTokens: 790, totalTokens: 13_590, costUsd: 0.041, decisionModel: { calls: 7, failures: 0, inputTokens: 3_400, estimatedCostUsd: 0.00042, estimate: true }, steps: 8, deciders: { llm: 3, decision_model: 4, procedure: 1 }, handBacks: [{ reason: 'not_routine', count: 1 }, { reason: 'commit_class', count: 1 }], questions: 1, findings: [{ code: 'slow_page', severity: 'info', title: 'A page took long to load' }], timeline: cmpSteps(['procedure', 'decision_model', 'decision_model', 'decision_model', 'decision_model', 'llm', 'llm', 'llm']) }),
+};
+const modeSide = (runs, k, w, deciders) => ({ runs, succeeded: k, successRate: { k, n: runs, value: k / runs, low: Math.max(0, k / runs - 0.2), high: Math.min(1, k / runs + 0.08) }, costKnown: true, measures: { workingMs: { n: runs, median: w, low: w * 0.85, high: w * 1.15 } }, deciders });
+RESPONSES[`GET /tasks/${IDS.task}/decision-model/modes`] = {
+  taskId: IDS.task,
+  last: 50,
+  standard: modeSide(14, 13, 140_000, { llm: 112, decision_model: 0, procedure: 0 }),
+  decisionModel: modeSide(12, 11, 94_000, { llm: 38, decision_model: 52, procedure: 6 }),
+  deltas: [
+    { measure: 'successRate', better: 'higher', standard: 13 / 14, decisionModel: 11 / 12, delta: 11 / 12 - 13 / 14, verdict: 'within_noise' },
+    { measure: 'workingMs', better: 'lower', standard: 140_000, decisionModel: 94_000, delta: -46_000, verdict: 'better' },
+    { measure: 'modelMs', better: 'lower', standard: 80_000, decisionModel: 30_000, delta: -50_000, verdict: 'better' },
+    { measure: 'modelCalls', better: 'lower', standard: 9, decisionModel: 4, delta: -5, verdict: 'better' },
+    { measure: 'totalTokens', better: 'lower', standard: 43_000, decisionModel: 13_500, delta: -29_500, verdict: 'better' },
+    { measure: 'costUsd', better: 'lower', standard: 0.128, decisionModel: 0.041, delta: -0.087, verdict: 'better' },
+    { measure: 'decisionModelCostUsd', better: 'lower', standard: 0, decisionModel: 0.00042, delta: 0.00042, verdict: 'worse' },
+    { measure: 'steps', better: 'lower', standard: 8, decisionModel: 8, delta: 0, verdict: 'same' },
+    { measure: 'stalls', better: 'lower', standard: 0, decisionModel: 0, delta: 0, verdict: 'same' },
+    { measure: 'escalations', better: 'lower', standard: 0, decisionModel: 0, delta: 0, verdict: 'same' },
+    { measure: 'questions', better: 'lower', standard: 0, decisionModel: 1, delta: 1, verdict: 'within_noise' },
+    { measure: 'takeovers', better: 'lower', standard: 0, decisionModel: 0, delta: 0, verdict: 'same' },
+  ],
+};
 RESPONSES['GET /kgraph/status'] = { deployment: true, user: true, available: true, everyday: true, autoApproveFacts: true };
 RESPONSES['GET /kgraph/procedures'] = { enabled: true, procedures: kgProcedures };
 RESPONSES[`GET /kgraph/procedures/${KG_PROC}`] = { ...kgProcedures[0], enabled: true, versions: 3, activeVersion: { ...kgVersion(3, 'active', 'structural', 'kgv-ui-2', 3_600_000), steps: kgSteps, parameters: [{ name: 'week', type: 'string', sensitive: false, required: true }], outputs: [{ name: 'due', sensitive: false }], sites: ['portal.example.test'], accounts: [], savedLogins: [{ kind: 'login', label: 'Supplier portal' }] } };

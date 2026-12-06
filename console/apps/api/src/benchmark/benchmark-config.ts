@@ -11,6 +11,8 @@ export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({
   files: benchmarkFilesSettingsSchema.nullable().default(null),
   /** E61.7 (#1392): the chosen node types and clicks with its own keyboard and mouse (`os_input`), so `input:` checks are graded. */
   osInput: z.boolean().default(false),
+  /** `captureRounds` (E62.3, #1398): the trials keep the masked round record for the offline replay of a decision backend. Absent: off. Not in the API's config. */
+  captureRounds: z.boolean().optional(),
 });
 export type StoredBenchmarkConfig = z.infer<typeof storedBenchmarkConfigSchema>;
 
@@ -38,7 +40,7 @@ export function recordsVideo(config: Pick<BenchmarkConfig, 'policies' | 'recordV
 }
 
 export function publicConfig(config: StoredBenchmarkConfig): BenchmarkConfig {
-  const { orgId: _orgId, files: _files, osInput: _osInput, ...rest } = config;
+  const { orgId: _orgId, files: _files, osInput: _osInput, captureRounds: _captureRounds, ...rest } = config;
   return rest;
 }
 

@@ -1,0 +1,46 @@
+// The decision model's masked round record (E62.3, #1398, epic E62 #1395; console docs/decisions/decision-model.md): while the owner's
+// "Help improve the agent" switch is on (`user_settings.value.decisionModel.captureRounds`, off by default), each model round of their runs
+// keeps what it showed the model, so the offline replay (E62.4) can ask a decision backend the same question and compare its pick with the
+// LLM's. New table only (prefix `dm_`): no column of an existing table changes; the relation fields on Run and User are virtual.
+// Masked with the trace's pattern table before it is stored; never a screenshot, a typed value, a secret or a field's value. Deleted with
+// its run (and so by the run retention job) and with its user. Registered in the user-owned data registry
+// (src/decision-model/decision-model.ownership.ts).
+
+/// One model round of a run: the masked mark list it showed, the address without its query, the plan item in progress and the tier.
+/// Joined to `run_steps` by `run_id` and `seq`: the steps that followed the round are `seq` up to the next round's `seq`, exclusive.
+model DmRoundState {
+  id         String   @id @default(uuid()) @db.Uuid
+  runId      String   @map("run_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  /// The run's round counter (one model round, `memory.chunks`): unique per run.
+  round      Int
+  /// The sequence the round's first step takes (`run_steps.seq`); a round that recorded nothing has no step at it.
+  seq        Int
+  /// fast | standard | frontier
+  tier       String   @db.VarChar(16)
+  /// The page's address without its query or fragment, masked; null when the round looked at nothing.
+  url        String?  @db.VarChar(2000)
+  /// The plan item in progress (`doing`): its id and its words, masked (the model's own words, data). Null without one.
+  planItemId String?  @map("plan_item_id") @db.VarChar(8)
+  planItem   String?  @map("plan_item") @db.VarChar(300)
+  /// The mark list as the round's input listed it, masked, a field's value left out; null when the round showed no marks.
+  marks      String?
+  /// True when the round's input carried these marks; false when the page was unchanged and no new screenshot was sent.
+  shown      Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  run  Run  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, round])
+  @@index([userId, createdAt])
+  @@map("dm_round_states")
+}
+
+extend model User {
+  dmRoundStates DmRoundState[]
+}
+
+extend model Run {
+  dmRoundStates DmRoundState[]
+}

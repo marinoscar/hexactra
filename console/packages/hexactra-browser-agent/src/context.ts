@@ -118,6 +118,12 @@ export interface BrowserHooks {
   payEnd?(carriedOut: boolean): Promise<void>;
   /** A saved approval of the owner must not apply to this target (a payment that may have happened, an unknown attempt, an app that asks first). */
   savedApprovalBlocked?(target: GateTarget): boolean;
+  /**
+   * E62.12 (#1407): the run must ask the owner before EVERY commit-class step, and no saved approval covers one (the second run of a paired
+   * comparison, which the host reads from its own records, never from the model or a page). A gated click asks whatever the task's
+   * confirmation setting, and a file upload to the page is a commit that asks too. Absent or false: nothing changes.
+   */
+  asksEveryCommit?(): boolean;
   /** The owner's own secret was typed with `type_handoff_secret` (not a task parameter): remember which sign-in, so it can be offered for saving. */
   secretTyped?(info: { handoffId: string }): Promise<void>;
   /**

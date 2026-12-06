@@ -37,9 +37,10 @@ export const connectionGate: Gate<HostContext> = {
     if (mem.approved && mem.approved.connectionId === conn.id && mem.approved.tool === tool && mem.approved.argsHash === hash) {
       return { kind: 'allow', data: { request: r, via: 'approved', prompt: mem.approved.prompt } satisfies ConnectionDecision };
     }
-    // Switched on and no unknown outcome to settle: it goes ahead without a question (E58.6).
-    if (!targetUnknown(ctx.memory, intentTarget(tool, conn.id))) return { kind: 'allow', data: { request: r, via: 'on' } satisfies ConnectionDecision };
-    // The last attempt may or may not have happened: the owner says whether to do it again. No saved approval covers it.
+    // Switched on and no unknown outcome to settle: it goes ahead without a question (E58.6). Not in the second run of a paired comparison
+    // (E62.12, `asksEveryCommit`, from `dm_comparisons`): there every write asks the owner, whatever is switched on.
+    if (!ctx.ext.asksEveryCommit && !targetUnknown(ctx.memory, intentTarget(tool, conn.id))) return { kind: 'allow', data: { request: r, via: 'on' } satisfies ConnectionDecision };
+    // The last attempt may or may not have happened (or the run is the second of a pair): the owner says whether to do it. No saved approval covers it.
     const prompt = cardPrompt(action);
     const parsed = ctx.ports.questions.parse({ kind: 'confirmation', input: 'confirm', prompt, confirmLabel: 'Approve', denyLabel: 'Decline', risk: 'high' });
     if (!parsed.ok) return { kind: 'refuse', text: `Could not ask the owner: ${parsed.message}.` };

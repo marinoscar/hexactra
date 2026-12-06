@@ -29,6 +29,7 @@ import '../chat/chat.settings';
 import '../ai-helpers/ai-helpers.settings';
 import '../skills/skills.settings';
 import '../kgraph/kgraph.settings';
+import '../decision-model/decision-model.settings';
 import '../mcp/mcp.settings';
 import '../secrets/secrets.settings';
 import '../connections/connections.settings';

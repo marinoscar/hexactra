@@ -10,6 +10,7 @@ export * from './sign-in-routine';
 export * from './sign-in-typing';
 export * from './context';
 export * from './context-settings';
+export * from './decision';
 export * from './fresh-start';
 export * from './gates';
 export * from './families';

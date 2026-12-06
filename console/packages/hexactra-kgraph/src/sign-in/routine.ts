@@ -72,8 +72,14 @@ export type LearnResult = { ok: true; routine: SignInRoutine } | { ok: false; re
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Words of a control
 
-/** Never clicked by a routine: a payment, a send, a deletion, a change of account, signing out. (`send code` is not a send.) */
+/**
+ * Never clicked by a routine: a payment, a send, a deletion, a change of account, signing out. (`send code` is not a send.) Exported as
+ * `NEVER_CLICK_WORDS` because the decision model's routine marks (E62.4, `@marinoscar/hexactra-browser-agent/decision`) exclude the same
+ * words; that package may not import this one, so it holds a copy that `apps/api/test/architecture/never-click-words.spec.ts` pins equal.
+ */
 const NEVER = /(?<![a-z])(pay|buy|purchase|checkout|check-out|order|transfer|delete|remove|unsubscribe|subscribe|sign[-_ ]?out|signout|log[-_ ]?out|logout|close[-_ ]?account|autopay|enroll|donat|cancel|decline|reject|allow|agree|install|upgrade|share|post(?![a-z])|send(?![-_ ]?(?:a[-_ ]?)?(?:new[-_ ]?)?code))/i;
+
+export const NEVER_CLICK_WORDS: RegExp = NEVER;
 
 /** camelCase parts as separate words (`btnPay` → `btn-Pay`), so a word inside an identifier is still a word. */
 const words = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2');
