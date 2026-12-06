@@ -205,6 +205,9 @@ Design invariants to preserve when writing docs or code:
 - Desktop and input drivers never go through a shell: `xdotool` gets an argument vector. There is no "run a command on the node" action.
 - The public API must not be tied to Chrome or Linux; drivers are pluggable.
 - The Agent Experience Framework (AEF) is an independent, optional product boundary that only consumes redacted outcomes (§17).
+- The decision model (epic E62, #1395; console `docs/decisions/decision-model.md`, `docs/security-decision-model.md`) is a mode of the one agent loop, never a second loop. With the agent mode `standard` (the default) or any switch off, a run is byte-identical: `console/apps/api/test/runner-characterisation.db.spec.ts` passes unchanged, and the Standard path cannot reach `DecisionPort`.
+- The decision model never decides a commit-class step (a payment click, a send, a typed secret, an upload, an account write), never types text, and is never read by a gate. Every action it picks goes through `executeTool`. A decision-model error never fails a run: the round goes to the LLM. A mode widens nothing: sites, confirmation, budgets, tiers, approvals, recipients and secrets are the run's own.
+- A paired comparison of the two modes runs back to back, never concurrently, only on a task marked safe to run twice; in its second run every commit-class step asks the owner and no saved approval covers it.
 - The Knowledge Graph (epic E46) switched off at any level leaves runs byte-identical to how they ran before the epic: `console/apps/api/test/runner-characterisation.db.spec.ts` passes unchanged.
 - The Knowledge Graph adds only new `kg_` tables and new routes; no existing table, API response or MCP tool changes shape for it.
 - A Knowledge Graph failure (capture, compile, replay, check, repair) is logged and counted and never fails a run: the run continues with the agent loop.
