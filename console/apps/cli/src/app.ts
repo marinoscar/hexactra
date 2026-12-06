@@ -27,6 +27,7 @@ import { fleetScreen } from './fleet.tui.js';
 import { connectionsCommand } from './connections.command.js';
 import { webSearchCommand } from './web-search.command.js';
 import { kgraphCommand } from './kgraph.command.js';
+import { settingsCommand } from './settings.command.js';
 import { memoriesCommand } from './memories.command.js';
 import { skillsCommand } from './skills.command.js';
 import { filesCommand } from './files.command.js';
@@ -100,7 +101,7 @@ export const APP_CLI_OPTIONS: CreateCliOptions = {
   version: readVersion(),
   // `android`: build, version and release the Android app (apps/android) through the platform's group,
   // behind this app's folder check (#478): the app is in console/, and a build needs `npm ci` there.
-  extraCommands: [bundledHostCommand, devCommand, fabricCommand, fleetCommand, agentCommand, runsCommand, insightsCommands, policiesCommand, usageCommand, benchmarksCommand, memoriesCommand, skillsCommand, filesCommand, kgraphCommand, connectionsCommand, webSearchCommand, appsCommand, inboxCommand, questionsCommand, mcpCommand, withAndroidPreflight(androidCommand({ identity: ANDROID_IDENTITY_SOURCE }))],
+  extraCommands: [bundledHostCommand, devCommand, fabricCommand, fleetCommand, agentCommand, runsCommand, insightsCommands, policiesCommand, usageCommand, benchmarksCommand, memoriesCommand, skillsCommand, filesCommand, kgraphCommand, settingsCommand, connectionsCommand, webSearchCommand, appsCommand, inboxCommand, questionsCommand, mcpCommand, withAndroidPreflight(androidCommand({ identity: ANDROID_IDENTITY_SOURCE }))],
   tuiScreens: [inboxScreen, runsScreen, fleetScreen, agentScreen, androidScreen, androidSetupScreen],
   // The hexactra brand (docs/brand): its colours, and the Trace mark with the wordmark atop the menu.
   tuiTheme: BRAND_TUI_THEME,
