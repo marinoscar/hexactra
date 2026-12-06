@@ -60,6 +60,9 @@ export class FakeBrowser implements BrowserPort {
   /** What each look for a dialog over Sign in finds (E58.28), oldest first; the last one repeats. Empty: not covered. */
   cover: Array<{ covered: boolean; act?: 'confirm' | 'close' | null; title?: string }> = [];
   coverReads = 0;
+  /** E59.19: the state of the checkbox a click names (null: not a box); a click on it toggles it, as a page does. */
+  boxChecked: boolean | null = null;
+  boxReads = 0;
 
   async act(action: Record<string, unknown>): Promise<ActionOp> {
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:page-busy */')) {
@@ -67,6 +70,11 @@ export class FakeBrowser implements BrowserPort {
       const why = this.busy();
       return { id: 'op', state: 'succeeded', result: { type: 'object', value: { busy: why !== null, why, sig: this.busySig(), pw: this.busyPassword } } };
     }
+    if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:box-state */')) {
+      this.boxReads += 1;
+      return { id: 'op', state: 'succeeded', result: { type: 'object', value: this.boxChecked === null ? null : { checked: this.boxChecked } } };
+    }
+    if (action.type === 'click' && this.boxChecked !== null) this.boxChecked = !this.boxChecked;
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-signed-in */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayBox } } };
     if (action.type === 'evaluate' && String(action.script).startsWith('/* hexactra:stay-confirm */')) return { id: 'op', state: 'succeeded', result: { type: 'object', value: { found: this.stayConfirm.shift() ?? false } } };
     // E58.28: whether a clicked element is a ticked "keep me signed in" box, and whether a dialog covers Sign in: the server's own reads.

@@ -10,6 +10,7 @@ import { codeBoxesNote } from './fill-report';
 import { changeNote, deltaResults, placeNote, unchangedAfter } from './page';
 import { hitText, missedSelectorHint } from './inspect-text';
 import { extractScript, extractText, type ExtractValue } from './extract';
+import { ALREADY_TICKED_SUMMARY, ALREADY_TICKED_TEXT, boxState, knownBox, noteTicked } from './tick-once';
 
 /** What the stall detector learns from a result beyond its arguments (#405): where the page is, and whether new content came back. */
 type StallExtra = { url?: string | null; title?: string | null; contentHash?: string; resultKey?: string };
@@ -33,6 +34,15 @@ export async function act(ctx: BrowserContext, action: Record<string, unknown>, 
   if (refused) return refused;
   await ctx.setActivity('acting', { action, reason, timeoutMs: ACTION_TIMEOUT_MS, target: target ?? actionTarget(action, ctx.ext.state.marks.values()) });
   try {
+    // E59.19 (#1383): a box this run ticked, and still ticked, is not clicked again (a second click would untick it). Nothing is sent.
+    if (type === 'click' && typeof action.selector === 'string' && (ctx.memory.ticked ?? []).includes(action.selector)) {
+      const ticked = await boxState(ctx, action.selector);
+      if (ticked === true) {
+        await ctx.record('action', type, action, true, ALREADY_TICKED_SUMMARY, started, reason);
+        return ALREADY_TICKED_TEXT;
+      }
+      if (ticked === false) noteTicked(ctx, action.selector, false);
+    }
     // An action that can commit something (a gated click, a commit-class tool, any action after an approved confirmation)
     // is written as an intent before it is sent (E38.3).
     const commit = commits || inCommitTool() || (mutatingAction(type) && Boolean(ctx.memory.pendingConfirmation || ctx.memory.confirmedTarget));
@@ -228,6 +238,20 @@ async function runAction(ctx: BrowserContext, action: Record<string, unknown>, t
     summary = clip(`${summary}${hitNote}`, 300);
   }
   // E59.13 (#1321): how a type, click or key reached the page, on the step for the owner (never for the model).
+  // E59.19: a click on a known checkbox says what state it left the box in, and the run remembers a box it ticked.
+  if (type === 'click' && typeof action.selector === 'string' && knownBox(ctx, action.selector)) {
+    const ticked = await boxState(ctx, action.selector);
+    if (ticked !== null) {
+      noteTicked(ctx, action.selector, ticked);
+      const note = ticked ? 'the box is now ticked' : 'the box is now not ticked';
+      if (forModel === NO_CHANGE_TEXT) {
+        summary = 'done';
+        forModel = 'ok';
+      }
+      forModel = `${forModel} (${note}).`;
+      summary = `${summary} (${note})`;
+    }
+  }
   const input = inputMethodNote(type, result);
   if (input) summary = `${summary} ${input}`;
   await ctx.record('action', type, action, true, summary, started, reason, extra, intent);
