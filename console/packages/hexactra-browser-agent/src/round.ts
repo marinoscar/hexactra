@@ -3,8 +3,8 @@ import { clip, digest, NO_OBSERVATION, stableDigest, type Observation } from '@m
 import type { BrowserContext } from './context';
 import { pageDigest } from './page';
 import { shotHash } from './context-settings';
-import type { MarkCoverageDelta } from '@marinoscar/hexactra-agent/ports';
-import { MAX_MARKS_LISTED, roundInput, type ScreenView } from './vision';
+import type { MarkCoverageDelta, RoundStateView } from '@marinoscar/hexactra-agent/ports';
+import { describeView, MAX_MARKS_LISTED, roundInput, type ScreenMark, type ScreenView } from './vision';
 
 /** The line a round without a new picture adds to the log (E54.3): the page is the one of the last screenshot. */
 export const UNCHANGED_NOTE = '(No new screenshot this round: the page has not changed since the last one. Use look to see it again.)';
@@ -91,4 +91,56 @@ export function assembleRoundInput(text: string, observation: Observation, statu
 /** The allowed-sites line of the stable prefix. */
 export function sitesLine(ctx: BrowserContext): string {
   return `Allowed sites: ${ctx.ext.sites.text || 'any'}.`;
+}
+
+// The owner's opt-in masked record of a round (E62.3, #1398). The mark list as the round's input lists it (`describeView`), with two
+// changes: the page's address loses its query and fragment, and a field's mark never carries what the field holds (a basic mark's label
+// falls back to the field's value). The host masks the text with the trace's pattern table before it keeps it.
+
+const FIELD_TAGS = new Set(['input', 'textarea', 'select']);
+const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
+
+/** A page address without its query, fragment or credentials; null when it is not one. */
+export function addressWithoutQuery(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    u.search = '';
+    u.hash = '';
+    u.username = '';
+    u.password = '';
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** A mark as the record keeps it: a field keeps its name, kind, placeholder and state, never its text (which can be its value). */
+export function recordedMark(m: ScreenMark): ScreenMark {
+  const field = FIELD_TAGS.has(m.tag ?? '') || FIELD_ROLES.has(m.role ?? '');
+  if (!field) return m;
+  const { text: _text, ...rest } = m;
+  return rest;
+}
+
+function isScreenView(v: unknown): v is ScreenView {
+  return Boolean(v) && typeof v === 'object' && Array.isArray((v as ScreenView).marks) && ((v as ScreenView).screen === 'page' || (v as ScreenView).screen === 'desktop');
+}
+
+/** The view's text for the record: `describeView` of the view with the address cut and the fields' text left out. */
+export function recordedViewText(v: ScreenView): string {
+  return describeView({ ...v, url: addressWithoutQuery(v.url), marks: v.marks.map(recordedMark) });
+}
+
+/**
+ * What this round showed the model (E62.3): the current screenshot's marks, or, when the page did not change and no new screenshot was
+ * sent (E54.3), the marks of the last one (`shown: false`). Null when the round looked at nothing.
+ */
+export function roundStateView(ctx: BrowserContext, observation: Observation): RoundStateView | null {
+  const shots = observation.images.filter(isScreenView);
+  const current = shots.length ? shots[shots.length - 1]! : null;
+  if (current) return { marks: recordedViewText(current), url: addressWithoutQuery(current.url), shown: true };
+  const last = ctx.ext.state.view;
+  if (observation.page && last && last.screen === 'page') return { marks: recordedViewText(last), url: addressWithoutQuery(last.url), shown: false };
+  return null;
 }

@@ -38,6 +38,11 @@ export function openItems(plan: RunPlan | undefined | null): PlanItem[] {
   return plan ? plan.items.filter((i) => i.status === 'pending' || i.status === 'doing') : [];
 }
 
+/** The item in progress (`doing`), the first one when the model marked several; null without one (E62.3). */
+export function currentPlanItem(plan: RunPlan | undefined | null): PlanItem | null {
+  return plan?.items.find((i) => i.status === 'doing') ?? null;
+}
+
 /** The plan as the model reads it, or '' without one. */
 export function planBlock(plan: RunPlan | undefined | null): string {
   if (!plan || plan.items.length === 0) return '';

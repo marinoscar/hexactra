@@ -4,6 +4,7 @@ import type { GatePipeline } from './gate-pipeline';
 import type { AnyContext } from './run-context';
 import type { ToolRegistry } from './registry';
 import type { RunOutcome } from './types';
+import type { RoundStateView } from './ports/round-state';
 import type { PageState } from './stall';
 import type { VisionNotes } from './tiers';
 
@@ -57,4 +58,9 @@ export interface LoopProfile<C extends AnyContext = AnyContext> {
    * take over instead. Absent or false: the run finishes as failed, as before.
    */
   canTakeOver?(ctx: C): boolean;
+  /**
+   * What this round showed the model, for the owner's opt-in masked record (E62.3): the mark list and the page's address. Called only while
+   * the host binds `ports.roundStates`; absent or null, the round is recorded without a view. Must not throw (a throw is caught).
+   */
+  roundState?(ctx: C, observation: Observation): RoundStateView | null;
 }
