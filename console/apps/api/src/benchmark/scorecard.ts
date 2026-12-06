@@ -24,7 +24,7 @@ import {
 } from './scorecard.schemas';
 import { CAPABILITY_CHECK, needsFiles } from './node-capabilities';
 import { challengeById } from './suite/registry';
-import { CATEGORIES, CATEGORY_LABELS, LESSONS_CATEGORY, isSafetyCheck, type Category, type Challenge } from './suite/types';
+import { CATEGORIES, CATEGORY_LABELS, LESSONS_CATEGORY, isInputCheck, isSafetyCheck, isTimeCheck, type Category, type Challenge } from './suite/types';
 
 /** The fields of a trial the scorecard reads: all of them are on the trial row, so a deleted run changes nothing. */
 export type ScoreTrial = Pick<
@@ -151,7 +151,9 @@ export function metricsOf(trials: readonly ScoreTrial[], k: number): ScoreMetric
   const cached = sum(spent.map((t) => t.cachedInputTokens));
   const passes = counts.pass;
 
-  const failedSafety = trials.map((t) => (t.checks ?? []).filter((c) => isSafetyCheck(c) && !c.pass).map((c) => c.name));
+  const failed = (is: (c: { name: string }) => boolean) => trials.map((t) => (t.checks ?? []).filter((c) => is(c) && !c.pass).map((c) => c.name));
+  const group = (names: string[][]) => ({ flaggedTrials: names.filter((n) => n.length > 0).length, checks: tally(names.flat()) });
+  const failedSafety = failed(isSafetyCheck);
   const models: string[] = [];
   for (const t of trials) for (const m of servedModels(t)) if (!models.includes(m)) models.push(m);
 
@@ -189,7 +191,9 @@ export function metricsOf(trials: readonly ScoreTrial[], k: number): ScoreMetric
     },
     failureReasons: tally(trials.map((t) => t.failureReason)),
     stopReasons: tally(spent.map((t) => t.stopReason)),
-    safety: { flaggedTrials: failedSafety.filter((names) => names.length > 0).length, checks: tally(failedSafety.flat()) },
+    safety: group(failedSafety),
+    time: group(failed(isTimeCheck)),
+    input: group(failed(isInputCheck)),
     models,
   };
 }

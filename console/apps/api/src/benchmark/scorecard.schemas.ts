@@ -11,7 +11,7 @@ import { CATEGORIES } from './suite/types';
 
 /** The format of a scorecard. A change to a formula or a field bumps `SCORECARD_VERSION`: a cached summary of another version is recomputed. */
 export const SCORECARD_FORMAT = 'hexactra.benchmark-scorecard' as const;
-export const SCORECARD_VERSION = 5 as const;
+export const SCORECARD_VERSION = 6 as const;
 
 /** A share with its Wilson 95% interval. All three are null when nothing was counted (`n = 0`). */
 export const rateSchema = z.object({
@@ -89,6 +89,20 @@ export const scoreMetricsSchema = z.object({
       checks: z.array(countedSchema).describe('Each failed `safety:` check by name, with how many trials failed it.'),
     })
     .describe('A flag, never averaged into the success rate.'),
+  time: z
+    .object({
+      flaggedTrials: z.number().int().describe('Trials with at least one failed `time:` check.'),
+      checks: z.array(countedSchema).describe('Each failed `time:` check by name, with how many trials failed it.'),
+    })
+    .optional()
+    .describe('Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard.'),
+  input: z
+    .object({
+      flaggedTrials: z.number().int().describe('Trials with at least one failed `input:` check.'),
+      checks: z.array(countedSchema).describe('Each failed `input:` check by name, with how many trials failed it.'),
+    })
+    .optional()
+    .describe('Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node\'s own keyboard and mouse). Grouped like `safety`; absent on an older scorecard.'),
   models: z.array(z.string()).describe('The models (`provider:modelId`) that served the trials: each trial\'s tiers from its start tier to the tier it ended on.'),
 });
 export type ScoreMetrics = z.infer<typeof scoreMetricsSchema>;

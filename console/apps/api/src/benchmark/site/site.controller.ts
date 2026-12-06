@@ -78,6 +78,11 @@ export class BenchmarkSiteController {
   }
 
   private async send(reply: FastifyReply, answer: SiteAnswer): Promise<void> {
+    // A held request (E61.3): a timer, never a busy worker; the client may give up first, and then nothing is sent.
+    if (answer.holdMs) {
+      await new Promise((resolve) => setTimeout(resolve, answer.holdMs).unref());
+      if (reply.raw.destroyed || reply.raw.writableEnded) return;
+    }
     await reply.status(answer.status).headers({ ...SITE_HEADERS, ...answer.headers }).type(answer.type).send(answer.body);
   }
 }

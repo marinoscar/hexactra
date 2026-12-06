@@ -122,6 +122,22 @@ runPlatformConformance({
         ...Object.values(ALL_SLICES).flatMap((slice) => slice.rawSql ?? []),
         // The app's own raw SQL, each argued.
         {
+          file: 'decision-model/comparison.service.ts',
+          why: 'Compare now (E62.12) takes a transaction-scoped advisory lock on the task (`pg_advisory_xact_lock(hashtextextended(...))`) so two starts never create two live pairs of one task. The key is built from the task id the service already resolved as the caller\'s own; it reads and writes no row.',
+        },
+        {
+          file: 'decision-model/run-agent-mode.service.ts',
+          why: 'Alternate (E62.12) takes a transaction-scoped advisory lock on the task (`pg_advisory_xact_lock(hashtextextended(...))`) so two runs starting at once never take the same turn. The key is built from the run\'s own task id, read from the run row; it reads and writes no row.',
+        },
+        {
+          file: 'decision-model/comparison-report.service.ts',
+          why: 'A comparison\'s report (E62.13) reads one JSON field of `runs.transcript` (the Knowledge Graph step seqs) in SQL, so the transcript never leaves the database. Every value is a bound parameter, and the statement is bound to `user_id = <the caller>`.',
+        },
+        {
+          file: 'decision-model/run-mode-facts.ts',
+          why: 'A task\'s runs per mode (E62.13) read one JSON field of `runs.transcript` (the Knowledge Graph step seqs) and count stall steps per run with a GROUP BY, which Prisma cannot express without loading every step. Every value is a bound parameter, and both statements are bound to `runs.user_id = <the caller>`.',
+        },
+        {
           file: 'tasks/runs.query.ts',
           why: 'The runs list (#420) reads the policy summary out of `runs.policy_snapshot` in SQL, so the snapshot never leaves the database, and settles a keyset cursor to the microsecond, which a JavaScript date cannot hold. Both statements are bound to `user_id = <the caller>`.',
         },

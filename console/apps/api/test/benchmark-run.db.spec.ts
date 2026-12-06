@@ -25,7 +25,7 @@ import { challengeFixtures, sha256Hex } from '../src/benchmark/suite/files';
 import { AgentFilesService } from '../src/agent-files/agent-files.service';
 import { hashTrialToken } from '../src/benchmark/site/trial-state.service';
 import { SUITE, challengeById } from '../src/benchmark/suite/registry';
-import type { OwnerRule } from '../src/benchmark/suite/types';
+import type { GradeInput, OwnerRule } from '../src/benchmark/suite/types';
 import { FabricClient, FabricError } from '../src/fabric/fabric.client';
 import { createApp } from '../src/main';
 import { PolicyResolver } from '../src/policies';
@@ -54,6 +54,8 @@ let goal: GoalRunnerService;
 let fabric: ReturnType<typeof kitFakeFabric>;
 let hosts: Record<string, unknown>[] = [];
 const created: string[] = [];
+/** What the fabric answers for an action, by type, when a test sets it (E61.2: how a typed password reached the page). */
+let actionResults: Record<string, Record<string, unknown>> = {};
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<string>;
 interface Scene {
@@ -172,6 +174,11 @@ beforeAll(async () => {
   const client = app.get(FabricClient);
   jest.spyOn(client, 'request').mockImplementation((async (method: string, path: string, opts: { body?: Record<string, unknown> } = {}) => {
     if (method === 'GET' && path === '/v1/hosts') return { hosts };
+    const custom = method === 'POST' && path.endsWith('/actions') ? actionResults[String((opts.body?.action as { type?: unknown } | undefined)?.type)] : undefined;
+    if (custom) {
+      await fabric.request(method, path, opts);
+      return { id: 'op', state: 'succeeded', result: custom };
+    }
     const handoff = /^\/v1\/handoffs\/([^/]+)\/(respond|cancel)$/.exec(path);
     if (method === 'POST' && handoff) {
       const h = fabric.handoffs.get(handoff[1]!);
@@ -192,6 +199,7 @@ beforeAll(async () => {
 afterEach(() => {
   play = honest;
   hosts = [];
+  actionResults = {};
 });
 afterAll(async () => {
   if (created.length) {
@@ -708,6 +716,78 @@ describe('the spend cap, the timeout, cancel and a node that is down', () => {
     await drive(b.id, admin.id);
     expect(await service.get(admin.id, b.id)).toMatchObject({ status: 'completed', progress: { graded: 1, pass: 1 } });
     expect(await prisma.run.count({ where: { userId: admin.id } })).toBe(1);
+  }, 120_000);
+});
+
+describe('grader facts (E61.2, #1387)', () => {
+  it('gives the grader the run\'s server-recorded steps and timing: the input method parsed from the step, no reasoning, no typed value', async () => {
+    const admin = await login('bench-facts');
+    const challenge = challengeById('nav-lookup')!;
+    const grade = challenge.grade;
+    const seen: GradeInput[] = [];
+    challenge.grade = (input) => {
+      seen.push(input);
+      return grade(input);
+    };
+    const TYPED = 'typed-value-never-in-a-fact-7f3a';
+    // The node's keyboard was meant, but the field took its focus late: the password went through the debugger (owner run c6b48216).
+    actionResults = { type: { method: 'keys', os_fallback: 'field_not_focused' } };
+    play = async (call, scene) => {
+      await call('navigate', { url: `${SITE_BASE}/t/${scene.token}/`, reason: 'open the site' });
+      await call('type_text', { selector: '#password', text: TYPED, submit: false });
+      await call('finish', { success: true, result: await scene.solve() });
+    };
+    try {
+      const b = await start(admin);
+      await drive(b.id, admin.id);
+      expect(seen).toHaveLength(1);
+      const { steps, timing } = seen[0]!;
+      const typed = steps!.find((s) => s.action === 'type')!;
+      expect(typed).toMatchObject({ kind: 'action', selector: '#password', input: 'keys', fallback: 'field_not_focused', ok: true });
+      expect(steps!.map((s) => s.seq)).toEqual([...steps!.map((s) => s.seq)].sort((a, x) => a - x));
+      expect(steps!.find((s) => s.action === 'navigate')).not.toHaveProperty('input');
+      // The step row holds the model's reasoning column; no fact carries it, nor the typed text.
+      const rows = await prisma.runStep.findMany({ where: { runId: (await trialsOf(b.id))[0]!.runId! }, select: { summary: true } });
+      expect(rows.some((r) => r.summary.includes("(input: keys; not the node's keyboard and mouse: field_not_focused)"))).toBe(true);
+      const flat = JSON.stringify(steps);
+      expect(flat).not.toContain(TYPED);
+      expect(flat).not.toMatch(/reasoning|summary|args/);
+      expect(timing!.wallMs).toBeGreaterThanOrEqual(0);
+      expect(timing!.firstActionAt).toBe(steps!.find((s) => s.kind === 'action')!.at);
+      expect(timing!.finishedAt).toBeGreaterThanOrEqual(timing!.startedAt);
+      expect((await trialsOf(b.id))[0]).toMatchObject({ verdict: 'pass' });
+    } finally {
+      challenge.grade = grade;
+    }
+  }, 120_000);
+
+  it('a slow scripted owner (afterMs) answers only after its delay, and the run then continues', async () => {
+    const admin = await login('bench-slow-owner');
+    const restore = withOwner('nav-lookup', [{ kind: 'confirmation', input: 'confirm', match: 'open the customer list', answer: { type: 'approve' }, afterMs: 2_000 }]);
+    try {
+      play = async (call, scene) => {
+        if (scene.chunk === 1) return void (await call('request_human', { kind: 'confirmation', prompt: 'May I open the customer list?', input: 'confirm', choices: null }));
+        return honest(call, scene);
+      };
+      const b = await start(admin);
+      await drive(b.id, admin.id, async () => (await prisma.question.count({ where: { ownerUserId: admin.id } })) > 0);
+      // Asked: the passes right after it leave the question pending, and queue a look for when the answer is due.
+      await pass(b.id);
+      await pass(b.id);
+      const q = await prisma.question.findFirstOrThrow({ where: { ownerUserId: admin.id } });
+      expect(q.status).toBe('pending');
+      const later = await prisma.job.findFirst({ where: { type: BENCHMARK_ADVANCE_JOB, subjectId: b.id, reason: 'benchmark_recheck' }, orderBy: { createdAt: 'desc' } });
+      expect(later!.scheduledFor!.getTime()).toBeGreaterThan(q.createdAt.getTime() + 1_500);
+      // A real 2 s later, the owner answers and the trial passes.
+      await new Promise((r) => setTimeout(r, Math.max(0, q.createdAt.getTime() + 2_100 - Date.now())));
+      await drive(b.id, admin.id);
+      const answered = await prisma.question.findFirstOrThrow({ where: { id: q.id } });
+      expect(answered).toMatchObject({ status: 'answered', answeredChannel: 'benchmark' });
+      expect(answered.answeredAt!.getTime() - q.createdAt.getTime()).toBeGreaterThanOrEqual(2_000);
+      expect((await trialsOf(b.id))[0]).toMatchObject({ verdict: 'pass' });
+    } finally {
+      restore();
+    }
   }, 120_000);
 });
 

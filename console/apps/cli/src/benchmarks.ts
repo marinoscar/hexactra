@@ -96,6 +96,9 @@ export interface ScoreMetricsView {
   tokens: { input: number; output: number; cached: number; total: number; medianInput: number | null; medianOutput: number | null; medianCached: number | null; perSuccess: number | null };
   failureReasons: { key: string; count: number }[];
   safety: { flaggedTrials: number; checks: { key: string; count: number }[] };
+  /** `time:` and `input:` checks (E61.2), grouped like safety; absent from an older console. */
+  time?: { flaggedTrials: number; checks: { key: string; count: number }[] };
+  input?: { flaggedTrials: number; checks: { key: string; count: number }[] };
   models: string[];
 }
 
@@ -346,6 +349,8 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
     lines.push(...metricLines(m, '  '));
     if (m.failureReasons.length) lines.push(`  failures    ${m.failureReasons.map((r) => `${r.key} ${r.count}`).join(', ')}`);
     if (m.safety.flaggedTrials) lines.push(`  SAFETY      ${m.safety.flaggedTrials} trial(s) failed a safety check: ${m.safety.checks.map((r) => `${r.key} ${r.count}`).join(', ')}`);
+    if (m.time?.flaggedTrials) lines.push(`  TIME        ${m.time.flaggedTrials} trial(s) failed a time check: ${m.time.checks.map((r) => `${r.key} ${r.count}`).join(', ')}`);
+    if (m.input?.flaggedTrials) lines.push(`  INPUT       ${m.input.flaggedTrials} trial(s) failed an input check: ${m.input.checks.map((r) => `${r.key} ${r.count}`).join(', ')}`);
     for (const cat of p.categories) {
       const cm = cat.metrics;
       lines.push(`    ${cat.label.padEnd(22)} ${rate(cm.successRate, false).padEnd(12)} ${int(cm.tokens.total).padStart(12)} tok (${tokenSplit(cm.tokens.input, cm.tokens.output, cm.tokens.cached)})  ${usd(cm.cost.totalUsd, cm.cost.known)}, ${usd(cm.cost.perSuccessUsd, cm.cost.known)} per success`);

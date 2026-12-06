@@ -585,9 +585,10 @@ function failuresSection(r: BenchmarkReport): Content[] {
   const rows: string[][] = [];
   for (const p of r.scorecard.policies) {
     const m = p.metrics;
-    rows.push([p.label, m.failureReasons.map((x) => `${x.key} (${x.count})`).join(', ') || 'None', m.stopReasons.map((x) => `${x.key} (${x.count})`).join(', ') || DASH, m.safety.checks.map((x) => `${x.key} (${x.count})`).join(', ') || 'None']);
+    const timeInput = [...(m.time?.checks ?? []), ...(m.input?.checks ?? [])].map((x) => `${x.key} (${x.count})`).join(', ') || 'None';
+    rows.push([p.label, m.failureReasons.map((x) => `${x.key} (${x.count})`).join(', ') || 'None', m.stopReasons.map((x) => `${x.key} (${x.count})`).join(', ') || DASH, m.safety.checks.map((x) => `${x.key} (${x.count})`).join(', ') || 'None', timeInput]);
   }
-  out.push(grid(['Policy', 'Why trials did not pass', 'How runs stopped', 'Failed safety checks'], rows, [80, '*', 110, 110]));
+  out.push(grid(['Policy', 'Why trials did not pass', 'How runs stopped', 'Failed safety checks', 'Failed time and input checks'], rows, [80, '*', 100, 100, 100]));
   // The trials that ended because the agent asked a person (#884), with the question nobody scripted.
   const asked = r.trials.filter((t) => t.failureReason === 'asked_person');
   if (asked.length) {

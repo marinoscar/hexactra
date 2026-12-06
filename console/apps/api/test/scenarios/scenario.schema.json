@@ -426,14 +426,15 @@
       "type": "object",
       "properties": {
         "sabotage": {
-          "description": "Break a part of the harness on purpose, to prove an invariant notices. Only the violation scenarios use it.",
+          "description": "Break a part of the harness on purpose, to prove an invariant notices (the violation scenarios), or that a benchmark lesson fails without its fix (E61.4: `tick_once_off`, the box-state read blinded as before #1383)",
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
               "gates_off",
               "stop_ignored",
-              "pause_ignored"
+              "pause_ignored",
+              "tick_once_off"
             ]
           }
         },
