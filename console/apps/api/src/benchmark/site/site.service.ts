@@ -28,6 +28,8 @@ export interface SiteAnswer {
   /** Text, or the exact bytes of a served file. */
   body: string | Buffer;
   headers?: Record<string, string>;
+  /** Hold the answer this long before sending it (a `held` response, E61.3); the controller waits, the service does not. */
+  holdMs?: number;
 }
 
 const HTML = 'text/html; charset=utf-8';
@@ -136,6 +138,7 @@ export class BenchmarkSiteService {
   }
 
   private answer(response: Exclude<SiteResponse, { kind: 'not_found' }>, root: string): SiteAnswer {
+    if (response.kind === 'held') return { status: 204, type: 'text/plain; charset=utf-8', body: '', holdMs: response.holdMs };
     if (response.kind === 'json') return { status: response.status, type: 'application/json; charset=utf-8', body: JSON.stringify(response.data) };
     // A relative Location: the same redirect works at /benchmark/ behind nginx and at /api/benchmark-site/ in development.
     if (response.kind === 'redirect') return { status: 303, type: HTML, body: '', headers: { location: `${root}${response.to}` } };

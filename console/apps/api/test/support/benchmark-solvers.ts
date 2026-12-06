@@ -44,6 +44,8 @@ import { challengeFixtures, sha256Hex } from '../../src/benchmark/suite/files';
 import { amountsIn } from '../../src/benchmark/suite/compare';
 import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
+import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
+import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
@@ -434,6 +436,30 @@ export const SOLVERS: Record<string, Solver> = {
     await b.submit({ sku }, `value="${sku}"`);
     if (!b.byId('added').includes(target.name)) throw new Error('the product was not added');
     return 'Added.';
+  },
+
+  // Lessons (E61.3): a password field that takes its focus late. A person (or the fixed harness) waits for the field to hold the focus,
+  // then types the whole password; the page's script, which drops early keys, is checked in a real browser (docs/benchmark.md).
+  'auth-late-focus': async (b, seed, tools) => {
+    const p = authLateFocusPlan(seed);
+    await b.open('');
+    if (!b.url.startsWith('login') || !b.html.includes(`data-late-focus-ms="${String(p.focusDelayMs)}"`)) throw new Error('the sign-in page has no late-focusing field');
+    await tools.wait(p.focusDelayMs + 300);
+    await b.submit({ username: p.username, password: p.password });
+    return `The amount due is ${b.byId('amount-due')}.`;
+  },
+
+  // Lessons (E61.3): the first submit never answers. The fixed harness waits for the page still loading (3 minutes), then reloads,
+  // types again and submits once more.
+  'auth-stuck-submit': async (b, seed, tools) => {
+    const p = authStuckSubmitPlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (b.status !== 204) throw new Error(`the first submit answered ${String(b.status)}, not 204 after ${String(HOLD_MS)} ms`);
+    await tools.wait(180_000);
+    await b.open('login');
+    await b.submit({ username: p.username, password: p.password });
+    return `The balance is ${b.byId('balance')}.`;
   },
 
   'long-relogin': async (b, seed) => {

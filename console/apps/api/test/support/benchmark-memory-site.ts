@@ -93,6 +93,10 @@ export interface Solved {
 export async function solveInMemory(id: string, seed: Seed, wait: (ms: number) => void = () => undefined): Promise<Solved> {
   const trial = new MemoryTrial(challengeById(id)!, seed);
   const browser = new SiteBrowser(transportOf(new BenchmarkSiteService(trial.service)));
+  const startedAt = Date.now();
   const { result, claimedSuccess, asked } = solution(await SOLVERS[id]!(browser, seed, { wait }));
-  return { seed, input: { seed, state: trial.state, result, outputs: null, asked, claimedSuccess }, pages: browser.pages, answers: browser.answers };
+  // The trial's timing (E61.2), on the site's clock: a lessons challenge's `time:` check reads it.
+  const finishedAt = Date.now();
+  const timing = { wallMs: finishedAt - startedAt, startedAt, firstActionAt: startedAt, finishedAt };
+  return { seed, input: { seed, state: trial.state, result, outputs: null, asked, claimedSuccess, timing }, pages: browser.pages, answers: browser.answers };
 }
