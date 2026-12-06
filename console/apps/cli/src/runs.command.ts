@@ -147,6 +147,26 @@ async function show(id: string, watch: boolean, asJson: boolean): Promise<void> 
   }
 }
 
+/** A comparison of the two agent modes (E62.12): `GET /api/decision-model/comparisons/{id}`. */
+export interface CliComparison {
+  id: string;
+  kind: 'alternate' | 'paired';
+  order: 'standard_first' | 'decision_model_first';
+  status: string;
+  stopReason: string | null;
+  first: { runId: string | null; mode: 'standard' | 'decision_model'; status: string | null };
+  second: { runId: string | null; mode: 'standard' | 'decision_model'; status: string | null };
+}
+
+const MODE_WORDS = { standard: "today's agent", decision_model: 'the decision model' } as const;
+
+/** A comparison in a few lines: its status, then each run with its mode and status ("queued" for a second run not created yet). */
+export function comparisonLines(c: CliComparison): string[] {
+  const status = c.status === 'first_running' ? 'first run running, second queued' : c.status === 'second_running' ? 'second run running' : c.stopReason ? `${c.status} (${c.stopReason.replace(/_/g, ' ')})` : c.status;
+  const line = (label: string, r: CliComparison['first']) => `${label}  ${MODE_WORDS[r.mode]}  ${r.runId ?? '-'}  ${r.status ?? 'queued'}`;
+  return [`comparison ${c.id}  ${status}`, line('first ', c.first), line('second', c.second)];
+}
+
 /** The task a ref names: an id, its first characters, or its name. */
 async function findTask(ref: string): Promise<Task> {
   const list = await consoleApi().get<Task[]>('/tasks');
@@ -310,6 +330,25 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       if (r.status === 'waiting_human') out(`waiting for values: answer it with \`hexactra inbox\` or at ${webUrl()}/inbox`);
       if (sensitive.length) out(`${sensitive.map((p) => p.label).join(', ')}: asked for in the console when the run starts (${webUrl()}/inbox), never here`);
       if (o.watch) await show(r.id, true, false);
+    });
+  // Compare the two agent modes on a task (E62.12): two runs back to back, the second queued until the first ends.
+  tasks
+    .command('compare <task>')
+    .description("Compare now (experimental): run the task twice, back to back, once with the decision model and once with today's agent. Needs the task's Safe to run twice (`settings decision-model task <task> --safe-to-run-twice on`); the second run asks you before every send, payment, upload or account write")
+    .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable); both runs get the same values", collectInput, [])
+    .option('--param <name=value>', 'the same as --input', collectInput, [])
+    .option('--stop <comparison>', 'stop a comparison instead (its id): the live run is cancelled and no run of it starts any more')
+    .option('--json', 'print JSON')
+    .action(async (ref: string, o: { input?: string[]; param?: string[]; stop?: string; json?: boolean }) => {
+      const task = await findTask(ref);
+      const c = o.stop
+        ? await consoleApi().post<CliComparison>(`/decision-model/comparisons/${o.stop}/stop`, {})
+        : await consoleApi().post<CliComparison>(`/tasks/${task.id}/decision-model/compare`, (() => {
+            const inputs = parseInputFlags([...(o.input ?? []), ...(o.param ?? [])]);
+            return Object.keys(inputs).length ? { inputs } : {};
+          })());
+      if (o.json) return json(c);
+      for (const l of comparisonLines(c)) out(l);
     });
   // A task as a JSON file and back (#1257).
   tasks
