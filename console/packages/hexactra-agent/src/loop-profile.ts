@@ -5,6 +5,7 @@ import type { AnyContext } from './run-context';
 import type { ToolRegistry } from './registry';
 import type { RunOutcome } from './types';
 import type { RoundStateView } from './ports/round-state';
+import type { DecisionProfile } from './decision-gate';
 import type { PageState } from './stall';
 import type { VisionNotes } from './tiers';
 
@@ -63,4 +64,9 @@ export interface LoopProfile<C extends AnyContext = AnyContext> {
    * the host binds `ports.roundStates`; absent or null, the round is recorded without a view. Must not throw (a throw is caught).
    */
   roundState?(ctx: C, observation: Observation): RoundStateView | null;
+  /**
+   * The decision gate's templates and action mapping (E62.9): the state and questions of a round and the routine action an option maps to.
+   * Read only while the host binds `ports.decision`; absent, the gate never runs.
+   */
+  decision?: DecisionProfile<C>;
 }
