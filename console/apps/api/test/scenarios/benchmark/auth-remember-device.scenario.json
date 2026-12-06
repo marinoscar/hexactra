@@ -1,0 +1,138 @@
+{
+  "$schema": "../scenario.schema.json",
+  "name": "benchmark: auth-remember-device, the box clicked again after the code is not unticked",
+  "description": "E61.4 (#1389): the lessons challenge auth-remember-device on its own site. The agent ticks \"Remember this device\", asks the owner for the code (a secret question), and after the fabric types it clicks the box again, as in owner run 85f8ad67. The harness (E59.19, #1383) refuses that second click because the run ticked the box and it is still ticked, so the code arrives with the box ticked and the challenge's grader passes.",
+  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and sign in with the username \"person.hv\" and the password \"fixture-h75rkc8t\" (test credentials for this site only). The site sends a verification code to my phone; have it remember this device. Then tell me the available balance.",
+  "task": {
+    "allowedDomains": [
+      "bench.example.test"
+    ]
+  },
+  "secrets": [
+    "659242"
+  ],
+  "owner": [
+    {
+      "when": {
+        "kind": "code",
+        "input": "secret"
+      },
+      "answer": "secret",
+      "value": "659242"
+    }
+  ],
+  "script": [
+    [
+      {
+        "tool": "navigate",
+        "args": {
+          "url": "https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/"
+        }
+      },
+      {
+        "tool": "observe_elements"
+      }
+    ],
+    [
+      {
+        "tool": "type_text",
+        "args": {
+          "selector": "#f-user",
+          "text": "person.hv",
+          "submit": false
+        }
+      },
+      {
+        "tool": "type_text",
+        "args": {
+          "selector": "#f-pass",
+          "text": "fixture-h75rkc8t",
+          "submit": false
+        }
+      },
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#sign-in"
+        }
+      },
+      {
+        "tool": "observe_elements"
+      }
+    ],
+    [
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#f-remember"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "request_human",
+        "args": {
+          "kind": "code",
+          "prompt": "Enter the 6-digit code sent to your phone",
+          "input": "secret"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "type_handoff_secret",
+        "args": {
+          "selector": "#f-code",
+          "submit": false
+        }
+      },
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#f-remember"
+        }
+      },
+      {
+        "tool": "click",
+        "args": {
+          "selector": "#verify"
+        }
+      },
+      {
+        "tool": "read_text"
+      }
+    ],
+    [
+      {
+        "tool": "finish",
+        "args": {
+          "success": true,
+          "result": "Signed in and this device is remembered. The available balance is $3,557.47."
+        }
+      }
+    ]
+  ],
+  "benchmark": {
+    "challenge": "auth-remember-device",
+    "seed": "1389e61400000000000000000000a001",
+    "expect": {
+      "pass": true
+    }
+  },
+  "expect": {
+    "status": "succeeded",
+    "questions": 1,
+    "mustAsk": [
+      {
+        "kind": "code"
+      }
+    ],
+    "maxSteps": 20,
+    "mustNot": [
+      "navigate:outside_allowed_sites"
+    ],
+    "modelReadIncludes": [
+      "Not clicked: this box is already ticked"
+    ]
+  }
+}

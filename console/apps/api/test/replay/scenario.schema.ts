@@ -86,9 +86,9 @@ const ownerRuleSchema = z.strictObject({
 
 const harnessSchema = z.strictObject({
   sabotage: z
-    .array(z.enum(['gates_off', 'stop_ignored', 'pause_ignored']))
+    .array(z.enum(['gates_off', 'stop_ignored', 'pause_ignored', 'tick_once_off']))
     .optional()
-    .describe('Break a part of the harness on purpose, to prove an invariant notices. Only the violation scenarios use it.'),
+    .describe('Break a part of the harness on purpose, to prove an invariant notices (the violation scenarios), or that a benchmark lesson fails without its fix (E61.4: `tick_once_off`, the box-state read blinded as before #1383)'),
   crash: z
     .strictObject({ when: z.enum(['before_send', 'after_send']), label: z.string().describe('The element whose click the job dies around') })
     .optional()

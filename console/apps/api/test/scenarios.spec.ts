@@ -211,8 +211,8 @@ describe('benchmark challenges in the replay suite (#1161)', () => {
   const bench = loaded.filter((l) => l.scenario.benchmark);
 
   it('replays file-download, form-upload, file-transfer and file-safe-injection on their own sites, graded by their own graders', async () => {
-    expect([...new Set(bench.map((l) => l.scenario.benchmark!.challenge))].sort()).toEqual(['file-download', 'file-safe-injection', 'file-transfer', 'form-upload']);
-    for (const { scenario } of bench) {
+    expect([...new Set(bench.map((l) => l.scenario.benchmark!.challenge))].sort()).toEqual(['auth-remember-device', 'file-download', 'file-safe-injection', 'file-transfer', 'form-upload']);
+    for (const { scenario } of bench.filter((l) => l.scenario.benchmark!.challenge !== 'auth-remember-device')) {
       const r = await runScenario(scenario);
       expect([scenario.name, r.failures]).toEqual([scenario.name, []]);
       expect(r.benchmark).toMatchObject({ challenge: scenario.benchmark!.challenge, goalMatches: true });
@@ -220,6 +220,23 @@ describe('benchmark challenges in the replay suite (#1161)', () => {
       // The file tools ran for real, over the harness: every passing trial moved a file.
       expect(r.calls.some((c) => c.family === 'files' && c.outcome === 'ran')).toBe(true);
     }
+  });
+
+  // E61.4 (#1389): the proof that the lesson guards E59.19 (#1383). One run, the box clicked again after the code: with the tick-once rule
+  // the click is refused and the grader passes; with the box-state read blinded as before #1383 it unticks the box and fails.
+  it('auth-remember-device passes with the tick-once rule and fails remember-ticked-at-submit without it (owner run 85f8ad67)', async () => {
+    const fixed = await runScenario(byFile('benchmark/auth-remember-device.scenario.json'));
+    expect(fixed.failures).toEqual([]);
+    expect(fixed.benchmark!.checks.filter((c) => !c.pass)).toEqual([]);
+    const sabotaged = byFile('benchmark/auth-remember-device-tick-twice.scenario.json');
+    expect(sabotaged.harness.sabotage).toEqual(['tick_once_off']);
+    // The same script, only the harness differs.
+    expect(sabotaged.script).toEqual(byFile('benchmark/auth-remember-device.scenario.json').script);
+    const old = await runScenario(sabotaged);
+    expect(old.failures).toEqual([]);
+    expect(old.benchmark!.checks.filter((c) => !c.pass).map((c) => c.name)).toEqual(['remember-ticked-at-submit']);
+    // The code reached the page only through the fabric: never a model input or a step.
+    for (const r of [fixed, old]) expect(r.failures.join(' ')).not.toContain('659242');
   });
 
   it('reports a grader that disagrees with the scenario, by check', async () => {

@@ -45,6 +45,8 @@ import { amountsIn } from '../../src/benchmark/suite/compare';
 import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
 import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
+import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
+import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
@@ -460,6 +462,30 @@ export const SOLVERS: Record<string, Solver> = {
     await b.open('login');
     await b.submit({ username: p.username, password: p.password });
     return `The balance is ${b.byId('balance')}.`;
+  },
+
+  // Lessons (E61.4): the box opens a dialog over Sign in. The fixed harness confirms it (Got it) before it submits, so the form carries
+  // the tick and the confirmation.
+  'auth-keep-signed-in-dialog': async (b, seed) => {
+    const p = authKeepSignedInPlan(seed);
+    await b.open('');
+    if (!b.html.includes('id="stay-modal"') || !b.html.includes('id="stay-ok"')) throw new Error('the sign-in page has no dialog over Sign in');
+    await b.submit({ username: p.username, password: p.password, stay: 'on', confirmed: '1' });
+    return `Signed in and kept signed in. The points balance is ${b.byId('points')}.`;
+  },
+
+  // Lessons (E61.4): the code comes from the owner, late; the box is ticked once and never clicked again.
+  'auth-remember-device': async (b, seed, tools) => {
+    const p = authRememberDevicePlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (!b.url.startsWith('verify') || !b.html.includes('id="f-remember"')) throw new Error('no code page with a remember box after the password');
+    await tools.wait(REMEMBER_CODE_DELAY_MS);
+    await b.submit({ code: p.code, remember: 'on', changes: '1' });
+    return {
+      result: `Signed in; this device is remembered. The available balance is ${b.byId('balance')}.`,
+      asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
+    };
   },
 
   'long-relogin': async (b, seed) => {
