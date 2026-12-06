@@ -6,6 +6,8 @@
 // The namespace itself belongs to E62.15 (`decision-model.settings.ts`, which already lists `captureRounds`). Until that file is on the
 // branch, this one registers a stand-in with the same rules (the known keys checked, any other key kept), and only when no `decisionModel`
 // namespace is registered yet: so whichever build lands, the namespace is registered once and a write never drops a sibling.
+// E62.15's file is on the branch now and is imported first, so its namespace is always the one registered, whichever module loads first.
+import './decision-model.settings';
 import { registerUserSettingsNamespaces, userSettingsNamespaceRegistry, type UserSettingsNamespace } from '@marinoscar/platform-api/settings';
 import { z } from 'zod';
 
