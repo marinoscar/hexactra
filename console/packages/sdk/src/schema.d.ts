@@ -11805,6 +11805,8 @@ export interface components {
              * @example DECISION_MODEL_UNKNOWN
              * @example DECISION_MODEL_NO_KEY
              * @example DECISION_MODEL_OFF
+             * @example DECISION_MODEL_NOT_CONFIGURED
+             * @example DECISION_BASE_URL_INVALID
              * @example ERROR
              */
             code: string;
@@ -13372,6 +13374,12 @@ export interface components {
                 backend: string;
                 /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
                 model: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate: boolean;
             };
             secrets: {
                 agentUse: {
@@ -13749,6 +13757,12 @@ export interface components {
                 backend: string;
                 /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
                 model: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate: boolean;
             };
             secrets?: {
                 agentUse: {
@@ -14132,6 +14146,12 @@ export interface components {
                 backend?: string;
                 /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
                 model?: string;
+                /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+                cloudflareAccountId?: string;
+                /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+                selfHostedBaseUrl?: string;
+                /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+                selfHostedPrivate?: boolean;
             };
             secrets?: {
                 agentUse?: {
@@ -31521,9 +31541,17 @@ export interface components {
             backend: string;
             /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
             model: string;
-            /** @description Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's. Never the key. */
+            /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+            cloudflareAccountId: string;
+            /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+            selfHostedBaseUrl: string;
+            /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+            selfHostedPrivate: boolean;
+            /** @description Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's (true for a backend that needs none). Never the key. */
             keyPresent: boolean;
-            /** @description The backends this build has. OpenAI Decisions is the default. */
+            /** @description Whether the chosen backend has every setting it needs (the Cloudflare account id, the self-hosted address). */
+            configured: boolean;
+            /** @description The backends this build has. OpenAI Decisions is the default; Cloudflare Clef, TypeSafe Jev and a self-hosted service speak the Jev format. */
             backends: {
                 /** @description The backend id, as stored in `backend`. */
                 id: string;
@@ -31537,8 +31565,17 @@ export interface components {
                 }[];
                 /** @description The model chosen when the backend is. */
                 defaultModel: string;
-                /** @description The AI provider whose key pays (the organisation's or the deployment's, Administration → AI). */
+                /** @description Whose key pays: the AI provider (`keySource: ai_provider`, the organisation's or the deployment's key, Administration → AI), or the name of the service credential `decision_model.<keyProvider>` (`keySource: service_credential`). */
                 keyProvider: string;
+                /**
+                 * @description Where the key comes from: the AI service's provider keys, or a service credential set on the Decision model page.
+                 * @enum {string}
+                 */
+                keySource: "ai_provider" | "service_credential";
+                /** @description False only for a self-hosted service, which may take no key. */
+                keyRequired: boolean;
+                /** @description The settings this backend needs besides its model. */
+                settings: ("cloudflareAccountId" | "selfHostedBaseUrl")[];
             }[];
         };
         PutDecisionModelAdminDto: {
@@ -31548,6 +31585,12 @@ export interface components {
             backend?: string;
             /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
             model?: string;
+            /** @description Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused. */
+            cloudflareAccountId?: string;
+            /** @description Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused. */
+            selfHostedBaseUrl?: string;
+            /** @description Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host. */
+            selfHostedPrivate?: boolean;
         };
         DecisionModelTestResponseDto: {
             /** @description Whether the synthetic question was answered. */
@@ -31556,7 +31599,7 @@ export interface components {
              * @description A closed code: never a provider message.
              * @enum {string}
              */
-            code: "ok" | "not_available" | "no_key" | "unknown_backend" | "unknown_model" | "timeout" | "rejected" | "unavailable" | "failed";
+            code: "ok" | "not_available" | "no_key" | "not_configured" | "unknown_backend" | "unknown_model" | "timeout" | "rejected" | "unavailable" | "failed";
             /** @description How long the test took, in milliseconds. */
             latencyMs: number;
             backend: string;
@@ -31567,6 +31610,12 @@ export interface components {
             backend?: string;
             /** @description The model to test; the saved one (or the backend's default) when absent. */
             model?: string;
+            /** @description The Cloudflare account id to test with; the saved one when absent. */
+            cloudflareAccountId?: string;
+            /** @description The self-hosted address to test with; the saved one when absent. */
+            selfHostedBaseUrl?: string;
+            /** @description Whether that address is on your private network; the saved value when absent. */
+            selfHostedPrivate?: boolean;
         };
         DecisionModelMeResponseDto: {
             /** @description Your administrator's switch. While it is off every run is Standard and these settings are hidden. */
