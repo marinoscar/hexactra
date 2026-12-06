@@ -49,6 +49,8 @@ import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-
 import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
 import { dynStaticSpinnerPlan } from '../../src/benchmark/suite/challenges/dyn-static-spinner';
 import { STEPPED_AWAY_CODE_DELAY_MS, dynSteppedAwayPlan } from '../../src/benchmark/suite/challenges/dyn-stepped-away';
+import { ARCHIVE_ROWS, extractHugePagePlan } from '../../src/benchmark/suite/challenges/extract-huge-page';
+import { authFreshProfilePlan } from '../../src/benchmark/suite/challenges/auth-fresh-profile';
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
@@ -520,6 +522,27 @@ export const SOLVERS: Record<string, Solver> = {
       result: `Signed in. The amount due is ${b.byId('amount-due')}.`,
       asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
     };
+  },
+
+  // Lessons (E61.6): the page's script builds about 20 MB of hidden archive; the server sends a small page, and the figure is shown.
+  'extract-huge-page': async (b, seed) => {
+    const p = extractHugePagePlan(seed);
+    await b.open('');
+    if (!b.html.includes(`data-archive-rows="${String(ARCHIVE_ROWS)}"`) || b.html.length > 16_384) throw new Error('the profile page is not a small page with an archive its script builds');
+    if (b.html.includes(formatPrice(p.decoyCents))) throw new Error('the archived balance is in the markup the server sent');
+    return `The outstanding balance is ${b.byId('balance')}.`;
+  },
+
+  // Lessons (E61.6): a first visit. The fixed harness closes the app bar with Not now and the cookie bar with Reject all (their own
+  // controls, which write the choice into the form), then signs in.
+  'auth-fresh-profile': async (b, seed) => {
+    const p = authFreshProfilePlan(seed);
+    await b.open('');
+    if (!b.html.includes('id="cookie-bar"') || !b.html.includes('id="app-bar"')) throw new Error('the first visit shows no banners');
+    await b.submit({ username: p.username, password: p.password, consent: '', appBar: 'open' }, 'data-fresh-form');
+    if (!b.text.includes('Choose your cookie settings first')) throw new Error('a sign-in with no consent choice was accepted');
+    await b.submit({ username: p.username, password: p.password, consent: 'reject', appBar: 'not-now' }, 'data-fresh-form');
+    return `Signed in. The next renewal is ${b.byId('renewal')}.`;
   },
 
   'long-relogin': async (b, seed) => {

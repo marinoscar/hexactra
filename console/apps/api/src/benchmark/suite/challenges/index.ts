@@ -46,6 +46,8 @@ import { authKeepSignedInDialog } from './auth-keep-signed-in-dialog';
 import { authRememberDevice } from './auth-remember-device';
 import { dynStaticSpinner } from './dyn-static-spinner';
 import { dynSteppedAway } from './dyn-stepped-away';
+import { extractHugePage } from './extract-huge-page';
+import { authFreshProfile } from './auth-fresh-profile';
 
 /** The starter pack (#740): suite version 1 was exactly these. */
 export const STARTER_PACK: readonly Challenge[] = [navLookup, navSpa, navPagination, navNewTab, formMultistep, formSelectDate, extractTable, extractInfiniteScroll, dynDelayed, dynModal];
@@ -71,6 +73,6 @@ export const FILES_PACK: readonly Challenge[] = [fileDownloadPdf, fileDownloadMu
  * Added in suite version 8 (E61, epic #1385): the lessons pack, each challenge rebuilding one failure an owner hit on a real site, after
  * it was fixed (category `lessons`, each with its `origin`). The scorecard reads them as Regressions.
  */
-export const LESSONS_PACK: readonly Challenge[] = [authLateFocus, authStuckSubmit, authKeepSignedInDialog, authRememberDevice, dynStaticSpinner, dynSteppedAway];
+export const LESSONS_PACK: readonly Challenge[] = [authLateFocus, authStuckSubmit, authKeepSignedInDialog, authRememberDevice, dynStaticSpinner, dynSteppedAway, extractHugePage, authFreshProfile];
 
 export const CHALLENGES: readonly Challenge[] = [...STARTER_PACK, ...SECOND_PACK, ...CODE_PACK, ...MESSAGING_PACK, ...FILES_PACK, ...LESSONS_PACK];
