@@ -32,9 +32,12 @@ export type DecisionRecordPoint = 'd1' | 'fits' | 'd2' | 'd3' | 'judge' | 'refin
  * - `fits_low`: the companion yes/no was below its band;
  * - `low_p`: D1's probability was below the version's threshold;
  * - `not_routine`: the option maps to no routine action of the run (or the existing behaviour a page type starts did not apply);
- * - `commit_class`: the action would be commit-class (a commit tool, or an intent the harness would record): never run.
+ * - `commit_class`: the action would be commit-class (a commit tool, an intent the harness would record, or, read from the page just
+ *   before acting, a control that submits a form or commits; E62.11): never run;
+ * - `stall` (E62.11): the stall detector fired on the decision model's own steps; nothing was asked (no answer, no p), and no
+ *   decision-model step runs until the LLM next updates the plan.
  */
-export type DecisionHandBack = 'shadow' | 'not_calibrated' | 'no_answer' | 'not_landed' | 'page_type' | 'no_options' | 'none' | 'orders_disagree' | 'fits_low' | 'low_p' | 'not_routine' | 'commit_class';
+export type DecisionHandBack = 'shadow' | 'not_calibrated' | 'no_answer' | 'not_landed' | 'page_type' | 'no_options' | 'none' | 'orders_disagree' | 'fits_low' | 'low_p' | 'not_routine' | 'commit_class' | 'stall';
 
 /** One question asked in one round, as the host keeps it (`dm_decisions`). Ids, values and numbers only: never the state's text. */
 export interface DecisionRecord {

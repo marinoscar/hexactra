@@ -22,7 +22,7 @@ export { DECISION_ASK_TIMEOUT_MS, DECISION_POINTS, ModelUnavailable, NONE_OPTION
 export * from './decision';
 export * from './decision-thresholds';
 export type { DecisionPointAnswer, DecisionPointRow } from './decision-point';
-export type { DecisionIneligible, DecisionLastAction, DecisionProfile, DecisionRoundFacts, DecisionRoundInput, DecisionRoundOutcome, DecisionRoundQuestions, DecisionRoutineAction } from './decision-gate';
+export type { DecisionIneligible, DecisionLastAction, DecisionProfile, DecisionRoundFacts, DecisionRoundInput, DecisionRoundOutcome, DecisionRoundQuestions, DecisionRoutineAction, DecisionToldHandBack } from './decision-gate';
 export * from './reconcile';
 export * from './redact';
 export * from './registry';

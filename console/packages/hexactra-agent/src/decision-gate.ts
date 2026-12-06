@@ -91,6 +91,11 @@ export interface DecisionRoutineAction<C extends AnyContext = AnyContext> {
   target?: unknown;
   /** Only for `start`: starts the behaviour; true when it applied and will run. Must not throw (a throw is false). It runs no tool itself. */
   start?: (ctx: C) => Promise<boolean>;
+  /**
+   * E62.11: read just before a live action is run (a read of the page, never an action): false when the target turned out to submit a
+   * form or commit. The round then goes to the LLM as `commit_class` and nothing is sent. A throw is false. Only asked when acting live.
+   */
+  stillRoutine?: (ctx: C) => Promise<boolean>;
 }
 
 /** What a toolset gives the gate (`LoopProfile.decision`): its fixed templates and its mapping from an option to a routine action. */
@@ -138,12 +143,24 @@ export function lastDecisionIneligible(ctx: AnyContext): DecisionIneligible | nu
   return volatile.get(ctx)?.ineligible ?? null;
 }
 
-/** A stall was signalled: no decision-model step until the LLM next updates the plan. Only with the port bound. */
-export function noteDecisionStall(ctx: AnyContext): void {
-  if (!ctx.ports.decision) return;
+/**
+ * A stall was signalled: no decision-model step until the LLM next updates the plan. Only with the port bound. When the stall came on
+ * the decision model's own steps (its streak was running), it is a hand-back (E62.11): one log line for the LLM and one `stall` row in
+ * `dm_decisions` (nothing was asked: no answer, no p). A stall on the LLM's own steps tells the LLM nothing new.
+ */
+export async function noteDecisionStall(ctx: AnyContext): Promise<void> {
+  const gate = ctx.ports.decision;
+  if (!gate) return;
+  const memory = ctx.memory as HarnessMemory;
   const dm = decisionMemory(ctx);
-  dm.stallPlanVersion = (ctx.memory as HarnessMemory).plan?.version ?? 0;
+  const onDecisionSteps = dm.streak > 0 && dm.last?.by === 'decision_model';
+  const lastMark = dm.last?.mark ?? null;
+  dm.stallPlanVersion = memory.plan?.version ?? 0;
   dm.streak = 0;
+  if (!onDecisionSteps) return;
+  memory.log.push(handBackLine('stall', { mark: lastMark }));
+  const id = gate.identity ?? { backend: 'unknown', model: 'unknown', modelVersion: 'unknown' };
+  await recordRows(ctx, gate, [{ round: memory.chunks, seq: ctx.state.seq + 1, point: 'd1', backend: id.backend, model: id.model, modelVersion: id.modelVersion, answer: null, p: null, agree: null, acted: false, handBack: 'stall', latencyMs: 0, live: gate.live.includes('d1'), tool: null }]);
 }
 
 /** The synchronous eligibility rules, in order; null when eligible. */
@@ -163,14 +180,15 @@ export function decisionIneligible(ctx: AnyContext, gate: DecisionGatePort, llmM
 }
 
 /**
- * Runs the LLM round's bookkeeping around `call` (only with the port bound): the streak ends, a failed landing is forgotten, and the last
- * action the LLM's tools recorded becomes the one the next round's D2 asks about.
+ * Runs the LLM round's bookkeeping around `call` (only with the port bound): the streak ends, and the last action the LLM's tools
+ * recorded becomes the one the next round's D2 asks about. A failed landing (D2 "no", or a decision-model step that failed) is forgotten
+ * only once the LLM has ACTED (E62.11): a round in which the LLM only reads or talks leaves the page as it was, so the decision model
+ * still waits. (A stall waits for the LLM's next plan update instead, as the decision record says.)
  */
 export async function aroundLlmRound<T>(ctx: AnyContext, call: () => Promise<T>): Promise<T> {
   if (!ctx.ports.decision) return call();
   const dm = decisionMemory(ctx);
   dm.streak = 0;
-  dm.notLanded = false;
   const v = vol(ctx);
   const record = ctx.record;
   let last: DecisionLastAction | null = null;
@@ -186,6 +204,7 @@ export async function aroundLlmRound<T>(ctx: AnyContext, call: () => Promise<T>)
       const l: DecisionLastAction = last;
       if (dm.last) v.recent = [...v.recent, { tool: dm.last.tool, mark: dm.last.mark, ok: dm.last.ok }].slice(-RECENT_MAX);
       dm.last = { tool: l.tool, mark: null, ok: l.ok, by: 'llm' };
+      dm.notLanded = false;
       v.lastTarget = undefined;
     }
   }
@@ -262,6 +281,35 @@ export function unsureLine(p: number | null, options: string[]): string {
   return options.length >= 2 ? `The decision model was unsure${at} between ${options[0]} and ${options[1]}.` : options.length === 1 ? `The decision model was unsure${at} about ${options[0]}.` : `The decision model was unsure${at}.`;
 }
 const UNSURE: ReadonlySet<DecisionHandBack> = new Set(['low_p', 'orders_disagree', 'fits_low', 'none']);
+
+/** The hand-backs that tell the LLM why the round is its own (E62.11): one log line each, ids and numbers only, never a label. */
+export type DecisionToldHandBack = 'low_p' | 'orders_disagree' | 'fits_low' | 'none' | 'commit_class' | 'not_landed' | 'stall';
+const TOLD: ReadonlySet<DecisionHandBack> = new Set<DecisionHandBack>([...UNSURE, 'commit_class', 'not_landed', 'stall']);
+
+/**
+ * The one log line a live hand-back gives the LLM (E62.11), naming its reason: low p, the two orders disagreed, the choice did not fit
+ * the plan item, none fitted, commit-class, a stall, or the last step did not land. Built from ids we made and numbers; never page or model
+ * text. The uncertain ones keep the decision record's form ("The decision model was unsure (p=0.62) between [14] and [22].").
+ */
+export function handBackLine(reason: DecisionToldHandBack, x: { p?: number | null; options?: string[]; mark?: number | null } = {}): string {
+  const mark = typeof x.mark === 'number' && Number.isInteger(x.mark) ? ` ([${x.mark}])` : '';
+  switch (reason) {
+    case 'low_p':
+      return unsureLine(x.p ?? null, x.options ?? []).replace(/\.$/, ': its confidence was below its threshold.');
+    case 'orders_disagree':
+      return unsureLine(x.p ?? null, x.options ?? []).replace(/\.$/, ': it chose differently when the options were reordered.');
+    case 'fits_low':
+      return unsureLine(x.p ?? null, x.options ?? []).replace(/\.$/, ': it was not sure its choice fits the current plan item.');
+    case 'none':
+      return 'The decision model found no routine option that fits the current plan item.';
+    case 'commit_class':
+      return `The decision model left the next step${mark} to you: it submits a form or commits, which the decision model never does.`;
+    case 'not_landed':
+      return `The decision model's last step${mark} did not seem to land: look at the page and decide the next step.`;
+    case 'stall':
+      return `The decision model's steps${mark} made no progress on the page: it waits until you next update the plan.`;
+  }
+}
 
 /**
  * One gate round. `acted`: the decision model's action ran through `executeTool` and the LLM is not called this round; `halt`: Stop or
@@ -363,6 +411,9 @@ async function gateRound<C extends AnyContext>(ctx: C, profile: LoopProfile<C>, 
       dm.last = null;
       v.lastTarget = undefined;
     }
+  } else if (handBack === null && mapped && tool && !(await stillRoutine(ctx, mapped))) {
+    // E62.11: the page says the target submits a form or commits: nothing is sent, the LLM decides.
+    handBack = 'commit_class';
   } else if (handBack === null && mapped && tool) {
     const ran = await runDecided(ctx, profile, tool, mapped);
     if (ran.commit) handBack = 'commit_class';
@@ -376,8 +427,15 @@ async function gateRound<C extends AnyContext>(ctx: C, profile: LoopProfile<C>, 
       v.lastTarget = mapped.target;
     }
   }
-  // A live point that handed back for uncertainty tells the LLM, in one line of ids and a number.
-  if (!acted && handBack && UNSURE.has(handBack) && livePoint('d1') && a) memory.log.push(unsureLine(verdict.d1.p, topTwo(a, result?.answers.find((x) => x.id === a!.id))));
+  // A live hand-back tells the LLM why, in one line of ids and numbers (E62.11): uncertainty and commit-class when D1 (or the point that
+  // would have acted) is live; a failed landing after a step the decision model took (which only a live point takes).
+  const lastWasDecision = dm.last?.by === 'decision_model';
+  if (!acted && handBack && TOLD.has(handBack)) {
+    const told = handBack as DecisionToldHandBack;
+    if (UNSURE.has(told) && livePoint('d1') && a) memory.log.push(handBackLine(told, { p: verdict.d1.p, options: topTwo(a, result?.answers.find((x) => x.id === a!.id)) }));
+    else if (told === 'commit_class' && livePoint(verdict.point) && isPointCalibrated(thresholds, verdict.point)) memory.log.push(handBackLine(told, { mark: mapped?.mark ?? null }));
+    else if (told === 'not_landed' && lastWasDecision) memory.log.push(handBackLine(told, { mark: dm.last?.mark ?? null }));
+  }
   if (!acted && handBack === 'not_landed') dm.notLanded = true;
   const identity = result ?? { backend: gate.identity?.backend ?? 'unknown', model: gate.identity?.model ?? 'unknown', modelVersion: gate.identity?.modelVersion ?? 'unknown', answers: [] };
   await recordRows(ctx, gate, rows({ round: memory.chunks, seq, q, a, result: identity, verdict, acted, handBack, latencyMs, livePoint, tool: mapped?.name ?? null, landedAsked: Boolean(q.landed && lastAction) }));
@@ -390,6 +448,16 @@ function lookupThresholds(gate: DecisionGatePort, backend: string, modelVersion:
     return (gate.thresholds ?? decisionThresholdsFor)(backend, modelVersion) ?? null;
   } catch {
     return null;
+  }
+}
+
+/** E62.11: the action's last read of the page before it runs; no check is routine, a throw is not. */
+async function stillRoutine<C extends AnyContext>(ctx: C, action: DecisionRoutineAction<C>): Promise<boolean> {
+  if (typeof action.stillRoutine !== 'function') return true;
+  try {
+    return (await action.stillRoutine(ctx)) === true;
+  } catch {
+    return false;
   }
 }
 
