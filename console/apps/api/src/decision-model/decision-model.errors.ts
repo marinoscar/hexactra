@@ -5,3 +5,6 @@ registerErrorCode({ code: 'DECISION_BACKEND_UNKNOWN', status: 400, description: 
 registerErrorCode({ code: 'DECISION_MODEL_UNKNOWN', status: 400, description: "The model is not one of the chosen decision backend's models." });
 registerErrorCode({ code: 'DECISION_MODEL_NO_KEY', status: 409, description: "The decision model cannot be turned on until its backend has a key: add the organisation's key for the backend's provider in Administration → AI → Organization keys." });
 registerErrorCode({ code: 'DECISION_MODEL_OFF', status: 409, description: 'The decision model is turned off by your administrator (`decisionModel.enabled` in the system settings): your own settings are hidden and every run is Standard.' });
+// A task's agent mode and the run override (E62.8, #1403).
+registerErrorCode({ code: 'DECISION_MODEL_TASK_NOT_FOUND', status: 404, description: "The task does not exist or is not the caller's." });
+registerErrorCode({ code: 'AGENT_MODE_UNAVAILABLE', status: 400, description: "`agentMode` was sent while the decision model is off for you: your administrator's switch or your own (Settings → Decision model) is off, or the backend has no key. Send the run without it: it runs Standard." });

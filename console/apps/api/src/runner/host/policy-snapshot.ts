@@ -13,6 +13,7 @@ import { runConnections } from './connections/run-connections';
 import { runWeb } from './web-availability';
 import { runFiles } from './files-availability';
 import type { HostDeps } from './deps';
+import { snapshotDecisionModelOf } from '../../decision-model/run-agent-mode.service';
 
   /**
    * The price table of a run: the admin's, with the run owner's own prices on top
@@ -100,6 +101,12 @@ export async function policySnapshot(
     if (files) snapshot = { ...snapshot, files };
     // The run plan (E60.2): a task on `always` asks for a plan first; fixed for the run. Absent: `auto`.
     if (run.task?.planning === 'always') snapshot = { ...snapshot, planning: 'always' };
+    // The agent mode (E62.8): resolved once, here, and recorded in `dm_runs`. Present only when it is not Standard, so a Standard run's
+    // snapshot is as before. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue).
+    if (!isolated && d.agentModes) {
+      const decisionModel = snapshotDecisionModelOf(await d.agentModes.forRunStart(run, orgId));
+      if (decisionModel) snapshot = { ...snapshot, decisionModel };
+    }
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).
     const { count } = await db.run.updateMany({
       where: { id: run.id, policySnapshot: { equals: Prisma.DbNull } },

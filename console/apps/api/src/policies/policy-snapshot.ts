@@ -11,6 +11,7 @@ import type { ResolvedTiers } from './model-tiers.schema';
 import type { SnapshotBrowserFit } from './browser-fit';
 import type { SnapshotFiles } from '../runner/host/files-availability';
 import type { SnapshotWeb } from '../runner/host/web-availability';
+import type { SnapshotDecisionModel } from '../decision-model/run-agent-mode.service';
 import { runTierView, type RunTierColumns, type RunTierView } from './run-tier-view';
 
 /** Why a policy applied to a run (`runs.policy_source`). */
@@ -80,6 +81,12 @@ export interface RunPolicySnapshot {
    * (`files-availability.ts`). Absent: off. A later flip of the switch never alters what a live run is offered.
    */
   files?: SnapshotFiles;
+  /**
+   * The agent mode (E62.8, #1403): resolved once when the run first advanced (`resolveAgentMode`: the run's override, the task's setting,
+   * the user's default; Standard while a switch is off) and fixed for the run. Present ONLY when it is not Standard: a Standard run's
+   * snapshot is exactly as before epic E62. It changes nothing else: sites, confirmation, budgets and tiers are the run's own.
+   */
+  decisionModel?: SnapshotDecisionModel;
 }
 
 /** One connection a run may use: which, how, and what was switched on at the start (the tools offered follow it). */
