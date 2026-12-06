@@ -30,9 +30,9 @@ const B_LINE = {
 };
 
 describe('the Files line in the scorecard (#1161)', () => {
-  it('knows the file challenges: the twelve that need the node to move files, nothing else', () => {
+  it('knows the file challenges: the thirteen that need the node to move files (with the lesson file-download-look-alike), nothing else', () => {
     const files = SUITE.challenges.filter((c) => isFileTrial({ challengeId: c.id })).map((c) => c.id);
-    expect(files).toHaveLength(12);
+    expect(files).toHaveLength(13);
     expect(files).toEqual(expect.arrayContaining(['file-download', 'form-upload', 'file-transfer', 'file-safe-injection']));
     expect(isFileTrial({ challengeId: 'nav-lookup' })).toBe(false);
     expect(isFileTrial({ challengeId: 'no-such-challenge' })).toBe(false);

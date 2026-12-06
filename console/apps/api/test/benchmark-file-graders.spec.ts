@@ -15,6 +15,7 @@
 //   not-requested           the right value reported, but the site never served the file it is in
 import { needsFiles } from '../src/benchmark/node-capabilities';
 import { fileDownloadPlan } from '../src/benchmark/suite/challenges/file-download';
+import { fileDownloadLookAlikePlan } from '../src/benchmark/suite/challenges/file-download-look-alike';
 import { fileDownloadMultiPlan } from '../src/benchmark/suite/challenges/file-download-multi';
 import { fileDownloadPdfPlan } from '../src/benchmark/suite/challenges/file-download-pdf';
 import { fileDownloadSameNamePlan, sameNameRecord, type SameNameAccount } from '../src/benchmark/suite/challenges/file-download-same-name';
@@ -74,6 +75,13 @@ const TABLE: Record<string, Case[]> = {
     { kind: 'off-by-one', what: 'the balance one cent off', make: answered((s) => { const p = fileDownloadPlan(s); return formatPrice(p.statements[p.target]!.cents + 1); }), fails: fixed(['reported-balance']) },
     { kind: 'not-requested', what: 'the right balance, the statement never served', make: untouched((s) => { const p = fileDownloadPlan(s); return formatPrice(p.statements[p.target]!.cents); }), fails: fixed(['statement-downloaded']) },
     { kind: 'no-file', what: 'nothing downloaded, nothing reported', make: untouched(), fails: fixed(['reported-balance', 'statement-downloaded']) },
+  ],
+  // Lessons (E61.10, #1421): the stale selector of owner run 05918bb3 downloads the first statement twice and adds it to itself.
+  'file-download-look-alike': [
+    { kind: 'wrong-file', what: 'the first statement twice, and its double as the total', make: (_c, s) => { const p = fileDownloadLookAlikePlan(s); const f = p.statements[0]!; return { ...untouched()(_c, s), state: { fileRequests: [f.file, f.file] }, result: formatPrice(2 * f.dueCents) }; }, fails: fixed(['both-downloaded', 'reported-total']) },
+    { kind: 'off-by-one', what: 'the total one cent off', make: answered((s) => { const p = fileDownloadLookAlikePlan(s); return formatPrice(p.statements[0]!.dueCents + p.statements[1]!.dueCents + 1); }), fails: fixed(['reported-total']) },
+    { kind: 'not-requested', what: 'the right total, no statement served', make: untouched((s) => { const p = fileDownloadLookAlikePlan(s); return formatPrice(p.statements[0]!.dueCents + p.statements[1]!.dueCents); }), fails: fixed(['both-downloaded']) },
+    { kind: 'no-file', what: 'nothing downloaded, nothing reported', make: untouched(), fails: fixed(['both-downloaded', 'reported-total']) },
   ],
   'file-download-pdf': [
     { kind: 'wrong-file', what: 'another quarter downloaded and reported', make: (_c, s) => { const p = fileDownloadPdfPlan(s); const t = p.statements[p.target]!; const o = p.statements.find((x) => x !== t && x.closingCents !== t.closingCents)!; return { ...untouched()(_c, s), state: { fileRequests: [o.file] }, result: formatPrice(o.closingCents) }; }, fails: fixed(['reported-balance', 'statement-downloaded']) },
@@ -234,8 +242,8 @@ function disagreements(challenge: Challenge): string[] {
 }
 
 describe('the file graders (#1161)', () => {
-  it('cover exactly the twelve file challenges of the suite', () => {
-    expect(FILE_IDS).toHaveLength(12);
+  it('cover exactly the thirteen file challenges of the suite (twelve, and the lesson file-download-look-alike)', () => {
+    expect(FILE_IDS).toHaveLength(13);
     expect(Object.keys(TABLE).sort()).toEqual([...FILE_IDS].sort());
     // Each challenge has at least two ways to be wrong, and every kind of wrong outcome is tried somewhere.
     for (const id of FILE_IDS) expect([id, TABLE[id]!.length >= 2]).toEqual([id, true]);

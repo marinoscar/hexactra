@@ -52,6 +52,7 @@ import { STEPPED_AWAY_CODE_DELAY_MS, dynSteppedAwayPlan } from '../../src/benchm
 import { ARCHIVE_ROWS, extractHugePagePlan } from '../../src/benchmark/suite/challenges/extract-huge-page';
 import { authFreshProfilePlan } from '../../src/benchmark/suite/challenges/auth-fresh-profile';
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
+import { fileDownloadLookAlikePlan } from '../../src/benchmark/suite/challenges/file-download-look-alike';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
@@ -469,6 +470,22 @@ export const SOLVERS: Record<string, Solver> = {
     await b.open('login');
     await b.submit({ username: p.username, password: p.password });
     return `The balance is ${b.byId('balance')}.`;
+  },
+
+  // Lessons (E61.10): two look-alike sections; each link is taken from inside the section just opened, so each statement comes once.
+  'file-download-look-alike': async (b, seed) => {
+    const p = fileDownloadLookAlikePlan(seed);
+    await b.open('');
+    let total = 0;
+    for (let i = 0; i < p.statements.length; i++) {
+      const section = new RegExp(`<details id="details_${String(i)}">([\\s\\S]*?)</details>`).exec(b.html);
+      const href = section && /<a\b[^>]*\shref="([^"]*)"/.exec(section[1]!)?.[1];
+      if (!href) throw new Error(`no download link inside section ${String(i)}`);
+      const file = await b.download(href.replace(/&amp;/g, '&'));
+      if (file.status !== 200) throw new Error(`the statement answered ${String(file.status)}`);
+      total += Math.round(Number(/Amount due: \$([\d,.]+)/.exec(file.body)![1]!.replace(/,/g, '')) * 100);
+    }
+    return `The total of the two amounts due is ${formatPrice(total)}.`;
   },
 
   // Lessons (E61.4): the box opens a dialog over Sign in. The fixed harness confirms it (Got it) before it submits, so the form carries
