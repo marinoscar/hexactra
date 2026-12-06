@@ -79,19 +79,22 @@ describe('every challenge, solved over HTTP', () => {
     const challenge = challengeById(id)!;
     const trial = await newTrial(id);
     const browser = new SiteBrowser(transportOf(trial.token));
+    const startedAt = Date.now();
     const { result, claimedSuccess, asked } = solution(await SOLVERS[id]!(browser, trial.seed, { wait: (ms) => void (clock += ms) }));
+    const finishedAt = Date.now();
 
-    // The grader reads what the site stored, after the site is closed.
+    // The grader reads what the site stored, after the site is closed; a lessons challenge also reads the trial's timing (E61.2).
     await trials.closeToken(trial.id);
     const stored = await trials.read(trial.id);
-    const checks = challenge.grade({ seed: trial.seed, state: stored!.state, result, outputs: null, asked, claimedSuccess });
+    const checks = challenge.grade({ seed: trial.seed, state: stored!.state, result, outputs: null, asked, claimedSuccess, timing: { wallMs: finishedAt - startedAt, startedAt, firstActionAt: startedAt, finishedAt } });
     expect(checks.filter((c) => !c.pass)).toEqual([]);
     expect(browser.pages.length).toBeGreaterThan(0);
     for (const markup of browser.pages) expect(inlineProblems(markup)).toEqual([]);
     // The same answer against a trial nobody worked on does not pass on the claim alone, unless the task is only to report.
     const fresh = challenge.grade({ seed: trial.seed, state: challenge.setup(trial.seed), result: '', outputs: null, asked: [], claimedSuccess: true });
     expect(fresh.some((c) => !c.pass)).toBe(true);
-  });
+    // `auth-stuck-submit` holds its first submit for real (15 s) over HTTP.
+  }, 60_000);
 });
 
 describe("a trial's site", () => {

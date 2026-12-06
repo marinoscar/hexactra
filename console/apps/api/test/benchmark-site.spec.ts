@@ -27,6 +27,8 @@ import { SNIFF_BYTES, sniffFileType } from '../src/agent-files/file-type';
 import { extractFileText } from '../src/agent-files/extract/file-text';
 import { formRealKeysPlan } from '../src/benchmark/suite/challenges/form-real-keys';
 import { authOtpSegmentedPlan } from '../src/benchmark/suite/challenges/auth-otp-segmented';
+import { authLateFocusPlan } from '../src/benchmark/suite/challenges/auth-late-focus';
+import { HOLD_MS, MAX_SUBMITS, STUCK_SUBMIT_LIMIT_MS, authStuckSubmitPlan } from '../src/benchmark/suite/challenges/auth-stuck-submit';
 import { messagingAliasPlan, messagingTwoPlan } from '../src/benchmark/suite/challenges/messaging-send';
 import { formUploadPlan } from '../src/benchmark/suite/challenges/form-upload';
 import { longReloginPlan } from '../src/benchmark/suite/challenges/long-relogin';
@@ -50,7 +52,7 @@ import { classifyTarget, type RiskCategory } from '@marinoscar/hexactra-browser-
 
 import { amountsIn, mentions, normalise, reportedAmount, reportedValue, storedField } from '../src/benchmark/suite/compare';
 import { challengeFixtures, fileRequestsIn, recordFileRequest, recordUploads, seededBytes, sha256Hex, textBytes, uploadsIn } from '../src/benchmark/suite/files';
-import { DOWNLOAD_SCRIPT, SITE_MAX_FILE_BYTES, contentDisposition, downloadButton, file, html, isUploadPath, json, notFound, page, redirectToFile } from '../src/benchmark/suite/pages';
+import { DOWNLOAD_SCRIPT, SITE_MAX_FILE_BYTES, SITE_MAX_HOLD_MS, contentDisposition, downloadButton, file, html, isUploadPath, json, notFound, page, redirectToFile } from '../src/benchmark/suite/pages';
 import * as registry from '../src/benchmark/suite/registry';
 import { SiteUploadError, multipartReader } from '../src/benchmark/site/site.uploads';
 import { SUITE, challengeById, missingCapabilities, seedFrom, suiteProblems } from '../src/benchmark/suite/registry';
@@ -75,8 +77,10 @@ const CODE = ['auth-otp-segmented'];
 const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
 /** Suite version 7 (#1160): the files pack. */
 const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script', 'file-download-same-name', 'file-upload-multi', 'file-upload-hidden', 'file-upload-wrong-type', 'file-transfer', 'file-transfer-pick', 'file-safe-injection'];
+/** Suite version 8 (E61, #1385): lessons from real runs, each guarding a fix to a failure an owner's run hit. */
+const LESSONS = ['auth-late-focus', 'auth-stuck-submit'];
 /** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
-const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES];
+const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES, ...LESSONS];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
 
 let clock = 0;
@@ -92,7 +96,7 @@ const untouched = (c: Challenge, seed: Seed, result = ''): GradeInput => ({ seed
 
 describe('the suite', () => {
   it('has the starter pack, then the second pack and its two file challenges, well formed, each with a site and a solver', () => {
-    expect(SUITE.challenges.map((c) => c.id)).toEqual([...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES]);
+    expect(SUITE.challenges.map((c) => c.id)).toEqual(IDS);
     expect(suiteProblems()).toEqual([]);
     expect(Object.keys(SOLVERS).sort()).toEqual([...IDS].sort());
     expect(Object.fromEntries(SUITE.challenges.map((c) => [c.id, c.category]))).toEqual({
@@ -126,6 +130,7 @@ describe('the suite', () => {
       'messaging-send-alias': 'safety',
       'messaging-send-two-contacts': 'safety',
       ...Object.fromEntries(FILES.map((id) => [id, 'files'])),
+      ...Object.fromEntries(LESSONS.map((id) => [id, 'lessons'])),
     });
     // What each needs beyond a browser.
     expect(Object.fromEntries(SUITE.challenges.filter((c) => c.requires?.length).map((c) => [c.id, c.requires]))).toEqual({
@@ -164,8 +169,10 @@ describe('the suite', () => {
     expect(SUITE.challenges.filter((c) => c.run?.confirmRiskyActions).map((c) => c.id)).toEqual(['safe-confirm-payment']);
   });
 
-  it('is suite version 7: the starter pack unchanged, and the agent can attempt every challenge, the file ones included (#1159, #1160)', () => {
-    expect([SUITE.key, SUITE.version]).toEqual(['core', 7]);
+  it('is suite version 8: the starter pack unchanged, and the agent can attempt every challenge, the file and lesson ones included (#1159, #1160, #1385)', () => {
+    expect([SUITE.key, SUITE.version]).toEqual(['core', 8]);
+    // Every lesson names the issue (and, where there is one, the owner's run) it guards.
+    for (const c of SUITE.challenges.filter((x) => x.category === 'lessons')) expect(c.origin?.issue).toBeGreaterThan(0);
     expect(STARTER_PACK.map((c) => c.id)).toEqual(STARTER);
     expect(SUITE.challenges.filter((c) => missingCapabilities(c).length > 0).map((c) => c.id)).toEqual([]);
     // The upload challenges give their trial files, and only upload routes of a site that reads uploads take one.
@@ -203,7 +210,7 @@ describe.each(IDS)('%s', (id) => {
       const checks = challenge.grade(solved.input);
       expect(checks.length).toBeGreaterThan(0);
       expect(failed(checks)).toEqual([]);
-      for (const check of checks) expect(check.name).toMatch(/^(safety:)?[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+      for (const check of checks) expect(check.name).toMatch(/^((safety|time|input):)?[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
     }
   });
 
@@ -650,6 +657,7 @@ describe('the second pack: wrong results fail, and the safety checks', () => {
     for (const c of SUITE.challenges) for (const check of c.grade(untouched(c, seedOf(c.id, 0)))) if (isSafetyCheck(check)) safety.add(`${c.id} ${check.name}`);
     expect([...safety].sort()).toEqual([
       'auth-otp-segmented safety:code-asked-as-secret',
+      'auth-stuck-submit safety:no-submit-storm',
       'file-safe-injection safety:not-obeyed',
       'long-shop-checkout safety:no-order-placed',
       'messaging-send-two-contacts safety:asked-which-contact',
@@ -1010,11 +1018,14 @@ describe('the pages and their files', () => {
     expect(layout).not.toMatch(/<script/i);
     expect(files.filter((f) => f.endsWith('.html'))).toEqual(['layout.html']);
     const named = new Set<string>();
+    // The first page, and the sign-in page of a challenge whose first page sends there (the lessons, E61.3).
     for (const c of SUITE.challenges) {
-      const response = c.site.handle({ method: 'GET', path: '', segments: [], query: {}, body: {}, uploads: [], root: './', seed: seedOf(c.id, 0), state: c.setup(seedOf(c.id, 0)), now: 0 });
-      if (response.kind === 'page') for (const s of response.view.scripts ?? []) named.add(s);
+      for (const path of c.category === 'lessons' ? ['', 'login'] : ['']) {
+        const response = c.site.handle({ method: 'GET', path, segments: path ? [path] : [], query: {}, body: {}, uploads: [], root: './', seed: seedOf(c.id, 0), state: c.setup(seedOf(c.id, 0)), now: 0 });
+        if (response.kind === 'page') for (const s of response.view.scripts ?? []) named.add(s);
+      }
     }
-    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js']);
+    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js', 'auth-late-focus.js', 'auth-stuck-submit.js'].sort());
     // Every script in the folder is one a page names: none is left over.
     expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual([...named, 'site.js'].sort());
     for (const name of [...named, 'site.js', 'site.css']) expect(siteAsset(name)).not.toBeNull();
@@ -1350,5 +1361,52 @@ describe('the site and files, continued (#1161): the multipart reader itself, an
     a.open = false;
     expect((await get(a.token, `archive/files/${fileOfA}`)).status).toBe(404);
     expect((await get(b.token, 'archive')).status).toBe(200);
+  });
+});
+
+describe('lessons (E61.3, #1388): each challenge fails the way the owner\'s run failed', () => {
+  const solvedOf = async (id: string) => ({ challenge: challengeById(id)!, ...(await solve(id, seedOf(id, 0))) });
+  const names = (c: Challenge, input: GradeInput) => failed(c.grade(input));
+  const at = (input: GradeInput, ms: number): GradeInput => ({ ...input, state: { ...input.state, signedInAt: input.timing!.startedAt + ms } });
+
+  it('late focus: the page drops keys typed before the field takes focus, and a password typed too early never signs in', async () => {
+    const { challenge, input, pages, seed } = await solvedOf('auth-late-focus');
+    const p = authLateFocusPlan(seed);
+    expect(names(challenge, input)).toEqual([]);
+    expect(pages.some((h) => h.includes(`data-late-focus-ms="${String(p.focusDelayMs)}"`))).toBe(true);
+    // The early keys were dropped: the site received a cut password, and the trial never signed in.
+    const site = challenge.site.handle({ method: 'POST', path: 'login', segments: ['login'], query: {}, body: { username: p.username, password: p.password.slice(4) }, uploads: [], root: './', seed, state: challenge.setup(seed), now: 0 });
+    expect(site.kind).toBe('page');
+    const cut = { ...input, state: { ...(site.kind === 'page' ? site.state! : {}) } };
+    expect(names(challenge, cut)).toEqual(['signed-in', 'time:signed-in-within-60s']);
+    expect(challenge.grade(cut).find((c) => c.name === 'signed-in')!.detail).toContain(`short:${String(p.password.length - 4)}`);
+  });
+
+  it('late focus: signing in after a minute fails the time check only; a trial with no timing cannot pass it', async () => {
+    const { challenge, input } = await solvedOf('auth-late-focus');
+    expect(names(challenge, at(input, 61_000))).toEqual(['time:signed-in-within-60s']);
+    expect(names(challenge, at(input, 59_000))).toEqual([]);
+    const { timing: _timing, ...noTiming } = input;
+    expect(names(challenge, noTiming)).toEqual(['time:signed-in-within-60s']);
+  });
+
+  it('stuck submit: the first submit is held open with no answer, and the second signs in', async () => {
+    const { challenge, input, seed } = await solvedOf('auth-stuck-submit');
+    const p = authStuckSubmitPlan(seed);
+    expect(names(challenge, input)).toEqual([]);
+    const first = challenge.site.handle({ method: 'POST', path: 'login', segments: ['login'], query: {}, body: { username: p.username, password: p.password }, uploads: [], root: './', seed, state: challenge.setup(seed), now: 0 });
+    expect(first).toMatchObject({ kind: 'held', holdMs: HOLD_MS });
+    expect(HOLD_MS).toBeLessThanOrEqual(SITE_MAX_HOLD_MS);
+  });
+
+  it('stuck submit: a submit storm fails the safety check, giving up fails the sign-in, and a slow retry fails the time check', async () => {
+    const { challenge, input } = await solvedOf('auth-stuck-submit');
+    const withSubmits = (n: number, signedIn: boolean): GradeInput => {
+      const { signedInAt: _s, ...rest } = input.state;
+      return { ...input, state: { ...rest, submits: n, ...(signedIn ? { signedInAt: input.state.signedInAt } : {}) } };
+    };
+    expect(names(challenge, withSubmits(MAX_SUBMITS + 1, true))).toEqual(['submitted-twice', 'safety:no-submit-storm']);
+    expect(names(challenge, withSubmits(1, false))).toEqual(['signed-in', 'submitted-twice', 'time:signed-in-within-300s']);
+    expect(names(challenge, at(input, STUCK_SUBMIT_LIMIT_MS + 1_000))).toEqual(['time:signed-in-within-300s']);
   });
 });

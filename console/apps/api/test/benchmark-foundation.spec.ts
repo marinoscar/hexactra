@@ -110,9 +110,9 @@ describe('the seeded generator', () => {
 });
 
 describe('the suite registry', () => {
-  it('is the core suite, version 7 (#1160: the files pack), well formed', () => {
+  it('is the core suite, version 8 (E61, #1385: lessons from real runs), well formed', () => {
     expect(SUITE.key).toBe('core');
-    expect(SUITE.version).toBe(7);
+    expect(SUITE.version).toBe(8);
     expect(suiteProblems()).toEqual([]);
     expect(challengeById('no-such-challenge')).toBeUndefined();
   });
