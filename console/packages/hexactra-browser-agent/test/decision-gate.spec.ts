@@ -5,7 +5,7 @@
 // - The decision model never maps an option to typing, and `wait` is a step the model is never offered.
 import { planTool, ToolRegistry, GatePipeline, defineRunnerTool, type DecisionGatePort, type DecisionRecord, type LoopProfile } from '@marinoscar/hexactra-agent';
 import { runLoop } from '@marinoscar/hexactra-agent/engine';
-import { FakeDecisionPort, ScriptedModel } from '@marinoscar/hexactra-agent/testing';
+import { FakeDecisionPort, ScriptedModel, TEST_DECISION_THRESHOLDS } from '@marinoscar/hexactra-agent/testing';
 import { z } from 'zod';
 
 import type { BrowserContext } from '../src/context';
@@ -43,7 +43,7 @@ function setup(answer: string) {
   const rows: DecisionRecord[] = [];
   let rounds = 0;
   // One decision-model round, then the LLM finishes.
-  const gate: DecisionGatePort = { port: fake, live: ['d1'], enabled: async () => rounds++ === 0, record: (r) => void rows.push(...r) };
+  const gate: DecisionGatePort = { port: fake, live: ['d1'], enabled: async () => rounds++ === 0, record: (r) => void rows.push(...r), thresholds: TEST_DECISION_THRESHOLDS };
   (run.ctx.ports as { decision?: DecisionGatePort }).decision = gate;
   const profile: LoopProfile<BrowserContext> = {
     instructions: 'Test agent.',

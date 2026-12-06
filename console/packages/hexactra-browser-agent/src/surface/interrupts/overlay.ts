@@ -1,7 +1,9 @@
 // A modal that covers the target and has exactly one close control (E46.15). Two or more controls it cannot tell apart: not dismissed.
 import type { PageSnapshot } from './snapshot';
 
-const CLOSE = /^(close|×|x|dismiss|no thanks|not now|maybe later|skip)$/i;
+/** A close control's whole label (E46.15); the decision model's banner route (E62.10) reads the same list. */
+export const OVERLAY_CLOSE_LABEL = /^(close|×|x|dismiss|no thanks|not now|maybe later|skip)$/i;
+const CLOSE = OVERLAY_CLOSE_LABEL;
 
 export function detectOverlay(p: PageSnapshot): { close: string } | null {
   const dialogs = new Set(p.elements.filter((e) => e.role === 'dialog' || e.role === 'alertdialog').map((e) => e.name ?? ''));
