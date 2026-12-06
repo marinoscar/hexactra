@@ -136,7 +136,7 @@ export class ListBenchmarksQueryDto extends createZodDto(listBenchmarksQuerySche
 export const benchmarkListSchema = z.object({ items: z.array(benchmarkSchema), total: z.number().int() });
 export class BenchmarkListResponseDto extends createZodDto(benchmarkListSchema) {}
 
-export const trialCheckSchema = z.object({ name: z.string(), pass: z.boolean(), detail: z.string().optional() });
+export const trialCheckSchema = z.object({ name: z.string(), pass: z.boolean(), detail: z.string().optional(), unsupported: z.boolean().optional().describe('Not checked on this node (E61.7): an `input:` check where the node cannot type with its own keyboard and mouse. Neither passed nor failed.') });
 
 /** The statuses of a run's recording (`RunRecording.status`, epic #755). */
 export const TRIAL_RECORDING_STATUSES = ['recording', 'processing', 'ready', 'failed'] as const;

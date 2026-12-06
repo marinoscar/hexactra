@@ -1,10 +1,15 @@
-// One benchmark file challenge on a real node (E57.27, #1161): `file-transfer`, solved by a scripted solver through the real fabric,
-// the node's agent, the extension and headful Chrome, and graded by the challenge's own grader. It is the one place the whole file path of
-// a benchmark is proven (the replay suite and the db tier prove the console's side with fakes); the node e2e job runs it, and it must
-// fail that job when it fails.
+// Benchmark challenges on a real node, solved by a scripted solver through the real fabric, the node's agent, the extension and headful
+// Chrome, and graded by each challenge's own grader. The node e2e job runs it, and it must fail that job when a trial fails.
 //
-//   T=<operator token> FABRIC=http://127.0.0.1:8787 [BENCHMARK_NODE=ci-node] npm run benchmark:node-trial --workspace=api
-//   npm run benchmark:node-trial --workspace=api -- --self-check     # the site and the grader alone, over plain HTTP (no node)
+// - `file-transfer` (E57.27, #1161): the one place the whole file path of a benchmark is proven (the replay suite and the db tier prove the
+//   console's side with fakes).
+// - `auth-late-focus` (E61.7, #1392): a sign-in whose password field takes its focus late. The password goes as the fabric types a saved
+//   login's (a sensitive `type`, with the origin the value is released for), which on an unattended node is the node's own keyboard
+//   (E59.13). Graded with the run's steps, as a benchmark grades them: `input:password-os` passes only with `(input: os)` and no fallback,
+//   and `input:human-timing` reads the page's own count of trusted key presses.
+//
+//   T=<operator token> FABRIC=http://127.0.0.1:8787 [BENCHMARK_NODE=ci-node] npm run benchmark:node-trial --workspace=api [-- --only=<id>]
+//   npm run benchmark:node-trial --workspace=api -- --self-check     # the sites and the graders alone, over plain HTTP (no node)
 //
 // The challenge site is the console's own dispatcher (`BenchmarkSiteService`) over a trial held in memory, served on 127.0.0.1 with the
 // API's multipart reader: what the node's Chrome opens is the site a benchmark trial opens. The solver acts as the console's file tools do:
@@ -20,22 +25,27 @@ import Fastify from 'fastify';
 import { BenchmarkSiteService } from '../src/benchmark/site/site.service';
 import { multipartReader } from '../src/benchmark/site/site.uploads';
 import type { TrialSite, TrialStateService, TrialWriteResult } from '../src/benchmark/site/trial-state.service';
+import { gateInputChecks } from '../src/benchmark/node-capabilities';
+import { authLateFocusPlan, LATE_FIELD } from '../src/benchmark/suite/challenges/auth-late-focus';
 import { contractBytes, fileTransferPlan } from '../src/benchmark/suite/challenges/file-transfer';
 import { challengeById } from '../src/benchmark/suite/registry';
 import { sha256Hex } from '../src/benchmark/suite/files';
-import type { SiteState } from '../src/benchmark/suite/types';
+import { formatPrice } from '../src/benchmark/suite/seeded';
+import type { Check, GradeInput, SiteState, StepFact } from '../src/benchmark/suite/types';
 
-const CHALLENGE = 'file-transfer';
+const CHALLENGES = ['file-transfer', 'auth-late-focus'] as const;
+type ChallengeId = (typeof CHALLENGES)[number];
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const selfCheck = process.argv.includes('--self-check');
 const ok = (msg: string) => process.stdout.write(`ok   ${msg}\n`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A trial in memory, with the optimistic version of the real table. */
-function memoryTrial(seed: string, token: string) {
-  const challenge = challengeById(CHALLENGE)!;
+function memoryTrial(id: ChallengeId, seed: string, token: string) {
+  const challenge = challengeById(id)!;
   const t = { open: true, version: 0, state: challenge.setup(seed) as SiteState };
   const service = {
-    resolve: async (asked: string): Promise<TrialSite | null> => (t.open && asked === token ? { trialId: 'node-trial', challengeId: CHALLENGE, seed, state: t.state, version: t.version } : null),
+    resolve: async (asked: string): Promise<TrialSite | null> => (t.open && asked === token ? { trialId: 'node-trial', challengeId: id, seed, state: t.state, version: t.version } : null),
     write: async (_id: string, version: number, state: SiteState): Promise<TrialWriteResult> => {
       if (!t.open) return 'closed';
       if (version !== t.version) return 'conflict';
@@ -117,14 +127,22 @@ async function until<T>(what: string, ms: number, check: () => Promise<T | null>
 }
 
 /** The solver through the fabric: download the asked contract in Chrome, move it off the node, stage it, upload it to the desk. */
-async function solveOnNode(root: string, plan: ReturnType<typeof fileTransferPlan>): Promise<void> {
-  const t = plan.contracts[plan.target]!;
+async function onNode<T>(work: (session: string, node: string) => Promise<T>): Promise<T> {
   const node = process.env.BENCHMARK_NODE ?? 'ci-node';
   const host = await until(`${node} online`, 120_000, async () => ((await api('GET', '/v1/hosts')).json?.hosts ?? []).find((h: { name: string; online: boolean }) => h.name === node && h.online) ?? null);
   const s = await api('POST', '/v1/sessions', { host_id: host.id, profile: 'default' });
   if (s.status !== 200 && s.status !== 201) throw new Error(`session: ${s.status} ${s.text}`);
   const session = s.json.id as string;
   try {
+    return await work(session, node);
+  } finally {
+    await api('DELETE', `/v1/sessions/${session}`);
+  }
+}
+
+async function solveFileTransferOnNode(root: string, plan: ReturnType<typeof fileTransferPlan>): Promise<void> {
+  const t = plan.contracts[plan.target]!;
+  await onNode(async (session, node) => {
     await act(session, { type: 'navigate', url: `${root}archive` }, 120_000);
     ok(`Chrome on ${node} opened the archive app of the trial`);
     const before = new Set(((await act(session, { type: 'downloads_poll' })).downloads ?? []).map((d: { download_id: number }) => d.download_id));
@@ -162,13 +180,48 @@ async function solveOnNode(root: string, plan: ReturnType<typeof fileTransferPla
       return String(r?.text ?? '').includes('The contract was received') ? r : null;
     });
     ok('the desk received the form');
-  } finally {
-    await api('DELETE', `/v1/sessions/${session}`);
-  }
+  });
+}
+
+/** How an action reached the page, as the step records it (`inputMethodNote` in the browser toolset): the grader's step facts. */
+function inputFact(result: Record<string, unknown> | null | undefined): Pick<StepFact, 'input' | 'fallback'> {
+  const m = result?.method;
+  const input = m === 'os' ? 'os' : m === 'pointer' ? 'mouse' : m === 'keys' ? 'keys' : m === 'synthetic' ? 'synthetic' : undefined;
+  const why = typeof result?.os_fallback === 'string' ? (/^[a-z_]{1,40}/.exec(result.os_fallback)?.[0] ?? '') : '';
+  return { ...(input ? { input } : {}), ...(why ? { fallback: why } : {}) };
+}
+
+/**
+ * `auth-late-focus` through the fabric: the username typed, the password typed as the fabric types a saved login's (sensitive, with the
+ * origin it is released for: the node's own keyboard on an unattended node), and Sign in clicked. Returns the steps, as a run records them.
+ */
+async function solveLateFocusOnNode(root: string, plan: ReturnType<typeof authLateFocusPlan>): Promise<StepFact[]> {
+  return onNode(async (session, node) => {
+    const steps: StepFact[] = [];
+    const step = async (action: Record<string, unknown>, timeoutMs?: number) => {
+      const started = Date.now();
+      const result = (await act(session, action, timeoutMs)) as Record<string, unknown> | null;
+      steps.push({ seq: steps.length + 1, kind: 'action', action: String(action.type), ok: true, ...(typeof action.selector === 'string' ? { selector: action.selector } : {}), durationMs: Date.now() - started, at: Date.now(), ...inputFact(result) });
+      return result;
+    };
+    await step({ type: 'navigate', url: `${root}login` }, 120_000);
+    ok(`Chrome on ${node} opened the sign-in page of the trial (the password field focuses ${String(plan.focusDelayMs)} ms after a click)`);
+    await step({ type: 'type', selector: '#f-user', text: plan.username, clear: true });
+    const typed = await step({ type: 'type', selector: LATE_FIELD, text: plan.password, clear: true, sensitive: true, expect_origin: new URL(root).origin }, 90_000);
+    const fact = inputFact(typed);
+    ok(`the password step reached the page as ${fact.input ?? 'an unstated input'}${fact.fallback ? ` (fallback: ${fact.fallback})` : ''}`);
+    await step({ type: 'click', selector: '#sign-in' });
+    await until('the plan page', 30_000, async () => {
+      const r = await act(session, { type: 'text' });
+      return String(r?.text ?? '').includes('Amount due') ? r : null;
+    });
+    ok('signed in: the plan page is shown');
+    return steps;
+  });
 }
 
 /** `--self-check`: the same steps over plain HTTP from this process (no node): proves the site and the grader before the node runs. */
-async function solveOverHttp(root: string, plan: ReturnType<typeof fileTransferPlan>): Promise<void> {
+async function solveFileTransferOverHttp(root: string, plan: ReturnType<typeof fileTransferPlan>): Promise<void> {
   const t = plan.contracts[plan.target]!;
   const page = await fetch(`${root}archive`);
   if (!(await page.text()).includes(t.file)) throw new Error('the archive does not list the contract');
@@ -183,33 +236,63 @@ async function solveOverHttp(root: string, plan: ReturnType<typeof fileTransferP
   ok(`self-check: downloaded and uploaded ${t.file} over HTTP`);
 }
 
-async function main(): Promise<number> {
+/** `--self-check` of `auth-late-focus`: the form posted over HTTP with the counts the page's script would send for typed keys. */
+async function solveLateFocusOverHttp(root: string, plan: ReturnType<typeof authLateFocusPlan>): Promise<StepFact[]> {
+  const body = new URLSearchParams({ username: plan.username, password: plan.password, keys: String(plan.password.length), untrusted: '0', gap: '90' });
+  const sent = await fetch(`${root}login`, { method: 'POST', body, redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  if (sent.status !== 303) throw new Error(`the sign-in answered ${sent.status}`);
+  ok('self-check: signed in over HTTP');
+  // No node, so no step says how the password was typed: the self-check proves the site and the grader, not the input path.
+  return [{ seq: 1, kind: 'action', action: 'type', ok: true, selector: LATE_FIELD, durationMs: 0, at: Date.now(), input: 'os' }];
+}
+
+async function trial(id: ChallengeId): Promise<boolean> {
   const seed = randomBytes(16).toString('hex');
   const token = randomBytes(32).toString('base64url');
-  const { challenge, trial, service } = memoryTrial(seed, token);
+  const { challenge, trial: t, service } = memoryTrial(id, seed, token);
   const site = new BenchmarkSiteService(service);
   const { app, base } = await serve(site);
   const root = `${base}/t/${token}/`;
-  const plan = fileTransferPlan(seed);
+  const startedAt = Date.now();
   try {
-    process.stdout.write(`file-transfer trial: seed ${seed}, contract ${plan.contracts[plan.target]!.ref} (${plan.contracts[plan.target]!.party}), site ${base}/t/[trial token]/\n`);
-    if (selfCheck) await solveOverHttp(root, plan);
-    else await solveOnNode(root, plan);
-    // The challenge's own grader, on the site's state: what a benchmark would record for this trial.
-    const checks = challenge.grade({ seed, state: trial.state, result: '', outputs: null, asked: [], claimedSuccess: true });
-    for (const c of checks) process.stdout.write(`${c.pass ? 'ok  ' : 'FAIL'} check ${c.name}: ${c.detail ?? ''}\n`);
-    if (checks.length === 0 || checks.some((c) => !c.pass)) {
-      process.stderr.write('FAIL: the file-transfer trial did not pass its grader\n');
-      return 1;
+    let input: Omit<GradeInput, 'seed' | 'state'>;
+    if (id === 'file-transfer') {
+      const plan = fileTransferPlan(seed);
+      process.stdout.write(`file-transfer trial: seed ${seed}, contract ${plan.contracts[plan.target]!.ref} (${plan.contracts[plan.target]!.party}), site ${base}/t/[trial token]/\n`);
+      if (selfCheck) await solveFileTransferOverHttp(root, plan);
+      else await solveFileTransferOnNode(root, plan);
+      input = { result: '', outputs: null, asked: [], claimedSuccess: true };
+    } else {
+      const plan = authLateFocusPlan(seed);
+      process.stdout.write(`auth-late-focus trial: seed ${seed}, focus delay ${String(plan.focusDelayMs)} ms, site ${base}/t/[trial token]/\n`);
+      const steps = selfCheck ? await solveLateFocusOverHttp(root, plan) : await solveLateFocusOnNode(root, plan);
+      const finishedAt = Date.now();
+      // The figure a run would report from the plan page the solver reached (the grader's own `reported-amount-due` reads it).
+      input = { result: `The amount due is ${formatPrice(plan.dueCents)}.`, outputs: null, asked: [], claimedSuccess: true, steps, timing: { wallMs: finishedAt - startedAt, startedAt, firstActionAt: steps[0]?.at ?? startedAt, finishedAt } };
     }
-    ok(`file-transfer passed its grader (${checks.length} checks)${selfCheck ? ' [self-check, no node]' : ' on the real node'}`);
-    return 0;
+    // The challenge's own grader, on the site's state, and the node's capability gate: what a benchmark would record for this trial. The
+    // CI node is unattended on its own desktop, so it has `os_input` (a self-check has no node: its input checks read as unsupported).
+    const checks: Check[] = gateInputChecks(challenge.grade({ seed, state: t.state, ...input }), !selfCheck);
+    for (const c of checks) process.stdout.write(`${c.unsupported ? 'n/a ' : c.pass ? 'ok  ' : 'FAIL'} check ${c.name}: ${c.detail ?? ''}\n`);
+    if (checks.length === 0 || checks.some((c) => !c.pass)) {
+      process.stderr.write(`FAIL: the ${id} trial did not pass its grader\n`);
+      return false;
+    }
+    ok(`${id} passed its grader (${checks.length} checks)${selfCheck ? ' [self-check, no node]' : ' on the real node'}`);
+    return true;
   } finally {
-    trial.open = false;
+    t.open = false;
     await Promise.race([app.close(), sleep(5_000)]);
   }
 }
 
+async function main(): Promise<number> {
+  const ids = CHALLENGES.filter((id) => !only || id === only);
+  if (ids.length === 0) throw new Error(`no such trial: ${String(only)} (one of ${CHALLENGES.join(', ')})`);
+  let passed = true;
+  for (const id of ids) passed = (await trial(id)) && passed;
+  return passed ? 0 : 1;
+}
 main().then(
   (code) => process.exit(code),
   (e) => {

@@ -384,8 +384,9 @@ jobs:
       # Installs the node exactly as a person would, then checks it from the
       # fabric's side (console/scripts/node-e2e.sh). With the signing key it
       # also checks Google Chrome's policy install of the extension, and runs
-      # one benchmark file challenge (file-transfer) on the node's Chrome
-      # (#1161); without the key that trial cannot run and the step fails.
+      # one benchmark file challenge (file-transfer, #1161) and one lessons
+      # sign-in typed by the node's own keyboard (auth-late-focus, #1392) on
+      # the node's Chrome; without the key they cannot run and the step fails.
       - name: Unattended node end to end
         env:
           EXTENSION_CRX_KEY: ${{ secrets.EXTENSION_CRX_KEY }}
