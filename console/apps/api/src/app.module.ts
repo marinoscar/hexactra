@@ -56,6 +56,8 @@ import { AiHelpersModule } from './ai-helpers/helper-models';
 import { McpConnectionsModule } from './connections/mcp/mcp.module';
 // After everything else, so the benchmark routes (E44) follow the others in the generated OpenAPI document.
 import { BenchmarkModule } from './benchmark/benchmark.module';
+// The decision model's settings (E62.15): after everything else, so its routes follow the others in the generated OpenAPI document.
+import { DecisionModelModule } from './decision-model/decision-model.module';
 
 /**
  * The root module: framework modules, the platform (src/platform/platform.ts)
@@ -124,6 +126,9 @@ import { BenchmarkModule } from './benchmark/benchmark.module';
     BenchmarkModule,
     // Skills (#1008): the owner's playbooks for the agent. Last, so its routes follow the others in the OpenAPI document.
     SkillsModule,
+    // The decision model (epic E62, experimental, off by default at every level): the administrator's and the user's settings, and the rule
+    // that resolves a run's agent mode. Last, so its routes follow the others in the OpenAPI document.
+    DecisionModelModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },
