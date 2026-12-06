@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { effectiveOnDelete, readSchemaDatamodel } from '@marinoscar/platform-api/testing';
 
 /** Run-id columns with no foreign key, each cleared by `RunDeleteService`. Adding one means handling it there. */
-const PLAIN_RUN_ID_COLUMNS = ['AgentFile.runId', 'ApprovalRule.lastUsedRunId', 'ApprovalRuleUse.runId', 'KgProcedureVersion.sourceRunId', 'KgSignInRoutine.sourceRunId', 'MailTriggerEvent.runId', 'McpActivity.runId', 'Memory.sourceRunId', 'PasskeyCredential.createdByRunId', 'SecretsActivity.runId', 'TaskHealth.lastRunId', 'TaskHealth.notifiedRunId', 'TaskSchedule.lastRunId'];
+const PLAIN_RUN_ID_COLUMNS = ['AgentFile.runId', 'ApprovalRule.lastUsedRunId', 'ApprovalRuleUse.runId', 'DmComparison.firstRunId', 'DmComparison.secondRunId', 'KgProcedureVersion.sourceRunId', 'KgSignInRoutine.sourceRunId', 'MailTriggerEvent.runId', 'McpActivity.runId', 'Memory.sourceRunId', 'PasskeyCredential.createdByRunId', 'SecretsActivity.runId', 'TaskHealth.lastRunId', 'TaskHealth.notifiedRunId', 'TaskSchedule.lastRunId'];
 
 /**
  * Foreign keys to Run that are ON DELETE SET NULL on purpose (a batch row, E51.1, keeps its status after its run is deleted): the row outlives
