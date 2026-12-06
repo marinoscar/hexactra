@@ -337,6 +337,9 @@ model Run {
   // composed from app:benchmarks.prisma
   benchmarkTrials BenchmarkTrial[]
 
+  // composed from app:decision-model-rounds.prisma
+  dmRoundStates DmRoundState[]
+
   // composed from app:decision-model-usage.prisma
   dmRunUsage DmRunUsage[]
 

@@ -2,6 +2,7 @@ import { Alert, Box, Button, Collapse, FormControlLabel, Paper, Stack, Switch, T
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useId, useState } from 'react';
 
+import { CaptureRoundsSwitch } from '../components/CaptureRoundsSwitch';
 import { RETENTION_MAX_DAYS, RETENTION_MAX_PER_TASK, SPEND_WINDOW_DAYS, type RetentionLimits, type RetentionPreview, type RetentionSettings } from '../types/retention';
 import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, aboveBottomBar, formatCost, formatDateTime, useApiAction, useConfirm } from '../ui';
 
@@ -348,6 +349,13 @@ export function RunHistorySettingsPage() {
             Apply now
           </Button>
         </Stack>
+      </Paper>
+      {/* E62.3 (#1398): the owner's opt-in masked round record, kept with (and deleted with) the runs above. */}
+      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mt: 3 }}>
+        <Typography variant="subtitle2" component="h2" gutterBottom>
+          What the agent saw
+        </Typography>
+        <CaptureRoundsSwitch disabled={!canSave} />
       </Paper>
     </PageContainer>
   );

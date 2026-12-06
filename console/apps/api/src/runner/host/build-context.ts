@@ -30,6 +30,8 @@ import { BrowserError } from '@marinoscar/hexactra-browser-agent/browser-port';
 import { connectionGate } from './gates/connection-gate';
 import { registerRunTools } from './run-tools';
 import { assembleRunInput, observeRunRound } from './round-input';
+import { roundStateView } from '@marinoscar/hexactra-browser-agent/round';
+import { roundStatesPortFor } from './round-states-port';
 import { attachableLine, expectsLine, offersBrowser, runContextLines, runInstructions } from './toolbox-line';
 import { tabsLine } from '@marinoscar/hexactra-browser-agent/page';
 import { mcpToolset } from './tools/connections/mcp';
@@ -155,6 +157,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const observer = isolated ? undefined : await kgraphObserverFor(d, userId, run, false, (tool, args) => surfaceCapture(browser, browserState, tool, args));
   // E58.23: a sign-in the owner gives on a card is saved as it is typed (save on entry): no watch for the sign-in to work, no end-of-run card.
   const observerPort = observer;
+  // E62.3: the owner's opt-in masked round record (an isolated trial: only when its benchmark asked). Off: no port, and the loop calls nothing.
+  const roundStates = await roundStatesPortFor(d, userId, run);
   const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
@@ -169,6 +173,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     approvals: approvalPort({ d, userId, orgId, run, currentUrl: () => currentUrlOf(browser), hasBrowser: () => Boolean(sessionRef.id) }),
     pictures: picturesPort({ d, userId, runId: run.id, memory, browser, masking, hasBrowser: () => Boolean(sessionRef.id) }),
     ...(observerPort ? { observer: observerPort } : {}),
+    ...(roundStates ? { roundStates } : {}),
   };
   const browserState: BrowserState = { labels: new Map(), marks: new Map(), view: null };
   const identityParams = readRunInputs(run.inputs)?.identity ?? [];
@@ -320,6 +325,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     wrapUpNote: (c) => outputsWrapUpNote(c.ext.outputs),
     // E58.9: a run stuck on a page asks the owner to take over instead of failing, when it has a browser. Never a benchmark trial (a measurement).
     canTakeOver: (c) => !isolated && offersBrowser(registry, c) && c.ext.browser.hasSession?.() !== false,
+    // E62.3: what a round showed the model, for the round record. Only with the record on; otherwise the profile is as before.
+    ...(roundStates ? { roundState: (c: HostContext, o: Parameters<typeof roundStateView>[1]) => roundStateView(c as never, o) } : {}),
   };
   return { loop, ctx, profile };
 }
