@@ -5,7 +5,7 @@
 // - The page's script (assets/benchmark-site/auth-late-focus.js): a click on the password field takes no focus at first; the field
 //   focuses itself `focusDelayMs` later (seeded, 0.8 to 1.5 s). Every key typed before then is dropped.
 // - The server refuses a password that is not exactly the fixture one, so a password typed too early (its first characters lost) does
-//   not sign in. Three refusals are allowed before the page asks to wait; nothing locks.
+//   not sign in. A refusal is recorded (`attempts`, a cut password as `short:<length>`), and nothing locks.
 // - Graded on: signed in, the account figure reported, `time:signed-in-within-60s` (from the run's start, E61.2).
 //
 // The username and password are FIXTURE credentials of this trial's site, derived from the seed and written in the goal, like
