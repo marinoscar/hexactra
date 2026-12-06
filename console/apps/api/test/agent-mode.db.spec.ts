@@ -249,7 +249,7 @@ describe('both switches on', () => {
   it('a benchmark trial stays Standard and records nothing, whatever the user default', async () => {
     await userSwitch(owner, true, 'decision_model');
     const db = prisma.forUser({ userId: owner.userId });
-    const run = await db.run.create({ data: { userId: owner.userId, goal: 'Solve the challenge', trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId: 'b', trialId: 't', allowedDomains: ['bench.example.test'] }) as never } });
+    const run = await db.run.create({ data: { userId: owner.userId, goal: 'Solve the challenge', trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId: 'b', trialId: 't', allowedDomains: ['bench.example.test'], confirmRiskyActions: false }) as never } });
     const snap = await snapshotOf(owner, run.id);
     expect('decisionModel' in snap).toBe(false);
     expect(await dmRun(owner, run.id)).toBeNull();
