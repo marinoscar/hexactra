@@ -12,6 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 
+import { pickerName, pickerPolicies } from '../policies/format';
 import { usePolicyCatalog } from '../policies/usePolicyCatalog';
 import { machineState, type FleetHost } from '../types/fleet';
 import { useFleetHosts } from './MachinePicker';
@@ -102,8 +103,10 @@ export function ChatOptions({ policyId, hostId, hostFallback, onChange, onOpenSe
 
   let content: ReactNode;
   if (view === 'policy') {
-    const builtins = catalog.policies.filter((p) => p.builtin);
-    const own = catalog.policies.filter((p) => !p.builtin);
+    // Only the policies that are on, plus this chat's own choice marked "(off)" (#1453).
+    const offered = pickerPolicies(catalog.policies, policyId);
+    const builtins = offered.filter((p) => p.builtin);
+    const own = offered.filter((p) => !p.builtin);
     content = (
       <>
         {header('Agent policy')}
@@ -116,7 +119,7 @@ export function ChatOptions({ policyId, hostId, hostFallback, onChange, onOpenSe
           {builtins.map((p) => (
             <ListItemButton key={p.id} sx={ROW} selected={policyId === p.id} onClick={() => pickPolicy(p.id)}>
               {check(policyId === p.id)}
-              <ListItemText primary={p.name} />
+              <ListItemText primary={pickerName(p)} />
               <LockOutlinedIcon fontSize="inherit" sx={{ color: 'text.secondary' }} aria-hidden />
             </ListItemButton>
           ))}
@@ -124,7 +127,7 @@ export function ChatOptions({ policyId, hostId, hostFallback, onChange, onOpenSe
           {own.map((p) => (
             <ListItemButton key={p.id} sx={ROW} selected={policyId === p.id} onClick={() => pickPolicy(p.id)}>
               {check(policyId === p.id)}
-              <ListItemText primary={p.name} />
+              <ListItemText primary={pickerName(p)} />
             </ListItemButton>
           ))}
         </List>

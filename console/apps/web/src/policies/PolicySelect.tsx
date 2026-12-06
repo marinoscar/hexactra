@@ -2,7 +2,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { Box, Link, ListSubheader, MenuItem, TextField, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
-import { policyLine } from './format';
+import { pickerName, pickerPolicies, policyLine } from './format';
 import type { PolicyCatalog } from './usePolicyCatalog';
 
 export interface PolicySelectProps {
@@ -34,13 +34,15 @@ const NULL_VALUE = '__inherit__';
 /**
  * The policy picker of the task form and the schedule editor: "Default
  * (<name>)", then the built-ins, then the user's own policies, with a one-line
- * summary of the chosen one under it.
+ * summary of the chosen one under it. Only the policies that are on are
+ * offered, plus the chosen one marked "(off)" when it is off (#1453).
  */
 export function PolicySelect({ catalog, value, onChange, label = 'Policy', nullLabel = 'Default', nullPolicyId, manageLink, disabled, size, summary = true, error, id }: PolicySelectProps) {
   const inherited = catalog.byId(nullPolicyId === undefined ? catalog.defaultId : nullPolicyId);
   const chosen = value ? catalog.byId(value) : inherited;
-  const builtins = catalog.policies.filter((p) => p.builtin);
-  const own = catalog.policies.filter((p) => !p.builtin);
+  const offered = pickerPolicies(catalog.policies, value);
+  const builtins = offered.filter((p) => p.builtin);
+  const own = offered.filter((p) => !p.builtin);
   const unknown = value && !catalog.byId(value);
 
   return (
@@ -77,13 +79,13 @@ export function PolicySelect({ catalog, value, onChange, label = 'Policy', nullL
         {builtins.map((p) => (
           <MenuItem key={p.id} value={p.id}>
             <LockOutlinedIcon fontSize="inherit" sx={{ mr: 1, color: 'text.secondary' }} aria-hidden />
-            {p.name}
+            {pickerName(p)}
           </MenuItem>
         ))}
         {own.length > 0 && <ListSubheader>Your policies</ListSubheader>}
         {own.map((p) => (
           <MenuItem key={p.id} value={p.id}>
-            {p.name}
+            {pickerName(p)}
           </MenuItem>
         ))}
         {unknown && (

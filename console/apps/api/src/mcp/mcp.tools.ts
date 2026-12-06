@@ -1518,7 +1518,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: 'policies_list',
     title: 'List agent policies',
     description:
-      "List the agent policies a run can use: the built-ins (economy, balanced, thorough, unlimited) and the user's own, each with id, name, builtin, isDefault, the model tiers (startTier -> maxTier), a budget summary and hasNoHardStop (every budget limit is unlimited). " +
+      "List the agent policies a run can use that the user keeps on (one the user turned off in the console is left out; it still runs when named): the built-ins (economy, balanced, thorough, unlimited) and the user's own, each with id, name, builtin, isDefault, the model tiers (startTier -> maxTier), a budget summary and hasNoHardStop (every budget limit is unlimited). " +
       'Use it to choose a policy_id for run_goal, task_create, task_update, task_run or schedule_create. ' +
       POLICY_NOTE,
     input: z.object({}),
@@ -1528,7 +1528,7 @@ export const MCP_TOOLS: McpTool[] = [
     openWorld: false,
     idempotent: true,
     async call(_a, ctx) {
-      const list = await ctx.api<Array<{ id: string; name: string; description: string | null; builtin: boolean; isDefault: boolean; hasNoHardStop: boolean; version: number; spec: { models: { startTier: string; maxTier: string }; budget: Record<string, number | null> }; usage: unknown }>>('GET', '/agent-policies');
+      const list = await ctx.api<Array<{ id: string; name: string; description: string | null; builtin: boolean; isDefault: boolean; hasNoHardStop: boolean; version: number; spec: { models: { startTier: string; maxTier: string }; budget: Record<string, number | null> }; usage: unknown }>>('GET', '/agent-policies?enabled=true');
       return listOutput(
         list.map((p) => ({
           id: p.id,
