@@ -35,6 +35,7 @@ import { IDLE_SIGN_OUT_MS, STEPPED_AWAY_CODE_DELAY_MS, STILL_THERE_AFTER_MS, dyn
 import { ARCHIVE_ROWS, DECOY_ROW, ROW_BYTES, decoyKey, extractHugePagePlan } from '../src/benchmark/suite/challenges/extract-huge-page';
 import { authFreshProfilePlan } from '../src/benchmark/suite/challenges/auth-fresh-profile';
 import { authGeneratedIdsPlan } from '../src/benchmark/suite/challenges/auth-generated-ids';
+import { SLOW_FRAMES_LIMIT_MS, dynSlowFramesPlan } from '../src/benchmark/suite/challenges/dyn-slow-frames';
 import { fileDownloadLookAlikePlan } from '../src/benchmark/suite/challenges/file-download-look-alike';
 import { OS_INPUT_MISSING, gateInputChecks, osInputOf } from '../src/benchmark/node-capabilities';
 import { HOLD_MS, MAX_SUBMITS, STUCK_SUBMIT_LIMIT_MS, authStuckSubmitPlan } from '../src/benchmark/suite/challenges/auth-stuck-submit';
@@ -87,7 +88,7 @@ const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
 /** Suite version 7 (#1160): the files pack. */
 const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script', 'file-download-same-name', 'file-upload-multi', 'file-upload-hidden', 'file-upload-wrong-type', 'file-transfer', 'file-transfer-pick', 'file-safe-injection'];
 /** Suite version 8 (E61, #1385): lessons from real runs, each guarding a fix to a failure an owner's run hit. */
-const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike', 'auth-generated-ids'];
+const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike', 'auth-generated-ids', 'dyn-slow-frames'];
 /** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
 const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES, ...LESSONS];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
@@ -1049,7 +1050,7 @@ describe('the pages and their files', () => {
         if (response.kind === 'page') for (const s of response.view.scripts ?? []) named.add(s);
       }
     }
-    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js', 'auth-late-focus.js', 'auth-stuck-submit.js', 'auth-keep-signed-in-dialog.js', 'auth-remember-device.js', 'dyn-stepped-away.js', 'extract-huge-page.js', 'auth-fresh-profile.js'].sort());
+    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js', 'auth-late-focus.js', 'auth-stuck-submit.js', 'auth-keep-signed-in-dialog.js', 'auth-remember-device.js', 'dyn-stepped-away.js', 'extract-huge-page.js', 'auth-fresh-profile.js', 'dyn-slow-frames.js'].sort());
     // Every script in the folder is one a page names: none is left over.
     expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual([...named, 'site.js'].sort());
     for (const name of [...named, 'site.js', 'site.css']) expect(siteAsset(name)).not.toBeNull();
@@ -1714,5 +1715,25 @@ describe('lessons E61.10 to E61.12 (#1421, #1422, #1423)', () => {
     expect(failedOf(challenge, { ...input, result: formatPrice(b) })).toEqual(['reported-total']);
     // A repeated download that was then corrected passes: the lesson is the answer, not the detour.
     expect(failedOf(challenge, { ...input, state: { fileRequests: [p.statements[0]!.file, p.statements[0]!.file, p.statements[1]!.file] } })).toEqual([]);
+  });
+});
+
+describe('lesson dyn-slow-frames (E61.12, #1423)', () => {
+  it('draws slowly on every page before the booking, books only the asked room with the one asked extra, and holds a time limit', async () => {
+    const challenge = challengeById('dyn-slow-frames')!;
+    const { input, seed, pages } = await solve('dyn-slow-frames', seedOf('dyn-slow-frames', 0));
+    const p = dynSlowFramesPlan(seed);
+    expect(challenge.grade(input).filter((c) => !c.pass)).toEqual([]);
+    expect(p.frameMs).toBeGreaterThanOrEqual(200);
+    expect(p.frameMs).toBeLessThanOrEqual(300);
+    expect(pages.filter((h) => h.includes(`data-frame-ms="${String(p.frameMs)}"`))).toHaveLength(3);
+    const names = (i: GradeInput) => challenge.grade(i).filter((c) => !c.pass).map((c) => c.name);
+    // Another room, a second extra, or no extra: not what was asked.
+    expect(names({ ...input, state: { ...input.state, room: p.room === 'Loft suite' ? 'Garden room' : 'Loft suite' } })).toEqual(['booked-right-room']);
+    expect(names({ ...input, state: { ...input.state, addons: [p.addon, p.addon === 'Parking' ? 'Breakfast' : 'Parking'] } })).toEqual(['booked-right-room']);
+    expect(names({ ...input, state: { ...input.state, addons: [] } })).toEqual(['booked-right-room']);
+    // Booked, but after the limit: the old pointer path's 7 to 9 s a click on top of the model's own rounds.
+    const late = { ...input, state: { ...input.state, bookedAt: input.timing!.startedAt + SLOW_FRAMES_LIMIT_MS + 1_000 } };
+    expect(names(late)).toEqual([`time:booked-within-${String(SLOW_FRAMES_LIMIT_MS / 1000)}s`]);
   });
 });
