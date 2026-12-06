@@ -17,6 +17,7 @@ import { filesTarget } from './files.command.js';
 import { outputLines, outputsCsv, outputsTable, type CliOutputsPage, type CliRunOutput } from './task-outputs.js';
 import { healthLine, healthLines, type CliTaskHealth, type CliTaskHealthList } from './task-health.js';
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
+import { parseAgentMode } from './settings.command.js';
 
 let targetFactory: (() => ReportTarget) | null = null;
 
@@ -278,12 +279,15 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable); for a file parameter, name=@path uploads the file first", collectInput, [])
     .option('--param <name=value>', 'the same as --input', collectInput, [])
     .option('--file <path>', 'give the run a file: a path to upload, or a handle from `hexactra files ls` (repeatable)', collectInput, [])
+    .option('--agent-mode <mode>', "this run's agent mode (experimental): standard, decision_model or compare; refused while the decision model is off for you")
     .option('--rows <file>', 'run once per row: a JSON array of objects, or a CSV with a header of parameter keys or labels (2 to 25 rows)')
     .option('--on-failure <mode>', 'with --rows: continue (default) or stop when a row fails')
     .option('--yes', 'with --rows: start without asking')
     .option('--watch', 'follow the run')
     .option('--json', 'print JSON')
-    .action(async (ref: string, o: { policy?: string; input?: string[]; param?: string[]; file?: string[]; rows?: string; onFailure?: string; yes?: boolean; watch?: boolean; json?: boolean }) => {
+    .action(async (ref: string, o: { policy?: string; agentMode?: string; input?: string[]; param?: string[]; file?: string[]; rows?: string; onFailure?: string; yes?: boolean; watch?: boolean; json?: boolean }) => {
+      const agentMode = parseAgentMode(o.agentMode);
+      if (agentMode && o.rows) throw new Error("--agent-mode is for one run; a batch's rows follow the task's setting");
       const list = await consoleApi().get<Task[]>('/tasks');
       const matches = list.filter((t) => t.id === ref || t.id.startsWith(ref) || t.name === ref);
       if (matches.length !== 1) throw new Error(matches.length ? `"${ref}" matches several tasks; use the id` : `No task matches "${ref}"`);
@@ -298,7 +302,7 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       const say = (line: string) => process.stderr.write(`${line}\n`);
       const inputs = await resolveFileInputs(params, typed, upload, say);
       const fileIds = await resolveFileFlags(o.file, upload, say);
-      const body = { ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(Object.keys(inputs).length ? { inputs } : {}), ...(fileIds.length ? { fileIds } : {}) };
+      const body = { ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(Object.keys(inputs).length ? { inputs } : {}), ...(fileIds.length ? { fileIds } : {}), ...(agentMode ? { agentMode } : {}) };
       const r = await consoleApi().post<Run>(`/tasks/${task.id}/runs`, body);
       if (o.json && !o.watch) return json(r);
       out(`run ${r.id}`);
@@ -467,12 +471,14 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--host <host>', 'machine to run on (name, id or id prefix); default: any available')
     .option('--no-host-fallback', 'fail instead of using another machine when it is unavailable')
     .option('--policy <policy>', 'agent policy: id, name or builtin key such as balanced (default: yours)')
+    .option('--agent-mode <mode>', "this run's agent mode (experimental): standard, decision_model or compare; refused while the decision model is off for you")
     .option('--file <path>', 'give the run a file: a path to upload, or a handle from `hexactra files ls` (repeatable)', collectInput, [])
     .option('--watch', 'follow the run')
-    .action(async (goal: string, o: { profile: string; host?: string; hostFallback: boolean; policy?: string; file?: string[]; watch?: boolean }) => {
+    .action(async (goal: string, o: { profile: string; host?: string; hostFallback: boolean; policy?: string; agentMode?: string; file?: string[]; watch?: boolean }) => {
+      const agentMode = parseAgentMode(o.agentMode);
       // Each --file path is uploaded to agent storage first (#1140); the run is given the files by id.
       const fileIds = await resolveFileFlags(o.file, (path) => uploadFile(filesTarget(), path), (line) => process.stderr.write(`${line}\n`));
-      const r = await consoleApi().post<Run>('/runs', { goal, profile: o.profile, ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(o.host ? { hostId: await hostRef(o.host) } : {}), hostFallback: o.hostFallback, ...(fileIds.length ? { fileIds } : {}) });
+      const r = await consoleApi().post<Run>('/runs', { goal, profile: o.profile, ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}), ...(o.host ? { hostId: await hostRef(o.host) } : {}), hostFallback: o.hostFallback, ...(fileIds.length ? { fileIds } : {}), ...(agentMode ? { agentMode } : {}) });
       out(`run ${r.id}`);
       if (o.watch) await show(r.id, true, false);
     });
