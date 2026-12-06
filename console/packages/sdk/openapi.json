@@ -61601,6 +61601,16 @@
               "binding"
             ]
           },
+          "decisionModel": {
+            "type": "object",
+            "properties": {
+              "captureRounds": {
+                "description": "Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default.",
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": {}
+          },
           "notifications": {
             "type": "object",
             "propertyNames": {
@@ -62263,6 +62273,16 @@
             "required": [
               "binding"
             ]
+          },
+          "decisionModel": {
+            "type": "object",
+            "properties": {
+              "captureRounds": {
+                "description": "Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default.",
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": {}
           },
           "notifications": {
             "type": "object",
@@ -62989,6 +63009,22 @@
                         "secrets_provider"
                       ]
                     }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisionModel": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "captureRounds": {
+                    "description": "Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default.",
+                    "type": "boolean"
                   }
                 }
               },
@@ -70084,6 +70120,16 @@
                 "required": [
                   "binding"
                 ]
+              },
+              "decisionModel": {
+                "type": "object",
+                "properties": {
+                  "captureRounds": {
+                    "description": "Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default.",
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": {}
               },
               "notifications": {
                 "type": "object",

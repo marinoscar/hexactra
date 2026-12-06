@@ -12770,6 +12770,12 @@ export interface components {
                     [key: string]: "credential_store" | "secrets_provider";
                 };
             };
+            decisionModel?: {
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
+            };
             notifications?: {
                 [key: string]: {
                     [key: string]: boolean;
@@ -12933,6 +12939,12 @@ export interface components {
                     [key: string]: "credential_store" | "secrets_provider";
                 };
             };
+            decisionModel?: {
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
+            };
             notifications?: {
                 [key: string]: {
                     [key: string]: boolean;
@@ -13082,6 +13094,10 @@ export interface components {
                 keys?: {
                     [key: string]: "credential_store" | "secrets_provider";
                 };
+            } | null;
+            decisionModel?: {
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
             } | null;
             notifications?: {
                 [key: string]: {
@@ -14654,6 +14670,12 @@ export interface components {
                     keys?: {
                         [key: string]: "credential_store" | "secrets_provider";
                     };
+                };
+                decisionModel?: {
+                    /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                    captureRounds?: boolean;
+                } & {
+                    [key: string]: unknown;
                 };
                 notifications?: {
                     [key: string]: {
