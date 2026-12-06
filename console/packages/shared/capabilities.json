@@ -2594,6 +2594,49 @@
         "/files",
         "/runs/:id"
       ]
+    },
+    {
+      "id": "decision_model.settings",
+      "description": "Your decision model settings (experimental, E62): whether your runs may use it (off by default) and your default way of running (Standard, Decision model or Compare); hidden while the administrator's switch is off",
+      "rest": [
+        "GET /api/me/decision-model",
+        "PUT /api/me/decision-model"
+      ],
+      "cli": [
+        "settings decision-model show",
+        "settings decision-model set"
+      ],
+      "mcp": {
+        "none": "Deliberate: the switches are the owner's, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the decision model is set in the web app or the CLI"
+      },
+      "web": [
+        "/settings/decision-model"
+      ]
+    },
+    {
+      "id": "decision_model.admin",
+      "description": "Allow or stop the decision model for the whole deployment (a kill switch), choose its backend (OpenAI Decisions by default) and model, see whether the backend has a key, and test it (administrators)",
+      "rest": [
+        "GET /api/admin/decision-model",
+        "PUT /api/admin/decision-model",
+        "POST /api/admin/decision-model/test"
+      ],
+      "cli": [
+        "settings decision-model admin",
+        "settings decision-model test"
+      ],
+      "mcp": {
+        "none": "Deliberate: no hosted AI app or MCP client changes a deployment setting"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; deployment settings are set in the web app"
+      },
+      "web": [
+        "/admin/settings/decision-model"
+      ]
     }
   ]
 }

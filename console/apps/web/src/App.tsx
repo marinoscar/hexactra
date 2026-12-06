@@ -106,6 +106,9 @@ import { KgraphPage } from './pages/KgraphPage';
 import { KgraphProcedurePage } from './pages/KgraphProcedurePage';
 import { KgraphSettingsPage } from './pages/KgraphSettingsPage';
 import { KgraphStatusProvider, useKgraphFeature } from './kgraph/KgraphStatusProvider';
+import { DecisionModelStatusProvider, useDecisionModelFeature } from './decisionModel/DecisionModelStatusProvider';
+import { DecisionModelAdminPage } from './pages/DecisionModelAdminPage';
+import { DecisionModelSettingsPage } from './pages/DecisionModelSettingsPage';
 import { AppPlatformHost } from './platformHost';
 import {
   beforeLogout,
@@ -133,6 +136,8 @@ registerSettingsFeature('orgs', useOrgsFeature);
 registerSettingsFeature('oauthServer', useOAuthServerFeature);
 // The `kgraph` feature (E46.20): the Knowledge Graph's navigation entry shows only while the deployment's and the viewer's own switch are on.
 registerSettingsFeature('kgraph', useKgraphFeature);
+// The `decisionModel` feature (E62.15): the user's Decision model card shows only while the administrator's switch is on.
+registerSettingsFeature('decisionModel', useDecisionModelFeature);
 
 // "My saved logins" (E37.5): Vault's own pages, a separate chunk loaded when the route opens.
 const SavedLoginsRoutes = lazy(() => import('./secrets/SavedLoginsRoutes'));
@@ -168,7 +173,7 @@ function HomeRoute() {
  * need the host (the Inbox count behind the navigation badge, the onboarding
  * fetch). Add yours to `src/slices/<id>.tsx`.
  */
-const SHELL_PROVIDERS: readonly ShellProvider[] = [...sliceShellProviders, OAuthServerStatus, AppPlatformHost, InboxCountProvider, KgraphStatusProvider, ...sliceHostedProviders];
+const SHELL_PROVIDERS: readonly ShellProvider[] = [...sliceShellProviders, OAuthServerStatus, AppPlatformHost, InboxCountProvider, KgraphStatusProvider, DecisionModelStatusProvider, ...sliceHostedProviders];
 
 /** One probe per signed-in user of whether the OAuth server is on (the `oauthServer` feature). */
 function OAuthServerStatus({ children }: { children: ReactNode }) {
@@ -374,6 +379,9 @@ export function AppRoutes() {
           <Route path="kgraph/procedures/:id" element={<Gate permission="kgraph:read"><KgraphProcedurePage /></Gate>} />
           <Route path="settings/kgraph" element={<Gate permission="kgraph:read"><KgraphSettingsPage /></Gate>} />
           <Route path="admin/settings/kgraph" element={<Gate permission="kgraph:admin"><KgraphAdminPage /></Gate>} />
+          {/* The decision model (E62.15): `system_settings:read` is what GET /api/admin/decision-model enforces (writes need `system_settings:write`, checked in the page); `user_settings:read` what GET /api/me/decision-model enforces. */}
+          <Route path="admin/settings/decision-model" element={<Gate permission="system_settings:read"><DecisionModelAdminPage /></Gate>} />
+          <Route path="settings/decision-model" element={<Gate permission="user_settings:read"><DecisionModelSettingsPage /></Gate>} />
           <Route path="settings/danger-zone" element={<UserDangerZonePage />} />
           <Route path="admin/settings/factory-reset" element={<Gate permission={factoryResetSettingsPage.card.permission!}><FactoryResetPage /></Gate>} />
           {/* The enabled optional slices' pages (packages/shared/slices.json; src/slices/). */}
