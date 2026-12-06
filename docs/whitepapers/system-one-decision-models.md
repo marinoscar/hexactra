@@ -1,6 +1,6 @@
 # Fast decision models in the Hexactra agent loop
 
-**White paper. Status: draft for the owner's review (revision 5). Proposal, not shipped capability.**
+**White paper. Status: draft for the owner's review (revision 6). Proposal, not shipped capability.**
 Date: 2026-12-05. Scope: the console goal runner (`console/packages/hexactra-agent`, `console/packages/hexactra-browser-agent`, `console/apps/api/src/runner/`).
 
 > **How to read the evidence.** Revision 2 (2026-12-05) is built from **primary sources read in full**:
@@ -583,11 +583,13 @@ The owner's requirement:
 
 | Level | Setting | Default | Who |
 |---|---|---|---|
-| Deployment | **Decision model (experimental)** on or off, plus the backend (OpenAI Decisions first) | Off | Administrator |
-| Task | **Agent mode**: `Standard` · `Decision model` · `Compare` (below) | `Standard` | Owner, in the task form; shown only when the deployment switch is on |
+| Deployment | **Decision model (experimental)** on or off; the **backend** (OpenAI Decisions by default, the Jev-format backends once their adapter ships) and the **model** (the backend's default); uses the organisation's OpenAI key; a **Test** button. Off is a kill switch: a run in progress hands its next round to the LLM | Off; OpenAI Decisions | Administrator, Administration → Settings → Decision model |
+| User | **Use the decision model** on or off, and the **default way of running**: `Standard` · `Decision model` · `Compare` | Off; `Standard` | Each user, Settings → Decision model; shown only when the deployment switch is on |
+| Task | **Decision model** toggle: *Use my default* · On · Off, plus *Compare with today's agent* | *Use my default* | Owner, in the task form; shown only when the deployment and user switches are on |
 | Run | The same choice on **Run now** and in the API (`agentMode`), overriding the task for that run | The task's | Owner |
 
-- **Where it's stored:** new tables only, keyed by `task_id` and `run_id`, as the Knowledge Graph does: `dm_task_settings`, `dm_runs`, `dm_comparisons`. No existing table, response or MCP tool changes shape.
+- **How the levels combine:** run > task > user default > Standard. The deployment switch off, a backend with no key, or the user's switch off forces Standard. One function (`resolveAgentMode`) decides it at run start and records the source on the run.
+- **Where it's stored:** new tables only, as the Knowledge Graph does: `dm_settings`, `dm_user_settings`, `dm_task_settings`, `dm_runs`, `dm_comparisons`. No existing table, response or MCP tool changes shape.
 - **How the runner sees it:** the mode is copied into the run's **policy snapshot** at its first step. The runner reads only the snapshot, never the task row (`console/AGENTS.md`, "Agent run policies").
 - **What it changes:** whether the round asks the decision model first, and nothing else. The task's allowed sites, confirmation setting, budgets and model tiers are unchanged. A mode **never** widens anything.
 - **Why a setting at all** ("simple by default" asks for a reason): it is the owner's explicit request for a controlled experiment. It is off by default, invisible until the administrator turns the deployment switch on, and is meant to be removed or made the default once the decision is made.
@@ -759,9 +761,9 @@ Stop at the first phase that misses its rule. Phases 0–1 can run on the decisi
 
 ---
 
-## 12. Proposed backlog (not filed)
+## 12. Backlog (filed as epic E62, [#1395](https://github.com/marinoscar/hexactra/issues/1395))
 
-Per `AGENTS.md`, work starts only from issues. If the owner approves, file one **post-v1** epic: it is a performance feature, not part of the remote-control slice.
+Filed on 2026-12-06 as **post-v1** epic E62 (#1395) with children #1396–#1409 and #1412. The issues are the source of truth; the table below is the original proposal. The administrator and user settings were added as E62.15 (#1412), and the task toggle is in E62.8 (#1403).
 
 **[EPIC E6x] Reflex tier: fast decision models for routine steps**
 
@@ -795,6 +797,8 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | Latency estimate of 100–250 ms for a self-hosted model | Measured medians: Kev-9B 98 ms, Clef 131 ms, Jev 1.13 206 ms (Reading Right); OpenAI Decisions 157 ms in our own test (§5.3) |
 | OpenAI Decisions pricing unclear | $0.10 per million uncached input tokens, output free, `gpt-6-luna` only (OpenAI guide) |
 | No web-specific evidence | Jev on MiniWoB++ and WebShop (System1-Arena, Table 5); our own smoke test (§5.3) |
+
+**Revision 6 (2026-12-06):** three levels of control in §7.5: the administrator enables it and chooses the backend and model (OpenAI Decisions by default); each user enables it and chooses their default way of running; each task has a toggle. The backlog is filed as epic E62 (#1395).
 
 **Revision 5 (2026-12-06):** "How it works today and how it will work" moved up to §2, with diagrams: the big picture, one step as a sequence, one round as a flowchart, and the agent modes. Sections 2–4 became 3–5.
 
