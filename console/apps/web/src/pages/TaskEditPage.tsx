@@ -7,7 +7,6 @@ import { getTask } from '../taskForm/api';
 import { TaskForm, taskPath } from '../components/TaskForm';
 import { valuesFromTask, type TaskWithSchedules } from '../taskForm/values';
 import { TaskKgraphControl } from '../kgraph/TaskKgraphControl';
-import { TaskAgentModeControl } from '../decisionModel/TaskAgentModeControl';
 import { createSiteFact } from '../kgraph/api';
 import { getImprovement, markApplied, type Improvement } from '../taskImprover/api';
 import { CardSkeleton, EmptyState, ErrorBanner, PageContainer, PageHeader, toast } from '../ui';
@@ -97,8 +96,6 @@ export function TaskEditPage() {
       <ErrorBanner error={error} onRetry={() => void load()} />
       {/* The Knowledge Graph (E46.20, #1031): first, above the form, since it saves on its own through /api/tasks/{id}/kgraph; nothing without `kgraph:read`. */}
       {task !== null && <TaskKgraphControl taskId={task.id} mb={3} />}
-      {/* The agent mode (E62.8): saves on its own through /api/tasks/{id}/decision-model; nothing unless the decision model is on for the owner. */}
-      {task !== null && <TaskAgentModeControl taskId={task.id} mb={3} />}
       {proposal && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The goal below is the one proposed from your last {proposal.runIds.length} {proposal.runIds.length === 1 ? 'run' : 'runs'}. Nothing changes until you save.

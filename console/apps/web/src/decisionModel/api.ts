@@ -68,19 +68,37 @@ export const removeDecisionKey = (api: PlatformApiClient, name: string) => api.d
 export const getDecisionModelMe = (api: PlatformApiClient) => api.get<DecisionModelMe>('/me/decision-model');
 export const putDecisionModelMe = (api: PlatformApiClient, body: Partial<Pick<DecisionModelMe, 'enabled' | 'defaultMode'>>) => api.put<DecisionModelMe>('/me/decision-model', body);
 
-/** A task's setting (E62.8): Use my default, or a way of running. */
-export type TaskAgentModeSetting = 'default' | DecisionModelMode;
+/** A policy's setting (E62.16, per user): Use my default, or a way of running. */
+export type PolicyAgentModeSetting = 'default' | DecisionModelMode;
 
-/** `GET|PUT /api/tasks/{id}/decision-model` (`tasks:read`, writes `tasks:write`); 409 `DECISION_MODEL_OFF` while a switch is off. */
+/** What a run takes without an override, and where it comes from: the policy's setting, your default, or Standard forced by a switch. */
+export interface EffectiveAgentMode {
+  mode: DecisionModelMode;
+  source: 'policy' | 'user' | 'forced_standard';
+  reason?: 'admin_off' | 'no_key' | 'user_off' | 'default';
+}
+
+/** `GET|PUT /api/agent-policies/{id}/decision-model` (`agent_policies:read`, writes `agent_policies:write`); 409 `DECISION_MODEL_OFF` while a switch is off. */
+export interface PolicyAgentMode {
+  policyId: string;
+  policyName: string;
+  agentMode: PolicyAgentModeSetting;
+  effective: EffectiveAgentMode;
+}
+
+export const getPolicyAgentMode = (api: PlatformApiClient, policyId: string) => api.get<PolicyAgentMode>(`/agent-policies/${encodeURIComponent(policyId)}/decision-model`);
+export const putPolicyAgentMode = (api: PlatformApiClient, policyId: string, body: Pick<PolicyAgentMode, 'agentMode'>) => api.put<PolicyAgentMode>(`/agent-policies/${encodeURIComponent(policyId)}/decision-model`, body);
+
+/** `GET|PUT /api/tasks/{id}/decision-model` (`tasks:read`, writes `tasks:write`): Safe to run twice, and what the next run takes from the task's policy (E62.16). */
 export interface TaskAgentMode {
   taskId: string;
-  agentMode: TaskAgentModeSetting;
   safeToRunTwice: boolean;
-  effective: { mode: DecisionModelMode; source: 'task' | 'user' | 'forced_standard'; reason?: 'admin_off' | 'no_key' | 'user_off' | 'default' };
+  policy: { id: string; name: string };
+  effective: EffectiveAgentMode;
 }
 
 export const getTaskAgentMode = (api: PlatformApiClient, taskId: string) => api.get<TaskAgentMode>(`/tasks/${taskId}/decision-model`);
-export const putTaskAgentMode = (api: PlatformApiClient, taskId: string, body: Partial<Pick<TaskAgentMode, 'agentMode' | 'safeToRunTwice'>>) => api.put<TaskAgentMode>(`/tasks/${taskId}/decision-model`, body);
+export const putTaskAgentMode = (api: PlatformApiClient, taskId: string, body: Partial<Pick<TaskAgentMode, 'safeToRunTwice'>>) => api.put<TaskAgentMode>(`/tasks/${taskId}/decision-model`, body);
 
 /** One run of a comparison (E62.12): its id, its mode and its status (null while the second run of a pair is queued). */
 export interface ComparisonRun {
@@ -89,7 +107,7 @@ export interface ComparisonRun {
   status: string | null;
 }
 
-/** A comparison of the two modes on a task (E62.12): `paired` (Compare now) or `alternate` (a task in Compare mode). */
+/** A comparison of the two modes on a task (E62.12): `paired` (Compare now) or `alternate` (a task whose policy is in Compare mode). */
 export interface Comparison {
   id: string;
   taskId: string;

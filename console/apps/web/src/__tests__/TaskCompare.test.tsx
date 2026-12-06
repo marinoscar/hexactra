@@ -15,7 +15,7 @@ import { TASK_ID } from './taskFixtures';
 vi.setConfig({ testTimeout: 20_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const MODE = { taskId: TASK_ID, agentMode: 'compare', safeToRunTwice: false, effective: { mode: 'compare', source: 'task' } };
+const MODE = { taskId: TASK_ID, safeToRunTwice: false, policy: { id: 'builtin:balanced', name: 'Balanced' }, effective: { mode: 'compare', source: 'policy' } };
 const PAIR: Comparison = {
   id: 'c0000000-0000-4000-8000-000000000001',
   taskId: TASK_ID,
