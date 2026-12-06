@@ -6,7 +6,7 @@ import { useTheme } from '@mui/material/styles';
 import { rainbowSurgePalette } from '@mui/x-charts/colorPalettes';
 import { Suspense, lazy, useId, type ReactNode } from 'react';
 
-import type { Counted, FilesLine, FilesLinePolicy, PolicyScore, Regressions, ScoreMetrics, Scorecard } from '../types/benchmarks';
+import type { Counted, FilesLine, FilesLinePolicy, OrderEffect, OrderEffectGroup, PolicyScore, Regressions, ScoreMetrics, Scorecard } from '../types/benchmarks';
 import { useBreakpoint } from '../ui';
 import { VERDICT_MARK } from './BenchmarkChips';
 import { costOf, duration, failureReasonLabel, modelName, money, num, ofText, pct, rateText, scoreText, tokens } from './format';
@@ -296,6 +296,92 @@ function FilesPanel({ files }: { files: FilesLine }) {
   );
 }
 
+/** A relative change as a signed percentage (`+6.0%`), and a rate's change in points (`-4.0 pts`). */
+const signedPct = (v: number | null) => (v === null ? 'n/a' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+const signedPts = (v: number | null) => (v === null ? 'n/a' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)} pts`);
+
+/** One row of the Order effect line, as the table and the phone card read it (#1461). */
+const orderRows = (later: string): { key: string; label: string; value: (g: OrderEffectGroup) => ReactNode }[] => [
+  { key: 'successFirst', label: 'Success when first', value: (g) => `${pct(g.first.successRate.value)} · ${ofText(g.first.successRate.k, g.first.successRate.n)}` },
+  { key: 'successLater', label: `Success when ${later}`, value: (g) => `${pct(g.later.successRate.value)} · ${ofText(g.later.successRate.k, g.later.successRate.n)}` },
+  { key: 'successChange', label: 'Success change', value: (g) => signedPts(g.successChange) },
+  { key: 'tokensFirst', label: 'Mean tokens when first', value: (g) => `${tokens(g.first.meanTotalTokens === null ? null : Math.round(g.first.meanTotalTokens))} (${g.first.trials} trials)` },
+  { key: 'tokensLater', label: `Mean tokens when ${later}`, value: (g) => `${tokens(g.later.meanTotalTokens === null ? null : Math.round(g.later.meanTotalTokens))} (${g.later.trials} trials)` },
+  { key: 'tokensChange', label: 'Tokens change', value: (g) => signedPct(g.tokensChange) },
+];
+
+/**
+ * The Order effect line (#1461): each policy's trials when it ran first in its challenge and attempt against when it ran later. The
+ * order is seeded and balanced, so both sides cover the same challenges. Shown only for a benchmark with trial slots and two or more
+ * policies; provisional with few trials.
+ */
+function OrderEffectPanel({ order }: { order: OrderEffect }) {
+  const { isPhone } = useBreakpoint();
+  const later = order.arms === 2 ? 'second' : 'later';
+  const rows = orderRows(later);
+  const groups = [...order.policies.map((p) => ({ key: p.ref, label: p.label, g: p as OrderEffectGroup })), { key: 'all', label: 'Every policy', g: order.all }];
+  return (
+    <Panel title={order.provisional ? 'Order effect (provisional)' : 'Order effect'} testId="order-effect-panel">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Each policy when it ran first in its challenge and attempt, against when it ran {later}. The order is seeded and balanced, so both sides cover the same challenges: a gap is the order&apos;s, not the policy&apos;s.
+        {order.provisional ? ` Provisional: a side has fewer than ${order.minTrials} judged trials.` : ''}
+      </Typography>
+      {isPhone ? (
+        <Stack spacing={1.5} data-testid="order-effect-cards">
+          {groups.map(({ key, label, g }) => (
+            <Paper key={key} variant="outlined" component="article" aria-label={`Order effect, ${label}`} sx={{ p: 1.5 }}>
+              <Typography variant="subtitle1" component="h3" sx={{ overflowWrap: 'anywhere' }}>
+                {label}
+              </Typography>
+              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', columnGap: 1, rowGap: 0.5 }}>
+                {rows.map((row) => (
+                  <Box key={row.key} sx={{ display: 'contents' }}>
+                    <Typography component="dt" variant="caption" color="text.secondary">
+                      {row.label}
+                    </Typography>
+                    <Typography component="dd" variant="body2" data-order={row.key} sx={{ m: 0, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>
+                      {row.value(g)}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Paper>
+          ))}
+        </Stack>
+      ) : (
+        <ScrollTable label="Order effect, per policy" testId="order-effect-table">
+          <TableHead>
+            <TableRow>
+              <TableCell component="th" scope="col">
+                Policy
+              </TableCell>
+              {rows.map((row) => (
+                <TableCell key={row.key} component="th" scope="col">
+                  {row.label}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {groups.map(({ key, label, g }) => (
+              <TableRow key={key}>
+                <TableCell component="th" scope="row" sx={{ overflowWrap: 'anywhere', minWidth: 120 }}>
+                  {label}
+                </TableCell>
+                {rows.map((row) => (
+                  <TableCell key={row.key} data-order={row.key} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {row.value(g)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </ScrollTable>
+      )}
+    </Panel>
+  );
+}
+
 /** A regression cell: passed, or how many trials regressed and the checks they failed. */
 function RegressionCell({ cell }: { cell: Regressions['challenges'][number]['cells'][number] | undefined }) {
   if (!cell || cell.judged === 0) return <Typography variant="body2" color="text.secondary">not judged</Typography>;
@@ -462,6 +548,8 @@ export function ScorecardView({ scorecard }: { scorecard: Scorecard }) {
       )}
 
       {scorecard.files && <FilesPanel files={scorecard.files} />}
+
+      {scorecard.orderEffect && <OrderEffectPanel order={scorecard.orderEffect} />}
 
       <Panel title="Success against cost per success" testId="cost-panel">
         <Suspense fallback={<Skeleton variant="rounded" height={260} />}>

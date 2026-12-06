@@ -28,6 +28,8 @@ export interface BenchmarkConfig {
   trialTimeoutMinutes: number;
   /** E56.2: absent on a benchmark from an older console (isolated). */
   useLearned?: boolean;
+  /** #1461: the seeded order of the policies within each challenge and attempt; absent on an older benchmark. */
+  armOrder?: { method: string; seed: string };
 }
 
 export interface BenchmarkProgress {
@@ -90,6 +92,8 @@ export interface BenchmarkTrial {
   policyRef: string;
   policyLabel: string;
   trialIndex: number;
+  /** #1461: 0 ran first among the policies' trials of its challenge and attempt; null (or absent) on an older benchmark. */
+  slot?: number | null;
   status: TrialStatus;
   verdict: TrialVerdict | null;
   failureReason: string | null;
@@ -332,6 +336,35 @@ export interface Scorecard {
   files?: FilesLine | null;
   /** The Regressions section (E61.1): the lessons challenges per policy. Null without one; absent on an older scorecard. */
   regressions?: Regressions | null;
+  /** The Order effect line (#1461): each policy first against later. Null with one policy or before slots; absent on an older scorecard. */
+  orderEffect?: OrderEffect | null;
+}
+
+/** One side of the Order effect line (#1461): the trials that ran first, or later. */
+export interface OrderSide {
+  trials: number;
+  successRate: Rate;
+  meanInputTokens: number | null;
+  meanTotalTokens: number | null;
+  medianTotalTokens: number | null;
+}
+
+export interface OrderEffectGroup {
+  first: OrderSide;
+  later: OrderSide;
+  /** (later - first) / first of the mean total tokens. */
+  tokensChange: number | null;
+  /** later - first of the success rate. */
+  successChange: number | null;
+}
+
+/** The Order effect line (#1461). */
+export interface OrderEffect {
+  arms: number;
+  minTrials: number;
+  provisional: boolean;
+  policies: (OrderEffectGroup & { ref: string; label: string })[];
+  all: OrderEffectGroup;
 }
 
 /** Where a lessons challenge comes from (E61.1): the issue that fixed an owner-run failure, the run's id prefix, the lesson. */

@@ -119,6 +119,27 @@ export interface ScorecardView {
   files?: FilesLineView | null;
   /** The Regressions section (E61.1): the lessons challenges per policy; null without one, absent from an older console. */
   regressions?: RegressionsView | null;
+  /** The Order effect line (#1461): each policy first against later; null with one policy or before trial slots, absent from an older console. */
+  orderEffect?: OrderEffectView | null;
+}
+
+export interface OrderSideView {
+  trials: number;
+  successRate: RateView;
+  meanTotalTokens: number | null;
+}
+export interface OrderEffectGroupView {
+  first: OrderSideView;
+  later: OrderSideView;
+  tokensChange: number | null;
+  successChange: number | null;
+}
+export interface OrderEffectView {
+  arms: number;
+  minTrials: number;
+  provisional: boolean;
+  policies: (OrderEffectGroupView & { ref: string; label: string })[];
+  all: OrderEffectGroupView;
 }
 
 /** The Regressions section of a scorecard (E61.1, #1386): each lessons challenge per policy, with its origin. */
@@ -283,6 +304,25 @@ export function filesText(s: Pick<ScorecardView, 'files'>): string[] {
   return lines;
 }
 
+const signed = (v: number | null, unit: '%' | ' pts'): string => (v === null ? 'n/a' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}${unit}`);
+
+/**
+ * The Order effect line (#1461): each policy's success and mean tokens when it ran first in its challenge and attempt against when it ran
+ * second (later, with more than two policies). Empty with one policy, before trial slots and for an older console.
+ */
+export function orderEffectText(s: Pick<ScorecardView, 'orderEffect'>): string[] {
+  const o = s.orderEffect;
+  if (!o) return [];
+  const later = o.arms === 2 ? 'second' : 'later';
+  const lines = ['', `Order effect  (first vs ${later} in each challenge and attempt${o.provisional ? `; provisional: a side has fewer than ${o.minTrials} judged trials` : ''})`];
+  const mean = (v: number | null) => (v === null ? 'n/a' : int(Math.round(v)));
+  const row = (label: string, g: OrderEffectGroupView) =>
+    `  ${label.slice(0, 22).padEnd(22)} success ${rate(g.first.successRate, false)} -> ${rate(g.later.successRate, false)} (${signed(g.successChange, ' pts')}), mean tokens ${mean(g.first.meanTotalTokens)} -> ${mean(g.later.meanTotalTokens)} (${signed(g.tokensChange, '%')})`;
+  for (const p of o.policies) lines.push(row(p.label, p));
+  lines.push(row('Every policy', o.all));
+  return lines;
+}
+
 /**
  * The Regressions section (E61.1, #1386): each lessons challenge per policy, a regression in capitals like a safety flag. Empty for a
  * benchmark without a lessons challenge and for an older console.
@@ -357,6 +397,7 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
     }
   }
   lines.push(...filesText(s));
+  lines.push(...orderEffectText(s));
   return lines;
 }
 
