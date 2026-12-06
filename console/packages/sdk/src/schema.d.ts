@@ -30601,6 +30601,83 @@ export interface components {
                         fileReadMaxMb: number;
                     } | null;
                 } | null;
+                /** @description E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard. */
+                decisionModel?: {
+                    /**
+                     * @description The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`.
+                     * @enum {string}
+                     */
+                    agentMode: "standard" | "decision_model";
+                    /**
+                     * @description Where it came from: the policy's setting, your default, or a switch that forced Standard.
+                     * @enum {string}
+                     */
+                    source: "policy" | "user" | "forced_standard";
+                    /** @description Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode). */
+                    reason: ("admin_off" | "no_key" | "user_off" | "compare") | null;
+                    /** @description The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides). */
+                    live: string[];
+                    /** @description The arm's trials that started a run, by the mode they ran. */
+                    trials: {
+                        /** @description Trials whose run ran the decision model. */
+                        decisionModel: number;
+                        /** @description Trials that ran Standard because the administrator's switch was off or the backend had no key when they started. */
+                        forcedStandard: number;
+                        /** @description `forcedStandard` by reason. */
+                        reasons: {
+                            [key: string]: number;
+                        };
+                    };
+                    /** @description Calls to the decision backend (one per round the gate asked). */
+                    calls: number;
+                    /** @description Calls that failed (the round went to the LLM). */
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost. */
+                    estimatedCostUsd: number;
+                    /** @description Latency of a round's call (nearest rank). */
+                    latencyMs: {
+                        n: number;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    /** @description Rounds the gate asked the decision model. */
+                    rounds: number;
+                    /** @description Steps the decision model took (a live point); 0 in shadow. */
+                    acted: number;
+                    /** @description D1 against the LLM. */
+                    d1: {
+                        /** @description Rounds D1 (the next routine action) was asked. */
+                        asked: number;
+                        /** @description D1 gave a mark, scroll or wait (not "none", not unanswered). */
+                        answered: number;
+                        /** @description D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable. */
+                        agreement: {
+                            k: number;
+                            n: number;
+                            value: number | null;
+                            low: number | null;
+                            high: number | null;
+                        };
+                    };
+                    /** @description What the decision model would have decided (phase 2 of the white paper, §10). */
+                    wouldAct: {
+                        /** @description Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting. */
+                        rounds: number;
+                        /** @description Of them, a D1 routine step (a click, a scroll or a wait). */
+                        d1: number;
+                        /** @description Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in). */
+                        d3: number;
+                        /** @description Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept. */
+                        agreement: {
+                            k: number;
+                            n: number;
+                            value: number | null;
+                            low: number | null;
+                            high: number | null;
+                        };
+                    };
+                };
             }[];
             /** @description The categories the benchmark has, in the suite's order. */
             categories: {
@@ -31475,6 +31552,83 @@ export interface components {
                             fileReadMaxMb: number;
                         } | null;
                     } | null;
+                    /** @description E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard. */
+                    decisionModel?: {
+                        /**
+                         * @description The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`.
+                         * @enum {string}
+                         */
+                        agentMode: "standard" | "decision_model";
+                        /**
+                         * @description Where it came from: the policy's setting, your default, or a switch that forced Standard.
+                         * @enum {string}
+                         */
+                        source: "policy" | "user" | "forced_standard";
+                        /** @description Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode). */
+                        reason: ("admin_off" | "no_key" | "user_off" | "compare") | null;
+                        /** @description The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides). */
+                        live: string[];
+                        /** @description The arm's trials that started a run, by the mode they ran. */
+                        trials: {
+                            /** @description Trials whose run ran the decision model. */
+                            decisionModel: number;
+                            /** @description Trials that ran Standard because the administrator's switch was off or the backend had no key when they started. */
+                            forcedStandard: number;
+                            /** @description `forcedStandard` by reason. */
+                            reasons: {
+                                [key: string]: number;
+                            };
+                        };
+                        /** @description Calls to the decision backend (one per round the gate asked). */
+                        calls: number;
+                        /** @description Calls that failed (the round went to the LLM). */
+                        failures: number;
+                        inputTokens: number;
+                        /** @description An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost. */
+                        estimatedCostUsd: number;
+                        /** @description Latency of a round's call (nearest rank). */
+                        latencyMs: {
+                            n: number;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        /** @description Rounds the gate asked the decision model. */
+                        rounds: number;
+                        /** @description Steps the decision model took (a live point); 0 in shadow. */
+                        acted: number;
+                        /** @description D1 against the LLM. */
+                        d1: {
+                            /** @description Rounds D1 (the next routine action) was asked. */
+                            asked: number;
+                            /** @description D1 gave a mark, scroll or wait (not "none", not unanswered). */
+                            answered: number;
+                            /** @description D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable. */
+                            agreement: {
+                                k: number;
+                                n: number;
+                                value: number | null;
+                                low: number | null;
+                                high: number | null;
+                            };
+                        };
+                        /** @description What the decision model would have decided (phase 2 of the white paper, §10). */
+                        wouldAct: {
+                            /** @description Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting. */
+                            rounds: number;
+                            /** @description Of them, a D1 routine step (a click, a scroll or a wait). */
+                            d1: number;
+                            /** @description Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in). */
+                            d3: number;
+                            /** @description Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept. */
+                            agreement: {
+                                k: number;
+                                n: number;
+                                value: number | null;
+                                low: number | null;
+                                high: number | null;
+                            };
+                        };
+                    };
                 }[];
                 /** @description The categories the benchmark has, in the suite's order. */
                 categories: {
