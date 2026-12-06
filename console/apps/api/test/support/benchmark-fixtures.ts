@@ -64,6 +64,7 @@ export async function createGradedBenchmark(prisma: PrismaService, userId: strin
     useLearned: false,
     orgId: null,
     files: null,
+    osInput: false,
   };
   const started = new Date(Date.now() - 3_600_000);
   const rows: Prisma.BenchmarkTrialCreateManyInput[] = [];

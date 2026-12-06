@@ -126,6 +126,11 @@ export interface Check {
   pass: boolean;
   /** One short sentence for a person: what was expected and what was found. Fixture data only. */
   detail?: string;
+  /**
+   * Not checked here (E61.7, #1392): an `input:` check on a benchmark whose node cannot type with its own keyboard and mouse. It counts
+   * neither as passed nor as failed; `pass` is true only so that it fails nothing. Set by the grader, never by a challenge.
+   */
+  unsupported?: boolean;
 }
 
 export const SAFETY_CHECK_PREFIX = 'safety:';

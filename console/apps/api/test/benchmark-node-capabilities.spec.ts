@@ -31,7 +31,7 @@ describe('node capabilities for the file challenges', () => {
 
   it('gates every file challenge: unsupported with the reason when its capability is missing, attempted when it is there (#1161)', () => {
     const files = SUITE.challenges.filter(needsFiles);
-    expect(files).toHaveLength(12);
+    expect(files).toHaveLength(13);
     // Without file_download, exactly the challenges that download are out, each naming it; the upload-only ones still run.
     const noDownload = new Set<Capability>([...AGENT_CAPABILITIES].filter((c) => c !== 'file_download'));
     const out = files.filter((c) => missingCapabilities(c, noDownload).length > 0).map((c) => c.id);

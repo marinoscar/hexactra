@@ -6,11 +6,17 @@ import { benchmarkConfigSchema, type BenchmarkConfig } from './benchmarks.schema
 import { benchmarkFilesSettingsSchema } from './policy-settings';
 
 /** `files`: the agent files settings in force at the start (#1159), for the report's settings block; null when files were off or for an older benchmark. */
-/** `captureRounds` (E62.3, #1398): the trials keep the masked round record for the offline replay of a decision backend. Absent: off. Not in the API's config. */
-export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({ orgId: z.string().nullable().default(null), files: benchmarkFilesSettingsSchema.nullable().default(null), captureRounds: z.boolean().optional() });
+export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({
+  orgId: z.string().nullable().default(null),
+  files: benchmarkFilesSettingsSchema.nullable().default(null),
+  /** E61.7 (#1392): the chosen node types and clicks with its own keyboard and mouse (`os_input`), so `input:` checks are graded. */
+  osInput: z.boolean().default(false),
+  /** `captureRounds` (E62.3, #1398): the trials keep the masked round record for the offline replay of a decision backend. Absent: off. Not in the API's config. */
+  captureRounds: z.boolean().optional(),
+});
 export type StoredBenchmarkConfig = z.infer<typeof storedBenchmarkConfigSchema>;
 
-const EMPTY: StoredBenchmarkConfig = { challengeIds: [], policies: [], trials: 1, hostId: null, profile: 'default', capUsd: 0, trialTimeoutMinutes: 15, recordVideo: false, useLearned: false, orgId: null, files: null };
+const EMPTY: StoredBenchmarkConfig = { challengeIds: [], policies: [], trials: 1, hostId: null, profile: 'default', capUsd: 0, trialTimeoutMinutes: 15, recordVideo: false, useLearned: false, orgId: null, files: null, osInput: false };
 
 /** The stored config, read defensively: a row this code cannot read behaves as an empty benchmark with no budget. */
 export function readBenchmarkConfig(value: unknown): StoredBenchmarkConfig {
@@ -34,7 +40,7 @@ export function recordsVideo(config: Pick<BenchmarkConfig, 'policies' | 'recordV
 }
 
 export function publicConfig(config: StoredBenchmarkConfig): BenchmarkConfig {
-  const { orgId: _orgId, files: _files, captureRounds: _captureRounds, ...rest } = config;
+  const { orgId: _orgId, files: _files, osInput: _osInput, captureRounds: _captureRounds, ...rest } = config;
   return rest;
 }
 

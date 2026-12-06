@@ -5,7 +5,8 @@
 # the outside: the host is online with its desktop; the desktop answers a
 # full RFB handshake (ServerInit 1920x1080) through the fabric's tunnel; a
 # takeover pauses actions; the node opens no listening port; a benchmark file
-# challenge (file-transfer) passes on the node's Chrome (#1161); it goes
+# challenge (file-transfer) passes on the node's Chrome (#1161), and a lessons
+# sign-in (auth-late-focus) is typed with the node's own keyboard (#1392); it goes
 # offline and comes back with its service.
 #
 #   console/scripts/node-e2e.sh        # on an Ubuntu 24.04 machine (CI runner)
@@ -92,15 +93,16 @@ new=$(comm -13 <(echo "$before") <(echo "$after") || true)
 [ -z "$new" ] || fail "the node opened listening ports: $new"
 pass "the node opens no listening port"
 
-# A benchmark file challenge on this node (#1161): `file-transfer`, solved by the scripted solver through the fabric, the node's agent,
-# the extension and the node's own headful Chrome (download in Chrome, download_pull, upload_file, the form sent), and graded by the
-# challenge's own grader (console/apps/api/scripts/benchmark-node-trial.ts). The only place the whole path is proven: it fails this job
-# when it fails. The node's Chrome has the extension only by policy, from the signed package, so without EXTENSION_CRX_KEY the trial
+# Benchmark challenges on this node, solved by the scripted solver through the fabric, the node's agent, the extension and the node's own
+# headful Chrome, and graded by each challenge's own grader (console/apps/api/scripts/benchmark-node-trial.ts): `file-transfer` (#1161:
+# download in Chrome, download_pull, upload_file, the form sent) and `auth-late-focus` (#1392: the password typed as a saved login's, by
+# the node's own keyboard, into a field that takes its focus late; `input:password-os` passes only with `(input: os)` and no fallback).
+# The only place these paths are proven: it fails this job when either fails. The node's Chrome has the extension only by policy, from the signed package, so without EXTENSION_CRX_KEY the trial
 # cannot run: that fails too, rather than report a test that did not run as passed.
-[ -n "${EXTENSION_CRX_KEY:-}" ] || fail "the file-transfer benchmark trial needs EXTENSION_CRX_KEY (the node's Chrome loads the extension by policy)"
+[ -n "${EXTENSION_CRX_KEY:-}" ] || fail "the benchmark trials need EXTENSION_CRX_KEY (the node's Chrome loads the extension by policy)"
 (cd "$root/console" && T="$token" FABRIC="$fabric" BENCHMARK_NODE=ci-node npm run --silent benchmark:node-trial --workspace=api) \
-  || fail "the file-transfer benchmark trial on the node"
-pass "a benchmark file challenge (file-transfer) passed its grader on the node's headful Chrome"
+  || fail "the benchmark trials (file-transfer, auth-late-focus) on the node"
+pass "file-transfer and auth-late-focus (password by the node's own keyboard) passed their graders on the node's headful Chrome"
 
 sudo systemctl stop hexactra-node-agent
 T="$token" FABRIC="$fabric" PHASE=offline node "$root/console/scripts/node-e2e.mjs" || fail "offline checks"

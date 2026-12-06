@@ -30,4 +30,32 @@
   input.addEventListener('input', function () {
     if (!ready) input.value = '';
   });
+
+  // How the password is typed (E61.7): trusted key presses once the field is ready, untrusted ones, and the median gap between the
+  // trusted ones, copied into the form's hidden fields on submit. Numbers only: no key and no value leaves the field.
+  var count = document.querySelector('[data-key-count]');
+  var untrusted = document.querySelector('[data-key-untrusted]');
+  var gapField = document.querySelector('[data-key-gap]');
+  var times = [];
+  var synthetic = 0;
+  input.addEventListener('keydown', function (event) {
+    if (!ready) return;
+    if (!event.isTrusted) {
+      synthetic++;
+      return;
+    }
+    if (times.length < 200) times.push(event.timeStamp);
+  });
+  if (input.form && count && untrusted && gapField) {
+    input.form.addEventListener('submit', function () {
+      var gaps = [];
+      for (var i = 1; i < times.length; i++) gaps.push(Math.max(0, Math.round(times[i] - times[i - 1])));
+      gaps.sort(function (a, b) {
+        return a - b;
+      });
+      count.value = String(times.length);
+      untrusted.value = String(synthetic);
+      gapField.value = String(gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0);
+    });
+  }
 })();

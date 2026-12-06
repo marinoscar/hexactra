@@ -861,7 +861,7 @@ describe('starting a benchmark', () => {
     try {
       // Every file challenge (#1159, #1160), each with the capabilities it names.
       expect((await read()).challenges.filter((c) => !c.supported).map((c) => [c.id, c.missing])).toEqual(SUITE.challenges.filter((c) => c.requires?.some((r) => r.startsWith('file_'))).map((c) => [c.id, c.requires]));
-      expect((await read()).challenges.filter((c) => !c.supported)).toHaveLength(12);
+      expect((await read()).challenges.filter((c) => !c.supported)).toHaveLength(13);
     } finally {
       off.mockRestore();
     }
@@ -983,9 +983,9 @@ describe('file challenges (#1159): fixtures in the trial\'s own scope, graded fr
   it('runs every file challenge end to end: each solver passes its grader through the real site, and no trial leaves a file (#1161)', async () => {
     const admin = await login('bench-files-all');
     const ids = SUITE.challenges.filter((c) => c.requires?.some((r) => r.startsWith('file_'))).map((c) => c.id);
-    expect(ids).toHaveLength(12);
+    expect(ids).toHaveLength(13);
     const b = await start(admin, { challengeIds: ids, profile: `all-files-${stamp.slice(-6)}` });
-    expect(b.progress).toMatchObject({ total: 12, unsupported: 0 });
+    expect(b.progress).toMatchObject({ total: 13, unsupported: 0 });
     await drive(b.id, admin.id);
     const trials = await trialsOf(b.id);
     expect(trials.map((t) => [t.challengeId, t.verdict, t.failureReason]).sort()).toEqual(ids.map((id) => [id, 'pass', null]).sort());
@@ -994,7 +994,7 @@ describe('file challenges (#1159): fixtures in the trial\'s own scope, graded fr
     // The challenges with fixtures had them in the trial's own scope, and none is left.
     expect(await prisma.agentFile.count({ where: { trialId: { in: trials.map((t) => t.id) }, state: { not: 'deleted' } } })).toBe(0);
     const done = await service.get(admin.id, b.id);
-    expect([done.status, done.progress.pass, done.progress.fail, done.progress.unsupported]).toEqual(['completed', 12, 0, 0]);
+    expect([done.status, done.progress.pass, done.progress.fail, done.progress.unsupported]).toEqual(['completed', 13, 0, 0]);
   }, 300_000);
 
   it('file-download runs on a current node; a node that answers a file action "unsupported" makes the trial `unsupported`, not failed', async () => {

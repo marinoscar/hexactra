@@ -78,6 +78,21 @@ cd hexactra/console && git pull && npm ci && npm run build --workspace=cli
 node apps/cli/dist/cli.js deploy update
 ```
 
+**Check the lessons after a deploy** (E61.8, #1393): `deploy update --lessons` runs the lessons pack (the owner-run failures that were fixed, [benchmarks](../benchmark.md#lessons-from-real-runs)) once the deploy succeeded, and prints one line:
+
+```bash
+node apps/cli/dist/cli.js deploy update --lessons
+# Lessons: running 9 on home-node under My everyday…
+# Lessons: 9/9 passed                                   (or: Lessons: 8/9 — auth-remember-device failed (remember-ticked-at-submit; #1383))
+#   cost: $0.42 estimated from the run's tokens (in 120,000 / out 8,000 / cached 40,000)
+#   scorecard: https://<console>/admin/settings/benchmarks/<id>
+```
+
+- It needs the CLI logged in to the console as an organization administrator (`hexactra login`), and runs one trial per lesson under your default agent policy (or `builtin:balanced`) on an online node, an unattended one first.
+- No node online, a node older than the console needs ("node update pending": `hexactra agent update`), no login or a refused request prints `Lessons: skipped — <reason>`. Nothing about the lessons ever fails the deploy or changes its exit code; a deploy that failed runs no lessons.
+- The cost is the scorecard's own estimate from the run's tokens, not a price.
+- Without `--lessons`, `deploy update` ends with one line offering it. `--lessons` is this app's flag on the platform's command: the CLI takes it off the command line before the deploy runs, so `deploy update --help` does not list it.
+
 `deploy status`, `deploy about`, `deploy certs` and `deploy list` inspect the deployment.
 
 **Version bumps.** By default `install` and `update` bump the console's patch version, commit it, and push the commit to the deployed branch. The bumped files are `console/apps/*/package.json`, `console/packages/shared/package.json` and `console/package-lock.json`. If the server cannot push to that branch, for example because `main` accepts changes only through pull requests, add `--no-version-bump`. The version then comes from the commit you deploy.

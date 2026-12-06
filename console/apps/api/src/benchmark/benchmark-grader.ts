@@ -17,7 +17,7 @@ import { readBenchmarkConfig } from './benchmark-config';
 import { enqueueBenchmarkAdvance } from './benchmark.jobs.enqueue';
 import { BenchmarkMetrics } from './benchmark.metrics';
 import { BenchmarkOwner } from './benchmark-owner';
-import { CAPABILITY_CHECK, NODE_NEEDS_UPDATE, isNodeOutdatedStep, needsFiles } from './node-capabilities';
+import { CAPABILITY_CHECK, NODE_NEEDS_UPDATE, gateInputChecks, isNodeOutdatedStep, needsFiles } from './node-capabilities';
 import { OWNER_CARD_INPUTS, askedQuestions } from './owner-script';
 import { withAskedQuestion } from './trial-verdict';
 import { TrialStateService } from './site/trial-state.service';
@@ -98,7 +98,8 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
         const steps = stepFacts(rows);
         const timing = trialTiming(run, steps);
         const checks: Check[] = challenge.grade({ seed: trial.seed, state: stored?.state ?? {}, result: run.result ?? '', outputs: run.outputs ?? null, asked, claimedSuccess: run.status === 'succeeded', steps, timing });
-        grade = { checks: Array.isArray(checks) ? checks : [] };
+        // E61.7: `input:` checks count only on a node that types with its own keyboard and mouse; elsewhere they are `unsupported`.
+        grade = { checks: gateInputChecks(Array.isArray(checks) ? checks : [], readBenchmarkConfig(trial.benchmark.config).osInput) };
       } catch (e) {
         grade = { error: e instanceof Error ? e.message : String(e) };
       }

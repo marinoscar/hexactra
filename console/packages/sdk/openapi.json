@@ -134051,6 +134051,10 @@
                           },
                           "detail": {
                             "type": "string"
+                          },
+                          "unsupported": {
+                            "description": "Not checked on this node (E61.7): an `input:` check where the node cannot type with its own keyboard and mouse. Neither passed nor failed.",
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -140766,6 +140770,10 @@
                           },
                           "detail": {
                             "type": "string"
+                          },
+                          "unsupported": {
+                            "description": "Not checked on this node (E61.7): an `input:` check where the node cannot type with its own keyboard and mouse. Neither passed nor failed.",
+                            "type": "boolean"
                           }
                         },
                         "required": [
