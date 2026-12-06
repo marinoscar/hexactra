@@ -10,6 +10,8 @@ export interface PolicyView {
   isDefault: boolean;
   hasNoHardStop: boolean;
   usage: { tasks: number; schedules: number };
+  /** Offered in the pickers (#1453); absent (an older console) means on. */
+  enabled?: boolean;
   spec: {
     models: { startTier: string; maxTier: string; allowProviderFallback?: boolean };
     budget: {
@@ -44,7 +46,7 @@ export function budgetText(b: PolicyView['spec']['budget']): string {
 /** The list line: id prefix (or builtin key), flags, tiers, budget summary. */
 export function policyLine(p: PolicyView): string {
   const id = p.builtin ? p.id : p.id.slice(0, 8);
-  const flags = [p.builtin ? 'built-in' : null, p.isDefault ? 'default' : null, p.hasNoHardStop ? 'no hard stop' : null].filter(Boolean).join(', ');
+  const flags = [p.builtin ? 'built-in' : null, p.isDefault ? 'default' : null, p.enabled === false ? 'off' : null, p.hasNoHardStop ? 'no hard stop' : null].filter(Boolean).join(', ');
   return `${id.padEnd(18)}  ${p.name.padEnd(24)}  ${tierRange(p).padEnd(20)}  ${budgetText(p.spec.budget)}${flags ? `  [${flags}]` : ''}`;
 }
 

@@ -28050,9 +28050,23 @@
     },
     "/api/agent-policies": {
       "get": {
-        "description": "The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run).\n\n**Requires:** authentication, plus permission `agent_policies:read`.",
+        "description": "The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run) and whether it is offered in the pickers (`enabled`). `enabled=true` lists only the policies that are on.\n\n**Requires:** authentication, plus permission `agent_policies:read`.",
         "operationId": "policies_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "enabled",
+            "required": false,
+            "in": "query",
+            "description": "`true` lists only the policies that are on (what the pickers offer); `false` only those that are off. Omit for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -28986,6 +29000,101 @@
           }
         ],
         "summary": "Delete a policy",
+        "tags": [
+          "Agent policies"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "agent_policies:write"
+          ]
+        }
+      }
+    },
+    "/api/agent-policies/{id}/enabled": {
+      "put": {
+        "description": "Body `{ enabled }`. A policy that is off, built-in or your own, is not offered in the chat, the task form, New run or the schedule editor. Nothing else changes: its spec, version and export stay the same, and a task, schedule or chat that already names it keeps using it. Your default (Balanced while you have not chosen one) cannot be turned off: `409 POLICY_IS_DEFAULT`.\n\n**Requires:** authentication, plus permission `agent_policies:write`.",
+        "operationId": "policies_setEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPolicyEnabledDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AgentPolicyResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Turn a policy on or off",
         "tags": [
           "Agent policies"
         ],
@@ -89881,6 +89990,10 @@
             "type": "boolean",
             "description": "True when every budget limit is unlimited: the run only ends by finishing, a stop or a stall."
           },
+          "enabled": {
+            "type": "boolean",
+            "description": "Offered in the pickers (chat, task form, New run, schedule editor). A policy that is off still runs when a task, schedule, chat or request names it. Your default is always on."
+          },
           "createdAt": {
             "anyOf": [
               {
@@ -89914,6 +90027,7 @@
           "isDefault",
           "usage",
           "hasNoHardStop",
+          "enabled",
           "createdAt",
           "updatedAt"
         ]
@@ -92059,6 +92173,18 @@
             "description": "An agent policy: model tiers, budgets, stall detection and context settings."
           }
         }
+      },
+      "SetPolicyEnabledDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "false hides the policy from the pickers (chat, task form, New run, schedule editor); true offers it again."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
       },
       "DuplicatePolicyDto": {
         "type": "object",

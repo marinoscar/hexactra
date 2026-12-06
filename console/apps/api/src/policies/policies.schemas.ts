@@ -42,6 +42,22 @@ export const setDefaultPolicySchema = z.object({
 });
 export class SetDefaultPolicyDto extends createZodDto(setDefaultPolicySchema) {}
 
+/** `PUT /api/agent-policies/:id/enabled` (#1453). */
+export const setPolicyEnabledSchema = z.object({
+  enabled: z.boolean().describe('false hides the policy from the pickers (chat, task form, New run, schedule editor); true offers it again.'),
+});
+export class SetPolicyEnabledDto extends createZodDto(setPolicyEnabledSchema) {}
+
+/** `GET /api/agent-policies?enabled=true` (#1453). */
+export const listPoliciesQuerySchema = z.object({
+  enabled: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional()
+    .describe('`true` lists only the policies that are on (what the pickers offer); `false` only those that are off. Omit for all.'),
+});
+export class ListPoliciesQueryDto extends createZodDto(listPoliciesQuerySchema) {}
+
 // ---- Responses (OpenAPI) ----
 
 const iso = z.string().describe('ISO 8601 timestamp');
@@ -56,6 +72,7 @@ export const agentPolicyResponseSchema = z.object({
   isDefault: z.boolean().describe("True for the user's default policy."),
   usage: z.object({ tasks: z.number().int(), schedules: z.number().int() }).describe('How many of the user\'s tasks and schedules reference the policy.'),
   hasNoHardStop: z.boolean().describe('True when every budget limit is unlimited: the run only ends by finishing, a stop or a stall.'),
+  enabled: z.boolean().describe('Offered in the pickers (chat, task form, New run, schedule editor). A policy that is off still runs when a task, schedule, chat or request names it. Your default is always on.'),
   createdAt: iso.nullable(),
   updatedAt: iso.nullable(),
 });

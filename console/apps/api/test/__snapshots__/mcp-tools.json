@@ -462,7 +462,7 @@
       "openWorldHint": false
     },
     "inputSchema": "137c4def79c3d9a2",
-    "outputSchema": "af1b6336cdfbb2e0"
+    "outputSchema": "82c90f72c527cee9"
   },
   {
     "name": "policy_create",
@@ -477,7 +477,7 @@
       "openWorldHint": false
     },
     "inputSchema": "1976aed9e6f7c472",
-    "outputSchema": "af1b6336cdfbb2e0"
+    "outputSchema": "82c90f72c527cee9"
   },
   {
     "name": "policy_update",
@@ -492,7 +492,7 @@
       "openWorldHint": false
     },
     "inputSchema": "46cdd35c89a2b96a",
-    "outputSchema": "af1b6336cdfbb2e0"
+    "outputSchema": "82c90f72c527cee9"
   },
   {
     "name": "policy_set_default",

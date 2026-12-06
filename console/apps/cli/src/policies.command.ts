@@ -23,7 +23,7 @@ export const policiesCommand: CliCommandRegistration = (program: Command) => {
   const policies = program.command('policies').description('Agent policies: the budgets and model tiers a run follows');
   policies
     .command('list')
-    .description('The built-in policies and your own')
+    .description('The built-in policies and your own, with [off] on those you turned off')
     .option('--json', 'print JSON')
     .action(async (o: { json?: boolean }) => {
       const list = await consoleApi().get<PolicyView[]>('/agent-policies');
@@ -39,7 +39,7 @@ export const policiesCommand: CliCommandRegistration = (program: Command) => {
       const found = findPolicy(await api.get<PolicyView[]>('/agent-policies'), ref);
       const p = await api.get<PolicyView>(`/agent-policies/${encodeURIComponent(found.id)}`);
       if (o.json) return json(p);
-      out(`${p.name}${p.builtin ? ' (built-in)' : ''}${p.isDefault ? ' (default)' : ''}`);
+      out(`${p.name}${p.builtin ? ' (built-in)' : ''}${p.isDefault ? ' (default)' : ''}${p.enabled === false ? ' (off)' : ''}`);
       out(`id: ${p.id}  version: ${p.version}`);
       if (p.description) out(p.description);
       out(`tiers: ${tierRange(p)}`);
@@ -93,6 +93,27 @@ export const policiesCommand: CliCommandRegistration = (program: Command) => {
       for (const c of r.skipped) out(`skipped  ${c.name} (name taken)`);
       for (const w of r.warnings) out(`warning  ${w.name}: ${w.message}`);
     });
+  // On and off (#1453): a policy that is off is not offered in the chat, the task form, New run or the schedule editor.
+  for (const [name, enabled] of [
+    ['off', false],
+    ['on', true],
+  ] as const) {
+    policies
+      .command(`${name} <policy>`)
+      .description(
+        enabled
+          ? 'Offer a policy again in the chat, the task form, New run and the schedule editor'
+          : 'Stop offering a policy in the chat, the task form, New run and the schedule editor (tasks and chats that use it keep it; your default stays on)',
+      )
+      .option('--json', 'print the policy as JSON')
+      .action(async (ref: string, o: { json?: boolean }) => {
+        const api = consoleApi();
+        const found = findPolicy(await api.get<PolicyView[]>('/agent-policies'), ref);
+        const p = await api.put<PolicyView>(`/agent-policies/${encodeURIComponent(found.id)}/enabled`, { enabled });
+        if (o.json) return json(p);
+        out(`${p.name}: ${p.enabled === false ? 'off' : 'on'}`);
+      });
+  }
   policies
     .command('default [policy]')
     .description('Show the default policy, or choose it (a policy, or --reset for builtin:balanced)')

@@ -194,14 +194,19 @@ export interface FilesClient {
 export type PolicyRef = string;
 
 export interface PoliciesClient {
-  /** The built-in policies and your own. */
-  list(): Promise<AgentPolicy[]>;
+  /** The built-in policies and your own. `{ enabled: true }` lists only those that are on (what the pickers offer, #1453). */
+  list(options?: { enabled?: boolean }): Promise<AgentPolicy[]>;
   get(id: PolicyRef): Promise<AgentPolicy>;
   create(input: { name: string; description?: string | null; spec: AgentPolicySpec }): Promise<AgentPolicy>;
   /** Pass `version` (the policy's `version`) to be refused with 412 `POLICY_VERSION_CONFLICT` when it moved meanwhile. */
   update(id: PolicyRef, spec: AgentPolicySpec, version?: number, fields?: { name?: string; description?: string | null }): Promise<AgentPolicy>;
   /** `null` goes back to `builtin:balanced`. */
   setDefault(id: PolicyRef | null): Promise<{ policyId: string; explicit: boolean }>;
+  /**
+   * Turn a policy on or off for the pickers (#1453). One that is off still runs
+   * where it is named; your default cannot be turned off (409 `POLICY_IS_DEFAULT`).
+   */
+  setEnabled(id: PolicyRef, enabled: boolean): Promise<AgentPolicy>;
   /** The portable file of the chosen policies (default: the built-ins and all of your own). */
   export(options?: { ids?: PolicyRef[]; includePins?: boolean }): Promise<AgentPolicyFile>;
   import(file: AgentPolicyFile | Record<string, unknown>, options?: { onConflict?: PolicyConflictMode }): Promise<Schema<'ImportPoliciesResponseDto'>>;
@@ -375,7 +380,8 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
   }
   // The helpers are thin: each is one typed call of `api`, so they cannot drift from the document.
   const policies: PoliciesClient = {
-    list: () => data(api.GET('/api/agent-policies')) as Promise<AgentPolicy[]>,
+    list: (o) =>
+      data(api.GET('/api/agent-policies', o?.enabled === undefined ? {} : { params: { query: { enabled: o.enabled ? 'true' : 'false' } } })) as Promise<AgentPolicy[]>,
     get: (id) => data(api.GET('/api/agent-policies/{id}', { params: { path: { id } } })) as Promise<AgentPolicy>,
     create: (input) => data(api.POST('/api/agent-policies', { body: input })) as Promise<AgentPolicy>,
     update: (id, spec, version, fields) =>
@@ -387,6 +393,7 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
         } as never),
       ) as Promise<AgentPolicy>,
     setDefault: (id) => data(api.PUT('/api/agent-policies/default', { body: { policyId: id } })) as Promise<{ policyId: string; explicit: boolean }>,
+    setEnabled: (id, enabled) => data(api.PUT('/api/agent-policies/{id}/enabled', { params: { path: { id } }, body: { enabled } })) as Promise<AgentPolicy>,
     export: (o) =>
       data(
         api.GET('/api/agent-policies/export', {

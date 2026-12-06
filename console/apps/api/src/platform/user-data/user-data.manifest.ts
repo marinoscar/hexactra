@@ -51,6 +51,7 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'PhoneCodeDevice', category: 'browser-tasks' },
   { model: 'PhoneCodeAsk', category: 'browser-tasks' },
   { model: 'AgentPolicy', category: 'browser-tasks' },
+  { model: 'AgentPolicyPref', category: 'browser-tasks' },
   { model: 'Conversation', category: 'browser-tasks' },
   { model: 'ConnectedAppSettings', category: 'browser-tasks' },
   { model: 'McpActivity', category: 'browser-tasks' },

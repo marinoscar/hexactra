@@ -3,7 +3,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { Button, ButtonGroup, Divider, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem } from '@mui/material';
 import { useId, useState } from 'react';
 
-import { policyLine } from './format';
+import { pickerName, pickerPolicies, policyLine } from './format';
 import type { PolicyCatalog } from './usePolicyCatalog';
 
 export interface RunWithButtonProps {
@@ -35,8 +35,10 @@ export interface RunWithMenuProps {
 /** The "Run with…" menu: the built-in policies, then the user's own. `RunWithButton` and the runs list's "Run again with…" open it. */
 export function RunWithMenu({ anchorEl, onClose, onChoose, catalog, usualId, id }: RunWithMenuProps) {
   const usual = usualId ?? catalog.defaultId;
-  const builtins = catalog.policies.filter((p) => p.builtin);
-  const own = catalog.policies.filter((p) => !p.builtin);
+  // Only the policies that are on, plus the usual one marked "(off)" when it is off (#1453).
+  const offered = pickerPolicies(catalog.policies, usual);
+  const builtins = offered.filter((p) => p.builtin);
+  const own = offered.filter((p) => !p.builtin);
   const item = (p: (typeof catalog.policies)[number]) => (
     <MenuItem
       key={p.id}
@@ -51,7 +53,7 @@ export function RunWithMenu({ anchorEl, onClose, onChoose, catalog, usualId, id 
           <LockOutlinedIcon fontSize="small" />
         </ListItemIcon>
       )}
-      <ListItemText inset={!p.builtin} primary={p.id === usual ? `${p.name} (usual)` : p.name} secondary={policyLine(p)} />
+      <ListItemText inset={!p.builtin} primary={p.id === usual ? `${pickerName(p)} (usual)` : pickerName(p)} secondary={policyLine(p)} />
     </MenuItem>
   );
   return (

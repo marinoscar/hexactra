@@ -5600,7 +5600,7 @@ export interface paths {
         };
         /**
          * List agent policies
-         * @description The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run).
+         * @description The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run) and whether it is offered in the pickers (`enabled`). `enabled=true` lists only the policies that are on.
          *
          *     **Requires:** authentication, plus permission `agent_policies:read`.
          */
@@ -5767,6 +5767,28 @@ export interface paths {
          *     **Requires:** authentication, plus permission `agent_policies:write`.
          */
         patch: operations["policies_update"];
+        trace?: never;
+    };
+    "/api/agent-policies/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a policy on or off
+         * @description Body `{ enabled }`. A policy that is off, built-in or your own, is not offered in the chat, the task form, New run or the schedule editor. Nothing else changes: its spec, version and export stay the same, and a task, schedule or chat that already names it keeps using it. Your default (Balanced while you have not chosen one) cannot be turned off: `409 POLICY_IS_DEFAULT`.
+         *
+         *     **Requires:** authentication, plus permission `agent_policies:write`.
+         */
+        put: operations["policies_setEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/agent-policies/{id}/duplicate": {
@@ -18871,6 +18893,8 @@ export interface components {
             };
             /** @description True when every budget limit is unlimited: the run only ends by finishing, a stop or a stall. */
             hasNoHardStop: boolean;
+            /** @description Offered in the pickers (chat, task form, New run, schedule editor). A policy that is off still runs when a task, schedule, chat or request names it. Your default is always on. */
+            enabled: boolean;
             createdAt: string | null;
             updatedAt: string | null;
         };
@@ -19429,6 +19453,10 @@ export interface components {
                     connectionFileBytes?: number;
                 };
             };
+        };
+        SetPolicyEnabledDto: {
+            /** @description false hides the policy from the pickers (chat, task form, New run, schedule editor); true offers it again. */
+            enabled: boolean;
         };
         DuplicatePolicyDto: {
             /** @description Unique among the user's policies. */
@@ -50548,7 +50576,10 @@ export interface operations {
     };
     policies_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` lists only the policies that are on (what the pickers offer); `false` only those that are off. Omit for all. */
+                enabled?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -51064,6 +51095,60 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdatePolicyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentPolicyResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    policies_setEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPolicyEnabledDto"];
             };
         };
         responses: {

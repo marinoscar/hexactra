@@ -29,6 +29,11 @@ async function main() {
   const taskRun = await hx.tasks.run(task.id, { policyId: 'builtin:thorough' });
   const all = await hx.policies.list();
 
+  // Hide a policy you do not use from the pickers (#1453): it still runs where it is named.
+  const hidden = await hx.policies.setEnabled('builtin:unlimited', false);
+  const offered = await hx.policies.list({ enabled: true });
+  await hx.policies.setEnabled('builtin:unlimited', true);
+
   process.stdout.write(
     `${JSON.stringify({
       policyId: policy.id,
@@ -40,6 +45,8 @@ async function main() {
       taskPolicyId: task.policyId,
       taskRunId: taskRun.id,
       listed: all.length,
+      hiddenEnabled: hidden.enabled,
+      offered: offered.length,
     })}\n`,
   );
 }

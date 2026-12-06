@@ -339,6 +339,24 @@
       "web": "/settings/agent-policies"
     },
     {
+      "id": "policies.enabled",
+      "description": "Turn an agent policy, built-in or your own, on or off: one that is off is not offered in the chat, the task form, New run or the schedule editor (#1453)",
+      "rest": [
+        "PUT /api/agent-policies/{id}/enabled"
+      ],
+      "cli": [
+        "policies off",
+        "policies on"
+      ],
+      "mcp": {
+        "none": "Which policies the pickers offer is the owner's own setting: use the web app or the CLI"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; use the web app or the CLI"
+      },
+      "web": "/settings/agent-policies"
+    },
+    {
       "id": "policies.model_tiers",
       "description": "Read the model tiers (Fast, Standard, Frontier) a run would use, with where each value came from",
       "rest": [

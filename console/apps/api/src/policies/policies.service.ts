@@ -29,6 +29,8 @@ export interface PolicyView extends PolicyRecord {
   isDefault: boolean;
   usage: { tasks: number; schedules: number };
   hasNoHardStop: boolean;
+  /** Offered in the pickers (#1453). A policy that is off still runs when something names it. */
+  enabled: boolean;
 }
 
 const MAX_NAME = 100;
@@ -131,13 +133,25 @@ export class PoliciesService {
     return { tasks: toMap(tasks), schedules: toMap(schedules) };
   }
 
-  private view(p: PolicyRecord, defaultRef: string, usage: { tasks: Map<string, number>; schedules: Map<string, number> }): PolicyView {
-    return { ...p, isDefault: p.id === defaultRef, usage: { tasks: usage.tasks.get(p.id) ?? 0, schedules: usage.schedules.get(p.id) ?? 0 }, hasNoHardStop: hasNoHardStop(p.spec) };
+  /** The references the user turned off (#1453). No row means on. */
+  async disabledRefs(userId: string): Promise<Set<string>> {
+    const rows = await this.db(userId).agentPolicyPref.findMany({ where: { enabled: false }, select: { policyRef: true } });
+    return new Set(rows.map((r) => r.policyRef));
   }
 
-  /** Built-ins, then the user's own by name, each with `isDefault`, `usage` and `hasNoHardStop`. */
-  async list(userId: string): Promise<PolicyView[]> {
-    const [rows, defaultRef, usage] = await Promise.all([this.db(userId).agentPolicy.findMany({ orderBy: { name: 'asc' } }), this.readDefaultRef(userId), this.usage(userId)]);
+  private view(p: PolicyRecord, defaultRef: string, usage: { tasks: Map<string, number>; schedules: Map<string, number> }, disabled: Set<string>): PolicyView {
+    // The effective default is always on, whatever a stale row says.
+    const isDefault = p.id === defaultRef;
+    return { ...p, isDefault, usage: { tasks: usage.tasks.get(p.id) ?? 0, schedules: usage.schedules.get(p.id) ?? 0 }, hasNoHardStop: hasNoHardStop(p.spec), enabled: isDefault || !disabled.has(p.id) };
+  }
+
+  /**
+   * Built-ins, then the user's own by name, each with `isDefault`, `usage`,
+   * `hasNoHardStop` and `enabled`. `enabled: true` lists only the policies that
+   * are on (what the pickers offer, #1453).
+   */
+  async list(userId: string, opts: { enabled?: boolean } = {}): Promise<PolicyView[]> {
+    const [rows, defaultRef, usage, disabled] = await Promise.all([this.db(userId).agentPolicy.findMany({ orderBy: { name: 'asc' } }), this.readDefaultRef(userId), this.usage(userId), this.disabledRefs(userId)]);
     const effective = defaultRef ?? SYSTEM_DEFAULT_POLICY_REF;
     const own: PolicyRecord[] = [];
     for (const r of rows) {
@@ -148,13 +162,45 @@ export class PoliciesService {
       }
     }
     const builtins = BUILTIN_POLICIES.map<PolicyRecord>((b) => ({ id: b.id, name: b.name, description: b.description, version: b.version, builtin: true, spec: cloneSpec(b.spec), createdAt: null, updatedAt: null }));
-    return [...builtins, ...own].map((p) => this.view(p, effective, usage));
+    const views = [...builtins, ...own].map((p) => this.view(p, effective, usage, disabled));
+    return opts.enabled === undefined ? views : views.filter((v) => v.enabled === opts.enabled);
   }
 
   async get(userId: string, ref: string): Promise<PolicyView> {
     const p = await this.require(userId, ref);
-    const [defaultRef, usage] = await Promise.all([this.readDefaultRef(userId), this.usage(userId)]);
-    return this.view(p, defaultRef ?? SYSTEM_DEFAULT_POLICY_REF, usage);
+    const [defaultRef, usage, disabled] = await Promise.all([this.readDefaultRef(userId), this.usage(userId), this.disabledRefs(userId)]);
+    return this.view(p, defaultRef ?? SYSTEM_DEFAULT_POLICY_REF, usage, disabled);
+  }
+
+  // ---- On and off (#1453) ----
+
+  /**
+   * Turn a policy, built-in or own, on or off for the pickers. 409
+   * `POLICY_IS_DEFAULT` for the effective default (the chosen one, or Balanced
+   * while none is chosen), so at least one policy is always on. Nothing about
+   * the policy changes: not its spec, version or export, and a task, schedule
+   * or chat that names it keeps using it. Audited `policy.enabled_changed`.
+   */
+  async setEnabled(userId: string, ref: string, enabled: boolean): Promise<PolicyView> {
+    const policy = await this.require(userId, ref);
+    if (!enabled && policy.id === ((await this.readDefaultRef(userId)) ?? SYSTEM_DEFAULT_POLICY_REF)) {
+      throw new ConflictException({ code: 'POLICY_IS_DEFAULT', message: 'This is your default policy: choose another default first' });
+    }
+    const db = this.db(userId);
+    const before = await db.agentPolicyPref.findFirst({ where: { policyRef: policy.id }, select: { enabled: true } });
+    const was = before?.enabled ?? true;
+    if (enabled) await db.agentPolicyPref.deleteMany({ where: { policyRef: policy.id } });
+    else await this.prisma.agentPolicyPref.upsert({ where: { userId_policyRef: { userId, policyRef: policy.id } }, create: { userId, policyRef: policy.id, enabled: false }, update: { enabled: false } });
+    if (was !== enabled) await this.auditEnabled(userId, policy.id, enabled);
+    return this.get(userId, policy.id);
+  }
+
+  private async auditEnabled(userId: string, policyRef: string, enabled: boolean): Promise<void> {
+    try {
+      await this.prisma.auditEvent.create({ data: { actorUserId: userId, action: 'policy.enabled_changed', targetType: 'agent_policy', targetId: policyRef, meta: { policyRef, enabled } } });
+    } catch (err) {
+      this.log.warn(`policy.enabled_changed: the audit record could not be written: ${err instanceof Error ? err.name : 'error'}`);
+    }
   }
 
   // ---- Writing ----
@@ -268,6 +314,7 @@ export class PoliciesService {
       await tx.agentPolicy.deleteMany({ where: { id: policy.id, userId } });
       // The user's decision-model setting for the policy (E62.16) goes with it.
       await tx.dmPolicySettings.deleteMany({ where: { userId, policyRef: policy.id } });
+      await tx.agentPolicyPref.deleteMany({ where: { userId, policyRef: policy.id } });
     });
   }
 
@@ -288,8 +335,11 @@ export class PoliciesService {
 
   /** Choose the default policy (`null`: back to Balanced). 404 for a policy that is not the user's. */
   async setDefault(userId: string, ref: string | null): Promise<{ policyId: string; explicit: boolean }> {
-    if (ref !== null) await this.require(userId, ref);
+    // The default is always on (#1453): choosing one that was off turns it back on.
+    const chosen = ref === null ? SYSTEM_DEFAULT_POLICY_REF : (await this.require(userId, ref)).id;
     await this.settings.patchSettings(userId, { browserAgent: { defaultPolicyRef: ref } } as never);
+    const { count } = await this.db(userId).agentPolicyPref.deleteMany({ where: { policyRef: chosen } });
+    if (count > 0) await this.auditEnabled(userId, chosen, true);
     return this.getDefault(userId);
   }
 
