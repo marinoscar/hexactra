@@ -50,6 +50,11 @@ export interface RunStart {
   connections: { list: SnapshotConnection[]; needsBrowser: NeedsBrowser; lazyBrowser: boolean };
   /** Which saved-secret tool families this run may be offered. */
   flags: { savedLogins: boolean; savedIdentity: boolean; savedCards: boolean; saveLogin: boolean; passkeys: boolean; savedLoginsState?: string | null; saveLoginWhy?: SaveUnavailableCode | null };
+  /**
+   * The second run of a paired comparison (E62.12, #1407): every commit-class step asks the owner and no saved approval covers it. Read
+   * from `dm_comparisons` (server state, fixed before the run existed), never from the model or a page. Absent or false: as before.
+   */
+  asksEveryCommit?: boolean;
 }
 
 /** The run row with what the runner reads. */
@@ -368,5 +373,7 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       sessionId = opened.sessionId;
       await db.run.updateMany({ where: { id: run.id }, data: { sessionId } });
     }
-  return { run, db, userId, orgId, lease, tr, stop, session, sessionId: sessionId ?? '', memory, snapshot, tier, stall, active: current, jobStartedAt, connections: { list: connections, needsBrowser, lazyBrowser: lazy }, flags: { savedLogins: savedLoginsOn, savedIdentity: savedIdentityOn, savedCards: savedCardsOn, saveLogin: saveLoginOn, passkeys: passkeysOn, savedLoginsState, saveLoginWhy } };
+  // The second run of a paired comparison (E62.12): read once per job from `dm_comparisons`; a benchmark trial is never one.
+  const asksEveryCommit = !isolated && d.agentModes?.asksEveryCommit ? await d.agentModes.asksEveryCommit(userId, run.id) : false;
+  return { run, db, userId, orgId, lease, tr, stop, session, sessionId: sessionId ?? '', memory, snapshot, tier, stall, active: current, jobStartedAt, connections: { list: connections, needsBrowser, lazyBrowser: lazy }, flags: { savedLogins: savedLoginsOn, savedIdentity: savedIdentityOn, savedCards: savedCardsOn, saveLogin: saveLoginOn, passkeys: passkeysOn, savedLoginsState, saveLoginWhy }, ...(asksEveryCommit ? { asksEveryCommit } : {}) };
 }

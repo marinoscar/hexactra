@@ -30,7 +30,8 @@ export function buildSavedCardContext(ctx: HostContext): SavedCardToolsContext {
     memory: () => (memory.savedCards ??= { refs: {} }),
     persist: () => persistSavedSecrets(ctx),
     loginOpts: loginOpts(ctx),
-    approvals: d.approvals,
+    // The second run of a paired comparison (E62.12): no saved approval lets a payment through; the owner is asked.
+    approvals: ctx.ext.asksEveryCommit ? undefined : d.approvals,
     notifier: d.notifier,
     run: { id: run.id, goal: run.goal, taskId: run.taskId, trigger: run.trigger as string, conversationId: run.conversationId },
     log: d.log,

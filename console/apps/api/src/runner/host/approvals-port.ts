@@ -14,6 +14,8 @@ export interface ApprovalContext {
   /** The URL of the active tab, as the browser host reports it; null when there is no browser or it cannot be read. */
   currentUrl: () => Promise<string | null>;
   hasBrowser: () => boolean;
+  /** The second run of a paired comparison (E62.12): no saved approval is read, so none covers anything; every gated step asks. */
+  noSavedApprovals?: boolean;
 }
 
 export function approvalPort(c: ApprovalContext): ApprovalPort {
@@ -21,7 +23,7 @@ export function approvalPort(c: ApprovalContext): ApprovalPort {
   return {
     enabled: Boolean(d.approvals),
     async matchGate(target) {
-      if (!d.approvals) return null;
+      if (!d.approvals || c.noSavedApprovals) return null;
       try {
         return await d.approvals.match(c.userId, {
           kind: 'gate',
@@ -39,7 +41,7 @@ export function approvalPort(c: ApprovalContext): ApprovalPort {
       }
     },
     async matchConnection(target) {
-      if (!d.approvals) return null;
+      if (!d.approvals || c.noSavedApprovals) return null;
       try {
         return await d.approvals.matchConnection(c.userId, { connectionId: target.connectionId, tool: target.tool, recipients: target.recipients, taskId: run.taskId ?? null, conversationId: run.conversationId ?? null });
       } catch (e) {
@@ -48,7 +50,7 @@ export function approvalPort(c: ApprovalContext): ApprovalPort {
       }
     },
     async matchAsk(topic, pageUrl) {
-      if (!d.approvals) return null;
+      if (!d.approvals || c.noSavedApprovals) return null;
       return d.approvals.match(c.userId, { kind: 'ask', pageUrl, category: null, matchKey: topic, taskId: run.taskId ?? null, conversationId: run.conversationId ?? null, amount: null });
     },
     async recordUse(rule, use) {

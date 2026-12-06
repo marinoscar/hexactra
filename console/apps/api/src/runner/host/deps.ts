@@ -73,8 +73,11 @@ export interface HostDeps {
   webFetch?: Pick<WebFetchService, 'forRun'>;
   /** The agent file store (E57.2, E57.12): what the file tools list, describe and delete, and where a download is stored. Absent: no run is offered a file tool. */
   agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'open' | 'list' | 'usage' | 'remove' | 'settings'>;
-  /** The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before. */
-  agentModes?: Pick<RunAgentModeService, 'forRunStart'>;
+  /**
+   * The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before.
+   * `asksEveryCommit` (E62.12): whether the run is the second run of a paired comparison, read from `dm_comparisons` only.
+   */
+  agentModes?: Pick<RunAgentModeService, 'forRunStart'> & Partial<Pick<RunAgentModeService, 'asksEveryCommit'>>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
   /** How a busy page's wait sleeps (E58.9); a timer when absent. Tests pass one that moves the clock. */

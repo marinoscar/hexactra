@@ -58,7 +58,11 @@ describe('Standard cannot reach DecisionPort (E62.8)', () => {
     }
     expect(make).not.toHaveBeenCalled();
     expect(decisionPortFor({ decisionModel: { mode: 'decision_model', source: 'task' } }, make)).toBe(port);
-    expect(decisionPortFor({ decisionModel: { mode: 'compare', source: 'run' } }, make)).toBe(port);
+    // A run of a comparison (E62.12) carries its concrete mode with its comparison and arm.
+    expect(decisionPortFor({ decisionModel: { mode: 'decision_model', source: 'task', comparisonId: '00000000-0000-4000-8000-000000000001', arm: 'second' } }, make)).toBe(port);
+    expect(make).toHaveBeenCalledTimes(2);
+    // `compare` is never a mode the runner runs (E62.12): a stray one binds nothing.
+    expect(decisionPortFor({ decisionModel: { mode: 'compare', source: 'run' } }, make)).toBeNull();
     expect(make).toHaveBeenCalledTimes(2);
   });
 
