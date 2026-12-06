@@ -44,6 +44,7 @@ import { startRun } from './host/start';
 import { WebFetchService } from '../web-search/fetch/web-fetch.service';
 import { WebSearchService } from '../web-search/web-search.service';
 import { RunAgentModeService } from '../decision-model/run-agent-mode.service';
+import { DecisionGateService } from '../decision-model/decision-gate.service';
 
 export { GUIDANCE_PREFIX } from '@marinoscar/hexactra-agent/engine';
 export { describeScript } from '@marinoscar/hexactra-browser-agent/page';
@@ -106,6 +107,8 @@ export class GoalRunnerService {
     @Optional() public agentFiles?: AgentFilesService,
     /** The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard. */
     @Optional() public agentModes?: RunAgentModeService,
+    /** The decision gate (E62.9): bound only for a run whose snapshot says decision_model or compare. Absent: no run asks one. */
+    @Optional() public decisionGate?: DecisionGateService,
   ) {}
 
   /** The wall clock; tests replace it to pass time without waiting. */
@@ -144,6 +147,7 @@ export class GoalRunnerService {
       skills: this.skills,
       agentFiles: this.agentFiles,
       agentModes: this.agentModes,
+      decisionGate: this.decisionGate,
       clock: () => this.clock(),
       ...(this.busySleep ? { busySleep: this.busySleep } : {}),
       log: this.log,

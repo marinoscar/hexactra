@@ -32,6 +32,8 @@ import { registerRunTools } from './run-tools';
 import { assembleRunInput, observeRunRound } from './round-input';
 import { roundStateView } from '@marinoscar/hexactra-browser-agent/round';
 import { roundStatesPortFor } from './round-states-port';
+import { decisionGateFor } from './decision-port';
+import { browserDecisionProfile } from '@marinoscar/hexactra-browser-agent/decision';
 import { attachableLine, expectsLine, offersBrowser, runContextLines, runInstructions } from './toolbox-line';
 import { tabsLine } from '@marinoscar/hexactra-browser-agent/page';
 import { mcpToolset } from './tools/connections/mcp';
@@ -159,6 +161,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   const observerPort = observer;
   // E62.3: the owner's opt-in masked round record (an isolated trial: only when its benchmark asked). Off: no port, and the loop calls nothing.
   const roundStates = await roundStatesPortFor(d, userId, run);
+  // E62.9: the decision gate, only for a run whose snapshot says decision_model or compare (through decisionPortFor). Standard: no port,
+  // nothing constructed, and the loop is byte-identical.
+  const decision = await decisionGateFor(d, snapshot, { userId, orgId, runId: run.id });
   const store = new PrismaRunStore(d, userId, run.id, lease, { run, session, sessionId: () => sessionRef.id, ...(observer ? { beforeSettle: () => observer.flush() } : {}) });
   const ports: Ports = {
     model: new AiModelPort(d.ai, userId, orgId),
@@ -174,6 +179,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     pictures: picturesPort({ d, userId, runId: run.id, memory, browser, masking, hasBrowser: () => Boolean(sessionRef.id) }),
     ...(observerPort ? { observer: observerPort } : {}),
     ...(roundStates ? { roundStates } : {}),
+    ...(decision ? { decision } : {}),
   };
   const browserState: BrowserState = { labels: new Map(), marks: new Map(), view: null };
   const identityParams = readRunInputs(run.inputs)?.identity ?? [];
@@ -327,6 +333,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     canTakeOver: (c) => !isolated && offersBrowser(registry, c) && c.ext.browser.hasSession?.() !== false,
     // E62.3: what a round showed the model, for the round record. Only with the record on; otherwise the profile is as before.
     ...(roundStates ? { roundState: (c: HostContext, o: Parameters<typeof roundStateView>[1]) => roundStateView(c as never, o) } : {}),
+    // E62.9: the browser's templates and action mapping for the decision gate. Only with the gate bound; otherwise the profile is as before.
+    ...(decision ? { decision: browserDecisionProfile as never } : {}),
   };
   return { loop, ctx, profile };
 }

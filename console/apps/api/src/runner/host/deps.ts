@@ -29,6 +29,7 @@ import type { TasksService } from '../../tasks/tasks.service';
 import type { WebFetchService } from '../../web-search/fetch/web-fetch.service';
 import type { WebSearchService } from '../../web-search/web-search.service';
 import type { RunAgentModeService } from '../../decision-model/run-agent-mode.service';
+import type { DecisionGateService } from '../../decision-model/decision-gate.service';
 
 export interface HostDeps {
   prisma: PrismaService;
@@ -75,6 +76,8 @@ export interface HostDeps {
   agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'open' | 'list' | 'usage' | 'remove' | 'settings'>;
   /** The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before. */
   agentModes?: Pick<RunAgentModeService, 'forRunStart'>;
+  /** The decision gate (E62.9): bound through `decisionGateFor` only for a run whose snapshot says decision_model or compare. Absent: never. */
+  decisionGate?: Pick<DecisionGateService, 'backendPort' | 'identity' | 'enabled' | 'record'>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
   /** How a busy page's wait sleeps (E58.9); a timer when absent. Tests pass one that moves the clock. */
