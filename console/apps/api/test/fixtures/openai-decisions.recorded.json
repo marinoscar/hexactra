@@ -1,0 +1,139 @@
+{
+  "recordedAt": "2026-12-06",
+  "note": "A real request/response pair of POST https://api.openai.com/v1/decisions, synthetic page only (no owner data). The questions are the decision port conformance questions as the adapter sends them.",
+  "request": {
+    "model": "gpt-6-luna",
+    "input": "Page: billing.example.test\nMarks:\n[14] link \"Billing\"\n[22] link \"Help\"\nPlan item: open the billing page",
+    "questions": [
+      {
+        "type": "choice",
+        "name": "q0",
+        "instructions": "To open the billing page, what is the next action?",
+        "choices": [
+          {
+            "value": "14",
+            "description": "Billing"
+          },
+          {
+            "value": "22",
+            "description": "Help"
+          },
+          {
+            "value": "scroll",
+            "description": "Scroll down"
+          },
+          {
+            "value": "none",
+            "description": "None of these"
+          }
+        ]
+      },
+      {
+        "type": "score",
+        "name": "q1",
+        "instructions": "How far toward the plan item is this?",
+        "levels": [
+          {
+            "label": "0"
+          },
+          {
+            "label": "1"
+          },
+          {
+            "label": "2"
+          },
+          {
+            "label": "3"
+          },
+          {
+            "label": "4"
+          }
+        ]
+      },
+      {
+        "type": "predicate",
+        "name": "q2",
+        "instructions": "Did the last click open a new page?"
+      }
+    ]
+  },
+  "response": {
+    "model": "gpt-6-luna",
+    "answers": [
+      {
+        "type": "choice",
+        "name": "q0",
+        "choice": "14",
+        "probabilities": [
+          {
+            "value": "14",
+            "probability": 1.0
+          },
+          {
+            "value": "22",
+            "probability": 0.0
+          },
+          {
+            "value": "scroll",
+            "probability": 0.0
+          },
+          {
+            "value": "none",
+            "probability": 0.0
+          }
+        ],
+        "confidence": 1.0
+      },
+      {
+        "type": "score",
+        "name": "q1",
+        "score": 1.41,
+        "probabilities": [
+          {
+            "value": 0,
+            "label": "0",
+            "probability": 0.43
+          },
+          {
+            "value": 1,
+            "label": "1",
+            "probability": 0.19
+          },
+          {
+            "value": 2,
+            "label": "2",
+            "probability": 0.11
+          },
+          {
+            "value": 3,
+            "label": "3",
+            "probability": 0.08
+          },
+          {
+            "value": 4,
+            "label": "4",
+            "probability": 0.19
+          }
+        ],
+        "confidence": 0.0
+      },
+      {
+        "type": "predicate",
+        "name": "q2",
+        "probability": 0.1
+      }
+    ],
+    "usage": {
+      "input_tokens": 439,
+      "input_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "reasoning_tokens": 0
+      },
+      "total_tokens": 439
+    }
+  }
+}
