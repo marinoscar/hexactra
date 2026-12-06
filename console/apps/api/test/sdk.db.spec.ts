@@ -103,7 +103,7 @@ describe('the console SDK', () => {
     });
   });
 
-  it('round-trips agent policies: create, update, export, import and run under one', async () => {
+  it('round-trips agent policies: create, update, export, import, hide one and run under one', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/auth/test/login', payload: { email: `sdk-pol-${Date.now()}@example.test`, role: 'contributor' } });
     const token = new URL(String(res.headers.location)).searchParams.get('token')!;
     const { stdout } = await promisify(execFile)(process.execPath, [resolve(__dirname, '../../../packages/sdk/dist/examples/policies.js')], {
@@ -111,7 +111,7 @@ describe('the console SDK', () => {
       timeout: 60_000,
     });
     const out = JSON.parse(stdout.trim().split('\n').pop()!) as Record<string, string | number>;
-    expect(out).toMatchObject({ editedVersion: 2, editedMaxActions: 45, exported: 1, listed: 6 });
+    expect(out).toMatchObject({ editedVersion: 2, editedMaxActions: 45, exported: 1, listed: 6, hiddenEnabled: false, offered: 5 });
     expect(String(out.importedName)).toMatch(/^Cheap fares \d+ \(2\)$/);
     expect(out.taskPolicyId).toBe(out.policyId);
     // The runs exist under the policies the example named.
