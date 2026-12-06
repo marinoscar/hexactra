@@ -84,6 +84,19 @@ The Knowledge Graph (epic E46, [owner guide](docs/knowledge-graph.md), [threat m
 8. **A site fact is data, made active only by the owner's own act** (phase 5, #847; E46.36, #892). It is never an instruction or a permission, never holds Secret Material (the memories secret rules and `sensitive-patterns` refuse it), and never widens a run's sites, accounts, recipients, secrets or approvals. A fact becomes active only when the owner approves it, signed in, in the console, or through their opt-in auto-approve setting (`kgraph.autoApproveFacts`, off by default), which covers ONLY a newly derived fact (source `derived`, from server records) of kind navigation, timing or quirk that passes `validateSiteFact`. A sign-in fact, an agent or MCP proposal and an imported fact always stay `proposed` until the owner approves it. Never add a path that activates any other fact automatically.
 9. **Reuse across goals only offers.** With `kgraph.everyday` on, a chat or one-off run is offered matched procedures (exact registrable domain, `active` only, deterministic, no model) and site facts; a procedure runs only when the agent calls `run_procedure`, through `executeTool`. With it off, the run is byte-identical.
 
+## MANDATORY: Decision model (epic E62)
+
+The decision model (epic E62, #1395; [decision record](docs/decisions/decision-model.md), [threat model](docs/security-decision-model.md)) is a second agent mode: a fast decision model takes routine steps inside the LLM's current plan item. It is experimental and off by default (administrator, user, task, run). A later change must keep:
+
+1. **Standard is byte-identical.** With the agent mode `standard`, absent, or forced to Standard by a switch, `apps/api/test/runner-characterisation.db.spec.ts` passes unchanged. An architecture test fails if the Standard path can reach `DecisionPort`.
+2. **One agent loop.** The decision model is a gate inside `runLoop`, never a second loop. Every action it picks goes through `executeTool`.
+3. **Never commit-class, never typed text, never a gate.** A payment click, a send, a typed secret, an upload or an account write is never offered to the decision model. No gate reads its answer.
+4. **A mode widens nothing.** Allowed sites, confirmation, budgets, tiers, approvals, recipients, connections and secrets are the run's own in every mode.
+5. **Page text is data.** The state and the questions are fixed templates we own; no model or page text becomes a question, a threshold or the id of an option we act on.
+6. **New `dm_` tables only.** No existing table, route, response or MCP tool changes shape.
+7. **A decision-model failure never fails a run.** `DecisionPort.ask` never throws; the round goes to the LLM.
+8. **Pinned versions.** A backend is called with a pinned model version, and its thresholds are stored with that version; a version with no thresholds runs only in shadow.
+
 ## MANDATORY: MCP tools
 
 The console is an MCP server (`POST /api/mcp`). Hosted assistants (ChatGPT, Claude) sign in with OAuth and get only the scopes the owner ticked; personal access tokens and sessions keep every tool. Reference: [docs/mcp.md](docs/mcp.md); threat model: [docs/security-hosted-clients.md](docs/security-hosted-clients.md).
