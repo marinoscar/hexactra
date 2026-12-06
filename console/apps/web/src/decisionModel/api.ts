@@ -10,14 +10,26 @@ export interface DecisionBackendView {
   models: { id: string; label: string }[];
   defaultModel: string;
   keyProvider: string;
+  /** `ai_provider`: the organisation's AI key (OpenAI). `service_credential`: a key set on the Decision model page (`decision_model.<keyProvider>`). */
+  keySource: 'ai_provider' | 'service_credential';
+  keyRequired: boolean;
+  settings: ('cloudflareAccountId' | 'selfHostedBaseUrl')[];
+}
+
+/** The settings a Jev-format backend needs besides its model (E62.6). Not secret. */
+export interface DecisionBackendSettings {
+  cloudflareAccountId: string;
+  selfHostedBaseUrl: string;
+  selfHostedPrivate: boolean;
 }
 
 /** `GET|PUT /api/admin/decision-model` (`system_settings:read`, writes `system_settings:write`). */
-export interface DecisionModelAdmin {
+export interface DecisionModelAdmin extends DecisionBackendSettings {
   enabled: boolean;
   backend: string;
   model: string;
   keyPresent: boolean;
+  configured: boolean;
   backends: DecisionBackendView[];
 }
 
@@ -39,8 +51,20 @@ export interface DecisionModelMe {
 }
 
 export const getDecisionModelAdmin = (api: PlatformApiClient) => api.get<DecisionModelAdmin>('/admin/decision-model');
-export const putDecisionModelAdmin = (api: PlatformApiClient, body: Partial<Pick<DecisionModelAdmin, 'enabled' | 'backend' | 'model'>>) => api.put<DecisionModelAdmin>('/admin/decision-model', body);
-export const testDecisionModel = (api: PlatformApiClient, body: { backend?: string; model?: string }) => api.post<DecisionModelTest>('/admin/decision-model/test', body);
+export const putDecisionModelAdmin = (api: PlatformApiClient, body: Partial<Pick<DecisionModelAdmin, 'enabled' | 'backend' | 'model'> & DecisionBackendSettings>) => api.put<DecisionModelAdmin>('/admin/decision-model', body);
+export const testDecisionModel = (api: PlatformApiClient, body: { backend?: string; model?: string } & Partial<DecisionBackendSettings>) => api.post<DecisionModelTest>('/admin/decision-model/test', body);
+
+/** The service of a Jev-format backend's key (`/api/service-credentials`, write-only). */
+export const DECISION_KEY_SERVICE = 'decision_model';
+/** One key reference as `/api/service-credentials` lists it. Never a value. */
+export interface DecisionKeyStatus {
+  service: string;
+  name: string;
+  tiers: Record<'user' | 'organization' | 'system', { set: boolean }>;
+}
+export const listDecisionKeys = async (api: PlatformApiClient) => (await api.get<DecisionKeyStatus[]>('/service-credentials')).filter((c) => c.service === DECISION_KEY_SERVICE);
+export const saveDecisionKey = (api: PlatformApiClient, name: string, value: string) => api.put(`/service-credentials/admin/${DECISION_KEY_SERVICE}/${name}`, { value });
+export const removeDecisionKey = (api: PlatformApiClient, name: string) => api.delete(`/service-credentials/admin/${DECISION_KEY_SERVICE}/${name}`);
 export const getDecisionModelMe = (api: PlatformApiClient) => api.get<DecisionModelMe>('/me/decision-model');
 export const putDecisionModelMe = (api: PlatformApiClient, body: Partial<Pick<DecisionModelMe, 'enabled' | 'defaultMode'>>) => api.put<DecisionModelMe>('/me/decision-model', body);
 
@@ -56,6 +80,7 @@ export const TEST_CODE_LABELS: Record<string, string> = {
   ok: 'The backend answered the test question.',
   not_available: 'This console cannot call the backend yet.',
   no_key: 'No key for the backend.',
+  not_configured: 'The backend needs a setting first: the Cloudflare account id, or the service address.',
   unknown_backend: 'Unknown backend.',
   unknown_model: 'Unknown model for this backend.',
   timeout: 'The backend did not answer in time.',

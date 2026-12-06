@@ -50,9 +50,12 @@ describe('resolveAgentMode', () => {
 
 describe('the settings readers', () => {
   it('defaults the administrator to off with OpenAI Decisions and its model, salvaging a malformed field', () => {
-    expect(readDecisionModelSystemSettings(undefined)).toEqual({ enabled: false, backend: 'openai', model: 'gpt-6-luna' });
-    expect(readDecisionModelSystemSettings({ enabled: 'yes', backend: 'openai', model: 42 })).toEqual({ enabled: false, backend: 'openai', model: 'gpt-6-luna' });
-    expect(readDecisionModelSystemSettings({ enabled: true })).toEqual({ enabled: true, backend: 'openai', model: 'gpt-6-luna' });
+    // E62.6 (#1401): the Jev-format backend settings default to empty.
+    const jev = { cloudflareAccountId: '', selfHostedBaseUrl: '', selfHostedPrivate: false };
+    expect(readDecisionModelSystemSettings(undefined)).toEqual({ enabled: false, backend: 'openai', model: 'gpt-6-luna', ...jev });
+    expect(readDecisionModelSystemSettings({ enabled: 'yes', backend: 'openai', model: 42 })).toEqual({ enabled: false, backend: 'openai', model: 'gpt-6-luna', ...jev });
+    expect(readDecisionModelSystemSettings({ enabled: true })).toEqual({ enabled: true, backend: 'openai', model: 'gpt-6-luna', ...jev });
+    expect(readDecisionModelSystemSettings({ cloudflareAccountId: 'nope', selfHostedPrivate: true })).toEqual({ enabled: false, backend: 'openai', model: 'gpt-6-luna', ...jev, selfHostedPrivate: true });
   });
 
   it("defaults the user to off and Standard, reads only its own keys and tolerates a sibling's", () => {

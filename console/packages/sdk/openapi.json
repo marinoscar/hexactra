@@ -58791,6 +58791,8 @@
               "DECISION_MODEL_UNKNOWN",
               "DECISION_MODEL_NO_KEY",
               "DECISION_MODEL_OFF",
+              "DECISION_MODEL_NOT_CONFIGURED",
+              "DECISION_BASE_URL_INVALID",
               "ERROR"
             ]
           },
@@ -64323,12 +64325,29 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "description": "The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."
+              },
+              "cloudflareAccountId": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{32})?$",
+                "description": "Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused."
+              },
+              "selfHostedBaseUrl": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused."
+              },
+              "selfHostedPrivate": {
+                "type": "boolean",
+                "description": "Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host."
               }
             },
             "required": [
               "enabled",
               "backend",
-              "model"
+              "model",
+              "cloudflareAccountId",
+              "selfHostedBaseUrl",
+              "selfHostedPrivate"
             ]
           },
           "secrets": {
@@ -66030,12 +66049,29 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "description": "The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."
+              },
+              "cloudflareAccountId": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{32})?$",
+                "description": "Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused."
+              },
+              "selfHostedBaseUrl": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused."
+              },
+              "selfHostedPrivate": {
+                "type": "boolean",
+                "description": "Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host."
               }
             },
             "required": [
               "enabled",
               "backend",
-              "model"
+              "model",
+              "cloudflareAccountId",
+              "selfHostedBaseUrl",
+              "selfHostedPrivate"
             ]
           },
           "secrets": {
@@ -67730,6 +67766,20 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "description": "The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."
+              },
+              "cloudflareAccountId": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{32})?$",
+                "description": "Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused."
+              },
+              "selfHostedBaseUrl": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused."
+              },
+              "selfHostedPrivate": {
+                "type": "boolean",
+                "description": "Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host."
               }
             }
           },
@@ -140763,9 +140813,27 @@
             "maxLength": 128,
             "description": "The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."
           },
+          "cloudflareAccountId": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{32})?$",
+            "description": "Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused."
+          },
+          "selfHostedBaseUrl": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused."
+          },
+          "selfHostedPrivate": {
+            "type": "boolean",
+            "description": "Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host."
+          },
           "keyPresent": {
             "type": "boolean",
-            "description": "Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's. Never the key."
+            "description": "Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's (true for a backend that needs none). Never the key."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether the chosen backend has every setting it needs (the Cloudflare account id, the self-hosted address)."
           },
           "backends": {
             "type": "array",
@@ -140806,7 +140874,30 @@
                 },
                 "keyProvider": {
                   "type": "string",
-                  "description": "The AI provider whose key pays (the organisation's or the deployment's, Administration → AI)."
+                  "description": "Whose key pays: the AI provider (`keySource: ai_provider`, the organisation's or the deployment's key, Administration → AI), or the name of the service credential `decision_model.<keyProvider>` (`keySource: service_credential`)."
+                },
+                "keySource": {
+                  "type": "string",
+                  "enum": [
+                    "ai_provider",
+                    "service_credential"
+                  ],
+                  "description": "Where the key comes from: the AI service's provider keys, or a service credential set on the Decision model page."
+                },
+                "keyRequired": {
+                  "type": "boolean",
+                  "description": "False only for a self-hosted service, which may take no key."
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "cloudflareAccountId",
+                      "selfHostedBaseUrl"
+                    ]
+                  },
+                  "description": "The settings this backend needs besides its model."
                 }
               },
               "required": [
@@ -140814,17 +140905,24 @@
                 "label",
                 "models",
                 "defaultModel",
-                "keyProvider"
+                "keyProvider",
+                "keySource",
+                "keyRequired",
+                "settings"
               ]
             },
-            "description": "The backends this build has. OpenAI Decisions is the default."
+            "description": "The backends this build has. OpenAI Decisions is the default; Cloudflare Clef, TypeSafe Jev and a self-hosted service speak the Jev format."
           }
         },
         "required": [
           "enabled",
           "backend",
           "model",
+          "cloudflareAccountId",
+          "selfHostedBaseUrl",
+          "selfHostedPrivate",
           "keyPresent",
+          "configured",
           "backends"
         ]
       },
@@ -140846,6 +140944,20 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."
+          },
+          "cloudflareAccountId": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{32})?$",
+            "description": "Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused."
+          },
+          "selfHostedBaseUrl": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused."
+          },
+          "selfHostedPrivate": {
+            "type": "boolean",
+            "description": "Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host."
           }
         },
         "additionalProperties": false
@@ -140863,6 +140975,7 @@
               "ok",
               "not_available",
               "no_key",
+              "not_configured",
               "unknown_backend",
               "unknown_model",
               "timeout",
@@ -140907,6 +141020,20 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          },
+          "cloudflareAccountId": {
+            "description": "The Cloudflare account id to test with; the saved one when absent.",
+            "type": "string",
+            "pattern": "^([0-9a-f]{32})?$"
+          },
+          "selfHostedBaseUrl": {
+            "description": "The self-hosted address to test with; the saved one when absent.",
+            "type": "string",
+            "maxLength": 512
+          },
+          "selfHostedPrivate": {
+            "description": "Whether that address is on your private network; the saved value when absent.",
+            "type": "boolean"
           }
         },
         "additionalProperties": false
