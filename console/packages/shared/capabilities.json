@@ -2637,6 +2637,27 @@
       "web": [
         "/admin/settings/decision-model"
       ]
+    },
+    {
+      "id": "decision_model.task",
+      "description": "A task's agent mode (experimental, E62.8): Use my default, On (the decision model), Off (today's agent) or Compare with today's agent, the task's Safe to run twice flag, and what its next run takes with where that comes from; shown and accepted only while the administrator's switch and yours are on",
+      "rest": [
+        "GET /api/tasks/{id}/decision-model",
+        "PUT /api/tasks/{id}/decision-model"
+      ],
+      "cli": [
+        "settings decision-model task"
+      ],
+      "mcp": {
+        "none": "Deliberate: the agent mode is the owner's choice, set in the console or the CLI (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a task's agent mode is set in the web app or the CLI"
+      },
+      "web": [
+        "/tasks/:id",
+        "/tasks/:id/edit"
+      ]
     }
   ]
 }

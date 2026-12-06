@@ -43,6 +43,7 @@ import { RunRecorder, fabricRecorderCalls } from './host/run-recorder';
 import { startRun } from './host/start';
 import { WebFetchService } from '../web-search/fetch/web-fetch.service';
 import { WebSearchService } from '../web-search/web-search.service';
+import { RunAgentModeService } from '../decision-model/run-agent-mode.service';
 
 export { GUIDANCE_PREFIX } from '@marinoscar/hexactra-agent/engine';
 export { describeScript } from '@marinoscar/hexactra-browser-agent/page';
@@ -103,6 +104,8 @@ export class GoalRunnerService {
     @Optional() public skills?: SkillContext,
     /** The agent file store (E57.12): absent, and no run is offered a file tool. */
     @Optional() public agentFiles?: AgentFilesService,
+    /** The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard. */
+    @Optional() public agentModes?: RunAgentModeService,
   ) {}
 
   /** The wall clock; tests replace it to pass time without waiting. */
@@ -140,6 +143,7 @@ export class GoalRunnerService {
       webFetch: this.webFetch,
       skills: this.skills,
       agentFiles: this.agentFiles,
+      agentModes: this.agentModes,
       clock: () => this.clock(),
       ...(this.busySleep ? { busySleep: this.busySleep } : {}),
       log: this.log,

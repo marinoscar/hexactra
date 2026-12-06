@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { setConsoleApiFactory } from './console-api.js';
-import { adminText, meText, parseOnOff, settingsCommand, testText, type DecisionModelAdminView } from './settings.command.js';
+import { runsCommand } from './runs.command.js';
+import { adminText, meText, parseAgentMode, parseOnOff, parseTaskMode, settingsCommand, taskModeText, testText, type DecisionModelAdminView, type TaskAgentModeView } from './settings.command.js';
 
 resetCliForTests();
 createCli(APP_CLI_OPTIONS);
@@ -35,6 +36,7 @@ function fakeApi(routes: Record<string, unknown>) {
 async function run(...args: string[]): Promise<string> {
   const program = new Command().exitOverride();
   settingsCommand(program);
+  runsCommand(program);
   let text = '';
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     text += String(chunk);
@@ -112,5 +114,44 @@ describe('hexactra settings decision-model', () => {
     const calls = fakeApi({ 'POST /admin/decision-model/test': { ok: false, code: 'not_available', latencyMs: 0, backend: 'openai', model: 'gpt-6-luna' } });
     expect(await run('settings', 'decision-model', 'test')).toContain('fail  not_available  0 ms');
     expect(calls).toEqual([{ method: 'POST', path: '/admin/decision-model/test', body: {} }]);
+  });
+});
+
+// E62.8 (#1403): a task's agent mode, and `--agent-mode` on `tasks run` and `runs start`.
+const TASK_ID = '6f1c2f9e-0000-4000-8000-000000000001';
+const TASK_MODE: TaskAgentModeView = { taskId: TASK_ID, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'decision_model', source: 'user', reason: 'default' } };
+
+describe('a task agent mode (E62.8)', () => {
+  it('reads the toggle words and the run modes', () => {
+    expect(parseTaskMode('on')).toBe('decision_model');
+    expect(parseTaskMode('OFF')).toBe('standard');
+    expect(parseTaskMode('default')).toBe('default');
+    expect(parseTaskMode('compare')).toBe('compare');
+    expect(() => parseTaskMode('sometimes')).toThrow('--mode takes default, on, off or compare');
+    expect(parseAgentMode(undefined)).toBeUndefined();
+    expect(parseAgentMode('decision_model')).toBe('decision_model');
+    expect(() => parseAgentMode('on')).toThrow('--agent-mode must be one of standard, decision_model, compare');
+    expect(taskModeText(TASK_MODE)).toContain('decision_model (from your settings)');
+  });
+
+  it('shows and sets a task mode by name', async () => {
+    let calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`GET /tasks/${TASK_ID}/decision-model`]: TASK_MODE });
+    expect(await run('settings', 'decision-model', 'task', 'Bills')).toContain('Use my default');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /tasks', `GET /tasks/${TASK_ID}/decision-model`]);
+    calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`PUT /tasks/${TASK_ID}/decision-model`]: { ...TASK_MODE, agentMode: 'standard', effective: { mode: 'standard', source: 'task' } } });
+    expect(await run('settings', 'decision-model', 'task', 'Bills', '--mode', 'off', '--safe-to-run-twice', 'on')).toContain('standard (from this task)');
+    expect(calls[1]).toEqual({ method: 'PUT', path: `/tasks/${TASK_ID}/decision-model`, body: { agentMode: 'standard', safeToRunTwice: true } });
+  });
+
+  it('sends --agent-mode on runs start, and nothing without it', async () => {
+    let calls = fakeApi({ 'POST /runs': { id: 'r1', status: 'queued' } });
+    await run('runs', 'start', 'Read the total', '--agent-mode', 'compare');
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/runs', body: { goal: 'Read the total', agentMode: 'compare' } });
+    calls = fakeApi({ 'POST /runs': { id: 'r2', status: 'queued' } });
+    await run('runs', 'start', 'Read the total');
+    expect(Object.keys(calls[0]!.body as object)).not.toContain('agentMode');
+    calls = fakeApi({});
+    await expect(run('runs', 'start', 'Read the total', '--agent-mode', 'turbo')).rejects.toThrow('--agent-mode must be one of');
+    expect(calls).toEqual([]);
   });
 });

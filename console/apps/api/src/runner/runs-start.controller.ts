@@ -23,6 +23,8 @@ import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { RunStartResponseDto } from '../openapi/console.responses';
 import { TaskRunStarter } from '../questions/task-run-starter';
 import { taskInputsField } from '../tasks/task-params.schemas';
+import { RunAgentModeService } from '../decision-model/run-agent-mode.service';
+import { agentModeField } from '../decision-model/task-agent-mode.schemas';
 
 /**
  * Files to give the run (E57.6, #1140): the caller's own files in agent storage, by id or handle. Data for the agent, which reads each
@@ -44,6 +46,7 @@ const startRunSchema = z.object({
   policyId: policyRefSchema.optional().describe("Run under this agent policy instead of the task's or the user's default."),
   record: z.boolean().default(false).describe('Record a video of the run\'s browser tab (epic #755). The video is not masked and is owner-only.'),
   fileIds: fileIdsField.optional(),
+  agentMode: agentModeField.optional(),
 });
 class StartRunDto extends createZodDto(startRunSchema) {}
 
@@ -57,6 +60,7 @@ const runTaskSchema = z.object({
     ),
   record: z.boolean().optional().describe("Record a video of this run's browser tab (epic #755), or not, instead of the task's `recordVideo`. The video is not masked and is owner-only."),
   fileIds: fileIdsField.optional().describe(`${fileIdsField.description} A \`file\` parameter's value goes in \`inputs\`, not here.`),
+  agentMode: agentModeField.optional(),
 });
 class RunTaskDto extends createZodDto(runTaskSchema) {}
 
@@ -79,6 +83,7 @@ export class RunsStartController {
     private readonly starter: TaskRunStarter,
     private readonly signin: ProfileSigninWarnings,
     private readonly given: GivenFilesService,
+    private readonly agentModes: RunAgentModeService,
   ) {}
 
   /** Run a saved task now. */
@@ -96,6 +101,8 @@ export class RunsStartController {
     await this.starter.checkInputs(user.id, task, parsed.data.inputs);
     // So are the files it is given (E57.6): another user's, an expired or an unfinished file refuses the start.
     const files = await this.given.resolve(user.id, parsed.data.fileIds);
+    // And its agent mode (E62.8): refused while the decision model is off for the caller. Recorded with the run, resolved at its first advance.
+    const agentMode = await this.agentModes.checkOverride(user.id, user.activeOrgId ?? null, parsed.data.agentMode);
     // Who is starting it (#464), and the limits of the AI app behind the request: a refusal writes nothing.
     const client = await this.clients.resolve(req);
     const decision = await this.apps.checkStart(user.id, client, { kind: 'run', policyId: parsed.data.policyId, taskPolicyRef: task.policyRef, allowedDomains: task.allowedDomains });
@@ -111,6 +118,7 @@ export class RunsStartController {
         ...clientColumns(client),
         ...(decision.appLimits ? { appLimits: decision.appLimits as never } : {}),
         ...(policyId ? { policyRef: policyId, policySource: 'run' as const } : {}),
+        ...RunAgentModeService.overrideRow(user.id, agentMode),
       },
     });
     await this.apps.afterStart(user.id, client, run);
@@ -131,6 +139,8 @@ export class RunsStartController {
     const policyId = body.policyId ?? decision.policyOverride;
     // The files the run is given (E57.6), each checked before anything is written.
     const context = withGivenFiles(undefined, await this.given.resolve(user.id, body.fileIds));
+    // Its agent mode (E62.8), checked before anything is written; recorded with the run, resolved at its first advance.
+    const agentMode = await this.agentModes.checkOverride(user.id, user.activeOrgId ?? null, body.agentMode);
     const run = await this.prisma.forUser({ userId: user.id }).run.create({
       data: {
         userId: user.id,
@@ -144,6 +154,7 @@ export class RunsStartController {
         ...clientColumns(client),
         ...(decision.appLimits ? { appLimits: decision.appLimits as never } : {}),
         ...(policyId ? { policyRef: policyId, policySource: 'run' as const } : {}),
+        ...RunAgentModeService.overrideRow(user.id, agentMode),
       },
       omit: { transcript: true, spanId: true, traceIds: true },
     });

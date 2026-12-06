@@ -57,6 +57,7 @@ const inbox = await hx.data(hx.api.GET('/api/inbox')); // what the agent is wait
   await hx.decisionModel.set({ enabled: true, defaultMode: 'compare' }); // 409 DECISION_MODEL_OFF while the administrator's switch is off
   const t = await hx.decisionModel.test();                               // { ok, code, latencyMs, backend, model }
   ```
+  A task's agent mode (E62.8): `hx.decisionModel.task(id)` and `hx.decisionModel.setTask(id, { agentMode: 'decision_model' })` (`default` is "Use my default"); one run in another mode with `hx.tasks.run(id, { agentMode: 'compare' })` or `hx.runs.start({ goal, agentMode })` (400 `AGENT_MODE_UNAVAILABLE` while the decision model is off for you).
 - **`hx.api`** is an [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) client over the whole API, including the platform's routes (personal access tokens, notifications, …).
 - **Diagnostics** (E50.10 to E50.13) are typed through `hx.api`. A report is ordered stages with closed codes; the words for a code are in `packages/shared/diagnostics.json` (`DIAGNOSTIC_REMEDIES` of `@app/shared`), never in the report. Run one and print the failing stage:
   ```ts

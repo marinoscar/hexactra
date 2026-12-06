@@ -31,6 +31,39 @@ export interface DecisionModelTestView {
 
 export const DEFAULT_MODES = ['standard', 'decision_model', 'compare'] as const;
 
+/** `GET|PUT /api/tasks/{id}/decision-model` (E62.8, #1403). */
+export interface TaskAgentModeView {
+  taskId: string;
+  agentMode: 'default' | 'standard' | 'decision_model' | 'compare';
+  safeToRunTwice: boolean;
+  effective: { mode: 'standard' | 'decision_model' | 'compare'; source: 'task' | 'user' | 'forced_standard'; reason?: string };
+}
+
+/** The task toggle's words (the web's): `default` Use my default, `on` the decision model, `off` today's agent, and `compare`. */
+export const TASK_MODE_WORDS: Record<string, TaskAgentModeView['agentMode']> = { default: 'default', on: 'decision_model', off: 'standard', compare: 'compare', decision_model: 'decision_model', standard: 'standard' };
+
+/** `--mode` of `settings decision-model task`: default, on, off or compare (or the stored names). */
+export function parseTaskMode(value: string): TaskAgentModeView['agentMode'] {
+  const mode = TASK_MODE_WORDS[value.trim().toLowerCase()];
+  if (!mode) throw new Error('--mode takes default, on, off or compare');
+  return mode;
+}
+
+/** `--agent-mode` of `tasks run` and `runs start` (this run only): standard, decision_model or compare. Absent: undefined. */
+export function parseAgentMode(value: string | undefined): (typeof DEFAULT_MODES)[number] | undefined {
+  if (value === undefined) return undefined;
+  const v = value.trim().toLowerCase();
+  if (!(DEFAULT_MODES as readonly string[]).includes(v)) throw new Error(`--agent-mode must be one of ${DEFAULT_MODES.join(', ')}`);
+  return v as (typeof DEFAULT_MODES)[number];
+}
+
+const SOURCE_WORDS: Record<TaskAgentModeView['effective']['source'], string> = { task: 'from this task', user: 'from your settings', forced_standard: 'forced: the decision model is off' };
+
+export function taskModeText(t: TaskAgentModeView): string {
+  const setting = { default: 'Use my default', decision_model: 'On (decision model)', standard: "Off (today's agent)", compare: "Compare with today's agent" }[t.agentMode];
+  return [`setting            ${setting}`, `next run           ${t.effective.mode} (${SOURCE_WORDS[t.effective.source]})`, `safe to run twice  ${onOff(t.safeToRunTwice)}`].join('\n');
+}
+
 const out = (s: string): void => {
   process.stdout.write(`${s}\n`);
 };
@@ -95,6 +128,22 @@ export const settingsCommand: CliCommandRegistration = (program: Command) => {
       if (!Object.keys(body).length) throw new Error('Give --enabled <on|off>, --default-mode <mode> or both.');
       const s = await consoleApi().put<DecisionModelMeView>('/me/decision-model', body);
       out(o.json ? JSON.stringify(s, null, 2) : meText(s));
+    });
+  dm.command('task <task>')
+    .description("A task's agent mode (by id, id prefix or name): Use my default, on, off or compare. With no option, shows it")
+    .option('--mode <mode>', 'default (use my default), on (decision model), off (today\'s agent) or compare')
+    .option('--safe-to-run-twice <on|off>', 'this task can run twice back to back (a paired comparison needs it)')
+    .option('--json', 'print JSON')
+    .action(async (ref: string, o: { mode?: string; safeToRunTwice?: string; json?: boolean }) => {
+      const tasks = await consoleApi().get<{ id: string; name: string }[]>('/tasks');
+      const matches = tasks.filter((t) => t.id === ref || t.id.startsWith(ref) || t.name === ref);
+      if (matches.length !== 1) throw new Error(matches.length ? `"${ref}" matches several tasks; use the id` : `No task matches "${ref}"`);
+      const body: { agentMode?: TaskAgentModeView['agentMode']; safeToRunTwice?: boolean } = {};
+      if (o.mode !== undefined) body.agentMode = parseTaskMode(o.mode);
+      if (o.safeToRunTwice !== undefined) body.safeToRunTwice = parseOnOff(o.safeToRunTwice, '--safe-to-run-twice');
+      const path = `/tasks/${matches[0]!.id}/decision-model`;
+      const t = Object.keys(body).length ? await consoleApi().put<TaskAgentModeView>(path, body) : await consoleApi().get<TaskAgentModeView>(path);
+      out(o.json ? JSON.stringify(t, null, 2) : taskModeText(t));
     });
   dm.command('admin')
     .description("The deployment's decision model settings (administrators): the switch, the backend and its model. With no option, shows them")

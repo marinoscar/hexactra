@@ -439,6 +439,8 @@ export const ROUTES = [
   ['admin-decision-model', '/admin/settings/decision-model'],
   ['admin-decision-model-test', '/admin/settings/decision-model', { action: pressButton('Test') }],
   ['settings-decision-model', '/settings/decision-model'],
+  // E62.8 (#1403): a task's Agent section (Use my default, On, Off, Compare); task-detail and task-edit show it too.
+  ['task-edit-agent-mode', '/tasks/{task}/edit', { viewport: true, action: async (page) => page.getByTestId('task-agent-mode').scrollIntoViewIfNeeded({ timeout: 5_000 }) }],
   ['inbox-account-approvals', '/inbox', {
     action: async (page) => {
       await page.getByRole('button', { name: 'Show all' }).first().click({ timeout: 5_000 });

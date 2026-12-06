@@ -68,6 +68,20 @@ export const removeDecisionKey = (api: PlatformApiClient, name: string) => api.d
 export const getDecisionModelMe = (api: PlatformApiClient) => api.get<DecisionModelMe>('/me/decision-model');
 export const putDecisionModelMe = (api: PlatformApiClient, body: Partial<Pick<DecisionModelMe, 'enabled' | 'defaultMode'>>) => api.put<DecisionModelMe>('/me/decision-model', body);
 
+/** A task's setting (E62.8): Use my default, or a way of running. */
+export type TaskAgentModeSetting = 'default' | DecisionModelMode;
+
+/** `GET|PUT /api/tasks/{id}/decision-model` (`tasks:read`, writes `tasks:write`); 409 `DECISION_MODEL_OFF` while a switch is off. */
+export interface TaskAgentMode {
+  taskId: string;
+  agentMode: TaskAgentModeSetting;
+  safeToRunTwice: boolean;
+  effective: { mode: DecisionModelMode; source: 'task' | 'user' | 'forced_standard'; reason?: 'admin_off' | 'no_key' | 'user_off' | 'default' };
+}
+
+export const getTaskAgentMode = (api: PlatformApiClient, taskId: string) => api.get<TaskAgentMode>(`/tasks/${taskId}/decision-model`);
+export const putTaskAgentMode = (api: PlatformApiClient, taskId: string, body: Partial<Pick<TaskAgentMode, 'agentMode' | 'safeToRunTwice'>>) => api.put<TaskAgentMode>(`/tasks/${taskId}/decision-model`, body);
+
 /** The words for a way of running. */
 export const MODE_LABELS: Record<DecisionModelMode, string> = {
   standard: 'Standard',
