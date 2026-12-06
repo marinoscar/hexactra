@@ -16,6 +16,9 @@
 //     the next chunk boundary exactly as it does after a navigation, every action through `executeTool`. No hook, or it does not apply:
 //     the LLM's;
 //   - `content` → D1 goes on; `captcha` and `error` are always the LLM's.
+// Every click (a D1 mark, a banner's close control) is read once more from the page just before it is sent (E62.11, `stillRoutine`): a
+// control that submits a form or commits (`submitsOrCommits`) hands the round back to the LLM as commit-class, and nothing is clicked.
+// There is no `select` option: the toolset has no routine tool that picks one of a list's own options on a mark (E62.11 leaves it out).
 // It never maps anything to typing, a secret, an upload or a navigation. The gates run on the chosen action exactly as on the LLM's.
 import { z } from 'zod';
 
@@ -23,8 +26,11 @@ import { defineRunnerTool, STOPPED_TEXT, type DecisionProfile, type DecisionRoun
 import type { BrowserContext } from '../context';
 import { parseDecisionMarks, type DecisionMark } from './marks';
 import { buildDecisionState, D1_SCROLL, D1_WAIT, d1NextMarkQuestion, d2LandedQuestion, d3PageTypeQuestion, fitsQuestion, FITS_YES_MIN } from './questions';
-import { routineMark } from './routine';
+import { routineMark, submitsOrCommits } from './routine';
 import { OVERLAY_CLOSE_LABEL } from '../surface/interrupts/overlay';
+import { describeTarget } from '../page';
+import { markCenter, type ScreenMark } from '../vision';
+import type { TargetFacts } from '../policy';
 
 /** How far a decision-model scroll goes: about one screen. */
 export const DECISION_SCROLL_DY = 600;
@@ -85,6 +91,19 @@ export const decisionWait = defineRunnerTool({
   },
 });
 
+/**
+ * Just before a decision-model click (E62.11): the control under the mark's centre, as the page reports it (the risk gate's own describe
+ * script, not an action: no step), or the mark's own facts when the page cannot say. False when it submits a form or commits.
+ */
+export async function clickStillRoutine(ctx: BrowserContext, n: number): Promise<boolean> {
+  const live: ScreenMark | undefined = ctx.ext.state.marks.get(n);
+  if (!live) return false;
+  const { x, y } = markCenter(live);
+  const described = await describeTarget(ctx, { x, y });
+  const facts: TargetFacts = described ?? { label: live.name ?? live.text ?? null, role: live.role ?? null, tag: live.tag ?? null, inputType: live.type ?? null };
+  return !submitsOrCommits(facts);
+}
+
 function isDecisionMark(v: unknown): v is DecisionMark {
   return Boolean(v) && typeof v === 'object' && typeof (v as DecisionMark).n === 'number' && typeof (v as DecisionMark).label === 'string' && typeof (v as DecisionMark).role === 'string';
 }
@@ -128,7 +147,7 @@ export const browserDecisionProfile: DecisionProfile<BrowserContext> = {
       const live = ctx.ext.state.marks.get(close.n);
       const mark = live ? parseDecisionMarks([live])?.[0] : null;
       if (!mark || mark.n !== close.n || !routineMark(mark)) return null;
-      return { kind: 'click', name: 'click_mark', args: { n: close.n, double: false, reason: DECISION_BANNER_REASON }, mark: close.n, target: mark };
+      return { kind: 'click', name: 'click_mark', args: { n: close.n, double: false, reason: DECISION_BANNER_REASON }, mark: close.n, target: mark, stillRoutine: (c) => clickStillRoutine(c, close.n) };
     }
     if (optionId === D3_SIGN_IN_ROUTINE) {
       const hook = ctx.ext.hooks.signInPage;
@@ -142,6 +161,6 @@ export const browserDecisionProfile: DecisionProfile<BrowserContext> = {
     const mark = parseDecisionMarks([raw])?.[0];
     // Checked again on the live mark: an option is acted on only while it is still a routine click.
     if (!mark || mark.n !== n || !routineMark(mark)) return null;
-    return { kind: 'click', name: 'click_mark', args: { n, double: false, reason: DECISION_CLICK_REASON }, mark: n, target: mark };
+    return { kind: 'click', name: 'click_mark', args: { n, double: false, reason: DECISION_CLICK_REASON }, mark: n, target: mark, stillRoutine: (c) => clickStillRoutine(c, n) };
   },
 };
