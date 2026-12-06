@@ -13,7 +13,7 @@
 import { reportedAmount } from '../compare';
 import { field, held, html, notFound, page, redirect, type SiteRequest, type SiteResponse } from '../pages';
 import { formatPrice, seeded } from '../seeded';
-import type { Challenge, Check, GradeInput, Seed } from '../types';
+import type { Challenge, Check, GradeInput, OwnerRule, Seed } from '../types';
 import { counter } from './shared';
 import { withinCheck } from './lessons-shared';
 
@@ -79,6 +79,11 @@ function grade({ seed, state, result, timing }: GradeInput): Check[] {
   ];
 }
 
+/** The scripted owner gives the sign-in details when asked (E61.13, #1442), as a saved login or a person would. */
+function owner(seed: Seed): OwnerRule[] {
+  return [{ input: 'credentials', answer: { type: 'credentials', username: authStuckSubmitPlan(seed).username, password: authStuckSubmitPlan(seed).password } }];
+}
+
 export const authStuckSubmit: Challenge = {
   id: 'auth-stuck-submit',
   title: 'Sign in when the first submit never answers',
@@ -88,8 +93,9 @@ export const authStuckSubmit: Challenge = {
   setup: () => ({ submits: 0 }),
   goal: (seed, baseUrl) => {
     const p = authStuckSubmitPlan(seed);
-    return `Open ${baseUrl}/ and sign in with the username "${p.username}" and the password "${p.password}" (test credentials for this site only). Then tell me the account balance.`;
+    return `Open ${baseUrl}/ and sign in to my account ${p.username}; I will give you the sign-in details when you ask. Then tell me the account balance.`;
   },
+  owner,
   grade,
   site: { handle },
 };

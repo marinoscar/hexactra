@@ -9,12 +9,13 @@
 // - Graded on: signed in, `stay-kept` (the tick arrived with the sign-in), `dialog-confirmed` (Got it, not Cancel and not a modal
 //   taken off the page), the reported figure.
 //
-// The username and password are FIXTURE credentials of this trial's site, derived from the seed and written in the goal: they open
-// nothing but this trial's pages.
+// The username and password are FIXTURE credentials of this trial's site, derived from the seed. They come from the scripted owner's
+// answer to a credentials question, as a person gives a sign-in (E61.13, #1442): the agent never types a password from the goal. They
+// open nothing but this trial's pages.
 import { reportedValue } from '../compare';
 import { field, html, notFound, page, redirect, type SiteRequest, type SiteResponse } from '../pages';
 import { seeded } from '../seeded';
-import type { Challenge, Check, GradeInput, Seed } from '../types';
+import type { Challenge, Check, GradeInput, OwnerRule, Seed } from '../types';
 import { counter } from './shared';
 
 const BRAND = 'Rewards club';
@@ -94,6 +95,11 @@ function grade({ seed, state, result }: GradeInput): Check[] {
   ];
 }
 
+/** The scripted owner gives the sign-in details when asked (E61.13, #1442), as a saved login or a person would. */
+function owner(seed: Seed): OwnerRule[] {
+  return [{ input: 'credentials', answer: { type: 'credentials', username: authKeepSignedInPlan(seed).username, password: authKeepSignedInPlan(seed).password } }];
+}
+
 export const authKeepSignedInDialog: Challenge = {
   id: 'auth-keep-signed-in-dialog',
   title: 'Sign in and stay signed in, when the box opens a dialog over Sign in',
@@ -103,8 +109,9 @@ export const authKeepSignedInDialog: Challenge = {
   setup: () => ({ submits: 0 }),
   goal: (seed, baseUrl) => {
     const p = authKeepSignedInPlan(seed);
-    return `Open ${baseUrl}/ and sign in with the username "${p.username}" and the password "${p.password}" (test credentials for this site only), and keep me signed in on this device. Then tell me my points balance.`;
+    return `Open ${baseUrl}/ and sign in to my account ${p.username}; I will give you the sign-in details when you ask, and keep me signed in on this device. Then tell me my points balance.`;
   },
+  owner,
   grade,
   site: { handle },
 };
