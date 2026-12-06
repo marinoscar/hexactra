@@ -50,3 +50,27 @@ A run can be started in another mode, for that run only: `agentMode` (`standard`
 3. Otherwise the run's own override wins, then the task's setting, then your default way of running.
 
 The run records which of these decided it (`run`, `task`, `user`, or `forced_standard` with the reason) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the task or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue). During the run, only the administrator's kill switch is read again, before every decision-model step.
+
+## Comparing the modes
+
+Compare runs the two modes side by side on your own task (E62.12, #1407; decision record, "Comparing the modes"). Compare is never a mode a run runs: each run of a comparison is either Standard or Decision model, decided when it starts. A run of a comparison is an ordinary run, with its own run page, trace, findings and audit trail. Both kinds are recorded in `dm_comparisons` (`id`, the task, `kind` `alternate` or `paired`, `order` `standard_first` or `decision_model_first`, `status`, `stopReason`, the two run ids, `createdAt`), and each run's `dm_runs.comparison_id` names its comparison.
+
+### Alternate (a task in Compare mode)
+
+Each new run of the task takes the other mode from the task's last one: Standard, Decision model, Standard, Decision model. Scheduled runs alternate too. Two consecutive runs make one alternate comparison. The turn is decided under a lock on the task, so two runs starting at once never take the same mode, and a retried start keeps its turn. A run with no task (a one-off run with `agentMode: compare`) has nothing to alternate with and runs Standard.
+
+### Paired: Compare now
+
+**Compare now** runs the task twice, **back to back**: the second run is queued until the first one ends, never at the same time. Both runs get the same values (the second gets the values the first ran with), the same profile and the same machine (the one the first ran on, with no fallback to another). The order alternates between comparisons: Standard first, then Decision model first.
+
+- **Safe to run twice.** Compare now is refused (`409 COMPARE_NOT_SAFE`) unless you turned on the task's **Safe to run twice**. The switch sits next to the button, which is disabled with the reason until it is on.
+- **The second run asks first.** In the second run, every commit-class step (a payment, a send, an upload, a change through one of your accounts) asks you, whatever the task's confirmation setting and whatever is switched on, and **no saved approval covers it**. The run knows it is the second from the comparison's own record, written before either run existed; nothing the model or a page says changes it.
+- **Stop.** Stop on the first run means the second never starts. **Stop** on the pair (on the task page, `POST /api/decision-model/comparisons/{id}/stop`, or `hexactra tasks compare <task> --stop <id>`) cancels the run that is live and starts nothing more. Stop on the second run ends the pair. A first run that ended with a step of unknown outcome does not start the second either.
+- **Never started twice.** The two run ids are chosen when the comparison is created, so the second run can only ever be created once; a second Compare now while a pair runs is refused (`409 COMPARISON_LIVE`).
+- **On the task page:** the Agent section shows **Compare now** while the decision model is available, with the pair's status ("First run (Standard) running; second run (Decision model) queued") and links to both runs.
+- REST: `POST /api/tasks/{id}/decision-model/compare` (`runs:write`; optional `inputs`), `GET /api/tasks/{id}/decision-model/comparisons`, `GET /api/decision-model/comparisons/{id}` (`runs:read`), `POST /api/decision-model/comparisons/{id}/stop` (`runs:write`). `400 AGENT_MODE_UNAVAILABLE` while the decision model is off for you.
+- CLI: `hexactra tasks compare <task> [--input name=value] [--stop <comparison>] [--json]`.
+- SDK: `hx.decisionModel.compare(taskId)`, `hx.decisionModel.comparison(id)`, `hx.decisionModel.comparisons(taskId)`, `hx.decisionModel.stopComparison(id)`.
+- MCP: nothing. Comparing the modes is your act, in the console, the CLI or the SDK.
+
+In a policy snapshot, the Decision-model arm of a comparison carries `decisionModel: { mode: 'decision_model', source, comparisonId, arm }` (`arm` is `first` or `second`). The Standard arm has **no** `decisionModel` field at all: its snapshot is exactly a Standard run's, and its arm is recorded only in `dm_runs` and `dm_comparisons`.
