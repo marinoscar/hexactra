@@ -11468,6 +11468,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The decision model deployment settings
+         * @description Whether the decision model (experimental) is allowed on this deployment, its backend and model (the system setting `decisionModel`), whether the backend has a key (never the key), and the backends this build has.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["decisionModelAdmin_get"];
+        /**
+         * Change the decision model deployment settings
+         * @description The fields sent change; the others keep their value. A backend sent alone takes its default model. Turning it on needs a key for the backend (409 DECISION_MODEL_NO_KEY); an unknown backend or model is 400 DECISION_BACKEND_UNKNOWN or DECISION_MODEL_UNKNOWN. Turning it off is a kill switch: runs in progress hand their next round to the LLM, and users' and tasks' choices are kept. Every change is audited.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        put: operations["decisionModelAdmin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/decision-model/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the decision backend
+         * @description Sends one synthetic question (no owner data) to the backend and model given, or the saved ones, and answers pass or fail, a closed code and the latency. Never content, a provider message or a key.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["decisionModelAdmin_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your decision model settings
+         * @description Your administrator's switch, whether the decision model is available, your own switch (off by default) and your default way of running (Standard by default).
+         *
+         *     **Requires:** authentication, plus permission `user_settings:read`.
+         */
+        get: operations["decisionModelMe_get"];
+        /**
+         * Change your decision model settings
+         * @description The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your tasks' choices.
+         *
+         *     **Requires:** authentication, plus permission `user_settings:write`.
+         */
+        put: operations["decisionModelMe_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11723,6 +11801,10 @@ export interface components {
              * @example CHALLENGE_UNKNOWN
              * @example POLICY_DUPLICATE
              * @example BENCHMARK_SUITE_MISMATCH
+             * @example DECISION_BACKEND_UNKNOWN
+             * @example DECISION_MODEL_UNKNOWN
+             * @example DECISION_MODEL_NO_KEY
+             * @example DECISION_MODEL_OFF
              * @example ERROR
              */
             code: string;
@@ -12727,6 +12809,19 @@ export interface components {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
             };
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
+            };
             secrets?: {
                 /**
                  * @description Where the agent finds your saved logins: your Vault or the built-in store. Never chosen: the built-in store where the deployment offers it and you have no Vault connection, else your Vault (E58.19). Switching does not move data.
@@ -12895,6 +12990,19 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled: boolean;
+            };
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
+            } & {
+                [key: string]: unknown;
             };
             secrets?: {
                 /**
@@ -13065,6 +13173,17 @@ export interface components {
             skills?: {
                 /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                 enabled?: boolean;
+            } | null;
+            decisionModel?: {
+                /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                enabled?: boolean;
+                /**
+                 * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                 * @enum {string}
+                 */
+                defaultMode?: "standard" | "decision_model" | "compare";
+                /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                captureRounds?: boolean;
             } | null;
             secrets?: {
                 /** @enum {string} */
@@ -13261,6 +13380,14 @@ export interface components {
             skills: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model: string;
             };
             secrets: {
                 agentUse: {
@@ -13630,6 +13757,14 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel?: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model: string;
             };
             secrets?: {
                 agentUse: {
@@ -14005,6 +14140,14 @@ export interface components {
             skills?: {
                 /** @description Skills for every user's runs and chats (default on). */
                 enabled?: boolean;
+            };
+            decisionModel?: {
+                /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+                enabled?: boolean;
+                /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+                backend?: string;
+                /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+                model?: string;
             };
             secrets?: {
                 agentUse?: {
@@ -14627,6 +14770,19 @@ export interface components {
                 skills?: {
                     /** @description Offer your skills to your runs and chats (default on). Off: they are kept but not offered. */
                     enabled: boolean;
+                };
+                decisionModel?: {
+                    /** @description Use the decision model for your runs. Off by default; effective only while your administrator allows it. Turning it off makes all your runs Standard and keeps your tasks' choices. */
+                    enabled?: boolean;
+                    /**
+                     * @description Your default way of running, for every run whose task says "Use my default": standard (default), decision_model or compare.
+                     * @enum {string}
+                     */
+                    defaultMode?: "standard" | "decision_model" | "compare";
+                    /** @description Help improve the agent: keep a masked record of what the agent saw (E62.3). Off by default. */
+                    captureRounds?: boolean;
+                } & {
+                    [key: string]: unknown;
                 };
                 secrets?: {
                     /**
@@ -31379,6 +31535,82 @@ export interface components {
             sites?: string[];
             /** @description Off: the skill is kept but not offered to a run or a chat. */
             enabled?: boolean;
+        };
+        DecisionModelAdminResponseDto: {
+            /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+            enabled: boolean;
+            /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+            backend: string;
+            /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+            model: string;
+            /** @description Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's. Never the key. */
+            keyPresent: boolean;
+            /** @description The backends this build has. OpenAI Decisions is the default. */
+            backends: {
+                /** @description The backend id, as stored in `backend`. */
+                id: string;
+                /** @description Its name. */
+                label: string;
+                /** @description Its models. */
+                models: {
+                    /** @description A pinned model id, as stored in `model`. */
+                    id: string;
+                    label: string;
+                }[];
+                /** @description The model chosen when the backend is. */
+                defaultModel: string;
+                /** @description The AI provider whose key pays (the organisation's or the deployment's, Administration → AI). */
+                keyProvider: string;
+            }[];
+        };
+        PutDecisionModelAdminDto: {
+            /** @description Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept. */
+            enabled?: boolean;
+            /** @description The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint. */
+            backend?: string;
+            /** @description The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions). */
+            model?: string;
+        };
+        DecisionModelTestResponseDto: {
+            /** @description Whether the synthetic question was answered. */
+            ok: boolean;
+            /**
+             * @description A closed code: never a provider message.
+             * @enum {string}
+             */
+            code: "ok" | "not_available" | "no_key" | "unknown_backend" | "unknown_model" | "timeout" | "rejected" | "unavailable" | "failed";
+            /** @description How long the test took, in milliseconds. */
+            latencyMs: number;
+            backend: string;
+            model: string;
+        };
+        DecisionModelTestBodyDto: {
+            /** @description The backend to test; the saved one when absent. */
+            backend?: string;
+            /** @description The model to test; the saved one (or the backend's default) when absent. */
+            model?: string;
+        };
+        DecisionModelMeResponseDto: {
+            /** @description Your administrator's switch. While it is off every run is Standard and these settings are hidden. */
+            adminEnabled: boolean;
+            /** @description The administrator's switch is on and the backend has a key: your switch takes effect. */
+            available: boolean;
+            /** @description Your own switch: use the decision model for your runs. Off by default. */
+            enabled: boolean;
+            /**
+             * @description Your default way of running, for every run whose task says "Use my default". Standard by default.
+             * @enum {string}
+             */
+            defaultMode: "standard" | "decision_model" | "compare";
+        };
+        PutDecisionModelMeDto: {
+            /** @description Use the decision model for your runs. */
+            enabled?: boolean;
+            /**
+             * @description Your default way of running: standard, decision_model or compare.
+             * @enum {string}
+             */
+            defaultMode?: "standard" | "decision_model" | "compare";
         };
     };
     responses: never;
@@ -66808,6 +67040,258 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["SkillResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelAdminResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDecisionModelAdminDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelAdminResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelAdmin_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionModelTestBodyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelTestResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelMe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelMeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    decisionModelMe_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDecisionModelMeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecisionModelMeResponseDto"];
                     };
                 };
             };

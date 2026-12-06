@@ -435,6 +435,10 @@ export const ROUTES = [
   ['settings-kgraph', '/settings/kgraph'],
   ['settings-kgraph-delete', '/settings/kgraph', { viewport: true, action: pressButton('Delete everything learned') }],
   ['admin-kgraph', '/admin/settings/kgraph'],
+  // E62.15 (#1412): the decision model's settings, the administrator's (with a Test result) and the user's (default way of running shown).
+  ['admin-decision-model', '/admin/settings/decision-model'],
+  ['admin-decision-model-test', '/admin/settings/decision-model', { action: pressButton('Test') }],
+  ['settings-decision-model', '/settings/decision-model'],
   ['inbox-account-approvals', '/inbox', {
     action: async (page) => {
       await page.getByRole('button', { name: 'Show all' }).first().click({ timeout: 5_000 });

@@ -87,6 +87,28 @@ export interface ConsoleClient {
   taskImprovements: TaskImprovementsClient;
   /** Agent files (E57.4): the files your agent holds. List, read, upload, download and delete; they are temporary. */
   files: FilesClient;
+  /** The decision model's settings (E62.15, experimental): yours, and the deployment's for administrators. */
+  decisionModel: DecisionModelClient;
+}
+
+/** Your decision model settings (`GET|PUT /api/me/decision-model`). */
+export type DecisionModelSettings = Schema<'DecisionModelMeResponseDto'>;
+/** The deployment's decision model settings (`GET|PUT /api/admin/decision-model`): never a key, only whether one is set. */
+export type DecisionModelAdminSettings = Schema<'DecisionModelAdminResponseDto'>;
+/** A Test of the decision backend: pass or fail, a closed code and the latency. */
+export type DecisionModelTest = Schema<'DecisionModelTestResponseDto'>;
+
+export interface DecisionModelClient {
+  /** Your switch and default way of running. */
+  get(): Promise<DecisionModelSettings>;
+  /** Change them; the fields not given keep their value. 409 `DECISION_MODEL_OFF` while the administrator's switch is off. */
+  set(body: Schema<'PutDecisionModelMeDto'>): Promise<DecisionModelSettings>;
+  /** The deployment's switch, backend, model and key status (`system_settings:read`). */
+  admin(): Promise<DecisionModelAdminSettings>;
+  /** Change the deployment's settings (`system_settings:write`); turning it on needs a key (409 `DECISION_MODEL_NO_KEY`). */
+  setAdmin(body: Schema<'PutDecisionModelAdminDto'>): Promise<DecisionModelAdminSettings>;
+  /** One synthetic question to the backend (the saved one, or the one given). */
+  test(body?: Schema<'DecisionModelTestBodyDto'>): Promise<DecisionModelTest>;
 }
 
 /** A file your agent holds (`GET /api/files`): metadata only. `name` is text a web page may have chosen: show it as text. */
@@ -363,6 +385,13 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
     get: (id) => data(api.GET('/api/task-improvements/{id}', { params: { path: { id } } })) as never,
     dismiss: (id) => data(api.POST('/api/task-improvements/{id}/dismiss', { params: { path: { id } } })) as never,
   };
+  const decisionModel: DecisionModelClient = {
+    get: () => data(api.GET('/api/me/decision-model')) as never,
+    set: (body) => data(api.PUT('/api/me/decision-model', { body })) as never,
+    admin: () => data(api.GET('/api/admin/decision-model')) as never,
+    setAdmin: (body) => data(api.PUT('/api/admin/decision-model', { body })) as never,
+    test: (body) => data(api.POST('/api/admin/decision-model/test', { body: body ?? {} })) as never,
+  };
   const schedules: SchedulesClient = {
     preview: (body) => data(api.POST('/api/schedules/preview', { body })) as never,
   };
@@ -417,5 +446,5 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
     },
     usage: () => data(api.GET('/api/files/usage')) as never,
   };
-  return { api, data, policies, tasks, runs, schedules, taskImprovements, files };
+  return { api, data, policies, tasks, runs, schedules, taskImprovements, files, decisionModel };
 }
