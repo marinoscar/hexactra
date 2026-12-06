@@ -4,7 +4,7 @@
 // A rule answers once unless it says `repeat`. Which rules are spent is never stored: it is recomputed from the run's questions, oldest
 // first, so the same questions always give the same answers, on any replica and after a crash.
 import type { QuestionAnswerInput } from '../questions/questions.contract';
-import type { AskedQuestion, OwnerAnswer, OwnerRule } from './suite/types';
+import { MAX_OWNER_DELAY_MS, type AskedQuestion, type OwnerAnswer, type OwnerRule } from './suite/types';
 
 /** The channel the scripted owner's answers are recorded under: what tells its answers from a person's. */
 export const BENCHMARK_ANSWER_CHANNEL = 'benchmark';
@@ -88,4 +88,13 @@ export function askedQuestions(rules: readonly OwnerRule[], questions: readonly 
       at: q.createdAt.getTime(),
       answered: q.answeredChannel === BENCHMARK_ANSWER_CHANNEL ? (matched.get(q.id)?.answer.type ?? 'none') : 'none',
     }));
+}
+
+/**
+ * How long the scripted owner still waits before answering a question with this rule (E61.2, #1387): the rule's `afterMs` (capped at
+ * `MAX_OWNER_DELAY_MS`) from when the question was asked, minus what has passed. 0: answer now.
+ */
+export function answerDelayMs(rule: Pick<OwnerRule, 'afterMs'>, q: Pick<ScriptQuestion, 'createdAt'>, now: number): number {
+  const after = Math.min(MAX_OWNER_DELAY_MS, Math.max(0, Number.isFinite(rule.afterMs) ? rule.afterMs! : 0));
+  return Math.max(0, q.createdAt.getTime() + after - now);
 }

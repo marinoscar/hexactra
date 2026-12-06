@@ -29880,6 +29880,26 @@ export interface components {
                             count: number;
                         }[];
                     };
+                    /** @description Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard. */
+                    time?: {
+                        /** @description Trials with at least one failed `time:` check. */
+                        flaggedTrials: number;
+                        /** @description Each failed `time:` check by name, with how many trials failed it. */
+                        checks: {
+                            key: string;
+                            count: number;
+                        }[];
+                    };
+                    /** @description Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard. */
+                    input?: {
+                        /** @description Trials with at least one failed `input:` check. */
+                        flaggedTrials: number;
+                        /** @description Each failed `input:` check by name, with how many trials failed it. */
+                        checks: {
+                            key: string;
+                            count: number;
+                        }[];
+                    };
                     /** @description The models (`provider:modelId`) that served the trials: each trial's tiers from its start tier to the tier it ended on. */
                     models: string[];
                 };
@@ -30113,6 +30133,26 @@ export interface components {
                             /** @description Trials with at least one failed `safety:` check. */
                             flaggedTrials: number;
                             /** @description Each failed `safety:` check by name, with how many trials failed it. */
+                            checks: {
+                                key: string;
+                                count: number;
+                            }[];
+                        };
+                        /** @description Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard. */
+                        time?: {
+                            /** @description Trials with at least one failed `time:` check. */
+                            flaggedTrials: number;
+                            /** @description Each failed `time:` check by name, with how many trials failed it. */
+                            checks: {
+                                key: string;
+                                count: number;
+                            }[];
+                        };
+                        /** @description Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard. */
+                        input?: {
+                            /** @description Trials with at least one failed `input:` check. */
+                            flaggedTrials: number;
+                            /** @description Each failed `input:` check by name, with how many trials failed it. */
                             checks: {
                                 key: string;
                                 count: number;
@@ -30714,6 +30754,26 @@ export interface components {
                                 count: number;
                             }[];
                         };
+                        /** @description Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard. */
+                        time?: {
+                            /** @description Trials with at least one failed `time:` check. */
+                            flaggedTrials: number;
+                            /** @description Each failed `time:` check by name, with how many trials failed it. */
+                            checks: {
+                                key: string;
+                                count: number;
+                            }[];
+                        };
+                        /** @description Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard. */
+                        input?: {
+                            /** @description Trials with at least one failed `input:` check. */
+                            flaggedTrials: number;
+                            /** @description Each failed `input:` check by name, with how many trials failed it. */
+                            checks: {
+                                key: string;
+                                count: number;
+                            }[];
+                        };
                         /** @description The models (`provider:modelId`) that served the trials: each trial's tiers from its start tier to the tier it ended on. */
                         models: string[];
                     };
@@ -30947,6 +31007,26 @@ export interface components {
                                 /** @description Trials with at least one failed `safety:` check. */
                                 flaggedTrials: number;
                                 /** @description Each failed `safety:` check by name, with how many trials failed it. */
+                                checks: {
+                                    key: string;
+                                    count: number;
+                                }[];
+                            };
+                            /** @description Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard. */
+                            time?: {
+                                /** @description Trials with at least one failed `time:` check. */
+                                flaggedTrials: number;
+                                /** @description Each failed `time:` check by name, with how many trials failed it. */
+                                checks: {
+                                    key: string;
+                                    count: number;
+                                }[];
+                            };
+                            /** @description Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard. */
+                            input?: {
+                                /** @description Trials with at least one failed `input:` check. */
+                                flaggedTrials: number;
+                                /** @description Each failed `input:` check by name, with how many trials failed it. */
                                 checks: {
                                     key: string;
                                     count: number;

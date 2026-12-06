@@ -145,6 +145,8 @@ export class BenchmarkRunner {
     if (run.status === 'waiting_human') {
       const turn = await this.owner.answer(owner, trial, run);
       if (turn === 'unscripted' || turn === 'stalled') return this.stop(owner, config, trial, turn === 'stalled' ? 'stalled' : 'asked_person', false);
+      // A slow scripted owner (E61.2): look again when its answer is due.
+      if (typeof turn === 'object') await enqueueBenchmarkAdvance(this.jobs, trial.benchmarkId, config.orgId, 'benchmark_recheck', turn.laterMs + 250);
     } else if ((await this.prisma.question.count({ where: { runId: run.id, status: 'pending', blocking: true, createdAt: { gt: new Date(Date.now() - 60_000) } } })) > 0) {
       // The question is recorded a moment before the run starts waiting on it: look again once it does (for a minute, no longer).
       await enqueueBenchmarkAdvance(this.jobs, trial.benchmarkId, config.orgId, 'benchmark_recheck', QUESTION_RECHECK_MS);
