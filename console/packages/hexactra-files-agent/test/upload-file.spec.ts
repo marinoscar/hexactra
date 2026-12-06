@@ -216,7 +216,7 @@ describe('upload_file', () => {
       const k = kit();
       const f = k.run.fileStore.put({ name: 'a.pdf' });
       await k.call({ files: [f.handle], target: FIELD });
-      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { selector: '#cv' }, reason: '', facts: null, described: false }]);
+      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { selector: '#cv' }, reason: '', facts: null, described: false, upload: true }]);
       expect(k.upload.calls.map((c) => c.method)).not.toContain('describe');
     });
 
@@ -227,7 +227,7 @@ describe('upload_file', () => {
       k.upload.facts.set('#send', { label: 'Submit application', tag: 'button', inputType: 'submit', formAction: '/apply' });
       k.risk.refuse = true;
       expect(await k.call({ files: [f.handle], target: { ...NO, selector: '#send' } })).toBe('Refused: ask the owner first.');
-      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { selector: '#send' }, reason: '', facts: { label: 'Submit application', tag: 'button', inputType: 'submit', formAction: '/apply' }, described: true }]);
+      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { selector: '#send' }, reason: '', facts: { label: 'Submit application', tag: 'button', inputType: 'submit', formAction: '/apply' }, described: true, upload: true }]);
       expect(k.order()).toEqual(['url', 'gate:site', 'resolve', 'confirms', 'describe', 'gate:risk']);
       expect(k.upload.received).toEqual([]);
       expect(k.run.store.rows()).toMatchObject([{ action: 'upload_file', ok: false, summary: "paused by policy: needs a person's confirmation" }]);
@@ -239,7 +239,7 @@ describe('upload_file', () => {
       k.upload.confirm = true;
       k.upload.marks.set(2, { x: 5, y: 6 });
       await k.call({ files: [f.handle], target: { ...NO, mark: 2 } });
-      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { mark: 2 }, reason: '', facts: { label: 'mark 2', role: 'button', tag: 'button' }, described: false }]);
+      expect(k.risk.requests).toEqual([{ action: 'upload_file', args: { mark: 2 }, reason: '', facts: { label: 'mark 2', role: 'button', tag: 'button' }, described: false, upload: true }]);
     });
 
     it('passes the gated target to the intent, so an interrupted upload is known by what it was', async () => {
