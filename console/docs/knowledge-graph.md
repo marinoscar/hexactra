@@ -97,6 +97,8 @@ The run page has a **Knowledge Graph** panel (`GET /api/kgraph/runs/{runId}`). I
 
 A value the model produced becomes a small "judge" step with a fixed answer form, or the step stays with the agent. These always stay with the agent: raw screen coordinates without element facts, model-written JavaScript and desktop actions.
 
+In a run whose agent mode is the decision model (epic E62, E62.10), a judge step whose answer is yes/no or one of a list, the recovery ladder's "re-find the element" and the class of a mismatch ask the fast decision model first; when it is unsure, in shadow or off, the `fast`-tier call and the ladder work exactly as before. It never changes a procedure. See [decision-model.md](decision-model.md#live-decision-points-low-risk-first-e6210).
+
 **Never stored:**
 
 - what you typed;
