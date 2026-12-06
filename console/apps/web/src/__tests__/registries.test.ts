@@ -139,6 +139,8 @@ describe('browser agent cards', () => {
       // E50.5 (#975) appended `/settings/web-search`; E50.14 (#984) made it a section of Connections and tools (one card).
       // #1008, appended: what GET /api/skills enforces.
       ['/settings/skills', 'skills:read', undefined],
+      // E62.15 (#1412), appended: what GET /api/me/decision-model enforces, shown only while the administrator's switch is on.
+      ['/settings/decision-model', 'user_settings:read', 'decisionModel'],
     ]);
   });
 
@@ -174,10 +176,14 @@ describe('browser agent cards', () => {
       ['Runs analytics', '/admin/runs/analytics', 'run_stats:read_all', undefined],
       // E57.3 (#1136), appended: what GET /api/admin/files/settings enforces.
       ['Agent files', '/admin/settings/agent-files', 'system_settings:read', undefined],
+      // E62.15 (#1412), appended: what GET /api/admin/decision-model enforces.
+      ['Decision model', '/admin/settings/decision-model', 'system_settings:read', undefined],
     ]);
     expect(/@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\)?\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(connectionsAdminController)?.[1]).toBe('system_settings:read');
     // E57.3 (#1136): the Agent files card's permission is the one GET /api/admin/files/settings enforces.
     expect(/@Get\('settings'\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(read('../../../api/src/agent-files/agent-files-admin.controller.ts'))?.[1]).toBe('system_settings:read');
+    // E62.15 (#1412): the Decision model card's permission is the one GET /api/admin/decision-model enforces.
+    expect(/@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(read('../../../api/src/decision-model/decision-model.controller.ts'))?.[1]).toBe('system_settings:read');
     expect(/@Get\('admin\/summary'\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(secretsActivityController)?.[1]).toBe('system_settings:read');
   });
 

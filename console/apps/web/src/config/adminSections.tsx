@@ -1,3 +1,4 @@
+import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import AutoDeleteOutlinedIcon from '@mui/icons-material/AutoDeleteOutlined';
@@ -209,6 +210,15 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         description: 'Whether the agent may hold files, how many hours a file is kept (24 by default), the largest file and the storage per owner, with what is stored now.',
         Icon: FolderOutlinedIcon,
         path: '/admin/settings/agent-files',
+        permission: 'system_settings:read',
+      },
+      // The decision model (E62.15, #1412), appended: `system_settings:read` is what GET /api/admin/decision-model enforces; saving and Test
+      // need `system_settings:write`, checked in the page.
+      {
+        title: 'Decision model',
+        description: "Let a fast decision model take the agent's routine steps (experimental, off by default): the backend, OpenAI Decisions by default, its model, its key and a test.",
+        Icon: BoltOutlinedIcon,
+        path: '/admin/settings/decision-model',
         permission: 'system_settings:read',
       },
     ],
