@@ -6,7 +6,7 @@
 // A rung-3 or rung-4 success sets the step's selector for the retry and records a proposed fingerprint update (for E46.17's review flow).
 import type { BrowserPort } from '@marinoscar/hexactra-browser-agent/browser-port';
 import { pageElements, readinessTimeout, relaxedMatch, roleCompatible, waitForElement } from '@marinoscar/hexactra-browser-agent/surface';
-import type { JudgePort, ProcedureVersion, RecoveryStrategy } from '@marinoscar/hexactra-kgraph';
+import type { JudgePort, MismatchRequest, ProcedureVersion, RecoveryFailure, RecoveryStrategy } from '@marinoscar/hexactra-kgraph';
 
 import { fingerprintOf } from './surface';
 
@@ -73,4 +73,21 @@ export function hostRungs(d: RungDeps): RecoveryStrategy[] {
       },
     },
   ];
+}
+
+/**
+ * What the decision model is asked about a mismatch (E62.10): the step's tool, its element's role and label, what the check expected and
+ * saw (hosts, paths, digests and selectors, never page text) and the page's visible controls, numbered (data). Null without a page.
+ */
+export async function mismatchRequest(d: Pick<RungDeps, 'browser' | 'version'>, f: RecoveryFailure): Promise<MismatchRequest | null> {
+  const el = elementOf(d as RungDeps, f.step.id);
+  const page = ((await pageElements(d.browser).catch(() => null)) ?? []).filter((e) => e.visible !== false && e.enabled !== false);
+  return {
+    tool: f.step.kind === 'call' ? f.step.tool : null,
+    role: el?.role ?? null,
+    label: el?.label ?? null,
+    expected: f.expected ?? null,
+    observed: f.observed ?? null,
+    elements: page.slice(0, 300).map((e, i) => ({ n: i + 1, role: e.role, name: e.name, tag: e.tag })),
+  };
 }

@@ -6,8 +6,8 @@
 import type { LoopProfile } from '@marinoscar/hexactra-agent';
 import { currentUrl } from '@marinoscar/hexactra-browser-agent/page';
 import { abortableSleep } from '@marinoscar/hexactra-browser-agent/surface';
-import { noopTelemetry, type Procedure, type ProcedureVersion } from '@marinoscar/hexactra-kgraph';
-import { harnessJudge, harnessProbe, harnessToolInvoker, runSubProcedure, watchCalls } from '@marinoscar/hexactra-kgraph/harness';
+import { noopTelemetry, withDecisionModel, type Procedure, type ProcedureVersion } from '@marinoscar/hexactra-kgraph';
+import { harnessDecisions, harnessJudge, harnessProbe, harnessToolInvoker, runSubProcedure, watchCalls } from '@marinoscar/hexactra-kgraph/harness';
 
 import { maskSensitive } from '../../../tasks/mask';
 import { readRunInputs } from '../../../tasks/task-params.schemas';
@@ -106,7 +106,8 @@ export function subProcedures(d: HostDeps, userId: string, taskId: string | null
               location: () => currentUrl(ctx as never),
             }),
             probe: harnessProbe(() => currentUrl(ctx as never), watch),
-            judge: harnessJudge(ctx, ctx.ports.policy.routing.route('fast')),
+            // E62.10 (D5): the decision model first in a `decision_model` run; the `fast`-tier judge everywhere else, unchanged.
+            judge: withDecisionModel(harnessJudge(ctx, ctx.ports.policy.routing.route('fast')), harnessDecisions(ctx)),
             clock: { now: () => new Date(ctx.ports.clock.now()), sleep: async (ms) => void (await abortableSleep(ms, ctx.ports.control.haltSignal)) },
             ids: { next: (prefix) => `${prefix}${ctx.ports.ids.uuid()}` },
             telemetry: noopTelemetry,

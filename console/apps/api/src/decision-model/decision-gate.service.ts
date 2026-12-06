@@ -8,7 +8,7 @@
 //   - the decider of a step: `decision_model` for the steps a row says the decision model ran, joined on `seq` (never a `run_steps` column).
 // The adapter counts the run's usage itself (`DecisionUsage`: `dm_run_usage`, `dm_usage_daily`) when it is given the run's id.
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { safeDecisionPort, type DecisionPort, type DecisionRecord } from '@marinoscar/hexactra-agent';
+import { safeDecisionPort, type DecisionPort, type DecisionRecord, type DecisionThresholdsLookup } from '@marinoscar/hexactra-agent';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { DecisionPortFactory, type DecisionPortWho } from './decision-port.factory';
@@ -20,6 +20,15 @@ export interface DecisionGateWho {
   orgId: string | null;
   runId: string;
 }
+
+/**
+ * What the runner host binds the gate with: the service's four calls, and (tests only, E62.10) a thresholds table to use instead of the
+ * calibrated one. The service never sets `thresholds`: production always reads `DECISION_THRESHOLDS`.
+ */
+export type DecisionGateBinding = Pick<DecisionGateService, 'backendPort' | 'identity' | 'enabled' | 'record'> & { thresholds?: DecisionThresholdsLookup };
+
+/** What an acting row may name that is not a step the decision model ran: the start of the learned sign-in routine (E62.10). */
+const NO_STEP_TOOLS = ['sign_in_routine'] as const;
 
 /** Who chose a step: the decision model, or (any step without an acting row) the LLM or a replayed procedure. */
 export type StepDecider = 'decision_model';
@@ -101,9 +110,13 @@ export class DecisionGateService {
     }
   }
 
-  /** The steps of a run the decision model chose, by `seq`: every step not listed was the LLM's (or a replayed procedure's). */
+  /**
+   * The steps of a run the decision model chose, by `seq`: every step not listed was the LLM's (or a replayed procedure's). Only a row
+   * that ran a tool counts (E62.10): a D3 that started the learned sign-in routine (the routine's steps are the routine's) and a D5 answer
+   * inside a replay (the steps are the procedure's) name no step of their own.
+   */
   async deciders(userId: string, runId: string): Promise<Map<number, StepDecider>> {
-    const rows = await this.prisma.forUser({ userId }).dmDecision.findMany({ where: { runId, acted: true }, select: { seq: true } });
+    const rows = await this.prisma.forUser({ userId }).dmDecision.findMany({ where: { runId, acted: true, AND: [{ tool: { not: null } }, { tool: { notIn: [...NO_STEP_TOOLS] } }] }, select: { seq: true } });
     return new Map(rows.map((r) => [r.seq, 'decision_model' as const]));
   }
 }

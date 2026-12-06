@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { DECISION_POINTS, type DecisionPoint } from '@marinoscar/hexactra-agent';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveLivePoints } from './live-points';
 import { AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
 import { TaskAgentModeService } from './task-agent-mode.service';
 
@@ -14,10 +15,14 @@ export interface SnapshotDecisionModel {
   source: AgentModeSource;
   /**
    * The decision points that act in this run (E62.9): absent or empty, every point runs in shadow (asked and recorded, the LLM decides).
-   * Written by the issues that turn a point live (E62.10, E62.11); never by a page, a model or the owner's text.
+   * Resolved at the run's first advance (E62.10, `resolveLivePoints`): the mode `decision_model`, the point in `LIVE_POINTS` and the
+   * backend version's thresholds calibrated for it. Never written from a page, a model or the owner's text.
    */
   live?: DecisionPoint[];
 }
+
+/** A resolved mode with the run's live points (E62.10), as the run's first advance gives it. */
+export type RunStartAgentMode = ResolvedAgentMode & { live?: DecisionPoint[] };
 
 const SOURCES: readonly AgentModeSource[] = ['run', 'task', 'user', 'forced_standard'];
 
@@ -31,9 +36,11 @@ export function readSnapshotDecisionModel(snapshot: { decisionModel?: unknown } 
   return { mode: v.mode, source: v.source as AgentModeSource, ...(live.length ? { live } : {}) };
 }
 
-/** The snapshot field for a resolved mode: absent (undefined) for Standard. */
-export function snapshotDecisionModelOf(resolved: ResolvedAgentMode): SnapshotDecisionModel | undefined {
-  return resolved.mode === 'standard' ? undefined : { mode: resolved.mode, source: resolved.source };
+/** The snapshot field for a resolved mode: absent (undefined) for Standard. `live` only when the run has a live point (E62.10). */
+export function snapshotDecisionModelOf(resolved: RunStartAgentMode): SnapshotDecisionModel | undefined {
+  if (resolved.mode === 'standard') return undefined;
+  const live = Array.isArray(resolved.live) ? DECISION_POINTS.filter((p) => resolved.live!.includes(p)) : [];
+  return { mode: resolved.mode, source: resolved.source, ...(live.length ? { live } : {}) };
 }
 
 /** The run facts the resolution reads. */
@@ -82,7 +89,7 @@ export class RunAgentModeService {
    * task's setting, else the user's default; Standard while a switch is off. Recorded in `dm_runs` unless the administrator's switch is
    * off (then nothing is written: the feature is off for the deployment). Never throws: an error is Standard.
    */
-  async forRunStart(run: AgentModeRun, orgId: string | null): Promise<ResolvedAgentMode> {
+  async forRunStart(run: AgentModeRun, orgId: string | null): Promise<RunStartAgentMode> {
     try {
       const db = this.prisma.forUser({ userId: run.userId });
       const recorded = await db.dmRun.findFirst({ where: { runId: run.id }, select: { agentMode: true, source: true } });
@@ -93,7 +100,11 @@ export class RunAgentModeService {
         const row = { agentMode: resolved.mode, source: resolved.source, reason: resolved.reason ?? null };
         await db.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, ...row }, update: row });
       }
-      return resolved;
+      if (resolved.mode !== 'decision_model') return resolved;
+      // E62.10: the points that act in this run, from the server's list and the backend version's calibrated thresholds.
+      const admin = await this.modes.adminSettings();
+      const live = resolveLivePoints({ mode: resolved.mode, backend: admin.backend, model: admin.model });
+      return live.length ? { ...resolved, live } : resolved;
     } catch (err) {
       this.log.warn(`run ${run.id}: agent mode not resolved, running Standard: ${err instanceof Error ? err.name : 'error'}`);
       return { mode: 'standard', source: 'forced_standard' };

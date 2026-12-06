@@ -5,8 +5,10 @@
 //                origin is read from the browser at the moment of typing, as today); none recorded → hand over.
 //   blocked    → never automated: hand over (the agent asks the owner).
 // Every action is a tool call through `executeTool` (the site and risk gates apply) and an ordinary step. At most 2 per step, 5 per run.
+// E62.10: when the decision model classified the mismatch as an interrupt (only in a `decision_model` run) and no detector named one, the
+// page's one control whose whole label is a close word is clicked (the overlay handler's list); none, or several: hand over.
 import type { BrowserPort } from '@marinoscar/hexactra-browser-agent/browser-port';
-import { detectInterrupt, pageSnapshot, resolveFingerprint, type ElementFingerprint } from '@marinoscar/hexactra-browser-agent/surface';
+import { detectInterrupt, OVERLAY_CLOSE_LABEL, pageSnapshot, resolveFingerprint, type ElementFingerprint } from '@marinoscar/hexactra-browser-agent/surface';
 import type { RecoveryStrategy, ToolInvokerPort } from '@marinoscar/hexactra-kgraph';
 
 /** What the owner's own runs taught about a site: their consent choice and how they signed in (references only, never a secret). */
@@ -39,6 +41,14 @@ export function interruptStrategy(o: { browser: BrowserPort; invoke: ToolInvoker
       const found = snap ? detectInterrupt(snap) : null;
       // Kept for the site fact proposals of the run (best effort: never changes the recovery).
       if (found && o.seen) await o.seen({ kind: found.kind, url: snap?.url ?? null }).catch(() => undefined);
+      if (!found && f.classified === 'interrupt' && snap) {
+        const closes = snap.elements.filter((e) => e.visible !== false && e.enabled !== false && e.name !== null && OVERLAY_CLOSE_LABEL.test(e.name.trim()));
+        if (closes.length !== 1) return 'no';
+        perStep.set(f.step.id, n + 1);
+        perRun++;
+        if (o.seen) await o.seen({ kind: 'overlay', url: snap.url ?? null }).catch(() => undefined);
+        return (await act(f.step.id, 'click', { selector: closes[0]!.selector, reason: 'close a pop-up over the page' })) ? 'recovered' : 'no';
+      }
       if (!found || found.kind === 'blocked') return 'no';
       perStep.set(f.step.id, n + 1);
       perRun++;

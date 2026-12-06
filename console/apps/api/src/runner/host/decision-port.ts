@@ -5,7 +5,7 @@
 import type { DecisionPort, Ports } from '@marinoscar/hexactra-agent';
 
 import { readSnapshotDecisionModel } from '../../decision-model/run-agent-mode.service';
-import type { DecisionGateService, DecisionGateWho } from '../../decision-model/decision-gate.service';
+import type { DecisionGateBinding, DecisionGateWho } from '../../decision-model/decision-gate.service';
 import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
 
 /** The run's decision port: null for a Standard run (the factory is not called), else what the factory gives (null when none). */
@@ -16,13 +16,13 @@ export function decisionPortFor(snapshot: Pick<RunPolicySnapshot, 'decisionModel
 
 /** What the host needs to bind the gate: the decision gate's services (E62.9). */
 export interface DecisionGateDeps {
-  decisionGate?: Pick<DecisionGateService, 'backendPort' | 'identity' | 'enabled' | 'record'>;
+  decisionGate?: DecisionGateBinding;
 }
 
 /**
  * The run's decision gate (E62.9, #1404), or undefined: then `ports.decision` is absent and the loop is byte-identical. Reached through
  * {@link decisionPortFor} only, so a Standard snapshot never constructs a port (and reads no setting). The snapshot's `live` points are the
- * ones that act; absent or empty, every point runs in shadow. A benchmark trial's snapshot never has the field (E62.8), so a baseline arm is
+ * ones that act (E62.10 resolves them at run start: `resolveLivePoints`); absent or empty, every point runs in shadow. A benchmark trial's snapshot never has the field (E62.8), so a baseline arm is
  * never bound (the harness's `baseline` flag is for the issue that sets a mode per arm). A `compare` snapshot is taken as this run's
  * resolved mode until E62.12 alternates it.
  */
@@ -45,5 +45,7 @@ export async function decisionGateFor(d: DecisionGateDeps, snapshot: Pick<RunPol
     enabled: () => gate.enabled(who.orgId),
     record: (rows) => gate.record(run, rows),
     ...(identity ? { identity } : {}),
+    // Tests only (E62.10): the service never sets it, so production reads the calibrated table.
+    ...(gate.thresholds ? { thresholds: gate.thresholds } : {}),
   };
 }
