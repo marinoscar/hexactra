@@ -1,3 +1,4 @@
+import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
@@ -172,6 +173,16 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
         Icon: MenuBookOutlinedIcon,
         path: '/settings/skills',
         permission: 'skills:read',
+      },
+      // The decision model (E62.15, #1412): `user_settings:read` is what GET /api/me/decision-model enforces. Shown only while the
+      // administrator's switch is on (`feature: 'decisionModel'`).
+      {
+        title: 'Decision model',
+        description: 'Use a fast decision model for routine steps (experimental), and choose your default way of running: Standard, Decision model or Compare.',
+        Icon: BoltOutlinedIcon,
+        path: '/settings/decision-model',
+        permission: 'user_settings:read',
+        feature: 'decisionModel',
       },
     ],
   },
