@@ -109,6 +109,7 @@ import { KgraphStatusProvider, useKgraphFeature } from './kgraph/KgraphStatusPro
 import { DecisionModelStatusProvider, useDecisionModelFeature } from './decisionModel/DecisionModelStatusProvider';
 import { DecisionModelAdminPage } from './pages/DecisionModelAdminPage';
 import { DecisionModelSettingsPage } from './pages/DecisionModelSettingsPage';
+import { ComparisonPage } from './pages/ComparisonPage';
 import { AppPlatformHost } from './platformHost';
 import {
   beforeLogout,
@@ -382,6 +383,8 @@ export function AppRoutes() {
           {/* The decision model (E62.15): `system_settings:read` is what GET /api/admin/decision-model enforces (writes need `system_settings:write`, checked in the page); `user_settings:read` what GET /api/me/decision-model enforces. */}
           <Route path="admin/settings/decision-model" element={<Gate permission="system_settings:read"><DecisionModelAdminPage /></Gate>} />
           <Route path="settings/decision-model" element={<Gate permission="user_settings:read"><DecisionModelSettingsPage /></Gate>} />
+          {/* A comparison's Compare page (E62.13, #1408): `runs:read` is what GET /api/decision-model/comparisons/:id/report enforces. */}
+          <Route path="decision-model/comparisons/:id" element={<Gate permission="runs:read"><ComparisonPage /></Gate>} />
           <Route path="settings/danger-zone" element={<UserDangerZonePage />} />
           <Route path="admin/settings/factory-reset" element={<Gate permission={factoryResetSettingsPage.card.permission!}><FactoryResetPage /></Gate>} />
           {/* The enabled optional slices' pages (packages/shared/slices.json; src/slices/). */}

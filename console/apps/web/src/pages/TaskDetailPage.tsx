@@ -1,6 +1,6 @@
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { Alert, Box, Button, ButtonBase, Chip, Collapse, IconButton, Link, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, Chip, Collapse, IconButton, Link, Paper, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/core';
@@ -27,6 +27,8 @@ import { TaskChips } from '../taskConnections/TaskChips';
 import { TaskOutputsTable } from '../taskOutputs/TaskOutputsTable';
 import { TaskKgraphControl } from '../kgraph/TaskKgraphControl';
 import { TaskAgentModeControl } from '../decisionModel/TaskAgentModeControl';
+import { useDecisionModelStatus } from '../decisionModel/DecisionModelStatusProvider';
+import { TaskModes } from '../decisionModel/TaskModes';
 import { HealthSwitch } from '../taskHealth/HealthSwitch';
 import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { OUTPUT_TYPE_LABEL } from '../taskOutputs/model';
@@ -267,6 +269,10 @@ export function TaskDetailPage() {
   const canReadPolicies = viewer.hasPermission('agent_policies:read');
   const catalog = usePolicyCatalog();
   const hosts = useFleetHosts();
+  // The Modes tab (E62.13): only while the decision model is available to the viewer; otherwise the page has no tabs, as before.
+  const { status: decisionModel } = useDecisionModelStatus();
+  const showModes = decisionModel?.available === true && canReadRuns;
+  const tab = showModes && new URLSearchParams(location.search).get('tab') === 'modes' ? 'modes' : 'overview';
 
   const [task, setTask] = useState<TaskWithSummary | null>(null);
   const [missing, setMissing] = useState(false);
@@ -450,8 +456,16 @@ export function TaskDetailPage() {
         <LiveBanner runId={summary.liveRunId} run={liveRun} fallbackStatus={summary.lastRun?.id === summary.liveRunId ? summary.lastRun.status : 'running'} canOpen={canReadRuns} />
       )}
 
+      {showModes && (
+        <Tabs value={tab} onChange={(_, v: string) => navigate({ search: v === 'modes' ? '?tab=modes' : '' }, { replace: true })} aria-label="Task views" sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }} data-testid="task-tabs">
+          <Tab value="overview" label="Overview" sx={{ minHeight: 44 }} />
+          <Tab value="modes" label="Modes" sx={{ minHeight: 44 }} data-testid="task-tab-modes" />
+        </Tabs>
+      )}
+      {tab === 'modes' && <TaskModes taskId={task.id} />}
+
       {/* Two columns from `md` (the main one, and a 320 px side column: about 8/12 and 4/12 of the page's width, leaving the runs table its columns); below it one column, in reading order: statistics, runs, goal, schedules, configuration. */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 320px' }, gap: 3, alignItems: 'start' }} data-testid="task-columns">
+      <Box sx={{ display: tab === 'overview' ? 'grid' : 'none', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 320px' }, gap: 3, alignItems: 'start' }} data-testid="task-columns">
         {canReadRuns && (
           <Stack spacing={3} sx={{ minWidth: 0 }}>
             <TaskStats taskId={task.id} lastRun={summary.lastRun} lastStopReason={lastRun && lastRun.id === summary.lastRun?.id ? lastRun.stopReason : null} refreshKey={`${summary.lastRun?.id ?? ''}:${summary.lastRun?.status ?? ''}`} />

@@ -23,8 +23,8 @@ export interface DecisionGateDeps {
  * The run's decision gate (E62.9, #1404), or undefined: then `ports.decision` is absent and the loop is byte-identical. Reached through
  * {@link decisionPortFor} only, so a Standard snapshot never constructs a port (and reads no setting). The snapshot's `live` points are the
  * ones that act; absent or empty, every point runs in shadow. A benchmark trial's snapshot never has the field (E62.8), so a baseline arm is
- * never bound (the harness's `baseline` flag is for the issue that sets a mode per arm). A `compare` snapshot is taken as this run's
- * resolved mode until E62.12 alternates it.
+ * never bound (the harness's `baseline` flag is for the issue that sets a mode per arm). A `compare` setting is resolved to one concrete arm
+ * before the snapshot is written (E62.12), so a snapshot never holds it.
  */
 export async function decisionGateFor(d: DecisionGateDeps, snapshot: Pick<RunPolicySnapshot, 'decisionModel'> | null | undefined, who: DecisionGateWho): Promise<NonNullable<Ports['decision']> | undefined> {
   const gate = d.decisionGate;

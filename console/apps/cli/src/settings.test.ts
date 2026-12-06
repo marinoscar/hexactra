@@ -155,3 +155,62 @@ describe('a task agent mode (E62.8)', () => {
     expect(calls).toEqual([]);
   });
 });
+
+// E62.12 (#1407): `hexactra tasks compare <task>` (Compare now) and `--stop`.
+const PAIR = { id: 'c0000000-0000-4000-8000-000000000001', kind: 'paired', order: 'standard_first', status: 'first_running', stopReason: null, first: { runId: 'r1', mode: 'standard', status: 'queued' }, second: { runId: 'r2', mode: 'decision_model', status: null } } as const;
+
+describe('tasks compare (E62.12)', () => {
+  it('starts a paired comparison with the values given, and shows the second run queued', async () => {
+    const calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /tasks/${TASK_ID}/decision-model/compare`]: PAIR });
+    const text = await run('tasks', 'compare', 'Bills', '--input', 'account=42');
+    expect(calls[1]).toEqual({ method: 'POST', path: `/tasks/${TASK_ID}/decision-model/compare`, body: { inputs: { account: '42' } } });
+    expect(text).toContain('first run running, second queued');
+    expect(text).toContain("first   today's agent  r1  queued");
+    expect(text).toContain('second  the decision model  r2  queued');
+  });
+
+  it('sends no inputs when none are given, and stops a comparison with --stop', async () => {
+    let calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /tasks/${TASK_ID}/decision-model/compare`]: PAIR });
+    await run('tasks', 'compare', 'Bills', '--json');
+    expect(calls[1]!.body).toEqual({});
+    calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /decision-model/comparisons/${PAIR.id}/stop`]: { ...PAIR, status: 'stopped', stopReason: 'owner_stopped' } });
+    expect(await run('tasks', 'compare', 'Bills', '--stop', PAIR.id)).toContain('stopped (owner stopped)');
+    expect(calls[1]).toMatchObject({ method: 'POST', path: `/decision-model/comparisons/${PAIR.id}/stop` });
+  });
+});
+
+// E62.13 (#1408): `hexactra tasks compare <task> --report <comparison>` and `--modes`.
+const SIDE = { exists: true, stopReason: 'finished', workingMs: 90_000, modelMs: 40_000, modelCalls: 12, inputTokens: 10_000, cachedInputTokens: 2_000, outputTokens: 1_000, costUsd: 0.12, costKnown: true, decisionModel: { calls: 0, failures: 0, inputTokens: 0, estimatedCostUsd: 0 }, steps: 6, deciders: { llm: 5, decision_model: 0, procedure: 0 }, handBacks: [], stalls: 2, escalations: 1, questions: 1, takeovers: 1, findings: [{ code: 'loop', severity: 'warn', title: 'x' }], timeline: [{ seq: 1, kind: 'action', action: 'click', ok: true, decider: 'llm' }] };
+const REPORT = {
+  comparison: { ...PAIR, status: 'done' },
+  outputs: { declared: true, equal: false, keys: [{ key: 'total', label: 'Total', equal: true }, { key: 'due', label: 'Due date', equal: false }] },
+  first: { ...SIDE, arm: 'first', mode: 'standard', runId: 'r1', status: 'succeeded' },
+  second: { ...SIDE, arm: 'second', mode: 'decision_model', runId: 'r2', status: 'failed', stopReason: 'stalled', costKnown: false, decisionModel: { calls: 6, failures: 1, inputTokens: 3_500, estimatedCostUsd: 0.00035 }, deciders: { llm: 3, decision_model: 2, procedure: 2 }, handBacks: [{ reason: 'low_p', count: 2 }], timeline: [{ seq: 1, kind: 'action', action: 'navigate', ok: true, decider: 'procedure' }, { seq: 3, kind: 'action', action: 'click', ok: false, decider: 'decision_model' }] },
+};
+
+describe('tasks compare --report and --modes (E62.13)', () => {
+  it('prints both runs side by side with the deciders, the estimate and the outputs', async () => {
+    const calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`GET /decision-model/comparisons/${PAIR.id}/report`]: REPORT });
+    const text = await run('tasks', 'compare', 'Bills', '--report', PAIR.id, '--steps');
+    expect(calls[1]).toMatchObject({ method: 'GET', path: `/decision-model/comparisons/${PAIR.id}/report` });
+    expect(text).toMatch(/outcome\s+succeeded \/ finished\s+failed \/ stalled/);
+    expect(text).toMatch(/steps\s+6 \(LLM 5, decision model 0, procedure 0\)\s+6 \(LLM 3, decision model 2, procedure 2\)/);
+    expect(text).toContain('6 calls, ~$0.0003 (estimate)');
+    expect(text).toContain('≥$0.1200');
+    expect(text).toContain('low p 2');
+    expect(text).toContain('outputs: different (Due date)');
+    expect(text).toContain('second run (Decision model) steps:');
+    expect(text).toMatch(/3 {2}DM {4}click {2}FAILED/);
+  });
+
+  it("prints the task's runs per mode with the benchmark's words", async () => {
+    const modes = { last: 6, standard: { runs: 3, succeeded: 3 }, decisionModel: { runs: 3, succeeded: 1 }, deltas: [{ measure: 'successRate', standard: 1, decisionModel: 0.333, verdict: 'within_noise' }, { measure: 'workingMs', standard: 110_000, decisionModel: 11_000, verdict: 'better' }, { measure: 'costUsd', standard: 0.1, decisionModel: 0.1, verdict: 'same' }] };
+    const calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`GET /tasks/${TASK_ID}/decision-model/modes`]: modes });
+    const text = await run('tasks', 'compare', 'Bills', '--modes', '--last', '20');
+    expect(calls[1]).toMatchObject({ method: 'GET', path: `/tasks/${TASK_ID}/decision-model/modes` });
+    expect(text).toContain('Over the newest 6 finished runs: Standard 3 (3 succeeded), Decision model 3 (1 succeeded)');
+    expect(text).toMatch(/success rate\s+100%\s+33%\s+within noise/);
+    expect(text).toMatch(/working time \(median\)\s+1\.8 min\s+11\.0 s\s+better/);
+    expect(text).toMatch(/cost, LLM \(median\)\s+\$0\.1000\s+\$0\.1000\s+no change/);
+  });
+});

@@ -74,9 +74,12 @@ export interface HostDeps {
   webFetch?: Pick<WebFetchService, 'forRun'>;
   /** The agent file store (E57.2, E57.12): what the file tools list, describe and delete, and where a download is stored. Absent: no run is offered a file tool. */
   agentFiles?: Pick<AgentFilesService, 'available' | 'create' | 'write' | 'get' | 'open' | 'list' | 'usage' | 'remove' | 'settings'>;
-  /** The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before. */
-  agentModes?: Pick<RunAgentModeService, 'forRunStart'>;
-  /** The decision gate (E62.9): bound through `decisionGateFor` only for a run whose snapshot says decision_model or compare. Absent: never. */
+  /**
+   * The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before.
+   * `asksEveryCommit` (E62.12): whether the run is the second run of a paired comparison, read from `dm_comparisons` only.
+   */
+  agentModes?: Pick<RunAgentModeService, 'forRunStart'> & Partial<Pick<RunAgentModeService, 'asksEveryCommit'>>;
+  /** The decision gate (E62.9): bound through `decisionGateFor` only for a run whose snapshot says decision_model. Absent: never. */
   decisionGate?: Pick<DecisionGateService, 'backendPort' | 'identity' | 'enabled' | 'record'>;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;

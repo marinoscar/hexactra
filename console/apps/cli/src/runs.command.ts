@@ -18,6 +18,7 @@ import { outputLines, outputsCsv, outputsTable, type CliOutputsPage, type CliRun
 import { healthLine, healthLines, type CliTaskHealth, type CliTaskHealthList } from './task-health.js';
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
 import { parseAgentMode } from './settings.command.js';
+import { comparisonReportLines, taskModesLines, type CliComparisonReport, type CliTaskModes } from './comparison-report.js';
 
 let targetFactory: (() => ReportTarget) | null = null;
 
@@ -145,6 +146,26 @@ async function show(id: string, watch: boolean, asJson: boolean): Promise<void> 
     }
     await new Promise((res) => setTimeout(res, 2_000));
   }
+}
+
+/** A comparison of the two agent modes (E62.12): `GET /api/decision-model/comparisons/{id}`. */
+export interface CliComparison {
+  id: string;
+  kind: 'alternate' | 'paired';
+  order: 'standard_first' | 'decision_model_first';
+  status: string;
+  stopReason: string | null;
+  first: { runId: string | null; mode: 'standard' | 'decision_model'; status: string | null };
+  second: { runId: string | null; mode: 'standard' | 'decision_model'; status: string | null };
+}
+
+const MODE_WORDS = { standard: "today's agent", decision_model: 'the decision model' } as const;
+
+/** A comparison in a few lines: its status, then each run with its mode and status ("queued" for a second run not created yet). */
+export function comparisonLines(c: CliComparison): string[] {
+  const status = c.status === 'first_running' ? 'first run running, second queued' : c.status === 'second_running' ? 'second run running' : c.stopReason ? `${c.status} (${c.stopReason.replace(/_/g, ' ')})` : c.status;
+  const line = (label: string, r: CliComparison['first']) => `${label}  ${MODE_WORDS[r.mode]}  ${r.runId ?? '-'}  ${r.status ?? 'queued'}`;
+  return [`comparison ${c.id}  ${status}`, line('first ', c.first), line('second', c.second)];
 }
 
 /** The task a ref names: an id, its first characters, or its name. */
@@ -310,6 +331,42 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       if (r.status === 'waiting_human') out(`waiting for values: answer it with \`hexactra inbox\` or at ${webUrl()}/inbox`);
       if (sensitive.length) out(`${sensitive.map((p) => p.label).join(', ')}: asked for in the console when the run starts (${webUrl()}/inbox), never here`);
       if (o.watch) await show(r.id, true, false);
+    });
+  // Compare the two agent modes on a task (E62.12): two runs back to back, the second queued until the first ends.
+  tasks
+    .command('compare <task>')
+    .description("Compare now (experimental): run the task twice, back to back, once with the decision model and once with today's agent. Needs the task's Safe to run twice (`settings decision-model task <task> --safe-to-run-twice on`); the second run asks you before every send, payment, upload or account write")
+    .option('--input <name=value>', "a value for one of the task's {{parameters}}, by key or name (repeatable); both runs get the same values", collectInput, [])
+    .option('--param <name=value>', 'the same as --input', collectInput, [])
+    .option('--stop <comparison>', 'stop a comparison instead (its id): the live run is cancelled and no run of it starts any more')
+    .option('--report <comparison>', "show a comparison's report instead (its id): both runs side by side, who decided each step, hand-backs, stalls and questions")
+    .option('--steps', 'with --report: also list each run\'s steps with who decided each')
+    .option('--modes', "show the task's runs per mode instead: each measure per mode, read as better, worse or within noise")
+    .option('--last <n>', 'with --modes: how many of the newest finished runs to read (2 to 200, default 50)')
+    .option('--json', 'print JSON')
+    .action(async (ref: string, o: { input?: string[]; param?: string[]; stop?: string; report?: string; steps?: boolean; modes?: boolean; last?: string; json?: boolean }) => {
+      const task = await findTask(ref);
+      // E62.13: the report of one comparison, or the task's runs per mode. Both read only.
+      if (o.report) {
+        const r = await consoleApi().get<CliComparisonReport>(`/decision-model/comparisons/${o.report}/report`);
+        if (o.json) return json(r);
+        for (const l of comparisonReportLines(r, o.steps === true)) out(l);
+        return;
+      }
+      if (o.modes) {
+        const m = await consoleApi().get<CliTaskModes>(`/tasks/${task.id}/decision-model/modes${o.last ? `?last=${encodeURIComponent(o.last)}` : ''}`);
+        if (o.json) return json(m);
+        for (const l of taskModesLines(m)) out(l);
+        return;
+      }
+      const c = o.stop
+        ? await consoleApi().post<CliComparison>(`/decision-model/comparisons/${o.stop}/stop`, {})
+        : await consoleApi().post<CliComparison>(`/tasks/${task.id}/decision-model/compare`, (() => {
+            const inputs = parseInputFlags([...(o.input ?? []), ...(o.param ?? [])]);
+            return Object.keys(inputs).length ? { inputs } : {};
+          })());
+      if (o.json) return json(c);
+      for (const l of comparisonLines(c)) out(l);
     });
   // A task as a JSON file and back (#1257).
   tasks

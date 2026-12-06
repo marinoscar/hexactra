@@ -179,10 +179,11 @@ describe('both switches on', () => {
 
   it('"Use my default" follows the user default; On and Off override it; the run records the source', async () => {
     const t = await task(owner, 'Resolution');
-    const cases: { userDefault: 'standard' | 'decision_model' | 'compare'; taskMode: string | null; snapshot: object | undefined; row: object }[] = [
+    // Compare is never a snapshot's mode (E62.12): the task's first compare run is the Standard arm of an alternate comparison.
+    const cases: { userDefault: 'standard' | 'decision_model' | 'compare'; taskMode: string | null; snapshot: object | undefined; row: object; compared?: boolean }[] = [
       { userDefault: 'standard', taskMode: null, snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' } },
       { userDefault: 'decision_model', taskMode: null, snapshot: { mode: 'decision_model', source: 'user' }, row: { agentMode: 'decision_model', source: 'user', reason: 'default' } },
-      { userDefault: 'compare', taskMode: 'default', snapshot: { mode: 'compare', source: 'user' }, row: { agentMode: 'compare', source: 'user', reason: 'default' } },
+      { userDefault: 'compare', taskMode: 'default', snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' }, compared: true },
       { userDefault: 'decision_model', taskMode: 'standard', snapshot: undefined, row: { agentMode: 'standard', source: 'task', reason: null } },
       { userDefault: 'standard', taskMode: 'decision_model', snapshot: { mode: 'decision_model', source: 'task' }, row: { agentMode: 'decision_model', source: 'task', reason: null } },
     ];
@@ -194,7 +195,7 @@ describe('both switches on', () => {
       const snap = await snapshotOf(owner, r.data.id);
       expect(snap.decisionModel).toEqual(c.snapshot);
       if (!c.snapshot) expect('decisionModel' in snap).toBe(false);
-      expect(await dmRun(owner, r.data.id)).toEqual({ ...c.row, comparisonId: null });
+      expect(await dmRun(owner, r.data.id)).toEqual({ ...c.row, comparisonId: c.compared ? expect.any(String) : null });
     }
   });
 
@@ -206,8 +207,10 @@ describe('both switches on', () => {
     expect(r.statusCode).toBe(201);
     // The response is the run as before: no new field.
     expect(Object.keys(r.data)).not.toContain('agentMode');
+    // Compare (E62.12) is turned into a concrete mode at the first advance: the task's first alternate run is Standard.
     expect(await dmRun(owner, r.data.id)).toEqual({ agentMode: 'compare', source: 'run', reason: null, comparisonId: null });
-    expect((await snapshotOf(owner, r.data.id)).decisionModel).toEqual({ mode: 'compare', source: 'run' });
+    expect((await snapshotOf(owner, r.data.id)).decisionModel).toBeUndefined();
+    expect(await dmRun(owner, r.data.id)).toEqual({ agentMode: 'standard', source: 'run', reason: null, comparisonId: expect.any(String) });
 
     const s = await startRun(owner, { agentMode: 'standard' });
     expect(s.statusCode).toBe(201);
@@ -275,7 +278,8 @@ describe('both switches on', () => {
     const [standard, dm, compare] = runs;
     expect(standard!.snap.decisionModel).toBeUndefined();
     expect(dm!.snap.decisionModel).toEqual({ mode: 'decision_model', source: 'run' });
-    expect(compare!.snap.decisionModel).toEqual({ mode: 'compare', source: 'run' });
+    // Compare is never a snapshot's mode (E62.12): the task's first alternate run is the Standard arm, with no decisionModel at all.
+    expect(compare!.snap.decisionModel).toBeUndefined();
     // Sites, confirmation, budgets, tiers, connections, web search and files: identical.
     expect(strip(dm!.snap)).toEqual(strip(standard!.snap));
     expect(strip(compare!.snap)).toEqual(strip(standard!.snap));

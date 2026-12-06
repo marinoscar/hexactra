@@ -101,6 +101,12 @@ export type DecisionModelTest = Schema<'DecisionModelTestResponseDto'>;
 export type TaskAgentMode = Schema<'TaskAgentModeResponseDto'>;
 /** A run's agent mode (E62.8): today's agent, the decision model, or the two compared. */
 export type AgentMode = 'standard' | 'decision_model' | 'compare';
+/** A comparison of the two agent modes on a task (E62.12): its two runs (ids, modes, statuses) and its status. */
+export type Comparison = Schema<'ComparisonResponseDto'>;
+/** A comparison's report (E62.13): both runs side by side, who decided each step, and the two timelines. */
+export type ComparisonReport = Schema<'ComparisonReportResponseDto'>;
+/** A task's runs per agent mode (E62.13): each measure per mode, read as better, worse, same or within noise. */
+export type TaskModes = Schema<'TaskModesResponseDto'>;
 
 export interface DecisionModelClient {
   /** Your switch and default way of running. */
@@ -117,6 +123,25 @@ export interface DecisionModelClient {
   task(taskId: string): Promise<TaskAgentMode>;
   /** Set a task's agent mode (`default`, `decision_model`, `standard`, `compare`) or its Safe to run twice flag; the fields not given keep their value. */
   setTask(taskId: string, body: Schema<'PutTaskAgentModeDto'>): Promise<TaskAgentMode>;
+  /**
+   * Compare now (E62.12): the task runs twice, back to back, once in each mode, with the same values, node and profile; the second run is
+   * queued until the first ends. 409 `COMPARE_NOT_SAFE` unless the task's Safe to run twice is on, 409 `COMPARISON_LIVE` while one runs.
+   * In the second run every send, payment, upload or account write asks you, and no saved approval covers it.
+   */
+  compare(taskId: string, options?: Schema<'CompareNowDto'>): Promise<Comparison>;
+  /** A comparison: `first_running` means the second run is queued. */
+  comparison(comparisonId: string): Promise<Comparison>;
+  /** A task's comparisons, newest first (paired and alternate). */
+  comparisons(taskId: string): Promise<Comparison[]>;
+  /** Stop a comparison: its live run is cancelled and no run of it starts any more. */
+  stopComparison(comparisonId: string): Promise<Comparison>;
+  /**
+   * A comparison's report (E62.13): outcome, time, model calls, tokens and cost (the decision model's an estimate), steps and who decided
+   * each (`llm`, `decision_model`, `procedure`), hand-backs, stalls, questions, findings and the two timelines. Computed from the run rows.
+   */
+  comparisonReport(comparisonId: string): Promise<ComparisonReport>;
+  /** A task's runs per mode (E62.13): each measure per mode over its newest finished runs (`last`, 2 to 200, default 50). */
+  modes(taskId: string, options?: { last?: number }): Promise<TaskModes>;
 }
 
 /** A file your agent holds (`GET /api/files`): metadata only. `name` is text a web page may have chosen: show it as text. */
@@ -404,6 +429,12 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
     test: (body) => data(api.POST('/api/admin/decision-model/test', { body: body ?? {} })) as never,
     task: (id) => data(api.GET('/api/tasks/{id}/decision-model', { params: { path: { id } } })) as never,
     setTask: (id, body) => data(api.PUT('/api/tasks/{id}/decision-model', { params: { path: { id } }, body })) as never,
+    compare: (id, o) => data(api.POST('/api/tasks/{id}/decision-model/compare', { params: { path: { id } }, body: o ?? {} } as never)) as never,
+    comparison: (id) => data(api.GET('/api/decision-model/comparisons/{id}', { params: { path: { id } } })) as never,
+    comparisons: async (id) => ((await data(api.GET('/api/tasks/{id}/decision-model/comparisons', { params: { path: { id } } }))) as { items: Comparison[] }).items,
+    stopComparison: (id) => data(api.POST('/api/decision-model/comparisons/{id}/stop', { params: { path: { id } } })) as never,
+    comparisonReport: (id) => data(api.GET('/api/decision-model/comparisons/{id}/report', { params: { path: { id } } })) as never,
+    modes: (id, o) => data(api.GET('/api/tasks/{id}/decision-model/modes', { params: { path: { id }, query: o?.last !== undefined ? { last: o.last } : {} } } as never)) as never,
   };
   const schedules: SchedulesClient = {
     preview: (body) => data(api.POST('/api/schedules/preview', { body })) as never,

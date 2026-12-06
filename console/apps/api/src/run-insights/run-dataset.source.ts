@@ -8,6 +8,8 @@
 //   findings  one row per finding of a run (E52.6), computed from its steps with no model;
 //   steps     (only with `includeSteps`) one row per step: the tool, ok, phase, duration, the masked summary, arguments and
 //             reasoning, as the run's JSON trace has them.
+//             When one of the runs has a decision-model record (E62.13, `dm_runs`), the runs table also has its agent mode, its
+//             comparison and who decided its steps (`DECISION_MODEL_RUN_COLUMNS`); otherwise its columns are exactly as before.
 //   round_states (only with `includeSteps`, and only when one of the runs kept the masked round record, E62.3) one row per model
 //             round: the masked mark list it showed, the address without its query, the plan item in progress and the tier,
 //             joined to `steps` by `run_id` and `seq` (the round's steps are `seq` up to the next round's `seq`, exclusive).
@@ -34,6 +36,7 @@ import { STOP_REASON_FILTERS, RUN_TRIGGERS, runFilterSchema, type RunFilter } fr
 import { maskRunGoal } from '../tasks/task-params';
 import { diagnoseRun, type DiagnosticStep } from './run-diagnostics';
 import { maskFinding } from './run-insights.service';
+import { anyDecisionModelRun, emptyFacts, runModeFacts, type RunModeFacts } from '../decision-model/run-mode-facts';
 
 export const RUN_DATASET_SOURCE_ID = 'run-dataset';
 /** The most runs one dataset holds: the newest that match. */
@@ -268,6 +271,36 @@ const RUN_COLUMNS: ExportTable['columns'] = [
   { key: 'error', label: 'Error (masked)', type: 'string' },
 ];
 
+/**
+ * The decision-model columns of the runs table (E62.13, #1408): present only when one of the runs has a `dm_runs` row. A run without one
+ * ran Standard. Who decided the steps is a join on server rows (`dm_decisions`, the replayed step numbers); the decision model's cost is
+ * an estimate (`dm_run_usage`).
+ */
+export const DECISION_MODEL_RUN_COLUMNS: ExportTable['columns'] = [
+  { key: 'agent_mode', label: 'Agent mode (standard or decision_model)', type: 'string' },
+  { key: 'agent_mode_source', label: 'Agent mode decided by (run, task, user or forced_standard)', type: 'string' },
+  { key: 'comparison_id', label: 'Comparison id', type: 'string' },
+  { key: 'steps_by_llm', label: 'Steps decided by the LLM', type: 'number' },
+  { key: 'steps_by_decision_model', label: 'Steps decided by the decision model', type: 'number' },
+  { key: 'steps_by_procedure', label: 'Steps run by a procedure replay', type: 'number' },
+  { key: 'decision_model_calls', label: 'Decision model calls', type: 'number' },
+  { key: 'decision_model_cost_usd_estimate', label: 'Decision model cost (USD, estimate)', type: 'number' },
+];
+
+/** The decision-model cells of one run (E62.13). */
+export function decisionModelCells(f: RunModeFacts): ExportRow {
+  return {
+    agent_mode: f.agentMode ?? 'standard',
+    agent_mode_source: f.source,
+    comparison_id: f.comparisonId,
+    steps_by_llm: f.deciders.llm,
+    steps_by_decision_model: f.deciders.decision_model,
+    steps_by_procedure: f.deciders.procedure,
+    decision_model_calls: f.usage.calls,
+    decision_model_cost_usd_estimate: f.usage.estimatedCostUsd,
+  };
+}
+
 const FINDING_COLUMNS: ExportTable['columns'] = [
   { key: 'run_id', label: 'Run id', type: 'string' },
   { key: 'code', label: 'Code', type: 'string' },
@@ -328,8 +361,12 @@ async function* roundStateRows(ctx: ExportContext, ids: readonly string[]): Asyn
   }
 }
 
-async function* runRows(ctx: ExportContext, ids: readonly string[]): AsyncGenerator<ExportRow> {
-  for (const page of chunks(ids, ctx.pageSize)) for (const r of await runsOf(ctx, page)) yield runDatasetRow(r);
+async function* runRows(ctx: ExportContext, ids: readonly string[], withDecisionModel: boolean): AsyncGenerator<ExportRow> {
+  for (const page of chunks(ids, ctx.pageSize)) {
+    const runs = await runsOf(ctx, page);
+    const facts = withDecisionModel ? await runModeFacts(ctx.db, ctx.db, ctx.subjectId, runs.map((r) => r.id)) : null;
+    for (const r of runs) yield facts ? { ...runDatasetRow(r), ...decisionModelCells(facts.get(r.id) ?? emptyFacts()) } : runDatasetRow(r);
+  }
 }
 
 async function* findingRows(ctx: ExportContext, ids: readonly string[]): AsyncGenerator<ExportRow> {
@@ -382,7 +419,9 @@ export const RUN_DATASET_EXPORT_SOURCE: ExportSource<RunDatasetRequest> = {
   columnTypes: ['string', 'number', 'boolean', 'datetime'],
   async *collect(ctx, req): AsyncGenerator<ExportTable> {
     const ids = await runIds(ctx, datasetFilter(req, ctx.timeZone));
-    yield { dataset: 'runs', title: 'Runs', columns: RUN_COLUMNS, rows: runRows(ctx, ids) };
+    // E62.13: the decision-model columns only when one of these runs has a decision-model record; otherwise the table is exactly as before.
+    const withDecisionModel = await anyDecisionModelRun(ctx.db, ctx.subjectId, ids);
+    yield { dataset: 'runs', title: 'Runs', columns: withDecisionModel ? [...RUN_COLUMNS, ...DECISION_MODEL_RUN_COLUMNS] : RUN_COLUMNS, rows: runRows(ctx, ids, withDecisionModel) };
     yield { dataset: 'findings', title: 'Findings', columns: FINDING_COLUMNS, rows: findingRows(ctx, ids) };
     if (req.includeSteps) yield { dataset: 'steps', title: 'Steps', columns: STEP_COLUMNS, rows: stepRows(ctx, ids) };
     // E62.3: the masked round record, when one of these runs kept it; otherwise the file is exactly as before.

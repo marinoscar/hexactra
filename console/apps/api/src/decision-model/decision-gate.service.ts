@@ -1,6 +1,6 @@
 // What the runner host needs to bind the decision gate (E62.9, #1404; decision record console/docs/decisions/decision-model.md, "When it
 // acts", "Storage", "Decider of a step"). The runner binds it only through `decisionGateFor` (runner/host/decision-port.ts), which is
-// reached only for a run whose snapshot says `decision_model` or `compare`: a Standard run never constructs anything here.
+// reached only for a run whose snapshot says `decision_model` (a `compare` arm included, E62.12): a Standard run never constructs anything here.
 //   - the backend: the administrator's backend and model, read when the run first asks; OpenAI Decisions through E62.5's adapter;
 //   - the kill switch: `AgentModeService.isDecisionModelLive`, read fresh before every decision-model round;
 //   - the record: one `dm_decisions` row per question asked (ids, values and numbers only, never the state);

@@ -2658,6 +2658,49 @@
         "/tasks/:id",
         "/tasks/:id/edit"
       ]
+    },
+    {
+      "id": "decision_model.compare",
+      "description": "Compare the two agent modes on a task (experimental, E62.12): Compare now runs it twice back to back, once in each mode, with the same values, node and profile (only with the task's Safe to run twice on; in the second run every send, payment, upload or account write asks you), a task in Compare mode alternates, and Stop stops the pair",
+      "rest": [
+        "POST /api/tasks/{id}/decision-model/compare",
+        "GET /api/tasks/{id}/decision-model/comparisons",
+        "GET /api/decision-model/comparisons/{id}",
+        "POST /api/decision-model/comparisons/{id}/stop"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes runs the owner's task twice and is the owner's act, in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; a comparison is started in the web app or the CLI"
+      },
+      "web": [
+        "/tasks/:id"
+      ]
+    },
+    {
+      "id": "decision_model.comparison_view",
+      "description": "See the two agent modes side by side (experimental, E62.13): a comparison's report (outcome, time, model calls, tokens, cost with the decision model's as an estimate, steps and who decided each, hand-backs, stalls, questions, findings and the two timelines) and a task's runs per mode, read as better, worse or within noise; computed from the run rows",
+      "rest": [
+        "GET /api/decision-model/comparisons/{id}/report",
+        "GET /api/tasks/{id}/decision-model/modes"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes is the owner's experiment, read in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the comparison view is in the web app and the CLI"
+      },
+      "web": [
+        "/decision-model/comparisons/:id",
+        "/tasks/:id"
+      ]
     }
   ]
 }

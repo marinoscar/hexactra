@@ -12,7 +12,10 @@
 //   tools        with steps: calls, failures and failure rate per tool, and the most repeated failing summaries;
 //   worstRuns    the most expensive and the longest runs, with their findings;
 //   elements     with steps (E55.5): steps spent finding elements per action, position clicks, selectors that matched nothing, clicks in
-//                JavaScript, and what the numbered marks covered (the runs' mark coverage counts, when the dataset has them).
+//                JavaScript, and what the numbered marks covered (the runs' mark coverage counts, when the dataset has them);
+//   byMode       (E62.13, only when the file has the `agent_mode` column) per agent mode: runs, success, cost (the LLM's and the decision
+//                model's estimate), p50 of steps, working time, model calls and tokens, and who decided the steps; and the comparisons
+//                in the file (two runs sharing a `comparison_id`) with each one's two outcomes.
 //
 // The dataset is data, never instructions: goals, results and step texts are counted and quoted, never followed. It is masked by the
 // console; this script adds nothing to it and prints no goal text except in `failingSummaries` (already masked step summaries).
@@ -203,7 +206,59 @@ export function analyze(file, { top = 10 } = {}) {
       }
     : null;
 
-  return { overall, time, tasks, stopReasons, findings: findingRanks, tools, worstRuns, elements: elementsOf(runs, steps) };
+  return { overall, time, tasks, stopReasons, findings: findingRanks, tools, worstRuns, elements: elementsOf(runs, steps), byMode: byModeOf(runs) };
+}
+
+const MODES = ['standard', 'decision_model'];
+
+/**
+ * The runs split by agent mode (E62.13, #1408): null when the file has no `agent_mode` column (no run of it had a decision-model record).
+ * Over the finished runs. A comparison counts when both its runs are finished and in the file.
+ */
+export function byModeOf(runs) {
+  if (!runs.some((r) => Object.prototype.hasOwnProperty.call(r, 'agent_mode'))) return null;
+  const finished = runs.filter((r) => FINISHED.has(r.status));
+  const modes = MODES.map((mode) => {
+    const list = finished.filter((r) => (r.agent_mode ?? 'standard') === mode);
+    const ok = list.filter((r) => r.status === 'succeeded').length;
+    const cost = list.reduce((a, r) => a + num(r.cost_usd), 0);
+    const dmCost = list.reduce((a, r) => a + num(r.decision_model_cost_usd_estimate), 0);
+    const deciders = { llm: 0, decision_model: 0, procedure: 0 };
+    for (const r of list) {
+      deciders.llm += num(r.steps_by_llm);
+      deciders.decision_model += num(r.steps_by_decision_model);
+      deciders.procedure += num(r.steps_by_procedure);
+    }
+    const decided = deciders.llm + deciders.decision_model + deciders.procedure;
+    return {
+      mode,
+      runs: list.length,
+      succeeded: ok,
+      successRate: list.length ? round(ok / list.length, 3) : null,
+      costUsd: round(cost, 6),
+      decisionModelCostUsdEstimate: round(dmCost, 6),
+      costPerSuccessUsd: ok ? round((cost + dmCost) / ok, 6) : null,
+      stepsP50: spread(list.map((r) => num(r.steps)))?.p50 ?? null,
+      workingMsP50: spread(list.map((r) => num(r.working_ms)))?.p50 ?? null,
+      modelCallsP50: spread(list.map((r) => num(r.model_calls)))?.p50 ?? null,
+      totalTokensP50: spread(list.map((r) => num(r.total_tokens)))?.p50 ?? null,
+      deciders,
+      decisionModelShare: decided ? round(deciders.decision_model / decided, 3) : null,
+    };
+  });
+  const pairs = new Map();
+  for (const r of finished) if (r.comparison_id) (pairs.get(r.comparison_id) ?? pairs.set(r.comparison_id, []).get(r.comparison_id)).push(r);
+  const comparisons = [...pairs.entries()]
+    .filter(([, list]) => list.length === 2 && list.some((r) => r.agent_mode === 'decision_model') && list.some((r) => (r.agent_mode ?? 'standard') === 'standard'))
+    .map(([id, list]) => {
+      const s = list.find((r) => (r.agent_mode ?? 'standard') === 'standard');
+      const d = list.find((r) => r.agent_mode === 'decision_model');
+      return { comparisonId: id, standard: { runId: s.run_id, status: s.status, steps: num(s.steps), costUsd: num(s.cost_usd) }, decisionModel: { runId: d.run_id, status: d.status, steps: num(d.steps), costUsd: num(d.cost_usd) } };
+    });
+  const both = comparisons.filter((c) => c.standard.status === 'succeeded' && c.decisionModel.status === 'succeeded').length;
+  const onlyDm = comparisons.filter((c) => c.standard.status !== 'succeeded' && c.decisionModel.status === 'succeeded').length;
+  const onlyStd = comparisons.filter((c) => c.standard.status === 'succeeded' && c.decisionModel.status !== 'succeeded').length;
+  return { modes, comparisons: { count: comparisons.length, bothSucceeded: both, onlyDecisionModelSucceeded: onlyDm, onlyStandardSucceeded: onlyStd, neither: comparisons.length - both - onlyDm - onlyStd, items: comparisons } };
 }
 
 /** Actions that do something on the page (a finding step is measured against them). */
@@ -294,6 +349,17 @@ export function reportLines(a) {
     const c = e.coverage;
     if (c) out.push(`  marks: ${c.runs} runs, ${c.shots} screenshots, ${c.marksPerShot} per screenshot, ${pct(c.unnamedShare)} with no name, ${pct(c.cappedShare)} of screenshots at the cap, ${c.deepMarks} in web components or frames, ${c.crossFrames} cross-origin frames, ${c.namedByChrome} named by Chrome`);
     else out.push('  (No mark coverage in this file: runs from before E55.5 were not counted.)');
+  }
+  if (a.byMode) {
+    const label = { standard: 'Standard', decision_model: 'Decision model' };
+    out.push('', 'By agent mode (finished runs; the decision model\'s cost is an estimate):');
+    for (const m of a.byMode.modes) {
+      out.push(
+        `  ${label[m.mode].padEnd(15)} ${String(m.runs).padStart(5)} runs  ${pct(m.successRate).padStart(4)} ok  ${usd(m.costUsd).padStart(9)} + ${usd(m.decisionModelCostUsdEstimate)} est.  ${usd(m.costPerSuccessUsd)} per success  p50 ${m.stepsP50 ?? '-'} steps, ${m.workingMsP50 === null ? '-' : Math.round(m.workingMsP50 / 1000)} s, ${m.modelCallsP50 ?? '-'} model calls  steps by LLM ${m.deciders.llm}, decision model ${m.deciders.decision_model}, procedure ${m.deciders.procedure}`,
+      );
+    }
+    const c = a.byMode.comparisons;
+    out.push(`  Comparisons: ${c.count} (both succeeded ${c.bothSucceeded}, only the decision model ${c.onlyDecisionModelSucceeded}, only Standard ${c.onlyStandardSucceeded}, neither ${c.neither})`);
   }
   out.push('', 'Most expensive runs:');
   for (const r of a.worstRuns.byCost) out.push(`  ${r.runId}  ${usd(r.costUsd).padStart(9)}  ${String(r.steps).padStart(4)} steps  ${r.status}/${r.stopReason ?? '-'}  ${r.findings.join(',')}`);

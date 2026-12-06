@@ -69,7 +69,7 @@ The run records which of these decided it (`run`, `task`, `user`, or `forced_sta
 
 ## In a run: the decision gate (E62.9)
 
-A run whose mode is `decision_model` or `compare` gets a **decision gate** before the LLM call of each round (`decisionRound`, `packages/hexactra-agent/src/decision-gate.ts`; the browser's side is `browserDecisionProfile`, `packages/hexactra-browser-agent/src/decision/gate.ts`). The API binds it only through `decisionGateFor` (`apps/api/src/runner/host/decision-port.ts`), which goes through `decisionPortFor`: a Standard run's snapshot has no `decisionModel` field, so nothing is constructed and the run is byte-identical (`runner-characterisation.db.spec.ts` passes unchanged).
+A run whose mode is `decision_model` (a Decision-model arm of a comparison included) gets a **decision gate** before the LLM call of each round (`decisionRound`, `packages/hexactra-agent/src/decision-gate.ts`; the browser's side is `browserDecisionProfile`, `packages/hexactra-browser-agent/src/decision/gate.ts`). The API binds it only through `decisionGateFor` (`apps/api/src/runner/host/decision-port.ts`), which goes through `decisionPortFor`: a Standard run's snapshot has no `decisionModel` field, so nothing is constructed and the run is byte-identical (`runner-characterisation.db.spec.ts` passes unchanged).
 
 **Shadow first.** By default the gate only asks and records: the LLM still takes every step. A point acts only when the run's snapshot lists it in `decisionModel.live` (`'d1' | 'd2' | 'd3' | 'judge'`, empty by default; the calibration and benchmark issues set it). A shadow run's actions are exactly the Standard run's.
 
@@ -92,3 +92,58 @@ A run whose mode is `decision_model` or `compare` gets a **decision gate** befor
 **Never commit-class, never typing.** The action runs through `executeTool` with every gate, exactly like the LLM's. A tool declared `commits`, or a call that would open an intent (a payment, a send, a typed secret), is refused before anything is sent and the round goes to the LLM; no option maps to typing, a field, a file chooser, a navigation or a secret. `apps/api/test/architecture/decision-gate.spec.ts` proves it, and that no gate reads a decision answer.
 
 **The record.** Every question asked is one row of `dm_decisions` (`run_id`, `user_id`, `round`, `seq`, `point` `d1|fits|d2|d3`, `backend`, `model`, `model_version`, `answer`, `p`, `agree`, `acted`, `hand_back`, `tool`, `latency_ms`, `live`): ids, values and numbers only, never the page state. The rows go with their run and with their owner. The usage of each call is counted by the backend adapter (`dm_run_usage`, `dm_usage_daily`). Who decided a step is a join on `seq`: a step with an acting row was the decision model's (`DecisionGateService.deciders`); `run_steps` has no column for it.
+
+## Comparing the modes
+
+Compare runs the two modes side by side on your own task (E62.12, #1407; decision record, "Comparing the modes"). Compare is never a mode a run runs: each run of a comparison is either Standard or Decision model, decided when it starts. A run of a comparison is an ordinary run, with its own run page, trace, findings and audit trail. Both kinds are recorded in `dm_comparisons` (`id`, the task, `kind` `alternate` or `paired`, `order` `standard_first` or `decision_model_first`, `status`, `stopReason`, the two run ids, `createdAt`), and each run's `dm_runs.comparison_id` names its comparison.
+
+### Alternate (a task in Compare mode)
+
+Each new run of the task takes the other mode from the task's last one: Standard, Decision model, Standard, Decision model. Scheduled runs alternate too. Two consecutive runs make one alternate comparison. The turn is decided under a lock on the task, so two runs starting at once never take the same mode, and a retried start keeps its turn. A run with no task (a one-off run with `agentMode: compare`) has nothing to alternate with and runs Standard.
+
+### Paired: Compare now
+
+**Compare now** runs the task twice, **back to back**: the second run is queued until the first one ends, never at the same time. Both runs get the same values (the second gets the values the first ran with), the same profile and the same machine (the one the first ran on, with no fallback to another). The order alternates between comparisons: Standard first, then Decision model first.
+
+- **Safe to run twice.** Compare now is refused (`409 COMPARE_NOT_SAFE`) unless you turned on the task's **Safe to run twice**. The switch sits next to the button, which is disabled with the reason until it is on.
+- **The second run asks first.** In the second run, every commit-class step (a payment, a send, an upload, a change through one of your accounts) asks you, whatever the task's confirmation setting and whatever is switched on, and **no saved approval covers it**. The run knows it is the second from the comparison's own record, written before either run existed; nothing the model or a page says changes it.
+- **Stop.** Stop on the first run means the second never starts. **Stop** on the pair (on the task page, `POST /api/decision-model/comparisons/{id}/stop`, or `hexactra tasks compare <task> --stop <id>`) cancels the run that is live and starts nothing more. Stop on the second run ends the pair. A first run that ended with a step of unknown outcome does not start the second either.
+- **Never started twice.** The two run ids are chosen when the comparison is created, so the second run can only ever be created once; a second Compare now while a pair runs is refused (`409 COMPARISON_LIVE`).
+- **On the task page:** the Agent section shows **Compare now** while the decision model is available, with the pair's status ("First run (Standard) running; second run (Decision model) queued") and links to both runs.
+- REST: `POST /api/tasks/{id}/decision-model/compare` (`runs:write`; optional `inputs`), `GET /api/tasks/{id}/decision-model/comparisons`, `GET /api/decision-model/comparisons/{id}` (`runs:read`), `POST /api/decision-model/comparisons/{id}/stop` (`runs:write`). `400 AGENT_MODE_UNAVAILABLE` while the decision model is off for you.
+- CLI: `hexactra tasks compare <task> [--input name=value] [--stop <comparison>] [--json]`.
+- SDK: `hx.decisionModel.compare(taskId)`, `hx.decisionModel.comparison(id)`, `hx.decisionModel.comparisons(taskId)`, `hx.decisionModel.stopComparison(id)`.
+- MCP: nothing. Comparing the modes is your act, in the console, the CLI or the SDK.
+
+In a policy snapshot, the Decision-model arm of a comparison carries `decisionModel: { mode: 'decision_model', source, comparisonId, arm }` (`arm` is `first` or `second`). The Standard arm has **no** `decisionModel` field at all: its snapshot is exactly a Standard run's, and its arm is recorded only in `dm_runs` and `dm_comparisons`.
+
+## The comparison view (E62.13)
+
+Every number here is the server's, computed from the run rows (`runs`, `run_steps`, `questions`, `dm_runs`, `dm_decisions`); nothing is asked of a model and nothing is stored for it.
+
+### A comparison's Compare page
+
+**Open the comparison** next to the pair's status in the task's Agent section (and each comparison on the task's Modes tab) opens `/decision-model/comparisons/{id}`: the two runs side by side, with for each its outcome, working time, model time, model calls, tokens (in, out, cached), the LLM's cost, the decision model's calls and cost (always an **estimate**, from its published price), steps, who decided each step, the hand-backs to the LLM by reason, stalls, escalations, questions to you (and takeovers), the findings, and whether the task's outputs are equal (keys only, never a value). Below, the two timelines: side by side on a wide screen, one under the other on a narrow one, each step with its decider. Step summaries are masked as in the run trace. A queued second run shows as not started; a deleted run as deleted.
+
+**Who decided a step:**
+
+- **Decision model:** a `dm_decisions` row for the run that acted (`acted`) has the step's seq.
+- **Procedure:** a Knowledge Graph replay (or `run_procedure`) ran the step. The replay notes the seqs of the steps it runs in the run's memory (`kgraphStepSeqs` in `runs.transcript`); a run from before E62.13 has none, so its replayed steps count as the LLM's.
+- **LLM:** any other action, observation, finish or handoff step. Notes, routing and the end step are no one's.
+
+### A task's Modes tab
+
+On the task page, a **Modes** tab appears next to Overview while the decision model is available to you (`?tab=modes` opens it). It reads the task's newest finished runs (50 by default, 2 to 200; benchmark trials excluded; a run with no decision-model record counts as Standard) and shows, per mode, the success rate and the median of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers, each with its spread, then the decision model's change against Standard in the **benchmark's words**: better, worse, no change or within noise. Below it, the task's comparisons, each linking to its Compare page.
+
+The rule is the benchmark's (`apps/api/src/benchmark/scorecard.ts`): a success rate has its 95% Wilson interval; when the two intervals overlap the change is **within noise**, otherwise better or worse by its sign; a zero change is no change. For a median the interval is the middle half of the runs (25th to 75th percentile, nearest rank); a mode with fewer than 2 runs has no interval, so its change reads within noise: one pair is never a win.
+
+### The run dataset and the analyzer
+
+While at least one run of the export has a decision-model record, the run dataset (`run-dataset` export) adds the columns `agent_mode`, `agent_mode_source`, `comparison_id`, `steps_by_llm`, `steps_by_decision_model`, `steps_by_procedure`, `decision_model_calls` and `decision_model_cost_usd_estimate`. With none, its columns are exactly what they were. `node scripts/runs/analyze-dataset.mjs <file>` prints "By agent mode" (finished runs per mode: success, median time, model calls, cost, the decision model's estimated cost and the steps by decider) and the number of comparisons.
+
+### Clients
+
+- REST: `GET /api/decision-model/comparisons/{id}/report` (`runs:read`), `GET /api/tasks/{id}/decision-model/modes?last=50` (`tasks:read`, `runs:read`). Another user's comparison or task answers `404`.
+- CLI: `hexactra tasks compare <task> --report <comparison> [--steps]`, `hexactra tasks compare <task> --modes [--last <n>]` (`--json` for the raw answer).
+- SDK: `hx.decisionModel.comparisonReport(id)`, `hx.decisionModel.modes(taskId, { last })`.
+- MCP: nothing.
