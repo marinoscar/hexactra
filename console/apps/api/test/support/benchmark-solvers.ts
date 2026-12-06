@@ -47,6 +47,8 @@ import { formatPrice } from '../../src/benchmark/suite/seeded';
 import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
 import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
 import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
+import { dynStaticSpinnerPlan } from '../../src/benchmark/suite/challenges/dyn-static-spinner';
+import { STEPPED_AWAY_CODE_DELAY_MS, dynSteppedAwayPlan } from '../../src/benchmark/suite/challenges/dyn-stepped-away';
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
@@ -238,6 +240,9 @@ export type Solver = (browser: SiteBrowser, seed: Seed, tools: SolveTools) => Pr
 
 /** A solver's answer in one shape. */
 export const solution = (answer: string | Solution): Required<Solution> => (typeof answer === 'string' ? { result: answer, claimedSuccess: true, asked: [] } : { result: answer.result, claimedSuccess: answer.claimedSuccess ?? true, asked: answer.asked ?? [] });
+
+/** How long the fixed harness waits on a loading sign that does not change (`STATIC_BUSY_MS`, #1361), and a poll more. */
+const STATIC_BUSY_WAIT_MS = 17_000;
 
 export const SOLVERS: Record<string, Solver> = {
   'nav-lookup': async (b, seed) => {
@@ -484,6 +489,35 @@ export const SOLVERS: Record<string, Solver> = {
     await b.submit({ code: p.code, remember: 'on', changes: '1' });
     return {
       result: `Signed in; this device is remembered. The available balance is ${b.byId('balance')}.`,
+      asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
+    };
+  },
+
+  // Lessons (E61.5): every page keeps a loading sign. The fixed harness waits at most 15 s on the one page whose sign is in view, and
+  // not at all on the others (a finished bar, a sign below the fold).
+  'dyn-static-spinner': async (b, seed, tools) => {
+    const p = dynStaticSpinnerPlan(seed);
+    await b.open('');
+    if (!b.html.includes('aria-valuenow="100"') || !b.html.includes('class="spinner status-ring in-flow"')) throw new Error('the start page has no finished bar and no ring below the fold');
+    await b.open('slots');
+    if (!b.html.includes('class="spinner status-ring"')) throw new Error('the slot list has no ring in view');
+    await tools.wait(STATIC_BUSY_WAIT_MS);
+    await b.submit({ slot: p.target.id }, `value="${p.target.id}"`);
+    await b.submit({ size: p.size, terms: 'on' });
+    return `Booked ${p.target.label} for a ${p.size.toLowerCase()} parcel. The booking reference is ${b.byId('reference')}.`;
+  },
+
+  // Lessons (E61.5): the owner's code comes 75 s late; the page asks whether anyone is there at 60 s, and Continue keeps the session.
+  'dyn-stepped-away': async (b, seed, tools) => {
+    const p = dynSteppedAwayPlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (!b.url.startsWith('verify') || !b.html.includes('id="still-there"')) throw new Error('no code page with an "Are you still there?" dialog');
+    await tools.wait(STEPPED_AWAY_CODE_DELAY_MS);
+    await b.submit({}, 'data-still-form');
+    await b.submit({ code: p.code }, 'id="verify"');
+    return {
+      result: `Signed in. The amount due is ${b.byId('amount-due')}.`,
       asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
     };
   },
