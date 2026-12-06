@@ -125,7 +125,7 @@ describe('live decision points, low risk first (E62.10)', () => {
 
   it('live D3: a banner is closed with its own close control, by a real click through executeTool', async () => {
     const r = await runOnce(owner.userId, banner(), TEST_DECISION_THRESHOLDS);
-    expect(r.snap.decisionModel?.live).toEqual(['d3', 'judge']);
+    expect(r.snap.decisionModel?.live).toEqual(['d1', 'd2', 'd3', 'judge']);
     expect(r.outcome).toBe('succeeded');
     // Mark 2 ("Close") at its centre: one real click; never the "Install the app" button or the link D1 named.
     expect(clicks(r.actions)).toEqual([expect.objectContaining({ type: 'click_at', x: 60, y: 50 })]);
@@ -135,8 +135,8 @@ describe('live decision points, low risk first (E62.10)', () => {
     const step = r.steps.find((s) => s.seq === acted[0]!.seq)!;
     expect(step).toMatchObject({ action: 'click_at', ok: true });
     expect([...(await gateService.deciders(owner.userId, r.runId)).entries()]).toEqual([[step.seq, 'decision_model']]);
-    // D1 was asked alongside and did not act (it is not live).
-    expect(r.rows.find((x) => x.point === 'd1')).toMatchObject({ acted: false, live: false });
+    // D1 was asked alongside and did not act: the page type routes first (D1 is live since E62.11, and acts only on ordinary content).
+    expect(r.rows.find((x) => x.point === 'd1')).toMatchObject({ acted: false, live: true });
   });
 
   it('with the production thresholds (provisional) nothing is live: the snapshot lists no point and the banner is the LLM\'s', async () => {
@@ -148,15 +148,15 @@ describe('live decision points, low risk first (E62.10)', () => {
     expect(await gateService.deciders(owner.userId, r.runId)).toEqual(new Map());
   });
 
-  it('LIVE_POINTS is d3 and judge; only decision_model gets live points, and only calibrated ones', () => {
-    expect([...LIVE_POINTS]).toEqual(['d3', 'judge']);
+  it('LIVE_POINTS is d1, d2, d3 and judge (E62.11 added d1 and d2); only decision_model gets live points, and only calibrated ones', () => {
+    expect([...LIVE_POINTS]).toEqual(['d1', 'd2', 'd3', 'judge']);
     expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna' })).toEqual([]);
-    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual(['d3', 'judge']);
+    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual(['d1', 'd2', 'd3', 'judge']);
     expect(resolveLivePoints({ mode: 'compare', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual([]);
     expect(resolveLivePoints({ mode: 'standard', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual([]);
     // A version without a row (another model) is never live.
     expect(resolveLivePoints({ mode: 'decision_model', backend: 'cloudflare-clef', model: 'clef-flash', thresholds: TEST_DECISION_THRESHOLDS })).toEqual([]);
     // A row provisional for one point keeps that point in shadow.
-    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: () => ({ d1: 0.9, d3: 0.9, judge: 0.9, provisional: ['judge'], source: 't' }) })).toEqual(['d3']);
+    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: () => ({ d1: 0.9, d3: 0.9, judge: 0.9, provisional: ['judge'], source: 't' }) })).toEqual(['d1', 'd2', 'd3']);
   });
 });
