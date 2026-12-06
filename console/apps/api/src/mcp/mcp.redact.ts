@@ -17,9 +17,10 @@ export const CONSOLE_TOKEN_PREFIXES = ['pat_', 'oat_', 'ort_', 'oac_', 'nod_', '
 /** What a redacted token reads as. */
 export const REDACTED_TOKEN = '[redacted token]';
 
-// A token body: 16 or more URL-safe characters with at least one digit (random material has digits; a CSS id
-// such as `pat_holder_name_field` has none, and stays usable as a selector).
-const TOKEN_RE = new RegExp(`(?<![A-Za-z0-9])(?:${CONSOLE_TOKEN_PREFIXES.join('|')})(?=[A-Za-z0-9_\\-]*[0-9])[A-Za-z0-9_\\-]{16,}`, 'g');
+// A token body: 16 or more URL-safe characters with at least one digit, or 32 or more of any (#1448). A CSS id such as
+// `pat_holder_name_field` has no digit and is short, and stays usable as a selector. Random material usually has a digit, but not
+// always: an OAuth token is 32 random bytes as base64url (43 characters), and about 1 in 1,500 has none.
+const TOKEN_RE = new RegExp(`(?<![A-Za-z0-9])(?:${CONSOLE_TOKEN_PREFIXES.join('|')})(?=[A-Za-z0-9_\\-]*[0-9]|[A-Za-z0-9_\\-]{32,})[A-Za-z0-9_\\-]{16,}`, 'g');
 
 /** `text` with every token-shaped string and every exact secret value replaced. */
 export function redactTokens(text: string, secrets: readonly string[] = []): string {
