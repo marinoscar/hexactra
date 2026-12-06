@@ -102,6 +102,9 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'KgLedger', category: 'kgraph' },
   { model: 'KgSiteFact', category: 'kgraph' },
   { model: 'KgSignInRoutine', category: 'kgraph' },
+  // The decision model (epic E62): a task's agent mode and each run's resolved mode, with the tasks and runs.
+  { model: 'DmTaskSettings', category: 'browser-tasks' },
+  { model: 'DmRun', category: 'browser-tasks' },
   // The guided profile sign-ins a person started (E48.4): host, profile and outcome, no email.
   { model: 'ProfileSigninSession', category: 'browser-tasks' },
   // AI usage summed per hour (#732): the same category as the ledger it sums (`AiUsageEvent`).

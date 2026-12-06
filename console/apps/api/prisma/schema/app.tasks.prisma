@@ -135,6 +135,9 @@ model Task {
   connections TaskConnection[]
   batches RunBatch[]
 
+  // composed from app:decision-model-runs.prisma
+  dmSettings DmTaskSettings?
+
   // composed from app:deliveries.prisma
   deliveries TaskDelivery[]
 
@@ -336,6 +339,9 @@ model Run {
 
   // composed from app:benchmarks.prisma
   benchmarkTrials BenchmarkTrial[]
+
+  // composed from app:decision-model-runs.prisma
+  dm DmRun?
 
   // composed from app:deliveries.prisma
   deliveries RunDelivery[]

@@ -142,6 +142,10 @@ model User {
   connections     Connection[]
   connectionFlows ConnectionFlow[]
 
+  // composed from app:decision-model-runs.prisma
+  dmTaskSettings DmTaskSettings[]
+  dmRuns         DmRun[]
+
   // composed from app:deliveries.prisma
   taskDeliveries    TaskDelivery[]
   runDeliveries     RunDelivery[]
