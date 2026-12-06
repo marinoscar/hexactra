@@ -135,6 +135,9 @@ model Task {
   connections TaskConnection[]
   batches RunBatch[]
 
+  // composed from app:decision-model-comparisons.prisma
+  dmComparisons DmComparison[]
+
   // composed from app:decision-model-runs.prisma
   dmSettings DmTaskSettings?
 

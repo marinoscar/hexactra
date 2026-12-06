@@ -1116,6 +1116,9 @@ RESPONSES['POST /admin/decision-model/test'] = { ok: true, code: 'ok', latencyMs
 RESPONSES['GET /me/decision-model'] = { adminEnabled: true, available: true, enabled: true, defaultMode: 'compare' };
 // E62.8 (#1403): the task's Agent section on its page and its edit page: "Use my default", which is Compare from the user's settings.
 RESPONSES[`GET /tasks/${IDS.task}/decision-model`] = { taskId: IDS.task, agentMode: 'default', safeToRunTwice: false, effective: { mode: 'compare', source: 'user', reason: 'default' } };
+// E62.12 (#1407): Compare now under it: the task is Safe to run twice and its last pair runs its first run, the second queued.
+RESPONSES[`GET /tasks/${IDS.task}/decision-model`].safeToRunTwice = true;
+RESPONSES[`GET /tasks/${IDS.task}/decision-model/comparisons`] = { items: [{ id: 'c1000000-0000-4000-8000-000000000001', taskId: IDS.task, kind: 'paired', order: 'standard_first', status: 'first_running', stopReason: null, first: { runId: IDS.liveRun, mode: 'standard', status: 'running' }, second: { runId: 'r1000000-0000-4000-8000-000000000002', mode: 'decision_model', status: null }, createdAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' }] };
 RESPONSES['GET /kgraph/status'] = { deployment: true, user: true, available: true, everyday: true, autoApproveFacts: true };
 RESPONSES['GET /kgraph/procedures'] = { enabled: true, procedures: kgProcedures };
 RESPONSES[`GET /kgraph/procedures/${KG_PROC}`] = { ...kgProcedures[0], enabled: true, versions: 3, activeVersion: { ...kgVersion(3, 'active', 'structural', 'kgv-ui-2', 3_600_000), steps: kgSteps, parameters: [{ name: 'week', type: 'string', sensitive: false, required: true }], outputs: [{ name: 'due', sensitive: false }], sites: ['portal.example.test'], accounts: [], savedLogins: [{ kind: 'login', label: 'Supplier portal' }] } };

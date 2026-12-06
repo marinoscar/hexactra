@@ -39,6 +39,11 @@ export interface HostExt extends BrowserExt, WebHostExt, FilesHostExt {
   unattended: boolean;
   /** The AI app asks before purchases (#464). */
   appConfirmsPurchases: boolean;
+  /**
+   * The second run of a paired comparison (E62.12, #1407): every commit-class step (send, payment, upload, account write) asks the owner,
+   * and no saved approval covers it. From `dm_comparisons` only. Absent: as before.
+   */
+  asksEveryCommit?: boolean;
   used: UsedSaved;
   /** The connections this run may use (E39.7), fixed at its start. */
   connections: RunConnectionsInfo;

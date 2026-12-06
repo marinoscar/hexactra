@@ -8,3 +8,7 @@ registerErrorCode({ code: 'DECISION_MODEL_OFF', status: 409, description: 'The d
 // A task's agent mode and the run override (E62.8, #1403).
 registerErrorCode({ code: 'DECISION_MODEL_TASK_NOT_FOUND', status: 404, description: "The task does not exist or is not the caller's." });
 registerErrorCode({ code: 'AGENT_MODE_UNAVAILABLE', status: 400, description: "`agentMode` was sent while the decision model is off for you: your administrator's switch or your own (Settings → Decision model) is off, or the backend has no key. Send the run without it: it runs Standard." });
+// Comparisons (E62.12, #1407).
+registerErrorCode({ code: 'COMPARE_NOT_SAFE', status: 409, description: 'Compare now runs the task twice, back to back: the task\'s "Safe to run twice" must be on (`PUT /api/tasks/{id}/decision-model` with `safeToRunTwice: true`).' });
+registerErrorCode({ code: 'COMPARISON_LIVE', status: 409, description: 'A paired comparison of this task is still running (`details.comparisonId`). Wait for it to end or stop it.' });
+registerErrorCode({ code: 'COMPARISON_NOT_FOUND', status: 404, description: "The comparison does not exist or is not the caller's." });

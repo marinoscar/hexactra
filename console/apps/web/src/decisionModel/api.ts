@@ -58,6 +58,47 @@ export interface TaskAgentMode {
 export const getTaskAgentMode = (api: PlatformApiClient, taskId: string) => api.get<TaskAgentMode>(`/tasks/${taskId}/decision-model`);
 export const putTaskAgentMode = (api: PlatformApiClient, taskId: string, body: Partial<Pick<TaskAgentMode, 'agentMode' | 'safeToRunTwice'>>) => api.put<TaskAgentMode>(`/tasks/${taskId}/decision-model`, body);
 
+/** One run of a comparison (E62.12): its id, its mode and its status (null while the second run of a pair is queued). */
+export interface ComparisonRun {
+  runId: string | null;
+  mode: 'standard' | 'decision_model';
+  status: string | null;
+}
+
+/** A comparison of the two modes on a task (E62.12): `paired` (Compare now) or `alternate` (a task in Compare mode). */
+export interface Comparison {
+  id: string;
+  taskId: string;
+  kind: 'alternate' | 'paired';
+  order: 'standard_first' | 'decision_model_first';
+  status: 'open' | 'done' | 'first_running' | 'second_running' | 'stopped' | 'failed' | string;
+  stopReason: string | null;
+  first: ComparisonRun;
+  second: ComparisonRun;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `POST /api/tasks/{id}/decision-model/compare` (`runs:write`): 409 `COMPARE_NOT_SAFE` without Safe to run twice, `COMPARISON_LIVE` while one runs. */
+export const compareNow = (api: PlatformApiClient, taskId: string) => api.post<Comparison>(`/tasks/${taskId}/decision-model/compare`, {});
+export const getComparisons = (api: PlatformApiClient, taskId: string) => api.get<{ items: Comparison[] }>(`/tasks/${taskId}/decision-model/comparisons`);
+export const stopComparison = (api: PlatformApiClient, id: string) => api.post<Comparison>(`/decision-model/comparisons/${id}/stop`, {});
+
+/** A paired comparison that may still start or run a run. */
+export const isLiveComparison = (c: Pick<Comparison, 'kind' | 'status'>) => c.kind === 'paired' && (c.status === 'first_running' || c.status === 'second_running');
+
+/** A pair's status in words: which run is running and which is queued, or how it ended. */
+export function comparisonStatusText(c: Comparison): string {
+  const first = MODE_LABELS[c.first.mode];
+  const second = MODE_LABELS[c.second.mode];
+  if (c.status === 'first_running') return `First run (${first}) running; second run (${second}) queued`;
+  if (c.status === 'second_running') return `First run (${first}) ended; second run (${second}) running`;
+  if (c.status === 'done') return `Both runs ended (${first} first, then ${second})`;
+  if (c.status === 'stopped') return c.stopReason === 'unknown_outcome' ? 'Stopped: the first run ended with a step that may or may not have happened' : 'Stopped';
+  if (c.status === 'failed') return 'A run of the comparison could not start';
+  return c.status;
+}
+
 /** The words for a way of running. */
 export const MODE_LABELS: Record<DecisionModelMode, string> = {
   standard: 'Standard',

@@ -11574,6 +11574,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}/decision-model/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare now
+         * @description Runs the task twice, back to back, once with the decision model and once with today's agent: the second run is queued until the first ends, never at the same time, with the same values, node and profile. The order alternates between comparisons. Refused with `409 COMPARE_NOT_SAFE` unless the task's Safe to run twice is on, `409 COMPARISON_LIVE` while a comparison of the task runs, and `400 AGENT_MODE_UNAVAILABLE` while the decision model is off for you. In the second run every commit-class step (a send, a payment, an upload, an account write) asks you, and no saved approval covers it.
+         *
+         *     **Requires:** authentication, plus permission `runs:write`.
+         */
+        post: operations["comparisons_compare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's comparisons
+         * @description Paired (Compare now) and alternate (a task in Compare mode) comparisons of the task, newest first, at most 20.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decision-model/comparisons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A comparison
+         * @description Its two runs (ids, modes and statuses) and its status: `first_running` means the second run is queued.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decision-model/comparisons/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a comparison
+         * @description Stops the pair: its live run is cancelled and no run of it starts any more. Stop on either run of a pair stops the pair too.
+         *
+         *     **Requires:** authentication, plus permission `runs:write`.
+         */
+        post: operations["comparisons_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11806,6 +11894,9 @@ export interface components {
              * @example DECISION_MODEL_OFF
              * @example DECISION_MODEL_TASK_NOT_FOUND
              * @example AGENT_MODE_UNAVAILABLE
+             * @example COMPARE_NOT_SAFE
+             * @example COMPARISON_LIVE
+             * @example COMPARISON_NOT_FOUND
              * @example INVALID_DELIVERY
              * @example DELIVERY_NOT_FOUND
              * @example TOO_MANY_DELIVERIES
@@ -31667,6 +31758,102 @@ export interface components {
             agentMode?: "default" | "standard" | "decision_model" | "compare";
             /** @description This task can run twice back to back. */
             safeToRunTwice?: boolean;
+        };
+        ComparisonResponseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            /**
+             * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+             * @enum {string}
+             */
+            kind: "alternate" | "paired";
+            /**
+             * @description Which mode ran first; a paired comparison takes the other order from the last one.
+             * @enum {string}
+             */
+            order: "standard_first" | "decision_model_first";
+            /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+            status: string;
+            /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+            stopReason: string | null;
+            first: {
+                /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                runId: string | null;
+                /**
+                 * @description The mode this arm runs.
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                status: string | null;
+            };
+            second: {
+                /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                runId: string | null;
+                /**
+                 * @description The mode this arm runs.
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                status: string | null;
+            };
+            createdAt: string;
+            updatedAt: string;
+        };
+        CompareNowDto: {
+            /** @description Values for both runs (the second run gets the values the first one ran with). */
+            inputs?: {
+                [key: string]: string | number;
+            };
+        };
+        ComparisonListResponseDto: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                taskId: string;
+                /**
+                 * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+                 * @enum {string}
+                 */
+                kind: "alternate" | "paired";
+                /**
+                 * @description Which mode ran first; a paired comparison takes the other order from the last one.
+                 * @enum {string}
+                 */
+                order: "standard_first" | "decision_model_first";
+                /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+                status: string;
+                /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+                stopReason: string | null;
+                first: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                second: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                createdAt: string;
+                updatedAt: string;
+            }[];
         };
     };
     responses: never;
@@ -67452,6 +67639,210 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["TaskAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_compare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompareNowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonListResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonResponseDto"];
                     };
                 };
             };

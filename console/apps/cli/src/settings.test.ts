@@ -151,3 +151,26 @@ describe('a task agent mode (E62.8)', () => {
     expect(calls).toEqual([]);
   });
 });
+
+// E62.12 (#1407): `hexactra tasks compare <task>` (Compare now) and `--stop`.
+const PAIR = { id: 'c0000000-0000-4000-8000-000000000001', kind: 'paired', order: 'standard_first', status: 'first_running', stopReason: null, first: { runId: 'r1', mode: 'standard', status: 'queued' }, second: { runId: 'r2', mode: 'decision_model', status: null } } as const;
+
+describe('tasks compare (E62.12)', () => {
+  it('starts a paired comparison with the values given, and shows the second run queued', async () => {
+    const calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /tasks/${TASK_ID}/decision-model/compare`]: PAIR });
+    const text = await run('tasks', 'compare', 'Bills', '--input', 'account=42');
+    expect(calls[1]).toEqual({ method: 'POST', path: `/tasks/${TASK_ID}/decision-model/compare`, body: { inputs: { account: '42' } } });
+    expect(text).toContain('first run running, second queued');
+    expect(text).toContain("first   today's agent  r1  queued");
+    expect(text).toContain('second  the decision model  r2  queued');
+  });
+
+  it('sends no inputs when none are given, and stops a comparison with --stop', async () => {
+    let calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /tasks/${TASK_ID}/decision-model/compare`]: PAIR });
+    await run('tasks', 'compare', 'Bills', '--json');
+    expect(calls[1]!.body).toEqual({});
+    calls = fakeApi({ 'GET /tasks': [{ id: TASK_ID, name: 'Bills' }], [`POST /decision-model/comparisons/${PAIR.id}/stop`]: { ...PAIR, status: 'stopped', stopReason: 'owner_stopped' } });
+    expect(await run('tasks', 'compare', 'Bills', '--stop', PAIR.id)).toContain('stopped (owner stopped)');
+    expect(calls[1]).toMatchObject({ method: 'POST', path: `/decision-model/comparisons/${PAIR.id}/stop` });
+  });
+});

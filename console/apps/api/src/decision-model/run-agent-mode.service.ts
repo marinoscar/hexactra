@@ -2,12 +2,18 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { DECISION_POINTS, type DecisionPoint } from '@marinoscar/hexactra-agent';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { alternateNext, armMode, comparisonArmOf, type ComparisonArm, type ComparisonKind, type ConcreteMode } from './comparisons';
 import { AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
 import { TaskAgentModeService } from './task-agent-mode.service';
 
 /**
  * What a run's policy snapshot keeps of its agent mode (E62.8, #1403): written only when the mode is NOT Standard, so a Standard run's
  * snapshot is byte-identical to one taken before epic E62. The runner reads only this (E62.9 adds the gate that acts on it).
+ *
+ * `mode` is the CONCRETE mode the run runs (E62.12, #1407): `compare` is turned into one arm before the snapshot is written, so it never
+ * reaches the runner (`readSnapshotDecisionModel` reads a stray `compare` as Standard). A run of a comparison carries its `comparisonId`
+ * and `arm` (`first` or `second`); the Standard arm of a comparison has NO `decisionModel` at all (its arm is in `dm_runs` and
+ * `dm_comparisons` only), so its snapshot is byte-identical to any Standard run's.
  */
 export interface SnapshotDecisionModel {
   mode: Exclude<AgentMode, 'standard'>;
@@ -17,23 +23,38 @@ export interface SnapshotDecisionModel {
    * Written by the issues that turn a point live (E62.10, E62.11); never by a page, a model or the owner's text.
    */
   live?: DecisionPoint[];
+  comparisonId?: string;
+  arm?: ComparisonArm;
 }
 
 const SOURCES: readonly AgentModeSource[] = ['run', 'task', 'user', 'forced_standard'];
 
-/** A snapshot's `decisionModel`, read defensively: null when absent, malformed or Standard. `live` keeps only known points, once each. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A snapshot's `decisionModel`, read defensively: null when absent, malformed or Standard. `live` keeps only known points, once each.
+ * `compare` is never a mode the runner runs (E62.12): a snapshot that holds it reads as Standard (null).
+ */
 export function readSnapshotDecisionModel(snapshot: { decisionModel?: unknown } | null | undefined): SnapshotDecisionModel | null {
   const v = snapshot?.decisionModel as Partial<SnapshotDecisionModel> | null | undefined;
   if (!v || typeof v !== 'object') return null;
-  if (v.mode !== 'decision_model' && v.mode !== 'compare') return null;
+  if (v.mode !== 'decision_model') return null;
   if (!SOURCES.includes(v.source as AgentModeSource)) return null;
   const live = Array.isArray(v.live) ? DECISION_POINTS.filter((p) => (v.live as unknown[]).includes(p)) : [];
-  return { mode: v.mode, source: v.source as AgentModeSource, ...(live.length ? { live } : {}) };
+  const comparison = typeof v.comparisonId === 'string' && UUID.test(v.comparisonId) && (v.arm === 'first' || v.arm === 'second') ? { comparisonId: v.comparisonId, arm: v.arm } : {};
+  return { mode: v.mode, source: v.source as AgentModeSource, ...(live.length ? { live } : {}), ...comparison };
 }
 
-/** The snapshot field for a resolved mode: absent (undefined) for Standard. */
-export function snapshotDecisionModelOf(resolved: ResolvedAgentMode): SnapshotDecisionModel | undefined {
-  return resolved.mode === 'standard' ? undefined : { mode: resolved.mode, source: resolved.source };
+/** A run's mode as the run start resolved it (E62.12): always a concrete mode, and the comparison it is an arm of, if any. */
+export interface RunModeResolution extends ResolvedAgentMode {
+  mode: ConcreteMode;
+  comparison?: { id: string; kind: ComparisonKind; arm: ComparisonArm };
+}
+
+/** The snapshot field for a resolved mode: absent (undefined) for Standard, a Standard arm of a comparison included. */
+export function snapshotDecisionModelOf(resolved: ResolvedAgentMode & { comparison?: RunModeResolution['comparison'] }): SnapshotDecisionModel | undefined {
+  if (resolved.mode !== 'decision_model') return undefined;
+  return { mode: resolved.mode, source: resolved.source, ...(resolved.comparison ? { comparisonId: resolved.comparison.id, arm: resolved.comparison.arm } : {}) };
 }
 
 /** The run facts the resolution reads. */
@@ -81,22 +102,84 @@ export class RunAgentModeService {
    * The run's mode, resolved once at its first advance (the policy snapshot): the run's own override (recorded at its start), else the
    * task's setting, else the user's default; Standard while a switch is off. Recorded in `dm_runs` unless the administrator's switch is
    * off (then nothing is written: the feature is off for the deployment). Never throws: an error is Standard.
+   *
+   * `compare` (E62.12) is turned into a concrete mode here, before anything reads it: a run of a paired comparison was given its arm when
+   * it was created (`dm_runs`, source `run`); any other run of a task in Compare mode alternates ({@link alternate}). A run with no task
+   * has nothing to alternate with and runs Standard.
    */
-  async forRunStart(run: AgentModeRun, orgId: string | null): Promise<ResolvedAgentMode> {
+  async forRunStart(run: AgentModeRun, orgId: string | null): Promise<RunModeResolution> {
     try {
       const db = this.prisma.forUser({ userId: run.userId });
-      const recorded = await db.dmRun.findFirst({ where: { runId: run.id }, select: { agentMode: true, source: true } });
+      const recorded = await db.dmRun.findFirst({ where: { runId: run.id }, select: { agentMode: true, source: true, comparisonId: true } });
       const override = recorded?.source === 'run' && (AGENT_MODES as readonly string[]).includes(recorded.agentMode) ? (recorded.agentMode as AgentMode) : null;
       const task = run.taskId ? await this.tasks.taskMode(run.userId, run.taskId) : null;
       const resolved = await this.modes.resolveFor({ userId: run.userId, orgId, task, run: override });
+      let out: RunModeResolution;
+      if (resolved.mode === 'compare') {
+        out = run.taskId ? { ...resolved, ...(await this.alternate(run as AgentModeRun & { taskId: string })) } : { ...resolved, mode: 'standard' };
+      } else {
+        const comparison = recorded?.comparisonId ? await this.comparisonOf(run.userId, recorded.comparisonId, run.id) : null;
+        out = { ...resolved, mode: resolved.mode, ...(comparison ? { comparison } : {}) };
+      }
       if (recorded || resolved.reason !== 'admin_off') {
-        const row = { agentMode: resolved.mode, source: resolved.source, reason: resolved.reason ?? null };
+        const row = { agentMode: out.mode, source: out.source, reason: out.reason ?? null };
         await db.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, ...row }, update: row });
       }
-      return resolved;
+      return out;
     } catch (err) {
       this.log.warn(`run ${run.id}: agent mode not resolved, running Standard: ${err instanceof Error ? err.name : 'error'}`);
       return { mode: 'standard', source: 'forced_standard' };
+    }
+  }
+
+  /** The comparison a run is an arm of, from `dm_comparisons` (server state only). */
+  private async comparisonOf(userId: string, comparisonId: string, runId: string): Promise<RunModeResolution['comparison'] | null> {
+    const c = await this.prisma.forUser({ userId }).dmComparison.findFirst({ where: { id: comparisonId }, select: { id: true, kind: true, firstRunId: true, secondRunId: true } });
+    const arm = c ? comparisonArmOf(c, runId) : null;
+    return c && arm ? { id: c.id, kind: c.kind as ComparisonKind, arm } : null;
+  }
+
+  /**
+   * Alternate (E62.12, the default of Compare): each run of the task takes the other mode from the task's last alternate run, A, B, A, B,
+   * scheduled runs included. Two consecutive runs make one `alternate` comparison. Decided under a lock on the task, so two runs starting
+   * at once never take the same turn, and once per run: a retried start finds the run's own comparison and keeps its arm.
+   */
+  private async alternate(run: AgentModeRun & { taskId: string }): Promise<{ mode: ConcreteMode; comparison: NonNullable<RunModeResolution['comparison']> }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`dm-alternate:${run.taskId}`}, 0))`;
+      const mine = await tx.dmComparison.findFirst({ where: { userId: run.userId, kind: 'alternate', OR: [{ firstRunId: run.id }, { secondRunId: run.id }] } });
+      if (mine) {
+        const arm = comparisonArmOf(mine, run.id)!;
+        const recorded = await tx.dmRun.findFirst({ where: { runId: run.id }, select: { agentMode: true } });
+        const mode: ConcreteMode = recorded?.agentMode === 'decision_model' ? 'decision_model' : recorded?.agentMode === 'standard' ? 'standard' : armMode(mine.order, arm);
+        return { mode, comparison: { id: mine.id, kind: 'alternate' as const, arm } };
+      }
+      const last = await tx.dmComparison.findFirst({ where: { userId: run.userId, taskId: run.taskId, kind: 'alternate' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+      const next = alternateNext(last);
+      let comparisonId: string;
+      if (next.arm === 'second' && last) {
+        await tx.dmComparison.update({ where: { id: last.id }, data: { secondRunId: run.id, status: 'done' } });
+        comparisonId = last.id;
+      } else {
+        const created = await tx.dmComparison.create({ data: { userId: run.userId, taskId: run.taskId, kind: 'alternate', order: next.order, status: 'open', firstRunId: run.id } });
+        comparisonId = created.id;
+      }
+      await tx.dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, agentMode: next.mode, source: 'task', comparisonId }, update: { comparisonId } });
+      return { mode: next.mode, comparison: { id: comparisonId, kind: 'alternate' as const, arm: next.arm } };
+    });
+  }
+
+  /**
+   * Whether this run is the SECOND run of a paired comparison (E62.12): then every commit-class step asks the owner and no saved approval
+   * covers it. Read only from `dm_comparisons` (its run ids are fixed when the comparison is created, before either run exists), never
+   * from the model, a page or the run's own text. An error reads as true: asking the owner is the safe side.
+   */
+  async asksEveryCommit(userId: string, runId: string): Promise<boolean> {
+    try {
+      return (await this.prisma.forUser({ userId }).dmComparison.count({ where: { secondRunId: runId, kind: 'paired' } })) > 0;
+    } catch (err) {
+      this.log.warn(`run ${runId}: comparison not read, asking before every commit: ${err instanceof Error ? err.name : 'error'}`);
+      return true;
     }
   }
 

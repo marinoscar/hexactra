@@ -441,6 +441,8 @@ export const ROUTES = [
   ['settings-decision-model', '/settings/decision-model'],
   // E62.8 (#1403): a task's Agent section (Use my default, On, Off, Compare); task-detail and task-edit show it too.
   ['task-edit-agent-mode', '/tasks/{task}/edit', { viewport: true, action: async (page) => page.getByTestId('task-agent-mode').scrollIntoViewIfNeeded({ timeout: 5_000 }) }],
+  // E62.12 (#1407): Compare now in the Agent section, with Safe to run twice next to it and the pair's status (first running, second queued).
+  ['task-compare-now', '/tasks/{task}/edit', { viewport: true, action: async (page) => page.getByTestId('task-compare').scrollIntoViewIfNeeded({ timeout: 5_000 }) }],
   ['inbox-account-approvals', '/inbox', {
     action: async (page) => {
       await page.getByRole('button', { name: 'Show all' }).first().click({ timeout: 5_000 });

@@ -34,6 +34,8 @@ export interface UploadRiskRequest {
   reason: string;
   facts: UploadTargetFacts | null;
   described: boolean;
+  /** Always true: the risk gate knows the call uploads (a commit-class step, asked in a run that asks before every commit, E62.12). */
+  upload: true;
 }
 
 /** The least an upload is given, whatever is left of the job, and the most the browser may take (the fabric's own cap, #1149). */
@@ -92,7 +94,7 @@ export function uploadGated<A>(tool: string, read: UploadRead<A>): Readonly<Reco
       if (!target) return null;
       const confirm = port.page.confirms(ctx);
       const described = confirm ? await port.page.describe(ctx, target.point) : null;
-      return { action: tool, args: asked.args, reason: '', facts: confirm ? (described ?? target.known) : null, described: described !== null };
+      return { action: tool, args: asked.args, reason: '', facts: confirm ? (described ?? target.known) : null, described: described !== null, upload: true };
     },
   };
 }

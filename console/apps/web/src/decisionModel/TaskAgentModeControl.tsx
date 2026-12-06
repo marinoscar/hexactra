@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 
 import { getTaskAgentMode, MODE_LABELS, putTaskAgentMode, type TaskAgentMode, type TaskAgentModeSetting } from './api';
 import { useDecisionModelStatus } from './DecisionModelStatusProvider';
+import { TaskCompareControl } from './TaskCompareControl';
 import { ErrorBanner, toast, useApiAction } from '../ui';
 
 /** The toggle, then "Compare with today's agent" under it (E62.8). */
@@ -26,7 +27,7 @@ export function effectiveLine(t: Pick<TaskAgentMode, 'effective'>): string {
  * A task's "Agent" section (E62.8, #1403): the decision model toggle (Use my default · On · Off) and "Compare with today's agent" under
  * it, saved on its own through `PUT /api/tasks/{id}/decision-model` (the task routes are untouched). Shown only while the administrator's
  * switch AND the owner's own are on; otherwise it renders nothing and the stored value is kept. The line under the title says what the
- * next run takes and where that comes from.
+ * next run takes and where that comes from. Under it, Compare now with Safe to run twice (E62.12, `TaskCompareControl`).
  */
 export function TaskAgentModeControl({ taskId, mt, mb }: { taskId: string; /** Space above it, when it renders. */ mt?: number; /** Space below it. */ mb?: number }) {
   const { api, viewer } = usePlatformHost();
@@ -35,6 +36,7 @@ export function TaskAgentModeControl({ taskId, mt, mb }: { taskId: string; /** S
   const on = status?.adminEnabled === true && status.enabled === true;
   const canRead = viewer.hasPermission('tasks:read');
   const canWrite = viewer.hasPermission('tasks:write');
+  const canRun = viewer.hasPermission('runs:write');
   const action = useApiAction('Could not change the agent mode');
   const [mode, setMode] = useState<TaskAgentMode | null>(null);
 
@@ -87,6 +89,8 @@ export function TaskAgentModeControl({ taskId, mt, mb }: { taskId: string; /** S
           {option(COMPARE)}
         </RadioGroup>
       </FormControl>
+      {/* Compare now (E62.12): only while the decision model is available (both switches on and a key). */}
+      {mode.effective.source !== 'forced_standard' && <TaskCompareControl taskId={taskId} mode={mode} onMode={setMode} canWrite={canWrite} canRun={canRun} />}
       <ErrorBanner error={action.error} onClose={action.clearError} />
     </Paper>
   );

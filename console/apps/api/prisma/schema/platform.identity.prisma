@@ -142,6 +142,9 @@ model User {
   connections     Connection[]
   connectionFlows ConnectionFlow[]
 
+  // composed from app:decision-model-comparisons.prisma
+  dmComparisons DmComparison[]
+
   // composed from app:decision-model-decisions.prisma
   dmDecisions DmDecision[]
 

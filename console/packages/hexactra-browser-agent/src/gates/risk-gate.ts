@@ -18,6 +18,8 @@ export interface RiskRequest {
   facts: TargetFacts | null;
   /** Whether the page itself described the target (a saved approval needs it). */
   described: boolean;
+  /** The call uploads files to the page (E57.13): a commit in a run that asks before every commit (E62.12). */
+  upload?: boolean;
 }
 
 /** What a click tool receives when the gate lets it through. */
@@ -38,11 +40,27 @@ function approved(ctx: BrowserContext, target: GateTarget): boolean {
  * nothing is read.
  */
 async function gateFor(ctx: BrowserContext, facts: TargetFacts | null): Promise<(GateTarget & { why: string }) | null> {
-  if (!ctx.ext.confirmRisky()) return null;
+  if (!ctx.ext.confirmRisky() && !asksEveryCommit(ctx)) return null;
   const verdict = classifyTarget(facts ?? {});
   if (!verdict.risky || !verdict.category) return null;
   ctx.ports.telemetry.gated(verdict.category);
   return { category: verdict.category, label: verdict.label, host: await currentHost(ctx), why: verdict.why ?? 'a commitment' };
+}
+
+/** E62.12: the host says every commit-class step of this run asks the owner (a hook that throws reads as yes: asking is the safe side). */
+function asksEveryCommit(ctx: BrowserContext): boolean {
+  try {
+    return ctx.ext.hooks.asksEveryCommit?.() === true;
+  } catch {
+    return true;
+  }
+}
+
+/** E62.12: an upload to the page is a commit-class step; in a run that asks before every commit it is gated like a submit. */
+async function uploadGate(ctx: BrowserContext, r: RiskRequest): Promise<(GateTarget & { why: string }) | null> {
+  if (!r.upload || !asksEveryCommit(ctx)) return null;
+  ctx.ports.telemetry.gated('submit');
+  return { category: 'submit', label: 'file upload', host: await currentHost(ctx), why: 'a file upload' };
 }
 
 /**
@@ -53,7 +71,7 @@ async function gateFor(ctx: BrowserContext, facts: TargetFacts | null): Promise<
  */
 async function savedGate(ctx: BrowserContext, target: GateTarget, described: boolean): Promise<SavedApproval | null> {
   const approvals = ctx.ports.approvals;
-  if (!approvals || !described || !target.host || ctx.ext.hooks.savedApprovalBlocked?.(target) || targetUnknown(ctx.memory, target)) return null;
+  if (!approvals || !described || !target.host || ctx.ext.hooks.savedApprovalBlocked?.(target) || asksEveryCommit(ctx) || targetUnknown(ctx.memory, target)) return null;
   return approvals.matchGate({ host: target.host, category: target.category ?? '', label: target.label ?? '' });
 }
 
@@ -62,7 +80,7 @@ export const riskGate: Gate<BrowserContext> = {
   async check(ctx, request) {
     const r = request as RiskRequest | null;
     if (!r) return { kind: 'allow', data: { target: null, rule: null } satisfies RiskDecision };
-    const target = await gateFor(ctx, r.facts);
+    const target = (await gateFor(ctx, r.facts)) ?? (await uploadGate(ctx, r));
     const rule = target && !approved(ctx, target) ? await savedGate(ctx, target, r.described) : null;
     if (target && !approved(ctx, target) && !rule) {
       // The next confirmation the model asks for carries this gate (#550).
