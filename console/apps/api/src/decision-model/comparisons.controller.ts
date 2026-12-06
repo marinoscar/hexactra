@@ -1,8 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { ComparisonReportResponseDto, TaskModesQueryDto, TaskModesResponseDto } from './comparison-report.schemas';
+import { ComparisonReportService } from './comparison-report.service';
 import { ComparisonService } from './comparison.service';
 import { CompareNowDto, ComparisonListResponseDto, ComparisonResponseDto, compareNowSchema } from './task-agent-mode.schemas';
 
@@ -18,7 +20,10 @@ interface Principal {
 @ApiTags('Decision model')
 @Controller()
 export class ComparisonsController {
-  constructor(private readonly comparisons: ComparisonService) {}
+  constructor(
+    private readonly comparisons: ComparisonService,
+    private readonly reports: ComparisonReportService,
+  ) {}
 
   @Post('tasks/:id/decision-model/compare')
   @ApiDataResponse(ComparisonResponseDto, { status: 201 })
@@ -58,5 +63,29 @@ export class ComparisonsController {
   @ApiOperation({ summary: 'Stop a comparison', description: 'Stops the pair: its live run is cancelled and no run of it starts any more. Stop on either run of a pair stops the pair too.' })
   stop(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.comparisons.stop(userId, id);
+  }
+
+  @Get('decision-model/comparisons/:id/report')
+  @ApiDataResponse(ComparisonReportResponseDto)
+  @Auth({ permissions: ['runs:read'] })
+  @ApiOperation({
+    summary: "A comparison's report",
+    description:
+      "Both runs side by side (E62.13): outcome, stop reason and whether the task outputs are equal (values never returned); working and model time; model calls, tokens and cost, with the decision model's cost from `dm_run_usage` as an estimate; steps and who decided each (`llm`, `decision_model`, `procedure`); hand-backs by reason; stalls, escalations, questions to you, takeovers and findings; and the two timelines with each step's decider (summaries masked like the trace). Every number is computed from the run rows, never from the model's words. Your own comparisons only (404 `COMPARISON_NOT_FOUND`).",
+  })
+  report(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.report(userId, id);
+  }
+
+  @Get('tasks/:id/decision-model/modes')
+  @ApiDataResponse(TaskModesResponseDto)
+  @Auth({ permissions: ['tasks:read', 'runs:read'] })
+  @ApiOperation({
+    summary: "A task's runs per agent mode",
+    description:
+      "Each measure per mode over the task's newest finished runs (E62.13; `last`, 2 to 200, default 50; benchmark runs left out): the success rate with its Wilson 95% interval, and the median with its spread (25th to 75th percentile) of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers. The decision model's change against Standard is read by the benchmark's rule: `within_noise` when the two intervals overlap (or a side has fewer than 2 runs), else `better` or `worse`; `same` for no change. A run with no decision-model record ran Standard. 404 `TASK_NOT_FOUND` for a task that is not yours.",
+  })
+  modes(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Query() q: TaskModesQueryDto) {
+    return this.reports.modes(userId, id, q.last ?? 50);
   }
 }
