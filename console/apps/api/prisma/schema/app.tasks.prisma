@@ -340,6 +340,9 @@ model Run {
   // composed from app:decision-model-rounds.prisma
   dmRoundStates DmRoundState[]
 
+  // composed from app:decision-model-usage.prisma
+  dmRunUsage DmRunUsage[]
+
   // composed from app:deliveries.prisma
   deliveries RunDelivery[]
 
