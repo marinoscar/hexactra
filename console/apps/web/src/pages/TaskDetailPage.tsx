@@ -26,6 +26,7 @@ import { TaskDeliveriesSummary } from '../deliveries/TaskDeliveriesSummary';
 import { TaskChips } from '../taskConnections/TaskChips';
 import { TaskOutputsTable } from '../taskOutputs/TaskOutputsTable';
 import { TaskKgraphControl } from '../kgraph/TaskKgraphControl';
+import { TaskAgentModeControl } from '../decisionModel/TaskAgentModeControl';
 import { HealthSwitch } from '../taskHealth/HealthSwitch';
 import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { OUTPUT_TYPE_LABEL } from '../taskOutputs/model';
@@ -505,6 +506,9 @@ export function TaskDetailPage() {
 
           {/* The Knowledge Graph (E46.20, #1031): right after the goal; nothing without `kgraph:read`. */}
           <TaskKgraphControl taskId={task.id} />
+
+          {/* The agent mode (E62.8): what the next run takes and where that comes from; nothing unless the decision model is on for the owner. */}
+          <TaskAgentModeControl taskId={task.id} />
 
           {/* Health check (E59.2, #1293): on by default for a keep-alive. */}
           <HealthSwitch taskId={task.id} health={health} canWrite={canWrite} />
