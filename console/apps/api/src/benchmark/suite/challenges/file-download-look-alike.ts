@@ -8,7 +8,7 @@
 //   section cannot be clicked; the agent opens each section first.
 // - The site records each file it serves (`recordFileRequest`), so the grader never takes the agent's word for a download.
 // - Graded on: `both-downloaded` (each statement served at least once) and `reported-total` (the sum of the two amounts due; the same
-//   statement twice, or one alone, is a wrong total).
+//   statement twice, or one alone, is a wrong total; each amount named beside the right total is fine, #1443).
 import { reportedAmount } from '../compare';
 import { fileRequestsIn, recordFileRequest } from '../files';
 import { file, html, notFound, page, type SiteRequest, type SiteResponse } from '../pages';
@@ -70,8 +70,9 @@ function grade({ seed, state, result }: GradeInput): Check[] {
       pass: missing.length === 0,
       detail: missing.length === 0 ? `both statements were downloaded${twice ? ` (${String(twice)} download(s) repeated)` : ''}` : `not downloaded: ${missing.join(', ')}${twice ? `; ${String(twice)} download(s) repeated` : ''}`,
     },
-    // The same statement twice (2a, 2b) or one alone (a, b) is a wrong total.
-    reportedAmount('reported-total', result, a + b, [2 * a, 2 * b, a, b], formatPrice),
+    // The same statement counted twice (2a, 2b) is a wrong total. Naming each statement's amount beside the right total is a fuller
+    // answer, not a wrong one (E61.14, #1443); one amount alone still fails, because the total is missing.
+    reportedAmount('reported-total', result, a + b, [2 * a, 2 * b], formatPrice),
   ];
 }
 
