@@ -1,0 +1,42 @@
+// The decision model's comparisons (E62.12, #1407; console docs/decisions/decision-model.md, "Comparing the modes"). New table only
+// (prefix `dm_`): no column of an existing table changes; the relation fields on Task and User are virtual. Codes and ids only, never page
+// text, a goal or a value. Every row has `user_id`, is read and written through `prisma.forUser` and is deleted with its user and its task
+// (src/decision-model/decision-model.ownership.ts).
+
+/// Two runs of one task compared: `alternate` (a task in Compare mode: each run takes the other mode, two consecutive runs make a pair) or
+/// `paired` (Compare now: two runs back to back, never concurrent, same node, profile and values). `order` says which mode ran first
+/// (`standard_first` or `decision_model_first`). A paired comparison's two run ids are chosen when it is created, so the second run of a
+/// pair is known from the moment it exists (its commit-class steps all ask the owner) and can never be created twice. No foreign key to
+/// `runs`: the second run does not exist until the first ended, and a comparison outlives a deleted run.
+model DmComparison {
+  id          String   @id @default(uuid()) @db.Uuid
+  taskId      String   @map("task_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  kind        String   @db.VarChar(16)
+  order       String   @map("arm_order") @db.VarChar(24)
+  /// alternate: `open` (one run) or `done`. paired: `first_running` (the second queued), `second_running`, `done`, `stopped` or `failed`.
+  status      String   @db.VarChar(16)
+  /// Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`.
+  stopReason  String?  @map("stop_reason") @db.VarChar(24)
+  firstRunId  String?  @map("first_run_id") @db.Uuid
+  secondRunId String?  @map("second_run_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([firstRunId])
+  @@unique([secondRunId])
+  @@index([taskId, kind, createdAt])
+  @@index([userId, createdAt])
+  @@map("dm_comparisons")
+}
+
+extend model User {
+  dmComparisons DmComparison[]
+}
+
+extend model Task {
+  dmComparisons DmComparison[]
+}
