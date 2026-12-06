@@ -173,6 +173,42 @@ export interface JudgePort {
   locate?(request: LocateRequest): Promise<{ mark: number | null }>;
 }
 
+/** What is on the page instead of a step's expected state (E62.10): an interrupt over it (a banner, a pop-up, a dialog), another page, or the same page. */
+export type MismatchKind = 'interrupt' | 'different_page' | 'same_page';
+export const MISMATCH_KINDS = ['interrupt', 'different_page', 'same_page'] as const satisfies readonly MismatchKind[];
+
+/** A step that did not match, as a decision model is asked about it: the step in the procedure's own terms and the page's controls (data). */
+export interface MismatchRequest {
+  /** The step's tool (a name from the run's registry). */
+  tool: string | null;
+  role: string | null;
+  label: string | null;
+  /** What the check expected and what it saw: hosts, paths, digests and selectors, never page text. */
+  expected: unknown;
+  observed: unknown;
+  /** The page's controls, numbered (page text is data). */
+  elements: readonly { n: number; role: string | null; name: string | null; tag: string | null }[];
+}
+
+/**
+ * A fast decision model's answers for a replay (D5, E62.10; decision record console/docs/decisions/decision-model.md). Optional: a host
+ * binds it only for a run whose agent mode is `decision_model` (in the console, through the harness's `harnessDecisions`). Each method
+ * answers **null** when the decision model is not acting on it (switched off, in shadow, unsure, an error or a timeout): the caller then
+ * does exactly what it did without it (the `fast`-tier judge, the model rung, the ladder in its order).
+ *
+ * A correct binding guarantees: it never throws; it asks only through the host's decision port (the kill switch, Stop and Pause, the
+ * thresholds per model version, the record); a value it returns is one the request offered (a field value of the step's fixed schema, a
+ * number of `elements`, a kind of {@link MISMATCH_KINDS}), never model or page text; it never runs a tool.
+ */
+export interface DecisionKgraphPort {
+  /** A judge step's answer, or null (the `fast`-tier judge answers). Only for a step whose fields are yes/no or one of a list. */
+  judge(request: JudgeRequest): Promise<JudgeResult | null>;
+  /** The recovery ladder's re-find (rung 4): the numbered control the step means, `{ mark: null }` (not here), or null (the model rung). */
+  locate(request: LocateRequest): Promise<{ mark: number | null } | null>;
+  /** The class of a mismatch, or null (the ladder runs in its order). */
+  classify(request: MismatchRequest): Promise<MismatchKind | null>;
+}
+
 /** Time. A correct binding guarantees `sleep` resolves early (without throwing) when the run is stopped. */
 export interface ClockPort {
   now(): Date;
