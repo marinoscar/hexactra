@@ -127,10 +127,14 @@ describe('pairing a phone', () => {
     expect((await call(other, 'GET', '/api/phone-codes/pending')).code).toBe('phone_not_paired');
     expect((await call(a.token, 'GET', '/api/phone-codes/pending')).code).toBe('phone_not_paired');
 
-    // Turned off: the phone reads and answers nothing any more.
+    // Removed in the console (#1458): the phone reads and answers nothing any more, and its token is revoked.
     expect((await call(a.token, 'DELETE', `/api/phone-codes/devices/${phone.id}`)).status).toBe(204);
-    expect((await call(phone.token, 'GET', '/api/phone-codes/pending')).code).toBe('phone_not_paired');
+    expect((await call(phone.token, 'GET', '/api/phone-codes/pending')).status).toBe(401);
     expect(await questions.phoneCodesOn(a.userId)).toBe(false);
+    // The owner's other tokens keep working.
+    expect((await call(other, 'GET', '/api/phone-codes/devices')).status).toBe(200);
+    // Removing it again is a 404, not a second revoke.
+    expect((await call(a.token, 'DELETE', `/api/phone-codes/devices/${phone.id}`)).code).toBe('phone_not_found');
   });
 });
 

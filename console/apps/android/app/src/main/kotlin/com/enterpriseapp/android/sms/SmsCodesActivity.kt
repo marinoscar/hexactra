@@ -90,6 +90,20 @@ class SmsCodesActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        SmsPairing.screenInFront = true
+        SmsCodesReturn.clear(this)
+        if (!busy) render()
+    }
+
+    override fun onPause() {
+        SmsPairing.screenInFront = false
+        super.onPause()
+    }
+
+    /** Brought forward again (the pairing finished, or the notification was tapped): this same screen, showing the current state. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
         if (!busy) render()
     }
 

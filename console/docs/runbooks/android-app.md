@@ -145,6 +145,7 @@ With the owner's permission, the app reads a sign-in code from a text message se
 
 - **Turn it on:** long-press the app's icon → **Text-message codes** (or open `hexactra-android://sms-codes`) → **Let Hexactra Console read sign-in codes from text messages**. Android asks to allow receiving text messages; then the app opens the console to approve the phone (the device flow, a personal access token kept in the Keystore-encrypted store).
 - **What it reads:** only messages that arrive while it is on (`RECEIVE_SMS`; never `READ_SMS`, never the inbox), only a message with a code that names the site of a waiting code request, at most 10 minutes after the run asked. The code is taken out on the phone; only the code is sent, bound to that request (`POST /api/phone-codes/answers`).
-- **Turn it off:** **Turn off** on the same screen (removes the phone, revokes its token), or revoke the token in the console.
+- **Check it:** after you approve the phone, the app comes back to the screen saying **On** (or a notification opens it). The console lists the phone on **Settings → Android app**, section **Text-message codes**.
+- **Turn it off:** **Turn off** on the same screen, or **Remove** on Settings → Android app (both remove the phone and revoke its token), or revoke the token in the console.
 - **Needs an app update:** a release built from console 1.232.0 or later (`hexactra android release --bump minor`), installed on the phone.
 - **Not tested on a device here:** CI runs the unit tests and builds the APK; the permission prompt and a real text are the owner's check (record it in #1295).
