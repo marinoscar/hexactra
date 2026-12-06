@@ -57,6 +57,34 @@ Moving aliases (`jev-latest`, `jev-preview`) are never offered: a pinned version
 
 For E62.9, `DecisionPortFactory.decisionBackendPort(backendId, who)` (`apps/api/src/decision-model/decision-port.factory.ts`) gives a `DecisionPort` for a backend with the administrator's model and settings.
 
+## What it never does
+
+These hold in every mode, for every backend, and no setting changes them (decision record; threat model [security-decision-model.md](security-decision-model.md); `AGENTS.md`, "MANDATORY: Decision model"):
+
+- **It never takes a commit-class step.** A payment, a send, a typed secret, an upload or an account write is always the agent's model's step, with the gates and intent recording as before. In the second run of a paired comparison, every such step also asks you.
+- **It never types.** No answer maps to typing, a field, a file chooser, a navigation or a secret.
+- **It never grants anything.** A mode cannot widen a run's allowed sites, switch on a tool or connection, add a recipient, release a secret, create a saved approval or skip a confirmation. No gate reads a decision answer.
+- **It never sees a screenshot or Secret Material.** The state sent is the masked list of marks (role, masked label, position) and the plan item; nothing is stored but ids, answers, probabilities and timings.
+- **It never stops a run by failing.** A timeout, an error or an unsure answer hands the round back to the agent's model; nothing fails a run.
+- **It never acts before it is calibrated.** A point acts only when it is in the server's list of live points and the backend version's threshold for it is not provisional; until then it runs in shadow (asks and records, the agent's model decides).
+- **It never changes a Standard run.** With the decision model off at any level, a run is byte-identical to one before epic E62 (`apps/api/test/runner-characterisation.db.spec.ts`).
+- **It is never reached from MCP or a hosted AI app.** The switches, the task's mode and comparisons are set only in the console, the CLI or the SDK.
+- **It never runs in a benchmark trial's baseline.** A benchmark trial is Standard unless a benchmark sets a mode per arm.
+
+## Status and evidence
+
+The code is complete; the evidence that decides the default is not yet collected (epic E62, paper §10). Reports live in [`docs/whitepapers/experiments/`](../../docs/whitepapers/experiments/README.md), with the commands for each phase:
+
+| Phase | What decides it | Status |
+|---|---|---|
+| 1 (E62.7) | ≥ 300 recorded rounds replayed offline: ≥ 50% coverage at ≥ 97% agreement, p50 ≤ 300 ms, p95 ≤ 800 ms, ECE ≤ 0.05 | Waiting for recorded rounds (Settings → Run history → **Help improve the agent: keep a masked record of what the agent saw**, on a deployed console) |
+| 2 | Shadow agreement in closed loop on the benchmark suite | Waiting for phase 1 and a real node |
+| 3 | Decision model on against off, several trials | Waiting for phase 2 |
+| 4 | Your chosen tasks in Compare mode, ≥ 10 runs per mode each | Waiting for phase 3 |
+| 5 | The default way of running | Your decision, from the reports |
+
+Until phase 1 passes, every threshold is provisional, so every point runs in shadow: turning the decision model on records what it would have done and changes no step.
+
 ## How a run's mode is chosen
 
 `resolveAgentMode` (`apps/api/src/decision-model/resolve-agent-mode.ts`) decides, once, when a run starts:
@@ -149,39 +177,6 @@ While at least one run of the export has a decision-model record, the run datase
 - MCP: nothing.
 **The record.** Every question asked is one row of `dm_decisions` (`run_id`, `user_id`, `round`, `seq`, `point` `d1|fits|d2|d3`, and for the Knowledge Graph (E62.10) `judge|refind|rf_fits|mismatch`, `backend`, `model`, `model_version`, `answer`, `p`, `agree`, `acted`, `hand_back`, `tool`, `latency_ms`, `live`): ids, values and numbers only, never the page state. The rows go with their run and with their owner. The usage of each call is counted by the backend adapter (`dm_run_usage`, `dm_usage_daily`). Who decided a step is a join on `seq`: a step with an acting row that names a tool was the decision model's (`DecisionGateService.deciders`; a D3 that started the sign-in routine and a Knowledge Graph answer name no step of their own); `run_steps` has no column for it.
 
-## Live next-step decisions: D1 and D2 (E62.11)
-
-`LIVE_POINTS` is now `d1`, `d2`, `d3` and `judge`: the decision model may pick the next routine step inside the LLM's plan item (D1) and check on the next observation that it landed (D2).
-
-> **Still nothing acts in production.** As for E62.10, a point acts only on thresholds that are not provisional for it, and the only row (`openai/gpt-6-luna`) is provisional until E62.7 measures it on real phase 1 data. D1 and D2 stay in shadow until then, and the phase 3 go rule (paper §10: success not worse within the noise band, model time per run at least 30% lower, cost per success lower, no decision-model step on a commit-class action) has to be met on the benchmark on a real node. It has not been run.
-
-**When D1 acts.** All must hold: p ≥ the version's τ for D1 (the lower of the two orders'); both option orders chose the same option; the companion yes/no ("does it fit the plan item") is yes at 0.7 or more; the action is a click on a routine mark, a scroll or the short wait; and it is not commit-class.
-
-- **No select.** The browser toolset has no routine tool that picks one of a list's own options on a mark, so D1 never offers one: a `<select>` is the LLM's.
-- **Never typing.** The issue text allowed typing a value that already exists (a task parameter, a saved login typed by the fabric). The decision record and the threat model say the decision model never types, and the decision record wins: D1 has no typing option. A sign-in page is the learned routine's (D3), which types the saved login through the fabric as before.
-
-**Submit controls are the LLM's.** D1 never offers a control that submits a form (`routineMark`, `excludedMarkReason` → `submit`, `@marinoscar/hexactra-browser-agent/decision`):
-
-- an `<input type=submit>` or `type=image`;
-- a label or selector that says submit, send, confirm, place order or pay (`DECISION_SUBMIT_WORDS`; a bare "Submit", which the risk gate's phrase table calls ordinary, and "Send code" too). The Knowledge Graph's never-click words are unchanged (their drift test still holds);
-- a `<button>`'s type and form are not in the mark list, so the page is read once more just before a live click (`stillRoutine`, the risk gate's own describe script: a read, not a step). A `<button type=submit>`, a `<button>` with no type inside a form (its default action submits it), or anything the risk gate's table calls a commitment (`classifyTarget`, which decides when a click opens an intent) hands the round back as `commit_class`, and nothing is clicked. When the page cannot say, the mark's own facts are read, as the risk gate does. Only a live click reads the page: a shadow round sends nothing more to the fabric.
-
-**D2 on the next observation.** After a decision-model step, the next round asks whether it landed. A "no" (or a yes below 0.7) sends that round to the LLM, and no decision-model step runs until the LLM acts. A stall waits for the LLM's next plan update instead, as the decision record says.
-
-**Each hand-back tells the LLM why, in one line** (ids and numbers, never a label), and its reason is the row's `hand_back`:
-
-| Reason | `hand_back` | The line |
-|---|---|---|
-| low p | `low_p` | The decision model was unsure (p=0.62) between [14] and [22]: its confidence was below its threshold. |
-| the orders disagree | `orders_disagree` | … between [14] and [22]: it chose differently when the options were reordered. |
-| does not fit the plan item | `fits_low` | … between [14] and [22]: it was not sure its choice fits the current plan item. |
-| none fits | `none` | The decision model found no routine option that fits the current plan item. |
-| commit-class | `commit_class` | The decision model left the next step ([14]) to you: it submits a form or commits, which the decision model never does. |
-| did not land | `not_landed` | The decision model's last step ([14]) did not seem to land: look at the page and decide the next step. |
-| stall | `stall` | The decision model's steps ([14]) made no progress on the page: it waits until you next update the plan. |
-
-A line is given only for a live point (a shadow round tells the LLM nothing). A stall is a hand-back only when it came on the decision model's own steps; it is recorded as one `d1` row with no answer and no p (nothing was asked). Stop between two decision-model steps is the loop's own check: the second is never asked or run (`decision-next-step.db.spec.ts`).
-
 ## Live decision points, low risk first (E62.10)
 
 The first points that may act are the ones whose sub-goal is already fixed (white paper §6, D3 and D5): the page type, and the Knowledge Graph replay's judge and re-find. They act only while the run's agent mode is `decision_model`; every action goes through `executeTool`; a failure never fails a run.
@@ -215,3 +210,36 @@ The decision model never types: the routine types the saved login through the fa
 - a **mismatch** is classified (`interrupt`, `different_page`, `same_page`): another page hands over at once (no rung, no model call); an interrupt tries rung 2 first, and when no detector names it the page's one close control is clicked (through `executeTool`); anything else runs the ladder in its order.
 
 **Not run here.** The issue's benchmark criterion (the Knowledge Graph and banner challenges on a real node, success not worse and fewer `fast`-tier calls) needs a real node and calibrated thresholds; it has not been run.
+
+## Live next-step decisions: D1 and D2 (E62.11)
+
+`LIVE_POINTS` is now `d1`, `d2`, `d3` and `judge`: the decision model may pick the next routine step inside the LLM's plan item (D1) and check on the next observation that it landed (D2).
+
+> **Still nothing acts in production.** As for E62.10, a point acts only on thresholds that are not provisional for it, and the only row (`openai/gpt-6-luna`) is provisional until E62.7 measures it on real phase 1 data. D1 and D2 stay in shadow until then, and the phase 3 go rule (paper §10: success not worse within the noise band, model time per run at least 30% lower, cost per success lower, no decision-model step on a commit-class action) has to be met on the benchmark on a real node. It has not been run.
+
+**When D1 acts.** All must hold: p ≥ the version's τ for D1 (the lower of the two orders'); both option orders chose the same option; the companion yes/no ("does it fit the plan item") is yes at 0.7 or more; the action is a click on a routine mark, a scroll or the short wait; and it is not commit-class.
+
+- **No select.** The browser toolset has no routine tool that picks one of a list's own options on a mark, so D1 never offers one: a `<select>` is the LLM's.
+- **Never typing.** The issue text allowed typing a value that already exists (a task parameter, a saved login typed by the fabric). The decision record and the threat model say the decision model never types, and the decision record wins: D1 has no typing option. A sign-in page is the learned routine's (D3), which types the saved login through the fabric as before.
+
+**Submit controls are the LLM's.** D1 never offers a control that submits a form (`routineMark`, `excludedMarkReason` → `submit`, `@marinoscar/hexactra-browser-agent/decision`):
+
+- an `<input type=submit>` or `type=image`;
+- a label or selector that says submit, send, confirm, place order or pay (`DECISION_SUBMIT_WORDS`; a bare "Submit", which the risk gate's phrase table calls ordinary, and "Send code" too). The Knowledge Graph's never-click words are unchanged (their drift test still holds);
+- a `<button>`'s type and form are not in the mark list, so the page is read once more just before a live click (`stillRoutine`, the risk gate's own describe script: a read, not a step). A `<button type=submit>`, a `<button>` with no type inside a form (its default action submits it), or anything the risk gate's table calls a commitment (`classifyTarget`, which decides when a click opens an intent) hands the round back as `commit_class`, and nothing is clicked. When the page cannot say, the mark's own facts are read, as the risk gate does. Only a live click reads the page: a shadow round sends nothing more to the fabric.
+
+**D2 on the next observation.** After a decision-model step, the next round asks whether it landed. A "no" (or a yes below 0.7) sends that round to the LLM, and no decision-model step runs until the LLM acts. A stall waits for the LLM's next plan update instead, as the decision record says.
+
+**Each hand-back tells the LLM why, in one line** (ids and numbers, never a label), and its reason is the row's `hand_back`:
+
+| Reason | `hand_back` | The line |
+|---|---|---|
+| low p | `low_p` | The decision model was unsure (p=0.62) between [14] and [22]: its confidence was below its threshold. |
+| the orders disagree | `orders_disagree` | … between [14] and [22]: it chose differently when the options were reordered. |
+| does not fit the plan item | `fits_low` | … between [14] and [22]: it was not sure its choice fits the current plan item. |
+| none fits | `none` | The decision model found no routine option that fits the current plan item. |
+| commit-class | `commit_class` | The decision model left the next step ([14]) to you: it submits a form or commits, which the decision model never does. |
+| did not land | `not_landed` | The decision model's last step ([14]) did not seem to land: look at the page and decide the next step. |
+| stall | `stall` | The decision model's steps ([14]) made no progress on the page: it waits until you next update the plan. |
+
+A line is given only for a live point (a shadow round tells the LLM nothing). A stall is a hand-back only when it came on the decision model's own steps; it is recorded as one `d1` row with no answer and no p (nothing was asked). Stop between two decision-model steps is the loop's own check: the second is never asked or run (`decision-next-step.db.spec.ts`).
