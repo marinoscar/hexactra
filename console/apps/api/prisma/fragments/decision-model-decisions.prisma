@@ -1,0 +1,53 @@
+// The decision gate's record (E62.9, #1404, epic E62 #1395; console docs/decisions/decision-model.md, "Storage", "Decider of a step"): one
+// row per question the decision model was asked in a run's round (D1, its companion, D2, D3), shadow or live. New table only (prefix
+// `dm_`): no column of an existing table changes; the relation fields on Run and User are virtual. Ids, values and numbers only: the
+// state the model was asked about is never stored. A step the decision model chose is the row with `acted` true, joined to `run_steps`
+// by `run_id` and `seq` (the decider of a step is never a column of `run_steps`). Deleted with its run (and so by the run retention job)
+// and with its user. Registered in the user-owned data registry (src/decision-model/decision-gate.ownership.ts).
+
+/// One question the decision model was asked in one round of a run, its answer and what the gate did with it.
+model DmDecision {
+  id           String   @id @default(uuid()) @db.Uuid
+  runId        String   @map("run_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  /// The run's round counter (`memory.chunks`).
+  round        Int
+  /// The step the decision model ran when it acted; otherwise the sequence the round's next step takes (`run_steps.seq`).
+  seq          Int
+  /// d1 | fits | d2 | d3
+  point        String   @db.VarChar(8)
+  backend      String   @db.VarChar(32)
+  model        String   @db.VarChar(128)
+  modelVersion String   @map("model_version") @db.VarChar(128)
+  /// The value read: an option id we built, a page type or yes/no; null when unanswered or outside the offered set.
+  answer       String?  @db.VarChar(32)
+  /// That value's probability (for D1 the lower of the two shuffled orders'); null when unanswered.
+  p            Float?
+  /// D1 only: whether the two shuffled orders chose the same option.
+  agree        Boolean?
+  /// Whether the round's step came from this question: the step at `seq` was chosen by the decision model.
+  acted        Boolean  @default(false)
+  /// Why the round went to the LLM (a closed code: shadow, not_calibrated, no_answer, not_landed, page_type, low_p, ...); null when acted.
+  handBack     String?  @map("hand_back") @db.VarChar(24)
+  /// The tool the decision model ran, or would have run in shadow.
+  tool         String?  @db.VarChar(64)
+  latencyMs    Int      @map("latency_ms")
+  /// Whether the point was live for the run (false: shadow).
+  live         Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  run  Run  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([runId, seq])
+  @@index([userId, createdAt])
+  @@map("dm_decisions")
+}
+
+extend model User {
+  dmDecisions DmDecision[]
+}
+
+extend model Run {
+  dmDecisions DmDecision[]
+}

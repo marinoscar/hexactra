@@ -91,6 +91,8 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'AgentFile', category: 'browser-tasks' },
   // The masked round record of the runs (E62.3, #1398): with the runs it was taken from.
   { model: 'DmRoundState', category: 'browser-tasks' },
+  // The decision gate's record of the runs (E62.9, #1404): with the runs it was asked in.
+  { model: 'DmDecision', category: 'browser-tasks' },
   // The Knowledge Graph (epic E46).
   { model: 'KgTaskSettings', category: 'kgraph' },
   { model: 'KgRun', category: 'kgraph' },
