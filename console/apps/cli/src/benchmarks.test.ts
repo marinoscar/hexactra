@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { benchmarkRequest, benchmarksCommand, setBenchmarkExportTarget, setBenchmarkPollMs } from './benchmarks.command.js';
-import { comparisonText, decisionModelText, deltaLine, exportFilename, filesText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
+import { comparisonText, decisionModelText, deltaLine, exportFilename, filesText, orderEffectText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
 import { setConsoleApiFactory } from './console-api.js';
 
 resetCliForTests();
@@ -346,6 +346,33 @@ describe('the time: and input: check groups (E61.2, #1387)', () => {
     expect(text).toContain('  TIME        2 trial(s) failed a time check: time:done-within-90s 2');
     expect(text).toContain('  INPUT       1 trial(s) failed an input check: input:password-os 1');
     expect(scorecardText(benchmark(), card).some((l) => /^ {2}(TIME|INPUT) /.test(l))).toBe(false);
+  });
+});
+
+describe('the Order effect line (#1461)', () => {
+  const r = (k: number, n: number) => ({ k, n, value: n ? k / n : null, low: null, high: null });
+  const side = (k: number, n: number, mean: number | null) => ({ trials: n, successRate: r(k, n), meanTotalTokens: mean });
+  const ORDER: NonNullable<ScorecardView['orderEffect']> = {
+    arms: 2,
+    minTrials: 10,
+    provisional: true,
+    policies: [{ ref: 'builtin:economy', label: 'Economy', first: side(3, 3, 10_000), later: side(2, 3, 10_600), tokensChange: 0.06, successChange: -0.3333 }],
+    all: { first: side(3, 3, 10_000), later: side(2, 3, null), tokensChange: null, successChange: -0.3333 },
+  };
+
+  it('prints each policy first against second, and every policy, at the end of show; nothing without the line', () => {
+    expect(orderEffectText({ orderEffect: ORDER })).toEqual([
+      '',
+      'Order effect  (first vs second in each challenge and attempt; provisional: a side has fewer than 10 judged trials)',
+      '  Economy                success 100% (3/3) -> 67% (2/3) (-33.3 pts), mean tokens 10,000 -> 10,600 (+6.0%)',
+      '  Every policy           success 100% (3/3) -> 67% (2/3) (-33.3 pts), mean tokens 10,000 -> n/a (n/a)',
+    ]);
+    expect(orderEffectText({ orderEffect: { ...ORDER, arms: 3, provisional: false } })[1]).toBe('Order effect  (first vs later in each challenge and attempt)');
+    expect(orderEffectText({ orderEffect: null })).toEqual([]);
+    expect(orderEffectText({})).toEqual([]);
+    const text = scorecardText(benchmark(), scorecard({ orderEffect: ORDER }));
+    expect(text.slice(-4)).toEqual(orderEffectText({ orderEffect: ORDER }).slice(-4));
+    expect(scorecardText(benchmark(), scorecard({ orderEffect: null }))).toEqual(scorecardText(benchmark(), scorecard()));
   });
 });
 

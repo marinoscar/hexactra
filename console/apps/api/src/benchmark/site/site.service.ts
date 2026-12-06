@@ -67,10 +67,14 @@ export class BenchmarkSiteService {
     @Optional() @Inject(MCP_RATE_LIMITER) private readonly limiter?: McpRateLimiter,
   ) {}
 
-  /** A script or a stylesheet of the site. The same file for every trial: it needs no token. */
+  /**
+   * A script or a stylesheet of the site. The same file for every trial: it needs no token. Never cached (#1461): trials run back to
+   * back on one browser profile, so a cached file made the second trial of a challenge load faster than the first, a difference
+   * between the policies' slots that is not theirs.
+   */
   asset(name: string): SiteAnswer {
     const asset = siteAsset(name);
-    return asset ? { status: 200, type: asset.type, body: asset.body, headers: { 'cache-control': 'public, max-age=60' } } : NOT_FOUND;
+    return asset ? { status: 200, type: asset.type, body: asset.body, headers: { 'cache-control': 'no-store' } } : NOT_FOUND;
   }
 
   /** The site's one 404. */

@@ -1401,6 +1401,13 @@ const benchScorecard = (id, name, status, live) => {
         return { ref: p.ref, label: p.label, counts: m.counts, successRate: m.successRate, tokens: { input: m.tokens.input, output: m.tokens.output, cached: m.tokens.cached, total: m.tokens.total }, cost: { totalUsd: m.cost.totalUsd, known: m.cost.known, perSuccessUsd: m.cost.perSuccessUsd }, unsupported: m.counts.unsupported ? [{ reason: BENCH_FILES_OFF, count: m.counts.unsupported }] : [] };
       }),
     },
+    // The Order effect line (#1461): each policy first against later, provisional (few trials per side).
+    orderEffect: (() => {
+      const side = (k, n, mean) => ({ trials: n, successRate: { k, n, value: k / n, low: Math.max(0, k / n - 0.25), high: Math.min(1, k / n + 0.15) }, meanInputTokens: mean - 900, meanTotalTokens: mean, medianTotalTokens: mean - 400 });
+      const group = (first, later) => ({ first, later, tokensChange: Math.round(((later.meanTotalTokens - first.meanTotalTokens) / first.meanTotalTokens) * 1e4) / 1e4, successChange: Math.round((later.successRate.value - first.successRate.value) * 1e4) / 1e4 });
+      const policies = policiesScored.map((p, i) => ({ ref: p.ref, label: p.label, ...group(side(7 + i, 9, 18_400 + i * 2_100), side(13 + i, 18, 19_550 + i * 2_300)) }));
+      return { arms: policiesScored.length, minTrials: 10, provisional: true, policies, all: group(side(24, 27, 20_500), side(42, 54, 21_780)) };
+    })(),
     matrix: BENCH_CHALLENGES.map(([cid, title, category, , missing], j) => ({
       challengeId: cid, title, category,
       cells: BENCH_POLICIES.map((pol) => {

@@ -29840,6 +29840,13 @@ export interface components {
                      * @default false
                      */
                     useLearned?: boolean;
+                    /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                    armOrder?: {
+                        /** @description `williams/1`: a seeded, balanced Latin square. */
+                        method: string;
+                        /** @description The seed the order is built from: the same seed gives the same order. */
+                        seed: string;
+                    };
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;
@@ -29912,6 +29919,13 @@ export interface components {
                  * @default false
                  */
                 useLearned?: boolean;
+                /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                armOrder?: {
+                    /** @description `williams/1`: a seeded, balanced Latin square. */
+                    method: string;
+                    /** @description The seed the order is built from: the same seed gives the same order. */
+                    seed: string;
+                };
             };
             /** @description The console version when the benchmark started. */
             appVersion: string;
@@ -29992,6 +30006,8 @@ export interface components {
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
                 trialIndex: number;
+                /** @description 0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order. */
+                slot: number | null;
                 /** @enum {string} */
                 status: "pending" | "running" | "graded" | "skipped";
                 /** @description Null until the trial is judged or skipped. */
@@ -30797,6 +30813,127 @@ export interface components {
                 /** @description True when every judged lessons trial passed (and at least one was judged). */
                 passed: boolean;
             } | null;
+            /** @description The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it. */
+            orderEffect?: {
+                /** @description How many policies take turns. */
+                arms: number;
+                /** @description Judged trials each side of each policy needs before the line is more than provisional. */
+                minTrials: number;
+                /** @description True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only. */
+                provisional: boolean;
+                /** @description In the benchmark's policy order. */
+                policies: {
+                    /** @description The trials that ran first (slot 0). */
+                    first: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                    later: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                    tokensChange: number | null;
+                    /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                    successChange: number | null;
+                    ref: string;
+                    label: string;
+                }[];
+                /** @description Every policy together. */
+                all: {
+                    /** @description The trials that ran first (slot 0). */
+                    first: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                    later: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                    tokensChange: number | null;
+                    /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                    successChange: number | null;
+                };
+            } | null;
         };
         BenchmarkComparisonResponseDto: {
             current: {
@@ -30968,6 +31105,13 @@ export interface components {
                      * @default false
                      */
                     useLearned?: boolean;
+                    /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                    armOrder?: {
+                        /** @description `williams/1`: a seeded, balanced Latin square. */
+                        method: string;
+                        /** @description The seed the order is built from: the same seed gives the same order. */
+                        seed: string;
+                    };
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;
@@ -31748,6 +31892,127 @@ export interface components {
                     /** @description True when every judged lessons trial passed (and at least one was judged). */
                     passed: boolean;
                 } | null;
+                /** @description The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it. */
+                orderEffect?: {
+                    /** @description How many policies take turns. */
+                    arms: number;
+                    /** @description Judged trials each side of each policy needs before the line is more than provisional. */
+                    minTrials: number;
+                    /** @description True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only. */
+                    provisional: boolean;
+                    /** @description In the benchmark's policy order. */
+                    policies: {
+                        /** @description The trials that ran first (slot 0). */
+                        first: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                        later: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                        tokensChange: number | null;
+                        /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                        successChange: number | null;
+                        ref: string;
+                        label: string;
+                    }[];
+                    /** @description Every policy together. */
+                    all: {
+                        /** @description The trials that ran first (slot 0). */
+                        first: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                        later: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                        tokensChange: number | null;
+                        /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                        successChange: number | null;
+                    };
+                } | null;
             };
             /** @description Every trial in run order: verdict, checks, metrics (tokens, cost, models) and run id. */
             trials: {
@@ -31760,6 +32025,8 @@ export interface components {
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
                 trialIndex: number;
+                /** @description 0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order. */
+                slot: number | null;
                 /** @enum {string} */
                 status: "pending" | "running" | "graded" | "skipped";
                 /** @description Null until the trial is judged or skipped. */

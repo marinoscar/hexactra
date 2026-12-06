@@ -463,6 +463,7 @@ impl BrowserPool {
                         tracing::info!(closing = %other, starting = %name, "browser pool full; closing the least recently used browser");
                         l.shutdown().await;
                         self.signin_after_close(&other);
+                        self.os_signin.browser_closed(&other);
                         return launcher.ensure_running().await;
                     }
                 }
@@ -919,6 +920,8 @@ impl BrowserPool {
         let was_running = launcher.is_running().await;
         launcher.shutdown().await;
         self.signin_after_close(name);
+        // A sign-in sequence named a tab of this browser (#1462).
+        self.os_signin.browser_closed(name);
         Ok(serde_json::json!({ "profile": name, "closed": was_running }))
     }
 

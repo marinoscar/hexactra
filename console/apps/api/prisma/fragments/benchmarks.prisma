@@ -56,6 +56,9 @@ model BenchmarkTrial {
   policyLabel String   @map("policy_label") @db.VarChar(200)
   /// 0-based attempt of this challenge under this policy.
   trialIndex  Int      @map("trial_index")
+  /// 0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Set from the
+  /// benchmark's seeded arm order (`config.armOrder`) when it starts. Null for a benchmark started before it (the policies' order).
+  slot        Int?
   /// 32 hex characters derived from (benchmark, challenge, policy, trial): the challenge's data and expected answer come from it.
   seed        String   @db.VarChar(64)
   /// SHA-256 (hex) of the trial's site token; the token itself is never stored. Null before the trial starts and after it closes.
