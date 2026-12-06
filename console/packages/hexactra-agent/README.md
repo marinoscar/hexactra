@@ -22,6 +22,7 @@ A host implements these (`@marinoscar/hexactra-agent/ports`); each doc comment s
 | `TelemetryPort` | spans and metrics of a job (`noopTelemetry` binds none) |
 | `PicturePort` | optional: masked trace pictures |
 | `ClockPort`, `IdPort` | time and ids, so tests are deterministic |
+| `DecisionPort` | optional, not called by the loop yet (epic E62): ask a fast decision model typed questions (`choice`, `score`, `yesno`) about one state in one call; answers carry `p` and the distribution; it never throws (an error, a timeout or a refusal is `null`) |
 
 ## What it exports
 
@@ -30,7 +31,8 @@ A host implements these (`@marinoscar/hexactra-agent/ports`); each doc comment s
 - `executeTool` (`/engine`): the one wrapper around every tool call (Stop, Pause, trace span, gates, commit marker).
 - `Gate` and `GatePipeline`: gates decide from facts the server read, never from the model. The site and risk gates are not here; they plug in.
 - `BudgetTracker` and the budget functions, the stall detector, `reconcileSteps` (crash recovery), the input builder with its stable-prefix guarantee, `composeInstructions`, typed outcomes and errors (`LeaseLost`, `ModelUnavailable`).
-- `/testing`: in-memory fakes of every port, `ScriptedModel`, `fakeRun`, `fakeHarnessHost` and `runHarnessHostConformance`.
+- The decision helpers (`decision.ts`): `readAnswer` (a value outside the offered set is null), `shuffleOptions` (seeded), `askTwiceShuffled` (one choice in two orders, one call), `safeAsk` and `safeDecisionPort` (a throw or an answer for an unknown question id is null), `NONE_OPTION_ID`.
+- `/testing`: in-memory fakes of every port, `ScriptedModel`, `FakeDecisionPort`, `fakeRun`, `fakeHarnessHost`, `runHarnessHostConformance` and `decisionPortConformance`.
 
 ## A minimal host
 
@@ -54,7 +56,7 @@ import { runHarnessHostConformance } from '@marinoscar/hexactra-agent/testing';
 runHarnessHostConformance({ name: 'my host', open: async () => ({ job, claimAgain, pressStop, answer, readMemory, close }) });
 ```
 
-The suite checks: a checkpoint survives a simulated crash, the run belongs to one job at a time (the worker token excludes a second job), a Stop pressed from outside is seen before the next tool, and a question's answer is delivered once. It uses the `describe`/`it`/`expect` globals of Jest or Vitest. The console runs it over its Prisma, lease, stop-signal and question bindings in `apps/api/test/agent-host-conformance.db.spec.ts`.
+The suite checks: a checkpoint survives a simulated crash, the run belongs to one job at a time (the worker token excludes a second job), a Stop pressed from outside is seen before the next tool, and a question's answer is delivered once. With the optional `decision` binding (`(scenario) => DecisionPort`), it also runs `decisionPortConformance`: label, a well-formed reply, an error, a malformed reply, a refusal, a hung backend cut by the signal, a signal already aborted. An adapter runs the same cases on its own against a stubbed HTTP backend: `for (const c of decisionPortConformance(make)) it(c.name, c.run)`. It uses the `describe`/`it`/`expect` globals of Jest or Vitest. The console runs it over its Prisma, lease, stop-signal and question bindings in `apps/api/test/agent-host-conformance.db.spec.ts`.
 
 ## Build
 
