@@ -16,6 +16,7 @@ import { declaredOutputs, learnShapes, readShapes } from '../../../kgraph/output
 import { INTERRUPT_FIRING_NODE } from '../../../kgraph/site-facts.service';
 import { readRunInputs } from '../../../tasks/task-params.schemas';
 import type { BuiltRun } from '../build-context';
+import { notingProcedureSeqs } from './procedure-seqs';
 import { fingerprintOf, surfaceInvoker } from './surface';
 import type { HostDeps } from '../deps';
 import type { RunStart } from '../start';
@@ -91,7 +92,8 @@ export async function maybeReplay(d: HostDeps, built: BuiltRun, s: RunStart): Pr
   /** One walk of the procedure (from its start, a restart point, or a later segment), with every port bound to this run. */
   const replayOnce = async (fromStep?: string): Promise<ReplayResult | null> => {
     const original = ctx.ports.observer;
-    const { observer, watch } = watchCalls(original);
+    // E62.13: each replayed step's number is noted in the memory, so the comparison view names its decider `procedure`.
+    const { observer, watch } = watchCalls(notingProcedureSeqs(ctx.memory, original));
     (ctx.ports as { observer?: typeof observer }).observer = observer;
     try {
       const base = harnessToolInvoker(ctx, profile, watch);

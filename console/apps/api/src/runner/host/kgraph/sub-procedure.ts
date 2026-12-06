@@ -14,6 +14,7 @@ import { readRunInputs } from '../../../tasks/task-params.schemas';
 import type { HostContext } from '../context';
 import type { HostDeps } from '../deps';
 import type { ProceduresPort } from '../tools/procedures';
+import { notingProcedureSeqs } from './procedure-seqs';
 import { surfaceInvoker } from './surface';
 
 const mask = (t: string) => maskSensitive(t).text;
@@ -82,7 +83,8 @@ export function subProcedures(d: HostDeps, userId: string, taskId: string | null
       if (!version) return { ok: false, text: 'That procedure is not active (it has not been verified yet). Do the work yourself.' };
       const original = ctx.ports.observer;
       // Its calls feed only the invoker's watch, not the capture: the capture records the one run_procedure call.
-      const { observer, watch } = watchCalls();
+      // E62.13: each step it runs is noted in the memory, so the comparison view names its decider `procedure`.
+      const { observer, watch } = watchCalls(notingProcedureSeqs(ctx.memory));
       (ctx.ports as { observer?: typeof observer }).observer = observer;
       try {
         const loop = profile();
