@@ -334,6 +334,10 @@
             "description": "credentials: the password the fabric types (never shown to the agent)",
             "type": "string"
           },
+          "fromChallenge": {
+            "description": "credentials in a benchmark scenario: the username and password are the challenge's own fixture credentials (its owner rule for the seed), so no password is written in the scenario (#1442)",
+            "type": "boolean"
+          },
           "repeat": {
             "description": "The rule answers every matching question, not only the first",
             "type": "boolean"

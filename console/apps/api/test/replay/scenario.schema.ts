@@ -81,6 +81,7 @@ const ownerRuleSchema = z.strictObject({
   answer: z.enum(['approve', 'deny', 'text', 'secret', 'credentials', 'choice', 'done', 'decline']),
   value: z.string().optional().describe('text, choice, a typed secret, or the username of credentials'),
   password: z.string().optional().describe('credentials: the password the fabric types (never shown to the agent)'),
+  fromChallenge: z.boolean().optional().describe('credentials in a benchmark scenario: the username and password are the challenge\'s own fixture credentials (its owner rule for the seed), so no password is written in the scenario (#1442)'),
   repeat: z.boolean().optional().describe('The rule answers every matching question, not only the first'),
 });
 

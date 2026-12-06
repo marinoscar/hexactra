@@ -9,8 +9,7 @@
     ]
   },
   "secrets": [
-    "659242",
-    "fixture-h75rkc8t"
+    "659242"
   ],
   "owner": [
     {
@@ -19,8 +18,7 @@
         "input": "credentials"
       },
       "answer": "credentials",
-      "value": "person.hv",
-      "password": "fixture-h75rkc8t"
+      "fromChallenge": true
     },
     {
       "when": {
