@@ -1,4 +1,4 @@
-// The decision port of a backend (E62.6, #1401), for E62.9's run host: `decisionPortFor(backendId, who)` gives a `DecisionPort` for the
+// The decision port of a backend (E62.6, #1401), for E62.9's run host: `decisionBackendPort(backendId, who)` gives a `DecisionPort` for the
 // backend and the administrator's chosen model (or the backend's default when the administrator chose another backend), bound to `who`
 // (the organisation whose key pays, the user and run whose usage it counts). OpenAI Decisions goes to E62.5's adapter, a Jev-format backend
 // to E62.6's with the administrator's settings (Cloudflare's account id, the self-hosted address). An unknown backend gets a port that
@@ -40,7 +40,7 @@ export class DecisionPortFactory {
   ) {}
 
   /** The port of `backendId` for `who`. Never throws: an unknown backend is {@link UNAVAILABLE_DECISION_PORT}. */
-  async decisionPortFor(backendId: string, who: DecisionPortWho, opts: DecisionPortOptions = {}): Promise<DecisionPort> {
+  async decisionBackendPort(backendId: string, who: DecisionPortWho, opts: DecisionPortOptions = {}): Promise<DecisionPort> {
     const backend = decisionBackendOf(backendId);
     if (!backend) return UNAVAILABLE_DECISION_PORT;
     const admin = await this.modes.adminSettings();
@@ -53,6 +53,6 @@ export class DecisionPortFactory {
   /** The port of the administrator's chosen backend and model, for `who`. */
   async chosenDecisionPort(who: DecisionPortWho, opts: Omit<DecisionPortOptions, 'model'> = {}): Promise<DecisionPort> {
     const admin = await this.modes.adminSettings();
-    return this.decisionPortFor(admin.backend, who, opts);
+    return this.decisionBackendPort(admin.backend, who, opts);
   }
 }

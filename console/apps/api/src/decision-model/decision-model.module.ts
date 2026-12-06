@@ -17,7 +17,7 @@ import { AgentModeService } from './resolve-agent-mode';
  * The decision model's settings (E62.15, #1412): the administrator's and the user's, the key check, the Test button and the one rule
  * that resolves a run's agent mode (`AgentModeService`, exported for E62.8's run start and E62.9's kill switch). The backends: OpenAI
  * Decisions (E62.5, #1400) and the Jev format (E62.6, #1401). `DECISION_BACKEND_TESTER` is the dispatcher that routes the Test by backend;
- * `DecisionPortFactory.decisionPortFor(backendId, who)` gives E62.9 a `DecisionPort` for the administrator's chosen backend and model.
+ * `DecisionPortFactory.decisionBackendPort(backendId, who)` gives E62.9 a `DecisionPort` for the administrator's chosen backend and model.
  */
 @Module({
   imports: [OpenAIDecisionsModule, JevFormatModule],
