@@ -149,6 +149,10 @@ model User {
   dmTaskSettings DmTaskSettings[]
   dmRuns         DmRun[]
 
+  // composed from app:decision-model-usage.prisma
+  dmUsageDaily DmUsageDaily[]
+  dmRunUsage   DmRunUsage[]
+
   // composed from app:deliveries.prisma
   taskDeliveries    TaskDelivery[]
   runDeliveries     RunDelivery[]

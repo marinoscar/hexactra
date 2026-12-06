@@ -113,6 +113,9 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'AiUsageHourly', category: 'ai' },
   // Web search counts per day and provider (E50.5): with the AI usage they sit next to.
   { model: 'WebSearchUsage', category: 'ai' },
+  // Decision model counts per day and per run (E62.5): with the AI usage they sit next to.
+  { model: 'DmUsageDaily', category: 'ai' },
+  { model: 'DmRunUsage', category: 'ai' },
 ];
 
 /** Narrow scopes, such as "delete my notes" (none by default: the built-in scopes cover every category). */
