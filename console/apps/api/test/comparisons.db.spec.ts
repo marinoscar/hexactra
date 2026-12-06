@@ -5,7 +5,7 @@
 //    stops the second.
 //  - The second run of a pair asks the owner before every commit-class step, and no saved approval is consulted (a payment click with a
 //    matching saved approval; a send with a switched-on account and a saved connection approval). The first run goes ahead as before.
-//  - Alternate (a task in Compare mode): each run takes the other mode, A, B, A, B, a scheduled run included; two runs starting at once never
+//  - Alternate (a task whose policy is in Compare mode, E62.16): each run takes the other mode, A, B, A, B, a scheduled run included; two runs starting at once never
 //    take the same turn; `compare` never reaches a snapshot.
 //  - The Standard arm of a comparison: its snapshot and run row are byte-identical to a Standard run's (no `decisionModel` field).
 import { randomUUID } from 'node:crypto';
@@ -82,6 +82,9 @@ async function owner(name: string): Promise<Session> {
   return s;
 }
 const HOST = '00000000-0000-4000-8000-0000000000a1';
+async function balancedMode(s: Session, agentMode: string) {
+  expect((await call(s, 'PUT', '/agent-policies/builtin:balanced/decision-model', { agentMode })).statusCode).toBe(200);
+}
 async function task(s: Session, name: string, opts: { safe?: boolean; mode?: string } = {}) {
   const t = await prisma.forUser({ userId: s.userId }).task.create({
     data: {
@@ -96,8 +99,9 @@ async function task(s: Session, name: string, opts: { safe?: boolean; mode?: str
       hostFallback: true,
     },
   });
-  const patch = { ...(opts.safe !== undefined ? { safeToRunTwice: opts.safe } : {}), ...(opts.mode ? { agentMode: opts.mode } : {}) };
-  if (Object.keys(patch).length) expect((await call(s, 'PUT', `/tasks/${t.id}/decision-model`, patch)).statusCode).toBe(200);
+  if (opts.safe !== undefined) expect((await call(s, 'PUT', `/tasks/${t.id}/decision-model`, { safeToRunTwice: opts.safe })).statusCode).toBe(200);
+  // E62.16: the mode is the setting of the policy the task's runs use (here the default, Balanced), not the task's.
+  if (opts.mode) await balancedMode(s, opts.mode);
   return t;
 }
 type View = { id: string; kind: string; order: string; status: string; stopReason: string | null; first: { runId: string | null; mode: string; status: string | null }; second: { runId: string | null; mode: string; status: string | null } };
@@ -253,7 +257,7 @@ describe('paired: Compare now', () => {
   });
 });
 
-describe('alternate: a task in Compare mode', () => {
+describe('alternate: a task whose policy is in Compare mode', () => {
   it('each run takes the other mode, a scheduled run included; compare never reaches a snapshot; a retried start keeps its arm', async () => {
     const s = await owner('alt');
     const t = await task(s, 'Alternate', { mode: 'compare' });
@@ -272,12 +276,12 @@ describe('alternate: a task in Compare mode', () => {
       { kind: 'alternate', status: 'done', first: ids[0], second: ids[1] },
       { kind: 'alternate', status: 'done', first: ids[2], second: ids[3] },
     ]);
-    expect((await snapshotOf(s, ids[1]!)).decisionModel).toEqual({ mode: 'decision_model', source: 'task', comparisonId: rows[0]!.id, arm: 'second' });
-    expect(await db(s).dmRun.findFirst({ where: { runId: ids[0]! }, select: { agentMode: true, source: true, comparisonId: true } })).toEqual({ agentMode: 'standard', source: 'task', comparisonId: rows[0]!.id });
+    expect((await snapshotOf(s, ids[1]!)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy', comparisonId: rows[0]!.id, arm: 'second' });
+    expect(await db(s).dmRun.findFirst({ where: { runId: ids[0]! }, select: { agentMode: true, source: true, comparisonId: true } })).toEqual({ agentMode: 'standard', source: 'policy', comparisonId: rows[0]!.id });
     // An alternate run is not the second of a pair: it asks as an ordinary run.
     expect(await modes.asksEveryCommit(s.userId, ids[1]!)).toBe(false);
     // A retried first advance (the snapshot not yet written) keeps the run's arm: resolved again, the same mode and comparison.
-    const again = await modes.forRunStart({ id: ids[1]!, userId: s.userId, taskId: t.id }, null);
+    const again = await modes.forRunStart({ id: ids[1]!, userId: s.userId, taskId: t.id }, null, 'builtin:balanced');
     expect(again).toMatchObject({ mode: 'decision_model', comparison: { id: rows[0]!.id, arm: 'second', kind: 'alternate' } });
     expect(await db(s).dmComparison.count({ where: { taskId: t.id } })).toBe(2);
   });
@@ -287,19 +291,23 @@ describe('alternate: a task in Compare mode', () => {
     const t = await task(s, 'Alternate race', { mode: 'compare' });
     const a = await db(s).run.create({ data: { userId: s.userId, taskId: t.id, goal: t.goal } });
     const b = await db(s).run.create({ data: { userId: s.userId, taskId: t.id, goal: t.goal } });
-    const [x, y] = await Promise.all([modes.forRunStart({ id: a.id, userId: s.userId, taskId: t.id }, null), modes.forRunStart({ id: b.id, userId: s.userId, taskId: t.id }, null)]);
+    const [x, y] = await Promise.all([modes.forRunStart({ id: a.id, userId: s.userId, taskId: t.id }, null, 'builtin:balanced'), modes.forRunStart({ id: b.id, userId: s.userId, taskId: t.id }, null, 'builtin:balanced')]);
     expect([x.mode, y.mode].sort()).toEqual(['decision_model', 'standard']);
     expect(x.comparison!.id).toBe(y.comparison!.id);
     expect([x.comparison!.arm, y.comparison!.arm].sort()).toEqual(['first', 'second']);
   });
 
-  it('a run with no task cannot alternate: compare runs Standard', async () => {
+  it('a run with no task cannot alternate: compare runs Standard, as an override or from its policy', async () => {
     const s = await owner('alt-none');
     const r = await call<{ id: string }>(s, 'POST', '/runs', { goal: 'Look at the weather', agentMode: 'compare' });
     expect(r.statusCode).toBe(201);
     const snap = await snapshotOf(s, r.data.id);
     expect('decisionModel' in snap).toBe(false);
     expect(await db(s).dmRun.findFirst({ where: { runId: r.data.id }, select: { agentMode: true, comparisonId: true } })).toEqual({ agentMode: 'standard', comparisonId: null });
+    await balancedMode(s, 'compare');
+    const p = await call<{ id: string }>(s, 'POST', '/runs', { goal: 'Look at the weather' });
+    expect('decisionModel' in (await snapshotOf(s, p.data.id))).toBe(false);
+    expect(await db(s).dmRun.findFirst({ where: { runId: p.data.id }, select: { agentMode: true, source: true, comparisonId: true } })).toEqual({ agentMode: 'standard', source: 'policy', comparisonId: null });
   });
 });
 
@@ -312,8 +320,8 @@ describe('the Standard arm is byte-identical to a Standard run', () => {
     const plain = await call<{ id: string }>(s, 'POST', `/tasks/${t.id}/runs`, { inputs: { account: 'Utilities 42' } });
     expect(plain.statusCode).toBe(201);
     const base = await snapshotOf(s, plain.data.id);
-    // The alternate Standard arm (the task in Compare mode) and the paired Standard arm.
-    expect((await call(s, 'PUT', `/tasks/${t.id}/decision-model`, { agentMode: 'compare' })).statusCode).toBe(200);
+    // The alternate Standard arm (the task's policy in Compare mode) and the paired Standard arm.
+    await balancedMode(s, 'compare');
     const alt = await call<{ id: string }>(s, 'POST', `/tasks/${t.id}/runs`, { inputs: { account: 'Utilities 42' } });
     const pair = (await compare(s, t.id)).data;
     expect(pair.first.mode).toBe('standard');

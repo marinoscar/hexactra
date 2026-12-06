@@ -106,8 +106,10 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'KgLedger', category: 'kgraph' },
   { model: 'KgSiteFact', category: 'kgraph' },
   { model: 'KgSignInRoutine', category: 'kgraph' },
-  // The decision model (epic E62): a task's agent mode and each run's resolved mode, with the tasks and runs.
+  // The decision model (epic E62): a task's Safe to run twice, a policy's agent mode (per user, E62.16) and each run's resolved mode,
+  // with the tasks, policies and runs.
   { model: 'DmTaskSettings', category: 'browser-tasks' },
+  { model: 'DmPolicySettings', category: 'browser-tasks' },
   { model: 'DmRun', category: 'browser-tasks' },
   { model: 'DmComparison', category: 'browser-tasks' },
   // The guided profile sign-ins a person started (E48.4): host, profile and outcome, no email.

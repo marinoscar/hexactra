@@ -1,6 +1,8 @@
 // How a run's agent mode is resolved (E62.15, #1412; decision record `console/docs/decisions/decision-model.md`, "Settings"):
 //
-//   run override (agentMode) > task setting > user default > Standard
+//   run override (agentMode) > the setting of the policy the run resolved to > user default > Standard
+//
+// (E62.16, #1452: the per-item setting is the agent policy's, per user, not the task's.)
 //
 // with two overrides that force Standard: the administrator's switch off or the backend with no key, and the user's switch off. One pure
 // function decides; a small service reads the switches for it. E62.8 resolves once at run start into the policy snapshot and records the
@@ -15,20 +17,27 @@ import { readDecisionModelSystemSettings, readDecisionModelUserSettings, type De
 
 /** A run's way of running: today's agent, the decision model, or the two compared. */
 export type AgentMode = 'standard' | 'decision_model' | 'compare';
-/** A task's setting: "Use my default" (`default`, or no setting: `null`), or a mode. */
-export type TaskAgentMode = 'default' | AgentMode;
+/** A policy's setting (per user, E62.16): "Use my default" (`default`, or no setting: `null`), or a mode. */
+export type PolicyAgentMode = 'default' | AgentMode;
 
 export const AGENT_MODES = ['standard', 'decision_model', 'compare'] as const satisfies readonly AgentMode[];
-export const TASK_AGENT_MODES = ['default', ...AGENT_MODES] as const satisfies readonly TaskAgentMode[];
+export const POLICY_AGENT_MODES = ['default', ...AGENT_MODES] as const satisfies readonly PolicyAgentMode[];
 
 export interface ResolveAgentModeInput {
   admin: { enabled: boolean; keyPresent: boolean };
   user: { enabled: boolean; defaultMode: AgentMode };
-  task: TaskAgentMode | null;
+  /** The setting of the policy the run resolved to (E62.16). */
+  policy: PolicyAgentMode | null;
   run: AgentMode | null;
 }
 
-export type AgentModeSource = 'run' | 'task' | 'user' | 'forced_standard';
+/**
+ * Where a mode came from. `policy`: the setting of the run's policy (E62.16). `task` is never written now: it is the source of a run
+ * resolved before E62.16 (the per-task setting of E62.8), still read in `dm_runs` and old snapshots.
+ */
+export type AgentModeSource = 'run' | 'policy' | 'task' | 'user' | 'forced_standard';
+/** Every source a stored row or snapshot may hold. */
+export const AGENT_MODE_SOURCES = ['run', 'policy', 'task', 'user', 'forced_standard'] as const satisfies readonly AgentModeSource[];
 /** Why: `admin_off`, `no_key` and `user_off` force Standard; `default` marks a mode taken from the user's default way of running. */
 export type AgentModeReason = 'admin_off' | 'no_key' | 'user_off' | 'default';
 
@@ -40,14 +49,15 @@ export interface ResolvedAgentMode {
 
 /**
  * The one rule. Forced Standard first, in the order the switches are checked (administrator, key, user); then the run's override, the
- * task's own mode, and the user's default when the task says "Use my default" or has no setting. Pure and total.
+ * setting of the policy the run resolved to, and the user's default when the policy says "Use my default" or has no setting. Pure and
+ * total.
  */
 export function resolveAgentMode(input: ResolveAgentModeInput): ResolvedAgentMode {
   if (!input.admin.enabled) return { mode: 'standard', source: 'forced_standard', reason: 'admin_off' };
   if (!input.admin.keyPresent) return { mode: 'standard', source: 'forced_standard', reason: 'no_key' };
   if (!input.user.enabled) return { mode: 'standard', source: 'forced_standard', reason: 'user_off' };
   if (input.run !== null) return { mode: input.run, source: 'run' };
-  if (input.task !== null && input.task !== 'default') return { mode: input.task, source: 'task' };
+  if (input.policy !== null && input.policy !== 'default') return { mode: input.policy, source: 'policy' };
   return { mode: input.user.defaultMode, source: 'user', reason: 'default' };
 }
 
@@ -99,9 +109,9 @@ export class AgentModeService {
   }
 
   /** The mode of a run about to start (E62.8 calls it once and snapshots the answer). */
-  async resolveFor(input: { userId: string; orgId?: string | null; task: TaskAgentMode | null; run: AgentMode | null }): Promise<ResolvedAgentMode> {
+  async resolveFor(input: { userId: string; orgId?: string | null; policy: PolicyAgentMode | null; run: AgentMode | null }): Promise<ResolvedAgentMode> {
     const s = await this.switches(input.userId, { orgId: input.orgId ?? null });
-    return resolveAgentMode({ admin: { enabled: s.admin.enabled, keyPresent: s.admin.keyPresent }, user: { enabled: s.user.enabled, defaultMode: s.user.defaultMode }, task: input.task, run: input.run });
+    return resolveAgentMode({ admin: { enabled: s.admin.enabled, keyPresent: s.admin.keyPresent }, user: { enabled: s.user.enabled, defaultMode: s.user.defaultMode }, policy: input.policy, run: input.run });
   }
 
   /**

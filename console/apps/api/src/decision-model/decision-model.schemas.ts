@@ -49,7 +49,7 @@ export const decisionModelMeSchema = z.object({
   adminEnabled: z.boolean().describe("Your administrator's switch. While it is off every run is Standard and these settings are hidden."),
   available: z.boolean().describe("The administrator's switch is on and the backend has a key: your switch takes effect."),
   enabled: z.boolean().describe('Your own switch: use the decision model for your runs. Off by default.'),
-  defaultMode: z.enum(USER_DEFAULT_MODES).describe('Your default way of running, for every run whose task says "Use my default". Standard by default.'),
+  defaultMode: z.enum(USER_DEFAULT_MODES).describe('Your default way of running, for every run whose policy says "Use my default". Standard by default.'),
 });
 export type DecisionModelMeView = z.infer<typeof decisionModelMeSchema>;
 

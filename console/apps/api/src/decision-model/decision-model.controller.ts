@@ -59,7 +59,7 @@ export class DecisionModelMeController {
   @Put()
   @ApiDataResponse(DecisionModelMeResponseDto)
   @Auth({ permissions: ['user_settings:write'] })
-  @ApiOperation({ summary: 'Change your decision model settings', description: "The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your tasks' choices." })
+  @ApiOperation({ summary: 'Change your decision model settings', description: "The fields sent change; the others keep their value. Refused with 409 DECISION_MODEL_OFF while your administrator's switch is off. Turning yours off makes all your runs Standard and keeps your policies' choices." })
   put(@CurrentUser('id') userId: string, @CurrentOrg() orgId: string | undefined, @Body() body: PutDecisionModelMeDto) {
     return this.me.put(userId, orgId ?? null, body);
   }

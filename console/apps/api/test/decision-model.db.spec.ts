@@ -133,7 +133,7 @@ describe('decision model settings', () => {
     expect([me.statusCode, me.data]).toEqual([200, { adminEnabled: false, available: false, enabled: false, defaultMode: 'standard' }]);
     const put = await call(owner, 'PUT', '/me/decision-model', { enabled: true });
     expect([put.statusCode, put.code]).toEqual([409, 'DECISION_MODEL_OFF']);
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'compare', run: 'decision_model' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'compare', run: 'decision_model' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
   });
 
   it('switches on with a key, audits who and old -> new, and the kill switch reads it fresh', async () => {
@@ -168,7 +168,7 @@ describe('decision model settings', () => {
     await prisma.userSettings.update({ where: { userId: owner.userId }, data: { value: { ...(row.value as object), decisionModel: { captureRounds: true, laterKey: 'kept' } } } });
 
     expect((await call(owner, 'GET', '/me/decision-model')).data).toEqual({ adminEnabled: true, available: true, enabled: false, defaultMode: 'standard' });
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'decision_model', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'decision_model', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
     const put = await call(owner, 'PUT', '/me/decision-model', { enabled: true, defaultMode: 'compare' });
     expect([put.statusCode, put.data]).toEqual([200, { adminEnabled: true, available: true, enabled: true, defaultMode: 'compare' }]);
     expect((await call(owner, 'PUT', '/me/decision-model', { defaultMode: 'turbo' })).statusCode).toBe(400);
@@ -180,13 +180,13 @@ describe('decision model settings', () => {
     expect((await call(owner, 'PATCH', '/user-settings', { theme: 'dark' })).statusCode).toBe(200);
     expect(await stored()).toEqual({ captureRounds: true, laterKey: 'kept', enabled: true, defaultMode: 'compare' });
 
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'standard', run: null })).toEqual({ mode: 'standard', source: 'task' });
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'standard', run: 'decision_model' })).toEqual({ mode: 'decision_model', source: 'run' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'standard', run: null })).toEqual({ mode: 'standard', source: 'policy' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'standard', run: 'decision_model' })).toEqual({ mode: 'decision_model', source: 'run' });
 
     // The other user is untouched: their own defaults, Standard.
     expect((await call(other, 'GET', '/me/decision-model')).data).toEqual({ adminEnabled: true, available: true, enabled: false, defaultMode: 'standard' });
-    expect(await modes.resolveFor({ userId: other.userId, task: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
+    expect(await modes.resolveFor({ userId: other.userId, policy: 'compare', run: null })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'user_off' });
 
     // Turning the user switch off keeps the default way of running for when it is turned back on.
     await call(owner, 'PUT', '/me/decision-model', { enabled: false });
@@ -233,10 +233,10 @@ describe('decision model settings', () => {
   it('switches off as a kill switch that keeps every choice', async () => {
     withKey(true);
     await call(owner, 'PUT', '/me/decision-model', { enabled: true });
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'default', run: null })).toEqual({ mode: 'compare', source: 'user', reason: 'default' });
     expect((await call(admin, 'PUT', '/admin/decision-model', { enabled: false })).statusCode).toBe(200);
     expect(await modes.isDecisionModelLive()).toBe(false);
-    expect(await modes.resolveFor({ userId: owner.userId, task: 'default', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
+    expect(await modes.resolveFor({ userId: owner.userId, policy: 'default', run: 'compare' })).toEqual({ mode: 'standard', source: 'forced_standard', reason: 'admin_off' });
     expect((await call(owner, 'GET', '/me/decision-model')).data).toEqual({ adminEnabled: false, available: false, enabled: true, defaultMode: 'compare' });
   });
 });

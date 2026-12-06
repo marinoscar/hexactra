@@ -53,12 +53,12 @@ describe('Standard cannot reach DecisionPort (E62.8)', () => {
 
   it('decisionPortFor reads only the snapshot: no field, a malformed or a Standard one binds nothing and never calls the factory', () => {
     const make = jest.fn(() => port);
-    for (const snapshot of [null, undefined, {}, { decisionModel: undefined }, { decisionModel: { mode: 'standard', source: 'task' } }, { decisionModel: { mode: 'decision_model', source: 'page' } }, { decisionModel: 'decision_model' }]) {
+    for (const snapshot of [null, undefined, {}, { decisionModel: undefined }, { decisionModel: { mode: 'standard', source: 'policy' } }, { decisionModel: { mode: 'decision_model', source: 'page' } }, { decisionModel: 'decision_model' }]) {
       expect(decisionPortFor(snapshot as never, make)).toBeNull();
     }
     expect(make).not.toHaveBeenCalled();
-    expect(decisionPortFor({ decisionModel: { mode: 'decision_model', source: 'task' } }, make)).toBe(port);
-    // A run of a comparison (E62.12) carries its concrete mode with its comparison and arm.
+    expect(decisionPortFor({ decisionModel: { mode: 'decision_model', source: 'policy' } }, make)).toBe(port);
+    // A run of a comparison (E62.12) carries its concrete mode with its comparison and arm; a snapshot written before E62.16 (source `task`) still reads.
     expect(decisionPortFor({ decisionModel: { mode: 'decision_model', source: 'task', comparisonId: '00000000-0000-4000-8000-000000000001', arm: 'second' } }, make)).toBe(port);
     expect(make).toHaveBeenCalledTimes(2);
     // `compare` is never a mode the runner runs (E62.12): a stray one binds nothing.
@@ -69,13 +69,13 @@ describe('Standard cannot reach DecisionPort (E62.8)', () => {
   it('every resolution to Standard writes no snapshot field, so it binds no port', () => {
     const on = { admin: { enabled: true, keyPresent: true }, user: { enabled: true, defaultMode: 'decision_model' as const } };
     const standard: ResolveAgentModeInput[] = [
-      { ...on, admin: { enabled: false, keyPresent: true }, task: 'decision_model', run: 'decision_model' },
-      { ...on, admin: { enabled: true, keyPresent: false }, task: 'decision_model', run: 'compare' },
-      { ...on, user: { enabled: false, defaultMode: 'decision_model' }, task: 'decision_model', run: 'decision_model' },
-      { ...on, task: 'standard', run: null },
-      { ...on, task: null, run: 'standard' },
-      { ...on, user: { enabled: true, defaultMode: 'standard' }, task: 'default', run: null },
-      { ...on, user: { enabled: true, defaultMode: 'standard' }, task: null, run: null },
+      { ...on, admin: { enabled: false, keyPresent: true }, policy: 'decision_model', run: 'decision_model' },
+      { ...on, admin: { enabled: true, keyPresent: false }, policy: 'decision_model', run: 'compare' },
+      { ...on, user: { enabled: false, defaultMode: 'decision_model' }, policy: 'decision_model', run: 'decision_model' },
+      { ...on, policy: 'standard', run: null },
+      { ...on, policy: null, run: 'standard' },
+      { ...on, user: { enabled: true, defaultMode: 'standard' }, policy: 'default', run: null },
+      { ...on, user: { enabled: true, defaultMode: 'standard' }, policy: null, run: null },
     ];
     const make = jest.fn(() => port);
     for (const input of standard) {
@@ -86,6 +86,6 @@ describe('Standard cannot reach DecisionPort (E62.8)', () => {
       expect(decisionPortFor(field ? { decisionModel: field } : {}, make)).toBeNull();
     }
     expect(make).not.toHaveBeenCalled();
-    expect(readSnapshotDecisionModel({ decisionModel: snapshotDecisionModelOf(resolveAgentMode({ ...on, task: 'default', run: null })) })).toEqual({ mode: 'decision_model', source: 'user' });
+    expect(readSnapshotDecisionModel({ decisionModel: snapshotDecisionModelOf(resolveAgentMode({ ...on, policy: 'default', run: null })) })).toEqual({ mode: 'decision_model', source: 'user' });
   });
 });
