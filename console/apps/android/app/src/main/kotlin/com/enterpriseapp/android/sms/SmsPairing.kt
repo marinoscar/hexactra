@@ -44,10 +44,14 @@ object SmsPairing {
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
+    /** Whether a copy of the screen is in front (set by the screen); the pairing usually ends while the owner is in the console. */
+    @Volatile var screenInFront: Boolean = false
+
     private fun running(): Boolean = _state.value is State.Waiting || _state.value is State.Registering
 
     /** Starts the device flow, or registers a phone whose token is already stored. [open] shows the approval page. */
     fun start(context: Context, open: (String) -> Unit) {
+        val app = context.applicationContext
         val codes = SmsCodes.from(context)
         when (next(codes.tokens.isPaired, codes.tokens.deviceId != null, _state.value)) {
             Step.ENABLE -> {
@@ -57,7 +61,7 @@ object SmsPairing {
             Step.REOPEN -> (_state.value as? State.Waiting)?.let { open(it.url) }
             Step.REGISTER -> {
                 _state.value = State.Registering
-                scope.launch { finish(codes, codes.pairing().register()) }
+                scope.launch { finish(app, codes, codes.pairing().register()) }
             }
             Step.START -> {
                 _state.value = State.Registering
@@ -73,21 +77,33 @@ object SmsPairing {
                             is PairingEvent.Progress -> Unit
                         }
                     }
-                    finish(codes, result)
+                    finish(app, codes, result)
                 }
             }
         }
     }
 
-    private fun finish(codes: SmsCodes, result: PairingResult) {
+    private fun finish(app: Context, codes: SmsCodes, result: PairingResult) {
         when (result) {
             is PairingResult.Paired -> {
                 codes.enabled = true
                 _state.value = State.Idle
                 PlatformLog.i(SmsCodes.TAG, "Text-message codes turned on")
+                comeBack(app)
             }
             is PairingResult.Failed -> _state.value = State.Failed(result.message)
         }
+    }
+
+    /**
+     * The owner approved the phone in the console, which is in front. Bring the screen back so they see **On** (#1458). Android may refuse
+     * an activity start from the background; the notification, posted first, opens the screen then, and the screen withdraws it.
+     */
+    private fun comeBack(app: Context) {
+        if (screenInFront) return
+        SmsCodesReturn.notifyOn(app)
+        runCatching { app.startActivity(SmsCodesReturn.screenIntent(app).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { PlatformLog.i(SmsCodes.TAG, "Text-message codes: the screen could not come forward; the notification opens it") }
     }
 
     /** After the owner reads a failure, or turns the feature off. Never stops a flow that is running. */

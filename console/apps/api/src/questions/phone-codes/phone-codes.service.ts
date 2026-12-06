@@ -1,5 +1,7 @@
 import { ConflictException, ForbiddenException, GoneException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 
+import { PatService } from '@marinoscar/platform-api/identity';
+
 import { PrismaService } from '../../prisma/prisma.service';
 import { QuestionsService, type QuestionActor } from '../questions.service';
 import { PHONE_CODE_WINDOW_MS, phoneSmsChannel, siteNames, withinPhoneWindow, type PendingPhoneCode } from './phone-codes.contract';
@@ -43,6 +45,7 @@ export class PhoneCodesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly questions: QuestionsService,
+    private readonly pats: PatService,
   ) {}
 
   /** Registers the paired app's token as the owner's phone (idempotent for the same token). */
@@ -63,11 +66,21 @@ export class PhoneCodesService {
     return rows.map(view);
   }
 
-  /** Removes one of the owner's phones: it answers nothing from now on. Another user's id is a 404. */
+  /**
+   * Removes one of the owner's phones: it answers nothing from now on, and its personal access token is revoked, as the phone's own
+   * "Turn off" does (#1458), so a phone removed from the console keeps no access to the account. Another user's id is a 404.
+   */
   async remove(userId: string, id: string): Promise<void> {
+    const row = await this.prisma.phoneCodeDevice.findFirst({ where: { id, userId }, select: { tokenId: true } });
     const gone = await this.prisma.phoneCodeDevice.deleteMany({ where: { id, userId } });
-    if (gone.count === 0) throw new NotFoundException({ message: 'Phone not found', details: { reason: 'phone_not_found' } });
+    if (!row || gone.count === 0) throw new NotFoundException({ message: 'Phone not found', details: { reason: 'phone_not_found' } });
     this.log.log(`phone ${id}: removed; it answers no code question any more`);
+    try {
+      await this.pats.revokeToken(userId, row.tokenId);
+    } catch (error) {
+      // Already revoked (the phone's own Turn off revokes it too) or deleted: nothing left to stop.
+      this.log.log(`phone ${id}: its token was not revoked here (${error instanceof Error ? error.constructor.name : 'error'})`);
+    }
   }
 
   private async device(userId: string, tokenId: string | null): Promise<{ id: string }> {

@@ -23,6 +23,7 @@ import { getInstalledAppVersion, isRunningInTwa, useAndroidRelease, type Install
 import { DownloadApkButton } from '@marinoscar/platform-web/android-app/ui';
 
 import { PageContainer, PageHeader } from '../ui';
+import { PhoneCodesSection } from './PhoneCodesSection';
 
 /** Mirrors the `Android app` card in `slices/android-app.tsx`, word for word. */
 export const ANDROID_DOWNLOAD_PATH = '/settings/android-app';
@@ -193,6 +194,7 @@ export function AndroidAppDownloadPage({ appName, storagePrefix, navigate }: And
     <PageContainer>
       <PageHeader title={ANDROID_DOWNLOAD_TITLE} subtitle={ANDROID_DOWNLOAD_DESCRIPTION} />
       {body}
+      <PhoneCodesSection />
     </PageContainer>
   );
 }

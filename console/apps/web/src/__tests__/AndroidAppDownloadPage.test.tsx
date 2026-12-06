@@ -1,7 +1,7 @@
 // Settings → Android app (#301): any signed-in person downloads the app the
 // console hosts, sees how to install it and its checksum; inside the app it
 // says whether an update is waiting; with nothing published it says so.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MenuList } from '@mui/material';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -11,6 +11,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ANDROID_DOWNLOAD_DESCRIPTION, ANDROID_DOWNLOAD_TITLE, AndroidAppDownloadPage } from '../pages/AndroidAppDownloadPage';
 import { ANDROID_IDENTITY, androidAppWebSlice } from '../slices/android-app';
+import { NO_PHONE_MESSAGE } from '../pages/PhoneCodesSection';
+import { ConfirmProvider } from '../ui';
 
 /** The API answers 404 NO_RELEASE when nothing is published. */
 const noRelease = () => {
@@ -41,9 +43,11 @@ function renderPage(permissions: string[] = [], responses: Record<string, unknow
   const navigate = vi.fn();
   render(
     <PlatformHostProvider host={host}>
-      <MemoryRouter>
-        <AndroidAppDownloadPage appName="Example" storagePrefix={PREFIX} navigate={navigate} />
-      </MemoryRouter>
+      <ConfirmProvider>
+        <MemoryRouter>
+          <AndroidAppDownloadPage appName="Example" storagePrefix={PREFIX} navigate={navigate} />
+        </MemoryRouter>
+      </ConfirmProvider>
     </PlatformHostProvider>,
   );
   return { host, navigate };
@@ -116,5 +120,54 @@ describe('the Android app card and route', () => {
     sessionStorage.setItem(twaSessionKeys(ANDROID_IDENTITY.storagePrefix).launched, '1');
     render(menu());
     expect(screen.queryByText('Get the Android app')).not.toBeInTheDocument();
+  });
+});
+
+describe('Text-message codes on Settings → Android app (#1458)', () => {
+  const PHONE = { id: '22222222-2222-4222-8222-222222222222', label: 'Samsung SM-F966U1 · Text-message codes', createdAt: '2026-12-06T09:53:00.000Z', lastUsedAt: null };
+
+  it('is not shown without runs:read, and asks for nothing', async () => {
+    const { host } = renderPage([]);
+    expect(await screen.findByText('Version 1.4.0')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Text-message codes' })).not.toBeInTheDocument();
+    expect(host.requests.some((r) => r.path.startsWith('/phone-codes'))).toBe(false);
+  });
+
+  it('with no phone, says so and how to turn it on', async () => {
+    renderPage(['runs:read', 'runs:write'], { 'GET /phone-codes/devices': [] });
+    expect(await screen.findByText(NO_PHONE_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Turn on steps' })).toHaveTextContent('Text-message codes');
+  });
+
+  it('lists a paired phone; Remove asks first, then removes it', async () => {
+    let phones = [PHONE];
+    const { host } = renderPage(['runs:read', 'runs:write'], {
+      'GET /phone-codes/devices': () => phones,
+      [`DELETE /phone-codes/devices/${PHONE.id}`]: () => {
+        phones = [];
+        return undefined;
+      },
+    });
+    const row = await screen.findByTestId('paired-phone');
+    expect(row).toHaveTextContent('Samsung SM-F966U1 · Text-message codes');
+    expect(row).toHaveTextContent('not used yet');
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('access to your account is revoked');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(host.requests.some((r) => r.method === 'DELETE')).toBe(false);
+
+    fireEvent.click(within(screen.getByTestId('paired-phone')).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(host.requests.filter((r) => r.method === 'DELETE').map((r) => r.path)).toEqual([`/phone-codes/devices/${PHONE.id}`]));
+    expect(await screen.findByText(NO_PHONE_MESSAGE)).toBeInTheDocument();
+  });
+
+  it('shows the phone but no Remove without runs:write', async () => {
+    renderPage(['runs:read'], { 'GET /phone-codes/devices': [PHONE] });
+    const row = await screen.findByTestId('paired-phone');
+    expect(within(row).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
   });
 });
