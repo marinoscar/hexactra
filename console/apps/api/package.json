@@ -11,7 +11,7 @@
     "start:dev": "nest start --watch",
     "typecheck": "tsc --noEmit",
     "test": "jest --config ./test/jest.config.js --testPathIgnorePatterns='\\.db\\.spec\\.ts$'",
-    "test:db": "jest --config ./test/jest.config.js --testRegex '\\.db\\.spec\\.ts$' --runInBand",
+    "test:db": "jest --config ./test/jest.config.js --testRegex '\\.db\\.spec\\.ts$' --maxWorkers=1 --workerIdleMemoryLimit=1G",
     "test:real-browser": "jest --config ./test/real-browser/jest.config.js --runInBand",
     "prisma": "node scripts/prisma-env.js",
     "prisma:generate": "node scripts/prisma-env.js generate",

@@ -170,7 +170,9 @@ jobs:
         run: ${{ matrix.run }}
 
   # The db tier: the whole app against a migrated, seeded database, as parallel shards (#1043). Each shard is its own job with its own
-  # PostgreSQL, so two shards never share a database; inside a shard the files still run one after another (`--runInBand`). Jest
+  # PostgreSQL, so two shards never share a database; inside a shard the files still run one after another, in one worker process
+  # (`test:db`: `--maxWorkers=1`) that Jest replaces between files once its heap passes `--workerIdleMemoryLimit` (#1466: in band,
+  # the heap grew file by file until V8 aborted the shard with no test failing). Jest
   # splits the files (`--shard`), every file lands in exactly one shard, and a shard that finds no test fails. Each shard is its own
   # check: there is no gate job (#1066), so require every shard's check on `main`.
   db:
