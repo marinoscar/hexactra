@@ -36,7 +36,8 @@ import { isPlatformApiError, usePlatformHost } from '@marinoscar/platform-web/co
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { deletePolicy, duplicatePolicy, exportPolicies, importPolicies, saveFile, setDefaultPolicy } from '../policies/api';
+import { deletePolicy, duplicatePolicy, exportPolicies, importPolicies, saveFile, setDefaultPolicy, setPolicyEnabled } from '../policies/api';
+import { PolicyOnSwitch } from '../policies/PolicyOnSwitch';
 import { budgetSummary, copyName, tierRange, usageText } from '../policies/format';
 import { CONFLICT_MODES, type AgentPolicy, type ConflictMode, type ImportResult, type PolicyFile, type PolicyInUseDetails } from '../policies/types';
 import { errorText, usePolicyCatalog } from '../policies/usePolicyCatalog';
@@ -128,6 +129,14 @@ export function AgentPoliciesPage() {
       setNotice(`"${policy.name}" is now your default policy.`);
       await catalog.reload();
     }, 'Could not set the default policy');
+
+  /** On or off for the pickers (#1453); the default's switch is disabled. */
+  const doSetEnabled = (policy: AgentPolicy, enabled: boolean) =>
+    act(async () => {
+      await setPolicyEnabled(api, policy.id, enabled);
+      setNotice(enabled ? `"${policy.name}" is on: the chat, tasks, New run and schedules offer it.` : `"${policy.name}" is off: the chat, tasks, New run and schedules no longer offer it. Tasks and chats that use it keep it.`);
+      await catalog.reload();
+    }, 'Could not change the policy');
 
   const pickFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -243,9 +252,13 @@ export function AgentPoliciesPage() {
                 </Button>
               )}
               <Box sx={{ flex: 1 }} />
-              <IconButton size="small" aria-label={`More actions for ${p.name}`} onClick={(e) => setRowMenu({ anchor: e.currentTarget, policy: p })}>
-                <MoreVertIcon />
-              </IconButton>
+              {/* The switch and the menu stay together on a narrow screen. */}
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: 'auto' }}>
+                {canWrite && <PolicyOnSwitch policy={p} disabled={busy} onChange={(enabled) => void doSetEnabled(p, enabled)} />}
+                <IconButton size="small" aria-label={`More actions for ${p.name}`} onClick={(e) => setRowMenu({ anchor: e.currentTarget, policy: p })}>
+                  <MoreVertIcon />
+                </IconButton>
+              </Stack>
             </CardActions>
           </Card>
         ))}

@@ -157,6 +157,24 @@ export function copyName(name: string, taken: readonly string[]): string {
 }
 
 /** Built-ins first (in the API's order), then own policies by name. */
+/** Whether a policy is on (#1453): offered in the pickers. Absent means on. */
+export function isPolicyOn(p: Pick<AgentPolicy, 'enabled'>): boolean {
+  return p.enabled !== false;
+}
+
+/**
+ * What a picker offers (#1453): the policies that are on, plus `current` (the
+ * item's own choice) even when it is off, so it can be kept or changed.
+ */
+export function pickerPolicies(policies: readonly AgentPolicy[], current: string | null | undefined): AgentPolicy[] {
+  return policies.filter((p) => isPolicyOn(p) || p.id === current);
+}
+
+/** A picker's label for a policy: its name, with " (off)" when it is off. */
+export function pickerName(p: Pick<AgentPolicy, 'name' | 'enabled'>): string {
+  return isPolicyOn(p) ? p.name : `${p.name} (off)`;
+}
+
 export function sortPolicies(policies: readonly AgentPolicy[]): AgentPolicy[] {
   const builtins = policies.filter((p) => p.builtin);
   const own = policies.filter((p) => !p.builtin).sort((a, b) => a.name.localeCompare(b.name));

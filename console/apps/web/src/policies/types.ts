@@ -66,6 +66,8 @@ export interface AgentPolicy {
   isDefault: boolean;
   usage: { tasks: number; schedules: number };
   hasNoHardStop: boolean;
+  /** Offered in the pickers (#1453). Absent (an older server) means on. A policy that is off still runs when named. */
+  enabled?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
 }
