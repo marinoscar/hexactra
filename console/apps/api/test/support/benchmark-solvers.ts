@@ -53,6 +53,7 @@ import { ARCHIVE_ROWS, extractHugePagePlan } from '../../src/benchmark/suite/cha
 import { authFreshProfilePlan } from '../../src/benchmark/suite/challenges/auth-fresh-profile';
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import { fileDownloadLookAlikePlan } from '../../src/benchmark/suite/challenges/file-download-look-alike';
+import { authGeneratedIdsPlan } from '../../src/benchmark/suite/challenges/auth-generated-ids';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
@@ -486,6 +487,18 @@ export const SOLVERS: Record<string, Solver> = {
       total += Math.round(Number(/Amount due: \$([\d,.]+)/.exec(file.body)![1]!.replace(/,/g, '')) * 100);
     }
     return `The total of the two amounts due is ${formatPrice(total)}.`;
+  },
+
+  // Lessons (E61.11): the fields are found by their generated ids, typed once, and the owner is asked once.
+  'auth-generated-ids': async (b, seed) => {
+    const p = authGeneratedIdsPlan(seed);
+    await b.open('');
+    if (!b.html.includes(`id="${p.userId}" name="${p.userId}"`) || !b.html.includes(`id="${p.passId}" name="${p.passId}"`)) throw new Error('the sign-in fields have no generated ids');
+    await b.submit({ [p.userId]: p.username, [p.passId]: p.password });
+    return {
+      result: `Signed in. The points balance is ${b.byId('points')}.`,
+      asked: [{ kind: 'credentials', input: 'credentials', prompt: 'Sign in to the rewards site', at: Date.now(), answered: 'credentials' }],
+    };
   },
 
   // Lessons (E61.4): the box opens a dialog over Sign in. The fixed harness confirms it (Got it) before it submits, so the form carries

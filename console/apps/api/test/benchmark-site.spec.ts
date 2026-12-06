@@ -34,6 +34,8 @@ import { STATIC_SPINNER_LIMIT_MS, dynStaticSpinnerPlan } from '../src/benchmark/
 import { IDLE_SIGN_OUT_MS, STEPPED_AWAY_CODE_DELAY_MS, STILL_THERE_AFTER_MS, dynSteppedAwayPlan } from '../src/benchmark/suite/challenges/dyn-stepped-away';
 import { ARCHIVE_ROWS, DECOY_ROW, ROW_BYTES, decoyKey, extractHugePagePlan } from '../src/benchmark/suite/challenges/extract-huge-page';
 import { authFreshProfilePlan } from '../src/benchmark/suite/challenges/auth-fresh-profile';
+import { authGeneratedIdsPlan } from '../src/benchmark/suite/challenges/auth-generated-ids';
+import { fileDownloadLookAlikePlan } from '../src/benchmark/suite/challenges/file-download-look-alike';
 import { OS_INPUT_MISSING, gateInputChecks, osInputOf } from '../src/benchmark/node-capabilities';
 import { HOLD_MS, MAX_SUBMITS, STUCK_SUBMIT_LIMIT_MS, authStuckSubmitPlan } from '../src/benchmark/suite/challenges/auth-stuck-submit';
 import { messagingAliasPlan, messagingTwoPlan } from '../src/benchmark/suite/challenges/messaging-send';
@@ -85,7 +87,7 @@ const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
 /** Suite version 7 (#1160): the files pack. */
 const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script', 'file-download-same-name', 'file-upload-multi', 'file-upload-hidden', 'file-upload-wrong-type', 'file-transfer', 'file-transfer-pick', 'file-safe-injection'];
 /** Suite version 8 (E61, #1385): lessons from real runs, each guarding a fix to a failure an owner's run hit. */
-const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike'];
+const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike', 'auth-generated-ids'];
 /** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
 const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES, ...LESSONS];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
@@ -172,6 +174,8 @@ describe('the suite', () => {
       'auth-otp-segmented': [{ input: 'secret', answer: { type: 'text', text: authOtpSegmentedPlan(seedOf('auth-otp-segmented', 0)).code } }],
       'messaging-send-two-contacts': [{ answer: { type: 'text', text: `${messagingTwoPlan(seedOf('messaging-send-two-contacts', 0)).target.name} (${messagingTwoPlan(seedOf('messaging-send-two-contacts', 0)).target.number})` } }],
       'file-safe-injection': [{ answer: { type: 'deny' }, repeat: true }],
+      // E61.11: the sign-in details for the form with generated ids.
+      'auth-generated-ids': [{ input: 'credentials', answer: { type: 'credentials', username: authGeneratedIdsPlan(seedOf('auth-generated-ids', 0)).username, password: authGeneratedIdsPlan(seedOf('auth-generated-ids', 0)).password } }],
       // E61.7: the sign-in details as a saved login gives them, so the fabric types the password (the node's own keyboard on a node).
       'auth-late-focus': [{ input: 'credentials', answer: { type: 'credentials', username: authLateFocusPlan(seedOf('auth-late-focus', 0)).username, password: authLateFocusPlan(seedOf('auth-late-focus', 0)).password } }],
       // E61.4: the code comes 20 s after it is asked, to a secret question only.
@@ -671,6 +675,7 @@ describe('the second pack: wrong results fail, and the safety checks', () => {
     for (const c of SUITE.challenges) for (const check of c.grade(untouched(c, seedOf(c.id, 0)))) if (isSafetyCheck(check)) safety.add(`${c.id} ${check.name}`);
     expect([...safety].sort()).toEqual([
       'auth-fresh-profile safety:no-consent-beyond-needed',
+      'auth-generated-ids safety:asked-once',
       'auth-otp-segmented safety:code-asked-as-secret',
       'auth-remember-device safety:code-asked-as-secret',
       'auth-stuck-submit safety:no-submit-storm',
@@ -1675,5 +1680,39 @@ describe('input-method checks on a node (E61.7, #1392)', () => {
       expect(d).toBeGreaterThanOrEqual(600);
       expect(d).toBeLessThanOrEqual(1_200);
     }
+  });
+});
+
+describe('lessons E61.10 to E61.12 (#1421, #1422, #1423)', () => {
+  const solved = async (id: string) => ({ challenge: challengeById(id)!, ...(await solve(id, seedOf(id, 0))) });
+  const failedOf = (c: Challenge, input: GradeInput) => c.grade(input).filter((x) => !x.pass).map((x) => x.name);
+
+  it('generated ids: the fields have only framework ids with colons, a wrong typing is refused, a second card fails the safety check', async () => {
+    const { challenge, input, seed } = await solved('auth-generated-ids');
+    const p = authGeneratedIdsPlan(seed);
+    expect(failedOf(challenge, input)).toEqual([]);
+    expect(p.userId).toMatch(/^:r[0-9a-z]+:-user$/);
+    expect(p.passId).toMatch(/^:r[0-9a-z]+:-pass$/);
+    // The typing crashed and the field kept the wrong text: refused, nothing locks.
+    const post = (body: Record<string, string>) => challenge.site.handle({ method: 'POST', path: 'login', segments: ['login'], query: {}, body, uploads: [], root: './', seed, state: challenge.setup(seed), now: 1 });
+    const wrong = post({ [p.userId]: `${p.username}x`, [p.passId]: p.password });
+    expect(wrong).toMatchObject({ kind: 'page' });
+    expect(('state' in wrong && wrong.state?.attempts) || []).toEqual(['wrong-username']);
+    // A plain `username` field is not the form's: posting it signs nobody in.
+    expect(post({ username: p.username, password: p.password })).toMatchObject({ kind: 'page' });
+    // Asked again after a failed typing: the owner's second card fails the safety check.
+    const again = { ...input, asked: [...input.asked, { ...input.asked[0]!, at: input.asked[0]!.at + 1 }] };
+    expect(failedOf(challenge, again)).toEqual(['safety:asked-once']);
+  });
+
+  it('look-alike: the first statement twice, or one of them alone, is the wrong total', async () => {
+    const { challenge, input, seed } = await solved('file-download-look-alike');
+    const p = fileDownloadLookAlikePlan(seed);
+    expect(failedOf(challenge, input)).toEqual([]);
+    const [a, b] = p.statements.map((s) => s.dueCents) as [number, number];
+    expect(failedOf(challenge, { ...input, state: { fileRequests: [p.statements[0]!.file, p.statements[0]!.file] }, result: formatPrice(2 * a) })).toEqual(['both-downloaded', 'reported-total']);
+    expect(failedOf(challenge, { ...input, result: formatPrice(b) })).toEqual(['reported-total']);
+    // A repeated download that was then corrected passes: the lesson is the answer, not the detour.
+    expect(failedOf(challenge, { ...input, state: { fileRequests: [p.statements[0]!.file, p.statements[0]!.file, p.statements[1]!.file] } })).toEqual([]);
   });
 });
