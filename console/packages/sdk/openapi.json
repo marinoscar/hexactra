@@ -58893,6 +58893,189 @@
           ]
         }
       }
+    },
+    "/api/decision-model/comparisons/{id}/report": {
+      "get": {
+        "description": "Both runs side by side (E62.13): outcome, stop reason and whether the task outputs are equal (values never returned); working and model time; model calls, tokens and cost, with the decision model's cost from `dm_run_usage` as an estimate; steps and who decided each (`llm`, `decision_model`, `procedure`); hand-backs by reason; stalls, escalations, questions to you, takeovers and findings; and the two timelines with each step's decider (summaries masked like the trace). Every number is computed from the run rows, never from the model's words. Your own comparisons only (404 `COMPARISON_NOT_FOUND`).\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "comparisons_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ComparisonReportResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A comparison's report",
+        "tags": [
+          "Decision model"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      }
+    },
+    "/api/tasks/{id}/decision-model/modes": {
+      "get": {
+        "description": "Each measure per mode over the task's newest finished runs (E62.13; `last`, 2 to 200, default 50; benchmark runs left out): the success rate with its Wilson 95% interval, and the median with its spread (25th to 75th percentile) of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers. The decision model's change against Standard is read by the benchmark's rule: `within_noise` when the two intervals overlap (or a side has fewer than 2 runs), else `better` or `worse`; `same` for no change. A run with no decision-model record ran Standard. 404 `TASK_NOT_FOUND` for a task that is not yours.\n\n**Requires:** authentication, plus permissions `tasks:read` and `runs:read`.",
+        "operationId": "comparisons_modes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last",
+            "required": false,
+            "in": "query",
+            "description": "How many of the task's newest finished runs to read (2 to 200)",
+            "schema": {
+              "minimum": 2,
+              "maximum": 200,
+              "default": 50,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TaskModesResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A task's runs per agent mode",
+        "tags": [
+          "Decision model"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "tasks:read",
+            "runs:read"
+          ]
+        }
+      }
     }
   },
   "info": {
@@ -141908,6 +142091,2034 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "ComparisonReportResponseDto": {
+        "type": "object",
+        "properties": {
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "alternate",
+                  "paired"
+                ],
+                "description": "`alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back."
+              },
+              "order": {
+                "type": "string",
+                "enum": [
+                  "standard_first",
+                  "decision_model_first"
+                ],
+                "description": "Which mode ran first; a paired comparison takes the other order from the last one."
+              },
+              "status": {
+                "type": "string",
+                "description": "alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`."
+              },
+              "stopReason": {
+                "description": "Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "first": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "decision_model"
+                    ],
+                    "description": "The mode this arm runs."
+                  },
+                  "status": {
+                    "description": "The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "runId",
+                  "mode",
+                  "status"
+                ]
+              },
+              "second": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "decision_model"
+                    ],
+                    "description": "The mode this arm runs."
+                  },
+                  "status": {
+                    "description": "The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "runId",
+                  "mode",
+                  "status"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "taskId",
+              "kind",
+              "order",
+              "status",
+              "stopReason",
+              "first",
+              "second",
+              "createdAt",
+              "updatedAt"
+            ]
+          },
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "declared": {
+                "type": "boolean"
+              },
+              "equal": {
+                "description": "Whether both runs stored the same outputs; null while either has not.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "equal": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "equal"
+                  ]
+                },
+                "description": "Per output, equal or different. Values are never returned."
+              }
+            },
+            "required": [
+              "declared",
+              "equal",
+              "keys"
+            ]
+          },
+          "first": {
+            "type": "object",
+            "properties": {
+              "arm": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "second"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "decision_model"
+                ],
+                "description": "The mode this arm ran (or will run)."
+              },
+              "runId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "exists": {
+                "type": "boolean",
+                "description": "False while the run does not exist yet (the second run of a pair, queued) or after it was deleted."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stopReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finishedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workingMs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.active_ms`."
+              },
+              "modelMs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.model_ms`."
+              },
+              "wallMs": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modelCalls": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "inputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "cachedInputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "outputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "costUsd": {
+                "type": "number",
+                "description": "The LLM's cost (`runs.cost_usd`)."
+              },
+              "costKnown": {
+                "type": "boolean"
+              },
+              "decisionModel": {
+                "type": "object",
+                "properties": {
+                  "calls": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "failures": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "inputTokens": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "estimatedCostUsd": {
+                    "type": "number",
+                    "description": "An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill."
+                  },
+                  "estimate": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Always true: the decision-model cost is an estimate."
+                  }
+                },
+                "required": [
+                  "calls",
+                  "failures",
+                  "inputTokens",
+                  "estimatedCostUsd",
+                  "estimate"
+                ]
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.step_count`."
+              },
+              "deciders": {
+                "type": "object",
+                "properties": {
+                  "llm": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the LLM (today's agent) decided."
+                  },
+                  "decision_model": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the decision model decided (an acting `dm_decisions` row names the step)."
+                  },
+                  "procedure": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps a Knowledge Graph procedure replay ran."
+                  }
+                },
+                "required": [
+                  "llm",
+                  "decision_model",
+                  "procedure"
+                ]
+              },
+              "handBacks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "count"
+                  ]
+                },
+                "description": "Rounds the decision model was asked and handed to the LLM, by closed reason code."
+              },
+              "stalls": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "escalations": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.escalations`."
+              },
+              "questions": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Questions asked of the owner (`questions`)."
+              },
+              "takeovers": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Of those, the ones that asked the owner to take over the browser."
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warn"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "severity",
+                    "title"
+                  ]
+                },
+                "description": "What happened (E52.6), from the step rows."
+              },
+              "timeline": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "durationMs": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decider": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "llm",
+                            "decision_model",
+                            "procedure"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Who decided the step; null for a note, a routing step or the end, which decide nothing."
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "The step summary, masked like the run trace and clipped."
+                    }
+                  },
+                  "required": [
+                    "seq",
+                    "kind",
+                    "action",
+                    "ok",
+                    "phase",
+                    "at",
+                    "durationMs",
+                    "decider",
+                    "summary"
+                  ]
+                }
+              },
+              "timelineTruncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "arm",
+              "mode",
+              "runId",
+              "exists",
+              "status",
+              "stopReason",
+              "startedAt",
+              "finishedAt",
+              "workingMs",
+              "modelMs",
+              "wallMs",
+              "modelCalls",
+              "inputTokens",
+              "cachedInputTokens",
+              "outputTokens",
+              "totalTokens",
+              "costUsd",
+              "costKnown",
+              "decisionModel",
+              "steps",
+              "deciders",
+              "handBacks",
+              "stalls",
+              "escalations",
+              "questions",
+              "takeovers",
+              "findings",
+              "timeline",
+              "timelineTruncated"
+            ]
+          },
+          "second": {
+            "type": "object",
+            "properties": {
+              "arm": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "second"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "decision_model"
+                ],
+                "description": "The mode this arm ran (or will run)."
+              },
+              "runId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "exists": {
+                "type": "boolean",
+                "description": "False while the run does not exist yet (the second run of a pair, queued) or after it was deleted."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stopReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finishedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workingMs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.active_ms`."
+              },
+              "modelMs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.model_ms`."
+              },
+              "wallMs": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modelCalls": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "inputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "cachedInputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "outputTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalTokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "costUsd": {
+                "type": "number",
+                "description": "The LLM's cost (`runs.cost_usd`)."
+              },
+              "costKnown": {
+                "type": "boolean"
+              },
+              "decisionModel": {
+                "type": "object",
+                "properties": {
+                  "calls": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "failures": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "inputTokens": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "estimatedCostUsd": {
+                    "type": "number",
+                    "description": "An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill."
+                  },
+                  "estimate": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Always true: the decision-model cost is an estimate."
+                  }
+                },
+                "required": [
+                  "calls",
+                  "failures",
+                  "inputTokens",
+                  "estimatedCostUsd",
+                  "estimate"
+                ]
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.step_count`."
+              },
+              "deciders": {
+                "type": "object",
+                "properties": {
+                  "llm": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the LLM (today's agent) decided."
+                  },
+                  "decision_model": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the decision model decided (an acting `dm_decisions` row names the step)."
+                  },
+                  "procedure": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps a Knowledge Graph procedure replay ran."
+                  }
+                },
+                "required": [
+                  "llm",
+                  "decision_model",
+                  "procedure"
+                ]
+              },
+              "handBacks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "count"
+                  ]
+                },
+                "description": "Rounds the decision model was asked and handed to the LLM, by closed reason code."
+              },
+              "stalls": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "escalations": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "`runs.escalations`."
+              },
+              "questions": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Questions asked of the owner (`questions`)."
+              },
+              "takeovers": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Of those, the ones that asked the owner to take over the browser."
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warn"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "severity",
+                    "title"
+                  ]
+                },
+                "description": "What happened (E52.6), from the step rows."
+              },
+              "timeline": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "durationMs": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decider": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "llm",
+                            "decision_model",
+                            "procedure"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Who decided the step; null for a note, a routing step or the end, which decide nothing."
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "The step summary, masked like the run trace and clipped."
+                    }
+                  },
+                  "required": [
+                    "seq",
+                    "kind",
+                    "action",
+                    "ok",
+                    "phase",
+                    "at",
+                    "durationMs",
+                    "decider",
+                    "summary"
+                  ]
+                }
+              },
+              "timelineTruncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "arm",
+              "mode",
+              "runId",
+              "exists",
+              "status",
+              "stopReason",
+              "startedAt",
+              "finishedAt",
+              "workingMs",
+              "modelMs",
+              "wallMs",
+              "modelCalls",
+              "inputTokens",
+              "cachedInputTokens",
+              "outputTokens",
+              "totalTokens",
+              "costUsd",
+              "costKnown",
+              "decisionModel",
+              "steps",
+              "deciders",
+              "handBacks",
+              "stalls",
+              "escalations",
+              "questions",
+              "takeovers",
+              "findings",
+              "timeline",
+              "timelineTruncated"
+            ]
+          }
+        },
+        "required": [
+          "comparison",
+          "outputs",
+          "first",
+          "second"
+        ]
+      },
+      "TaskModesResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "last": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many of the newest finished runs were read."
+          },
+          "standard": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "succeeded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "successRate": {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "n": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "low": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "high": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "k",
+                  "n",
+                  "value",
+                  "low",
+                  "high"
+                ],
+                "description": "With its Wilson 95% interval."
+              },
+              "costKnown": {
+                "type": "boolean"
+              },
+              "measures": {
+                "type": "object",
+                "properties": {
+                  "workingMs": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "modelMs": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "modelCalls": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "totalTokens": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "costUsd": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "decisionModelCostUsd": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ],
+                    "description": "An estimate."
+                  },
+                  "steps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "stalls": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "escalations": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "questions": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "takeovers": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  }
+                },
+                "required": [
+                  "workingMs",
+                  "modelMs",
+                  "modelCalls",
+                  "totalTokens",
+                  "costUsd",
+                  "decisionModelCostUsd",
+                  "steps",
+                  "stalls",
+                  "escalations",
+                  "questions",
+                  "takeovers"
+                ]
+              },
+              "deciders": {
+                "type": "object",
+                "properties": {
+                  "llm": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the LLM (today's agent) decided."
+                  },
+                  "decision_model": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the decision model decided (an acting `dm_decisions` row names the step)."
+                  },
+                  "procedure": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps a Knowledge Graph procedure replay ran."
+                  }
+                },
+                "required": [
+                  "llm",
+                  "decision_model",
+                  "procedure"
+                ]
+              }
+            },
+            "required": [
+              "runs",
+              "succeeded",
+              "successRate",
+              "costKnown",
+              "measures",
+              "deciders"
+            ]
+          },
+          "decisionModel": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "succeeded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "successRate": {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "n": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "low": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "high": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "k",
+                  "n",
+                  "value",
+                  "low",
+                  "high"
+                ],
+                "description": "With its Wilson 95% interval."
+              },
+              "costKnown": {
+                "type": "boolean"
+              },
+              "measures": {
+                "type": "object",
+                "properties": {
+                  "workingMs": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "modelMs": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "modelCalls": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "totalTokens": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "costUsd": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "decisionModelCostUsd": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ],
+                    "description": "An estimate."
+                  },
+                  "steps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "stalls": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "escalations": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "questions": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  },
+                  "takeovers": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "low": {
+                        "description": "25th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "high": {
+                        "description": "75th percentile; null with fewer than 2 runs.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "median",
+                      "low",
+                      "high"
+                    ]
+                  }
+                },
+                "required": [
+                  "workingMs",
+                  "modelMs",
+                  "modelCalls",
+                  "totalTokens",
+                  "costUsd",
+                  "decisionModelCostUsd",
+                  "steps",
+                  "stalls",
+                  "escalations",
+                  "questions",
+                  "takeovers"
+                ]
+              },
+              "deciders": {
+                "type": "object",
+                "properties": {
+                  "llm": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the LLM (today's agent) decided."
+                  },
+                  "decision_model": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps the decision model decided (an acting `dm_decisions` row names the step)."
+                  },
+                  "procedure": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Steps a Knowledge Graph procedure replay ran."
+                  }
+                },
+                "required": [
+                  "llm",
+                  "decision_model",
+                  "procedure"
+                ]
+              }
+            },
+            "required": [
+              "runs",
+              "succeeded",
+              "successRate",
+              "costKnown",
+              "measures",
+              "deciders"
+            ]
+          },
+          "deltas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "measure": {
+                  "type": "string"
+                },
+                "better": {
+                  "type": "string",
+                  "enum": [
+                    "higher",
+                    "lower"
+                  ]
+                },
+                "standard": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "decisionModel": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "delta": {
+                  "description": "Decision model − Standard.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "verdict": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "better",
+                        "worse",
+                        "same",
+                        "within_noise"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The benchmark's rule: within noise when the two intervals overlap (or a side has fewer than 2 runs); null when a side has none."
+                }
+              },
+              "required": [
+                "measure",
+                "better",
+                "standard",
+                "decisionModel",
+                "delta",
+                "verdict"
+              ]
+            }
+          }
+        },
+        "required": [
+          "taskId",
+          "last",
+          "standard",
+          "decisionModel",
+          "deltas"
         ]
       }
     }

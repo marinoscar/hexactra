@@ -11662,6 +11662,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/decision-model/comparisons/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A comparison's report
+         * @description Both runs side by side (E62.13): outcome, stop reason and whether the task outputs are equal (values never returned); working and model time; model calls, tokens and cost, with the decision model's cost from `dm_run_usage` as an estimate; steps and who decided each (`llm`, `decision_model`, `procedure`); hand-backs by reason; stalls, escalations, questions to you, takeovers and findings; and the two timelines with each step's decider (summaries masked like the trace). Every number is computed from the run rows, never from the model's words. Your own comparisons only (404 `COMPARISON_NOT_FOUND`).
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["comparisons_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/decision-model/modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's runs per agent mode
+         * @description Each measure per mode over the task's newest finished runs (E62.13; `last`, 2 to 200, default 50; benchmark runs left out): the success rate with its Wilson 95% interval, and the median with its spread (25th to 75th percentile) of working time, model time, model calls, tokens, cost, the decision model's estimated cost, steps, stalls, escalations, questions and takeovers. The decision model's change against Standard is read by the benchmark's rule: `within_noise` when the two intervals overlap (or a side has fewer than 2 runs), else `better` or `worse`; `same` for no change. A run with no decision-model record ran Standard. 404 `TASK_NOT_FOUND` for a task that is not yours.
+         *
+         *     **Requires:** authentication, plus permissions `tasks:read` and `runs:read`.
+         */
+        get: operations["comparisons_modes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -31853,6 +31897,472 @@ export interface components {
                 };
                 createdAt: string;
                 updatedAt: string;
+            }[];
+        };
+        ComparisonReportResponseDto: {
+            comparison: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                taskId: string;
+                /**
+                 * @description `alternate`: two consecutive runs of a task in Compare mode. `paired`: Compare now, two runs back to back.
+                 * @enum {string}
+                 */
+                kind: "alternate" | "paired";
+                /**
+                 * @description Which mode ran first; a paired comparison takes the other order from the last one.
+                 * @enum {string}
+                 */
+                order: "standard_first" | "decision_model_first";
+                /** @description alternate: `open` or `done`. paired: `first_running` (the second is queued), `second_running`, `done`, `stopped` or `failed`. */
+                status: string;
+                /** @description Why a paired comparison ended early: `owner_stopped`, `unknown_outcome`, `task_deleted` or `start_failed`. */
+                stopReason: string | null;
+                first: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                second: {
+                    /** @description The run's id (a paired comparison's two ids are fixed when it is created); null for the second run of an alternate pair that has not started. */
+                    runId: string | null;
+                    /**
+                     * @description The mode this arm runs.
+                     * @enum {string}
+                     */
+                    mode: "standard" | "decision_model";
+                    /** @description The run's status; null while it does not exist yet (the second run of a pair is queued until the first ends). */
+                    status: string | null;
+                };
+                createdAt: string;
+                updatedAt: string;
+            };
+            outputs: {
+                declared: boolean;
+                /** @description Whether both runs stored the same outputs; null while either has not. */
+                equal: boolean | null;
+                /** @description Per output, equal or different. Values are never returned. */
+                keys: {
+                    key: string;
+                    label: string;
+                    equal: boolean | null;
+                }[];
+            };
+            first: {
+                /** @enum {string} */
+                arm: "first" | "second";
+                /**
+                 * @description The mode this arm ran (or will run).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                runId: string | null;
+                /** @description False while the run does not exist yet (the second run of a pair, queued) or after it was deleted. */
+                exists: boolean;
+                status: string | null;
+                stopReason: string | null;
+                startedAt: string | null;
+                finishedAt: string | null;
+                /** @description `runs.active_ms`. */
+                workingMs: number;
+                /** @description `runs.model_ms`. */
+                modelMs: number;
+                wallMs: number | null;
+                modelCalls: number;
+                inputTokens: number;
+                cachedInputTokens: number;
+                outputTokens: number;
+                totalTokens: number;
+                /** @description The LLM's cost (`runs.cost_usd`). */
+                costUsd: number;
+                costKnown: boolean;
+                decisionModel: {
+                    calls: number;
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill. */
+                    estimatedCostUsd: number;
+                    /**
+                     * @description Always true: the decision-model cost is an estimate.
+                     * @constant
+                     */
+                    estimate: true;
+                };
+                /** @description `runs.step_count`. */
+                steps: number;
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+                /** @description Rounds the decision model was asked and handed to the LLM, by closed reason code. */
+                handBacks: {
+                    reason: string;
+                    count: number;
+                }[];
+                stalls: number;
+                /** @description `runs.escalations`. */
+                escalations: number;
+                /** @description Questions asked of the owner (`questions`). */
+                questions: number;
+                /** @description Of those, the ones that asked the owner to take over the browser. */
+                takeovers: number;
+                /** @description What happened (E52.6), from the step rows. */
+                findings: {
+                    code: string;
+                    /** @enum {string} */
+                    severity: "info" | "warn";
+                    title: string;
+                }[];
+                timeline: {
+                    seq: number;
+                    kind: string;
+                    action: string | null;
+                    ok: boolean;
+                    phase: string;
+                    at: string;
+                    durationMs: number | null;
+                    /** @description Who decided the step; null for a note, a routing step or the end, which decide nothing. */
+                    decider: ("llm" | "decision_model" | "procedure") | null;
+                    /** @description The step summary, masked like the run trace and clipped. */
+                    summary: string;
+                }[];
+                timelineTruncated: boolean;
+            };
+            second: {
+                /** @enum {string} */
+                arm: "first" | "second";
+                /**
+                 * @description The mode this arm ran (or will run).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model";
+                runId: string | null;
+                /** @description False while the run does not exist yet (the second run of a pair, queued) or after it was deleted. */
+                exists: boolean;
+                status: string | null;
+                stopReason: string | null;
+                startedAt: string | null;
+                finishedAt: string | null;
+                /** @description `runs.active_ms`. */
+                workingMs: number;
+                /** @description `runs.model_ms`. */
+                modelMs: number;
+                wallMs: number | null;
+                modelCalls: number;
+                inputTokens: number;
+                cachedInputTokens: number;
+                outputTokens: number;
+                totalTokens: number;
+                /** @description The LLM's cost (`runs.cost_usd`). */
+                costUsd: number;
+                costKnown: boolean;
+                decisionModel: {
+                    calls: number;
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price (`dm_run_usage`), never a bill. */
+                    estimatedCostUsd: number;
+                    /**
+                     * @description Always true: the decision-model cost is an estimate.
+                     * @constant
+                     */
+                    estimate: true;
+                };
+                /** @description `runs.step_count`. */
+                steps: number;
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+                /** @description Rounds the decision model was asked and handed to the LLM, by closed reason code. */
+                handBacks: {
+                    reason: string;
+                    count: number;
+                }[];
+                stalls: number;
+                /** @description `runs.escalations`. */
+                escalations: number;
+                /** @description Questions asked of the owner (`questions`). */
+                questions: number;
+                /** @description Of those, the ones that asked the owner to take over the browser. */
+                takeovers: number;
+                /** @description What happened (E52.6), from the step rows. */
+                findings: {
+                    code: string;
+                    /** @enum {string} */
+                    severity: "info" | "warn";
+                    title: string;
+                }[];
+                timeline: {
+                    seq: number;
+                    kind: string;
+                    action: string | null;
+                    ok: boolean;
+                    phase: string;
+                    at: string;
+                    durationMs: number | null;
+                    /** @description Who decided the step; null for a note, a routing step or the end, which decide nothing. */
+                    decider: ("llm" | "decision_model" | "procedure") | null;
+                    /** @description The step summary, masked like the run trace and clipped. */
+                    summary: string;
+                }[];
+                timelineTruncated: boolean;
+            };
+        };
+        TaskModesResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            /** @description How many of the newest finished runs were read. */
+            last: number;
+            standard: {
+                runs: number;
+                succeeded: number;
+                /** @description With its Wilson 95% interval. */
+                successRate: {
+                    k: number;
+                    n: number;
+                    value: number | null;
+                    low: number | null;
+                    high: number | null;
+                };
+                costKnown: boolean;
+                measures: {
+                    workingMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelCalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    totalTokens: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    costUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    /** @description An estimate. */
+                    decisionModelCostUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    steps: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    stalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    escalations: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    questions: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    takeovers: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                };
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+            };
+            decisionModel: {
+                runs: number;
+                succeeded: number;
+                /** @description With its Wilson 95% interval. */
+                successRate: {
+                    k: number;
+                    n: number;
+                    value: number | null;
+                    low: number | null;
+                    high: number | null;
+                };
+                costKnown: boolean;
+                measures: {
+                    workingMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelMs: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    modelCalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    totalTokens: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    costUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    /** @description An estimate. */
+                    decisionModelCostUsd: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    steps: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    stalls: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    escalations: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    questions: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                    takeovers: {
+                        n: number;
+                        median: number | null;
+                        /** @description 25th percentile; null with fewer than 2 runs. */
+                        low: number | null;
+                        /** @description 75th percentile; null with fewer than 2 runs. */
+                        high: number | null;
+                    };
+                };
+                deciders: {
+                    /** @description Steps the LLM (today's agent) decided. */
+                    llm: number;
+                    /** @description Steps the decision model decided (an acting `dm_decisions` row names the step). */
+                    decision_model: number;
+                    /** @description Steps a Knowledge Graph procedure replay ran. */
+                    procedure: number;
+                };
+            };
+            deltas: {
+                measure: string;
+                /** @enum {string} */
+                better: "higher" | "lower";
+                standard: number | null;
+                decisionModel: number | null;
+                /** @description Decision model − Standard. */
+                delta: number | null;
+                /** @description The benchmark's rule: within noise when the two intervals overlap (or a side has fewer than 2 runs); null when a side has none. */
+                verdict: ("better" | "worse" | "same" | "within_noise") | null;
             }[];
         };
     };
@@ -67843,6 +68353,109 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["ComparisonResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComparisonReportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    comparisons_modes: {
+        parameters: {
+            query?: {
+                /** @description How many of the task's newest finished runs to read (2 to 200) */
+                last?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskModesResponseDto"];
                     };
                 };
             };

@@ -2680,6 +2680,27 @@
       "web": [
         "/tasks/:id"
       ]
+    },
+    {
+      "id": "decision_model.comparison_view",
+      "description": "See the two agent modes side by side (experimental, E62.13): a comparison's report (outcome, time, model calls, tokens, cost with the decision model's as an estimate, steps and who decided each, hand-backs, stalls, questions, findings and the two timelines) and a task's runs per mode, read as better, worse or within noise; computed from the run rows",
+      "rest": [
+        "GET /api/decision-model/comparisons/{id}/report",
+        "GET /api/tasks/{id}/decision-model/modes"
+      ],
+      "cli": [
+        "tasks compare"
+      ],
+      "mcp": {
+        "none": "Deliberate: comparing the modes is the owner's experiment, read in the console, the CLI or the SDK (docs/decisions/decision-model.md); no MCP tool is added and none changes shape"
+      },
+      "tui": {
+        "none": "The TUI is for watching and answering; the comparison view is in the web app and the CLI"
+      },
+      "web": [
+        "/decision-model/comparisons/:id",
+        "/tasks/:id"
+      ]
     }
   ]
 }
