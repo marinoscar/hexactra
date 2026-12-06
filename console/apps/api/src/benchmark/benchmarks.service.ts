@@ -96,7 +96,7 @@ export class BenchmarksService {
       categories: CATEGORIES.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
       challenges: SUITE.challenges.map((c) => {
         const missing = unsupportedBecause(c, facts)?.missing ?? [];
-        return { id: c.id, title: c.title, category: c.category, difficulty: c.difficulty, requires: [...(c.requires ?? [])], supported: missing.length === 0, missing, confirmRiskyActions: c.run?.confirmRiskyActions === true };
+        return { id: c.id, title: c.title, category: c.category, difficulty: c.difficulty, requires: [...(c.requires ?? [])], supported: missing.length === 0, missing, confirmRiskyActions: c.run?.confirmRiskyActions === true, origin: c.origin ?? null };
       }),
       defaults: { trials: settings.defaultTrials, capUsd: settings.defaultCapUsd, trialTimeoutMinutes: settings.trialTimeoutMinutes },
       limits: { maxPolicies: BENCHMARK_MAX_POLICIES, maxTrials: BENCHMARK_LIMITS.maxTrials, maxCapUsd: BENCHMARK_LIMITS.maxCapUsd, maxTrialTimeoutMinutes: BENCHMARK_LIMITS.maxTrialTimeoutMinutes },

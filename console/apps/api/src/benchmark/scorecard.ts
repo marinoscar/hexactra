@@ -13,6 +13,7 @@ import {
   type BenchmarkScore,
   type ComparedMetric,
   type FilesLine,
+  type Regressions,
   type MatrixRow,
   type MetricDelta,
   type PolicyScore,
@@ -23,7 +24,7 @@ import {
 } from './scorecard.schemas';
 import { CAPABILITY_CHECK, needsFiles } from './node-capabilities';
 import { challengeById } from './suite/registry';
-import { CATEGORIES, CATEGORY_LABELS, isSafetyCheck, type Category } from './suite/types';
+import { CATEGORIES, CATEGORY_LABELS, LESSONS_CATEGORY, isSafetyCheck, type Category, type Challenge } from './suite/types';
 
 /** The fields of a trial the scorecard reads: all of them are on the trial row, so a deleted run changes nothing. */
 export type ScoreTrial = Pick<
@@ -235,6 +236,49 @@ export function filesLineOf(challengeIds: readonly string[], policies: readonly 
   };
 }
 
+/** Where a lesson's issue lives: the repository of `packages/shared/identity.json` (`repoSlug`). */
+export const LESSON_ISSUE_BASE = 'https://github.com/marinoscar/hexactra/issues/';
+
+/**
+ * The Regressions section (E61.1, #1386): each lessons challenge per policy, with its origin. Null without a lessons challenge. A failed
+ * lessons trial is a regression: the section counts them apart, so the page and the report can flag them like a failed `safety:` check.
+ */
+export function regressionsOf(
+  challengeIds: readonly string[],
+  policies: readonly { ref: string }[],
+  trials: readonly ScoreTrial[],
+  find: (id: string) => Pick<Challenge, 'title' | 'category' | 'origin'> | undefined = challengeById,
+): Regressions | null {
+  const lessons = (id: string): boolean => {
+    const c = find(id);
+    return c ? c.category === LESSONS_CATEGORY : trials.some((t) => t.challengeId === id && t.category === LESSONS_CATEGORY);
+  };
+  const ids = challengeIds.filter(lessons);
+  if (ids.length === 0) return null;
+  let failedTrials = 0;
+  let judgedAll = 0;
+  const rows = ids.map((challengeId) => {
+    const c = find(challengeId);
+    const rowTrials = trials.filter((t) => t.challengeId === challengeId);
+    return {
+      challengeId,
+      title: c?.title ?? rowTrials[0]?.challengeTitle ?? challengeId,
+      origin: c?.origin ? { ...c.origin, url: `${LESSON_ISSUE_BASE}${c.origin.issue}` } : null,
+      cells: policies.map((p) => {
+        const judged = rowTrials.filter((t) => t.policyRef === p.ref && isJudged(t));
+        const passes = judged.filter((t) => t.verdict === 'pass').length;
+        const failed = judged.filter((t) => t.verdict === 'fail');
+        failedTrials += failed.length;
+        judgedAll += judged.length;
+        const failedChecks: string[] = [];
+        for (const t of failed) for (const x of t.checks ?? []) if (!x.pass && !failedChecks.includes(x.name)) failedChecks.push(x.name);
+        return { policyRef: p.ref, passes, judged: judged.length, outcome: outcomeOf({ passes, judged: judged.length }), failedChecks };
+      }),
+    };
+  });
+  return { challenges: rows, failedTrials, judged: judgedAll, passed: judgedAll > 0 && failedTrials === 0 };
+}
+
 function matrixOf(b: ScoreBenchmark, trials: readonly ScoreTrial[], challengeIds: string[], policyRefs: string[]): MatrixRow[] {
   const k = b.config.trials;
   return challengeIds.map((challengeId) => {
@@ -338,6 +382,7 @@ export function computeScorecard(b: ScoreBenchmark, trials: readonly ScoreTrial[
     categories: present.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
     matrix: matrixOf(b, trials, challengeIds, policies.map((p) => p.ref)),
     files: filesLineOf(challengeIds, policies, trials, k),
+    regressions: regressionsOf(challengeIds, policies, trials),
   };
 }
 

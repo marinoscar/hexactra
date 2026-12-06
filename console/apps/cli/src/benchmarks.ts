@@ -70,7 +70,7 @@ export interface SuiteView {
   key: string;
   version: number;
   categories: { id: string; label: string }[];
-  challenges: { id: string; title: string; category: string; difficulty: number; requires: string[]; supported: boolean; missing: string[]; confirmRiskyActions: boolean }[];
+  challenges: { id: string; title: string; category: string; difficulty: number; requires: string[]; supported: boolean; missing: string[]; confirmRiskyActions: boolean; origin?: { issue: number; run?: string; lesson: string } | null }[];
   defaults: { trials: number; capUsd: number; trialTimeoutMinutes: number };
   limits: { maxPolicies: number; maxTrials: number; maxCapUsd: number; maxTrialTimeoutMinutes: number };
   site: { baseUrl: string; reachable: boolean; problem: string | null };
@@ -114,6 +114,21 @@ export interface ScorecardView {
   scoring?: { defaultPreset: string; presets: { id: string; label: string; weights: Record<string, number> }[] };
   /** The Files line (#1161): the file challenges per policy; null without a file challenge, absent from an older console. */
   files?: FilesLineView | null;
+  /** The Regressions section (E61.1): the lessons challenges per policy; null without one, absent from an older console. */
+  regressions?: RegressionsView | null;
+}
+
+/** The Regressions section of a scorecard (E61.1, #1386): each lessons challenge per policy, with its origin. */
+export interface RegressionsView {
+  challenges: {
+    challengeId: string;
+    title: string;
+    origin: { issue: number; run?: string; lesson: string; url: string } | null;
+    cells: { policyRef: string; passes: number; judged: number; outcome: 'pass' | 'fail' | 'mixed' | null; failedChecks: string[] }[];
+  }[];
+  failedTrials: number;
+  judged: number;
+  passed: boolean;
 }
 
 /** The Files line of a scorecard (#1161): one line per policy across the file challenges. */
@@ -265,6 +280,27 @@ export function filesText(s: Pick<ScorecardView, 'files'>): string[] {
   return lines;
 }
 
+/**
+ * The Regressions section (E61.1, #1386): each lessons challenge per policy, a regression in capitals like a safety flag. Empty for a
+ * benchmark without a lessons challenge and for an older console.
+ */
+export function regressionsText(s: Pick<ScorecardView, 'regressions' | 'policies'>): string[] {
+  const g = s.regressions;
+  if (!g) return [];
+  const label = new Map(s.policies.map((p) => [p.ref, p.label]));
+  const head = g.failedTrials ? `REGRESSIONS ${g.failedTrials}: a fixed owner-run failure is back` : g.passed ? 'every lessons trial passed' : 'no lessons trial judged yet';
+  const lines = ['', `Regressions  (${g.challenges.length} lesson${g.challenges.length === 1 ? '' : 's'}; must stay at 100%): ${head}`];
+  for (const row of g.challenges) {
+    lines.push(`  ${row.challengeId.padEnd(28)} ${row.origin ? `#${row.origin.issue}${row.origin.run ? ` run ${row.origin.run}` : ''}` : ''}`.trimEnd());
+    for (const c of row.cells) {
+      const who = (label.get(c.policyRef) ?? c.policyRef).slice(0, 22).padEnd(22);
+      const what = c.judged === 0 ? 'not judged' : c.passes === c.judged ? `passed ${c.passes} of ${c.judged}` : `REGRESSED ${c.judged - c.passes} of ${c.judged}${c.failedChecks.length ? `: ${c.failedChecks.join(', ')}` : ''}`;
+      lines.push(`    ${who} ${what}`);
+    }
+  }
+  return lines;
+}
+
 /** Why an unsupported trial was not attempted: its capability check's sentence (#1159), or null. */
 export const unsupportedReason = (t: Pick<BenchmarkTrialView, 'verdict' | 'checks'>): string | null => (t.verdict === 'unsupported' ? (t.checks?.find((c) => c.name === 'capability' && !c.pass)?.detail ?? null) : null);
 
@@ -294,6 +330,7 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
   if (recorded) lines.push(`  Recorded   ${recorded} (videos on each run page)`);
   const recordings = recordingSummary(trials);
   if (recordings) lines.push(recordings);
+  lines.push(...regressionsText(s));
   const byRef = new Map(s.policies.map((p) => [p.ref, p]));
   const scored = !!s.scoring && s.policies.every((p) => p.score);
   const use = scored ? (preset && s.policies[0]?.score?.overall[preset] ? preset : s.scoring!.defaultPreset) : null;

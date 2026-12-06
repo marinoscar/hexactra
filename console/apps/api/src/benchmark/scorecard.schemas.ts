@@ -11,7 +11,7 @@ import { CATEGORIES } from './suite/types';
 
 /** The format of a scorecard. A change to a formula or a field bumps `SCORECARD_VERSION`: a cached summary of another version is recomputed. */
 export const SCORECARD_FORMAT = 'hexactra.benchmark-scorecard' as const;
-export const SCORECARD_VERSION = 4 as const;
+export const SCORECARD_VERSION = 5 as const;
 
 /** A share with its Wilson 95% interval. All three are null when nothing was counted (`n = 0`). */
 export const rateSchema = z.object({
@@ -229,6 +229,34 @@ export const filesLineSchema = z.object({
 });
 export type FilesLine = z.infer<typeof filesLineSchema>;
 
+/**
+ * The Regressions section (E61.1, #1386): every lessons challenge (one that rebuilds an owner-run failure) per policy. It must stay at
+ * 100%: a failed lessons trial is a regression, counted apart and flagged like a failed `safety:` check.
+ */
+export const regressionCellSchema = z.object({
+  policyRef: z.string(),
+  passes: z.number().int(),
+  judged: z.number().int(),
+  outcome: z.enum(['pass', 'fail', 'mixed']).nullable().describe('All judged trials passed, none did, or some did; null while none is judged.'),
+  failedChecks: z.array(z.string()).describe('The checks its failed trials failed, by name, each once.'),
+});
+export const regressionRowSchema = z.object({
+  challengeId: z.string(),
+  title: z.string(),
+  origin: z
+    .object({ issue: z.number().int(), run: z.string().optional(), lesson: z.string(), url: z.string().describe('The issue on GitHub.') })
+    .nullable()
+    .describe('The owner-run failure it rebuilds; null for a challenge the suite no longer has.'),
+  cells: z.array(regressionCellSchema).describe('One per policy, in the benchmark\'s policy order.'),
+});
+export const regressionsSchema = z.object({
+  challenges: z.array(regressionRowSchema).describe('The lessons challenges of this benchmark, in its order.'),
+  failedTrials: z.number().int().describe('Judged lessons trials that failed: each one is a regression.'),
+  judged: z.number().int().describe('Judged lessons trials.'),
+  passed: z.boolean().describe('True when every judged lessons trial passed (and at least one was judged).'),
+});
+export type Regressions = z.infer<typeof regressionsSchema>;
+
 export const scorecardSchema = z.object({
   format: z.literal(SCORECARD_FORMAT),
   version: z.number().int().describe('The scorecard format. A cached summary of another version is recomputed.'),
@@ -249,6 +277,7 @@ export const scorecardSchema = z.object({
   categories: z.array(z.object({ id: z.enum(CATEGORIES), label: z.string() })).describe('The categories the benchmark has, in the suite\'s order.'),
   matrix: z.array(matrixRowSchema).describe('One row per challenge, in the benchmark\'s order.'),
   files: filesLineSchema.nullable().describe('The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge.'),
+  regressions: regressionsSchema.nullable().describe('The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge.'),
 });
 export class ScorecardResponseDto extends createZodDto(scorecardSchema) {}
 export type Scorecard = z.infer<typeof scorecardSchema>;

@@ -187,7 +187,7 @@ describe('the rendered PDF', () => {
     const read = readPdf(await renderPdfBuffer(buildBenchmarkReportDefinition(report)));
     const all = text(read.text);
     // The Files section is there only for a benchmark with a file challenge (#1161, benchmark-files-line.spec.ts).
-    for (const h of Object.values(BENCHMARK_REPORT_SECTIONS).filter((x) => x !== BENCHMARK_REPORT_SECTIONS.files)) expect(all).toContain(h);
+    for (const h of Object.values(BENCHMARK_REPORT_SECTIONS).filter((x) => x !== BENCHMARK_REPORT_SECTIONS.files && x !== BENCHMARK_REPORT_SECTIONS.regressions)) expect(all).toContain(h);
     expect(read.outline).toEqual(expect.arrayContaining(['Benchmark report', 'Ranking', 'Method']));
     expect(read.info).toMatchObject({ Title: expect.stringMatching(/^Benchmark report: /), Author: 'Hexactra' });
     expect(all).toContain('Economy');

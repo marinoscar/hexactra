@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 
 import { CHALLENGES } from './challenges';
-import { CAPABILITIES, type Capability, type Challenge, type Seed, type Suite } from './types';
+import { CAPABILITIES, LESSONS_CATEGORY, type Capability, type Challenge, type Seed, type Suite } from './types';
 
 /**
  * The suite. Version 1 was the ten starter challenges (#740); version 2 adds the second pack (#745): twelve challenges and two
@@ -56,6 +56,7 @@ export function suiteProblems(suite: Suite = SUITE): string[] {
     if (!c.title.trim()) problems.push(`${c.id}: no title`);
     if (typeof c.site?.handle !== 'function') problems.push(`${c.id}: no site`);
     for (const r of c.requires ?? []) if (!(CAPABILITIES as readonly string[]).includes(r)) problems.push(`${c.id}: unknown capability ${r}`);
+    problems.push(...originProblems(c));
   }
   return problems;
 }
@@ -67,4 +68,21 @@ export function suiteProblems(suite: Suite = SUITE): string[] {
  */
 export function sameSuite(a: { suiteKey: string; suiteVersion: number }, b: { suiteKey: string; suiteVersion: number }): boolean {
   return a.suiteKey === b.suiteKey && a.suiteVersion === b.suiteVersion;
+}
+
+/**
+ * Why a challenge's origin is not well formed (E61.1, #1386); empty when it is. A `lessons` challenge must name the issue that fixed
+ * the owner-run failure it rebuilds and the lesson in one sentence; `run`, when given, is an owner run id's first 8 hex characters. A
+ * challenge of another category has no origin.
+ */
+export function originProblems(c: Pick<Challenge, 'id' | 'category' | 'origin'>): string[] {
+  const o = c.origin;
+  if (c.category !== LESSONS_CATEGORY) return o ? [`${c.id}: only a lessons challenge has an origin`] : [];
+  if (!o) return [`${c.id}: a lessons challenge needs an origin (issue, run, lesson)`];
+  const problems: string[] = [];
+  if (!Number.isInteger(o.issue) || o.issue <= 0) problems.push(`${c.id}: the origin's issue must be a positive issue number`);
+  if (o.run !== undefined && !/^[0-9a-f]{8}$/.test(o.run)) problems.push(`${c.id}: the origin's run must be 8 lower-case hex characters (a run id's prefix)`);
+  const lesson = o.lesson?.trim() ?? '';
+  if (!lesson || lesson.length > 240 || /[\r\n]/.test(lesson)) problems.push(`${c.id}: the origin's lesson must be one sentence of at most 240 characters`);
+  return problems;
 }

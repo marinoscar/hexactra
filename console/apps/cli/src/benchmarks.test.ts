@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { benchmarkRequest, benchmarksCommand, setBenchmarkExportTarget, setBenchmarkPollMs } from './benchmarks.command.js';
-import { comparisonText, deltaLine, exportFilename, filesText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
+import { comparisonText, deltaLine, exportFilename, filesText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
 import { setConsoleApiFactory } from './console-api.js';
 
 resetCliForTests();
@@ -97,6 +97,7 @@ const SUITE: SuiteView = {
     { id: 'navigation', label: 'Navigation' },
     { id: 'forms', label: 'Forms' },
     { id: 'files', label: 'Files' },
+    { id: 'lessons', label: 'Lessons from real runs' },
   ],
   challenges: [
     { id: 'nav-lookup', title: "Find an order's status", category: 'navigation', difficulty: 1, requires: [], supported: true, missing: [], confirmRiskyActions: false },
@@ -334,6 +335,59 @@ describe('the Files line and unsupported file trials (#1161)', () => {
     expect(trialLines([out])).toEqual([expect.stringMatching(/^ {2}file-download +Thorough +#1 {2}unsupported \(unsupported\)/), `      not attempted: ${NODE}`]);
     expect(unsupportedReason(trial())).toBeNull();
     expect(trialLines([trial()])).toHaveLength(1);
+  });
+});
+
+describe('the Regressions section (E61.1, #1386)', () => {
+  const REG: NonNullable<ScorecardView['regressions']> = {
+    challenges: [
+      {
+        challengeId: 'auth-late-focus',
+        title: 'Sign in when the password field focuses late',
+        origin: { issue: 1379, run: 'c6b48216', lesson: 'x', url: 'https://github.com/marinoscar/hexactra/issues/1379' },
+        cells: [
+          { policyRef: 'builtin:economy', passes: 3, judged: 3, outcome: 'pass', failedChecks: [] },
+          { policyRef: 'builtin:thorough', passes: 2, judged: 3, outcome: 'mixed', failedChecks: ['input:password-os'] },
+        ],
+      },
+    ],
+    failedTrials: 1,
+    judged: 6,
+    passed: false,
+  };
+
+  it('prints each lesson per policy, a regression in capitals, near the top of show', () => {
+    const policies = scorecard().policies;
+    expect(regressionsText({ regressions: REG, policies })).toEqual([
+      '',
+      'Regressions  (1 lesson; must stay at 100%): REGRESSIONS 1: a fixed owner-run failure is back',
+      '  auth-late-focus              #1379 run c6b48216',
+      `    ${policies.find((p) => p.ref === 'builtin:economy')!.label.padEnd(22)} passed 3 of 3`,
+      `    ${(policies.find((p) => p.ref === 'builtin:thorough')?.label ?? 'builtin:thorough').padEnd(22)} REGRESSED 1 of 3: input:password-os`,
+    ]);
+    const text = scorecardText(benchmark(), scorecard({ regressions: REG }));
+    expect(text.indexOf(regressionsText({ regressions: REG, policies })[1]!)).toBeLessThan(text.findIndex((l) => l.startsWith('#1 ')));
+    expect(regressionsText({ regressions: { ...REG, failedTrials: 0, passed: true }, policies })[1]).toBe('Regressions  (1 lesson; must stay at 100%): every lessons trial passed');
+    expect(regressionsText({ policies })).toEqual([]);
+    expect(scorecardText(benchmark(), scorecard({ regressions: null }))).toEqual(scorecardText(benchmark(), scorecard()));
+  });
+
+  it('run --category lessons runs the lessons challenges only; an unknown or empty category is refused', async () => {
+    const suite: SuiteView = {
+      ...SUITE,
+      challenges: [...SUITE.challenges, { id: 'auth-late-focus', title: 'Late focus', category: 'lessons', difficulty: 2, requires: [], supported: true, missing: [], confirmRiskyActions: false }],
+    };
+    const { seen } = fakeConsole((u, init) => {
+      if (u.pathname === '/api/benchmarks/suite') return { body: suite };
+      if (u.pathname === '/api/benchmarks' && init?.method === 'POST') return { status: 201, body: benchmark({ status: 'queued' }) };
+      return undefined;
+    });
+    await run('benchmarks', 'run', '--policy', 'builtin:economy', '--category', 'lessons');
+    expect(seen.find((s) => s.method === 'POST')!.body).toEqual({ policies: [{ ref: 'builtin:economy' }], challengeIds: ['auth-late-focus'], profile: 'default' });
+    expect(await benchmarkRequest({ policy: ['builtin:economy'], challenge: ['nav-lookup', 'auth-late-focus'], category: ['lessons'] })).toMatchObject({ challengeIds: ['nav-lookup', 'auth-late-focus'] });
+    await expect(benchmarkRequest({ policy: ['builtin:economy'], category: ['nope'] })).rejects.toThrow(/--category nope: not a category of the suite/);
+    fakeConsole((u) => (u.pathname === '/api/benchmarks/suite' ? { body: SUITE } : undefined));
+    await expect(benchmarkRequest({ policy: ['builtin:economy'], category: ['lessons'] })).rejects.toThrow(/has no challenge in it yet/);
   });
 });
 

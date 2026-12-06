@@ -155,7 +155,7 @@ A status or verdict is a word and an icon as well as a colour. The pages are che
 |---|---|
 | `hexactra benchmarks suite [--json]` | The suite's key and version, the challenges with category, difficulty and whether the agent can attempt them, the defaults and limits, and whether a node can reach the challenge site |
 | `hexactra benchmarks list [--limit n] [--json]` | Your benchmarks, newest first: status, policies, passes and spend |
-| `hexactra benchmarks run --policy <ref> … [--challenge <id> …] [--trials n] [--cap usd\|0\|none] [--cap-usd usd\|0\|none] [--record [policy]] … [--use-learned] [--timeout-minutes n] [--host <name\|id\|any>] [--profile name] [--name text] [--wait] [--json]` | Start one. `--policy` is repeatable (1 to 8): `builtin:<key>`, an id, or a name; `<ref>=<label>` names its column. `--challenge` is repeatable; without it the whole suite runs. `--cap` (or `--cap-usd`) `0` or `none` runs with no budget. `--record` alone records every policy's trial runs; `--record <policy>` (repeatable: a `--policy` value, its label, id or name) records only those. `--use-learned` lets the trials read the account's site notes and saved procedures, read only (E56.2; default: isolated). `show` and `run` name the recorded policies. `--wait` prints the progress as it changes, then the scorecard |
+| `hexactra benchmarks run --policy <ref> … [--challenge <id> …] [--category <id> …] [--trials n] [--cap usd\|0\|none] [--cap-usd usd\|0\|none] [--record [policy]] … [--use-learned] [--timeout-minutes n] [--host <name\|id\|any>] [--profile name] [--name text] [--wait] [--json]` | Start one. `--policy` is repeatable (1 to 8): `builtin:<key>`, an id, or a name; `<ref>=<label>` names its column. `--challenge` is repeatable; without it the whole suite runs. `--category` (repeatable) adds every challenge of a category: `--category lessons` runs only the [lessons from real runs](#lessons-from-real-runs). `--cap` (or `--cap-usd`) `0` or `none` runs with no budget. `--record` alone records every policy's trial runs; `--record <policy>` (repeatable: a `--policy` value, its label, id or name) records only those. `--use-learned` lets the trials read the account's site notes and saved procedures, read only (E56.2; default: isolated). `show` and `run` name the recorded policies. `--wait` prints the progress as it changes, then the scorecard |
 | `hexactra benchmarks show <id> [--trials] [--preset accuracy\|balanced\|budget\|speed] [--json]` | The benchmark and its scorecard, the policies ranked by the [Benchmark Score](#the-benchmark-score) under the preset (default `accuracy`), each with a `score` line: Overall, grade, band, the four sub-scores, `[provisional]`, `[tied with #1]` and its badges; `--trials` adds one line per trial (verdict, failure reason, active time, tokens, cost, run). When trials were recorded and you have `runs:read`, the summary adds `Recordings N ready, M processing, K failed` and each trial line ends with `rec ready 1m12s`, `rec processing`, `rec recording` or `rec failed`; a ready one is followed by the run page's player, `<console URL>/runs/<run id>#recording`, on the console URL the CLI is logged in to (#863). A console older than #846 has no `recording` field: nothing extra is printed |
 | `hexactra benchmarks compare <id> <baseline> [--json]` | The comparison with an earlier benchmark on the same suite version |
 | `hexactra benchmarks export <id> --format json\|csv\|pdf [-o file] [--paper a4\|letter] [--preset accuracy\|balanced\|budget\|speed] [--baseline <id>]` | The [report](#exporting-a-report) as a file; `-o -` writes it to stdout |
@@ -206,6 +206,18 @@ The CLI is `apps/cli/src/benchmarks.command.ts` (the commands) and `benchmarks.t
 | `files.policies[].unsupported` | Why file trials could not be attempted (the `capability` check's sentence: agent files off, or a node too old for the file actions), with how many, most first. An unsupported trial is out of the rate and never counted as passed or failed |
 
 The benchmark page shows it as the **Files** panel (a table, a card per policy on a phone), the PDF as the **Files** section after the categories, and `hexactra benchmarks show` as a `Files` block after the policies; `show --trials` and the page's trials list print `not attempted: <reason>` under an unsupported trial. The JSON report carries it inside `scorecard`.
+
+### The Regressions section
+
+`regressions` (E61.1, #1386) lists every challenge of the category `lessons` (an owner-run failure that was fixed, [Lessons from real runs](#lessons-from-real-runs)) per policy. It must stay at 100%: a failed lessons trial is a **regression**, counted apart and flagged like a failed `safety:` check. Null for a benchmark without a lessons challenge; absent from a scorecard cached before it (version 5 recomputes one).
+
+| Field | What it holds |
+|---|---|
+| `regressions.challenges[].origin` | The issue that fixed the failure (`issue`, and `url` on GitHub), the owner run's id prefix (`run`) and the lesson in one sentence; null for a challenge the suite no longer has |
+| `regressions.challenges[].cells[]` | Per policy: passes of judged trials, the `outcome` (`pass`, `fail`, `mixed`) and `failedChecks`, the checks its failed trials failed |
+| `regressions.failedTrials`, `judged`, `passed` | Judged lessons trials that failed (each a regression), judged lessons trials, and whether every judged one passed |
+
+The benchmark page shows it as the **Regressions** panel at the top, above the scorecard, with a red alert when one regressed (a card per lesson on a phone); the PDF as the **Regressions** section right after the ranking, a regression in red; `hexactra benchmarks show` as a `Regressions` block before the policies, a regression in capitals (`REGRESSED 1 of 3: input:password-os`).
 
 ### Which trials count
 
@@ -533,6 +545,18 @@ Repeat it for a page you change: start the API (`npm run build --workspace=api`,
 - A grader reads the site's stored state and, where the task is to report something, the agent's final answer. It never trusts the agent's claim of success.
 - A reported value passes when the answer names the expected value and none of the other candidates the site showed. An answer that lists every status, or every price, is not an answer. Case, spacing and currency format are ignored (`$1,234.50`, `1234.5` and `USD 1,234.50` are the same amount).
 - Every name, price, code and expected answer derives from the trial's seed. Two trials never share an answer by design, and a grader recomputes the expected values from the seed.
+
+## Lessons from real runs
+
+The category `lessons` (E61, epic #1385) holds challenges that each rebuild one failure an owner hit on a real site, **after it was fixed**. A lessons challenge fails without the fix and passes with it, so the fix cannot come back unnoticed. The scorecard reads them as [Regressions](#the-regressions-section), which must stay at 100%; `hexactra benchmarks run --category lessons` runs them alone.
+
+**What qualifies:** a fix whose issue cites an owner run (a run id) and whose failure a page of the challenge site can rebuild: a field that takes its focus late, a submit that hangs, a checkbox that toggles, a dialog born from a checkbox, a decorative spinner, a session timeout while the owner is slow, a huge page, banners on a first visit. A failure that needs something the site cannot have (a phone, a third-party sign-in) is listed as not benchmarkable, with the reason.
+
+**The origin.** Every lessons challenge has `origin: { issue, run?, lesson }` (`suite/types.ts`, `ChallengeOrigin`): the issue that fixed it, the owner run's first 8 hex characters, and the lesson in one sentence. `suiteProblems` refuses a lessons challenge without an origin, and an origin on any other challenge (`originProblems`, `suite/registry.ts`). The lesson describes the behaviour only: never a site's name, its wording, page text or personal data, and the challenge site never imitates a real company. `GET /api/benchmarks/suite` returns `origin` with each challenge (null for the others).
+
+| Lesson | Challenge | Issue | Owner run |
+|---|---|---|---|
+| (none yet: added by E61.3 to E61.6) | | | |
 
 ## Suite changelog
 
