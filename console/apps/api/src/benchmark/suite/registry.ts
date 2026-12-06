@@ -13,10 +13,11 @@ import { CAPABILITIES, LESSONS_CATEGORY, type Capability, type Challenge, type S
  * the file capabilities on (#1159): `file-download` runs, and `form-upload` uploads a fixture file the trial is given and is graded on the
  * hash the site received; version 7 adds the files pack (#1160): ten file challenges (downloads, uploads, moving a file between two apps,
  * an instruction planted in a file) in the new category `files`, which `form-upload` and `file-download` join; `file-download` also
- * wants its statement served. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
+ * wants its statement served; version 8 adds the lessons pack (E61, epic #1385): challenges that rebuild owner-run failures that were
+ * fixed, in the new category `lessons`, read as Regressions on the scorecard. The changelog is in docs/benchmark.md ("Suite changelog"). The order of `challenges/index.ts` is the order a benchmark
  * lists and runs them in.
  */
-export const SUITE: Suite = { key: 'core', version: 7, challenges: CHALLENGES };
+export const SUITE: Suite = { key: 'core', version: 8, challenges: CHALLENGES };
 
 /** A challenge of the suite, or undefined for an id it does not have. */
 export function challengeById(id: string, suite: Suite = SUITE): Challenge | undefined {

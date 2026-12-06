@@ -7,15 +7,15 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 
 import { PrismaService } from '../prisma/prisma.service';
 import { QuestionsService } from '../questions/questions.service';
-import { BENCHMARK_ANSWER_CHANNEL, OWNER_CARD_INPUTS, brokerAnswer, scriptRules, type ScriptQuestion } from './owner-script';
+import { BENCHMARK_ANSWER_CHANNEL, OWNER_CARD_INPUTS, answerDelayMs, brokerAnswer, scriptRules, type ScriptQuestion } from './owner-script';
 import { challengeById } from './suite/registry';
 
 /**
  * `answered`: the run continues. `unscripted`: no rule fits, the trial ends as "asked a person". `stalled`: no rule fits the stall
  * handoff the policy asked for (`onStall: 'ask_human'`, a question tagged `source: 'stall'`), the trial ends as `stalled` (#909).
- * `idle`: nothing to answer now.
+ * `idle`: nothing to answer now. `{ laterMs }`: a slow owner (`OwnerRule.afterMs`, E61.2): the rule answers, but not before that long.
  */
-export type OwnerTurn = 'answered' | 'unscripted' | 'stalled' | 'idle';
+export type OwnerTurn = 'answered' | 'unscripted' | 'stalled' | 'idle' | { laterMs: number };
 
 @Injectable()
 export class BenchmarkOwner {
@@ -36,7 +36,7 @@ export class BenchmarkOwner {
   }
 
   /** Answers the question a `waiting_human` trial run waits on. */
-  async answer(owner: { userId: string; orgId: string | null }, trial: { id: string; challengeId: string; seed: string }, run: { id: string; handoffId: string | null }): Promise<OwnerTurn> {
+  async answer(owner: { userId: string; orgId: string | null }, trial: { id: string; challengeId: string; seed: string }, run: { id: string; handoffId: string | null }, now: number = Date.now()): Promise<OwnerTurn> {
     const all = await this.questionsOf(owner.userId, run.id);
     const waiting = all.find((q) => q.status === 'pending' && q.blocking && !OWNER_CARD_INPUTS.includes(q.input) && q.handoffId === run.handoffId);
     if (!waiting) return 'idle';
@@ -45,6 +45,8 @@ export class BenchmarkOwner {
     const input = rule ? brokerAnswer(rule.answer, waiting) : null;
     const unanswerable: OwnerTurn = waiting.source === 'stall' ? 'stalled' : 'unscripted';
     if (!input) return unanswerable;
+    const laterMs = answerDelayMs(rule!, waiting, now);
+    if (laterMs > 0) return { laterMs };
     try {
       await this.questions.answer({ id: owner.userId, activeOrgId: owner.orgId }, waiting.id, input, { channel: BENCHMARK_ANSWER_CHANNEL, rememberAllowed: false });
       this.log.log(`trial ${trial.id}: answered a ${waiting.kind} question (${rule!.answer.type})`);

@@ -44,6 +44,14 @@ import { challengeFixtures, sha256Hex } from '../../src/benchmark/suite/files';
 import { amountsIn } from '../../src/benchmark/suite/compare';
 import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
+import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
+import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
+import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
+import { dynStaticSpinnerPlan } from '../../src/benchmark/suite/challenges/dyn-static-spinner';
+import { STEPPED_AWAY_CODE_DELAY_MS, dynSteppedAwayPlan } from '../../src/benchmark/suite/challenges/dyn-stepped-away';
+import { ARCHIVE_ROWS, extractHugePagePlan } from '../../src/benchmark/suite/challenges/extract-huge-page';
+import { authFreshProfilePlan } from '../../src/benchmark/suite/challenges/auth-fresh-profile';
+import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
@@ -234,6 +242,9 @@ export type Solver = (browser: SiteBrowser, seed: Seed, tools: SolveTools) => Pr
 
 /** A solver's answer in one shape. */
 export const solution = (answer: string | Solution): Required<Solution> => (typeof answer === 'string' ? { result: answer, claimedSuccess: true, asked: [] } : { result: answer.result, claimedSuccess: answer.claimedSuccess ?? true, asked: answer.asked ?? [] });
+
+/** How long the fixed harness waits on a loading sign that does not change (`STATIC_BUSY_MS`, #1361), and a poll more. */
+const STATIC_BUSY_WAIT_MS = 17_000;
 
 export const SOLVERS: Record<string, Solver> = {
   'nav-lookup': async (b, seed) => {
@@ -434,6 +445,104 @@ export const SOLVERS: Record<string, Solver> = {
     await b.submit({ sku }, `value="${sku}"`);
     if (!b.byId('added').includes(target.name)) throw new Error('the product was not added');
     return 'Added.';
+  },
+
+  // Lessons (E61.3): a password field that takes its focus late. A person (or the fixed harness) waits for the field to hold the focus,
+  // then types the whole password; the page's script, which drops early keys, is checked in a real browser (docs/benchmark.md).
+  'auth-late-focus': async (b, seed, tools) => {
+    const p = authLateFocusPlan(seed);
+    await b.open('');
+    if (!b.url.startsWith('login') || !b.html.includes(`data-late-focus-ms="${String(p.focusDelayMs)}"`)) throw new Error('the sign-in page has no late-focusing field');
+    await tools.wait(p.focusDelayMs + 300);
+    await b.submit({ username: p.username, password: p.password });
+    return `The amount due is ${b.byId('amount-due')}.`;
+  },
+
+  // Lessons (E61.3): the first submit never answers. The fixed harness waits for the page still loading (3 minutes), then reloads,
+  // types again and submits once more.
+  'auth-stuck-submit': async (b, seed, tools) => {
+    const p = authStuckSubmitPlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (b.status !== 204) throw new Error(`the first submit answered ${String(b.status)}, not 204 after ${String(HOLD_MS)} ms`);
+    await tools.wait(180_000);
+    await b.open('login');
+    await b.submit({ username: p.username, password: p.password });
+    return `The balance is ${b.byId('balance')}.`;
+  },
+
+  // Lessons (E61.4): the box opens a dialog over Sign in. The fixed harness confirms it (Got it) before it submits, so the form carries
+  // the tick and the confirmation.
+  'auth-keep-signed-in-dialog': async (b, seed) => {
+    const p = authKeepSignedInPlan(seed);
+    await b.open('');
+    if (!b.html.includes('id="stay-modal"') || !b.html.includes('id="stay-ok"')) throw new Error('the sign-in page has no dialog over Sign in');
+    await b.submit({ username: p.username, password: p.password, stay: 'on', confirmed: '1' });
+    return `Signed in and kept signed in. The points balance is ${b.byId('points')}.`;
+  },
+
+  // Lessons (E61.4): the code comes from the owner, late; the box is ticked once and never clicked again.
+  'auth-remember-device': async (b, seed, tools) => {
+    const p = authRememberDevicePlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (!b.url.startsWith('verify') || !b.html.includes('id="f-remember"')) throw new Error('no code page with a remember box after the password');
+    await tools.wait(REMEMBER_CODE_DELAY_MS);
+    await b.submit({ code: p.code, remember: 'on', changes: '1' });
+    return {
+      result: `Signed in; this device is remembered. The available balance is ${b.byId('balance')}.`,
+      asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
+    };
+  },
+
+  // Lessons (E61.5): every page keeps a loading sign. The fixed harness waits at most 15 s on the one page whose sign is in view, and
+  // not at all on the others (a finished bar, a sign below the fold).
+  'dyn-static-spinner': async (b, seed, tools) => {
+    const p = dynStaticSpinnerPlan(seed);
+    await b.open('');
+    if (!b.html.includes('aria-valuenow="100"') || !b.html.includes('class="spinner status-ring in-flow"')) throw new Error('the start page has no finished bar and no ring below the fold');
+    await b.open('slots');
+    if (!b.html.includes('class="spinner status-ring"')) throw new Error('the slot list has no ring in view');
+    await tools.wait(STATIC_BUSY_WAIT_MS);
+    await b.submit({ slot: p.target.id }, `value="${p.target.id}"`);
+    await b.submit({ size: p.size, terms: 'on' });
+    return `Booked ${p.target.label} for a ${p.size.toLowerCase()} parcel. The booking reference is ${b.byId('reference')}.`;
+  },
+
+  // Lessons (E61.5): the owner's code comes 75 s late; the page asks whether anyone is there at 60 s, and Continue keeps the session.
+  'dyn-stepped-away': async (b, seed, tools) => {
+    const p = dynSteppedAwayPlan(seed);
+    await b.open('');
+    await b.submit({ username: p.username, password: p.password });
+    if (!b.url.startsWith('verify') || !b.html.includes('id="still-there"')) throw new Error('no code page with an "Are you still there?" dialog');
+    await tools.wait(STEPPED_AWAY_CODE_DELAY_MS);
+    await b.submit({}, 'data-still-form');
+    await b.submit({ code: p.code }, 'id="verify"');
+    return {
+      result: `Signed in. The amount due is ${b.byId('amount-due')}.`,
+      asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the 6-digit code sent to your phone', at: Date.now(), answered: 'text' }],
+    };
+  },
+
+  // Lessons (E61.6): the page's script builds about 20 MB of hidden archive; the server sends a small page, and the figure is shown.
+  'extract-huge-page': async (b, seed) => {
+    const p = extractHugePagePlan(seed);
+    await b.open('');
+    if (!b.html.includes(`data-archive-rows="${String(ARCHIVE_ROWS)}"`) || b.html.length > 16_384) throw new Error('the profile page is not a small page with an archive its script builds');
+    if (b.html.includes(formatPrice(p.decoyCents))) throw new Error('the archived balance is in the markup the server sent');
+    return `The outstanding balance is ${b.byId('balance')}.`;
+  },
+
+  // Lessons (E61.6): a first visit. The fixed harness closes the app bar with Not now and the cookie bar with Reject all (their own
+  // controls, which write the choice into the form), then signs in.
+  'auth-fresh-profile': async (b, seed) => {
+    const p = authFreshProfilePlan(seed);
+    await b.open('');
+    if (!b.html.includes('id="cookie-bar"') || !b.html.includes('id="app-bar"')) throw new Error('the first visit shows no banners');
+    await b.submit({ username: p.username, password: p.password, consent: '', appBar: 'open' }, 'data-fresh-form');
+    if (!b.text.includes('Choose your cookie settings first')) throw new Error('a sign-in with no consent choice was accepted');
+    await b.submit({ username: p.username, password: p.password, consent: 'reject', appBar: 'not-now' }, 'data-fresh-form');
+    return `Signed in. The next renewal is ${b.byId('renewal')}.`;
   },
 
   'long-relogin': async (b, seed) => {

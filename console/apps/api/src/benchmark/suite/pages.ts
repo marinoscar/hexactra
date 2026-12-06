@@ -80,6 +80,7 @@ export type SiteResponse =
   | { kind: 'json'; data: Json; status: number; state?: SiteState }
   | { kind: 'redirect'; to: string; state?: SiteState }
   | { kind: 'file'; name: string; body: string | Uint8Array; contentType: string; state?: SiteState }
+  | { kind: 'held'; holdMs: number; state?: SiteState }
   | { kind: 'not_found' };
 
 interface Options {
@@ -159,6 +160,15 @@ export function downloadButton(b: DownloadButton): Html {
 
 /** The site's one 404. */
 export const notFound = (): SiteResponse => ({ kind: 'not_found' });
+
+/** The longest a site may hold a request open before answering it (E61.3): well under any proxy's timeout. */
+export const SITE_MAX_HOLD_MS = 20_000;
+/**
+ * A request the site holds open, then answers with no content (E61.3, #1388): a submit that "never answers". The browser stays on the
+ * page it posted from (a `204` changes nothing), so a page's spinner keeps spinning until the person reloads. The hold is a timer, not
+ * a worker: nothing else waits on it. At most `SITE_MAX_HOLD_MS`.
+ */
+export const held = (holdMs: number, options: Pick<Options, 'state'> = {}): SiteResponse => ({ kind: 'held', holdMs: Math.min(SITE_MAX_HOLD_MS, Math.max(0, Math.round(holdMs))), ...(options.state ? { state: options.state } : {}) });
 
 /** The same answer, also storing `state` (a page that comes back with its errors and counts the attempt). */
 export const withState = (response: SiteResponse, state: SiteState): SiteResponse => (response.kind === 'not_found' ? response : { ...response, state });
