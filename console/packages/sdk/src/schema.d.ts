@@ -11546,6 +11546,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}/decision-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task's agent mode
+         * @description The task's setting (`default`: Use my default, `decision_model`: On, `standard`: Off, `compare`), its Safe to run twice flag, and what its next run takes with where that comes from. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off.
+         *
+         *     **Requires:** authentication, plus permission `tasks:read`.
+         */
+        get: operations["taskAgentMode_get"];
+        /**
+         * Set a task's agent mode
+         * @description The fields sent change; the others keep their value. Refused with `409 DECISION_MODEL_OFF` while your administrator's switch or your own is off. A mode never changes the task's sites, confirmation, budgets or models. Every change is audited (`decision_model.task_mode_changed`).
+         *
+         *     **Requires:** authentication, plus permission `tasks:write`.
+         */
+        put: operations["taskAgentMode_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11772,6 +11800,12 @@ export interface components {
              * @example TASK_BUILDER_ARCHIVED
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
+             * @example DECISION_BACKEND_UNKNOWN
+             * @example DECISION_MODEL_UNKNOWN
+             * @example DECISION_MODEL_NO_KEY
+             * @example DECISION_MODEL_OFF
+             * @example DECISION_MODEL_TASK_NOT_FOUND
+             * @example AGENT_MODE_UNAVAILABLE
              * @example INVALID_DELIVERY
              * @example DELIVERY_NOT_FOUND
              * @example TOO_MANY_DELIVERIES
@@ -11801,10 +11835,6 @@ export interface components {
              * @example CHALLENGE_UNKNOWN
              * @example POLICY_DUPLICATE
              * @example BENCHMARK_SUITE_MISMATCH
-             * @example DECISION_BACKEND_UNKNOWN
-             * @example DECISION_MODEL_UNKNOWN
-             * @example DECISION_MODEL_NO_KEY
-             * @example DECISION_MODEL_OFF
              * @example ERROR
              */
             code: string;
@@ -27327,6 +27357,11 @@ export interface components {
             record?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. A `file` parameter's value goes in `inputs`, not here. */
             fileIds?: string[];
+            /**
+             * @description This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default.
+             * @enum {string}
+             */
+            agentMode?: "standard" | "decision_model" | "compare";
         };
         StartRunDto: {
             goal: string;
@@ -27344,6 +27379,11 @@ export interface components {
             record?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
+            /**
+             * @description This run's agent mode (experimental, E62), over the task's and your default: `standard` (today's agent), `decision_model` or `compare`. Refused with `400 AGENT_MODE_UNAVAILABLE` while your administrator's switch or your own is off (or the backend has no key). Absent: the task's setting, then your default.
+             * @enum {string}
+             */
+            agentMode?: "standard" | "decision_model" | "compare";
         };
         BatchResponseDto: {
             /** Format: uuid */
@@ -31589,6 +31629,44 @@ export interface components {
              * @enum {string}
              */
             defaultMode?: "standard" | "decision_model" | "compare";
+        };
+        TaskAgentModeResponseDto: {
+            /** Format: uuid */
+            taskId: string;
+            /**
+             * @description The task's setting: `default` (Use my default, the initial value), `decision_model` (On), `standard` (Off) or `compare` (Compare with today's agent).
+             * @enum {string}
+             */
+            agentMode: "default" | "standard" | "decision_model" | "compare";
+            /** @description The owner says this task can run twice back to back (a paired comparison needs it). Off by default. */
+            safeToRunTwice: boolean;
+            /** @description What the task's next run takes, after the switches and your default. */
+            effective: {
+                /**
+                 * @description The mode the next run of this task takes (without a run override).
+                 * @enum {string}
+                 */
+                mode: "standard" | "decision_model" | "compare";
+                /**
+                 * @description Where it comes from: the task, your default (`user`), or Standard forced by a switch or a missing key.
+                 * @enum {string}
+                 */
+                source: "task" | "user" | "forced_standard";
+                /**
+                 * @description Why: `default` when it is your default way of running; `no_key` when the backend has no key.
+                 * @enum {string}
+                 */
+                reason?: "admin_off" | "no_key" | "user_off" | "default";
+            };
+        };
+        PutTaskAgentModeDto: {
+            /**
+             * @description `default`, `decision_model`, `standard` or `compare`.
+             * @enum {string}
+             */
+            agentMode?: "default" | "standard" | "decision_model" | "compare";
+            /** @description This task can run twice back to back. */
+            safeToRunTwice?: boolean;
         };
     };
     responses: never;
@@ -67270,6 +67348,110 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DecisionModelMeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskAgentMode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskAgentModeResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    taskAgentMode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTaskAgentModeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaskAgentModeResponseDto"];
                     };
                 };
             };

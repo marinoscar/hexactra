@@ -97,6 +97,10 @@ export type DecisionModelSettings = Schema<'DecisionModelMeResponseDto'>;
 export type DecisionModelAdminSettings = Schema<'DecisionModelAdminResponseDto'>;
 /** A Test of the decision backend: pass or fail, a closed code and the latency. */
 export type DecisionModelTest = Schema<'DecisionModelTestResponseDto'>;
+/** A task's agent mode (`GET|PUT /api/tasks/{id}/decision-model`, E62.8): its setting, Safe to run twice and what its next run takes. */
+export type TaskAgentMode = Schema<'TaskAgentModeResponseDto'>;
+/** A run's agent mode (E62.8): today's agent, the decision model, or the two compared. */
+export type AgentMode = 'standard' | 'decision_model' | 'compare';
 
 export interface DecisionModelClient {
   /** Your switch and default way of running. */
@@ -109,6 +113,10 @@ export interface DecisionModelClient {
   setAdmin(body: Schema<'PutDecisionModelAdminDto'>): Promise<DecisionModelAdminSettings>;
   /** One synthetic question to the backend (the saved one, or the one given). */
   test(body?: Schema<'DecisionModelTestBodyDto'>): Promise<DecisionModelTest>;
+  /** A task's agent mode (E62.8). 409 `DECISION_MODEL_OFF` while the administrator's switch or yours is off. */
+  task(taskId: string): Promise<TaskAgentMode>;
+  /** Set a task's agent mode (`default`, `decision_model`, `standard`, `compare`) or its Safe to run twice flag; the fields not given keep their value. */
+  setTask(taskId: string, body: Schema<'PutTaskAgentModeDto'>): Promise<TaskAgentMode>;
 }
 
 /** A file your agent holds (`GET /api/files`): metadata only. `name` is text a web page may have chosen: show it as text. */
@@ -169,8 +177,11 @@ export interface TasksClient {
   /** `schedules` (at most 10) creates the task with its schedules in one transaction; one invalid schedule creates nothing. */
   create(body: Schema<'CreateTaskDto'>): Promise<TaskWithSummary>;
   update(id: string, body: Schema<'UpdateTaskDto'>): Promise<Schema<'TaskResponseDto'>>;
-  /** Run a task now; `policyId` runs it under another policy for this run only. */
-  run(id: string, options?: { policyId?: PolicyRef }): Promise<Schema<'RunResponseDto'>>;
+  /**
+   * Run a task now; `policyId` runs it under another policy for this run only, `agentMode` (E62.8, experimental) in another agent mode
+   * (400 `AGENT_MODE_UNAVAILABLE` while the decision model is off for you).
+   */
+  run(id: string, options?: { policyId?: PolicyRef; agentMode?: AgentMode }): Promise<Schema<'RunResponseDto'>>;
   /**
    * What the task's finished runs returned (E39.5): `columns` are the task's outputs, `items` the runs newest first with their `values`
    * by key (a sensitive value reads `[hidden]`). Pass `nextCursor` back as `cursor`; `null` is the end. 404 for a task that is not yours.
@@ -210,8 +221,8 @@ export interface TaskImprovementsClient {
 }
 
 export interface RunsClient {
-  /** Run an ad-hoc goal; `policyId` picks the agent policy (default: yours). */
-  start(body: { goal: string; profile?: string; hostId?: string | null; hostFallback?: boolean; policyId?: PolicyRef }): Promise<Schema<'RunResponseDto'>>;
+  /** Run an ad-hoc goal; `policyId` picks the agent policy (default: yours), `agentMode` the agent mode (E62.8, experimental). */
+  start(body: { goal: string; profile?: string; hostId?: string | null; hostFallback?: boolean; policyId?: PolicyRef; agentMode?: AgentMode }): Promise<Schema<'RunResponseDto'>>;
   /** One page of runs, newest first (`envelope=1`): pass `nextCursor` back as `cursor`; `null` is the end. */
   list(query?: RunFilter & { cursor?: string; limit?: number; order?: 'desc' | 'asc' }): Promise<RunPage>;
   /** Delete one finished run, permanently. 409 `RUN_LIVE` for a queued, running, waiting or paused run: cancel it first. Needs `runs:delete`. */
@@ -353,7 +364,7 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
   const tasks: TasksClient = {
     create: (body) => data(api.POST('/api/tasks', { body })) as never,
     update: (id, body) => data(api.PATCH('/api/tasks/{id}', { params: { path: { id } }, body })) as never,
-    run: (id, o) => data(api.POST('/api/tasks/{id}/runs', { params: { path: { id } }, body: o?.policyId ? { policyId: o.policyId } : {} } as never)) as never,
+    run: (id, o) => data(api.POST('/api/tasks/{id}/runs', { params: { path: { id } }, body: { ...(o?.policyId ? { policyId: o.policyId } : {}), ...(o?.agentMode ? { agentMode: o.agentMode } : {}) } } as never)) as never,
     outputs: (id, query) => data(api.GET('/api/tasks/{id}/outputs', { params: { path: { id }, query: { ...query } } } as never)) as never,
     deliveries: (id) => data(api.GET('/api/tasks/{id}/deliveries', { params: { path: { id } } })) as never,
     testDelivery: (id, deliveryId) => data(api.POST('/api/tasks/{id}/deliveries/{deliveryId}/test', { params: { path: { id, deliveryId } } })) as never,
@@ -391,6 +402,8 @@ export function createConsoleClient(options: ConsoleClientOptions): ConsoleClien
     admin: () => data(api.GET('/api/admin/decision-model')) as never,
     setAdmin: (body) => data(api.PUT('/api/admin/decision-model', { body })) as never,
     test: (body) => data(api.POST('/api/admin/decision-model/test', { body: body ?? {} })) as never,
+    task: (id) => data(api.GET('/api/tasks/{id}/decision-model', { params: { path: { id } } })) as never,
+    setTask: (id, body) => data(api.PUT('/api/tasks/{id}/decision-model', { params: { path: { id } }, body })) as never,
   };
   const schedules: SchedulesClient = {
     preview: (body) => data(api.POST('/api/schedules/preview', { body })) as never,
