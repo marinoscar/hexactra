@@ -70,6 +70,10 @@ Web search (epic E50, [owner guide](docs/web-search.md), [threat model](docs/sec
 4. **No SDK.** A provider is called through `OutboundHttp`, or the platform AI service for an answer-type provider; never a provider SDK, and the hosted `web_search` tool only inside `apps/api/src/web-search/` (`test/architecture/hosted-web-search.spec.ts`).
 5. **No price as fact.** A cost is `estimatedCostPerCallUsd`, dated in a comment, overridable by the administrator, and shown as an estimate; never a price in the UI, a doc or a claim that web search is cheaper or faster than the browser until the benchmark measured it (#1040).
 
+## MANDATORY: Lessons from owner runs
+
+A fix whose issue cites an owner run (a run id) adds or extends a lessons challenge (category `lessons`, `origin: { issue, run, lesson }`) in the same epic, failing without the fix and passing with it, or its PR says why it cannot be benchmarked (a phone, a connected account, the node's window geometry). The challenge site stays generic: no site's name, wording, page text, personal data or secret from the run. How: [docs/benchmark.md, "Lessons from real runs"](docs/benchmark.md#lessons-from-real-runs) and "How to add a challenge"; the backfill of earlier epics is the table there (E61.9, #1394).
+
 ## MANDATORY: Knowledge Graph
 
 The Knowledge Graph (epic E46, [owner guide](docs/knowledge-graph.md), [threat model](docs/security-kgraph.md), [decision record](docs/decisions/knowledge-graph.md)) learns a saved task's procedure from the owner's own runs and replays it. It is experimental and off by default at four levels (deployment, user, task, run; the run level is not yet offered on the start-run form or API, #794). The engine is the package `@marinoscar/hexactra-kgraph` ([README](packages/hexactra-kgraph/README.md)); the host is `apps/api/src/kgraph/` and `apps/api/src/runner/host/kgraph/`. A later change must keep:
