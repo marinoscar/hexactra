@@ -50,3 +50,29 @@ A run can be started in another mode, for that run only: `agentMode` (`standard`
 3. Otherwise the run's own override wins, then the task's setting, then your default way of running.
 
 The run records which of these decided it (`run`, `task`, `user`, or `forced_standard` with the reason) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the task or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue). During the run, only the administrator's kill switch is read again, before every decision-model step.
+
+## In a run: the decision gate (E62.9)
+
+A run whose mode is `decision_model` or `compare` gets a **decision gate** before the LLM call of each round (`decisionRound`, `packages/hexactra-agent/src/decision-gate.ts`; the browser's side is `browserDecisionProfile`, `packages/hexactra-browser-agent/src/decision/gate.ts`). The API binds it only through `decisionGateFor` (`apps/api/src/runner/host/decision-port.ts`), which goes through `decisionPortFor`: a Standard run's snapshot has no `decisionModel` field, so nothing is constructed and the run is byte-identical (`runner-characterisation.db.spec.ts` passes unchanged).
+
+**Shadow first.** By default the gate only asks and records: the LLM still takes every step. A point acts only when the run's snapshot lists it in `decisionModel.live` (`'d1' | 'd2' | 'd3' | 'judge'`, empty by default; the calibration and benchmark issues set it). A shadow run's actions are exactly the Standard run's.
+
+**When it asks.** Every round, unless one of these sends the round straight to the LLM without asking:
+
+- no plan item is in progress (the decision model works only inside the LLM's current item);
+- the run has escalated, or is on its capable model;
+- the administrator's kill switch is off, or the backend has no key (read fresh every round: turning it off mid-run sends the next round to the LLM);
+- the decision model's last step did not land (D2 said no);
+- it has taken 6 steps in a row (the LLM looks again);
+- a stall was seen since the LLM last updated the plan;
+- the run is a benchmark baseline;
+- the LLM has something to read this round (a nudge, a warning, the owner's guidance), or a step's outcome is unknown, or a confirmation is waiting;
+- Stop or Pause is requested.
+
+**One call per round.** All questions go in one request: D1 (the next routine mark) asked twice with the options in two shuffled orders, "does it fit the plan item", D2 (did the last decision-model step land) and D3 (the page type). The call has a 1.5 s limit and is cancelled by Stop or Pause.
+
+**When it acts.** Only on a live D1 answer with p ≥ τ (from the thresholds table for the backend and model version, `DECISION_THRESHOLDS`; `openai/gpt-6-luna` is seeded with τ = 0.91, provisional until E62.7's calibration), the same answer in both orders, not `none`, a fit of at least 0.7, and a routine action: a click on a mark that is still a routine click, a scroll, or a short wait (only for a page D3 says is still loading, while D3 is live). A model version with no row in the table never acts (`not_calibrated`). Otherwise the round is the LLM's, and when the decision model was simply unsure the run log says so: "The decision model was unsure (p=0.62) between [14] and [22]."
+
+**Never commit-class, never typing.** The action runs through `executeTool` with every gate, exactly like the LLM's. A tool declared `commits`, or a call that would open an intent (a payment, a send, a typed secret), is refused before anything is sent and the round goes to the LLM; no option maps to typing, a field, a file chooser, a navigation or a secret. `apps/api/test/architecture/decision-gate.spec.ts` proves it, and that no gate reads a decision answer.
+
+**The record.** Every question asked is one row of `dm_decisions` (`run_id`, `user_id`, `round`, `seq`, `point` `d1|fits|d2|d3`, `backend`, `model`, `model_version`, `answer`, `p`, `agree`, `acted`, `hand_back`, `tool`, `latency_ms`, `live`): ids, values and numbers only, never the page state. The rows go with their run and with their owner. The usage of each call is counted by the backend adapter (`dm_run_usage`, `dm_usage_daily`). Who decided a step is a join on `seq`: a step with an acting row was the decision model's (`DecisionGateService.deciders`); `run_steps` has no column for it.
