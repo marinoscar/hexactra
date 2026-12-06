@@ -54,7 +54,7 @@ describe('the arm order (#1461)', () => {
   });
 
   it('with 2 arms, each runs first in half of each challenge\'s pairs (± 1), and in half of all of them (± 1)', () => {
-    for (const seed of [SEED, 'ffffffffffffffffffffffffffffffff', newArmOrder().seed]) {
+    for (const seed of [SEED, 'f'.repeat(32), newArmOrder().seed]) {
       for (const trials of [1, 2, 3, 4, 5]) {
         for (const c of CHALLENGES) {
           const per = firsts(seed, CHALLENGES, TWO, trials, c);
