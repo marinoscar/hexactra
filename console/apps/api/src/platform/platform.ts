@@ -39,6 +39,8 @@ import '../deliveries/deliveries.settings';
 import '../mail-triggers/mail-triggers.settings';
 import '../benchmark/benchmark.settings';
 import './storage.settings';
+// E62.3: the owner's round record switch (`decisionModel.captureRounds`); a stand-in namespace only while E62.15's is not registered.
+import '../decision-model/capture.settings';
 // Everything the enabled slices add to the registries (settings namespaces,
 // credential purposes, storage prefixes, notifications, onboarding steps...).
 // Before the first `forRoot()` below, and never from `onModuleInit`.

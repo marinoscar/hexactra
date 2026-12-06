@@ -142,6 +142,16 @@ const RISKY_WORDS: [RiskCategory, RegExp][] = [
   ['delete', /\bdelete[\s_-]*account\b/i],
 ];
 
+/**
+ * The old word list's category for a label, or null (#366): what `classifyTarget` falls back on when a target's kind cannot be read. The
+ * decision model's routine marks (E62.4) read it on every label, whatever the kind: a mark the gate would call risky when unsure is never
+ * one the decision model picks.
+ */
+export function riskyWordCategory(label: string | null | undefined): RiskCategory | null {
+  const l = normaliseTargetLabel(label);
+  return RISKY_WORDS.find(([, re]) => re.test(l))?.[0] ?? null;
+}
+
 /** A label as the gate compares it: lower-case, trademark signs gone, whitespace collapsed, end punctuation trimmed. */
 export function normaliseTargetLabel(label: string | null | undefined): string {
   return (label ?? '')

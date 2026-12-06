@@ -7,6 +7,7 @@ import type { ObserverPort } from './observer';
 import type { PicturePort } from './picture';
 import type { PolicyPort } from './policy';
 import type { QuestionPort } from './questions';
+import type { RoundStatePort } from './round-state';
 import type { RunStorePort } from './run-store';
 import type { TelemetryPort } from './telemetry';
 
@@ -27,4 +28,6 @@ export interface Ports {
   pictures?: PicturePort;
   /** Absent: nothing watches tool calls (E46.5). */
   observer?: ObserverPort;
+  /** Absent: no round is recorded (E62.3, the owner's opt-in masked capture). */
+  roundStates?: RoundStatePort;
 }

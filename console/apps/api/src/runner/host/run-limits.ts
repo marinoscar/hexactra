@@ -31,7 +31,7 @@ const BENCHMARK_TRIGGER = 'benchmark';
 
 /** `runs.context` of a trial run. Ids and the two limits: no token, no seed, no answer. */
 export interface BenchmarkRunContext {
-  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean; useLearned?: boolean };
+  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean; useLearned?: boolean; captureRounds?: boolean };
 }
 
 /** The context the benchmark's run starter writes. A trial without a site to visit cannot be made. */
@@ -39,7 +39,7 @@ export function benchmarkRunContext(v: BenchmarkRunContext['benchmark']): Benchm
   const allowedDomains = v.allowedDomains.map((d) => d.trim().toLowerCase()).filter(Boolean);
   if (allowedDomains.length === 0) throw new Error('A benchmark run needs the challenge site as its allowed site');
   // E56.2: written only when asked, so a trial of an isolated benchmark carries the same context as before.
-  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true, ...(v.useLearned === true ? { useLearned: true } : {}) } };
+  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true, ...(v.useLearned === true ? { useLearned: true } : {}), ...(v.captureRounds === true ? { captureRounds: true } : {}) } };
 }
 
 /** The limits of a benchmark trial run, or null for any other run. Fails closed: no readable site list means no site. */
@@ -71,6 +71,17 @@ export function benchmarkReadsLearned(run: Pick<LimitedRun, 'trigger' | 'context
   if (run.trigger !== BENCHMARK_TRIGGER) return false;
   const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: unknown }).benchmark : null;
   return Boolean(entry && typeof entry === 'object' && (entry as { useLearned?: unknown }).useLearned === true);
+}
+
+/**
+ * Whether an isolated benchmark trial keeps the masked round record (E62.3, #1398): only when its benchmark asked for it (`captureRounds` in
+ * the trial's context, written by the server's run starter), never from the owner's own switch. The record is the trial's own rows,
+ * deleted with its run; it reads nothing of the owner's.
+ */
+export function benchmarkCapturesRounds(run: Pick<LimitedRun, 'trigger' | 'context'>): boolean {
+  if (run.trigger !== BENCHMARK_TRIGGER) return false;
+  const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: unknown }).benchmark : null;
+  return Boolean(entry && typeof entry === 'object' && (entry as { captureRounds?: unknown }).captureRounds === true);
 }
 
 /** The run's own limits (an AI app's limits narrow them further, where they are used). */

@@ -142,6 +142,9 @@ model User {
   connections     Connection[]
   connectionFlows ConnectionFlow[]
 
+  // composed from app:decision-model-rounds.prisma
+  dmRoundStates DmRoundState[]
+
   // composed from app:decision-model-runs.prisma
   dmTaskSettings DmTaskSettings[]
   dmRuns         DmRun[]

@@ -8,6 +8,9 @@
 //   findings  one row per finding of a run (E52.6), computed from its steps with no model;
 //   steps     (only with `includeSteps`) one row per step: the tool, ok, phase, duration, the masked summary, arguments and
 //             reasoning, as the run's JSON trace has them.
+//   round_states (only with `includeSteps`, and only when one of the runs kept the masked round record, E62.3) one row per model
+//             round: the masked mark list it showed, the address without its query, the plan item in progress and the tier,
+//             joined to `steps` by `run_id` and `seq` (the round's steps are `seq` up to the next round's `seq`, exclusive).
 // The platform writes it as JSON, a zip of CSV files or XLSX, stores it, and serves it through a short-lived signed link
 // (`POST /api/exports`, `GET /api/exports/{id}`, `GET /api/exports/{id}/download`).
 //
@@ -290,6 +293,41 @@ const STEP_COLUMNS: ExportTable['columns'] = [
   { key: 'reasoning', label: 'Reasoning (masked)', type: 'string' },
 ];
 
+const ROUND_STATE_COLUMNS: ExportTable['columns'] = [
+  { key: 'run_id', label: 'Run id', type: 'string' },
+  { key: 'round', label: 'Round', type: 'number' },
+  { key: 'seq', label: 'First step of the round', type: 'number' },
+  { key: 'tier', label: 'Model tier', type: 'string' },
+  { key: 'url', label: 'Address without query (masked)', type: 'string' },
+  { key: 'plan_item_id', label: 'Plan item id', type: 'string' },
+  { key: 'plan_item', label: 'Plan item (masked)', type: 'string' },
+  { key: 'shown', label: 'Marks shown this round', type: 'boolean' },
+  { key: 'marks', label: 'Mark list (masked)', type: 'string' },
+  { key: 'created_at', label: 'At', type: 'datetime' },
+];
+
+/** Whether any of the runs kept a round record (E62.3): without one the file has no `round_states` table, as before. */
+async function hasRoundStates(ctx: ExportContext, ids: readonly string[]): Promise<boolean> {
+  for (const page of chunks(ids, 1_000)) {
+    const one = await ctx.db.dmRoundState.findFirst({ where: { runId: { in: [...page] }, userId: ctx.subjectId }, select: { id: true } });
+    if (one) return true;
+  }
+  return false;
+}
+
+async function* roundStateRows(ctx: ExportContext, ids: readonly string[]): AsyncGenerator<ExportRow> {
+  for (const runId of ids) {
+    const rows = (await ctx.db.dmRoundState.findMany({
+      where: { runId, userId: ctx.subjectId },
+      orderBy: { round: 'asc' },
+      take: MAX_STEPS_PER_RUN,
+      select: { round: true, seq: true, tier: true, url: true, planItemId: true, planItem: true, shown: true, marks: true, createdAt: true },
+    })) as { round: number; seq: number; tier: string; url: string | null; planItemId: string | null; planItem: string | null; shown: boolean; marks: string | null; createdAt: Date }[];
+    // Masked when stored; masked again on the way out, like the steps.
+    for (const r of rows) yield { run_id: runId, round: r.round, seq: r.seq, tier: r.tier, url: m(r.url), plan_item_id: r.planItemId, plan_item: m(r.planItem), shown: r.shown, marks: m(r.marks), created_at: iso(r.createdAt) };
+  }
+}
+
 async function* runRows(ctx: ExportContext, ids: readonly string[]): AsyncGenerator<ExportRow> {
   for (const page of chunks(ids, ctx.pageSize)) for (const r of await runsOf(ctx, page)) yield runDatasetRow(r);
 }
@@ -347,6 +385,8 @@ export const RUN_DATASET_EXPORT_SOURCE: ExportSource<RunDatasetRequest> = {
     yield { dataset: 'runs', title: 'Runs', columns: RUN_COLUMNS, rows: runRows(ctx, ids) };
     yield { dataset: 'findings', title: 'Findings', columns: FINDING_COLUMNS, rows: findingRows(ctx, ids) };
     if (req.includeSteps) yield { dataset: 'steps', title: 'Steps', columns: STEP_COLUMNS, rows: stepRows(ctx, ids) };
+    // E62.3: the masked round record, when one of these runs kept it; otherwise the file is exactly as before.
+    if (req.includeSteps && (await hasRoundStates(ctx, ids))) yield { dataset: 'round_states', title: 'Round states', columns: ROUND_STATE_COLUMNS, rows: roundStateRows(ctx, ids) };
   },
   fileName: (ctx, _req, ext) => `hexactra-runs-${ctx.now.toISOString().slice(0, 10)}.${ext}`,
 };
