@@ -138,6 +138,22 @@ export interface HarnessMemory {
   planFinishWarned?: boolean;
   /** How many times a tool was refused because a run on planning `always` had no plan yet (two at most). */
   planAsks?: number;
+  /** The decision gate's state (E62.9): only in a run whose host binds `ports.decision`; absent in every Standard run. */
+  decision?: DecisionMemory;
+}
+
+/** What the decision gate keeps between rounds and jobs (E62.9). Ids and counts only: never page text. */
+export interface DecisionMemory {
+  /** Decision-model steps in a row since the last LLM round. */
+  streak: number;
+  /** The last action of the run and who chose it, for D2 (a tool name and a mark number only). */
+  last: { tool: string; mark: number | null; ok: boolean | null; by: 'decision_model' | 'llm' } | null;
+  /** The last decision-model step failed, or D2 did not say yes to it: the next round is the LLM's. Cleared by an LLM round. */
+  notLanded: boolean;
+  /** The plan version at the last stall: no decision-model step until the LLM's plan is newer. Null: no stall yet. */
+  stallPlanVersion: number | null;
+  /** Calls that gave no answer (an error, a timeout, a refusal): counted, never surfaced to the run. */
+  errors: number;
 }
 
 /** A plan item's state (E60.1). */

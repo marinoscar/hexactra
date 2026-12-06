@@ -3,6 +3,7 @@
 import { offerTools } from './execute-tool';
 import { buildRoundText, buildStatus } from './input-builder';
 import type { LoopProfile, Observation } from './loop-profile';
+import { aroundLlmRound, decisionRound, noteDecisionStall, type DecisionRoundOutcome } from './decision-gate';
 import { countCall } from './model-call';
 import { cancelRun, closeRun, LOG_LINES, pauseFlag, pauseForPerson, pauseNow, respondToStall, takeOverInsteadOfFailing, wrapUp } from './outcomes';
 import { ModelUnavailable, type ModelRoute } from './ports';
@@ -52,8 +53,10 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     const warnings = memory.pendingWarnings ?? [];
     memory.pendingWarnings = [];
     // What the owner typed in the chat since the last chunk (#490). Each one is a `guidance` step of the trace (#541), masked; not an action.
+    let guided = false;
     if (run.conversationId) {
       const notes = await ports.store.takeGuidance();
+      guided = notes.length > 0;
       for (const g of notes) memory.log.push(`${GUIDANCE_PREFIX} ${clip(g, 1000)}`);
       for (const g of notes) await ctx.note('guidance', null, profile.summarizeGuidance(g));
     }
@@ -62,6 +65,8 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     // No visible progress over enough actions is judged here, where the new screenshot shows what changed.
     const boundaryStall = observePage(ctx.stall, policy.stall, observation.page);
     if (boundaryStall) {
+      // E62.9: no decision-model step until the LLM next updates the plan (nothing happens without `ports.decision`).
+      noteDecisionStall(ctx);
       const out = await respondToStall(ctx, profile, boundaryStall);
       if (out) return out;
       // The new tier's model may not take images.
@@ -94,6 +99,10 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     // E62.3: the owner's opt-in masked record of what this round shows the model. No port bound: nothing is built or called.
     if (ports.roundStates) await recordRoundState(ctx, profile, observation);
     await ctx.setActivity('thinking');
+    // E62.9: the decision gate, only while the host binds `ports.decision` (never in a Standard run). It may take this round's routine step
+    // through `executeTool`; otherwise (and always in shadow) the LLM decides, as below. Stop and Pause were checked above, and again in it.
+    const decided: DecisionRoundOutcome = ports.decision && profile.decision ? await decisionRound(ctx, profile, { observation, llmMustRead: Boolean(nudge) || warnings.length > 0 || guided }) : 'llm';
+    if (decided === 'halt') continue;
     const tierRoute = routeNow(ctx);
     const callTools = (withImage: boolean, route: ModelRoute) =>
       ports.telemetry.within(() =>
@@ -151,25 +160,28 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
     };
     let result: Awaited<ReturnType<typeof attempt>> | null = null;
     let tracedModel = tierRoute.label ?? ctx.tier;
-    try {
+    // The LLM round, unless the decision model took this round's step (E62.9).
+    if (decided !== 'acted') {
       try {
-        result = await attempt(tierRoute);
+        try {
+          result = await aroundLlmRound(ctx, () => attempt(tierRoute));
+        } catch (e) {
+          // The provider is down, overloaded or rate-limiting: this chunk once more on the tier's fallback model, then back to the primary (#405).
+          const fallback = e instanceof ModelUnavailable && policy.allowProviderFallback && !memory.onCapableModel ? ports.policy.routing.fallback(ctx.tier) : null;
+          if (!fallback || !(e instanceof ModelUnavailable)) throw e;
+          memory.log.push(`(The ${TIER_LABEL[ctx.tier]} model could not be reached (${e.code}): this round runs on its fallback model.)`);
+          ports.telemetry.modelFailed(rawError(e), tracedModel);
+          ports.telemetry.useFallback();
+          tracedModel = fallback.label ?? 'fallback';
+          await ctx.routing(tierRoute.label ?? ctx.tier, fallback.label ?? 'fallback', e.code, { kind: 'fallback', tier: ctx.tier });
+          result = await aroundLlmRound(ctx, () => attempt(fallback));
+        }
       } catch (e) {
-        // The provider is down, overloaded or rate-limiting: this chunk once more on the tier's fallback model, then back to the primary (#405).
-        const fallback = e instanceof ModelUnavailable && policy.allowProviderFallback && !memory.onCapableModel ? ports.policy.routing.fallback(ctx.tier) : null;
-        if (!fallback || !(e instanceof ModelUnavailable)) throw e;
-        memory.log.push(`(The ${TIER_LABEL[ctx.tier]} model could not be reached (${e.code}): this round runs on its fallback model.)`);
-        ports.telemetry.modelFailed(rawError(e), tracedModel);
-        ports.telemetry.useFallback();
-        tracedModel = fallback.label ?? 'fallback';
-        await ctx.routing(tierRoute.label ?? ctx.tier, fallback.label ?? 'fallback', e.code, { kind: 'fallback', tier: ctx.tier });
-        result = await attempt(fallback);
-      }
-    } catch (e) {
-      if (!(e instanceof StopLoop)) {
-        ports.telemetry.modelFailed(rawError(e), tracedModel);
-        await ctx.checkpoint();
-        throw rawError(e);
+        if (!(e instanceof StopLoop)) {
+          ports.telemetry.modelFailed(rawError(e), tracedModel);
+          await ctx.checkpoint();
+          throw rawError(e);
+        }
       }
     }
     // Another job took over the run in the middle of the chunk (E38.3): this job writes nothing more.
@@ -232,6 +244,7 @@ export async function runLoop(ctx: Ctx, profile: LoopProfile<Ctx>): Promise<RunO
       }
     }
     if (stalled) {
+      noteDecisionStall(ctx);
       const out = await respondToStall(ctx, profile, stalled);
       if (out) return out;
       await ctx.checkpoint();

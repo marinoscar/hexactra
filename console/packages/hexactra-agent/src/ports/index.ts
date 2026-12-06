@@ -5,6 +5,8 @@ export type { ClockPort, IdPort } from './clock';
 export type { ControlPort } from './control';
 export type { DecisionAnswer, DecisionChoiceQuestion, DecisionOption, DecisionPort, DecisionQuestion, DecisionResult, DecisionScoreQuestion, DecisionYesNoQuestion } from './decision';
 export { NONE_OPTION_ID } from './decision';
+export type { DecisionGatePort, DecisionHandBack, DecisionPoint, DecisionRecord, DecisionRecordPoint } from './decision-gate';
+export { DECISION_ASK_TIMEOUT_MS, DECISION_POINTS } from './decision-gate';
 export type { EventsPort } from './events';
 export type { ModelPort, ModelRequest, ModelResult, ModelRoute, ModelStep, ModelTool } from './model';
 export { ModelUnavailable } from './model';

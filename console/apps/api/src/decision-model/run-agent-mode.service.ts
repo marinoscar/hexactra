@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { DECISION_POINTS, type DecisionPoint } from '@marinoscar/hexactra-agent';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AGENT_MODES, AgentModeService, type AgentMode, type AgentModeReason, type AgentModeSource, type ResolvedAgentMode } from './resolve-agent-mode';
@@ -11,17 +12,23 @@ import { TaskAgentModeService } from './task-agent-mode.service';
 export interface SnapshotDecisionModel {
   mode: Exclude<AgentMode, 'standard'>;
   source: AgentModeSource;
+  /**
+   * The decision points that act in this run (E62.9): absent or empty, every point runs in shadow (asked and recorded, the LLM decides).
+   * Written by the issues that turn a point live (E62.10, E62.11); never by a page, a model or the owner's text.
+   */
+  live?: DecisionPoint[];
 }
 
 const SOURCES: readonly AgentModeSource[] = ['run', 'task', 'user', 'forced_standard'];
 
-/** A snapshot's `decisionModel`, read defensively: null when absent, malformed or Standard. */
+/** A snapshot's `decisionModel`, read defensively: null when absent, malformed or Standard. `live` keeps only known points, once each. */
 export function readSnapshotDecisionModel(snapshot: { decisionModel?: unknown } | null | undefined): SnapshotDecisionModel | null {
   const v = snapshot?.decisionModel as Partial<SnapshotDecisionModel> | null | undefined;
   if (!v || typeof v !== 'object') return null;
   if (v.mode !== 'decision_model' && v.mode !== 'compare') return null;
   if (!SOURCES.includes(v.source as AgentModeSource)) return null;
-  return { mode: v.mode, source: v.source as AgentModeSource };
+  const live = Array.isArray(v.live) ? DECISION_POINTS.filter((p) => (v.live as unknown[]).includes(p)) : [];
+  return { mode: v.mode, source: v.source as AgentModeSource, ...(live.length ? { live } : {}) };
 }
 
 /** The snapshot field for a resolved mode: absent (undefined) for Standard. */
