@@ -54,6 +54,7 @@ import { authFreshProfilePlan } from '../../src/benchmark/suite/challenges/auth-
 import { HOLD_MS, authStuckSubmitPlan } from '../../src/benchmark/suite/challenges/auth-stuck-submit';
 import { fileDownloadLookAlikePlan } from '../../src/benchmark/suite/challenges/file-download-look-alike';
 import { authGeneratedIdsPlan } from '../../src/benchmark/suite/challenges/auth-generated-ids';
+import { dynSlowFramesPlan } from '../../src/benchmark/suite/challenges/dyn-slow-frames';
 import type { UploadReader } from '../../src/benchmark/site/site.uploads';
 import type { AskedQuestion, Seed } from '../../src/benchmark/suite/types';
 
@@ -499,6 +500,22 @@ export const SOLVERS: Record<string, Solver> = {
       result: `Signed in. The points balance is ${b.byId('points')}.`,
       asked: [{ kind: 'credentials', input: 'credentials', prompt: 'Sign in to the rewards site', at: Date.now(), answered: 'credentials' }],
     };
+  },
+
+  // Lessons (E61.12): five clicks on pages that draw slowly; the fixed pointer path clicks in under a second each.
+  'dyn-slow-frames': async (b, seed, tools) => {
+    const p = dynSlowFramesPlan(seed);
+    await b.open('');
+    if (!b.html.includes(`data-frame-ms="${String(p.frameMs)}"`)) throw new Error('the page does not draw slowly');
+    const addon = /<input type="checkbox" name="(extra-\d+)"[^>]*> ([^<]+)<\/label>/g;
+    await tools.wait(2_000);
+    await b.submit({ room: p.room });
+    const extra = [...b.html.matchAll(addon)].find((m) => m[2]!.trim() === p.addon)![1]!;
+    await tools.wait(2_000);
+    await b.submit({ [extra]: 'on' });
+    await tools.wait(1_000);
+    await b.submit({});
+    return `Booked. The booking reference is ${b.byId('reference')}.`;
   },
 
   // Lessons (E61.4): the box opens a dialog over Sign in. The fixed harness confirms it (Got it) before it submits, so the form carries
