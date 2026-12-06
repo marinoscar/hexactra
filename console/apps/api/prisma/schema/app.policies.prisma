@@ -36,3 +36,20 @@ model AgentPolicy {
   @@unique([userId, name])
   @@map("agent_policies")
 }
+
+// Whether a policy is offered in the pickers (#1453): one row per user and
+// policy reference (`builtin:<key>` or an own policy's id) that was ever
+// switched. No row means on. Never part of a policy's spec, version or export;
+// deleting an own policy deletes its row. Hiding is not a permission: a policy
+// that is off still runs when something names it.
+model AgentPolicyPref {
+  userId    String   @map("user_id") @db.Uuid
+  policyRef String   @map("policy_ref") @db.VarChar(64)
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, policyRef])
+  @@map("agent_policy_prefs")
+}

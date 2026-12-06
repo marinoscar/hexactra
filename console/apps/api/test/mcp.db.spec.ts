@@ -285,6 +285,20 @@ describe('MCP agent policies (#409)', () => {
     expect((await call(t, 'policies_import', { file, on_conflict: 'replace' })).body).toMatchObject({ replaced: [{ name: `Mcp policy ${stamp} v2` }] });
   });
 
+  it('lists only the policies that are on, and has no tool that turns one off (#1453)', async () => {
+    const t = await token(`mcp-pol-off-${stamp}@example.test`, 'contributor');
+    const off = await app.inject({ method: 'PUT', url: '/api/agent-policies/builtin:economy/enabled', headers: { authorization: `Bearer ${t}` }, payload: { enabled: false } });
+    expect(off.statusCode).toBe(200);
+    const ids = ((await call(t, 'policies_list', {})).body as unknown as { id: string }[]).map((p) => p.id);
+    expect(ids).not.toContain('builtin:economy');
+    expect(ids).toEqual(expect.arrayContaining(['builtin:balanced', 'builtin:thorough', 'builtin:unlimited']));
+    // Hiding is not a permission: the policy is still read and still named.
+    expect((await call(t, 'policy_get', { policy_id: 'builtin:economy' })).isError).toBe(false);
+    const tools = (await rpc(t, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json.result.tools as { name: string; inputSchema: { properties?: Record<string, unknown> } }[];
+    for (const tool of tools.filter((x) => /polic/.test(x.name))) expect(Object.keys(tool.inputSchema.properties ?? {})).not.toContain('enabled');
+    expect(tools.map((x) => x.name).filter((n) => /polic.*(enable|disable|off|hide)|(enable|disable|hide).*polic/.test(n))).toEqual([]);
+  });
+
   it('refuses the write tools to a read-only token and still reads', async () => {
     const t = await token(`mcp-pol-viewer-${stamp}@example.test`, 'viewer');
     expect((await call(t, 'policies_list', {})).isError).toBe(false);

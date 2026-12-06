@@ -153,6 +153,29 @@ describe('hexactra policies', () => {
   });
 });
 
+describe('hexactra policies off and on (#1453)', () => {
+  it('turns a policy off by name or builtin key and on again, and list shows the state', async () => {
+    const calls = fakeApi({
+      'GET /agent-policies': [...LIST.slice(0, 2), { ...LIST[2]!, enabled: false }],
+      [`PUT /agent-policies/${OWN}/enabled`]: { ...LIST[2]!, enabled: false },
+      'PUT /agent-policies/builtin:unlimited/enabled': { ...LIST[1]!, enabled: true },
+    });
+    expect(await run('policies', 'off', 'Fare lookups')).toBe('Fare lookups: off\n');
+    expect(calls.at(-1)).toMatchObject({ method: 'PUT', path: `/agent-policies/${OWN}/enabled`, body: { enabled: false } });
+    expect(await run('policies', 'on', 'unlimited')).toBe('Unlimited: on\n');
+    expect(calls.at(-1)).toMatchObject({ method: 'PUT', path: '/agent-policies/builtin:unlimited/enabled', body: { enabled: true } });
+    const text = await run('policies', 'list');
+    expect(text).toMatch(new RegExp(`${OWN.slice(0, 8)} +Fare lookups.*\\[off\\]`));
+    expect(text).not.toMatch(/Balanced.*off/);
+  });
+
+  it('fails, printing nothing, when the console refuses', async () => {
+    fakeApi({ 'GET /agent-policies': LIST });
+    // The fake answers 404 for a route it does not have: the error reaches the caller.
+    await expect(run('policies', 'off', 'balanced')).rejects.toThrow();
+  });
+});
+
 describe('hexactra runs with a policy', () => {
   it('runs start --policy sends policyId (a full reference as it is, a name looked up)', async () => {
     const calls = fakeApi({ 'POST /runs': { id: 'run-1' }, 'GET /agent-policies': LIST });

@@ -3,7 +3,7 @@
 // typed function here, so a change of a route or a field name is one edit.
 //
 // Routes (all relative to `/api`):
-// - `/agent-policies` CRUD, duplicate, `/default` (#401);
+// - `/agent-policies` CRUD, duplicate, `/default` (#401), `/:id/enabled` (#1453);
 // - `/agent-policies/export`, `/agent-policies/import` (#402);
 // - `/agent-policies/model-tiers/effective` (#403);
 // - `/system-settings` namespaces `agentPricing` (#400), `browserAgentTiers`
@@ -66,6 +66,14 @@ export function updatePolicy(api: PlatformApiClient, id: string, patch: Partial<
 export function deletePolicy(api: PlatformApiClient, id: string, reassignTo?: string): Promise<void> {
   const query = reassignTo ? `?reassignTo=${enc(reassignTo)}` : '';
   return api.delete<void>(`/agent-policies/${id}${query}`);
+}
+
+/**
+ * Turn a policy on or off for the pickers (#1453). A policy that is off still
+ * runs where it is named. The default answers 409 `POLICY_IS_DEFAULT`.
+ */
+export function setPolicyEnabled(api: PlatformApiClient, id: string, enabled: boolean): Promise<AgentPolicy> {
+  return api.put<AgentPolicy>(`/agent-policies/${id}/enabled`, { enabled });
 }
 
 export function duplicatePolicy(api: PlatformApiClient, id: string, name: string): Promise<AgentPolicy> {

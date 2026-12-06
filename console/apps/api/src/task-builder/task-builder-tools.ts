@@ -140,7 +140,8 @@ export function taskBuilderTools(deps: BuilderToolDeps, ctx: { userId: string; o
       // No arguments, so nothing for strict mode to guarantee; a strict empty object fails the whole call (#675, #802).
       strict: false,
       execute: async () => {
-        const rows = policies ? await policies.list(userId) : [];
+        // Only the policies that are on (#1453): the owner hid the others from every picker.
+        const rows = policies ? await policies.list(userId, { enabled: true }) : [];
         return data('Agent policies', rows.slice(0, LIST_MAX).map((p) => `- ${p.id}: ${p.name}${p.isDefault ? ' (the owner\'s default)' : ''}${p.description ? ` — ${p.description}` : ''}`));
       },
     }),
