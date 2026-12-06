@@ -11,7 +11,8 @@
 //!
 //! - a `type` with `sensitive: true` (a saved login's username or password,
 //!   any value the fabric types) always;
-//! - for [`SIGN_IN_FOR`] after it, on that tab and origin (the sign-in
+//! - for [`SIGN_IN_FOR`] after it, on that tab and origin of that browser
+//!   process (a restart or a closed tab ends it, #1462) (the sign-in
 //!   sequence: Continue, Keep me signed in, a dialog's OK, Sign in): `click`,
 //!   `click_at`, `type`, and Enter, Tab or Escape (`press` / `key`).
 //!
@@ -56,6 +57,8 @@ pub const SEEN_POLLS: (usize, u64) = (30, 50);
 /// learning the viewport's exact place on the screen and reading the element's place again.
 pub const AIMS: usize = 2;
 
+/// How the extension answers a step for a tab that is not there (`resolveTab`).
+pub const NO_TAB: &str = "no tab with id";
 /// The refusal when the field lost the focus part-way (as the extension's).
 pub const FIELD_LOST_FOCUS: &str = "the field lost the keyboard focus while it was typed: the rest was not typed and nothing was submitted";
 /// The refusal when the keys reached something other than the field.
@@ -167,6 +170,9 @@ pub enum Outcome {
 struct Mode {
     tab: i64,
     origin: String,
+    /// The Chrome process the tab is in (#1462): a tab id means nothing in
+    /// another browser, so a restarted browser ends the sequence.
+    pid: u32,
     until: Instant,
 }
 
@@ -633,15 +639,22 @@ impl OsSignIn {
         }
     }
 
-    fn set_mode(&self, profile: &str, tab: i64, origin: String) {
+    fn set_mode(&self, profile: &str, tab: i64, origin: String, pid: u32) {
         self.modes.lock().unwrap_or_else(|e| e.into_inner()).insert(
             profile.to_string(),
             Mode {
                 tab,
                 origin,
+                pid,
                 until: Instant::now() + SIGN_IN_FOR,
             },
         );
+    }
+
+    /// The profile's browser closed or restarted (#1462): its sign-in
+    /// sequence, and the tab it was on, are gone with it.
+    pub fn browser_closed(&self, profile: &str) {
+        self.end_mode(profile);
     }
 
     fn end_mode(&self, profile: &str) {
@@ -750,7 +763,25 @@ impl OsSignIn {
                 ..
             }
         );
-        let mode = self.mode(profile);
+        if !d.available().await {
+            // No display here (an attended node's own Chrome runs elsewhere,
+            // a test): the extension's trusted input, as always.
+            return Outcome::NotMine;
+        }
+        let Some(pid) = b.chrome_pid() else {
+            return Outcome::Fallback("browser_process_unknown".into());
+        };
+        // A sequence of an earlier browser of this profile (#1462: the next
+        // run's fresh start restarted it) names a tab this one does not
+        // have: it is over, and nothing is aimed at that tab.
+        let mut mode = self.mode(profile);
+        if mode.as_ref().is_some_and(|m| m.pid != pid) {
+            self.end_mode(profile);
+            mode = None;
+            if !sensitive {
+                return Outcome::NotMine;
+            }
+        }
         // The origin: the one the value was released for, or the sign-in's.
         let expect: Option<String> = match action {
             RemoteAction::Type {
@@ -760,20 +791,20 @@ impl OsSignIn {
             _ if !sensitive => mode.as_ref().map(|m| m.origin.clone()),
             _ => None,
         };
-        if !d.available().await {
-            // No display here (an attended node's own Chrome runs elsewhere,
-            // a test): the extension's trusted input, as always.
-            return Outcome::NotMine;
-        }
-        let Some(pid) = b.chrome_pid() else {
-            return Outcome::Fallback("browser_process_unknown".into());
-        };
-        let tab_hint = match action {
+        let own_tab = match action {
             RemoteAction::Type { tab_id, .. }
             | RemoteAction::Click { tab_id, .. }
             | RemoteAction::ClickAt { tab_id, .. }
             | RemoteAction::Press { tab_id, .. }
-            | RemoteAction::Key { tab_id, .. } => tab_id.or(mode.as_ref().map(|m| m.tab)),
+            | RemoteAction::Key { tab_id, .. } => *tab_id,
+            _ => None,
+        };
+        let tab_hint = match action {
+            RemoteAction::Type { .. }
+            | RemoteAction::Click { .. }
+            | RemoteAction::ClickAt { .. }
+            | RemoteAction::Press { .. }
+            | RemoteAction::Key { .. } => own_tab.or(mode.as_ref().map(|m| m.tab)),
             _ => None,
         };
         // 1. The debugger off the tab, the tab in front, its window focused.
@@ -804,6 +835,15 @@ impl OsSignIn {
                 // The sign-in page is gone: the sequence is over.
                 self.end_mode(profile);
                 return Outcome::NotMine;
+            }
+            if own_tab.is_none() && mode.is_some() && e.starts_with(NO_TAB) {
+                // The sign-in's tab closed (#1462): the sequence is over. A
+                // secret goes on in the tab in front, as without one.
+                self.end_mode(profile);
+                if !sensitive {
+                    return Outcome::NotMine;
+                }
+                return Box::pin(self.run_once(profile, b, d, action, deadline)).await;
             }
             return Outcome::Fallback(format!("begin:{}", e.chars().take(120).collect::<String>()));
         }
@@ -868,9 +908,9 @@ impl OsSignIn {
                 v["method"] = json!("os");
                 v["debugger"] = json!(if attached { "attached" } else { "detached" });
                 if sensitive {
-                    self.set_mode(profile, tab, origin);
+                    self.set_mode(profile, tab, origin, pid);
                 } else if let Some(m) = mode {
-                    self.set_mode(profile, m.tab, m.origin);
+                    self.set_mode(profile, m.tab, m.origin, pid);
                 }
                 done(ok(v), extra)
             }
@@ -1040,6 +1080,9 @@ mod tests {
         /// The page never says the pointer is on the element.
         never_hovered: bool,
         checks_since_move: usize,
+        /// The browser's process and its one tab: a restart changes both (#1462).
+        pid: u32,
+        tab: i64,
     }
 
     impl World {
@@ -1057,6 +1100,8 @@ mod tests {
                 late_checks: 0,
                 never_hovered: false,
                 checks_since_move: 0,
+                pid: 4242,
+                tab: 7,
             }
         }
         fn client(&self, p: Point) -> (f64, f64) {
@@ -1159,7 +1204,7 @@ mod tests {
     #[async_trait]
     impl OsBrowser for FakeBrowser {
         fn chrome_pid(&self) -> Option<u32> {
-            Some(4242)
+            Some(self.world.lock().unwrap().pid)
         }
         async fn step(&self, step: Value, _deadline: DateTime<Utc>) -> OperationResult {
             self.steps.lock().unwrap().push(step.clone());
@@ -1176,7 +1221,13 @@ mod tests {
                         *n -= 1;
                         return err("busy".into());
                     }
-                    okv(json!({"tab_id": 7, "window_id": 1, "origin": self.origin}))
+                    // As `resolveTab`: a tab id this browser does not have.
+                    if let Some(t) = step["tab_id"].as_i64() {
+                        if t != w.tab {
+                            return err(format!("no tab with id {t}"));
+                        }
+                    }
+                    okv(json!({"tab_id": w.tab, "window_id": 1, "origin": self.origin}))
                 }
                 "os_target" => {
                     w.targets += 1;
@@ -1262,12 +1313,12 @@ mod tests {
             !self.unavailable
         }
         async fn focused(&self, pid: u32) -> bool {
-            pid == 4242 && *self.focus.lock().unwrap() == Focus::Held
+            pid == self.world.lock().unwrap().pid && *self.focus.lock().unwrap() == Focus::Held
         }
         async fn raise(&self, pid: u32) -> bool {
             *self.raises.lock().unwrap() += 1;
             let mut f = self.focus.lock().unwrap();
-            if pid == 4242 && *f == Focus::UntilRaised {
+            if pid == self.world.lock().unwrap().pid && *f == Focus::UntilRaised {
                 *f = Focus::Held;
             }
             *f == Focus::Held
@@ -1534,6 +1585,161 @@ mod tests {
             }
         ));
         assert!(!os.claims("other-profile", &click));
+    }
+
+    /// A saved login's value as the console sends it: no tab id, the tab in front.
+    fn console_secret_type() -> RemoteAction {
+        match secret_type(false) {
+            RemoteAction::Type {
+                selector,
+                text,
+                clear,
+                submit,
+                sensitive,
+                expect_origin,
+                ..
+            } => RemoteAction::Type {
+                selector,
+                text,
+                clear,
+                submit,
+                sensitive,
+                expect_origin,
+                tab_id: None,
+            },
+            _ => unreachable!(),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_next_run_after_a_browser_restart_types_its_secret_with_the_node_keyboard() {
+        // #1462: two back-to-back runs on one node. The first typed its password with the node's keyboard, which started a
+        // sign-in sequence on its tab; the second run's fresh start restarted the browser, and the sequence's tab id was then
+        // aimed at the new browser: `os_begin` answered "no tab with id 7", every click and the password fell back ("begin").
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &console_secret_type(), deadline())
+            .await
+        else {
+            panic!("first run: not done");
+        };
+        assert_eq!(r.result.unwrap()["method"], "os");
+        // The second run: a fresh start restarts the browser (another process, other tab ids).
+        {
+            let mut w = b.world.lock().unwrap();
+            w.pid = 5151;
+            w.tab = 1;
+        }
+        let begins_before = b.count("os_begin");
+        let steps_before = b.steps.lock().unwrap().len();
+        // Its username, typed as ever by the extension: the earlier browser's sequence does not take it.
+        let user = RemoteAction::Type {
+            selector: "#f-user".into(),
+            text: "person.nj".into(),
+            clear: true,
+            submit: false,
+            sensitive: false,
+            expect_origin: None,
+            tab_id: None,
+        };
+        assert!(matches!(
+            os.run("default", &b, &d, &user, deadline()).await,
+            Outcome::NotMine
+        ));
+        assert_eq!(
+            b.count("os_begin"),
+            begins_before,
+            "nothing was asked of the old tab"
+        );
+        assert!(!os.claims("default", &user));
+        // Its password: the node's keyboard, in the new browser's tab.
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &console_secret_type(), deadline())
+            .await
+        else {
+            panic!("second run: not done");
+        };
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.result.unwrap()["method"], "os");
+        assert_eq!(*d.typed.lock().unwrap(), "p4ss!p4ss!");
+        let steps = b.steps.lock().unwrap().clone();
+        assert!(
+            steps[steps_before..]
+                .iter()
+                .all(|s| s["tab_id"] != json!(7)),
+            "a step aimed at the earlier browser's tab: {steps:?}"
+        );
+        // And the click after it: the node's mouse, in the new sequence.
+        let click = RemoteAction::Click {
+            selector: "#sign-in".into(),
+            tab_id: None,
+        };
+        let Outcome::Done(r) = os.run("default", &b, &d, &click, deadline()).await else {
+            panic!("click: not done");
+        };
+        assert_eq!(r.result.unwrap()["method"], "os");
+    }
+
+    #[tokio::test]
+    async fn a_closed_sign_in_tab_ends_the_sequence_and_the_next_secret_uses_the_tab_in_front() {
+        // #1462: the same browser, but the sequence's tab is gone.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        assert!(matches!(
+            os.run("default", &b, &d, &console_secret_type(), deadline())
+                .await,
+            Outcome::Done(_)
+        ));
+        b.world.lock().unwrap().tab = 9;
+        // A secret: typed with the node's keyboard in the tab in front, in one attempt.
+        let begins = b.count("os_begin");
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &console_secret_type(), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert_eq!(r.result.unwrap()["method"], "os");
+        assert_eq!(
+            b.count("os_begin"),
+            begins + 2,
+            "the stale tab once, then the tab in front"
+        );
+        // A click: the new sequence's tab.
+        let click = RemoteAction::Click {
+            selector: "#sign-in".into(),
+            tab_id: None,
+        };
+        let Outcome::Done(r) = os.run("default", &b, &d, &click, deadline()).await else {
+            panic!("not done");
+        };
+        assert_eq!(r.result.unwrap()["method"], "os");
+        // The tab closes again: a click is the extension's, with no reason to give.
+        b.world.lock().unwrap().tab = 11;
+        assert!(matches!(
+            os.run("default", &b, &d, &click, deadline()).await,
+            Outcome::NotMine
+        ));
+        assert!(!os.claims("default", &click));
+    }
+
+    #[tokio::test]
+    async fn a_closed_browser_ends_the_sign_in_sequence() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        assert!(matches!(
+            os.run("default", &b, &d, &console_secret_type(), deadline())
+                .await,
+            Outcome::Done(_)
+        ));
+        let click = RemoteAction::Click {
+            selector: "#sign-in".into(),
+            tab_id: None,
+        };
+        assert!(os.claims("default", &click));
+        os.browser_closed("default");
+        assert!(!os.claims("default", &click));
     }
 
     #[tokio::test]

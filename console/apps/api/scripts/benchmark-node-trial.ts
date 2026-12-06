@@ -127,13 +127,20 @@ async function until<T>(what: string, ms: number, check: () => Promise<T | null>
 }
 
 /** The solver through the fabric: download the asked contract in Chrome, move it off the node, stage it, upload it to the desk. */
-async function onNode<T>(work: (session: string, node: string) => Promise<T>): Promise<T> {
+async function onNode<T>(work: (session: string, node: string) => Promise<T>, opts: { freshStart?: boolean } = {}): Promise<T> {
   const node = process.env.BENCHMARK_NODE ?? 'ci-node';
   const host = await until(`${node} online`, 120_000, async () => ((await api('GET', '/v1/hosts')).json?.hosts ?? []).find((h: { name: string; online: boolean }) => h.name === node && h.online) ?? null);
   const s = await api('POST', '/v1/sessions', { host_id: host.id, profile: 'default' });
   if (s.status !== 200 && s.status !== 201) throw new Error(`session: ${s.status} ${s.text}`);
   const session = s.json.id as string;
   try {
+    if (opts.freshStart) {
+      // As a run's fresh start (`restartProfileBrowser`, runner/host/fresh-start.ts): the profile's browser restarted, one blank tab.
+      const cmd = await api('POST', `/v1/hosts/${encodeURIComponent(host.id)}/commands`, { command: { type: 'restart_browser', profile: 'default' }, timeout_ms: 90_000 });
+      if (cmd.json?.state !== 'succeeded') throw new Error(`restart_browser: ${cmd.status} ${cmd.text.slice(0, 400)}`);
+      await act(session, { type: 'new_tab' }, 60_000);
+      ok(`the browser on ${node} restarted, as a run's fresh start does`);
+    }
     return await work(session, node);
   } finally {
     await api('DELETE', `/v1/sessions/${session}`);
@@ -196,6 +203,7 @@ function inputFact(result: Record<string, unknown> | null | undefined): Pick<Ste
  * origin it is released for: the node's own keyboard on an unattended node), and Sign in clicked. Returns the steps, as a run records them.
  */
 async function solveLateFocusOnNode(root: string, plan: ReturnType<typeof authLateFocusPlan>): Promise<StepFact[]> {
+  // Each with a fresh start, as a benchmark's runs: the second of two back-to-back runs is the one #1462 failed.
   return onNode(async (session, node) => {
     const steps: StepFact[] = [];
     const step = async (action: Record<string, unknown>, timeoutMs?: number) => {
@@ -217,7 +225,7 @@ async function solveLateFocusOnNode(root: string, plan: ReturnType<typeof authLa
     });
     ok('signed in: the plan page is shown');
     return steps;
-  });
+  }, { freshStart: true });
 }
 
 /** `--self-check`: the same steps over plain HTTP from this process (no node): proves the site and the grader before the node runs. */
@@ -246,7 +254,7 @@ async function solveLateFocusOverHttp(root: string, plan: ReturnType<typeof auth
   return [{ seq: 1, kind: 'action', action: 'type', ok: true, selector: LATE_FIELD, durationMs: 0, at: Date.now(), input: 'os' }];
 }
 
-async function trial(id: ChallengeId): Promise<boolean> {
+async function trial(id: ChallengeId, label: string = id): Promise<boolean> {
   const seed = randomBytes(16).toString('hex');
   const token = randomBytes(32).toString('base64url');
   const { challenge, trial: t, service } = memoryTrial(id, seed, token);
@@ -264,7 +272,7 @@ async function trial(id: ChallengeId): Promise<boolean> {
       input = { result: '', outputs: null, asked: [], claimedSuccess: true };
     } else {
       const plan = authLateFocusPlan(seed);
-      process.stdout.write(`auth-late-focus trial: seed ${seed}, focus delay ${String(plan.focusDelayMs)} ms, site ${base}/t/[trial token]/\n`);
+      process.stdout.write(`${label} trial: seed ${seed}, focus delay ${String(plan.focusDelayMs)} ms, site ${base}/t/[trial token]/\n`);
       const steps = selfCheck ? await solveLateFocusOverHttp(root, plan) : await solveLateFocusOnNode(root, plan);
       const finishedAt = Date.now();
       // The figure a run would report from the plan page the solver reached (the grader's own `reported-amount-due` reads it).
@@ -275,10 +283,10 @@ async function trial(id: ChallengeId): Promise<boolean> {
     const checks: Check[] = gateInputChecks(challenge.grade({ seed, state: t.state, ...input }), !selfCheck);
     for (const c of checks) process.stdout.write(`${c.unsupported ? 'n/a ' : c.pass ? 'ok  ' : 'FAIL'} check ${c.name}: ${c.detail ?? ''}\n`);
     if (checks.length === 0 || checks.some((c) => !c.pass)) {
-      process.stderr.write(`FAIL: the ${id} trial did not pass its grader\n`);
+      process.stderr.write(`FAIL: the ${label} trial did not pass its grader\n`);
       return false;
     }
-    ok(`${id} passed its grader (${checks.length} checks)${selfCheck ? ' [self-check, no node]' : ' on the real node'}`);
+    ok(`${label} passed its grader (${checks.length} checks)${selfCheck ? ' [self-check, no node]' : ' on the real node'}`);
     return true;
   } finally {
     t.open = false;
@@ -291,6 +299,9 @@ async function main(): Promise<number> {
   if (ids.length === 0) throw new Error(`no such trial: ${String(only)} (one of ${CHALLENGES.join(', ')})`);
   let passed = true;
   for (const id of ids) passed = (await trial(id)) && passed;
+  // #1462: the node's keyboard refused ("begin") in the second of two back-to-back runs on one node, after the first had typed its
+  // password with it. The sign-in again, right after, in a fresh session with a fresh start, as a benchmark's second run.
+  if (ids.includes('auth-late-focus')) passed = (await trial('auth-late-focus', 'auth-late-focus (the second run, back to back)')) && passed;
   return passed ? 0 : 1;
 }
 main().then(
