@@ -56,7 +56,7 @@ The scorecard gives success, tokens and cost per policy ([benchmark.md](../../..
 
 For each task the owner picks, start the comparison in one of two ways:
 
-- set the task's agent mode to **Compare with today's agent**, so runs alternate between the modes; or
+- give the task a policy whose agent mode is **Compare with today's agent** (the policy's page, Agent section), so its runs alternate between the modes; or
 - use **Compare now** (`hexactra tasks compare <task>`), for a task marked Safe to run twice.
 
 After ≥ 10 runs per mode, the task's **Modes** tab reads each measure as better, worse or within noise. For the report, `hexactra tasks compare <task> --modes --json` gives the same numbers.

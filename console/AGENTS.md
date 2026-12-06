@@ -90,7 +90,7 @@ The Knowledge Graph (epic E46, [owner guide](docs/knowledge-graph.md), [threat m
 
 ## MANDATORY: Decision model (epic E62)
 
-The decision model (epic E62, #1395; [decision record](docs/decisions/decision-model.md), [threat model](docs/security-decision-model.md)) is a second agent mode: a fast decision model takes routine steps inside the LLM's current plan item. It is experimental and off by default (administrator, user, task, run). A later change must keep:
+The decision model (epic E62, #1395; [decision record](docs/decisions/decision-model.md), [threat model](docs/security-decision-model.md)) is a second agent mode: a fast decision model takes routine steps inside the LLM's current plan item. It is experimental and off by default (administrator, user, policy, run; E62.16 moved the per-item setting from the task to the agent policy, a per-user row keyed by the policy reference, never the policy's spec). A later change must keep:
 
 1. **Standard is byte-identical.** With the agent mode `standard`, absent, or forced to Standard by a switch, `apps/api/test/runner-characterisation.db.spec.ts` passes unchanged. An architecture test fails if the Standard path can reach `DecisionPort`.
 2. **One agent loop.** The decision model is a gate inside `runLoop`, never a second loop. Every action it picks goes through `executeTool`.
