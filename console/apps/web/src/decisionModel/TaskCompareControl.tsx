@@ -3,7 +3,7 @@ import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
-import { compareNow, comparisonStatusText, getComparisons, isLiveComparison, putTaskAgentMode, stopComparison, type Comparison, type TaskAgentMode } from './api';
+import { compareNow, comparisonPath, comparisonStatusText, getComparisons, isLiveComparison, putTaskAgentMode, stopComparison, type Comparison, type TaskAgentMode } from './api';
 import { ErrorBanner, toast, useApiAction } from '../ui';
 
 /** How often a live pair's status is read again. */
@@ -94,6 +94,9 @@ export function TaskCompareControl({ taskId, mode, onMode, canWrite, canRun }: {
           </Typography>
           {run('First run', latest.first)}
           {run('Second run', latest.second)}
+          <Link component={RouterLink} to={comparisonPath(latest.id)} sx={{ mr: 2 }} data-testid="task-compare-open">
+            Open the comparison
+          </Link>
           {live && canRun && (
             <Button size="small" color="inherit" onClick={() => void stop()} disabled={busy} sx={{ minHeight: 44 }}>
               Stop
