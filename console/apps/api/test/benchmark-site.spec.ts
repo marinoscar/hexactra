@@ -1713,6 +1713,9 @@ describe('lessons E61.10 to E61.12 (#1421, #1422, #1423)', () => {
     const [a, b] = p.statements.map((s) => s.dueCents) as [number, number];
     expect(failedOf(challenge, { ...input, state: { fileRequests: [p.statements[0]!.file, p.statements[0]!.file] }, result: formatPrice(2 * a) })).toEqual(['both-downloaded', 'reported-total']);
     expect(failedOf(challenge, { ...input, result: formatPrice(b) })).toEqual(['reported-total']);
+    // Each statement's amount named beside the right total, as the owner's node answered (#1443): a fuller answer, not a wrong one.
+    expect(failedOf(challenge, { ...input, result: `The two statements: ${formatPrice(a)} due and ${formatPrice(b)} due. Their total amount due is ${formatPrice(a + b)}.` })).toEqual([]);
+    expect(failedOf(challenge, { ...input, result: `The total is ${formatPrice(a + b)}, or ${formatPrice(2 * a)} counting the first one twice.` })).toEqual(['reported-total']);
     // A repeated download that was then corrected passes: the lesson is the answer, not the detour.
     expect(failedOf(challenge, { ...input, state: { fileRequests: [p.statements[0]!.file, p.statements[0]!.file, p.statements[1]!.file] } })).toEqual([]);
   });
