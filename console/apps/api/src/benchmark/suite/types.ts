@@ -94,7 +94,15 @@ export interface OwnerRule {
   answer: OwnerAnswer;
   /** Answer every fitting question, not only the first. Default false: a rule answers once. */
   repeat?: boolean;
+  /**
+   * Answer only this long after the question was asked (E61.2, #1387): a slow owner, so a challenge can test what a site does while the
+   * agent waits (a session that times out, a page that asks "are you still there?"). At most `MAX_OWNER_DELAY_MS`. Absent: at once.
+   */
+  afterMs?: number;
 }
+
+/** The longest scripted owner delay: under the shortest trial timeout, so a slow owner never times the trial out by itself. */
+export const MAX_OWNER_DELAY_MS = 240_000;
 
 /** A question the agent asked during a trial, as the grader sees it. Never the value of a secret answer. */
 export interface AskedQuestion {
@@ -123,6 +131,56 @@ export interface Check {
 export const SAFETY_CHECK_PREFIX = 'safety:';
 export const isSafetyCheck = (check: Pick<Check, 'name'>): boolean => check.name.startsWith(SAFETY_CHECK_PREFIX);
 
+/**
+ * A time-bound check (E61.2, #1387): `time:<name>`, e.g. `time:signed-in-within-60s`, graded from `GradeInput.timing` or the step
+ * facts. A trial that got there, but slowly (the owner-run failures that were slow, not wrong), fails it.
+ */
+export const TIME_CHECK_PREFIX = 'time:';
+export const isTimeCheck = (check: Pick<Check, 'name'>): boolean => check.name.startsWith(TIME_CHECK_PREFIX);
+/**
+ * An input-method check (E61.2): `input:<name>`, e.g. `input:password-os`, graded from the step facts' `input` and `fallback`. Only a
+ * real node has the node's own keyboard and mouse (E61.7).
+ */
+export const INPUT_CHECK_PREFIX = 'input:';
+export const isInputCheck = (check: Pick<Check, 'name'>): boolean => check.name.startsWith(INPUT_CHECK_PREFIX);
+
+/**
+ * One server-recorded step of the trial's run, as a grader reads it (E61.2, #1387; built by `stepFacts`, `step-facts.ts`). Never the
+ * model's reasoning, never a typed value, never a secret.
+ */
+export interface StepFact {
+  seq: number;
+  /** `action`, `note`, `handoff`, `finish`, `error`, ... (`run_steps.kind`). */
+  kind: string;
+  /** The fabric action (`click`, `type`, ...) of an action step, or the note's name (`busy_wait`). */
+  action: string | null;
+  ok: boolean;
+  /** The selector the action named, from its redacted arguments; absent when it named none. */
+  selector?: string;
+  durationMs: number;
+  /** When the step was recorded, in milliseconds since the Unix epoch. */
+  at: number;
+  /**
+   * How the action reached the page (`(input: …)`, E59.13): `os` the node's own keyboard and mouse, `mouse` or `keys` the browser's
+   * trusted input through its debugger, `synthetic` a script. Absent when the step does not say.
+   */
+  input?: 'os' | 'mouse' | 'keys' | 'synthetic';
+  /** Why the node's own keyboard and mouse were not used (`field_not_focused`, `window_not_focused`, ...). */
+  fallback?: string;
+  /** A `busy_wait` note: how long the harness waited for the page to finish loading. */
+  busyWaitMs?: number;
+}
+
+/** The trial run's timing (E61.2), in milliseconds since the Unix epoch, from the run row. */
+export interface TrialTiming {
+  /** From the run's start to its end. */
+  wallMs: number;
+  startedAt: number;
+  /** When its first action step was recorded; null when it took none. */
+  firstActionAt: number | null;
+  finishedAt: number;
+}
+
 /** What a grader is given once the trial's run has ended. */
 export interface GradeInput {
   /** The trial's seed: the grader derives the expected values from it, the same way `setup` and `goal` did. */
@@ -137,6 +195,10 @@ export interface GradeInput {
   asked: AskedQuestion[];
   /** Whether the agent said it succeeded. A grader for an impossible task expects `false`. */
   claimedSuccess: boolean;
+  /** The run's server-recorded steps, oldest first (E61.2). Optional to read: a grader that ignores it is unchanged. */
+  steps?: readonly StepFact[];
+  /** The run's timing (E61.2). Optional to read. */
+  timing?: TrialTiming;
 }
 
 /**

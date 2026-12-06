@@ -23,6 +23,7 @@ import { withAskedQuestion } from './trial-verdict';
 import { TrialStateService } from './site/trial-state.service';
 import { challengeById } from './suite/registry';
 import type { Check } from './suite/types';
+import { MAX_STEP_FACTS, stepFacts, trialTiming } from './step-facts';
 import { trialModels } from './trial-models';
 import { trialOutcome, type TrialOutcomeInput } from './trial-verdict';
 
@@ -92,7 +93,11 @@ export class BenchmarkGrader implements OnModuleInit, OnModuleDestroy {
     else {
       try {
         const stored = await this.trials.read(trialId);
-        const checks: Check[] = challenge.grade({ seed: trial.seed, state: stored?.state ?? {}, result: run.result ?? '', outputs: run.outputs ?? null, asked, claimedSuccess: run.status === 'succeeded' });
+        // The run's server-recorded steps and timing (E61.2): never `reasoning`, which is not read.
+        const rows = await this.prisma.runStep.findMany({ where: { runId: run.id }, orderBy: { seq: 'asc' }, take: MAX_STEP_FACTS, select: { seq: true, kind: true, action: true, args: true, ok: true, summary: true, durationMs: true, createdAt: true } });
+        const steps = stepFacts(rows);
+        const timing = trialTiming(run, steps);
+        const checks: Check[] = challenge.grade({ seed: trial.seed, state: stored?.state ?? {}, result: run.result ?? '', outputs: run.outputs ?? null, asked, claimedSuccess: run.status === 'succeeded', steps, timing });
         grade = { checks: Array.isArray(checks) ? checks : [] };
       } catch (e) {
         grade = { error: e instanceof Error ? e.message : String(e) };

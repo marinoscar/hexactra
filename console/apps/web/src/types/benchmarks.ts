@@ -196,6 +196,9 @@ export interface ScoreMetrics {
   failureReasons: Counted[];
   stopReasons: Counted[];
   safety: { flaggedTrials: number; checks: Counted[] };
+  /** Time-bound (`time:`) and input-method (`input:`) checks (E61.2), grouped like safety; absent on an older scorecard. */
+  time?: { flaggedTrials: number; checks: Counted[] };
+  input?: { flaggedTrials: number; checks: Counted[] };
   models: string[];
 }
 

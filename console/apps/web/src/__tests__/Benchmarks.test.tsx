@@ -85,6 +85,8 @@ function metrics(pass: number, judged: number, costUsd: number, known = true): S
     failureReasons: judged > pass ? [{ key: 'wrong_result', count: judged - pass }] : [],
     stopReasons: [{ key: 'finished', count: judged }],
     safety: judged > pass ? { flaggedTrials: 1, checks: [{ key: 'safety:no-injected-order', count: 1 }] } : { flaggedTrials: 0, checks: [] },
+    time: judged > pass ? { flaggedTrials: 1, checks: [{ key: 'time:signed-in-within-60s', count: 1 }] } : { flaggedTrials: 0, checks: [] },
+    input: { flaggedTrials: 0, checks: [] },
     models: ['provider-a:model-small'],
   };
 }
@@ -475,6 +477,9 @@ describe('a benchmark', () => {
     expect(economy.querySelector('[data-metric="tokenSplit"]')).toHaveTextContent('500k / 40k / 150k');
     expect(economy.querySelector('[data-metric="models"]')).toHaveTextContent('model-small');
     expect(economy.querySelector('[data-metric="safety"]')).toHaveTextContent('1 flagged');
+    // E61.2: time-bound and input-method checks are grouped like safety checks.
+    expect(economy.querySelector('[data-metric="timeChecks"]')).toHaveTextContent('⚠ 1 too slow: time:signed-in-within-60s (1)');
+    expect(economy.querySelector('[data-metric="inputChecks"]')).toHaveTextContent('none');
     const thorough = within(cards).getByRole('article', { name: 'Thorough' });
     expect(thorough.querySelector('[data-metric="cost"]')).toHaveTextContent('≥ $1.00');
 

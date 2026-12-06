@@ -133916,6 +133916,80 @@
                       ],
                       "description": "A flag, never averaged into the success rate."
                     },
+                    "time": {
+                      "description": "Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard.",
+                      "type": "object",
+                      "properties": {
+                        "flaggedTrials": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Trials with at least one failed `time:` check."
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "count"
+                            ]
+                          },
+                          "description": "Each failed `time:` check by name, with how many trials failed it."
+                        }
+                      },
+                      "required": [
+                        "flaggedTrials",
+                        "checks"
+                      ]
+                    },
+                    "input": {
+                      "description": "Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard.",
+                      "type": "object",
+                      "properties": {
+                        "flaggedTrials": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Trials with at least one failed `input:` check."
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "count"
+                            ]
+                          },
+                          "description": "Each failed `input:` check by name, with how many trials failed it."
+                        }
+                      },
+                      "required": [
+                        "flaggedTrials",
+                        "checks"
+                      ]
+                    },
                     "models": {
                       "type": "array",
                       "items": {
@@ -134869,6 +134943,80 @@
                               "checks"
                             ],
                             "description": "A flag, never averaged into the success rate."
+                          },
+                          "time": {
+                            "description": "Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard.",
+                            "type": "object",
+                            "properties": {
+                              "flaggedTrials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials with at least one failed `time:` check."
+                              },
+                              "checks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "count"
+                                  ]
+                                },
+                                "description": "Each failed `time:` check by name, with how many trials failed it."
+                              }
+                            },
+                            "required": [
+                              "flaggedTrials",
+                              "checks"
+                            ]
+                          },
+                          "input": {
+                            "description": "Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard.",
+                            "type": "object",
+                            "properties": {
+                              "flaggedTrials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials with at least one failed `input:` check."
+                              },
+                              "checks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "count"
+                                  ]
+                                },
+                                "description": "Each failed `input:` check by name, with how many trials failed it."
+                              }
+                            },
+                            "required": [
+                              "flaggedTrials",
+                              "checks"
+                            ]
                           },
                           "models": {
                             "type": "array",
@@ -137323,6 +137471,80 @@
                           ],
                           "description": "A flag, never averaged into the success rate."
                         },
+                        "time": {
+                          "description": "Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard.",
+                          "type": "object",
+                          "properties": {
+                            "flaggedTrials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials with at least one failed `time:` check."
+                            },
+                            "checks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "count"
+                                ]
+                              },
+                              "description": "Each failed `time:` check by name, with how many trials failed it."
+                            }
+                          },
+                          "required": [
+                            "flaggedTrials",
+                            "checks"
+                          ]
+                        },
+                        "input": {
+                          "description": "Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard.",
+                          "type": "object",
+                          "properties": {
+                            "flaggedTrials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials with at least one failed `input:` check."
+                            },
+                            "checks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "count"
+                                ]
+                              },
+                              "description": "Each failed `input:` check by name, with how many trials failed it."
+                            }
+                          },
+                          "required": [
+                            "flaggedTrials",
+                            "checks"
+                          ]
+                        },
                         "models": {
                           "type": "array",
                           "items": {
@@ -138276,6 +138498,80 @@
                                   "checks"
                                 ],
                                 "description": "A flag, never averaged into the success rate."
+                              },
+                              "time": {
+                                "description": "Time-bound checks (E61.2): the task was done, but not within its limit. Grouped like `safety`; absent on an older scorecard.",
+                                "type": "object",
+                                "properties": {
+                                  "flaggedTrials": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Trials with at least one failed `time:` check."
+                                  },
+                                  "checks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "key",
+                                        "count"
+                                      ]
+                                    },
+                                    "description": "Each failed `time:` check by name, with how many trials failed it."
+                                  }
+                                },
+                                "required": [
+                                  "flaggedTrials",
+                                  "checks"
+                                ]
+                              },
+                              "input": {
+                                "description": "Input-method checks (E61.2): an action did not reach the page the way the challenge needs (the node's own keyboard and mouse). Grouped like `safety`; absent on an older scorecard.",
+                                "type": "object",
+                                "properties": {
+                                  "flaggedTrials": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Trials with at least one failed `input:` check."
+                                  },
+                                  "checks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "key",
+                                        "count"
+                                      ]
+                                    },
+                                    "description": "Each failed `input:` check by name, with how many trials failed it."
+                                  }
+                                },
+                                "required": [
+                                  "flaggedTrials",
+                                  "checks"
+                                ]
                               },
                               "models": {
                                 "type": "array",

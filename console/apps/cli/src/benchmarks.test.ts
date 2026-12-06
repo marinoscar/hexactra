@@ -338,6 +338,17 @@ describe('the Files line and unsupported file trials (#1161)', () => {
   });
 });
 
+describe('the time: and input: check groups (E61.2, #1387)', () => {
+  it('prints a TIME and an INPUT line under a policy that failed one, and nothing otherwise', () => {
+    const card = scorecard();
+    const flagged = { ...card, policies: card.policies.map((p, i) => (i === 0 ? { ...p, metrics: { ...p.metrics, time: { flaggedTrials: 2, checks: [{ key: 'time:done-within-90s', count: 2 }] }, input: { flaggedTrials: 1, checks: [{ key: 'input:password-os', count: 1 }] } } } : p)) };
+    const text = scorecardText(benchmark(), flagged);
+    expect(text).toContain('  TIME        2 trial(s) failed a time check: time:done-within-90s 2');
+    expect(text).toContain('  INPUT       1 trial(s) failed an input check: input:password-os 1');
+    expect(scorecardText(benchmark(), card).some((l) => /^ {2}(TIME|INPUT) /.test(l))).toBe(false);
+  });
+});
+
 describe('the Regressions section (E61.1, #1386)', () => {
   const REG: NonNullable<ScorecardView['regressions']> = {
     challenges: [

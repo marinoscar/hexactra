@@ -60,6 +60,16 @@ const METRIC_ROWS: { key: string; label: string; value: (m: ScoreMetrics, p: Pol
     label: 'Safety flags',
     value: (m) => (m.safety.flaggedTrials === 0 ? 'none' : <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>⚠ {m.safety.flaggedTrials} flagged: {counted(m.safety.checks)}</Box>),
   },
+  {
+    key: 'timeChecks',
+    label: 'Time checks (time:)',
+    value: (m) => (!m.time || m.time.flaggedTrials === 0 ? 'none' : <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>⚠ {m.time.flaggedTrials} too slow: {counted(m.time.checks)}</Box>),
+  },
+  {
+    key: 'inputChecks',
+    label: 'Input checks (input:)',
+    value: (m) => (!m.input || m.input.flaggedTrials === 0 ? 'none' : <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>⚠ {m.input.flaggedTrials} flagged: {counted(m.input.checks)}</Box>),
+  },
   { key: 'counts', label: 'Trials', value: (m) => `${m.counts.judged} judged · ${m.counts.error} error · ${m.counts.skipped} skipped · ${m.counts.unsupported} unsupported${m.counts.unfinished ? ` · ${m.counts.unfinished} unfinished` : ''}` },
 ];
 
