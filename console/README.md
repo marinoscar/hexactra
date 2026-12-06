@@ -183,6 +183,8 @@ Your own policies are personal (organization-shared policies are not offered; a 
 
 **The default.** Each user has one default policy, stored as `browserAgent.defaultPolicyRef` in their user settings (`GET`/`PUT /api/agent-policies/default`). With none chosen it is `builtin:balanced`. A default cannot be deleted.
 
+**On and off** (#1453). Turn a policy you do not use off, built-ins included, with its switch on **Settings → Agent policies** (`PUT /api/agent-policies/{id}/enabled` `{ enabled }`, `hexactra policies off|on <policy>`, `hx.policies.setEnabled`). A policy that is off is not offered in the chat, the task form, New run, "Run with…" or the schedule editor; nothing else about it changes. A task, schedule or chat that already names it keeps it and runs with it, and its picker shows that choice marked "(off)" so it can be kept or changed. Hiding is not a permission: the API still accepts a policy that is off when it is named, and the runs filter still lists it. Your default (Balanced while you have not chosen one) cannot be turned off (`409 POLICY_IS_DEFAULT`), so one policy is always on; choosing a policy that is off as the default turns it back on. The switch is per user (`agent_policy_prefs`, no row means on), is never part of a policy's spec, version or export, and goes when the policy is deleted. Hexactra's MCP server lists only the policies that are on (`policies_list`) and has no tool that turns one off.
+
 ### Which policy a run uses
 
 Most specific first:
@@ -201,7 +203,8 @@ A reference to a deleted policy (or someone else's) falls through to the next le
 
 `/api/agent-policies`, with permissions `agent_policies:read` / `:write` (granted like `tasks:*`). The per-endpoint reference is the OpenAPI document at `/api/docs`; in short:
 
-- **List** (built-ins and your own, each with `isDefault`, `usage` and `hasNoHardStop`), **create**, **read**, **duplicate**.
+- **List** (built-ins and your own, each with `isDefault`, `usage`, `hasNoHardStop` and `enabled`; `?enabled=true` lists only those that are on), **create**, **read**, **duplicate**.
+- **On and off**: `PUT /:id/enabled` `{ enabled }`; `409 POLICY_IS_DEFAULT` for your default.
 - **Edit** with `PATCH` and `If-Match: <version>` (`412 POLICY_VERSION_CONFLICT` on a stale version; built-ins answer `403`).
 - **Delete**: `409 POLICY_IN_USE` lists the tasks and schedules that use it, or pass `?reassignTo=<id>`; `409 POLICY_IS_DEFAULT` for your default.
 - **Default**: `GET`/`PUT /default`. **Tiers**: `GET /model-tiers/effective`. **Share**: `GET /export` and `POST /import`.
