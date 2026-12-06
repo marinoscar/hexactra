@@ -1,6 +1,6 @@
 # Fast decision models in the Hexactra agent loop
 
-**White paper. Status: draft for the owner's review (revision 4). Proposal, not shipped capability.**
+**White paper. Status: draft for the owner's review (revision 5). Proposal, not shipped capability.**
 Date: 2026-12-05. Scope: the console goal runner (`console/packages/hexactra-agent`, `console/packages/hexactra-browser-agent`, `console/apps/api/src/runner/`).
 
 > **How to read the evidence.** Revision 2 (2026-12-05) is built from **primary sources read in full**:
@@ -31,14 +31,261 @@ Prove it offline on the owner's real runs first, then on the benchmark, before a
 | **Why** | Model time dominates a step. Every browser action waits on a 2–5 s hosted call, about 17 s on a local model (`console/docs/runner.md`, "Plans of browser actions"). Measured on agent decision states, decision models answer in a median of **27–225 ms**. Jev 1.13's median is 206 ms and its p95 291 ms *(preprint)*. Jev billed **$0.13 per 1,000 agent decision states**, about 1/73 of a reasoning model's cost *(preprint)*. |
 | **The upside if it works** | Most steps in a run are routine: banners, "Next", menus, "did the page load?", "is this a sign-in page?". On MiniWoB++, Jev acting **alone** solved **16 of 30** small web tasks at ≥ 80%, almost all of them clicking and choosing. It failed (0%) the typing, form and reading tasks *(preprint)*. That is exactly the split this paper proposes. A framework that sends a workflow's routine decision points to a 4B decision model, with a fallback below a calibrated threshold, **kept task success** while cutting episode cost by **75–91%** and model-call time by **63–92%** *(preprint, AnyS1)*. |
 | **Why not "always pick the next action"** | **A decision model acting alone finishes few multi-step tasks.** In System1-Arena, the decision model was the only decider (no planner). Three models at the same **67.8%** step accuracy finished **5.7–26.5%** of episodes; no fast decider, decision model or LLM without reasoning, passed 32.9% *(preprint)*. These models fail at choosing the next **sub-goal**, not at reading the page: 73% of Jev's errors came after it read every fact correctly *(preprint)*. **Hybrids work.** Letting an LLM step in on loops raised success over Jev alone by **21–60%** *(preprint, LoopRoute)*. So the LLM keeps the plan, and the reflex tier acts only within the current plan item. |
-| **Which backend first** | **OpenAI Decisions** (`gpt-6-luna`), owner's decision on 2026-12-05. **Why:** <br>• it's already on the owner's account, the key is in the research environment, and it has been called successfully; <br>• our first test measured a **157 ms median** on Hexactra-style mark lists, with every clear pick right in both option orders and an injected instruction ignored (§4.3); <br>• it accepts a run's recent steps (messages, tool calls, results) as the state; <br>• the owner's runs already send page text to OpenAI, so the data terms are familiar. <br>**The interface stays vendor-neutral.** Our port carries the shared question types (Choice, Score, yes/no). OpenAI is the first adapter; the Jev format (Cloudflare Clef, Jev, Databricks) is the second. **Cloudflare Clef-Flash** (9B, reads images, Apache-2.0, hosted or self-hosted) is the **second arm** of the offline test, so keeping OpenAI is a measured choice. Revision 1's do-it-yourself Qwen readout is dropped: purpose-built models are faster (Kev-9B 98 ms median against 317 ms for a Qwen3.5-9B readout, both on an H100) *(preprint)*. |
-| **How it differs from today** | Today **every** decision, trivial or hard, is a full LLM round. With a decision model, the LLM still makes the plan and every hard or risky decision; recognising steps go to a calibrated fast model; the gates and `executeTool` don't change. Walkthrough with one task done both ways: §5.1–5.4. |
+| **Which backend first** | **OpenAI Decisions** (`gpt-6-luna`), owner's decision on 2026-12-05. **Why:** <br>• it's already on the owner's account, the key is in the research environment, and it has been called successfully; <br>• our first test measured a **157 ms median** on Hexactra-style mark lists, with every clear pick right in both option orders and an injected instruction ignored (§5.3); <br>• it accepts a run's recent steps (messages, tool calls, results) as the state; <br>• the owner's runs already send page text to OpenAI, so the data terms are familiar. <br>**The interface stays vendor-neutral.** Our port carries the shared question types (Choice, Score, yes/no). OpenAI is the first adapter; the Jev format (Cloudflare Clef, Jev, Databricks) is the second. **Cloudflare Clef-Flash** (9B, reads images, Apache-2.0, hosted or self-hosted) is the **second arm** of the offline test, so keeping OpenAI is a measured choice. Revision 1's do-it-yourself Qwen readout is dropped: purpose-built models are faster (Kev-9B 98 ms median against 317 ms for a Qwen3.5-9B readout, both on an H100) *(preprint)*. |
+| **How it differs from today** | Today **every** decision, trivial or hard, is a full LLM round. With a decision model, the LLM still makes the plan and every hard or risky decision; recognising steps go to a calibrated fast model; the gates and `executeTool` don't change. Diagrams and a walkthrough with one task done both ways: **§2**. |
 | **Two ways to run, compared** | The decision model is a **separate agent mode, switched on per task**; today's agent stays as it is, **proven unchanged** by the existing characterisation test. A task in **Compare** mode alternates between the two modes run by run, or runs both back to back on demand. A comparison page shows outcome, time, cost and who decided each step, side by side (§7.5). |
 | **Cost to find out** | About 3–4 weeks to a go/no-go (§10). The offline phase starts on OpenAI Decisions, with nothing to set up. Nothing changes for any run until the benchmark says so. |
 
 ---
 
-## 2. What a "System One" decision model is
+## 2. How Hexactra works today, and how it will work with a decision model
+
+**Read this section first.** It shows the change in pictures, then in detail. Sections 3–5 are the research behind it, sections 6–8 the design.
+
+### 2.1 The big picture
+
+**Today, every decision is an LLM call.** Hard decisions ("what do I type in the search box?") and trivial ones ("close the cookie banner") go the same way: the LLM, which reads the whole context and a screenshot, reasons and writes a tool call.
+
+```mermaid
+flowchart LR
+    T["Task or chat<br/>(the owner's goal)"] --> L
+    subgraph C["Console: the agent loop (runLoop)"]
+        L["Each round:<br/>observe the page,<br/>build the input"] --> M["LLM<br/>decides EVERY step<br/>2–5 s per call"]
+        M --> X["executeTool<br/>Stop · Pause · gates ·<br/>intent · audit"]
+    end
+    X --> F["Fabric<br/>control plane → host agent →<br/>worker → native host →<br/>Chrome extension"]
+    F --> B["Real Chrome<br/>on the owner's node"]
+    B -. "screenshot + marks" .-> L
+```
+
+**With a decision model, the LLM still leads, but a fast model takes the routine steps.** One new box sits in the loop. Everything to its right (`executeTool`, the gates, the fabric, Chrome) is **unchanged**.
+
+```mermaid
+flowchart LR
+    T["Task or chat<br/>(the owner's goal)"] --> L
+    subgraph C["Console: the same agent loop"]
+        L["Each round:<br/>observe the page,<br/>build the input"] --> G{"Routine step<br/>inside the current<br/>plan item?"}
+        G -- "yes" --> D["Decision model<br/>(System One)<br/>~0.16 s, typed answer<br/>+ probability"]
+        D -- "confident,<br/>not commit-class" --> X
+        D -- "unsure, or the two<br/>option orders disagree" --> M
+        G -- "no: plan, text, reading,<br/>pay / send / secret,<br/>new situation, stall" --> M["LLM<br/>(System Two)<br/>2–5 s per call"]
+        M --> X["executeTool<br/>Stop · Pause · gates ·<br/>intent · audit<br/>(unchanged)"]
+    end
+    X --> F["Fabric<br/>(unchanged)"]
+    F --> B["Real Chrome<br/>(unchanged)"]
+    B -. "screenshot + marks" .-> L
+    D -. "behind DecisionPort:<br/>OpenAI Decisions first,<br/>Clef / Jev later" .- P[("Backend")]
+```
+
+### 2.2 One step, today and with a decision model
+
+The step: *on the account page, click "Billing" to continue the plan item "Open the Billing section".*
+
+**Today:**
+
+```mermaid
+sequenceDiagram
+    participant R as Agent loop
+    participant F as Fabric + Chrome
+    participant LLM as LLM
+    R->>F: observe (screenshot + numbered marks)
+    F-->>R: page state
+    R->>LLM: goal, memories, context, progress log,<br/>screenshot, marks, plan (thousands of tokens + image)
+    Note over LLM: reads, reasons, writes<br/>2–5 s (about 17 s local)
+    LLM-->>R: tool call: click_mark 7
+    R->>F: executeTool(click_mark 7): Stop, Pause, gates, step row
+    F-->>R: ok — it hit link "Billing & payments"
+```
+
+**With a decision model:**
+
+```mermaid
+sequenceDiagram
+    participant R as Agent loop
+    participant F as Fabric + Chrome
+    participant D as Decision model
+    participant LLM as LLM
+    R->>F: observe (screenshot + numbered marks)
+    F-->>R: page state
+    R->>D: marks as text + plan item, 3 questions:<br/>page type? next mark? does any mark fit?<br/>(next mark asked in two option orders)
+    Note over D: one pass, no text written<br/>measured: 157 ms median, ~$0.00008
+    D-->>R: content (0.98) · mark 7 (1.00, both orders) · fits (1.00)
+    alt confident, both orders agree, not commit-class
+        R->>F: executeTool(click_mark 7): same Stop, Pause, gates, step row
+        F-->>R: ok — it hit link "Billing & payments"
+    else unsure, orders disagree, commit-class, or a stall
+        R->>LLM: the round goes to the LLM exactly as today,<br/>with one line saying why
+    end
+```
+
+The click itself, its gates and its audit record are **identical** in both pictures. Only *who chose it*, and how long that took, changes.
+
+### 2.3 One round of the loop, step by step
+
+```mermaid
+flowchart TD
+    A["Chunk boundary:<br/>Stop · Pause · budgets · hop<br/>(unchanged)"] --> B["Tier, owner guidance<br/>(unchanged)"]
+    B --> C["Observe: screenshot + marks<br/>(unchanged)"]
+    C --> S{"Stall detector:<br/>page already seen,<br/>action repeated?"}
+    S -- "yes" --> LLM
+    S -- "no" --> E{"Decision model eligible?<br/>agent mode = Decision model ·<br/>a plan item in progress ·<br/>start tier · last reflex step landed ·<br/>fewer than N reflex steps in a row"}
+    E -- "no (always, in Standard mode)" --> LLM["LLM round<br/>(today's code path, byte-identical)"]
+    E -- "yes" --> Q["Ask: page type · next mark (2 orders) ·<br/>does any mark fit"]
+    Q --> PT{"Page type"}
+    PT -- "banner / loading / sign-in" --> EX["Existing behaviour:<br/>close it by a real click · wait ·<br/>sign-in routine"]
+    PT -- "content" --> OK{"p ≥ threshold ·<br/>orders agree · fits ≥ 0.7 ·<br/>not commit-class?"}
+    OK -- "yes" --> X["executeTool(action)<br/>Stop · Pause · gates · intent · step row<br/>step marked decider: decision model"]
+    OK -- "no" --> LLM
+    LLM --> X2["executeTool(each tool call)<br/>(unchanged)"]
+    X --> N["Next round: did it land?<br/>'no' sends the next round to the LLM"]
+
+```
+
+### 2.4 Who decides what
+
+| Who | Decides |
+|---|---|
+| **LLM ("System Two")** | The plan and its items; what to type; reading and extracting data; which option is right when that needs judgment; every commit-class step; every new or unclear situation; the success finish |
+| **Decision model ("System One")** | Within the current plan item: which mark to act on next, whether the last action landed, what kind of page this is, whether the item looks done |
+| **Code** | Eligibility, thresholds, shuffling options, commit-class exclusion, handback; and as today: Stop, the gates, intent recording, stall detection |
+| **The owner** | As today: questions, takeovers, approvals, Stop |
+
+### 2.5 One task, both ways (illustrative)
+
+*Goal: "Download my latest phone bill as a PDF."* The step list is **illustrative**, not measured. The model-time figures use runner.md's 2–5 s per hosted LLM call and an estimated 0.1–0.3 s per decision.
+
+| # | Step | Today: who decides | With a decision model: who decides |
+|---|---|---|---|
+| 0 | Write the plan: sign in → Billing → Statements → latest → download | LLM | LLM *(unchanged)* |
+| 1 | Open the carrier's site | LLM | LLM *(starting an item: it names the site)* |
+| 2 | Cookie banner covers the page | LLM | **Decision model** (page type = banner → existing close-by-real-click behaviour) |
+| 3 | Sign-in page: saved login typed by the fabric | LLM, or the sign-in routine if learned | Sign-in routine if learned; otherwise **LLM** (typing a secret is commit-class) |
+| 4 | One-time code from the mailbox | LLM | LLM *(secret handling stays with the LLM and the fabric)* |
+| 5 | "Stay signed in?" prompt | LLM | **Decision model** (Choice: "Not now" mark, p = 0.97) |
+| 6 | Click "Billing" in the menu | LLM | **Decision model** (Choice among the top-K marks for "Billing") |
+| 7 | Page still loading | LLM (re-reads the page) | **Decision model** (page type = loading → wait) |
+| 8 | Click "Statements" | LLM | **Decision model** |
+| 9 | Choose the latest statement among dates | LLM | **LLM** by default. Possible later: the decision model reads each row's month and year, then **code** picks the latest. TypeSafe documents that comparing dates belongs in code |
+| 10 | Click "Download PDF" | LLM | **Decision model** (a download is not a payment or a send; the gates still apply) |
+| 11 | Did the download start? | LLM | **Decision model** (yes/no: did it land?) + `wait_for_download` |
+| 12 | Finish with the file handle | LLM | LLM *(the success finish stays with the LLM)* |
+
+| | Today | With a decision model |
+|---|---|---|
+| LLM rounds | ~12 | ~6 |
+| Decision-model calls | 0 | ~6 |
+| Model time (illustrative) | ~24–60 s | ~12–31 s |
+| What the gates, Stop, the audit trail and secrets see | — | **Identical**: every action is still an `executeTool` call |
+
+The saving comes from **steps 2, 5, 6, 7, 8, 10, 11**. They need recognising, not reasoning. Today each costs a full LLM round, often with an image.
+
+### 2.6 What is different, in one table
+
+| Dimension | Today | With a decision model |
+|---|---|---|
+| **Who chooses a routine step** | The LLM, every round | A calibrated decision model, within the LLM's current plan item |
+| **What a routine decision costs** | A full LLM call: thousands of input tokens, images, output tokens, 2–5 s (about 17 s local) | One pass over the mark list as text, no output. **Measured: 157 ms median, about $0.00008** for three questions (§5.3) |
+| **Confidence** | None: the LLM's tool call is taken as given | A calibrated probability per decision. Below the threshold, the step goes to the LLM |
+| **How the model is chosen** | Per run (the policy's tier), changed only on a stall | Per **step**: reflex or LLM, every round (the STEPGATE pattern) |
+| **Input** | Screenshot(s) + marks + full context | Marks as text + the current plan item (no images) |
+| **Plan** | The LLM keeps a checklist (E60.1) | The same checklist, now also *the scope* the decision model works within |
+| **Batching** | `browser_plan`: steps chosen blind, stopping when the page moves | Each step decided cheaply from the page **as it is now**. `browser_plan` stays for the LLM |
+| **Learned procedures (KG)** | Replay; the `judge` step is a `fast`-tier LLM call | Replay unchanged; `judge` and "find the element again" can be decision-model questions |
+| **Gates, Stop, intent, audit, masking** | `executeTool` | **Unchanged**: `executeTool` |
+| **Commit-class actions** | LLM + gates | **LLM + gates** (never the decision model) |
+| **Policy** | Tiers fast/standard/frontier | One more rung below fast, off by default; off is byte-identical |
+
+### 2.7 Two ways to run, side by side
+
+Today's agent is not replaced. The decision model is a **second agent mode**, chosen per task, and the two can be compared on the owner's own tasks (full design in §7.5).
+
+```mermaid
+flowchart TD
+    T["A task"] --> M{"Agent mode<br/>(per task; Run now can override)"}
+    M -- "Standard (default)" --> S["Today's agent<br/>byte-identical: proven by the<br/>characterisation test"]
+    M -- "Decision model" --> D["Same loop, decision model<br/>takes routine steps"]
+    M -- "Compare" --> C{"How?"}
+    C -- "Alternate (default)" --> A["Each run takes the other mode:<br/>Standard, Decision, Standard, …<br/>no extra runs"]
+    C -- "Paired (on demand,<br/>tasks safe to run twice)" --> P["Two runs back to back,<br/>same values, same node;<br/>second run asks before<br/>any send / payment / upload"]
+    A --> V["Compare page and Modes tab:<br/>outcome · time · model time · cost ·<br/>who decided each step · hand-backs ·<br/>questions · timelines side by side"]
+    P --> V
+    S --> V
+    D --> V
+```
+
+### 2.8 The detail: what exists today, and the round in code terms
+
+The runner already has most of the structure this proposal needs:
+
+| Existing mechanism | Where | What it means for this proposal |
+|---|---|---|
+| **One agent loop**, in TypeScript in the console | `runLoop`, `packages/hexactra-agent/src/run-loop.ts`; `docs/decisions/one-agent-loop.md` | The reflex tier goes **inside** this loop. No second loop, nothing in `crates/`. |
+| **Every action goes through `executeTool`**: Stop and Pause first, then the gates, intent recording, span and step row | `packages/hexactra-agent/src/execute-tool.ts` | A reflex-chosen action is an ordinary call through it. No new path to the fabric. |
+| **Model tiers** `fast` → `standard` → `frontier`, escalating on a stall and stepping back down after 5 progressing actions; moving to a "capable model" | `tiers.ts`, `stall-policy.ts`, `runner/tier-request.ts` | The reflex tier is **one rung below `fast`**, reusing the escalate and step-back logic. |
+| **Element marks with accessible names**, e.g. `[14] textbox[email] "To" (placeholder "…") required` | `docs/runner.md`, "How elements are identified" (E55) | This is already the **text state** a text-only decision model needs. With the inspector setting, the options for "which element?" come ready-made. |
+| **The run plan**: a checklist the agent keeps, with the item in progress | `plan.ts`, E60.1 | **The sub-goal** the reflex tier works within (§5.2, finding 2). |
+| **Plans of browser actions** (`browser_plan`, 2–8 steps without a model call; stops early when the page moved) | E58.27 | Proof that many steps need no fresh LLM thinking. The reflex tier generalises it: each step is decided cheaply from the page *as it is now*, not planned blind. |
+| **Stall detection** from stable page digests | `stall.ts`, E52.2 | Gives a check code can verify; a progress Score can add to it, never replace it. |
+| **Knowledge Graph replay**: a learned procedure runs before the loop. A `judge` step is one call on the `fast` tier; the recovery ladder re-finds the element | `docs/runner.md`, "Replay"; `hexactra-kgraph` | The `judge` step (Yes/No) and "re-find the element" (Choice) are natural decision-model questions. |
+| **Where the time went**: `model_ms` per run and seconds per call per model | `docs/runs.md`, E58.27 | The before-and-after measure already exists. |
+| **Run dataset** with masked steps (`action`, `args`, `ok`, `summary`, `reasoning`) | `docs/runs.md`, "Exporting runs as a dataset" | Labels the **action taken and its outcome**, but **not the state shown to the model** (no mark list per step). See §10, phase 0. |
+| **Benchmark**: challenge suite × policies, graded from the site's own state | `console/docs/benchmark.md` | The closed-loop proof that finding 1 says we need. |
+
+The resulting tiers: **replay a procedure (no model) → reflex (decision model) → fast → standard → frontier LLMs → the owner.**
+
+**Today's round** (`runLoop`, `docs/runner.md`, "A round, as the loop sees it"). One run is a sequence of **chunks**; each chunk is one or more **rounds** of the LLM (`runLoop`, `docs/runner.md`, "A round, as the loop sees it"):
+
+```
+before the loop: Knowledge Graph replay of a learned procedure, when the task is in reuse mode (otherwise skipped)
+
+each chunk:
+  1. check Stop, Pause, the budgets and the hop to a new job
+  2. move the tier if the stall policy says so (fast → standard → frontier; back down after 5 progressing actions)
+  3. fold in the owner's chat guidance
+  4. observe: screenshot of the page + the numbered marks (role, accessible name, state)
+  5. stall detector judges the new page (stable digest; a page already seen is no progress)
+  6. build the input: stable prefix (goal, memories, context, allowed sites, progress log)
+                      + screenshots + volatile status (steps used, ask rules, the plan checklist)
+  7. call the LLM on the run's tier → it returns tool calls (e.g. click_mark 14, type, browser_plan [...], plan, finish)
+  8. each tool call → executeTool: Stop/Pause → plan gate → site and risk gates → intent (commit-class)
+                      → fabric action → step row, span, stall feed, budget
+  9. save memory and usage; decide: finished / waiting for a person / paused / budget wrap-up / hand on / stalled
+```
+
+The defining property today is that **every decision is an LLM decision**. The LLM:
+- reads the whole input, often several thousand tokens plus one or more images, every round;
+- reasons;
+- writes a tool call.
+
+That holds for the hard decisions ("which statement is the latest?", "what do I type in the search box?") and equally for the trivial ones ("close the cookie banner", "click Next", "is the page still loading?"). The existing ways to avoid an LLM call are narrow:
+
+| Today's shortcut | What it skips | Its limit |
+|---|---|---|
+| **Knowledge Graph replay** | The whole run, or segments of it | Only for a saved task with a learned, active procedure on a site seen before. Off by default |
+| **`browser_plan`** (2–8 steps per LLM call) | The LLM calls *between* planned steps | The plan is written **blind**: from the page before step 1. It stops as soon as the page moves, which on real sites is often |
+| **The `fast` tier** | Expensive models | Still an LLM that reads the full input and writes; still seconds per call |
+| **Sign-in routine** (E59.1) | The LLM during a known sign-in | Only sign-in, only on a site where it was learned |
+
+**The round with a decision model.** The loop, the gates and `executeTool` stay as they are. One new decision is placed **before step 7**: can this round be decided by the reflex tier instead of the LLM?
+
+```
+each chunk:
+  1–6. unchanged (Stop, Pause, budgets, tier, guidance, observe, stall, input)
+  6a. reflex gate — only when: a plan item is in progress, the run is on its start tier,
+      the policy has reflex on, the last reflex step landed, fewer than N reflex steps in a row
+        → DecisionPort.ask(mark list as text + current plan item, [page type?, next action?, routine?])
+        → page type = banner / loading / sign-in  → existing behaviour (close it, wait, sign-in routine)
+        → next action with calibrated p ≥ τ, stable when options are shuffled, not "none",
+          not commit-class                        → executeTool(action)  (same gates, same step row)
+        → anything else                           → step 7 (the LLM), with one line saying why
+  7. call the LLM (as today) — for the plan, text, reading data, new situations, commit-class steps
+  8–9. unchanged
+  after a reflex action: "did it land?" on the next observation; "no" sends the next round to the LLM
+```
+
+---
+
+## 3. What a "System One" decision model is
 
 The name borrows Kahneman's fast/slow split. An LLM ("System Two") writes text: it plans, explains, composes. A decision model ("System One") takes **a block of state plus typed questions** and returns **one typed answer per question with a probability distribution**. It writes no text.
 
@@ -77,18 +324,18 @@ The question types are the same across vendors:
 
 Why it is fast and cheap:
 1. **No generation.** It reads the input once (prefill), then a small head scores every option of every question in parallel: Clef's "joint schema head", Kev's "pointer head". Generating text one token at a time, often with long reasoning, is most of an LLM call's latency. Removing it is most of TypeSafe's "193.6x faster, 444.6x cheaper". TypeSafe itself says that figure comes from its own workflow evaluations against reasoning models and is "on the higher end of real world gains" *(vendor)*.
-2. **A mid-size model.** Jev's size is not published. The open models with the same API are 4–27B parameters, post-trained from Qwen or Gemma backbones (§3.2), and can be self-hosted on one GPU.
+2. **A mid-size model.** Jev's size is not published. The open models with the same API are 4–27B parameters, post-trained from Qwen or Gemma backbones (§4.2), and can be self-hosted on one GPU.
 3. **Probabilities, not prose.** Code can branch on them: act at confidence ≥ τ, otherwise escalate. No output parsing and no malformed tool calls.
 
 What it is **not**: an agent. It has no memory, no plan, no tool execution and no free text. One paper puts it plainly: it is a decision component, and state management and execution policy stay with the host *(preprint)*.
 
 ---
 
-## 3. The market (December 2026)
+## 4. The market (December 2026)
 
 The category appeared on 2026-09-15 with Jev. Within ten weeks every major AI platform had a decision model, and the **Jev request format** (`POST /v1/systemone`: a `state`, plus a map of `questions` with `type` and `instructions`, and `criteria` for the options) had become a standard that others copy.
 
-### 3.1 Hosted offerings
+### 4.1 Hosted offerings
 
 | Offering | Owner | Status | Notes |
 |---|---|---|---|
@@ -99,7 +346,7 @@ The category appeared on 2026-09-15 with Jev. Within ten weeks every major AI pl
 | **`ai_decide`** | Databricks | Public beta | "Directly compatible" with the TypeSafe API. SQL and REST. Databricks also serves open-weight decision models *(vendor)* |
 | **Snowflake Decision (+ `-fast`)** | Snowflake | Preview | SQL `AI_COMPLETE` and REST; same question types and price as Jev *(third-party: the page could not be read)* |
 
-### 3.2 Open-weight decision models
+### 4.2 Open-weight decision models
 
 **Open-weight decision models are a real market** (licences checked on Hugging Face, 2026-12-05). These are the ones relevant to us:
 
@@ -113,15 +360,15 @@ The category appeared on 2026-09-15 with Jev. Within ten weeks every major AI pl
 | **Decision-2.0-Vega-27B** (vLLM Semantic Router) | Qwen3.8-27B | 27B | Apache-2.0 | The best decision model in System1-Arena's closed loops (26.5%) |
 | *Reference:* Qwen3.5-9B read by answer likelihood | n/a | 9B | Apache-2.0 | Median 317 ms, **p95 2,503 ms**: the do-it-yourself approach is slower than a purpose-built model |
 
-### 3.3 What the data platforms are and aren't for us
+### 4.3 What the data platforms are and aren't for us
 
 Snowflake and Databricks built their offerings to classify table rows from SQL. A live step needs a sub-second call from inside the runner, and Hexactra is self-hosted, so they're not a runtime option. They confirm two things:
 - **The category is real.** Three vendors converged on the same question types within weeks.
 - **The routing pattern is standard.** High confidence acts automatically, medium goes to an agent, low goes to a person.
 
-## 4. What the evidence says
+## 5. What the evidence says
 
-### 4.1 Encouraging
+### 5.1 Encouraging
 - **A decision model acting alone handles clicking tasks on the web.** System1-Arena's Jev results on MiniWoB++, 5 episodes per task *(preprint)*:
 
   | Result | Tasks |
@@ -139,7 +386,7 @@ Snowflake and Databricks built their offerings to classify table rows from SQL. 
 - **Decision models are fast at full agent state**: a median of 27–225 ms, against 317–947 ms for open LLMs read by answer likelihood and 2.3 s for a reasoning model *(preprint)*.
 - **Decision models work as safety screens.** Writing explicit boundaries as examples and counterexamples raised Jev 1.14's recall on risky coding-agent tool calls from 89.3% to 98.2%, and cut unnecessary interruptions from 30.6% to 4.8%, at a median of 120 ms *(preprint)*. §6 explains why we don't use this for Hexactra's gates now.
 
-### 4.2 Cautionary, and why the design in §7 looks the way it does
+### 5.2 Cautionary, and why the design in §7 looks the way it does
 1. **A decision model working alone finishes few multi-step tasks.** System1-Arena *(preprint)* ran 138 closed-loop environments with the model as the only decider, and **no fast decider passed 32.9%** (Gemma-4-31B, an LLM read without reasoning). Three models at 67.8% step accuracy finished 26.5% (Vega-27B), 17.4% (Jev) and 5.7% (Qwen3.5-9B). Small decision models "rarely succeed". *Design consequence:* never let the decision model run a task; judge it on **whole runs** (the benchmark), never on step accuracy.
 2. **"Reading right, acting wrong."** *(preprint)*
    - **The pattern:** most wrong actions come **after the model read every fact correctly**. That was 73% of Jev's errors and 70% of OpenAI Decisions'. The more accurate the system, the larger that share.
@@ -158,7 +405,7 @@ Snowflake and Databricks built their offerings to classify table rows from SQL. 
    *Design consequence:* §8.
 6. **Hosted models drift.** A Jev rerun five days later matched 96.3% of decisions *(preprint)*; `jev-latest` moves between releases. *Design consequence:* pin the model version with its thresholds; re-check on every version change.
 
-### 4.3 Our own first test (2026-12-05)
+### 5.3 Our own first test (2026-12-05)
 
 A small smoke test against the **OpenAI Decisions API** (`gpt-6-luna`, GA), with the owner's account. The script is [`experiments/decisions_smoke.py`](experiments/decisions_smoke.py).
 - **Pages:** synthetic carrier-site pages written as Hexactra mark lists. No owner data, no real site.
@@ -195,136 +442,6 @@ What the generating models answered on the same pages:
 
 ---
 
-## 5. How Hexactra works today, and how it would work with a decision model
-
-The runner already has most of the structure this proposal needs. §5.1–5.4 walk through a run today and with a decision model, with one task done both ways.
-
-| Existing mechanism | Where | What it means for this proposal |
-|---|---|---|
-| **One agent loop**, in TypeScript in the console | `runLoop`, `packages/hexactra-agent/src/run-loop.ts`; `docs/decisions/one-agent-loop.md` | The reflex tier goes **inside** this loop. No second loop, nothing in `crates/`. |
-| **Every action goes through `executeTool`**: Stop and Pause first, then the gates, intent recording, span and step row | `packages/hexactra-agent/src/execute-tool.ts` | A reflex-chosen action is an ordinary call through it. No new path to the fabric. |
-| **Model tiers** `fast` → `standard` → `frontier`, escalating on a stall and stepping back down after 5 progressing actions; moving to a "capable model" | `tiers.ts`, `stall-policy.ts`, `runner/tier-request.ts` | The reflex tier is **one rung below `fast`**, reusing the escalate and step-back logic. |
-| **Element marks with accessible names**, e.g. `[14] textbox[email] "To" (placeholder "…") required` | `docs/runner.md`, "How elements are identified" (E55) | This is already the **text state** a text-only decision model needs. With the inspector setting, the options for "which element?" come ready-made. |
-| **The run plan**: a checklist the agent keeps, with the item in progress | `plan.ts`, E60.1 | **The sub-goal** the reflex tier works within (§4.2, finding 2). |
-| **Plans of browser actions** (`browser_plan`, 2–8 steps without a model call; stops early when the page moved) | E58.27 | Proof that many steps need no fresh LLM thinking. The reflex tier generalises it: each step is decided cheaply from the page *as it is now*, not planned blind. |
-| **Stall detection** from stable page digests | `stall.ts`, E52.2 | Gives a check code can verify; a progress Score can add to it, never replace it. |
-| **Knowledge Graph replay**: a learned procedure runs before the loop. A `judge` step is one call on the `fast` tier; the recovery ladder re-finds the element | `docs/runner.md`, "Replay"; `hexactra-kgraph` | The `judge` step (Yes/No) and "re-find the element" (Choice) are natural decision-model questions. |
-| **Where the time went**: `model_ms` per run and seconds per call per model | `docs/runs.md`, E58.27 | The before-and-after measure already exists. |
-| **Run dataset** with masked steps (`action`, `args`, `ok`, `summary`, `reasoning`) | `docs/runs.md`, "Exporting runs as a dataset" | Labels the **action taken and its outcome**, but **not the state shown to the model** (no mark list per step). See §10, phase 0. |
-| **Benchmark**: challenge suite × policies, graded from the site's own state | `console/docs/benchmark.md` | The closed-loop proof that finding 1 says we need. |
-
-The resulting tiers: **replay a procedure (no model) → reflex (decision model) → fast → standard → frontier LLMs → the owner.**
-
-### 5.1 How a run works today
-
-One run is a sequence of **chunks**; each chunk is one or more **rounds** of the LLM (`runLoop`, `docs/runner.md`, "A round, as the loop sees it"):
-
-```
-before the loop: Knowledge Graph replay of a learned procedure, when the task is in reuse mode (otherwise skipped)
-
-each chunk:
-  1. check Stop, Pause, the budgets and the hop to a new job
-  2. move the tier if the stall policy says so (fast → standard → frontier; back down after 5 progressing actions)
-  3. fold in the owner's chat guidance
-  4. observe: screenshot of the page + the numbered marks (role, accessible name, state)
-  5. stall detector judges the new page (stable digest; a page already seen is no progress)
-  6. build the input: stable prefix (goal, memories, context, allowed sites, progress log)
-                      + screenshots + volatile status (steps used, ask rules, the plan checklist)
-  7. call the LLM on the run's tier → it returns tool calls (e.g. click_mark 14, type, browser_plan [...], plan, finish)
-  8. each tool call → executeTool: Stop/Pause → plan gate → site and risk gates → intent (commit-class)
-                      → fabric action → step row, span, stall feed, budget
-  9. save memory and usage; decide: finished / waiting for a person / paused / budget wrap-up / hand on / stalled
-```
-
-The defining property today is that **every decision is an LLM decision**. The LLM:
-- reads the whole input, often several thousand tokens plus one or more images, every round;
-- reasons;
-- writes a tool call.
-
-That holds for the hard decisions ("which statement is the latest?", "what do I type in the search box?") and equally for the trivial ones ("close the cookie banner", "click Next", "is the page still loading?"). The existing ways to avoid an LLM call are narrow:
-
-| Today's shortcut | What it skips | Its limit |
-|---|---|---|
-| **Knowledge Graph replay** | The whole run, or segments of it | Only for a saved task with a learned, active procedure on a site seen before. Off by default |
-| **`browser_plan`** (2–8 steps per LLM call) | The LLM calls *between* planned steps | The plan is written **blind**: from the page before step 1. It stops as soon as the page moves, which on real sites is often |
-| **The `fast` tier** | Expensive models | Still an LLM that reads the full input and writes; still seconds per call |
-| **Sign-in routine** (E59.1) | The LLM during a known sign-in | Only sign-in, only on a site where it was learned |
-
-### 5.2 How a run would work with a decision model
-
-The loop, the gates and `executeTool` stay as they are. One new decision is placed **before step 7**: can this round be decided by the reflex tier instead of the LLM?
-
-```
-each chunk:
-  1–6. unchanged (Stop, Pause, budgets, tier, guidance, observe, stall, input)
-  6a. reflex gate — only when: a plan item is in progress, the run is on its start tier,
-      the policy has reflex on, the last reflex step landed, fewer than N reflex steps in a row
-        → DecisionPort.ask(mark list as text + current plan item, [page type?, next action?, routine?])
-        → page type = banner / loading / sign-in  → existing behaviour (close it, wait, sign-in routine)
-        → next action with calibrated p ≥ τ, stable when options are shuffled, not "none",
-          not commit-class                        → executeTool(action)  (same gates, same step row)
-        → anything else                           → step 7 (the LLM), with one line saying why
-  7. call the LLM (as today) — for the plan, text, reading data, new situations, commit-class steps
-  8–9. unchanged
-  after a reflex action: "did it land?" on the next observation; "no" sends the next round to the LLM
-```
-
-The division of labour becomes:
-
-| Who | Decides |
-|---|---|
-| **LLM ("System Two")** | The plan and its items; what to type; reading and extracting data; which option is right when that needs judgment; every commit-class step; every new or unclear situation; the success finish |
-| **Decision model ("System One")** | Within the current plan item: which mark to act on next, whether the last action landed, what kind of page this is, whether the item looks done |
-| **Code** | Eligibility, thresholds, shuffling options, commit-class exclusion, handback; and as today: Stop, the gates, intent recording, stall detection |
-| **The owner** | As today: questions, takeovers, approvals, Stop |
-
-### 5.3 One task, both ways (illustrative)
-
-*Goal: "Download my latest phone bill as a PDF."* The step list is **illustrative**, not measured. The model-time figures use runner.md's 2–5 s per hosted LLM call and an estimated 0.1–0.3 s per decision.
-
-| # | Step | Today: who decides | With a decision model: who decides |
-|---|---|---|---|
-| 0 | Write the plan: sign in → Billing → Statements → latest → download | LLM | LLM *(unchanged)* |
-| 1 | Open the carrier's site | LLM | LLM *(starting an item: it names the site)* |
-| 2 | Cookie banner covers the page | LLM | **Decision model** (page type = banner → existing close-by-real-click behaviour) |
-| 3 | Sign-in page: saved login typed by the fabric | LLM, or the sign-in routine if learned | Sign-in routine if learned; otherwise **LLM** (typing a secret is commit-class) |
-| 4 | One-time code from the mailbox | LLM | LLM *(secret handling stays with the LLM and the fabric)* |
-| 5 | "Stay signed in?" prompt | LLM | **Decision model** (Choice: "Not now" mark, p = 0.97) |
-| 6 | Click "Billing" in the menu | LLM | **Decision model** (Choice among the top-K marks for "Billing") |
-| 7 | Page still loading | LLM (re-reads the page) | **Decision model** (page type = loading → wait) |
-| 8 | Click "Statements" | LLM | **Decision model** |
-| 9 | Choose the latest statement among dates | LLM | **LLM** by default. Possible later: the decision model reads each row's month and year, then **code** picks the latest. TypeSafe documents that comparing dates belongs in code |
-| 10 | Click "Download PDF" | LLM | **Decision model** (a download is not a payment or a send; the gates still apply) |
-| 11 | Did the download start? | LLM | **Decision model** (yes/no: did it land?) + `wait_for_download` |
-| 12 | Finish with the file handle | LLM | LLM *(the success finish stays with the LLM)* |
-
-| | Today | With a decision model |
-|---|---|---|
-| LLM rounds | ~12 | ~6 |
-| Decision-model calls | 0 | ~6 |
-| Model time (illustrative) | ~24–60 s | ~12–31 s |
-| What the gates, Stop, the audit trail and secrets see | — | **Identical**: every action is still an `executeTool` call |
-
-The saving comes from **steps 2, 5, 6, 7, 8, 10, 11**. They need recognising, not reasoning. Today each costs a full LLM round, often with an image.
-
-### 5.4 What is different, in one table
-
-| Dimension | Today | With a decision model |
-|---|---|---|
-| **Who chooses a routine step** | The LLM, every round | A calibrated decision model, within the LLM's current plan item |
-| **What a routine decision costs** | A full LLM call: thousands of input tokens, images, output tokens, 2–5 s (about 17 s local) | One pass over the mark list as text, no output. **Measured: 157 ms median, about $0.00008** for three questions (§4.3) |
-| **Confidence** | None: the LLM's tool call is taken as given | A calibrated probability per decision. Below the threshold, the step goes to the LLM |
-| **How the model is chosen** | Per run (the policy's tier), changed only on a stall | Per **step**: reflex or LLM, every round (the STEPGATE pattern) |
-| **Input** | Screenshot(s) + marks + full context | Marks as text + the current plan item (no images) |
-| **Plan** | The LLM keeps a checklist (E60.1) | The same checklist, now also *the scope* the decision model works within |
-| **Batching** | `browser_plan`: steps chosen blind, stopping when the page moves | Each step decided cheaply from the page **as it is now**. `browser_plan` stays for the LLM |
-| **Learned procedures (KG)** | Replay; the `judge` step is a `fast`-tier LLM call | Replay unchanged; `judge` and "find the element again" can be decision-model questions |
-| **Gates, Stop, intent, audit, masking** | `executeTool` | **Unchanged**: `executeTool` |
-| **Commit-class actions** | LLM + gates | **LLM + gates** (never the decision model) |
-| **Policy** | Tiers fast/standard/frontier | One more rung below fast, off by default; off is byte-identical |
-
----
-
 ## 6. Where a decision model fits: the decision points
 
 Ranked by expected value.
@@ -349,7 +466,7 @@ Ranked by expected value.
 | **New or unexpected situations** (an error never seen, an odd dialog, a site that changed) | Calibration breaks where the page is unlike anything it learned from. Low confidence escalates; a "none of these" answer escalates. |
 | **No usable mark**: canvas, cross-origin frames, PDF viewers, the desktop | No text option to pick. That needs the screenshot and a position (the LLM). |
 | **Finishing successfully** | The LLM confirms; the plan gate stays as it is. |
-| **The gates** (site, risk, purchase confirmation, the connection gate) | A decision model could screen risky actions well: one study raised recall to 98.2% with 4.8% unnecessary interruptions (§4.1). But **model output is never a source of authorization** in Hexactra, so it could never *relax* a gate. It could only *add* questions, and the owner's rule is "simple by default": no new confirmation without a reason the owner would accept. Not proposed. |
+| **The gates** (site, risk, purchase confirmation, the connection gate) | A decision model could screen risky actions well: one study raised recall to 98.2% with 4.8% unnecessary interruptions (§5.1). But **model output is never a source of authorization** in Hexactra, so it could never *relax* a gate. It could only *add* questions, and the owner's rule is "simple by default": no new confirmation without a reason the owner would accept. Not proposed. |
 
 ---
 
@@ -428,9 +545,9 @@ The mapping between them is mechanical: predicate ↔ noul, `choices` ↔ `crite
 
 | Backend | How | Pros | Cons |
 |---|---|---|---|
-| **A. OpenAI Decisions API, hosted** (**first**: on the owner's account today) | `POST /v1/decisions`, `gpt-6-luna`; its own format: `input` plus `questions` (`predicate` / `choice` / `score`), close to Jev's | **Measured by us: 157 ms median** (§4.3). Accepts **conversation history with tool calls and their outputs**, so a run's recent steps can be the state. Up to 400 questions per request; images; prompt caching. Regional processing in the US and Europe; zero data retention for eligible customers. $0.10 per million input tokens, output free | Hosted only; one model; the least stable under reordered options in SO-Arena *(preprint)*; lost 6 points of closed-loop success against its own base model in System1-Arena *(preprint)* |
+| **A. OpenAI Decisions API, hosted** (**first**: on the owner's account today) | `POST /v1/decisions`, `gpt-6-luna`; its own format: `input` plus `questions` (`predicate` / `choice` / `score`), close to Jev's | **Measured by us: 157 ms median** (§5.3). Accepts **conversation history with tool calls and their outputs**, so a run's recent steps can be the state. Up to 400 questions per request; images; prompt caching. Regional processing in the US and Europe; zero data retention for eligible customers. $0.10 per million input tokens, output free | Hosted only; one model; the least stable under reordered options in SO-Arena *(preprint)*; lost 6 points of closed-loop success against its own base model in System1-Arena *(preprint)* |
 | **B. Cloudflare Clef-Flash, hosted** (second arm) | Workers AI REST, Jev format | Nothing to operate; reads images; Cloudflare "doesn't read, store, or train on" requests *(vendor)*; global edge, so low network latency; the same weights can later be self-hosted | Masked page text leaves the deployment (as with today's LLM providers); a Cloudflare account |
-| **C. Self-hosted open decision model** (Clef-Flash, Kev-9B or Eikos-27B) | The model's own server code on one GPU, behind a small service speaking the Jev format | Page content stays in the deployment; versions pinned; no vendor drift; can be fine-tuned on our masked data (Apache/MIT licences) | We run a GPU service; the release servers are research-grade (some fail on the longest states, §3.2) |
+| **C. Self-hosted open decision model** (Clef-Flash, Kev-9B or Eikos-27B) | The model's own server code on one GPU, behind a small service speaking the Jev format | Page content stays in the deployment; versions pinned; no vendor drift; can be fine-tuned on our masked data (Apache/MIT licences) | We run a GPU service; the release servers are research-grade (some fail on the longest states, §4.2) |
 | **D. TypeSafe Jev, hosted** (optional reference) | REST, Jev format | The reference model; the best docs | Hosted only; no fine-tuning; zero data retention only for enterprise; US West Coast only; early-access terms |
 | ~~E. Plain Qwen, read by answer probabilities~~ | (revision 1's recommendation) | Simple | **Dropped:** slower (317 ms median, 2.5 s p95 on an H100) and worse calibrated than purpose-built models *(preprint)* |
 
@@ -525,7 +642,7 @@ The decision model is made a default only when both agree.
 
 ### 7.6 Asking simpler questions
 
-Following §4.2, finding 2:
+Following §5.2, finding 2:
 - **Prefer facts combined in code to one big choice.** First ask D3 (page type) and D2 (did it land), then D1 only among marks relevant to the plan item.
 - **Shrink D1's options** to the top-K marks by text similarity to the plan item (the MindAct pattern), with K = 15–25. Less state is more accuracy: TypeSafe documents "context rot" from irrelevant detail.
 - **Pair D1 with a companion yes/no question:** "Does any of these marks do *‹plan item›*?" Read D1 only when that answer is above 0.7. This is TypeSafe's own recommendation over a "none of the above" option, and SO-Arena's main reliability failure.
@@ -599,7 +716,7 @@ Time per step:
 T = T_reflex + (1 − h) · T_llm + T_action
 ```
 
-Today `T_llm` is 2–5 s hosted and about 17 s local (runner.md). At h = 0.5 and T_reflex = 0.16 s (measured, §4.3), the model time per step roughly halves; page load and the action itself (`T_action`) are unchanged.
+Today `T_llm` is 2–5 s hosted and about 17 s local (runner.md). At h = 0.5 and T_reflex = 0.16 s (measured, §5.3), the model time per step roughly halves; page load and the action itself (`T_action`) are unchanged.
 
 **Success is a hard limit, not one more term in the cost formula.** A cheaper run that fails more is worse. The go rule in §10 holds success level first.
 
@@ -675,9 +792,11 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 | Jev is about 9B parameters | Not published by TypeSafe. The 9B figure was a third-party claim |
 | Start with a do-it-yourself readout of an 8B Qwen | Purpose-built open decision models (Clef-Flash, Kev-9B) are faster and better calibrated. A Qwen3.5-9B readout measured 317 ms median and 2.5 s p95 on an H100 (Reading Right). Clef-Flash is Apache-2.0 and accepts the Jev format |
 | Single-step 67.8% became 5.7–26.5% episode success | Correct, but those runs had **no planner**: the decision model was the only decider, and no fast decider passed 32.9%. Hybrids (AnyS1, LoopRoute) keep or raise success |
-| Latency estimate of 100–250 ms for a self-hosted model | Measured medians: Kev-9B 98 ms, Clef 131 ms, Jev 1.13 206 ms (Reading Right); OpenAI Decisions 157 ms in our own test (§4.3) |
+| Latency estimate of 100–250 ms for a self-hosted model | Measured medians: Kev-9B 98 ms, Clef 131 ms, Jev 1.13 206 ms (Reading Right); OpenAI Decisions 157 ms in our own test (§5.3) |
 | OpenAI Decisions pricing unclear | $0.10 per million uncached input tokens, output free, `gpt-6-luna` only (OpenAI guide) |
-| No web-specific evidence | Jev on MiniWoB++ and WebShop (System1-Arena, Table 5); our own smoke test (§4.3) |
+| No web-specific evidence | Jev on MiniWoB++ and WebShop (System1-Arena, Table 5); our own smoke test (§5.3) |
+
+**Revision 5 (2026-12-06):** "How it works today and how it will work" moved up to §2, with diagrams: the big picture, one step as a sequence, one round as a flowchart, and the agent modes. Sections 2–4 became 3–5.
 
 **Revision 4 (2026-12-05):** agent modes per task (Standard, Decision model, Compare) with alternate and paired comparisons and a comparison view (§7.5), phase 4 of the plan, stories E6x.10–12.
 
@@ -687,7 +806,7 @@ Per `AGENTS.md`, work starts only from issues. If the owner approves, file one *
 
 **Vendors**
 - TypeSafe: [launch post](https://typesafe.ai/blog/introducing-system-one-models-and-jev); docs: [System One](https://docs.typesafe.ai/concepts/system-one), [Models](https://docs.typesafe.ai/models), [Model jaggedness](https://docs.typesafe.ai/model-jaggedness), [Choice](https://docs.typesafe.ai/primitives/choice), [Confidence](https://docs.typesafe.ai/confidence), [Images](https://docs.typesafe.ai/images), [Box](https://docs.typesafe.ai/primitives/box), [Companion Noul](https://docs.typesafe.ai/patterns/companion-noul), [Routing by probability](https://docs.typesafe.ai/patterns/probability-routing), [Jev with coding agents](https://docs.typesafe.ai/introduction/coding-agents), [AI primer](https://docs.typesafe.ai/introduction/machine-learning-primer), [Request rules](https://docs.typesafe.ai/api/errors), [Changelog](https://docs.typesafe.ai/changelog), [Legal](https://docs.typesafe.ai/legal)
-- OpenAI: [Decisions API guide](https://developers.openai.com/api/docs/guides/decisions); the `/v1/models` and `/v1/decisions` endpoints, called with the owner's key (§4.3)
+- OpenAI: [Decisions API guide](https://developers.openai.com/api/docs/guides/decisions); the `/v1/models` and `/v1/decisions` endpoints, called with the owner's key (§5.3)
 - Cloudflare: [Introducing Clef](https://blog.cloudflare.com/clef-decision-models); model cards [Clef](https://huggingface.co/Cloudflare/clef), [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash)
 - Databricks: [Introducing ai_decide](https://www.databricks.com/blog/introducing-aidecide-make-fast-decisions-your-governed-data)
 - Model cards and licences (Hugging Face API, 2026-12-05): [Kev-4B](https://huggingface.co/jaredpalmer/kev-4b), [Kev-9B](https://huggingface.co/jaredpalmer/kev-9b), [Kev-27B](https://huggingface.co/jaredpalmer/kev-27b), [pplx-decider-v1.2](https://huggingface.co/perplexity-ai/pplx-decider-v1.2), [pplx-decider-flash-v1.2](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.2), [Eikos-27B](https://huggingface.co/caiovicentino1/Eikos-27B), [Decision-2.0-Vega-27B](https://huggingface.co/vllm-sr/Decision-2.0-Vega-27B)
