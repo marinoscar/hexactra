@@ -87,6 +87,10 @@
       "types": "./dist/gates/index.d.ts",
       "default": "./dist/gates/index.js"
     },
+    "./decision": {
+      "types": "./dist/decision/index.d.ts",
+      "default": "./dist/decision/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
