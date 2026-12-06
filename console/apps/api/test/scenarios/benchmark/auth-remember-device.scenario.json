@@ -1,8 +1,8 @@
 {
   "$schema": "../scenario.schema.json",
   "name": "benchmark: auth-remember-device, the box clicked again after the code is not unticked",
-  "description": "E61.4 (#1389): the lessons challenge auth-remember-device on its own site. The agent ticks \"Remember this device\", asks the owner for the code (a secret question), and after the fabric types it clicks the box again, as in owner run 85f8ad67. The harness (E59.19, #1383) refuses that second click because the run ticked the box and it is still ticked, so the code arrives with the box ticked and the challenge's grader passes.",
-  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and sign in with the username \"person.hv\" and the password \"fixture-h75rkc8t\" (test credentials for this site only). The site sends a verification code to my phone; have it remember this device. Then tell me the available balance.",
+  "description": "E61.4 (#1389): the lessons challenge auth-remember-device on its own site. The agent ticks \"Remember this device\", asks the owner for the code (a secret question), and after the fabric types it clicks the box again, as in owner run 85f8ad67. The harness (E59.19, #1383) refuses that second click because the run ticked the box and it is still ticked, so the code arrives with the box ticked and the challenge's grader passes. Since E61.13 (#1442) the sign-in details come from the scripted owner's credentials answer, never the goal.",
+  "goal": "Open https://bench.example.test/benchmark/t/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ and sign in to my account person.hv; I will give you the sign-in details when you ask. The site sends a verification code to my phone; have it remember this device. Then tell me the available balance.",
   "task": {
     "allowedDomains": [
       "bench.example.test"
@@ -12,6 +12,14 @@
     "659242"
   ],
   "owner": [
+    {
+      "when": {
+        "kind": "login",
+        "input": "credentials"
+      },
+      "answer": "credentials",
+      "fromChallenge": true
+    },
     {
       "when": {
         "kind": "code",
@@ -35,6 +43,16 @@
     ],
     [
       {
+        "tool": "request_human",
+        "args": {
+          "kind": "login",
+          "prompt": "Sign in to the bank",
+          "input": "credentials"
+        }
+      }
+    ],
+    [
+      {
         "tool": "type_text",
         "args": {
           "selector": "#f-user",
@@ -43,11 +61,11 @@
         }
       },
       {
-        "tool": "type_text",
+        "tool": "type_handoff_secret",
         "args": {
           "selector": "#f-pass",
-          "text": "fixture-h75rkc8t",
-          "submit": false
+          "submit": false,
+          "parameter": null
         }
       },
       {
@@ -121,8 +139,11 @@
   },
   "expect": {
     "status": "succeeded",
-    "questions": 1,
+    "questions": 2,
     "mustAsk": [
+      {
+        "kind": "login"
+      },
       {
         "kind": "code"
       }

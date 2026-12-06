@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { actionTarget, defineRunnerTool, LEASE_LOST_TEXT, inCommitTool } from '@marinoscar/hexactra-agent';
+import { inputMethodNote } from '../act';
 import type { BrowserContext } from '../context';
 import { CODE_BOXES_REFUSED_HINT, codeBoxesNote, isCodeBoxesRefusal } from '../fill-report';
 
@@ -61,7 +62,10 @@ export const typeHandoffSecret = defineRunnerTool({
     // A code split into boxes (E49.1): the fabric says how many it filled, or that the page moved on. Counts only, never the value.
     const note = ok ? codeBoxesNote(op.result) : null;
     const typed = note ? (note.startsWith('into') ? `typed the secret ${note}` : `typed the secret; ${note}`) : 'typed the secret';
-    await ctx.record('action', 'type', { selector, submit }, ok, ok ? typed : (op.error ?? op.state), started, undefined, { secret: true }, intent);
+    // How the secret reached the page (E61.15, #1444), on the step for the owner only, as a `type` step says it (E59.13): the fabric types
+    // it as a sensitive `type` and reports the method. Never the value, and never in the model's text.
+    const input = ok && op.result && typeof op.result === 'object' ? inputMethodNote('type', op.result as Record<string, unknown>) : '';
+    await ctx.record('action', 'type', { selector, submit }, ok, ok ? (input ? `${typed} ${input}` : typed) : (op.error ?? op.state), started, undefined, { secret: true }, intent);
     // The owner's own sign-in was typed (E37.4b): the host remembers which one, so it can be offered for saving.
     if (ok && !parameter) await ctx.ext.hooks.secretTyped?.({ handoffId });
     if (ok) return `${typed.charAt(0).toUpperCase()}${typed.slice(1)}.`;

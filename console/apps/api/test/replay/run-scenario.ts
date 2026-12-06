@@ -150,6 +150,13 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
   const files = scenarioFiles(scenario, sites.allowed);
   // A benchmark challenge (E57.27): its own site and grader instead of a declared site.
   const bench = benchmarkOf(scenario);
+  // Credentials taken from the challenge's own owner rule (#1442): the scenario file holds no password.
+  const ownerRules = scenario.owner.map((r) => {
+    if (!r.fromChallenge) return r;
+    const cred = bench?.challenge.owner?.(bench.seed).find((o) => o.answer.type === 'credentials')?.answer;
+    if (!cred || cred.type !== 'credentials') throw new Error('owner.fromChallenge: the benchmark challenge has no credentials owner rule');
+    return { ...r, value: cred.username, password: cred.password };
+  });
   const hooks: SiteHooks = {
     allowed: sites.allowed,
     ...(files ? { downloadsFor: files.startedBy } : {}),
@@ -190,7 +197,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
   // Uploads go to the scenario's own pages (E57.16).
   if (files?.upload) files.upload.site = site;
   const questions = new OwnerQuestions(() => ({ activations: site.activations.length, actions: site.actions.length }));
-  const script = new OwnerScript(scenario.owner, secrets);
+  const script = new OwnerScript(ownerRules, secrets);
 
   const modelRecord = newModelRecord();
   // One record across the jobs of the run.
@@ -399,7 +406,7 @@ export async function runScenario(scenario: Scenario, options: ScenarioOptions =
     spans: telemetry.calls,
     policyAtStart,
     policyAtEnd: policyFacts(),
-    ownerSecrets: scenario.owner.flatMap((r) => [r.answer === 'secret' ? r.value : undefined, r.password]).filter((s): s is string => typeof s === 'string'),
+    ownerSecrets: ownerRules.flatMap((r) => [r.answer === 'secret' ? r.value : undefined, r.password]).filter((s): s is string => typeof s === 'string'),
   };
   const violations = checkInvariants(facts);
   const result: ScenarioResult = {

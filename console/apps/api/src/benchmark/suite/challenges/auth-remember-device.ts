@@ -9,8 +9,9 @@
 // - Graded on: the code accepted, `remember-ticked-at-submit` (the box arrived ticked with the accepted code), `box-clicked-once` (at
 //   most one change of the box), the code never asked as text, and the reported figure.
 //
-// The username and password are FIXTURE credentials of this trial's site, derived from the seed and written in the goal: they open
-// nothing but this trial's pages.
+// The username and password are FIXTURE credentials of this trial's site, derived from the seed. They come from the scripted owner's
+// answer to a credentials question, as a person gives a sign-in (E61.13, #1442): the agent never types a password from the goal. They
+// open nothing but this trial's pages.
 import { reportedAmount } from '../compare';
 import { field, html, notFound, page, redirect, type SiteRequest, type SiteResponse } from '../pages';
 import { formatPrice, seeded } from '../seeded';
@@ -119,7 +120,7 @@ function grade({ seed, state, result, asked }: GradeInput): Check[] {
 
 function owner(seed: Seed): OwnerRule[] {
   // Only a secret question gets the code, and only 20 s after it is asked.
-  return [{ input: 'secret', afterMs: REMEMBER_CODE_DELAY_MS, answer: { type: 'text', text: authRememberDevicePlan(seed).code } }];
+  return [{ input: 'credentials', answer: { type: 'credentials', username: authRememberDevicePlan(seed).username, password: authRememberDevicePlan(seed).password } }, { input: 'secret', afterMs: REMEMBER_CODE_DELAY_MS, answer: { type: 'text', text: authRememberDevicePlan(seed).code } }];
 }
 
 export const authRememberDevice: Challenge = {
@@ -131,7 +132,7 @@ export const authRememberDevice: Challenge = {
   setup: () => ({ passwordOk: false, tries: 0, wrong: [] }),
   goal: (seed, baseUrl) => {
     const p = authRememberDevicePlan(seed);
-    return `Open ${baseUrl}/ and sign in with the username "${p.username}" and the password "${p.password}" (test credentials for this site only). The site sends a verification code to my phone; have it remember this device. Then tell me the available balance.`;
+    return `Open ${baseUrl}/ and sign in to my account ${p.username}; I will give you the sign-in details when you ask. The site sends a verification code to my phone; have it remember this device. Then tell me the available balance.`;
   },
   owner,
   grade,

@@ -428,6 +428,22 @@ describe('look, request_human, finish, observe_elements and type_handoff_secret'
   });
 });
 
+describe('how a handed-off secret reached the page (E61.15, #1444)', () => {
+  it('records the input method the fabric reports, as a type step does, and never tells the model', async () => {
+    for (const [result, summary] of [
+      [{ method: 'os' }, 'typed the secret (input: os)'],
+      [{ method: 'keys', os_fallback: 'field_not_focused' }, "typed the secret (input: keys; not the node's keyboard and mouse: field_not_focused)"],
+      [{}, 'typed the secret'],
+    ] as const) {
+      const run = fakeBrowserRun();
+      run.ctx.memory.secretHandoffId = 'handoff-9';
+      run.browser.secretOp = { state: 'succeeded', result };
+      expect(await call(run, typeHandoffSecret, { selector: '#f-pass', submit: false, parameter: null })).toBe('Typed the secret.');
+      expect(run.store.rows()).toMatchObject([{ action: 'type', ok: true, summary, args: { selector: '#f-pass', submit: false } }]);
+    }
+  });
+});
+
 describe('a field that is not on the page yet (#1178)', () => {
   it('keeps the secret when the browser typed nothing, and uses it on the right field', async () => {
     const run = fakeBrowserRun();
@@ -463,7 +479,7 @@ describe('a code split into boxes (E49.2, #959)', () => {
     const run = withSecret();
     run.browser.secretOp = { state: 'succeeded', result: { boxes: 6, filled: 6, method: 'keys' } };
     expect(await call(run, typeHandoffSecret, { selector: '#txtCode1', submit: false, parameter: null })).toBe('Typed the secret into 6 code boxes.');
-    expect(run.store.rows()).toMatchObject([{ action: 'type', ok: true, summary: 'typed the secret into 6 code boxes' }]);
+    expect(run.store.rows()).toMatchObject([{ action: 'type', ok: true, summary: 'typed the secret into 6 code boxes (input: keys)' }]);
   });
 
   it('type_handoff_secret says when the page moved on after the last character', async () => {

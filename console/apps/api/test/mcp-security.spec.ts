@@ -139,6 +139,12 @@ describe('no tool result carries a console token (#465)', () => {
     expect(out).not.toMatch(/pat_9f2c|oat_AbC|hxs_0011|whsec_abc/);
     expect(out.split(REDACTED_TOKEN)).toHaveLength(5);
     expect(redactTokens('#pat_holder_name_field')).toBe('#pat_holder_name_field');
+    // #1448: an OAuth token is 32 random bytes as base64url (43 characters); about 1 in 1,500 has no digit, and is still redacted.
+    for (const prefix of ['oat_', 'ort_', 'oac_']) {
+      const noDigit = `${prefix}AbCdEfGhIjKlMnOpQrStUvWxYz-_aBcDeFgHiJkLmNoPq`;
+      expect(redactTokens(`Bearer ${noDigit} end`)).toBe(`Bearer ${REDACTED_TOKEN} end`);
+    }
+    expect(redactTokens('#pat_holder_name_and_address_field')).toBe('#pat_holder_name_and_address_field');
     expect(redactTokens('value: the-fabric-token-value-123', ['the-fabric-token-value-123'])).toBe(`value: ${REDACTED_TOKEN}`);
     const r = redactToolResult({ content: [{ type: 'text', text: 'ort_aaaaaaaaaaaa1111bbbb' }, { type: 'image', data: 'pat_xx', mimeType: 'image/png' }], structuredContent: { value: { deep: ['nod_1234567890abcdef1234'] } } });
     expect(JSON.stringify(r.content[0])).toContain(REDACTED_TOKEN);
