@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { benchmarkConfigSchema, type BenchmarkConfig } from './benchmarks.schemas';
+import { benchmarkArmModeSchema, type BenchmarkArmMode } from '../decision-model/benchmark-arm-mode';
 import { benchmarkFilesSettingsSchema } from './policy-settings';
 
 /** `files`: the agent files settings in force at the start (#1159), for the report's settings block; null when files were off or for an older benchmark. */
@@ -13,6 +14,12 @@ export const storedBenchmarkConfigSchema = benchmarkConfigSchema.extend({
   osInput: z.boolean().default(false),
   /** `captureRounds` (E62.3, #1398): the trials keep the masked round record for the offline replay of a decision backend. Absent: off. Not in the API's config. */
   captureRounds: z.boolean().optional(),
+  /**
+   * E62.17 (#1460): the agent mode of each arm whose policy asks for something other than Standard, read when the benchmark was created and
+   * frozen here; a trial's run takes its mode from this and never from the owner's settings at run time. Absent (every arm Standard, or a
+   * benchmark stored before it): every trial is Standard. Not in the API's config: the scorecard and the report show it per policy.
+   */
+  agentModes: z.array(benchmarkArmModeSchema).optional(),
 });
 export type StoredBenchmarkConfig = z.infer<typeof storedBenchmarkConfigSchema>;
 
@@ -40,7 +47,7 @@ export function recordsVideo(config: Pick<BenchmarkConfig, 'policies' | 'recordV
 }
 
 export function publicConfig(config: StoredBenchmarkConfig): BenchmarkConfig {
-  const { orgId: _orgId, files: _files, osInput: _osInput, captureRounds: _captureRounds, ...rest } = config;
+  const { orgId: _orgId, files: _files, osInput: _osInput, captureRounds: _captureRounds, agentModes: _agentModes, ...rest } = config;
   return rest;
 }
 
@@ -58,4 +65,9 @@ export function inRunOrder<T extends { challengeId: string; policyRef: string; t
     const [x, y] = [trialRank(config, a), trialRank(config, b)];
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
   });
+}
+
+/** The frozen mode of one arm (E62.17), or null when the arm is plain Standard. */
+export function armModeOf(config: Pick<StoredBenchmarkConfig, 'agentModes'>, policyRef: string): BenchmarkArmMode | null {
+  return config.agentModes?.find((a) => a.ref === policyRef) ?? null;
 }
