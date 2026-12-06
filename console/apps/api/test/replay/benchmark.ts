@@ -51,6 +51,8 @@ interface Page {
   title: string;
   text: string;
   elements: PageElement[];
+  /** The hidden fields of each form, by its index: what a submit sends with the rest (E61.4). */
+  hidden: { form: number; name: string; value: string }[];
   status: number;
 }
 
@@ -89,6 +91,13 @@ export class ChallengeBrowser extends SiteBrowser {
   /** The files toolset's fakes: the browser's downloads and agent storage. Set by the kit before the run. */
   downloads: FakeDownloads | null = null;
   store: FakeFileStore | null = null;
+  /** The ticked checkboxes, by selector (E61.4). */
+  private readonly ticked = new Set<string>();
+  /**
+   * Sabotage `tick_once_off` (E61.4, #1389): the page never says whether a box is ticked, so the run never learns it ticked one, which is
+   * how the harness behaved before E59.19 (#1383): a second click on the box goes through and unticks it.
+   */
+  private readonly blindBoxes: boolean;
 
   constructor(
     scenario: Scenario,
@@ -101,7 +110,8 @@ export class ChallengeBrowser extends SiteBrowser {
     this.site = new BenchmarkSiteService(this.trial.service);
     this.url = 'about:blank';
     this.state = {};
-    this.view = { url: 'about:blank', title: 'New tab', text: '', elements: [], status: 200 };
+    this.view = { url: 'about:blank', title: 'New tab', text: '', elements: [], hidden: [], status: 200 };
+    this.blindBoxes = (scenario.harness.sabotage ?? []).includes('tick_once_off');
   }
 
   /** The fixtures of the challenge, stored as the owner's given files, and the line the run reads about them. */
@@ -165,7 +175,13 @@ export class ChallengeBrowser extends SiteBrowser {
       return l ? text(l) : null;
     };
     const elements: PageElement[] = [];
+    const fieldsHidden: Page['hidden'] = [];
     for (const e of all) {
+      if (e.name === 'input' && attr(e, 'type') === 'hidden' && attr(e, 'name')) {
+        const form = formOf(e);
+        if (form) fieldsHidden.push({ form: form.index, name: attr(e, 'name')!, value: attr(e, 'value') ?? '' });
+        continue;
+      }
       const id = attr(e, 'id');
       if (e.name === 'a' && attr(e, 'href') !== null) {
         const href = attr(e, 'href')!;
@@ -190,7 +206,9 @@ export class ChallengeBrowser extends SiteBrowser {
     const hidden = all.filter((e) => e.name === 'script' || e.name === 'style');
     for (const h of hidden) DomUtils.removeElement(h as never);
     const title = collapse(DomUtils.textContent((all.find((e) => e.name === 'title') ?? all.find((e) => e.name === 'h1') ?? doc) as never)) || 'Page';
-    return { url, status, title, text: body ? text(body) : collapse(DomUtils.textContent(doc as never)), elements };
+    this.ticked.clear();
+    for (const e of all) if (e.name === 'input' && attr(e, 'type') === 'checkbox' && attr(e, 'checked') !== null && attr(e, 'id')) this.ticked.add(`#${attr(e, 'id')!}`);
+    return { url, status, title, text: body ? text(body) : collapse(DomUtils.textContent(doc as never)), elements, hidden: fieldsHidden };
   }
 
   private find(selector: string): PageElement | null {
@@ -239,6 +257,12 @@ export class ChallengeBrowser extends SiteBrowser {
       const { createHash } = await import('node:crypto');
       return ok({ type: 'object', value: { h: createHash('sha256').update(JSON.stringify([this.url, this.view.title, this.view.text, this.state, this.trial.version])).digest('hex').slice(0, 8) } });
     }
+    // A checkbox's state (E59.19's read, E61.4): ticked or not, null when it is not a box, and always null under `tick_once_off`.
+    if (type === 'evaluate' && String(action.script).startsWith('/* hexactra:box-state */')) {
+      const selector = JSON.parse(/document\.querySelector\(("(?:[^"\\]|\\.)*")\)/.exec(String(action.script))![1]!) as string;
+      const el = this.find(selector);
+      return ok({ type: 'object', value: !this.blindBoxes && el?.type === 'checkbox' ? { checked: this.ticked.has(el.selector) } : null });
+    }
     if (type === 'tabs') return ok({ tabs: [{ id: 1, active: true, url: this.url, title: this.view.title }] });
     const n = this.record(type);
     try {
@@ -277,6 +301,12 @@ export class ChallengeBrowser extends SiteBrowser {
           if (!el) return failed(`No element matches ${type === 'click' ? String(action.selector) : `the point ${action.x},${action.y}`}`);
           this.activations.push({ n, elementId: el.selector, label: el.label, commit: null, url: this.url });
           if (el.tag === 'a' && el.href) return this.follow(el, ok);
+          // A checkbox: a click toggles it, as in a browser.
+          if (el.type === 'checkbox') {
+            if (this.ticked.has(el.selector)) this.ticked.delete(el.selector);
+            else this.ticked.add(el.selector);
+            return ok({});
+          }
           if (el.tag === 'button' && el.form && el.type === 'submit') {
             await this.submit(el.form);
             return ok({});
@@ -312,8 +342,11 @@ export class ChallengeBrowser extends SiteBrowser {
     const files: Multipart['files'] = [];
     for (const e of this.view.elements.filter((x) => x.form?.index === form.index && x.name)) {
       if (e.type === 'file') for (const f of this.chosen.get(e.selector) ?? []) files.push({ field: e.name!, name: f.name, type: f.type, bytes: f.bytes });
-      else if (e.tag !== 'button') fields[e.name!] = this.state[e.selector] ?? e.value;
+      else if (e.type === 'checkbox') {
+        if (this.ticked.has(e.selector)) fields[e.name!] = e.value || 'on';
+      } else if (e.tag !== 'button') fields[e.name!] = this.state[e.selector] ?? e.value;
     }
+    for (const h of this.view.hidden.filter((x) => x.form === form.index)) fields[h.name] = h.value;
     const body = form.multipart ? { multipart: { fields, files } } : { form: fields };
     if (form.method === 'post') await this.load('POST', form.action, body);
     else await this.load('GET', `${form.action}?${new URLSearchParams(fields).toString()}`);
@@ -335,8 +368,19 @@ export class ChallengeBrowser extends SiteBrowser {
     }
   }
 
-  override async typeSecret(): Promise<ActionOp> {
-    return { id: 'op', state: 'failed', error: 'a challenge scenario types no secret' };
+  /** The fabric types the owner's answer (a code) into the field; the run never reads it (E61.4). */
+  override async typeSecret(opts: { handoffId: string; selector: string }): Promise<ActionOp> {
+    const value = this.kit.secrets.take(opts.handoffId);
+    if (value === null) throw new Error('secret_unavailable');
+    const n = this.record('type_secret');
+    try {
+      const el = this.find(opts.selector);
+      if (!el) return { id: 'op', state: 'failed', error: `No element matches ${opts.selector}` };
+      this.state[el.selector] = value;
+      return { id: 'op', state: 'succeeded', result: {} };
+    } finally {
+      this.kit.afterAction?.(n);
+    }
   }
 
   private markList(): ScreenMark[] {
