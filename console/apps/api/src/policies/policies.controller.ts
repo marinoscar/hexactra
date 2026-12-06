@@ -12,8 +12,10 @@ import {
   DuplicatePolicyDto,
   EffectiveTiersQueryDto,
   EffectiveTiersResponseDto,
+  ListPoliciesQueryDto,
   ModelSpeedResponseDto,
   SetDefaultPolicyDto,
+  SetPolicyEnabledDto,
   UpdatePolicyDto,
 } from './policies.schemas';
 import { ModelTiersService } from './model-tiers.service';
@@ -42,9 +44,9 @@ export class PoliciesController {
   @Get()
   @ApiDataResponse(AgentPolicyResponseDto, { isArray: true })
   @Auth({ permissions: ['agent_policies:read'] })
-  @ApiOperation({ summary: 'List agent policies', description: 'The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run).' })
-  list(@CurrentUser('id') userId: string) {
-    return this.policies.list(userId);
+  @ApiOperation({ summary: 'List agent policies', description: 'The four built-in policies (`builtin:economy`, `builtin:balanced`, `builtin:thorough`, `builtin:unlimited`) and your own, each with its spec, version, whether it is your default (`isDefault`), the tasks and schedules that use it (`usage`) and whether it has no hard stop (`hasNoHardStop`: every budget is `null`, so only finishing, Stop or stall detection ends a run) and whether it is offered in the pickers (`enabled`). `enabled=true` lists only the policies that are on.' })
+  list(@CurrentUser('id') userId: string, @Query() q: ListPoliciesQueryDto) {
+    return this.policies.list(userId, { enabled: q.enabled as boolean | undefined });
   }
 
   // Declared before `:id`, which would otherwise take "default".
@@ -138,6 +140,14 @@ export class PoliciesController {
   @ApiOperation({ summary: 'Delete a policy', description: 'Refused with `409 POLICY_IN_USE` (listing the tasks and schedules that use it) unless `reassignTo` names the policy they move to, and with `409 POLICY_IS_DEFAULT` for your default. Built-ins cannot be deleted.' })
   async remove(@CurrentUser('id') userId: string, @Param('id') id: string, @Query() q: DeletePolicyQueryDto): Promise<void> {
     await this.policies.remove(userId, id, q.reassignTo);
+  }
+
+  @Put(':id/enabled')
+  @ApiDataResponse(AgentPolicyResponseDto)
+  @Auth({ permissions: ['agent_policies:write'] })
+  @ApiOperation({ summary: 'Turn a policy on or off', description: 'Body `{ enabled }`. A policy that is off, built-in or your own, is not offered in the chat, the task form, New run or the schedule editor. Nothing else changes: its spec, version and export stay the same, and a task, schedule or chat that already names it keeps using it. Your default (Balanced while you have not chosen one) cannot be turned off: `409 POLICY_IS_DEFAULT`.' })
+  setEnabled(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: SetPolicyEnabledDto) {
+    return this.policies.setEnabled(userId, id, body.enabled);
   }
 
   @Post(':id/duplicate')
