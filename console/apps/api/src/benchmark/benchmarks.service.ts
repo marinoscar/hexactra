@@ -13,6 +13,7 @@ import { PoliciesService } from '../policies/policies.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RunDeleteService } from '../tasks/run-delete.service';
 import { TasksService } from '../tasks/tasks.service';
+import { armSlots, newArmOrder } from './arm-order';
 import { inRunOrder, publicConfig, readBenchmarkConfig, withRecordings, type StoredBenchmarkConfig } from './benchmark-config';
 import { BENCHMARK_STATUSES, LIVE_BENCHMARK_STATUSES, TRIAL_STATUSES, type BenchmarkStatus } from './benchmark.constants';
 import { enqueueBenchmarkAdvance } from './benchmark.jobs.enqueue';
@@ -145,6 +146,7 @@ export class BenchmarksService {
     const facts: CapabilityFacts = { filesAvailable: await this.filesAvailable(), host };
 
     // The owner's opt-in per policy (#845), or for every policy (#841), copied onto each trial's run when it is created, as a task's choice is.
+    const armOrder = newArmOrder();
     const config: StoredBenchmarkConfig = withRecordings({
       challengeIds,
       policies,
@@ -160,11 +162,14 @@ export class BenchmarksService {
       files: facts.filesAvailable ? await this.filesSettings() : null,
       // E61.7: `input:` checks are graded only on a named unattended node with its own desktop.
       osInput: osInputOf(host),
+      // #1461: a seeded, balanced order of the policies within each challenge and attempt, so none always runs first.
+      armOrder,
     });
     const id = randomUUID();
     const name = dto.name ?? `Benchmark ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
     const now = new Date();
     const rows: Prisma.BenchmarkTrialCreateManyInput[] = [];
+    const slotOf = armSlots(armOrder, challengeIds, policies.map((p) => p.ref));
     for (let trialIndex = 0; trialIndex < config.trials; trialIndex++) {
       for (const challengeId of challengeIds) {
         const unsupported = unsupportedBecause(challengeById(challengeId)!, facts);
@@ -175,6 +180,7 @@ export class BenchmarksService {
             policyRef: p.ref,
             policyLabel: p.label,
             trialIndex,
+            slot: slotOf(challengeId, trialIndex, p.ref),
             seed: seedFrom(id, challengeId, p.ref, trialIndex),
             // A challenge the agent cannot attempt is reported, never run and never failed.
             ...(unsupported ? { status: 'skipped', verdict: 'unsupported', failureReason: 'unsupported', checks: [unsupported.check] as unknown as Prisma.InputJsonValue, finishedAt: now } : {}),

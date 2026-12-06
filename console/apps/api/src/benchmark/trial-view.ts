@@ -55,6 +55,7 @@ export function trialView(t: TrialRow, recording: TrialRecordingView | null = nu
     policyRef: t.policyRef,
     policyLabel: t.policyLabel,
     trialIndex: t.trialIndex,
+    slot: t.slot,
     status: oneOf(TRIAL_STATUSES, t.status) ?? 'skipped',
     verdict: oneOf(TRIAL_VERDICTS, t.verdict),
     failureReason: oneOf(TRIAL_FAILURE_REASONS, t.failureReason),
