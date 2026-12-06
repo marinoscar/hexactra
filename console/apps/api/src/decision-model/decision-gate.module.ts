@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 
 import { DecisionGateService } from './decision-gate.service';
 import { DecisionModelCoreModule } from './decision-model-core.module';
+import { DecisionPortFactory } from './decision-port.factory';
+import { JevFormatModule } from './jev-format.module';
 import { OpenAIDecisionsModule } from './openai-decisions.module';
 
 /**
@@ -9,8 +11,8 @@ import { OpenAIDecisionsModule } from './openai-decisions.module';
  * in the runner changes no route. The runner binds it only for a run whose snapshot says `decision_model` or `compare`.
  */
 @Module({
-  imports: [DecisionModelCoreModule, OpenAIDecisionsModule],
-  providers: [DecisionGateService],
+  imports: [DecisionModelCoreModule, OpenAIDecisionsModule, JevFormatModule],
+  providers: [DecisionPortFactory, DecisionGateService],
   exports: [DecisionGateService],
 })
 export class DecisionGateModule {}

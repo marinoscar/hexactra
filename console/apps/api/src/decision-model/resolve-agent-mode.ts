@@ -10,7 +10,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
 import { PrismaService } from '../prisma/prisma.service';
-import { DecisionKeyStatusService } from './decision-key-status';
+import { backendReady, DecisionKeyStatusService } from './decision-key-status';
 import { readDecisionModelSystemSettings, readDecisionModelUserSettings, type DecisionModelSystemSettings, type DecisionModelUserView } from './decision-model.settings';
 
 /** A run's way of running: today's agent, the decision model, or the two compared. */
@@ -94,7 +94,7 @@ export class AgentModeService {
 
   async switches(userId: string, scope: { orgId?: string | null } = {}): Promise<DecisionModelSwitches> {
     const admin = await this.adminSettings();
-    const keyPresent = admin.enabled ? await this.keys.keyPresent(admin.backend, scope) : false;
+    const keyPresent = admin.enabled ? await backendReady(this.keys, admin.backend, admin, scope) : false;
     return { admin: { ...admin, keyPresent }, user: await this.userSettings(userId) };
   }
 
@@ -106,13 +106,13 @@ export class AgentModeService {
 
   /**
    * The kill switch (E62.9 reads it before every decision-model round): true only while the administrator's switch is on and the chosen
-   * backend has a key. Read fresh each call, never from a snapshot. Never throws: any error is false, and the round goes to the LLM.
+   * backend has a key and the settings it needs (`backendReady`). Read fresh each call, never from a snapshot. Never throws: any error is false, and the round goes to the LLM.
    */
   async isDecisionModelLive(scope: { orgId?: string | null } = {}): Promise<boolean> {
     try {
       const admin = await this.adminSettings();
       if (!admin.enabled) return false;
-      return await this.keys.keyPresent(admin.backend, scope);
+      return await backendReady(this.keys, admin.backend, admin, scope);
     } catch {
       return false;
     }

@@ -3,7 +3,7 @@ import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
-import { getDecisionModelAdmin, ORG_AI_KEYS_PATH, putDecisionModelAdmin, testDecisionModel, TEST_CODE_LABELS, type DecisionModelAdmin, type DecisionModelTest } from '../decisionModel/api';
+import { getDecisionModelAdmin, listDecisionKeys, ORG_AI_KEYS_PATH, putDecisionModelAdmin, removeDecisionKey, saveDecisionKey, testDecisionModel, TEST_CODE_LABELS, type DecisionKeyStatus, type DecisionModelAdmin, type DecisionModelTest } from '../decisionModel/api';
 import { useDecisionModelStatus } from '../decisionModel/DecisionModelStatusProvider';
 import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, useApiAction } from '../ui';
 
@@ -11,12 +11,19 @@ interface Draft {
   enabled: boolean;
   backend: string;
   model: string;
+  cloudflareAccountId: string;
+  selfHostedBaseUrl: string;
+  selfHostedPrivate: boolean;
 }
+const DRAFT_KEYS = ['enabled', 'backend', 'model', 'cloudflareAccountId', 'selfHostedBaseUrl', 'selfHostedPrivate'] as const;
+const draftOf = (s: DecisionModelAdmin): Draft => ({ enabled: s.enabled, backend: s.backend, model: s.model, cloudflareAccountId: s.cloudflareAccountId ?? '', selfHostedBaseUrl: s.selfHostedBaseUrl ?? '', selfHostedPrivate: s.selfHostedPrivate ?? false });
 
 /**
  * `/admin/settings/decision-model` (E62.15, #1412): the deployment's switch for the decision model (experimental, off by default), the
  * backend (OpenAI Decisions by default) and its model, whether the backend has a key (it uses the organisation's key, with a link to
- * where it is set), and Test: one synthetic question, answered with pass or fail, a code and the latency.
+ * where it is set), and Test: one synthetic question, answered with pass or fail, a code and the latency. A Jev-format backend (E62.6:
+ * Cloudflare Clef, TypeSafe Jev, a self-hosted service) shows only the fields it needs: its key (set here, write-only, as a service
+ * credential), Cloudflare's account id, or the service's address.
  * `GET|PUT /api/admin/decision-model` and `POST /api/admin/decision-model/test` (`system_settings:read` / `:write`).
  */
 export function DecisionModelAdminPage() {
@@ -28,27 +35,41 @@ export function DecisionModelAdminPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState(false);
   const [test, setTest] = useState<DecisionModelTest | null>(null);
+  const [keysSet, setKeysSet] = useState<DecisionKeyStatus[]>([]);
+  const [keyValue, setKeyValue] = useState('');
   const { setError } = action;
 
   const fill = (s: DecisionModelAdmin) => {
     setStored(s);
-    setDraft({ enabled: s.enabled, backend: s.backend, model: s.model });
+    setDraft(draftOf(s));
   };
+  const loadKeys = useCallback(async () => {
+    try {
+      setKeysSet(await listDecisionKeys(api));
+    } catch {
+      setKeysSet([]);
+    }
+  }, [api]);
   const load = useCallback(async () => {
     try {
       fill(await getDecisionModelAdmin(api));
+      await loadKeys();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'Could not load the settings');
     }
-  }, [api, setError]);
+  }, [api, setError, loadKeys]);
   useEffect(() => {
     void load();
   }, [load]);
 
   const backend = stored && draft ? (stored.backends.find((b) => b.id === draft.backend) ?? null) : null;
-  const dirty = Boolean(stored && draft && (draft.enabled !== stored.enabled || draft.backend !== stored.backend || draft.model !== stored.model));
+  const dirty = Boolean(stored && draft && DRAFT_KEYS.some((k) => draft[k] !== draftOf(stored)[k]));
+  // A Jev-format backend's key is a service credential set on this page; whether one is set is read from the list (never a value).
+  const ownKey = backend?.keySource === 'service_credential';
+  const keyStatus = ownKey ? keysSet.find((k) => k.name === backend?.keyProvider) : undefined;
+  const keySet = ownKey ? Boolean(keyStatus && (keyStatus.tiers.organization?.set || keyStatus.tiers.system?.set)) : Boolean(stored?.keyPresent && stored?.backend === draft?.backend);
   // The switch cannot be turned on until a key exists; one already on can always be turned off.
-  const cannotEnable = Boolean(stored && !stored.keyPresent && !stored.enabled);
+  const cannotEnable = Boolean(stored && !stored.keyPresent && !stored.enabled && !ownKey);
   const edit = (patch: Partial<Draft>) => {
     setSaved(false);
     setTest(null);
@@ -57,9 +78,8 @@ export function DecisionModelAdminPage() {
   const save = async () => {
     if (!draft || !stored) return;
     const body: Partial<Draft> = {};
-    if (draft.enabled !== stored.enabled) body.enabled = draft.enabled;
-    if (draft.backend !== stored.backend) body.backend = draft.backend;
-    if (draft.model !== stored.model) body.model = draft.model;
+    const before = draftOf(stored);
+    for (const k of DRAFT_KEYS) if (draft[k] !== before[k]) (body as Record<string, unknown>)[k] = draft[k];
     const s = await action.run('save', () => putDecisionModelAdmin(api, body), 'Could not save the settings');
     if (!s) return;
     fill(s);
@@ -69,8 +89,32 @@ export function DecisionModelAdminPage() {
   const runTest = async () => {
     if (!draft) return;
     setTest(null);
-    const r = await action.run('test', () => testDecisionModel(api, { backend: draft.backend, model: draft.model }), 'Could not run the test');
+    const extra = backend?.settings?.includes('cloudflareAccountId') ? { cloudflareAccountId: draft.cloudflareAccountId } : backend?.settings?.includes('selfHostedBaseUrl') ? { selfHostedBaseUrl: draft.selfHostedBaseUrl, selfHostedPrivate: draft.selfHostedPrivate } : {};
+    const r = await action.run('test', () => testDecisionModel(api, { backend: draft.backend, model: draft.model, ...extra }), 'Could not run the test');
     if (r) setTest(r);
+  };
+  // After a key change: the key list and `keyPresent`, keeping the page's unsaved choices.
+  const refreshKeys = async () => {
+    await loadKeys();
+    try {
+      setStored(await getDecisionModelAdmin(api));
+    } catch {
+      // The next load shows it.
+    }
+  };
+  const saveKey = async () => {
+    if (!backend || !keyValue) return;
+    const ok = await action.run('key', async () => {
+      await saveDecisionKey(api, backend.keyProvider, keyValue);
+      return true;
+    }, 'Could not save the key');
+    if (ok) setKeyValue('');
+    await refreshKeys();
+  };
+  const removeKey = async () => {
+    if (!backend) return;
+    await action.run('key', () => removeDecisionKey(api, backend.keyProvider), 'Could not remove the key');
+    await refreshKeys();
   };
 
   return (
@@ -109,11 +153,40 @@ export function DecisionModelAdminPage() {
                   </MenuItem>
                 ))}
               </TextField>
+              {backend?.settings?.includes('cloudflareAccountId') && (
+                <TextField size="small" label="Cloudflare account id" value={draft.cloudflareAccountId} disabled={!canWrite} onChange={(e) => edit({ cloudflareAccountId: e.target.value.trim().toLowerCase() })} error={draft.cloudflareAccountId !== '' && !/^[0-9a-f]{32}$/.test(draft.cloudflareAccountId)} helperText="32 characters, from your Cloudflare dashboard. Workers AI in this account runs the model." slotProps={{ htmlInput: { 'data-testid': 'dm-cloudflare-account' } }} />
+              )}
+              {backend?.settings?.includes('selfHostedBaseUrl') && (
+                <>
+                  <TextField size="small" label="Service address" value={draft.selfHostedBaseUrl} disabled={!canWrite} onChange={(e) => edit({ selfHostedBaseUrl: e.target.value.trim() })} placeholder="https://decide.example.internal" helperText="Your Jev-format service. The console calls <address>/v1/systemone." slotProps={{ htmlInput: { 'data-testid': 'dm-self-hosted-url' } }} />
+                  <FormControlLabel control={<Switch checked={draft.selfHostedPrivate} disabled={!canWrite} onChange={(e) => edit({ selfHostedPrivate: e.target.checked })} />} label="This service is on my private network (allows http and a private address for this host only)" sx={{ minHeight: 44 }} />
+                </>
+              )}
               <Box>
                 <Typography variant="subtitle2" component="h2" sx={{ mb: 0.5 }}>
                   Key
                 </Typography>
-                {stored.keyPresent ? (
+                {ownKey && backend ? (
+                  <Stack spacing={1} data-testid="dm-key-status">
+                    <Typography variant="body2">
+                      {keySet ? <Chip size="small" color="success" label="Key set" sx={{ mr: 1 }} /> : <Chip size="small" label={backend.keyRequired ? 'No key yet' : 'No key (optional)'} sx={{ mr: 1 }} />}
+                      {backend.keyRequired ? `${backend.label} needs its key. It is stored encrypted and never shown again.` : 'Only if your service asks for one: it is sent as a Bearer token.'}
+                    </Typography>
+                    {canWrite && (
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                        <TextField size="small" type="password" autoComplete="off" label={keySet ? 'Replace the key' : 'Key'} value={keyValue} onChange={(e) => setKeyValue(e.target.value)} sx={{ flex: 1 }} />
+                        <Button variant="outlined" sx={{ minHeight: 44 }} disabled={!keyValue || action.busy !== null} onClick={() => void saveKey()}>
+                          Save key
+                        </Button>
+                        {keySet && (
+                          <Button color="error" sx={{ minHeight: 44 }} disabled={action.busy !== null} onClick={() => void removeKey()}>
+                            Remove
+                          </Button>
+                        )}
+                      </Stack>
+                    )}
+                  </Stack>
+                ) : stored.keyPresent ? (
                   <Typography variant="body2" data-testid="dm-key-status">
                     <Chip size="small" color="success" label="Key set" sx={{ mr: 1 }} />
                     The backend uses your organization&apos;s {backend?.keyProvider === 'openai' ? 'OpenAI' : (backend?.keyProvider ?? '')} key from AI settings.

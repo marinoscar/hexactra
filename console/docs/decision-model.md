@@ -11,12 +11,13 @@ There are three levels. Each one is off until someone turns it on.
 `/admin/settings/decision-model` (`GET|PUT /api/admin/decision-model`, `system_settings:read` / `:write`).
 
 - **Enable decision model (experimental).** Off by default. While it is off, every run is Standard, and users see no decision model setting. Turning it off is a **kill switch**: a run in progress hands its next step back to the agent's model, new runs are Standard, and every user's and task's choice is kept for when it is turned back on.
-- **Backend.** One of the backends this console has. **OpenAI Decisions** is the default, and today the only one. There is no free-text endpoint.
+- **Backend.** One of the backends this console has (see [Backends](#backends)). **OpenAI Decisions** is the default. There is no free-text endpoint.
 - **Model.** One of the backend's pinned models. OpenAI Decisions uses `gpt-6-luna`.
-- **Key.** There is no key field. The backend uses your organization's key for its provider (an OpenAI key for OpenAI Decisions), from Administration → AI → Organization keys, or the deployment's key. With no key, the page says so and links there, and the switch cannot be turned on (`409 DECISION_MODEL_NO_KEY`).
-- **Test.** Sends one made-up question (no user data) and shows pass or fail, a code and the latency. It never shows the question's content, a provider's message or a key (`POST /api/admin/decision-model/test`).
+- **Backend settings.** Shown only for the backend that needs them: the **Cloudflare account id** (32 hex characters) for Cloudflare Clef, and the **service address** of a self-hosted backend, with **This service is on my private network** (which allows http and a private address for that one host only). They are not secret. Without them the switch cannot be turned on (`409 DECISION_MODEL_NOT_CONFIGURED`); a malformed address is refused (`400 DECISION_BASE_URL_INVALID`).
+- **Key.** OpenAI Decisions has no key field: it uses your organization's OpenAI key from Administration → AI → Organization keys, or the deployment's key; with none, the page links there. A Jev-format backend's key is entered on this page, write-only: it is stored encrypted as a service credential (`decision_model.cloudflare_clef`, `decision_model.typesafe_jev`, `decision_model.jev_self_hosted`; the deployment's tier from this page, an organization's through `PUT /api/service-credentials/org/decision_model/<name>`) and is never shown again. A self-hosted service's key is optional. With no key the switch cannot be turned on (`409 DECISION_MODEL_NO_KEY`).
+- **Test.** Sends one made-up question (no user data) to the backend, model and settings on the page (saved or not) and shows pass or fail, a code and the latency. It never shows the question's content, a provider's message, an address or a key (`POST /api/admin/decision-model/test`). `not_configured` means a backend setting is missing.
 
-Every change is recorded in the audit log as `decision_model.settings.changed`: who made it, when, and the switch, backend and model before and after.
+Every change is recorded in the audit log as `decision_model.settings.changed`: who made it, when, and the switch, backend and model before and after (and the backend settings when they changed; never a key).
 
 CLI: `hexactra settings decision-model admin [--enabled on|off] [--backend <id>] [--model <id>]` and `hexactra settings decision-model test`.
 
@@ -41,11 +42,26 @@ Each task chooses one of: **Use my default** (the initial value), **On** (the de
 
 A run can be started in another mode, for that run only: `agentMode` (`standard`, `decision_model` or `compare`) on `POST /api/runs` and `POST /api/tasks/{id}/runs`, `--agent-mode` on `hexactra tasks run` and `hexactra runs start`, and `agentMode` on `hx.tasks.run` and `hx.runs.start`. It is refused with `400 AGENT_MODE_UNAVAILABLE`, before anything is written, while the administrator's switch or yours is off (or the backend has no key). The run's response is unchanged. A batch's rows, scheduled runs, and runs started from chat, an AI app or MCP take no override: they follow the task's setting, then your default.
 
+## Backends
+
+Two adapters cover every backend; the mapping between their wire formats is mechanical (predicate ↔ noul, `choices` ↔ `criteria`, `input` ↔ `state`). Every call has the same 2 s deadline, the same closed codes (`timeout`, `rate_limited`, `unavailable`, `bad_response`, `refused`, `no_key`, `auth`), logs its backend and pinned model version, and is counted in decision model usage with an **estimated** cost (the published input price; never a bill).
+
+| Backend (`backend`) | Models (`model`, pinned) | Endpoint | Key | Settings | Data handling *(vendor statements)* | Price (input, per million tokens) |
+|---|---|---|---|---|---|---|
+| **OpenAI Decisions** (`openai`) | `gpt-6-luna` | `POST https://api.openai.com/v1/decisions` | The organization's OpenAI key (AI settings) | none | Zero data retention for eligible organizations; US or EU processing | $0.10 |
+| **Cloudflare Clef** (`cloudflare-clef`) | `clef-flash` (default), `clef` | `POST https://api.cloudflare.com/client/v4/accounts/<account id>/ai/run/@cf/cloudflare/<model>` (Workers AI, Jev format) | Cloudflare API token (`decision_model.cloudflare_clef`) | Cloudflare account id | "We don't read, store, or train on your requests or responses" (unless you opt into fine-tuning) | $0.038 |
+| **TypeSafe Jev** (`typesafe-jev`) | `jev-1.14.0` (default), `jev-1.13.0` | `POST https://api.typesafe.ai/v1/systemone` | TypeSafe API key (`decision_model.typesafe_jev`) | none | Not trained on customer data; zero retention for enterprise customers only; served from the US West Coast | $0.042 |
+| **Self-hosted** (`jev-self-hosted`) | `clef-flash` (default), `clef` (open weights) | `POST <service address>/v1/systemone` | Optional (`decision_model.jev_self_hosted`), sent as a Bearer token | Service address, private-network switch | Nothing leaves your deployment | none counted |
+
+Moving aliases (`jev-latest`, `jev-preview`) are never offered: a pinned version keeps the thresholds valid, and the reply's own `model` (for example `jev-1.14.0`) is recorded as the version. In every case the state sent is the masked mark list, never a screenshot or Secret Material.
+
+For E62.9, `DecisionPortFactory.decisionBackendPort(backendId, who)` (`apps/api/src/decision-model/decision-port.factory.ts`) gives a `DecisionPort` for a backend with the administrator's model and settings.
+
 ## How a run's mode is chosen
 
 `resolveAgentMode` (`apps/api/src/decision-model/resolve-agent-mode.ts`) decides, once, when a run starts:
 
-1. If the administrator's switch is off, or the backend has no key, the run is **Standard**.
+1. If the administrator's switch is off, or the backend has no key or lacks a setting it needs, the run is **Standard**.
 2. If your own switch is off, the run is **Standard**.
 3. Otherwise the run's own override wins, then the task's setting, then your default way of running.
 
@@ -69,7 +85,7 @@ A run whose mode is `decision_model` or `compare` gets a **decision gate** befor
 - the LLM has something to read this round (a nudge, a warning, the owner's guidance), or a step's outcome is unknown, or a confirmation is waiting;
 - Stop or Pause is requested.
 
-**One call per round.** All questions go in one request: D1 (the next routine mark) asked twice with the options in two shuffled orders, "does it fit the plan item", D2 (did the last decision-model step land) and D3 (the page type). The call has a 1.5 s limit and is cancelled by Stop or Pause.
+**One call per round.** All questions go in one request: D1 (the next routine mark) asked twice with the options in two shuffled orders, "does it fit the plan item", D2 (did the last decision-model step land) and D3 (the page type). The call has a 2 s limit (the same as the adapters' and the threat model's) and is cancelled by Stop or Pause.
 
 **When it acts.** Only on a live D1 answer with p ≥ τ (from the thresholds table for the backend and model version, `DECISION_THRESHOLDS`; `openai/gpt-6-luna` is seeded with τ = 0.91, provisional until E62.7's calibration), the same answer in both orders, not `none`, a fit of at least 0.7, and a routine action: a click on a mark that is still a routine click, a scroll, or a short wait (only for a page D3 says is still loading, while D3 is live). A model version with no row in the table never acts (`not_calibrated`). Otherwise the round is the LLM's, and when the decision model was simply unsure the run log says so: "The decision model was unsure (p=0.62) between [14] and [22]."
 

@@ -64,6 +64,10 @@ describe('settings decision-model helpers', () => {
     expect(adminText(ADMIN)).toContain('OpenAI Decisions (openai)');
     expect(adminText(ADMIN)).toContain('key      set');
     expect(adminText({ ...ADMIN, keyPresent: false })).toContain('Organization keys');
+    // E62.6: a Jev-format backend's key and settings are set on the Decision model page.
+    const cf = { ...ADMIN, backend: 'cloudflare-clef', model: 'clef-flash', keyPresent: false, configured: false, backends: [...ADMIN.backends, { id: 'cloudflare-clef', label: 'Cloudflare Clef (Workers AI)', models: [{ id: 'clef-flash', label: 'Clef-Flash' }], defaultModel: 'clef-flash', keyProvider: 'cloudflare_clef', keySource: 'service_credential' as const }] };
+    expect(adminText(cf)).toContain('add the Cloudflare Clef (Workers AI) key in Administration → Settings → Decision model');
+    expect(adminText(cf)).toContain('settings missing');
   });
 
   it('prints a test as pass or fail, the code and the latency', () => {

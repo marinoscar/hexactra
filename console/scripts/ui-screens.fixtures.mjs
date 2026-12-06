@@ -1111,7 +1111,15 @@ const kgVersion = (number, state, changeClass, parentId, ageMs) => ({ id: `kgv-u
 const kgVersions = [kgVersion(3, 'active', 'structural', 'kgv-ui-2', 3_600_000), kgVersion(2, 'retired', 'structural', 'kgv-ui-1', 5 * 86_400_000), kgVersion(1, 'retired', 'initial', null, 12 * 86_400_000)];
 const kgReview = { id: '7e000000-0000-4000-8000-000000000001', versionId: 'kgv-ui-4', procedureId: KG_PROC, status: 'pending', changes: [{ reason: 'recipient', text: 'Step 5 would send the spreadsheet to a new recipient: p***@example.test' }, { reason: 'new_site', text: 'Step 2 would open a site it did not use before: billing.example.test' }], createdAt: iso(-7_200_000), expiresAt: iso(28 * 86_400_000) };
 // E62.15 (#1412): the decision model's settings, on, with a key; the user's switch on so the default way of running shows.
-RESPONSES['GET /admin/decision-model'] = { enabled: true, backend: 'openai', model: 'gpt-6-luna', keyPresent: true, backends: [{ id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: 'GPT-6 Luna (decision model)' }], defaultModel: 'gpt-6-luna', keyProvider: 'openai' }] };
+RESPONSES['GET /admin/decision-model'] = {
+  enabled: true, backend: 'cloudflare-clef', model: 'clef-flash', keyPresent: true, configured: true, cloudflareAccountId: '0123456789abcdef0123456789abcdef', selfHostedBaseUrl: '', selfHostedPrivate: false,
+  backends: [
+    { id: 'openai', label: 'OpenAI Decisions', models: [{ id: 'gpt-6-luna', label: 'GPT-6 Luna (decision model)' }], defaultModel: 'gpt-6-luna', keyProvider: 'openai', keySource: 'ai_provider', keyRequired: true, settings: [] },
+    { id: 'cloudflare-clef', label: 'Cloudflare Clef (Workers AI)', models: [{ id: 'clef-flash', label: 'Clef-Flash (9B, decision model)' }, { id: 'clef', label: 'Clef (27B, decision model)' }], defaultModel: 'clef-flash', keyProvider: 'cloudflare_clef', keySource: 'service_credential', keyRequired: true, settings: ['cloudflareAccountId'] },
+    { id: 'typesafe-jev', label: 'TypeSafe Jev', models: [{ id: 'jev-1.14.0', label: 'Jev 1.14.0 (pinned)' }, { id: 'jev-1.13.0', label: 'Jev 1.13.0 (pinned)' }], defaultModel: 'jev-1.14.0', keyProvider: 'typesafe_jev', keySource: 'service_credential', keyRequired: true, settings: [] },
+    { id: 'jev-self-hosted', label: 'Self-hosted (Jev format)', models: [{ id: 'clef-flash', label: 'Clef-Flash (open weights)' }, { id: 'clef', label: 'Clef (open weights)' }], defaultModel: 'clef-flash', keyProvider: 'jev_self_hosted', keySource: 'service_credential', keyRequired: false, settings: ['selfHostedBaseUrl'] },
+  ],
+};
 RESPONSES['POST /admin/decision-model/test'] = { ok: true, code: 'ok', latencyMs: 152, backend: 'openai', model: 'gpt-6-luna' };
 RESPONSES['GET /me/decision-model'] = { adminEnabled: true, available: true, enabled: true, defaultMode: 'compare' };
 // E62.8 (#1403): the task's Agent section on its page and its edit page: "Use my default", which is Compare from the user's settings.

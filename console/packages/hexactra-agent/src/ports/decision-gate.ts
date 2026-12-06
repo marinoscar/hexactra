@@ -79,5 +79,5 @@ export interface DecisionGatePort {
   baseline?: boolean;
 }
 
-/** The default deadline of one call (the threat model's 1.5 s): after it the round goes to the LLM. */
-export const DECISION_ASK_TIMEOUT_MS = 1_500;
+/** The default deadline of one call (2 s, the same as the adapters' and the threat model's): after it the round goes to the LLM. */
+export const DECISION_ASK_TIMEOUT_MS = 2_000;

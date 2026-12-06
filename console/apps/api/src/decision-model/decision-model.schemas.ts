@@ -11,12 +11,16 @@ const backendSchema = z.object({
   label: z.string().describe('Its name.'),
   models: z.array(z.object({ id: z.string().describe('A pinned model id, as stored in `model`.'), label: z.string() })).describe('Its models.'),
   defaultModel: z.string().describe('The model chosen when the backend is.'),
-  keyProvider: z.string().describe("The AI provider whose key pays (the organisation's or the deployment's, Administration → AI)."),
+  keyProvider: z.string().describe("Whose key pays: the AI provider (`keySource: ai_provider`, the organisation's or the deployment's key, Administration → AI), or the name of the service credential `decision_model.<keyProvider>` (`keySource: service_credential`)."),
+  keySource: z.enum(['ai_provider', 'service_credential']).describe("Where the key comes from: the AI service's provider keys, or a service credential set on the Decision model page."),
+  keyRequired: z.boolean().describe('False only for a self-hosted service, which may take no key.'),
+  settings: z.array(z.enum(['cloudflareAccountId', 'selfHostedBaseUrl'])).describe('The settings this backend needs besides its model.'),
 });
 
 export const decisionModelAdminSchema = decisionModelSystemSettingsSchema.extend({
-  keyPresent: z.boolean().describe("Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's. Never the key."),
-  backends: z.array(backendSchema).describe('The backends this build has. OpenAI Decisions is the default.'),
+  keyPresent: z.boolean().describe("Whether the chosen backend has a key to pay with: the organisation's key for its provider, or the deployment's (true for a backend that needs none). Never the key."),
+  configured: z.boolean().describe('Whether the chosen backend has every setting it needs (the Cloudflare account id, the self-hosted address).'),
+  backends: z.array(backendSchema).describe('The backends this build has. OpenAI Decisions is the default; Cloudflare Clef, TypeSafe Jev and a self-hosted service speak the Jev format.'),
 });
 export type DecisionModelAdminView = z.infer<typeof decisionModelAdminSchema>;
 
@@ -26,6 +30,9 @@ export const decisionModelTestBodySchema = z
   .object({
     backend: z.string().min(1).max(64).optional().describe('The backend to test; the saved one when absent.'),
     model: z.string().min(1).max(128).optional().describe("The model to test; the saved one (or the backend's default) when absent."),
+    cloudflareAccountId: decisionModelSystemSettingsSchema.shape.cloudflareAccountId.optional().describe('The Cloudflare account id to test with; the saved one when absent.'),
+    selfHostedBaseUrl: decisionModelSystemSettingsSchema.shape.selfHostedBaseUrl.optional().describe('The self-hosted address to test with; the saved one when absent.'),
+    selfHostedPrivate: decisionModelSystemSettingsSchema.shape.selfHostedPrivate.optional().describe('Whether that address is on your private network; the saved value when absent.'),
   })
   .strict();
 

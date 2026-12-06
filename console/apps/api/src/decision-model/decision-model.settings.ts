@@ -19,10 +19,13 @@ export const decisionModelSystemSettingsSchema = z.object({
   enabled: z.boolean().describe('Allow the decision model on this deployment (experimental). Off by default: every run is Standard, and user and task settings are hidden. Turning it off is a kill switch: a run in progress hands its next round to the LLM. Choices are kept.'),
   backend: z.string().min(1).max(64).describe('The decision backend: one of the backends this build has (`openai`, OpenAI Decisions, by default). Never a free-text endpoint.'),
   model: z.string().min(1).max(128).describe("The backend's pinned decision model (`gpt-6-luna` for OpenAI Decisions)."),
+  cloudflareAccountId: z.string().regex(/^([0-9a-f]{32})?$/).describe('Cloudflare Clef only: the Cloudflare account id (32 hex characters) whose Workers AI runs the model. Not secret; the API token is a service credential. Empty when unused.'),
+  selfHostedBaseUrl: z.string().max(512).describe('Self-hosted (Jev format) only: the address of the service, e.g. `https://decide.internal.example`. The adapter calls `<address>/v1/systemone`. Empty when unused.'),
+  selfHostedPrivate: z.boolean().describe('Self-hosted only: the service is on your private network. Lets that one host be a private address and use http; no other host.'),
 });
 export type DecisionModelSystemSettings = z.infer<typeof decisionModelSystemSettingsSchema>;
 export const decisionModelSystemSettingsPatchSchema = decisionModelSystemSettingsSchema.partial();
-export const DECISION_MODEL_SYSTEM_DEFAULTS: DecisionModelSystemSettings = { enabled: false, backend: DEFAULT_DECISION_BACKEND.id, model: DEFAULT_DECISION_BACKEND.defaultModel };
+export const DECISION_MODEL_SYSTEM_DEFAULTS: DecisionModelSystemSettings = { enabled: false, backend: DEFAULT_DECISION_BACKEND.id, model: DEFAULT_DECISION_BACKEND.defaultModel, cloudflareAccountId: '', selfHostedBaseUrl: '', selfHostedPrivate: false };
 
 export const DECISION_MODEL_SYSTEM_SETTINGS = {
   key: 'decisionModel',

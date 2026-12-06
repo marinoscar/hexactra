@@ -1,7 +1,8 @@
 // What the runner host needs to bind the decision gate (E62.9, #1404; decision record console/docs/decisions/decision-model.md, "When it
 // acts", "Storage", "Decider of a step"). The runner binds it only through `decisionGateFor` (runner/host/decision-port.ts), which is
 // reached only for a run whose snapshot says `decision_model` or `compare`: a Standard run never constructs anything here.
-//   - the backend: the administrator's backend and model, read when the run first asks; OpenAI Decisions through E62.5's adapter;
+//   - the backend: the administrator's backend and model, read when the run first asks, through E62.6's `DecisionPortFactory`
+//     (OpenAI Decisions or a Jev-format backend);
 //   - the kill switch: `AgentModeService.isDecisionModelLive`, read fresh before every decision-model round;
 //   - the record: one `dm_decisions` row per question asked (ids, values and numbers only, never the state);
 //   - the decider of a step: `decision_model` for the steps a row says the decision model ran, joined on `seq` (never a `run_steps` column).
@@ -10,9 +11,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { safeDecisionPort, type DecisionPort, type DecisionRecord } from '@marinoscar/hexactra-agent';
 
 import { PrismaService } from '../prisma/prisma.service';
-import { OPENAI_DECISIONS_BACKEND_ID } from './backends';
-import type { DecisionModelSystemSettings } from './decision-model.settings';
-import { OpenAIDecisionsAdapter, type OpenAIDecisionsWho } from './openai-decisions.adapter';
+import { DecisionPortFactory, type DecisionPortWho } from './decision-port.factory';
 import { AgentModeService } from './resolve-agent-mode';
 
 /** Whose run the gate is bound for. */
@@ -26,17 +25,13 @@ export interface DecisionGateWho {
 export type StepDecider = 'decision_model';
 
 /**
- * The backend port of a run, chosen from the administrator's settings when the run first asks (the settings are read once per job).
- * TEMPORARY, isolated here: E62.6 (#1401) adds `decisionBackendPort(backendId, who, opts?)` (`decision-port.factory.ts`) for every backend;
- * this one function then calls it instead. Today only OpenAI Decisions has an adapter: any other backend answers null (an LLM round).
- * Never throws (wrapped in `safeDecisionPort`).
+ * The backend port of a run: the administrator's chosen backend and model (OpenAI Decisions or a Jev-format backend) through E62.6's
+ * `DecisionPortFactory.chosenDecisionPort`, resolved when the run first asks (once per job). Never throws: a factory error answers null
+ * (an LLM round), and the factory's port is itself `safeDecisionPort`-wrapped.
  */
-export function localDecisionBackendPort(openai: Pick<OpenAIDecisionsAdapter, 'port'>, settings: () => Promise<Pick<DecisionModelSystemSettings, 'backend' | 'model'>>, who: OpenAIDecisionsWho): DecisionPort {
+export function chosenBackendPort(factory: Pick<DecisionPortFactory, 'chosenDecisionPort'>, who: DecisionPortWho): DecisionPort {
   let chosen: Promise<DecisionPort | null> | null = null;
-  const port = () =>
-    (chosen ??= settings()
-      .then((s) => (s.backend === OPENAI_DECISIONS_BACKEND_ID ? openai.port(who, { model: s.model }) : null))
-      .catch(() => null));
+  const port = () => (chosen ??= factory.chosenDecisionPort(who).catch(() => null));
   return safeDecisionPort({
     ask: async (state, questions, signal) => {
       const p = await port();
@@ -76,13 +71,13 @@ export class DecisionGateService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly modes: AgentModeService,
-    @Optional() private readonly openai?: OpenAIDecisionsAdapter,
+    @Optional() private readonly ports?: DecisionPortFactory,
   ) {}
 
-  /** The run's backend port (see {@link localDecisionBackendPort}); every call is counted in the run's usage by the adapter. */
+  /** The run's backend port (see {@link chosenBackendPort}); every call is counted in the run's usage by the adapter. */
   backendPort(who: DecisionGateWho): DecisionPort {
-    if (!this.openai) return safeDecisionPort({ ask: async () => null, label: () => 'decision model' });
-    return localDecisionBackendPort(this.openai, () => this.modes.adminSettings(), { userId: who.userId, orgId: who.orgId, runId: who.runId });
+    if (!this.ports) return safeDecisionPort({ ask: async () => null, label: () => 'decision model' });
+    return chosenBackendPort(this.ports, { userId: who.userId, orgId: who.orgId, runId: who.runId });
   }
 
   /** The administrator's backend and model, for the record of a call that gave no answer. */
