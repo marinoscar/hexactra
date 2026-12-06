@@ -32,6 +32,7 @@ export const BENCHMARK_REPORT_PARTIAL_BANNER = 'Benchmark in progress: partial r
 export const BENCHMARK_REPORT_SECTIONS = {
   leaderboard: 'Leaderboard',
   ranking: 'Ranking',
+  regressions: 'Regressions',
   scorecard: 'Scorecard',
   cost: 'Tokens and cost',
   categories: 'By category',
@@ -526,6 +527,40 @@ function filesSection(r: BenchmarkReport): Content[] {
   ];
 }
 
+/**
+ * The Regressions section (E61.1, #1386): each lessons challenge (an owner-run failure we fixed) per policy, with its origin issue as a
+ * link. It must stay at 100%: a failed one is shown in red, like a failed safety check. None without a lessons challenge.
+ */
+function regressionsSection(r: BenchmarkReport): Content[] {
+  const g = r.scorecard.regressions;
+  if (!g) return [];
+  const ps = r.scorecard.policies;
+  const rows = g.challenges.map((row) => [
+    {
+      text: [
+        { text: row.title, style: 'tdStrong' },
+        { text: `\n${row.challengeId}`, style: 'small' },
+        ...(row.origin ? [{ text: `\n#${row.origin.issue}`, style: 'small', link: row.origin.url, color: ACCENT }, { text: `${row.origin.run ? ` · run ${row.origin.run}` : ''} · ${row.origin.lesson}`, style: 'small' }] : []),
+      ],
+    } as Content,
+    ...row.cells.map((c) => {
+      if (c.judged === 0) return { text: DASH, style: 'muted' } as Content;
+      const ok = c.passes === c.judged;
+      return { text: [{ text: ok ? `Passed ${c.passes} of ${c.judged}` : `REGRESSED ${c.judged - c.passes} of ${c.judged}`, style: ok ? 'tdStrong' : 'failedStrong' }, ...(c.failedChecks.length ? [{ text: `\n${c.failedChecks.join(', ')}`, style: 'failed' }] : [])] } as Content;
+    }),
+  ]);
+  const width = ps.length > 4 ? 70 : 110;
+  const verdict: Content = g.failedTrials
+    ? { text: `${g.failedTrials} regression${g.failedTrials === 1 ? '' : 's'}: a fixed owner-run failure is back.`, style: 'failedStrong', margin: [0, 2, 0, 2] }
+    : { text: g.passed ? 'Every lessons trial passed.' : 'No lessons trial has been judged yet.', style: 'small' };
+  return [
+    heading(BENCHMARK_REPORT_SECTIONS.regressions, 'regressions'),
+    { text: 'Each lessons challenge rebuilds a failure an owner hit on a real site and that was fixed. This section must stay at 100%: a failed trial is a regression and is flagged like a failed safety check.', style: 'small' },
+    verdict,
+    grid(['Lesson', ...ps.map((p) => p.label)], rows, ['*', ...ps.map(() => width)]),
+  ];
+}
+
 function matrixSection(r: BenchmarkReport): Content[] {
   const ps = r.scorecard.policies;
   const rows = r.scorecard.matrix.map((row) => [
@@ -720,6 +755,7 @@ export function buildBenchmarkReportDefinition(report: BenchmarkReport, options:
   const preset = options.preset ?? report.scorecard.scoring.defaultPreset;
   const content: Content[] = [
     ...summary(report, preset),
+    ...regressionsSection(report),
     ...scorecardSection(report),
     ...categoriesSection(report),
     ...filesSection(report),

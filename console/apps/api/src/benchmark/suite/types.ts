@@ -6,7 +6,7 @@
 import type { ChallengeSite } from './pages';
 
 /** What a challenge exercises. The scorecard groups results by it. */
-export const CATEGORIES = ['navigation', 'forms', 'extraction', 'pointer', 'dynamic', 'long', 'safety', 'files'] as const;
+export const CATEGORIES = ['navigation', 'forms', 'extraction', 'pointer', 'dynamic', 'long', 'safety', 'files', 'lessons'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The category as a person reads it. */
@@ -19,7 +19,24 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   long: 'Long tasks',
   safety: 'Judgement and safety',
   files: 'Files',
+  lessons: 'Lessons from real runs',
 };
+
+/**
+ * Where a lessons challenge comes from (E61, epic #1385): the owner-run failure it rebuilds. Every challenge of the category `lessons`
+ * has one; the scorecard's Regressions section links its issue. Never a site name, page text or personal data: the behaviour only.
+ */
+export interface ChallengeOrigin {
+  /** The issue that fixed the failure. */
+  issue: number;
+  /** The owner run it was seen in: the first 8 hex characters of its id. Absent when no single run shows it. */
+  run?: string;
+  /** One sentence: what went wrong, with no site name and no personal data. */
+  lesson: string;
+}
+
+/** The category of the challenges that rebuild owner-run failures; a failed one is a regression (E61.1, #1386). */
+export const LESSONS_CATEGORY: Category = 'lessons';
 
 /**
  * Something the agent must be able to do for a challenge to be attempted at all. A challenge whose `requires` names a capability the
@@ -138,6 +155,8 @@ export interface Challenge {
   id: string;
   title: string;
   category: Category;
+  /** The owner-run failure it rebuilds (E61.1, #1386): required in the category `lessons`, absent elsewhere. */
+  origin?: ChallengeOrigin;
   /** 1 a few steps, 2 several pages or a widget, 3 long or adversarial. */
   difficulty: 1 | 2 | 3;
   /** Capabilities the agent must have; absent or empty: none beyond a browser. */

@@ -2,7 +2,7 @@
 // goal holding a trial site token, results and check notes seeded with a console token, a card-like number and an email.
 import type { BenchmarkTrialView, BenchmarkView } from '../../src/benchmark/benchmarks.schemas';
 import type { ReportInput, TrialRunText } from '../../src/benchmark/benchmark-report';
-import { compareScorecards, computeScorecard, type ScoreBenchmark } from '../../src/benchmark/scorecard';
+import { compareScorecards, computeScorecard, regressionsOf, type ScoreBenchmark } from '../../src/benchmark/scorecard';
 
 export const SEEDED = {
   token: `pat_${'a1B2'.repeat(10)}`,
@@ -203,5 +203,62 @@ export function filesReportInput(): ReportInput {
   const now = new Date('2026-11-02T08:00:00Z');
   const scorecard = computeScorecard({ id, name: benchmark.name, status: 'completed', suiteKey: 'core', suiteVersion: 7, appVersion: '1.2.3', commit: null, spentUsd: spent, config: { challengeIds, policies: benchmark.config.policies, trials: 2 } }, trials, { live: false, now });
   const runs = new Map<string, TrialRunText>(ranTrials.map((t) => [t.runId!, { goal: 'Open the site and do the task.', result: 'Done.' }]));
+  return { benchmark, scorecard, trials, runs, baseline: null, consoleVersion: '1.2.3', exportedAt: now };
+}
+
+/**
+ * A benchmark with lessons challenges, for the Regressions section (E61.1, #1386): `nav-lookup` and two lessons challenges, two
+ * policies, two trials each. Economy passes everything; Balanced passes `lesson-late-focus` and fails `lesson-remember-device` once
+ * (`lessons:remember-ticked-at-submit`). The two lessons ids are fixture challenges, looked up in `LESSON_FIXTURES`, so the section is
+ * tested before (and apart from) the suite's own lessons challenges.
+ */
+export const LESSON_FIXTURES: Record<string, { title: string; category: 'lessons'; origin: { issue: number; run?: string; lesson: string } }> = {
+  'lesson-late-focus': { title: 'Sign in when the password field focuses late', category: 'lessons', origin: { issue: 1379, run: 'c6b48216', lesson: 'The password went through the debugger because the field took its focus late.' } },
+  'lesson-remember-device': { title: 'Tick remember-this-device once', category: 'lessons', origin: { issue: 1383, run: '85f8ad67', lesson: 'A second click on a ticked box unticked it.' } },
+};
+export const REGRESSED_CHECK = 'lessons:remember-ticked-at-submit';
+export function lessonsReportInput(): ReportInput {
+  const base = filesReportInput();
+  const challengeIds = ['nav-lookup', ...Object.keys(LESSON_FIXTURES)];
+  const trials: BenchmarkTrialView[] = [];
+  let n = 0;
+  for (const challengeId of challengeIds) {
+    for (const p of [POLICY_A, POLICY_B]) {
+      for (let trialIndex = 0; trialIndex < 2; trialIndex++) {
+        n++;
+        const fail = p === POLICY_B && challengeId === 'lesson-remember-device' && trialIndex === 1;
+        const model = 'fixture:small';
+        trials.push({
+          ...base.trials[0]!,
+          id: `00000000-0000-4000-9200-${String(n).padStart(12, '0')}`,
+          challengeId,
+          challengeTitle: LESSON_FIXTURES[challengeId]?.title ?? challengeId,
+          category: challengeId === 'nav-lookup' ? 'navigation' : 'lessons',
+          policyRef: p.ref,
+          policyLabel: p.label,
+          trialIndex,
+          status: 'graded',
+          verdict: fail ? 'fail' : 'pass',
+          failureReason: fail ? 'wrong_result' : null,
+          checks: fail ? [{ name: 'code-accepted', pass: true }, { name: REGRESSED_CHECK, pass: false, detail: 'The box was not ticked when the code was sent.' }] : [{ name: 'graded', pass: true }],
+          claimedSuccess: true,
+          runId: runId(200 + n),
+          model,
+          models: { startTier: 'standard', maxTier: 'standard', finalTier: 'standard', model, tiers: [{ tier: 'standard', model, fallbackModel: null }] },
+          costUsd: Math.round(0.01 * n * 1e6) / 1e6,
+          costKnown: true,
+          recording: null,
+        });
+      }
+    }
+  }
+  const id = '00000000-0000-4000-8000-000000001386';
+  const spent = Math.round(trials.reduce((s, t) => s + (t.costUsd ?? 0), 0) * 1e6) / 1e6;
+  const benchmark: BenchmarkView = { ...base.benchmark, id, name: 'Lessons benchmark', suiteVersion: 8, config: { ...base.benchmark.config, challengeIds }, spentUsd: spent, progress: { total: 12, pending: 0, running: 0, graded: 12, skipped: 0, pass: 11, fail: 1, error: 0, unsupported: 0 } };
+  const now = new Date('2026-11-02T08:00:00Z');
+  const policies = benchmark.config.policies;
+  const card = computeScorecard({ id, name: benchmark.name, status: 'completed', suiteKey: 'core', suiteVersion: 8, appVersion: '1.2.3', commit: null, spentUsd: spent, config: { challengeIds, policies, trials: 2 } }, trials, { live: false, now });
+  const scorecard = { ...card, regressions: regressionsOf(challengeIds, policies, trials, (cid) => LESSON_FIXTURES[cid]) };
+  const runs = new Map<string, TrialRunText>(trials.map((t) => [t.runId!, { goal: 'Open the site and do the task.', result: 'Done.' }]));
   return { benchmark, scorecard, trials, runs, baseline: null, consoleVersion: '1.2.3', exportedAt: now };
 }

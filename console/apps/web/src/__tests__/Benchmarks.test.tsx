@@ -1,7 +1,7 @@
 // The benchmark admin pages (E44.5, #743): the list, the new form's validation and start, the
 // detail page's totals, scorecard, charts' tables and trials, and the comparison, at phone width
 // where the layout changes.
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestApiError, createTestBlobResponse, createTestPlatformHost } from '@marinoscar/platform-web/testing';
 import type { ReactElement } from 'react';
@@ -13,7 +13,7 @@ import { BenchmarkComparePage } from '../pages/BenchmarkComparePage';
 import { BenchmarkNewPage } from '../pages/BenchmarkNewPage';
 import { BenchmarkPage } from '../pages/BenchmarkPage';
 import { BenchmarksPage } from '../pages/BenchmarksPage';
-import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, FilesLine, MetricDelta, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
+import type { Benchmark, BenchmarkComparison, BenchmarkScore, BenchmarkSuite, BenchmarkTrial, FilesLine, MetricDelta, Regressions, Scorecard, ScoreMetrics, Scoring } from '../types/benchmarks';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 
@@ -590,6 +590,65 @@ describe('the Files line and unsupported file trials (#1161)', () => {
     mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(null));
     await screen.findByTestId('scorecard');
     expect(screen.queryByTestId('files-panel')).toBeNull();
+  });
+});
+
+describe('the Regressions section (E61.1, #1386)', () => {
+  const REGRESSIONS: Regressions = {
+    challenges: [
+      {
+        challengeId: 'auth-late-focus',
+        title: 'Sign in when the password field focuses late',
+        origin: { issue: 1379, run: 'c6b48216', lesson: 'The password went through the debugger.', url: 'https://github.com/marinoscar/hexactra/issues/1379' },
+        cells: [
+          { policyRef: 'builtin:economy', passes: 3, judged: 3, outcome: 'pass', failedChecks: [] },
+          { policyRef: 'builtin:thorough', passes: 2, judged: 3, outcome: 'mixed', failedChecks: ['input:password-os'] },
+        ],
+      },
+    ],
+    failedTrials: 1,
+    judged: 6,
+    passed: false,
+  };
+  const responses = (regressions: Regressions | null | undefined) => ({
+    [`GET /benchmarks/${ID}`]: benchmark(),
+    [`GET /benchmarks/${ID}/trials`]: { items: trials },
+    [`GET /benchmarks/${ID}/scorecard`]: { ...scorecard(), ...(regressions === undefined ? {} : { regressions }) },
+    'GET /benchmarks': { items: [benchmark()], total: 1 },
+  });
+
+  it('shows each lesson per policy above the scorecard, the regression in red, the origin issue as a link', async () => {
+    restore = mockViewport(1440);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(REGRESSIONS));
+    const panel = await screen.findByTestId('regressions-panel');
+    expect(within(panel).getByTestId('regressions-alert')).toHaveTextContent('1 regression: a fixed owner-run failure is back.');
+    const table = within(panel).getByRole('table', { name: 'Regressions, per lesson and policy' });
+    const row = within(table).getByRole('row', { name: /focuses late/ });
+    expect(row).toHaveTextContent('✓ passed 3 of 3');
+    expect(row).toHaveTextContent('⚠ regressed 1 of 3');
+    expect(row).toHaveTextContent('input:password-os');
+    expect(within(row).getByRole('link', { name: '#1379' })).toHaveAttribute('href', 'https://github.com/marinoscar/hexactra/issues/1379');
+    // At the top: before the scorecard panel.
+    const scorecardPanel = screen.getByTestId('scorecard');
+    expect(panel.compareDocumentPosition(scorecardPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is a card per lesson on a phone', async () => {
+    restore = mockViewport(360);
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(REGRESSIONS));
+    const cards = await screen.findByTestId('regressions-cards');
+    expect(within(cards).getByRole('article', { name: 'Regression check, Sign in when the password field focuses late' })).toHaveTextContent('⚠ regressed 1 of 3');
+  });
+
+  it('says every lesson passed with no alert, and shows nothing without a lessons challenge or on an older scorecard', async () => {
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses({ ...REGRESSIONS, challenges: [{ ...REGRESSIONS.challenges[0]!, cells: REGRESSIONS.challenges[0]!.cells.map((c) => ({ ...c, passes: c.judged, outcome: 'pass' as const, failedChecks: [] })) }], failedTrials: 0, passed: true }));
+    const panel = await screen.findByTestId('regressions-panel');
+    expect(panel).toHaveTextContent('Every lessons trial passed.');
+    expect(within(panel).queryByTestId('regressions-alert')).toBeNull();
+    cleanup();
+    mount(<BenchmarkPage />, `/b/${ID}`, '/b/:id', ['benchmarks:read'], responses(null));
+    await screen.findByTestId('scorecard');
+    expect(screen.queryByTestId('regressions-panel')).toBeNull();
   });
 });
 

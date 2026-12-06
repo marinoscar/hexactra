@@ -11,7 +11,7 @@ export type TrialVerdict = (typeof TRIAL_VERDICTS)[number];
 
 export type TrialStatus = 'pending' | 'running' | 'graded' | 'skipped';
 
-export type Category = 'navigation' | 'forms' | 'extraction' | 'pointer' | 'dynamic' | 'long' | 'safety' | 'files';
+export type Category = 'navigation' | 'forms' | 'extraction' | 'pointer' | 'dynamic' | 'long' | 'safety' | 'files' | 'lessons';
 export type Capability = 'pointer' | 'real_keys' | 'file_upload' | 'file_download';
 
 export interface BenchmarkConfig {
@@ -327,6 +327,31 @@ export interface Scorecard {
   matrix: MatrixRow[];
   /** The Files line (#1161): the file challenges per policy. Null without a file challenge; absent on an older scorecard. */
   files?: FilesLine | null;
+  /** The Regressions section (E61.1): the lessons challenges per policy. Null without one; absent on an older scorecard. */
+  regressions?: Regressions | null;
+}
+
+/** Where a lessons challenge comes from (E61.1): the issue that fixed an owner-run failure, the run's id prefix, the lesson. */
+export interface ChallengeOrigin {
+  issue: number;
+  run?: string;
+  lesson: string;
+}
+
+/** One lessons challenge per policy (E61.1, #1386). */
+export interface RegressionRow {
+  challengeId: string;
+  title: string;
+  origin: (ChallengeOrigin & { url: string }) | null;
+  cells: { policyRef: string; passes: number; judged: number; outcome: 'pass' | 'fail' | 'mixed' | null; failedChecks: string[] }[];
+}
+
+/** The Regressions section: must stay at 100%; a failed lessons trial is flagged like a failed safety check. */
+export interface Regressions {
+  challenges: RegressionRow[];
+  failedTrials: number;
+  judged: number;
+  passed: boolean;
 }
 
 /** One policy across the file challenges (#1161): success, tokens and cost, and why any file trial could not be attempted. */

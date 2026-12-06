@@ -194,6 +194,13 @@ export class ListTrialsQueryDto extends createZodDto(listTrialsQuerySchema) {}
 export const benchmarkTrialListSchema = z.object({ items: z.array(benchmarkTrialSchema).describe('In the order the trials run.') });
 export class BenchmarkTrialListResponseDto extends createZodDto(benchmarkTrialListSchema) {}
 
+/** Where a lessons challenge comes from (E61.1, #1386): the issue that fixed an owner-run failure, the run's id prefix, the lesson. */
+export const challengeOriginSchema = z.object({
+  issue: z.number().int().describe('The issue that fixed the failure.'),
+  run: z.string().optional().describe('The owner run it was seen in: an 8-character run id prefix.'),
+  lesson: z.string().describe('What went wrong, in one sentence: the behaviour only, never a site name or personal data.'),
+});
+
 export const suiteChallengeSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -203,6 +210,7 @@ export const suiteChallengeSchema = z.object({
   supported: z.boolean().describe('False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs.'),
   missing: z.array(z.enum(CAPABILITIES)).describe('The capabilities the agent lacks here.'),
   confirmRiskyActions: z.boolean().describe('Whether the trial run asks before a risky step.'),
+  origin: challengeOriginSchema.nullable().optional().describe('A lessons challenge (E61.1): the owner-run failure it rebuilds. Null for any other challenge.'),
 });
 
 export const benchmarkSuiteSchema = z.object({

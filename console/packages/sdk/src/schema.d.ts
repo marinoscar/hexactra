@@ -29353,14 +29353,14 @@ export interface components {
             version: number;
             categories: {
                 /** @enum {string} */
-                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                 label: string;
             }[];
             challenges: {
                 id: string;
                 title: string;
                 /** @enum {string} */
-                category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                 difficulty: number;
                 requires: ("pointer" | "real_keys" | "file_upload" | "file_download")[];
                 /** @description False: the agent lacks a capability the challenge needs (or, for a file challenge, agent files are switched off), so its trials are reported `unsupported` and never run. A node too old for the file actions is found when a benchmark names it, or when a trial runs. */
@@ -29369,6 +29369,15 @@ export interface components {
                 missing: ("pointer" | "real_keys" | "file_upload" | "file_download")[];
                 /** @description Whether the trial run asks before a risky step. */
                 confirmRiskyActions: boolean;
+                /** @description A lessons challenge (E61.1): the owner-run failure it rebuilds. Null for any other challenge. */
+                origin?: {
+                    /** @description The issue that fixed the failure. */
+                    issue: number;
+                    /** @description The owner run it was seen in: an 8-character run id prefix. */
+                    run?: string;
+                    /** @description What went wrong, in one sentence: the behaviour only, never a site name or personal data. */
+                    lesson: string;
+                } | null;
             }[];
             defaults: {
                 trials: number;
@@ -29571,7 +29580,7 @@ export interface components {
                 challengeId: string;
                 /** @description The challenge's title; its id when the suite no longer has it. */
                 challengeTitle: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                 policyRef: string;
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
@@ -29958,7 +29967,7 @@ export interface components {
                 /** @description Only the categories the benchmark has, in the suite's order. */
                 categories: {
                     /** @enum {string} */
-                    category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                    category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                     label: string;
                     metrics: {
                         counts: {
@@ -30147,14 +30156,14 @@ export interface components {
             /** @description The categories the benchmark has, in the suite's order. */
             categories: {
                 /** @enum {string} */
-                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                 label: string;
             }[];
             /** @description One row per challenge, in the benchmark's order. */
             matrix: {
                 challengeId: string;
                 title: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                 /** @description One per policy, in the benchmark's policy order. */
                 cells: {
                     policyRef: string;
@@ -30229,6 +30238,38 @@ export interface components {
                         count: number;
                     }[];
                 }[];
+            } | null;
+            /** @description The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge. */
+            regressions: {
+                /** @description The lessons challenges of this benchmark, in its order. */
+                challenges: {
+                    challengeId: string;
+                    title: string;
+                    /** @description The owner-run failure it rebuilds; null for a challenge the suite no longer has. */
+                    origin: {
+                        issue: number;
+                        run?: string;
+                        lesson: string;
+                        /** @description The issue on GitHub. */
+                        url: string;
+                    } | null;
+                    /** @description One per policy, in the benchmark's policy order. */
+                    cells: {
+                        policyRef: string;
+                        passes: number;
+                        judged: number;
+                        /** @description All judged trials passed, none did, or some did; null while none is judged. */
+                        outcome: ("pass" | "fail" | "mixed") | null;
+                        /** @description The checks its failed trials failed, by name, each once. */
+                        failedChecks: string[];
+                    }[];
+                }[];
+                /** @description Judged lessons trials that failed: each one is a regression. */
+                failedTrials: number;
+                /** @description Judged lessons trials. */
+                judged: number;
+                /** @description True when every judged lessons trial passed (and at least one was judged). */
+                passed: boolean;
             } | null;
         };
         BenchmarkComparisonResponseDto: {
@@ -30317,7 +30358,7 @@ export interface components {
             flipped: {
                 challengeId: string;
                 title: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                 policyRef: string;
                 policyLabel: string;
                 baseline: {
@@ -30760,7 +30801,7 @@ export interface components {
                     /** @description Only the categories the benchmark has, in the suite's order. */
                     categories: {
                         /** @enum {string} */
-                        category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                        category: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                         label: string;
                         metrics: {
                             counts: {
@@ -30949,14 +30990,14 @@ export interface components {
                 /** @description The categories the benchmark has, in the suite's order. */
                 categories: {
                     /** @enum {string} */
-                    id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files";
+                    id: "navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons";
                     label: string;
                 }[];
                 /** @description One row per challenge, in the benchmark's order. */
                 matrix: {
                     challengeId: string;
                     title: string;
-                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                     /** @description One per policy, in the benchmark's policy order. */
                     cells: {
                         policyRef: string;
@@ -31032,6 +31073,38 @@ export interface components {
                         }[];
                     }[];
                 } | null;
+                /** @description The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge. */
+                regressions: {
+                    /** @description The lessons challenges of this benchmark, in its order. */
+                    challenges: {
+                        challengeId: string;
+                        title: string;
+                        /** @description The owner-run failure it rebuilds; null for a challenge the suite no longer has. */
+                        origin: {
+                            issue: number;
+                            run?: string;
+                            lesson: string;
+                            /** @description The issue on GitHub. */
+                            url: string;
+                        } | null;
+                        /** @description One per policy, in the benchmark's policy order. */
+                        cells: {
+                            policyRef: string;
+                            passes: number;
+                            judged: number;
+                            /** @description All judged trials passed, none did, or some did; null while none is judged. */
+                            outcome: ("pass" | "fail" | "mixed") | null;
+                            /** @description The checks its failed trials failed, by name, each once. */
+                            failedChecks: string[];
+                        }[];
+                    }[];
+                    /** @description Judged lessons trials that failed: each one is a regression. */
+                    failedTrials: number;
+                    /** @description Judged lessons trials. */
+                    judged: number;
+                    /** @description True when every judged lessons trial passed (and at least one was judged). */
+                    passed: boolean;
+                } | null;
             };
             /** @description Every trial in run order: verdict, checks, metrics (tokens, cost, models) and run id. */
             trials: {
@@ -31039,7 +31112,7 @@ export interface components {
                 challengeId: string;
                 /** @description The challenge's title; its id when the suite no longer has it. */
                 challengeTitle: string;
-                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                 policyRef: string;
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
@@ -31194,7 +31267,7 @@ export interface components {
                 flipped: {
                     challengeId: string;
                     title: string;
-                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files") | null;
+                    category: ("navigation" | "forms" | "extraction" | "pointer" | "dynamic" | "long" | "safety" | "files" | "lessons") | null;
                     policyRef: string;
                     policyLabel: string;
                     baseline: {

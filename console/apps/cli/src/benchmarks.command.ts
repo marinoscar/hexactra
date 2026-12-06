@@ -90,6 +90,8 @@ async function showBenchmark(id: string): Promise<{ benchmark: BenchmarkView; sc
 interface RunOpts {
   policy?: string[];
   challenge?: string[];
+  /** `--category <id>` (repeatable, E61.1): every challenge of the suite in that category, e.g. `lessons`. */
+  category?: string[];
   trials?: string;
   capUsd?: string;
   /** `--cap`, the short spelling of `--cap-usd` (#844). */
@@ -136,7 +138,18 @@ export async function benchmarkRequest(o: RunOpts): Promise<Record<string, unkno
   }
   const body: Record<string, unknown> = { policies };
   if (o.name) body.name = o.name;
-  if (o.challenge?.length) body.challengeIds = o.challenge;
+  const challengeIds = [...(o.challenge ?? [])];
+  if (o.category?.length) {
+    const suite = await consoleApi().get<SuiteView>('/benchmarks/suite');
+    for (const raw of o.category) {
+      const want = raw.trim().toLowerCase();
+      if (!suite.categories.some((c) => c.id === want)) throw new Error(`--category ${raw}: not a category of the suite (${suite.categories.map((c) => c.id).join(', ')}).`);
+      const ids = suite.challenges.filter((c) => c.category === want).map((c) => c.id);
+      if (ids.length === 0) throw new Error(`--category ${raw}: the suite (${suite.key} v${suite.version}) has no challenge in it yet.`);
+      for (const id of ids) if (!challengeIds.includes(id)) challengeIds.push(id);
+    }
+  }
+  if (challengeIds.length) body.challengeIds = challengeIds;
   if (o.trials !== undefined) body.trials = positive('--trials', o.trials, true);
   // `none`, `0` or an empty value: no budget (#840, #844).
   if (o.cap !== undefined && o.capUsd !== undefined) throw new Error('Give the budget once: --cap or --cap-usd.');
@@ -185,6 +198,7 @@ export const benchmarksCommand: CliCommandRegistration = (program: Command) => {
     .description('Start a benchmark: every challenge under every policy, --trials times each, one trial at a time on a node. It spends on model calls up to --cap-usd')
     .option('--policy <ref>', 'an agent policy, repeatable (1 to 8): builtin:<key>, an id, or a name; `<ref>=<label>` names its column', collect)
     .option('--challenge <id>', 'a challenge, repeatable (default: the whole suite; `benchmarks suite` lists them)', collect)
+    .option('--category <id>', 'every challenge of a category, repeatable (e.g. lessons: the owner-run failures that were fixed); adds to --challenge', collect)
     .option('--trials <n>', 'attempts per challenge and policy (default: the deployment setting, usually 3)')
     .option('--cap-usd <usd|none>', 'the budget: no new trial starts once this much is spent; 0 or "none": no budget (default: the deployment setting)')
     .option('--cap <usd|none>', 'the same as --cap-usd')

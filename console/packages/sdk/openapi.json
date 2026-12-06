@@ -131705,7 +131705,8 @@
                     "dynamic",
                     "long",
                     "safety",
-                    "files"
+                    "files",
+                    "lessons"
                   ]
                 },
                 "label": {
@@ -131739,7 +131740,8 @@
                     "dynamic",
                     "long",
                     "safety",
-                    "files"
+                    "files",
+                    "lessons"
                   ]
                 },
                 "difficulty": {
@@ -131779,6 +131781,37 @@
                 "confirmRiskyActions": {
                   "type": "boolean",
                   "description": "Whether the trial run asks before a risky step."
+                },
+                "origin": {
+                  "description": "A lessons challenge (E61.1): the owner-run failure it rebuilds. Null for any other challenge.",
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "issue": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The issue that fixed the failure."
+                        },
+                        "run": {
+                          "description": "The owner run it was seen in: an 8-character run id prefix.",
+                          "type": "string"
+                        },
+                        "lesson": {
+                          "type": "string",
+                          "description": "What went wrong, in one sentence: the behaviour only, never a site name or personal data."
+                        }
+                      },
+                      "required": [
+                        "issue",
+                        "lesson"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -132566,7 +132599,8 @@
                         "dynamic",
                         "long",
                         "safety",
-                        "files"
+                        "files",
+                        "lessons"
                       ]
                     },
                     {
@@ -134271,7 +134305,8 @@
                           "dynamic",
                           "long",
                           "safety",
-                          "files"
+                          "files",
+                          "lessons"
                         ]
                       },
                       "label": {
@@ -135015,7 +135050,8 @@
                     "dynamic",
                     "long",
                     "safety",
-                    "files"
+                    "files",
+                    "lessons"
                   ]
                 },
                 "label": {
@@ -135052,7 +135088,8 @@
                         "dynamic",
                         "long",
                         "safety",
-                        "files"
+                        "files",
+                        "lessons"
                       ]
                     },
                     {
@@ -135380,6 +135417,147 @@
               }
             ],
             "description": "The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge."
+          },
+          "regressions": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "challenges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "challengeId": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "origin": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "issue": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "run": {
+                                  "type": "string"
+                                },
+                                "lesson": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "description": "The issue on GitHub."
+                                }
+                              },
+                              "required": [
+                                "issue",
+                                "lesson",
+                                "url"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The owner-run failure it rebuilds; null for a challenge the suite no longer has."
+                        },
+                        "cells": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "policyRef": {
+                                "type": "string"
+                              },
+                              "passes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "judged": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "outcome": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pass",
+                                      "fail",
+                                      "mixed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "All judged trials passed, none did, or some did; null while none is judged."
+                              },
+                              "failedChecks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The checks its failed trials failed, by name, each once."
+                              }
+                            },
+                            "required": [
+                              "policyRef",
+                              "passes",
+                              "judged",
+                              "outcome",
+                              "failedChecks"
+                            ]
+                          },
+                          "description": "One per policy, in the benchmark's policy order."
+                        }
+                      },
+                      "required": [
+                        "challengeId",
+                        "title",
+                        "origin",
+                        "cells"
+                      ]
+                    },
+                    "description": "The lessons challenges of this benchmark, in its order."
+                  },
+                  "failedTrials": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Judged lessons trials that failed: each one is a regression."
+                  },
+                  "judged": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Judged lessons trials."
+                  },
+                  "passed": {
+                    "type": "boolean",
+                    "description": "True when every judged lessons trial passed (and at least one was judged)."
+                  }
+                },
+                "required": [
+                  "challenges",
+                  "failedTrials",
+                  "judged",
+                  "passed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
           }
         },
         "required": [
@@ -135401,7 +135579,8 @@
           "policies",
           "categories",
           "matrix",
-          "files"
+          "files",
+          "regressions"
         ]
       },
       "BenchmarkComparisonResponseDto": {
@@ -135791,7 +135970,8 @@
                         "dynamic",
                         "long",
                         "safety",
-                        "files"
+                        "files",
+                        "lessons"
                       ]
                     },
                     {
@@ -137532,7 +137712,8 @@
                               "dynamic",
                               "long",
                               "safety",
-                              "files"
+                              "files",
+                              "lessons"
                             ]
                           },
                           "label": {
@@ -138276,7 +138457,8 @@
                         "dynamic",
                         "long",
                         "safety",
-                        "files"
+                        "files",
+                        "lessons"
                       ]
                     },
                     "label": {
@@ -138313,7 +138495,8 @@
                             "dynamic",
                             "long",
                             "safety",
-                            "files"
+                            "files",
+                            "lessons"
                           ]
                         },
                         {
@@ -138641,6 +138824,147 @@
                   }
                 ],
                 "description": "The Files line (#1161): the file challenges per policy. Null when the benchmark has no file challenge."
+              },
+              "regressions": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "challenges": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "challengeId": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "origin": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "issue": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "run": {
+                                      "type": "string"
+                                    },
+                                    "lesson": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string",
+                                      "description": "The issue on GitHub."
+                                    }
+                                  },
+                                  "required": [
+                                    "issue",
+                                    "lesson",
+                                    "url"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The owner-run failure it rebuilds; null for a challenge the suite no longer has."
+                            },
+                            "cells": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "policyRef": {
+                                    "type": "string"
+                                  },
+                                  "passes": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "judged": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "outcome": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "pass",
+                                          "fail",
+                                          "mixed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "All judged trials passed, none did, or some did; null while none is judged."
+                                  },
+                                  "failedChecks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "The checks its failed trials failed, by name, each once."
+                                  }
+                                },
+                                "required": [
+                                  "policyRef",
+                                  "passes",
+                                  "judged",
+                                  "outcome",
+                                  "failedChecks"
+                                ]
+                              },
+                              "description": "One per policy, in the benchmark's policy order."
+                            }
+                          },
+                          "required": [
+                            "challengeId",
+                            "title",
+                            "origin",
+                            "cells"
+                          ]
+                        },
+                        "description": "The lessons challenges of this benchmark, in its order."
+                      },
+                      "failedTrials": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Judged lessons trials that failed: each one is a regression."
+                      },
+                      "judged": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Judged lessons trials."
+                      },
+                      "passed": {
+                        "type": "boolean",
+                        "description": "True when every judged lessons trial passed (and at least one was judged)."
+                      }
+                    },
+                    "required": [
+                      "challenges",
+                      "failedTrials",
+                      "judged",
+                      "passed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
               }
             },
             "required": [
@@ -138662,7 +138986,8 @@
               "policies",
               "categories",
               "matrix",
-              "files"
+              "files",
+              "regressions"
             ],
             "description": "The scorecard, with the ranking, the per-policy and per-category metrics (tokens and cost included) and the challenge x policy matrix."
           },
@@ -138693,7 +139018,8 @@
                         "dynamic",
                         "long",
                         "safety",
-                        "files"
+                        "files",
+                        "lessons"
                       ]
                     },
                     {
@@ -139501,7 +139827,8 @@
                                 "dynamic",
                                 "long",
                                 "safety",
-                                "files"
+                                "files",
+                                "lessons"
                               ]
                             },
                             {

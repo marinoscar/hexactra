@@ -1,12 +1,12 @@
 // The scorecard of a benchmark (E44.5, #743): one column per policy with every metric of #742,
 // the two charts with their tables, and the challenge x policy matrix. The numbers are the API's;
 // nothing here computes a metric.
-import { Box, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { Alert, Box, Link, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { rainbowSurgePalette } from '@mui/x-charts/colorPalettes';
 import { Suspense, lazy, useId, type ReactNode } from 'react';
 
-import type { Counted, FilesLine, FilesLinePolicy, PolicyScore, ScoreMetrics, Scorecard } from '../types/benchmarks';
+import type { Counted, FilesLine, FilesLinePolicy, PolicyScore, Regressions, ScoreMetrics, Scorecard } from '../types/benchmarks';
 import { useBreakpoint } from '../ui';
 import { VERDICT_MARK } from './BenchmarkChips';
 import { costOf, duration, failureReasonLabel, modelName, money, num, ofText, pct, rateText, scoreText, tokens } from './format';
@@ -286,6 +286,104 @@ function FilesPanel({ files }: { files: FilesLine }) {
   );
 }
 
+/** A regression cell: passed, or how many trials regressed and the checks they failed. */
+function RegressionCell({ cell }: { cell: Regressions['challenges'][number]['cells'][number] | undefined }) {
+  if (!cell || cell.judged === 0) return <Typography variant="body2" color="text.secondary">not judged</Typography>;
+  if (cell.passes === cell.judged) return <Typography variant="body2">✓ passed {ofText(cell.passes, cell.judged)}</Typography>;
+  return (
+    <Box sx={{ color: 'error.main' }}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        ⚠ regressed {cell.judged - cell.passes} of {cell.judged}
+      </Typography>
+      {cell.failedChecks.length > 0 && (
+        <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
+          {cell.failedChecks.join(', ')}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+/**
+ * The Regressions section (E61.1, #1386): each lessons challenge (an owner-run failure that was fixed) per policy, with its origin
+ * issue as a link. It must stay at 100%: a regression is shown in red at the top of the scorecard, like a safety flag.
+ */
+function RegressionsPanel({ regressions, policies }: { regressions: Regressions; policies: PolicyScore[] }) {
+  const { isPhone } = useBreakpoint();
+  const origin = (row: Regressions['challenges'][number]) =>
+    row.origin && (
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ overflowWrap: 'anywhere' }}>
+        <Link href={row.origin.url} target="_blank" rel="noopener noreferrer">
+          #{row.origin.issue}
+        </Link>
+        {row.origin.run ? ` · run ${row.origin.run}` : ''} · {row.origin.lesson}
+      </Typography>
+    );
+  return (
+    <Panel title="Regressions" testId="regressions-panel">
+      {regressions.failedTrials > 0 ? (
+        <Alert severity="error" sx={{ mb: 1 }} data-testid="regressions-alert">
+          {regressions.failedTrials} regression{regressions.failedTrials === 1 ? '' : 's'}: a fixed owner-run failure is back.
+        </Alert>
+      ) : (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {regressions.passed ? 'Every lessons trial passed.' : 'No lessons trial has been judged yet.'} Each lessons challenge rebuilds a failure an owner hit on a real site and that was fixed; this section must stay at 100%.
+        </Typography>
+      )}
+      {isPhone ? (
+        <Stack spacing={1.5} data-testid="regressions-cards">
+          {regressions.challenges.map((row) => (
+            <Paper key={row.challengeId} variant="outlined" component="article" aria-label={`Regression check, ${row.title}`} sx={{ p: 1.5 }}>
+              <Typography variant="subtitle1" component="h3" sx={{ overflowWrap: 'anywhere' }}>
+                {row.title}
+              </Typography>
+              {origin(row)}
+              {policies.map((p) => (
+                <Box key={p.ref} sx={{ mt: 0.5 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {p.label}
+                  </Typography>
+                  <RegressionCell cell={row.cells.find((c) => c.policyRef === p.ref)} />
+                </Box>
+              ))}
+            </Paper>
+          ))}
+        </Stack>
+      ) : (
+        <ScrollTable label="Regressions, per lesson and policy" testId="regressions-table">
+          <TableHead>
+            <TableRow>
+              <TableCell component="th" scope="col">
+                Lesson
+              </TableCell>
+              {policies.map((p) => (
+                <TableCell key={p.ref} component="th" scope="col" sx={{ minWidth: 130 }}>
+                  {p.label}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {regressions.challenges.map((row) => (
+              <TableRow key={row.challengeId}>
+                <TableCell component="th" scope="row" sx={{ minWidth: 220 }}>
+                  {row.title}
+                  {origin(row)}
+                </TableCell>
+                {policies.map((p) => (
+                  <TableCell key={p.ref}>
+                    <RegressionCell cell={row.cells.find((c) => c.policyRef === p.ref)} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </ScrollTable>
+      )}
+    </Panel>
+  );
+}
+
 export function ScorecardView({ scorecard }: { scorecard: Scorecard }) {
   const theme = useTheme();
   const { isPhone } = useBreakpoint();
@@ -295,6 +393,8 @@ export function ScorecardView({ scorecard }: { scorecard: Scorecard }) {
   if (scorecard.policies.length === 0) return null;
   return (
     <Stack spacing={2}>
+      {scorecard.regressions && <RegressionsPanel regressions={scorecard.regressions} policies={scorecard.policies} />}
+
       <Panel title={scorecard.live ? 'Scorecard (live, while the benchmark runs)' : 'Scorecard'} testId="scorecard">
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           Ranked by the Benchmark Score (accuracy first weighting; the Leaderboard switches it), then success rate, cost per success and median active time. {scorecard.k} trials per challenge and policy.
