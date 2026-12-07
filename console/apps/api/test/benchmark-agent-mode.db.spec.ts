@@ -185,7 +185,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     try {
       const dm = await advance(trial.id, owner.userId, port('scroll'));
       const base = await advance(standard.id, owner.userId, port('scroll'));
-      expect(dm.snapshot.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+      expect(dm.snapshot.decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] });
       expect(base.snapshot.decisionModel).toBeUndefined();
       // E62.18 (#1471): the arm acts before calibration: every live point is on the trial's snapshot.
       expect((dm.snapshot as { decisionModel?: { live?: string[] } }).decisionModel?.live).toEqual(['d1', 'd2', 'd3', 'judge']);
@@ -247,7 +247,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     const balanced = card.policies.find((p) => p.ref === 'builtin:balanced')!;
     expect('decisionModel' in economy).toBe(false);
     const dm = balanced.decisionModel!;
-    expect(dm).toMatchObject({ agentMode: 'decision_model', source: 'policy', reason: null, live: [], trials: { decisionModel: 1, forcedStandard: 0 }, calls: 2, failures: 0, inputTokens: 3000, estimatedCostUsd: 0.0006, acted: 0 });
+    expect(dm).toMatchObject({ agentMode: 'decision_model', source: 'policy', reason: null, live: ['d1', 'd2', 'd3', 'judge'], trials: { decisionModel: 1, forcedStandard: 0 }, calls: 2, failures: 0, inputTokens: 3000, estimatedCostUsd: 0.0006, acted: 3 });
     const rows = await db.dmDecision.findMany({ where: { runId: trial.id } });
     expect(dm.rounds).toBe(new Set(rows.map((r) => r.round)).size);
     expect(dm.latencyMs.p50).toBe(140);
@@ -261,7 +261,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     const report = buildBenchmarkReport({ benchmark, scorecard: card, trials: [], runs: new Map(), baseline: null, consoleVersion: '0.0.0-test', exportedAt: new Date() });
     expect(report.scorecard.policies.find((p) => p.ref === 'builtin:balanced')!.decisionModel).toEqual(dm);
     const pdf = JSON.stringify(buildBenchmarkReportDefinition(report));
-    expect(pdf).toContain('Balanced ( Decision ): Agent mode: Decision model, shadow');
+    expect(pdf).toContain('Balanced ( Decision ): Agent mode: Decision model, live points: d1, d2, d3, judge');
     expect(pdf).toContain('D1 agreed with the LLM in 50% (1 of 2)');
 
     // A Standard-only benchmark: no block anywhere, in the scorecard, the report or the PDF.

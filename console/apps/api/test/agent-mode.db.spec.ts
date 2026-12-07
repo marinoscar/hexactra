@@ -254,10 +254,10 @@ describe('both switches on', () => {
     // Compare is never a snapshot's mode (E62.12): the task's first compare run is the Standard arm of an alternate comparison.
     const cases: { userDefault: 'standard' | 'decision_model' | 'compare'; policyMode: 'default' | 'standard' | 'decision_model' | null; snapshot: object | undefined; row: object; compared?: boolean }[] = [
       { userDefault: 'standard', policyMode: null, snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' } },
-      { userDefault: 'decision_model', policyMode: null, snapshot: { mode: 'decision_model', source: 'user' }, row: { agentMode: 'decision_model', source: 'user', reason: 'default' } },
+      { userDefault: 'decision_model', policyMode: null, snapshot: { mode: 'decision_model', source: 'user', live: ['d1', 'd2', 'd3', 'judge'] }, row: { agentMode: 'decision_model', source: 'user', reason: 'default' } },
       { userDefault: 'compare', policyMode: 'default', snapshot: undefined, row: { agentMode: 'standard', source: 'user', reason: 'default' }, compared: true },
       { userDefault: 'decision_model', policyMode: 'standard', snapshot: undefined, row: { agentMode: 'standard', source: 'policy', reason: null } },
-      { userDefault: 'standard', policyMode: 'decision_model', snapshot: { mode: 'decision_model', source: 'policy' }, row: { agentMode: 'decision_model', source: 'policy', reason: null } },
+      { userDefault: 'standard', policyMode: 'decision_model', snapshot: { mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] }, row: { agentMode: 'decision_model', source: 'policy', reason: null } },
     ];
     for (const c of cases) {
       await userSwitch(owner, true, c.userDefault);
@@ -281,7 +281,7 @@ describe('both switches on', () => {
     const r = await startTaskRun(owner, t.id);
     const snap = await snapshotOf(owner, r.data.id);
     expect(snap.ref).toBe(fast);
-    expect(snap.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    expect(snap.decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] });
     // A one-off run under the default policy (Balanced, "Use my default") follows the user default; under the run's own policy, that one's setting.
     const plain = await startRun(owner);
     expect('decisionModel' in (await snapshotOf(owner, plain.data.id))).toBe(false);
@@ -319,7 +319,7 @@ describe('both switches on', () => {
 
     const s = await startRun(owner, { agentMode: 'decision_model' });
     expect(s.statusCode).toBe(201);
-    expect((await snapshotOf(owner, s.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'run' });
+    expect((await snapshotOf(owner, s.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', live: ['d1', 'd2', 'd3', 'judge'] });
     expect(await dmRun(owner, s.data.id)).toEqual({ agentMode: 'decision_model', source: 'run', reason: null, comparisonId: null });
 
     // An ad-hoc run without an override follows its policy's setting (Off), over the user's default.
@@ -352,7 +352,7 @@ describe('both switches on', () => {
     const first = await snapshotOf(owner, r.data.id);
     await policyMode(owner, 'builtin:balanced', 'standard');
     expect(await snapshotOf(owner, r.data.id)).toEqual(first);
-    expect(first.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    expect(first.decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] });
     await policyMode(owner, 'builtin:balanced', 'default');
   });
 
@@ -384,7 +384,7 @@ describe('both switches on', () => {
     }
     const [standard, dm, compare] = runs;
     expect(standard!.snap.decisionModel).toBeUndefined();
-    expect(dm!.snap.decisionModel).toEqual({ mode: 'decision_model', source: 'run' });
+    expect(dm!.snap.decisionModel).toEqual({ mode: 'decision_model', source: 'run', live: ['d1', 'd2', 'd3', 'judge'] });
     // Compare is never a snapshot's mode (E62.12): the task's first alternate run is the Standard arm, with no decisionModel at all.
     expect(compare!.snap.decisionModel).toBeUndefined();
     // Sites, confirmation, budgets, tiers, connections, web search and files: identical.
