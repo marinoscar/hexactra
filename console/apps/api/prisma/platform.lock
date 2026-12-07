@@ -116,7 +116,8 @@
     "20270106120300_decision_model_runs",
     "20270106121200_decision_model_comparisons",
     "20270106130000_dm_decisions",
-    "20270106140000_dm_policy_settings"
+    "20270106140000_dm_policy_settings",
+    "20270107120000_benchmark_trial_slot"
   ],
   "lockVersion": 1,
   "migrations": [
@@ -379,13 +380,13 @@
       "since": "1.0.0"
     },
     {
-      "localDir": "20270106140001_add_software_update_runs",
+      "localDir": "20270107120001_add_software_update_runs",
       "originId": "platform:0044_add_software_update_runs",
       "sha256": "ce7257ad6313fea94b72e65e00298e805fdf5d985f1d87e2830d378fdf3b0c62",
       "since": "1.0.0"
     }
   ],
-  "platformVersion": "0.1.0-next.42",
+  "platformVersion": "0.1.0-next.44",
   "rawSqlIndexes": [
     {
       "definition": "CREATE UNIQUE INDEX secret_versions_current_unique ON public.secret_versions USING btree (secret_id) WHERE (is_current = true)",
