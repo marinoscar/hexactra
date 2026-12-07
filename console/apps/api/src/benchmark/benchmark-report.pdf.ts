@@ -5,6 +5,7 @@
 // `buildBenchmarkReportDefinition(report, opts)` is pure (snapshot-tested); the run report's `renderPdf` lays it out with the bundled
 // fonts, no network, no file system, no screenshots. Rendering is synchronous like the run report's: #570 (off the event loop) is open
 // and would move both; a benchmark report is tables only, a few pages.
+import { agentModeLine, decisionArmLine } from './decision-arm-text';
 import type { Content, ContextPageSize } from 'pdfmake/interfaces';
 
 import { REPORT_FOOTER_NOTE, reportDate, reportDuration, type ReportDefinition } from '../tasks/run-report.pdf';
@@ -482,6 +483,18 @@ function scorecardSection(r: BenchmarkReport): Content[] {
     // E56.3: what each policy ran with, from a trial run's policy snapshot.
     { text: 'Policy settings', style: 'boxTitle', margin: [0, 4, 0, 2] },
     { ul: ps.map((p) => `${p.label}: ${settingsLine(p.settings)}`), style: 'body' } as Content,
+    ...decisionModelBox(ps),
+  ];
+}
+
+/** E62.17: each arm's agent mode and the decision model's numbers; nothing when every arm is plain Standard. */
+function decisionModelBox(ps: readonly PolicyScore[]): Content[] {
+  const arms = ps.filter((p) => p.decisionModel);
+  if (!arms.length) return [];
+  return [
+    { text: 'Decision model', style: 'boxTitle', margin: [0, 4, 0, 2] },
+    { text: "Its cost is an estimate from the backend's published price and is not in the cost above. Agreement compares its D1 pick with the LLM's own step in the same round.", style: 'small' },
+    { ul: arms.map((p) => [agentModeLine(p.decisionModel!), decisionArmLine(p.decisionModel!)].filter(Boolean).map((l) => `${p.label}: ${l}`).join('\n')), style: 'body' } as Content,
   ];
 }
 

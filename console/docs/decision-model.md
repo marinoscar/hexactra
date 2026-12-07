@@ -79,7 +79,7 @@ These hold in every mode, for every backend, and no setting changes them (decisi
 - **It never acts before it is calibrated.** A point acts only when it is in the server's list of live points and the backend version's threshold for it is not provisional; until then it runs in shadow (asks and records, the agent's model decides).
 - **It never changes a Standard run.** With the decision model off at any level, a run is byte-identical to one before epic E62 (`apps/api/test/runner-characterisation.db.spec.ts`).
 - **It is never reached from MCP or a hosted AI app.** The switches, a policy's mode and comparisons are set only in the console, the CLI or the SDK.
-- **It never runs in a benchmark trial's baseline.** A benchmark trial is Standard unless a benchmark sets a mode per arm.
+- **It never runs in a benchmark trial's baseline.** A benchmark arm runs in the mode its policy's setting named when the benchmark was created (E62.17): a Standard arm never binds the gate, and a trial stays isolated ([benchmarks](benchmark.md#agent-mode-per-arm-e6217-1460)).
 
 ## Status and evidence
 
@@ -88,7 +88,7 @@ The code is complete; the evidence that decides the default is not yet collected
 | Phase | What decides it | Status |
 |---|---|---|
 | 1 (E62.7) | ≥ 300 recorded rounds replayed offline: ≥ 50% coverage at ≥ 97% agreement, p50 ≤ 300 ms, p95 ≤ 800 ms, ECE ≤ 0.05 | Waiting for recorded rounds (Settings → Run history → **Help improve the agent: keep a masked record of what the agent saw**, on a deployed console) |
-| 2 | Shadow agreement in closed loop on the benchmark suite | Waiting for phase 1 and a real node |
+| 2 | Shadow agreement in closed loop on the benchmark suite | The benchmark measures it (E62.17: an arm whose policy says On runs the decision model in shadow; the scorecard shows decision calls, D1 agreement with the LLM, latency and estimated cost). Waiting for phase 1 and a run on a real node |
 | 3 | Decision model on against off, several trials | Waiting for phase 2 |
 | 4 | Your chosen tasks under a policy in Compare mode, ≥ 10 runs per mode each | Waiting for phase 3 |
 | 5 | The default way of running | Your decision, from the reports |
@@ -103,7 +103,7 @@ Until phase 1 passes, every threshold is provisional, so every point runs in sha
 2. If your own switch is off, the run is **Standard**.
 3. Otherwise the run's own override wins, then your setting for the policy the run resolved to, then your default way of running.
 
-The run records which of these decided it (`run`, `policy`, `user`, or `forced_standard` with the reason; a run resolved before E62.16 may read `task`) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the policy's setting or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue). During the run, only the administrator's kill switch is read again, before every decision-model step.
+The run records which of these decided it (`run`, `policy`, `user`, or `forced_standard` with the reason; a run resolved before E62.16 may read `task`) in `dm_runs` (nothing is written while the administrator's switch is off). The result is copied into the run's policy snapshot as `decisionModel: { mode, source }`, **only when the mode is not Standard**: a Standard run's snapshot is exactly as before. The runner reads only the snapshot; a later change of the policy's setting or of your settings never changes a live run. A mode changes nothing else: the run's allowed sites, confirmation, budgets and models are the same in every mode. A benchmark trial takes its arm's mode, frozen in the benchmark's config when it was created (E62.17, [benchmarks](benchmark.md#agent-mode-per-arm-e6217-1460)), never your settings at run time; only the administrator's switch and the key are read again as it starts (off: Standard, `forced_standard`). A trial of a Standard arm records nothing. During the run, only the administrator's kill switch is read again, before every decision-model step.
 
 ## In a run: the decision gate (E62.9)
 

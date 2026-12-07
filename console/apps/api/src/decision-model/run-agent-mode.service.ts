@@ -154,6 +154,28 @@ export class RunAgentModeService {
     }
   }
 
+  /**
+   * A benchmark trial's mode (E62.17, #1460), at its first advance: the arm's mode frozen in the benchmark's config (the trial's context,
+   * `benchmarkAgentMode`), never the owner's settings now. Only the administrator's switch and the backend's key are read again: off, the
+   * trial runs Standard (`forced_standard`, `admin_off` or `no_key`), and the benchmark goes on. The trial's own `dm_runs` row is written
+   * either way (deleted with its run). Live points resolve as for any run (`resolveLivePoints`). Never throws: an error is Standard.
+   */
+  async forBenchmarkTrial(run: AgentModeRun, orgId: string | null, arm: { mode: 'decision_model'; source: 'policy' | 'user' }): Promise<RunModeResolution> {
+    try {
+      const admin = await this.modes.adminSettings();
+      const ready = admin.enabled && (await this.modes.isDecisionModelLive({ orgId }));
+      const out: RunModeResolution = ready ? { mode: arm.mode, source: arm.source } : { mode: 'standard', source: 'forced_standard', reason: admin.enabled ? 'no_key' : 'admin_off' };
+      const row = { agentMode: out.mode, source: out.source, reason: out.reason ?? null };
+      await this.prisma.forUser({ userId: run.userId }).dmRun.upsert({ where: { runId: run.id }, create: { runId: run.id, userId: run.userId, ...row }, update: row });
+      if (out.mode !== 'decision_model') return out;
+      const live = resolveLivePoints({ mode: out.mode, backend: admin.backend, model: admin.model });
+      return live.length ? { ...out, live } : out;
+    } catch (err) {
+      this.log.warn(`run ${run.id}: benchmark arm mode not resolved, running Standard: ${err instanceof Error ? err.name : 'error'}`);
+      return { mode: 'standard', source: 'forced_standard' };
+    }
+  }
+
   /** The comparison a run is an arm of, from `dm_comparisons` (server state only). */
   private async comparisonOf(userId: string, comparisonId: string, runId: string): Promise<RunModeResolution['comparison'] | null> {
     const c = await this.prisma.forUser({ userId }).dmComparison.findFirst({ where: { id: comparisonId }, select: { id: true, kind: true, firstRunId: true, secondRunId: true } });

@@ -254,6 +254,26 @@ export interface PolicyScore {
   categories: { category: Category; label: string; metrics: ScoreMetrics }[];
   /** E56.3: what the policy ran with, from a trial run's snapshot; null or absent before a trial ran (or on an older scorecard). */
   settings?: PolicySettings | null;
+  /** E62.17: the arm's agent mode and the decision model's numbers; absent for an arm that is plain Standard. */
+  decisionModel?: DecisionArm;
+}
+
+/** E62.17 (#1460): a benchmark arm's agent mode and the decision model's numbers (`decision-arm.schemas.ts` in the API). */
+export interface DecisionArm {
+  agentMode: 'standard' | 'decision_model';
+  source: 'policy' | 'user' | 'forced_standard';
+  reason: 'admin_off' | 'no_key' | 'user_off' | 'compare' | null;
+  live: string[];
+  trials: { decisionModel: number; forcedStandard: number; reasons: Partial<Record<'admin_off' | 'no_key', number>> };
+  calls: number;
+  failures: number;
+  inputTokens: number;
+  estimatedCostUsd: number;
+  latencyMs: { n: number; p50: number | null; p95: number | null };
+  rounds: number;
+  acted: number;
+  d1: { asked: number; answered: number; agreement: Rate };
+  wouldAct: { rounds: number; d1: number; d3: number; agreement: Rate };
 }
 
 export interface PolicySettings {

@@ -6,6 +6,8 @@
 //   - `runs.context.benchmark`: the challenge site's host as its only allowed site, and the challenge's `confirmRiskyActions`
 //     (`runner/host/run-limits.ts`; docs/decisions/benchmark.md);
 //   - the benchmark's host with no fallback to another machine, and the trial's policy as a run override;
+//   - the arm's agent mode, frozen in the benchmark's config when it was created (E62.17): `runs.context.benchmark.agentMode` only for an
+//     arm that runs the decision model;
 //   - the challenge's fixture files (#1159), stored in the trial's own scope (`source: benchmark`) before the run exists and named in
 //     `runs.context.files`, the way a file the owner gives a run is (#1140). The owner's files are never given to a trial.
 import { randomUUID } from 'node:crypto';
@@ -25,7 +27,7 @@ import { benchmarkRunContext } from '../runner/host/run-limits';
 import { BENCHMARK_RUN_TRIGGER } from './benchmark.constants';
 import { BenchmarkGrader } from './benchmark-grader';
 import { BenchmarkSiteAddress } from './benchmark-site-address';
-import { recordsVideo, type StoredBenchmarkConfig } from './benchmark-config';
+import { armModeOf, recordsVideo, type StoredBenchmarkConfig } from './benchmark-config';
 import { TrialStateService, trialBaseUrl } from './site/trial-state.service';
 import { FILES_OFF_REASON } from './node-capabilities';
 import { challengeFixtures } from './suite/files';
@@ -118,6 +120,10 @@ export class BenchmarkRunStarter {
       await this.grader.close(trial.id, 'fixtures', `The challenge's files could not be given to the trial: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
+    // E62.17: an arm whose frozen mode is the decision model runs it (in shadow until a point is calibrated) and keeps the masked round
+    // record, so the scorecard can tell whether the decision model's pick agreed with the LLM's. Any other arm's context is as before.
+    const arm = armModeOf(config, trial.policyRef);
+    const dmArm = arm?.agentMode === 'decision_model' && arm.source !== 'forced_standard' ? { mode: 'decision_model' as const, source: arm.source } : null;
     const run = await this.prisma.forUser({ userId: owner.userId }).run.create({
       data: {
         id: runId,
@@ -133,7 +139,7 @@ export class BenchmarkRunStarter {
         // Fixed on the run when it is created (epic #755): the benchmark owner's opt-in for this trial's policy (#841, #845).
         recordVideo: recordsVideo(config, trial.policyRef),
         // The fixtures are named like files the owner gives a run (#1140); a trial with none carries the same context as before (#1159).
-        context: withGivenFiles(benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true, useLearned: config.useLearned === true, captureRounds: config.captureRounds === true }), given) as unknown as Prisma.InputJsonValue,
+        context: withGivenFiles(benchmarkRunContext({ benchmarkId: trial.benchmarkId, trialId: trial.id, allowedDomains: [site.host], confirmRiskyActions: challenge.run?.confirmRiskyActions === true, useLearned: config.useLearned === true, captureRounds: config.captureRounds === true || dmArm !== null, ...(dmArm ? { agentMode: dmArm } : {}) }), given) as unknown as Prisma.InputJsonValue,
       },
       select: { id: true },
     });
