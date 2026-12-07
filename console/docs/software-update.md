@@ -22,11 +22,24 @@ The update recreates the `api` container in the middle of the run, so the API ca
 
 ## Set it up once per server
 
-1. Run one update from the terminal with this release: `hexactra deploy update`. It provisions `UPDATE_RUNNER_SECRET` in `infra/compose/.env` and the spool mount for the `api` container.
-2. Install the runner: `sudo hexactra deploy runner install`.
-3. Check it:
-   - `hexactra deploy runner status` reports the runner as installed.
-   - Administration → Software update shows **Runner installed**.
+1. Run one update from the terminal: `hexactra deploy update`, from the deployment folder (`/opt/infra/apps/hexactra`).
+   - It provisions `UPDATE_RUNNER_SECRET` in `infra/compose/.env` and the spool mount for the `api` container.
+   - Its `update-runner` step installs the runner, or refreshes it. This works when you run as root or can use `sudo` without a password.
+   - Otherwise the step is skipped, and its line gives the command to run once:
+
+     ```bash
+     sudo env "PATH=$PATH" hexactra deploy runner install
+     ```
+
+     A plain `sudo hexactra …` fails with `command not found`: sudo drops the folder that holds `hexactra` and its Node.
+2. Check it:
+   - `hexactra deploy runner status` reports the runner as installed, and `User` names the account that owns the deployment.
+   - Administration → Software update shows **Runner installed**, **runs as** that account.
+   - **Check for updates** on the page succeeds.
+
+The runner runs as the account that owns the checkout (`<deploy root>/repo`), the same account you deploy with from the terminal. It is never root: as root, git refuses another user's checkout ("dubious ownership"), and an update would leave root-owned files behind. To move a runner installed by console 1.266.0 or 1.266.1 (which ran as root), run `hexactra deploy update`, or the install command above, once.
+
+Every `deploy install`, `deploy update` and `deploy uninstall` on the server takes one host-wide lock, whatever the app. That includes an update the runner starts. Two apps on one server therefore never build or reload the shared proxy at the same time: the second waits and says so in its log. `--lock-timeout <minutes>` (default 60) and `--no-host-lock` change this. `--skip-update-runner` leaves the runner alone.
 
 `hexactra deploy runner uninstall` removes the runner. `hexactra deploy uninstall` removes it too.
 

@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "1.266.1",
+  "version": "1.266.2",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -41,11 +41,11 @@
     "@marinoscar/hexactra-files-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-kgraph": "0.1.0-next.0",
     "@marinoscar/hexactra-web-agent": "0.1.0-next.0",
-    "@marinoscar/platform-api": "^0.1.0-next.44",
-    "@marinoscar/platform-contract": "^0.1.0-next.44",
-    "@marinoscar/platform-db": "^0.1.0-next.44",
-    "@marinoscar/vault-api": "0.1.0-next.9",
-    "@marinoscar/vault-contract": "0.1.0-next.9",
+    "@marinoscar/platform-api": "^0.1.0-next.45",
+    "@marinoscar/platform-contract": "^0.1.0-next.45",
+    "@marinoscar/platform-db": "^0.1.0-next.45",
+    "@marinoscar/vault-api": "0.1.0-next.10",
+    "@marinoscar/vault-contract": "0.1.0-next.10",
     "@nestjs/common": "^11.1.12",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.12",
@@ -79,7 +79,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@marinoscar/vault-db": "0.1.0-next.9",
+    "@marinoscar/vault-db": "0.1.0-next.10",
     "@nestjs/cli": "^11.0.16",
     "@nestjs/testing": "^11.1.12",
     "@opentelemetry/context-async-hooks": "^2.10.0",

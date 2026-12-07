@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Software update works on the VPS** (#1476, console 1.266.2; platform `0.1.0-next.45`, marinoscar/EnterpriseAppBase#1240, #1241).
+  - **The runner runs as the deployment's owner, not root.** As root, git refused the operator's checkout ("dubious ownership"), so Check for updates failed.
+  - **The deploy installs the runner.** `hexactra deploy install` and `deploy update` install or refresh it (new step `update-runner`) when they can use sudo without a password. Otherwise the step prints the command, `sudo env "PATH=$PATH" hexactra deploy runner install`.
+  - **A host-wide deploy lock.** Two apps on one server never deploy at the same time (`--lock-timeout`, `--no-host-lock`).
+
 ### Added
 
 - **Update the console from Administration or the API** (#1470, console 1.266.0; platform epic marinoscar/EnterpriseAppBase#1228). Administration → Software update shows what is deployed and checks for updates. Its wizard offers the same choices as `hexactra deploy update`: ref, version, rebuild, maintenance window, back up the database first (on by default) and a typed `UPDATE` to start. The page then follows each step and the log live, through the API's own restart, with Cancel and Roll back. An administrator's personal access token can do the same through `/api/admin/software-update` (start, poll the run and its log, cancel), so an agent such as Claude can update the console and follow it. The update runs on the host through `hexactra deploy runner process`, a systemd unit installed once with `sudo hexactra deploy runner install`, so the console's own deploy steps run as they do from the terminal. Database role and credential options and `--lessons` stay terminal-only. No MCP tool is added. Guide: [software-update.md](docs/software-update.md).

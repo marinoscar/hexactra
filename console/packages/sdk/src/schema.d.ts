@@ -18570,6 +18570,7 @@ export interface components {
                     unitName: string;
                     /** Format: date-time */
                     installedAt: string;
+                    user?: string;
                 };
                 problem?: string;
             };
