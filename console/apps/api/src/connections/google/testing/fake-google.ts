@@ -105,6 +105,16 @@ interface ResumableSession {
 /** A fake answer whose body is a file: `stream()` serves `media`, `send()` an empty body. */
 type FakeResponse = OutboundResponse & { media?: () => Readable };
 
+/** A person of the account's contacts (E39.12), in the People API's own shape. */
+export interface FakePerson {
+  resourceName: string;
+  names?: { displayName?: string; metadata?: { primary?: boolean } }[];
+  nicknames?: { value?: string }[];
+  emailAddresses?: { value?: string; type?: string; formattedType?: string }[];
+  phoneNumbers?: { value?: string; canonicalForm?: string; type?: string; formattedType?: string }[];
+  organizations?: { name?: string }[];
+}
+
 export interface FakeEvent {
   id: string;
   calendarId: string;
@@ -176,6 +186,10 @@ export class FakeGoogleAccount {
   readonly uploadSessions = new Map<string, ResumableSession>();
   /** E57.20: sessions the client cancelled (`DELETE` on the session address). */
   uploadsCancelled = 0;
+  // Contacts (People API, E39.12)
+  readonly people: FakePerson[] = [];
+  /** How many warm-up searches (an empty query) the account received. */
+  contactWarmups = 0;
 
   constructor(
     readonly email: string,
@@ -190,6 +204,13 @@ export class FakeGoogleAccount {
 
   hasScope(...any: string[]): boolean {
     return any.some((s) => this.scopes.includes(s));
+  }
+
+  /** Adds a contact; `resourceName` is generated when not given. */
+  addPerson(p: Omit<FakePerson, 'resourceName'> & { resourceName?: string }): FakePerson {
+    const person: FakePerson = { ...p, resourceName: p.resourceName ?? `people/c${this.people.length + 1}` };
+    this.people.push(person);
+    return person;
   }
 
   addMessage(m: { id?: string; from?: string; to?: string; cc?: string; subject?: string; text?: string; html?: string; labels?: string[]; date?: Date; threadId?: string; messageId?: string; references?: string; authenticationResults?: string | string[]; attachments?: { filename: string; mimeType?: string; bytes: Buffer; body?: () => Readable; size?: number | null; id?: string }[] }): GmailMessage {
@@ -445,6 +466,7 @@ export class FakeGoogle extends OutboundHttp {
     if (host === 'www.googleapis.com' && path.startsWith('/drive/v3')) return this.drive(rec, account, path.replace('/drive/v3', ''));
     if (host === 'docs.googleapis.com') return this.docsApi(rec, account, path.replace('/v1/documents', ''));
     if (host === 'sheets.googleapis.com') return this.sheetsApi(rec, account, path.replace('/v4/spreadsheets', ''));
+    if (host === 'people.googleapis.com') return this.peopleApi(rec, account, path.replace('/v1', ''));
     return gerr(404, 'NOT_FOUND', 'notFound');
   }
 
@@ -601,6 +623,30 @@ export class FakeGoogle extends OutboundHttp {
       return json(200, { id: msg.id, labelIds: msg.labelIds });
     }
     return gerr(404, 'NOT_FOUND', 'notFound');
+  }
+
+  // ---- People (contacts, E39.12) ---------------------------------------------------------------------------------------------
+
+  /** `people:searchContacts` as documented: a prefix match on names, nicknames, addresses, numbers and organizations; at most 30. */
+  private peopleApi(rec: RecordedRequest, a: FakeGoogleAccount, path: string): OutboundResponse {
+    const denied = this.needs(a, SCOPE.contactsRead, SCOPE.contacts);
+    if (denied) return denied;
+    const qp = (k: string) => rec.query[k]?.[0];
+    if (rec.method === 'GET' && path === '/people/me/connections') return json(200, { connections: a.people.slice(0, Number(qp('pageSize') ?? 10)), totalPeople: a.people.length });
+    if (rec.method !== 'GET' || path !== '/people:searchContacts') return gerr(404, 'NOT_FOUND', 'notFound');
+    if (!qp('readMask')) return gerr(400, 'INVALID_ARGUMENT', 'badRequest', 'readMask is required');
+    const q = (qp('query') ?? '').toLowerCase();
+    if (!q) {
+      a.contactWarmups += 1;
+      return json(200, {});
+    }
+    const size = Math.min(30, Number(qp('pageSize') ?? 10) || 10);
+    const words = (p: FakePerson): string[] =>
+      [...(p.names ?? []).map((n) => n.displayName), ...(p.nicknames ?? []).map((n) => n.value), ...(p.emailAddresses ?? []).map((e) => e.value), ...(p.phoneNumbers ?? []).map((n) => n.value), ...(p.organizations ?? []).map((o) => o.name)]
+        .filter((t): t is string => typeof t === 'string')
+        .flatMap((t) => [t.toLowerCase(), ...t.toLowerCase().split(/\s+/)]);
+    const hits = a.people.filter((p) => words(p).some((w) => w.startsWith(q)));
+    return json(200, hits.length ? { results: hits.slice(0, size).map((person) => ({ person })) } : {});
   }
 
   // ---- Calendar --------------------------------------------------------------------------------------------------------------

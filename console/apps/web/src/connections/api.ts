@@ -3,8 +3,8 @@
 import type { PlatformApiClient } from '@marinoscar/platform-web/core';
 
 export type Provider = 'google' | 'microsoft';
-export type Capability = 'mail_read' | 'mail_send' | 'mail_modify' | 'calendar_read' | 'calendar_write' | 'docs_read' | 'docs_write';
-export type CapabilityGroup = 'mail' | 'calendar' | 'docs';
+export type Capability = 'mail_read' | 'mail_send' | 'mail_modify' | 'calendar_read' | 'calendar_write' | 'docs_read' | 'docs_write' | 'contacts_read';
+export type CapabilityGroup = 'mail' | 'calendar' | 'docs' | 'contacts';
 export type ConnectionStatus = 'active' | 'paused' | 'needs_reconnect' | 'revoked';
 
 export interface Connection {
@@ -127,7 +127,7 @@ export interface AdminProvider {
   accountTypes: AccountType[];
 }
 
-export const CAPABILITY_ORDER: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
+export const CAPABILITY_ORDER: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write', 'contacts_read'];
 
 export const listConnections = (api: PlatformApiClient) => api.get<Connection[]>('/connections');
 export const getConnection = (api: PlatformApiClient, id: string) => api.get<ConnectionDetail>(`/connections/${id}`);

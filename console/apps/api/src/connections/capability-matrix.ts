@@ -29,7 +29,7 @@ export interface MatrixCell {
 }
 
 type MethodKeyOf<S extends CapabilityService> = `${S}.${Extract<keyof (typeof CAPABILITY_METHODS)[S], string>}`;
-export type MatrixMethod = MethodKeyOf<'mail'> | MethodKeyOf<'calendar'> | MethodKeyOf<'documents'>;
+export type MatrixMethod = MethodKeyOf<'mail'> | MethodKeyOf<'calendar'> | MethodKeyOf<'documents'> | MethodKeyOf<'contacts'>;
 
 const ok: MatrixCell = { support: 'supported' };
 const limited = (note: string): MatrixCell => ({ support: 'limited', note });
@@ -68,6 +68,10 @@ export const CAPABILITY_MATRIX: Record<MatrixMethod, Record<MatrixColumn, Matrix
   'documents.uploadFile': row(limited(PICKED_FOLDER), ok),
   'documents.createFolder': row(limited(PICKED_FOLDER), ok),
   'documents.trashFile': row(ok, limited('Moves the file to the recycle bin, where the owner can restore it.')),
+  'contacts.search': row(
+    limited('Google\'s contact search: names, nicknames, email addresses, phone numbers and organizations, by the start of a word; at most 25 matches. "Other contacts" (people you only emailed) are not searched.'),
+    limited('Matches names, nicknames, email addresses, phone digits and the company in the default Contacts folder, read up to 1,000 contacts; sub-folders are not searched.'),
+  ),
 };
 
 /**

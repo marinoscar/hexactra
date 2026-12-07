@@ -10,9 +10,10 @@ export interface GroupDef {
   group: CapabilityGroup;
   name: string;
   read: Capability;
-  write: Capability;
+  /** Absent for a group the agent only reads (Contacts, E39.12). */
+  write?: Capability;
   readWords: string;
-  writeWords: string;
+  writeWords?: string;
   /** A third switch some groups have: Mail's "organize" (archive, labels, mark read, drafts). It needs read, and is not write. */
   modify?: Capability;
   modifyWords?: string;
@@ -31,6 +32,7 @@ export const GROUPS: GroupDef[] = [
   },
   { group: 'calendar', name: 'Calendar', read: 'calendar_read', write: 'calendar_write', readWords: 'See your events and free time.', writeWords: 'Create and change events.' },
   { group: 'docs', name: 'Documents', read: 'docs_read', write: 'docs_write', readWords: 'Read your documents, spreadsheets and files.', writeWords: 'Create and change documents, add spreadsheet rows, save files.' },
+  { group: 'contacts', name: 'Contacts', read: 'contacts_read', readWords: 'Look people up in your contacts: names, email addresses and phone numbers. Never changes a contact.' },
 ];
 
 export const CAPABILITY_WORDS: Record<Capability, string> = {
@@ -41,17 +43,18 @@ export const CAPABILITY_WORDS: Record<Capability, string> = {
   calendar_write: 'Change calendar',
   docs_read: 'Read documents',
   docs_write: 'Change documents',
+  contacts_read: 'Read contacts',
 };
 
 /** `read`, `read and write` (mail: also `read and organize`, `read, send and organize`) or null: how a group's chip reads for the switches that are on. */
 export function levelOf(caps: readonly Capability[], g: GroupDef): string | null {
-  if (g.modify && caps.includes(g.modify)) return caps.includes(g.write) ? 'read, send and organize' : 'read and organize';
-  if (caps.includes(g.write)) return 'read and write';
+  if (g.modify && caps.includes(g.modify)) return g.write && caps.includes(g.write) ? 'read, send and organize' : 'read and organize';
+  if (g.write && caps.includes(g.write)) return 'read and write';
   if (caps.includes(g.read)) return 'read';
   return null;
 }
 
-export const GROUP_NAME: Record<CapabilityGroup, string> = { mail: 'Mail', calendar: 'Calendar', docs: 'Documents' };
+export const GROUP_NAME: Record<CapabilityGroup, string> = { mail: 'Mail', calendar: 'Calendar', docs: 'Documents', contacts: 'Contacts' };
 
 export const STATUS_WORDS: Record<ConnectionStatus, string> = { active: 'Active', paused: 'Paused', needs_reconnect: 'Needs reconnect', revoked: 'Revoked' };
 

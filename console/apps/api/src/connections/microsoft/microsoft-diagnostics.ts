@@ -47,7 +47,7 @@ export function graphOutcome(status: number, code: string, capability: Capabilit
 /** The same read per capability as `probe`. */
 export function graphPathOf(capability: Capability): string {
   const group = groupOf(capability);
-  return group === 'calendar' ? '/me/calendars?$top=1&$select=id' : group === 'docs' ? '/me/drive?$select=id' : '/me/mailFolders/inbox?$select=id';
+  return group === 'calendar' ? '/me/calendars?$top=1&$select=id' : group === 'docs' ? '/me/drive?$select=id' : group === 'contacts' ? '/me/contacts?$top=1&$select=id' : '/me/mailFolders/inbox?$select=id';
 }
 
 const errorCodeOf = async (res: Response): Promise<string> =>

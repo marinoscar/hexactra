@@ -298,6 +298,23 @@ Since the owner's decision of 2026-11-30, a Google connection asks for Google's 
 - **Reading is free** (threat 2a), now over the whole Drive: an injected instruction can make the agent read a file the goal never named and use what it says. Stop, the audit trail and the per-task allowed sites stay the defences; the owner who cannot accept that chooses `narrow` (an administrator setting) or leaves Documents off for that account.
 - **The grant at Google outlives a switch back to `narrow`** until the account is disconnected (which revokes it) or the owner removes access at Google.
 
+### 11d. Contacts (E39.12)
+
+**Contacts: read** (`contacts_read`, [connections.md, "Contacts"](connections.md#contacts-e3912)) lets every run and chat of the owner look people up in the owner's address book (Google `contacts.readonly`, Microsoft `Contacts.Read`). What can go wrong: contact details are personal data of **other people**; a prompt-injected run (a hostile page, mail or file) could look many people up and carry their numbers or addresses somewhere, or a contact's name could carry an instruction.
+
+**What stops it, or limits it**
+
+- **Read only, by construction.** There is no contacts write in the capability interfaces (`CONTACT_METHODS` has one method, `search`, tagged `read`), no permission that writes contacts is ever asked for, and no tool creates, changes or deletes a contact. **Tested** (`google-contacts.spec.ts`: the consent asks `contacts.readonly` and never `contacts`; `microsoft-contacts.spec.ts`: `Contacts.Read` and never `Contacts.ReadWrite`; `connection-capabilities.spec.ts`: the method is a read).
+- **Off until the owner switches it on**, gated before any request like every capability (`CAPABILITY_OFF`, `PERMISSION_MISSING`). **Tested** (`google-contacts.spec.ts`, `microsoft-contacts.spec.ts`, `runner-contacts.db.spec.ts`: the tool is not offered without the switch).
+- **Nothing of a contact is kept.** The step of `contacts_search` holds the account, the query's length and the count of cards: never the query, a name, an address or a number; the run's memory does not hold them either. **Tested** (`runner-contacts.db.spec.ts`, markers in a contact's name, address and number are absent from every step row and from the run's memory).
+- **A contact is data.** A card reaches the model between the owner's-content notices; its text is one line with control and bidirectional characters removed and is cut at 200 characters. **Tested** (`google-contacts.spec.ts`, "a contact's text is one clean line").
+- **Bounded reads.** At most 25 cards a search, and the run's read caps count them like any other read.
+- **Sending** what was read still leaves only through a channel the owner switched on (mail, an added tool) or a page within the task's allowed sites (threats 1 and 2a).
+
+**What does not stop it**
+
+- **Reading is free** (threat 2a), now over the address book: an injected instruction can make the agent look people up that the goal never named. Stop, the audit trail, the read caps and the per-task allowed sites stay the defences; an owner who cannot accept that leaves Contacts off.
+
 ### 11b. Mail and MCP files (E57.21)
 
 A mail attachment can be saved into agent storage (`mail_attachment_save`), a stored file can be attached to an outgoing message (`mail_send`, `mail_draft`), a file an added MCP tool returns is stored, and a stored file can be given to an added tool's argument. What can go wrong: a hostile page or email makes the agent mail one of the owner's stored files to someone, or hand it to a third-party tool; a hostile server makes the console fetch an address, or floods storage with files; a file's bytes or name reach a model, a step or a log; a file's content corrupted or rewritten on the way out.

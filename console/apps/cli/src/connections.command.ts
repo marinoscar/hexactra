@@ -54,6 +54,7 @@ export function capabilitiesText(caps: readonly string[]): string {
     ['mail', 'mail'],
     ['calendar', 'calendar'],
     ['docs', 'documents'],
+    ['contacts', 'contacts'],
   ];
   const parts: string[] = [];
   for (const [prefix, name] of groups) {

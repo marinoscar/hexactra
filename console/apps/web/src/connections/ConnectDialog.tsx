@@ -7,7 +7,7 @@ import { CapabilityPicker } from './CapabilityPicker';
 import { PROVIDER_NAME } from './words';
 
 /** Once, before the first Google account (#681): the APIs the administrator's Google Cloud project must have enabled. */
-export const GOOGLE_CHECKLIST = ['Gmail API (mail)', 'Google Calendar API (calendar)', 'Google Drive API, Google Docs API and Google Sheets API (documents)'];
+export const GOOGLE_CHECKLIST = ['Gmail API (mail)', 'Google Calendar API (calendar)', 'Google Drive API, Google Docs API and Google Sheets API (documents)', 'People API (contacts)'];
 const CHECKLIST_SEEN = 'hx.connections.googleChecklist';
 const seen = (): boolean => {
   try {

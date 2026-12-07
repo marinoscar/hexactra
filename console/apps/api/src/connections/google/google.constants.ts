@@ -10,10 +10,11 @@ export const GOOGLE = {
   driveUpload: 'https://www.googleapis.com/upload/drive/v3',
   docs: 'https://docs.googleapis.com/v1/documents',
   sheets: 'https://sheets.googleapis.com/v4/spreadsheets',
+  people: 'https://people.googleapis.com/v1',
 } as const;
 
 /** The Google services the adapter calls (a bounded vocabulary: metric and span attribute). */
-export const GOOGLE_SERVICES = ['gmail', 'calendar', 'drive', 'docs', 'sheets', 'oauth'] as const;
+export const GOOGLE_SERVICES = ['gmail', 'calendar', 'drive', 'docs', 'sheets', 'people', 'oauth'] as const;
 export type GoogleService = (typeof GOOGLE_SERVICES)[number];
 
 /** At most this many requests of one connection are in flight at once. */

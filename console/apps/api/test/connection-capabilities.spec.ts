@@ -14,7 +14,7 @@ import {
 import { ConnectionError } from '../src/connections/connections.errors';
 import { createTestCapabilities } from '../src/connections/testing';
 
-const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'] as const;
+const ALL = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write', 'contacts_read'] as const;
 
 const code = async (p: Promise<unknown>): Promise<string> => {
   try {
@@ -49,6 +49,7 @@ describe('method tags', () => {
     expect(tag('mail', 'modify')).toMatchObject({ effect: 'write', capability: 'mail_modify' });
     expect(tag('documents', 'appendRows')).toMatchObject({ effect: 'write', capability: 'docs_write' });
     expect(tag('calendar', 'freeBusy')).toMatchObject({ effect: 'read', capability: 'calendar_read' });
+    expect(tag('contacts', 'search')).toMatchObject({ effect: 'read', capability: 'contacts_read' });
   });
 });
 

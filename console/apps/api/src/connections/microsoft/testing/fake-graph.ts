@@ -149,6 +149,8 @@ export function wallToUtc(dateTime: string, tz: string): string {
 export class FakeAccount {
   readonly messages: FakeMessage[] = [];
   readonly events: FakeEvent[] = [];
+  /** Outlook contacts of the default folder (E39.12), in Graph's own shape. */
+  readonly contacts: Record<string, unknown>[] = [];
   readonly drive = new Map<string, FakeDriveItem>();
   readonly sheets = new Map<string, Map<string, FakeSheet>>();
   readonly masterCategories: string[] = [];

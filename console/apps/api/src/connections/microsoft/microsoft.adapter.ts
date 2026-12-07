@@ -147,7 +147,9 @@ export class MicrosoftConnectionAdapter implements ConnectionProviderAdapter {
         ? '/me/calendars?$top=1&$select=id'
         : input.capability === 'docs_read' || input.capability === 'docs_write'
           ? '/me/drive?$select=id'
-          : '/me/mailFolders/inbox?$select=id';
+          : input.capability === 'contacts_read'
+            ? '/me/contacts?$top=1&$select=id'
+            : '/me/mailFolders/inbox?$select=id';
     let res: Response;
     try {
       res = await this.doFetch(`${GRAPH_BASE}${path}`, { headers: { authorization: `Bearer ${input.accessToken}`, accept: 'application/json' }, signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS), redirect: 'manual' });

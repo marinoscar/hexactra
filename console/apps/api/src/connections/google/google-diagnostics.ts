@@ -95,13 +95,15 @@ interface Read {
   existenceCheck?: boolean;
 }
 
-/** The reads per capability group. Mail, calendar: the same call as `probe`. Documents: Drive's `about`, then Docs and Sheets. */
+/** The reads per capability group. Mail, calendar, contacts: the same call as `probe`. Documents: Drive's `about`, then Docs and Sheets. */
 export function readsOf(capability: Capability): Read[] {
   switch (groupOf(capability)) {
     case 'mail':
       return [{ api: 'gmail.googleapis.com', url: `${GOOGLE.gmail}/labels?fields=labels(id)` }];
     case 'calendar':
       return [{ api: 'calendar-json.googleapis.com', url: `${GOOGLE.calendar}/users/me/calendarList?maxResults=1&fields=items(id)` }];
+    case 'contacts':
+      return [{ api: 'people.googleapis.com', url: `${GOOGLE.people}/people/me/connections?pageSize=1&personFields=names` }];
     default:
       return [
         { api: 'drive.googleapis.com', url: `${GOOGLE.drive}/about?fields=user(kind)` },

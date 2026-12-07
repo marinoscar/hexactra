@@ -8,6 +8,7 @@
 //   calendar_write calendar.events (+ calendar.readonly via the read it brings)
 //   docs_read      drive.file + documents.readonly + spreadsheets.readonly
 //   docs_write     drive.file + documents + spreadsheets
+//   contacts_read  contacts.readonly                             (sensitive; E39.12, #1473)
 //
 // Always asked: openid, email, profile (who the account is).
 //
@@ -37,6 +38,8 @@ export const SCOPE = {
   documents: `${AUTH}documents`,
   sheetsRead: `${AUTH}spreadsheets.readonly`,
   sheets: `${AUTH}spreadsheets`,
+  contactsRead: `${AUTH}contacts.readonly`,
+  contacts: `${AUTH}contacts`,
 } as const;
 
 /** Google's full Drive permission (restricted). Kept out of {@link SCOPE}: only the connect flow asks for it, from the setting. */
@@ -53,6 +56,7 @@ const SCOPES_OF: Record<Capability, readonly string[]> = {
   calendar_write: [SCOPE.calendarEvents],
   docs_read: [SCOPE.driveFile, SCOPE.documentsRead, SCOPE.sheetsRead],
   docs_write: [SCOPE.driveFile, SCOPE.documents, SCOPE.sheets],
+  contacts_read: [SCOPE.contactsRead],
 };
 
 /** A permission that already includes another one: asking for both is redundant (and a read-only one next to its write version is noise on the consent screen). */
@@ -61,6 +65,8 @@ const SUBSUMES: Record<string, readonly string[]> = {
   [SCOPE.documents]: [SCOPE.documentsRead],
   [SCOPE.sheets]: [SCOPE.sheetsRead],
   [SCOPE.calendar]: [SCOPE.calendarRead, SCOPE.calendarEvents],
+  // Never asked for (the agent does not write contacts), but an account that granted it to this app reads contacts with it.
+  [SCOPE.contacts]: [SCOPE.contactsRead],
   [DRIVE_FULL_SCOPE]: [SCOPE.driveFile],
 };
 

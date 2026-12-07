@@ -1,5 +1,5 @@
-// The provider-neutral front door of the capability interfaces (E39.3, #601). `hub.mail(ctx)`, `hub.calendar(ctx)` and
-// `hub.documents(ctx)` return objects bound to one connection; the provider is resolved from the connection (a Google account
+// The provider-neutral front door of the capability interfaces (E39.3, #601). `hub.mail(ctx)`, `hub.calendar(ctx)`,
+// `hub.documents(ctx)` and `hub.contacts(ctx)` return objects bound to one connection; the provider is resolved from the connection (a Google account
 // gets the Google adapter, a Microsoft one the Microsoft adapter). Every method call goes through the same steps, so no adapter
 // and no caller can skip one:
 //
@@ -32,6 +32,7 @@ import {
   resolveLimits,
   type CalendarCapability,
   type CapabilityContext,
+  type ContactsCapability,
   type CapabilityLimits,
   type CapabilityProvider,
   type CapabilityService,
@@ -114,6 +115,11 @@ export class CapabilityHub {
 
   documents(ctx: ConnectionContext): DocumentsCapability {
     return this.bind<DocumentsCapability>('documents', ctx);
+  }
+
+  /** The owner's address book, read only (E39.12, #1473). */
+  contacts(ctx: ConnectionContext): ContactsCapability {
+    return this.bind<ContactsCapability>('contacts', ctx);
   }
 
   /**

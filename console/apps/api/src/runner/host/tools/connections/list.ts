@@ -27,6 +27,7 @@ export function abilities(caps: readonly string[], write: boolean): string[] {
     ...(write && can('calendar_write') ? ['change the calendar'] : []),
     ...(can('docs_read') ? ['read documents and spreadsheets'] : []),
     ...(write && can('docs_write') ? ['create and change documents and spreadsheets'] : []),
+    ...(can('contacts_read') ? ['look people up in contacts'] : []),
   ];
 }
 

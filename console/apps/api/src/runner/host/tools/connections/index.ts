@@ -1,10 +1,11 @@
 // The connection tools of a run, in the order the model is offered them (E39.7): the list, then mail, calendar and documents, then the files
-// that move between an account and agent storage (E57.19). A composer: the
+// that move between an account and agent storage (E57.19), then contacts (E39.12, last so that a run without contacts is offered the same list). A composer: the
 // one file that imports the tool files of this family. A tool is offered only when the run has a connection with the capability switched on
 // and, for a tool that changes something, read and write access (`available`).
 import type { RunnerTool, ToolFamily } from '@marinoscar/hexactra-agent';
 import type { HostContext } from '../../context';
 import { calendarTools } from './calendar';
+import { contactsSearch } from './contacts';
 import { docsTools } from './docs';
 import { docsCreateFormatted } from './docs-formatted';
 import { accountFileTools } from './files';
@@ -12,7 +13,7 @@ import { abilities, connectionsList } from './list';
 import { refOf } from './support';
 import { mailTools } from './mail';
 
-export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools];
+export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools, contactsSearch];
 
 /** `list` with `tool` placed right after the tool named `name` (E57.31: `docs_create_formatted` beside `docs_create`). */
 function withAfter(list: RunnerTool<HostContext>[], name: string, tool: RunnerTool<HostContext>): RunnerTool<HostContext>[] {

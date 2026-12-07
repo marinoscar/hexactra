@@ -101,6 +101,13 @@ describe('the words', () => {
     expect(levelOf(['calendar_read', 'calendar_write'], GROUPS[1]!)).toBe('read and write');
   });
 
+  it('reads Contacts as read only (E39.12)', () => {
+    const contacts = GROUPS.find((g) => g.group === 'contacts')!;
+    expect(contacts.write).toBeUndefined();
+    expect(levelOf(['contacts_read'], contacts)).toBe('read');
+    expect(levelOf(['mail_read'], contacts)).toBeNull();
+  });
+
   it('reads a test or diagnostic code from the remedy table the API and the CLI share (E50.10)', () => {
     expect(testCodeWords(null)).toBe('Works');
     expect(testCodeWords('FORBIDDEN')).toBe('The provider refused: the permission is missing');
@@ -233,6 +240,19 @@ describe('connect an account', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue to Google' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.test/consent?x=1'));
     expect(host.requests.find((r) => r.path === '/connections/authorize')?.body).toEqual({ provider: 'google', capabilities: ['mail_read', 'calendar_read'], label: 'Work', returnTo: '/settings/connections' });
+  });
+
+  it('E39.12: Contacts has a Read switch and no write, and asks for contacts_read', async () => {
+    const host = renderPage({ 'GET /connections': [], 'POST /connections/authorize': { authorizeUrl: 'https://accounts.example.test/consent?x=2', expiresAt: '2026-11-19T10:00:00.000Z' } });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Connect an account' }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Connect an account' });
+    expect(within(dialog).getByText(/Look people up in your contacts/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Contacts: write' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Mail: read' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Contacts: read' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue to Google' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.test/consent?x=2'));
+    expect((host.requests.find((r) => r.path === '/connections/authorize')?.body as { capabilities: string[] }).capabilities).toEqual(['contacts_read']);
   });
 
   it('cannot start with nothing ticked', async () => {

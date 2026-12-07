@@ -27,7 +27,7 @@ export const PROVIDER_INFO: Record<ConnectionProviderId, ProviderInfo> = {
       { id: 'advanced_protection', label: 'Account in Google Advanced Protection', supported: false, note: 'Google allows only verified apps on these accounts.' },
     ],
     setupSteps: [
-      'In the Google Cloud console, create a project (or choose one) and enable the Gmail, Google Calendar, Google Docs, Google Sheets and Google Drive APIs.',
+      'In the Google Cloud console, create a project (or choose one) and enable the Gmail, Google Calendar, Google Docs, Google Sheets and Google Drive APIs, and the People API for contacts.',
       'Configure the Google Auth Platform (the OAuth consent screen): choose External and set the publishing status to "In production". A project left in testing mode ends every sign-in after about a week. You do not need to submit the app for verification for your own use; users accept an unverified-app warning when they connect.',
       'On the Google Auth Platform\'s Data access page, add the scope https://www.googleapis.com/auth/drive (the whole Drive, the default Drive permission here). Google calls it restricted: an app In production works for your own accounts after the unverified-app warning; in testing mode sign-ins expire every 7 days. Choose "Only files Hexactra created or the owner picked" below instead if your project cannot use a restricted scope.',
       'Create an OAuth client of type "Web application" and add the redirect URI shown on this page. It must be an https address with a public domain name.',

@@ -1,6 +1,6 @@
 // The provider-neutral capability interfaces of Connections (E39.3, #601): what the deliveries (E39.6), the agent tools (E39.7)
 // and the mail trigger (E39.8) call. Nothing in those issues talks to Google or Microsoft directly: they ask
-// `ConnectionCapabilities` (connection-capabilities.service.ts) for `mail(ctx)`, `calendar(ctx)` or `documents(ctx)` and call the
+// `ConnectionCapabilities` (connection-capabilities.service.ts) for `mail(ctx)`, `calendar(ctx)`, `documents(ctx)` or `contacts(ctx)` and call the
 // methods below. The Google adapter (connections/google/) and the Microsoft one (E39.4) implement them.
 //
 // Rules this file carries, so that callers and adapters cannot get them wrong:
@@ -544,9 +544,81 @@ export interface DocumentsCapability {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Contacts (E39.12, #1473): the owner's address book, read only. A card is personal data of a third party: it reaches the model as
+// data and is never kept in a step, a log, a span or an export (the tool keeps counts only).
+
+/** At most this many cards per search, and per card this many addresses, numbers and nicknames. */
+export const MAX_CONTACT_RESULTS = 25;
+export const DEFAULT_CONTACT_RESULTS = 10;
+export const MAX_CONTACT_VALUES = 10;
+export const MAX_CONTACT_NICKNAMES = 5;
+/** The longest name, address, number, type or organization kept on a card (longer is cut). */
+export const MAX_CONTACT_TEXT = 200;
+
+export const contactQuery = z.object({
+  /** A name, a nickname, an email address or a phone number (or the start of one). */
+  query: z.string().min(1).max(200).refine(isHeaderSafe, { message: 'must not contain line breaks or control characters' }),
+  pageSize: z.number().int().min(1).max(MAX_CONTACT_RESULTS).optional(),
+});
+export type ContactQuery = z.infer<typeof contactQuery>;
+
+const contactText = z.string().max(MAX_CONTACT_TEXT);
+export const contactCard = z.object({
+  id: z.string().min(1).max(512),
+  name: contactText,
+  nicknames: z.array(contactText).max(MAX_CONTACT_NICKNAMES),
+  /** `type` is the provider's own word for the entry (`home`, `work`, `mobile`), or null. */
+  emails: z.array(z.object({ address: contactText, type: contactText.nullable() })).max(MAX_CONTACT_VALUES),
+  phones: z.array(z.object({ number: contactText, type: contactText.nullable() })).max(MAX_CONTACT_VALUES),
+  organization: contactText.nullable(),
+});
+export type ContactCard = z.infer<typeof contactCard>;
+export const contactResults = z.object({ items: z.array(contactCard).max(MAX_CONTACT_RESULTS), truncated: z.boolean() });
+export type ContactResults = z.infer<typeof contactResults>;
+
+export const contactPageSizeOf = (q: { pageSize?: number }): number => Math.min(MAX_CONTACT_RESULTS, Math.max(1, q.pageSize ?? DEFAULT_CONTACT_RESULTS));
+
+/** One visible line, cut to the card's limit: what an adapter puts on a card from a provider's field. */
+export function contactLine(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  // Control characters, line breaks and bidi controls become spaces: a contact's name is text someone else wrote.
+  return v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CONTACT_TEXT);
+}
+
+/** A card within the limits, from the fields an adapter read. Empty values are dropped, duplicates (ignoring case) kept once. */
+export function contactCardOf(input: { id: string; name: unknown; nicknames?: unknown[]; emails?: { address: unknown; type?: unknown }[]; phones?: { number: unknown; type?: unknown }[]; organization?: unknown }): ContactCard {
+  const uniq = <T>(items: T[], key: (t: T) => string, max: number): T[] => {
+    const seen = new Set<string>();
+    const out: T[] = [];
+    for (const it of items) {
+      const k = key(it).toLowerCase();
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      out.push(it);
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+  const typeOf = (t: unknown): string | null => contactLine(t) || null;
+  return {
+    id: input.id.slice(0, 512),
+    name: contactLine(input.name),
+    nicknames: uniq((input.nicknames ?? []).map(contactLine), (n) => n, MAX_CONTACT_NICKNAMES),
+    emails: uniq((input.emails ?? []).map((e) => ({ address: contactLine(e.address), type: typeOf(e.type) })), (e) => e.address, MAX_CONTACT_VALUES),
+    phones: uniq((input.phones ?? []).map((p) => ({ number: contactLine(p.number), type: typeOf(p.type) })), (p) => p.number.replace(/[^0-9+]/g, ''), MAX_CONTACT_VALUES),
+    organization: contactLine(input.organization) || null,
+  };
+}
+
+export interface ContactsCapability {
+  /** Cards that match a name, nickname, email address or phone number, best first. Read only: there is no contacts write. */
+  search(q: ContactQuery): Promise<ContactResults>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // The method table: the tag (read or write, the capability), the argument schema and the result schema of every method.
 
-export type CapabilityService = 'mail' | 'calendar' | 'documents';
+export type CapabilityService = 'mail' | 'calendar' | 'documents' | 'contacts';
 export type Effect = 'read' | 'write';
 
 export interface MethodSpec {
@@ -618,7 +690,11 @@ export const DOCUMENT_METHODS = {
   trashFile: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([id]), result: voidResult }),
 } as const satisfies Record<keyof DocumentsCapability, MethodSpec>;
 
-export const CAPABILITY_METHODS = { mail: MAIL_METHODS, calendar: CALENDAR_METHODS, documents: DOCUMENT_METHODS } as const;
+export const CONTACT_METHODS = {
+  search: spec({ service: 'contacts', effect: 'read', capability: 'contacts_read', args: z.tuple([contactQuery]), result: contactResults }),
+} as const satisfies Record<keyof ContactsCapability, MethodSpec>;
+
+export const CAPABILITY_METHODS = { mail: MAIL_METHODS, calendar: CALENDAR_METHODS, documents: DOCUMENT_METHODS, contacts: CONTACT_METHODS } as const;
 
 export interface MethodTag {
   service: CapabilityService;
@@ -647,6 +723,7 @@ export const SERVICE_CAPABILITIES: Record<CapabilityService, readonly Capability
   mail: ['mail_read', 'mail_send', 'mail_modify'],
   calendar: ['calendar_read', 'calendar_write'],
   documents: ['docs_read', 'docs_write'],
+  contacts: ['contacts_read'],
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -738,6 +815,8 @@ export interface CapabilityProvider {
   mailAttachments?(ctx: CapabilityContext): ConnectionFilePort | undefined;
   calendar?(ctx: CapabilityContext): CalendarCapability | undefined;
   documents?(ctx: CapabilityContext): DocumentsCapability | undefined;
+  /** The owner's address book, read only (E39.12). A provider without it offers no contacts. */
+  contacts?(ctx: CapabilityContext): ContactsCapability | undefined;
   /** The connection file port (E57.19, connections/files/connection-file-port.ts): a file's bytes, streamed. A provider without it offers no file transfer. */
   files?(ctx: CapabilityContext): ConnectionFilePort | undefined;
 }

@@ -1,8 +1,9 @@
 // The Microsoft provider (E39.4, #602): the sign-in adapter (`MicrosoftConnectionAdapter`) and the capability implementation
-// (`MicrosoftCapabilityProvider`: mail, calendar and documents through Graph), registered by `MicrosoftConnectionsModule`.
-import type { CalendarCapability, CapabilityContext, CapabilityProvider, DocumentsCapability, MailCapability } from '../capabilities';
+// (`MicrosoftCapabilityProvider`: mail, calendar, documents and contacts through Graph), registered by `MicrosoftConnectionsModule`.
+import type { CalendarCapability, CapabilityContext, CapabilityProvider, ContactsCapability, DocumentsCapability, MailCapability } from '../capabilities';
 import { GraphClient, type GraphClientOptions } from './graph-client';
 import { MicrosoftCalendar } from './microsoft.calendar';
+import { MicrosoftContacts } from './microsoft.contacts';
 import type { ConnectionFilePort } from '../files/connection-file-port';
 import { MicrosoftDocuments } from './microsoft.documents';
 import { MicrosoftAttachments } from './microsoft.attachments';
@@ -35,6 +36,11 @@ export class MicrosoftCapabilityProvider implements CapabilityProvider {
 
   documents(ctx: CapabilityContext): DocumentsCapability {
     return new MicrosoftDocuments(this.graph, ctx);
+  }
+
+  /** The owner's Outlook contacts, read only (E39.12). */
+  contacts(ctx: CapabilityContext): ContactsCapability {
+    return new MicrosoftContacts(this.graph, ctx);
   }
 
   files(ctx: CapabilityContext): ConnectionFilePort {

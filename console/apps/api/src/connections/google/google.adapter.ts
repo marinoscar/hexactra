@@ -98,10 +98,17 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
     return { accountId: doc.sub, email: doc.email, name: typeof doc.name === 'string' && doc.name ? doc.name.slice(0, 200) : null };
   }
 
-  /** One cheap read per capability's group: the label list, the calendar list, a Drive `about` call. Never throws for an answer. */
+  /** One cheap read per capability's group: the label list, the calendar list, one contact, a Drive `about` call. Never throws for an answer. */
   async probe(input: ProbeInput): Promise<ProbeResult> {
     const group = groupOf(input.capability);
-    const url = group === 'mail' ? `${GOOGLE.gmail}/labels?fields=labels(id)` : group === 'calendar' ? `${GOOGLE.calendar}/users/me/calendarList?maxResults=1&fields=items(id)` : `${GOOGLE.drive}/about?fields=user(kind)`;
+    const url =
+      group === 'mail'
+        ? `${GOOGLE.gmail}/labels?fields=labels(id)`
+        : group === 'calendar'
+          ? `${GOOGLE.calendar}/users/me/calendarList?maxResults=1&fields=items(id)`
+          : group === 'contacts'
+            ? `${GOOGLE.people}/people/me/connections?pageSize=1&personFields=names`
+            : `${GOOGLE.drive}/about?fields=user(kind)`;
     try {
       const res = await this.http.send({ method: 'GET', url, headers: { authorization: `Bearer ${input.accessToken}` }, maxBytes: 64 * 1024, timeoutMs: 15_000 });
       if (res.status >= 200 && res.status < 300) return { ok: true };
@@ -118,7 +125,7 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
         const { reasons } = readGoogleError(body);
         if (!(reasons.has('accessnotconfigured') || reasons.has('service_disabled'))) return { ok: false, code: 'FORBIDDEN' };
         // E50.11 (#981, #681): name the API to enable, from the closed list, or the one this call used.
-        const api = disabledApiOf(body).api ?? (group === 'mail' ? 'gmail.googleapis.com' : group === 'calendar' ? 'calendar-json.googleapis.com' : 'drive.googleapis.com');
+        const api = disabledApiOf(body).api ?? (group === 'mail' ? 'gmail.googleapis.com' : group === 'calendar' ? 'calendar-json.googleapis.com' : group === 'contacts' ? 'people.googleapis.com' : 'drive.googleapis.com');
         return { ok: false, code: 'API_DISABLED', api };
       }
       return { ok: false, code: 'FAILED' };

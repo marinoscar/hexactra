@@ -30,6 +30,9 @@ import {
   type Cell,
   type CapabilityContext,
   type CapabilityProvider,
+  type ContactCard,
+  type ContactQuery,
+  type ContactsCapability,
   type DeleteEventOptions,
   type DocumentsCapability,
   type EventPatch,
@@ -112,6 +115,8 @@ export class FakeAccount {
   readonly calendars: CalendarInfo[] = [{ id: 'primary', name: 'Primary', primary: true, timeZone: 'UTC', accessRole: 'owner' }];
   readonly events: CalendarEvent[] = [];
   readonly busy: BusyBlock[] = [];
+  /** The address book (E39.12): cards as the neutral contract returns them. */
+  readonly contacts: ContactCard[] = [];
   readonly files: FileInfo[] = [];
   readonly docs = new Map<string, string>();
   /** Spreadsheet id to tab name to rows, exactly as written: a cell `=SUM(A1)` stays that text. */
@@ -175,7 +180,7 @@ export class FakeAccount {
 }
 
 export interface FakeCall {
-  service: 'mail' | 'calendar' | 'documents' | 'files';
+  service: 'mail' | 'calendar' | 'documents' | 'contacts' | 'files';
   method: string;
   connectionId: string;
   args: unknown[];
@@ -201,7 +206,7 @@ export class FakeCapabilityProvider implements CapabilityProvider {
   private readonly accounts = new Map<string, FakeAccount>();
   private readonly failures: { key: string; error: Error; times: number }[] = [];
   /** Services this provider does not offer (the hub answers NOT_SUPPORTED). */
-  readonly without = new Set<'mail' | 'calendar' | 'documents' | 'files'>();
+  readonly without = new Set<'mail' | 'calendar' | 'documents' | 'contacts' | 'files'>();
 
   constructor(readonly provider: ConnectionProviderId = 'google') {}
 
@@ -332,6 +337,20 @@ export class FakeCapabilityProvider implements CapabilityProvider {
       },
       putFile: async () => {
         throw new CapabilityError('NOT_SUPPORTED', { reason: 'OPERATION' });
+      },
+    };
+  }
+
+  /** The address book (E39.12): a case-insensitive match on the name, nicknames, addresses and numbers. */
+  contacts(ctx: CapabilityContext): ContactsCapability | undefined {
+    if (this.without.has('contacts')) return undefined;
+    return {
+      search: async (q: ContactQuery) => {
+        const a = await this.enter(ctx, 'contacts', 'search', [q]);
+        const needle = q.query.toLowerCase();
+        const hits = a.contacts.filter((c) => [c.name, ...c.nicknames, ...c.emails.map((e) => e.address), ...c.phones.map((p) => p.number)].some((t) => t.toLowerCase().includes(needle)));
+        const size = q.pageSize ?? 10;
+        return { items: hits.slice(0, size), truncated: hits.length > size };
       },
     };
   }

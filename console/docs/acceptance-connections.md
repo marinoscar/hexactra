@@ -128,6 +128,7 @@ These are not among the issue's eleven steps and have no result below until some
 - [ ] **The file picker.** Not expected to open until the platform seam lands (see below); check the fallbacks work: search, a pasted link, a spreadsheet created on the first send.
 - [ ] **Android.** Not run on a device: the checklist is [runbooks/android-app.md, section 7](runbooks/android-app.md#7-connections-on-a-phone-e3910).
 - [ ] **Multi-organization.** `TENANCY_MODE=multi` has not been tried for deliveries.
+- [ ] **Contacts (E39.12, #1473).** Google: enable the **People API** in the Cloud project; Microsoft: add the delegated **Contacts.Read** permission in Entra. Switch **Contacts** on for an account (the consent asks for contacts read only), press **Test**, then run a goal such as "find my mom's phone number in my contacts": the run calls `contacts_search` without a question, the step shows the account, the query's length and a count (no name, address or number), and with two accounts that have Contacts on the agent asks which. A Microsoft address book over 1,000 contacts, or one with sub-folders, is only partly searched (the answer says there may be more).
 
 ## Results
 
@@ -166,7 +167,8 @@ Collected from the pull requests of the epic. Each is a statement the code or th
 13. **Android** was not run on a device ([runbooks/android-app.md, section 7](runbooks/android-app.md#7-connections-on-a-phone-e3910)).
 14. **The node update.** After deploying the console, `hexactra agent update` on each node, then `hexactra agent doctor`; an old extension ignores the origin guard.
 15. **`TENANCY_MODE=multi` is untried for deliveries.**
+16. **Contacts (E39.12, #1473)** is tested only against fakes built from Google's and Microsoft's documentation: the People API warm-up and `searchContacts` matching, and Graph's `/me/contacts` paging, are not observed on a real account ([Beyond the eleven](#beyond-the-eleven)).
 
 ## Follow-ups to file
 
-An issue for each defect not fixed and each deferred part, linked from the epic. Candidates: the upstream seam request for a `script-src` include; replay scenarios for a hostile email and a hostile MCP result; push notifications for new mail and provider change notifications instead of polling; a Home notice for repeated delivery failures; refreshing idle MCP OAuth tokens; contacts and tasks capabilities; deleting and moving files; more delivery kinds; a model-assisted extraction of values from a triggering email; an iOS app if wanted later.
+An issue for each defect not fixed and each deferred part, linked from the epic. Candidates: the upstream seam request for a `script-src` include; replay scenarios for a hostile email and a hostile MCP result; push notifications for new mail and provider change notifications instead of polling; a Home notice for repeated delivery failures; refreshing idle MCP OAuth tokens; a tasks capability (contacts read is E39.12, #1473); deleting and moving files; more delivery kinds; a model-assisted extraction of values from a triggering email; an iOS app if wanted later.

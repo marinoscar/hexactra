@@ -320,6 +320,12 @@ export class GraphRouter {
       }
     }
 
+    // ---- contacts (E39.12) ----
+    if (m === 'GET' && p === '/me/contacts') {
+      const fields = (rec.query.$select ?? '').split(',').filter(Boolean);
+      return this.page(rec, this.a.contacts, (c) => (fields.length ? Object.fromEntries(Object.entries(c).filter(([k]) => fields.includes(k))) : c));
+    }
+
     // ---- calendar ----
     if (m === 'GET' && p === '/me/calendars') return respond(200, { value: this.a.calendars.map((c) => ({ id: c.id, name: c.name, isDefaultCalendar: c.isDefault, canEdit: c.canEdit, owner: { address: c.owner } })) });
     if (m === 'GET' && (x = /^\/me\/calendar(?:s\/([^/]+))?\/calendarView$/.exec(p))) {
