@@ -25,6 +25,8 @@ if [ ! -f "$env_file" ]; then
   cp infra/compose/.env.example "$env_file"
   chmod 600 "$env_file"
   set_var STACK_AGENT_TOKEN "$(openssl rand -hex 32)"
+  # The software-update runner's HMAC key (#1470): `deploy` generates it like STACK_AGENT_TOKEN; the local init profile asks for it.
+  set_var UPDATE_RUNNER_SECRET "$(openssl rand -hex 32)"
   set_var GOOGLE_CLIENT_ID ci-google-client-id
   set_var GOOGLE_CLIENT_SECRET ci-google-client-secret
   set_var HEXACTRA_FABRIC_OPERATOR_TOKEN "$(openssl rand -hex 32)"

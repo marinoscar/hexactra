@@ -4864,6 +4864,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/software-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Software update status (Admin)
+         * @description The deployed version, commit and ref; whether the host update runner is installed; the latest check; the active run (reconciled first); whether a pre-update backup can be taken; and whether this API is configured for updates at all.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:read`.
+         */
+        get: operations["softwareUpdate_getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The update form (Admin)
+         * @description Defaults (ref, suggested version, whether to back up first), the options the web may set and the ordered update steps.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:read`.
+         */
+        get: operations["softwareUpdate_getForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List update runs (Admin)
+         * @description Newest first, paginated. Active runs are reconciled with the host runner first.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:read`.
+         */
+        get: operations["softwareUpdate_listRuns"];
+        put?: never;
+        /**
+         * Start a software update (Admin)
+         * @description Requires `confirmation: "UPDATE"`. Records a run and queues its preparation (optional backup, then a signed request to the host runner). Returns at once with the run and the links to poll; the update itself runs on the host and replaces the API container partway through, so poll `links.self` and `links.events`. `400` for a wrong confirmation, a bad ref or version; `409` `SOFTWARE_UPDATE_ACTIVE`, `RUNNER_NOT_INSTALLED` or `NOT_CONFIGURED`.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:write`.
+         */
+        post: operations["softwareUpdate_startRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check for updates (Admin)
+         * @description Writes a signed `check` request for the host runner (git fetch, commits behind, latest tags). Returns at once; read the result from `lastCheck` of `GET /`.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:write`.
+         */
+        post: operations["softwareUpdate_startCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/runs/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events of an update run (Admin)
+         * @description The runner's events with `seq` greater than `after`, at most `limit` (max 500). Poll with `after = nextAfter` until `done`.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:read`.
+         */
+        get: operations["softwareUpdate_getEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an update run (Admin)
+         * @description Before hand-off the run is cancelled at once. After hand-off the runner is asked to abort: the run stays `running` until the runner reports `cancelled`. `409` when the run has already finished.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:write`.
+         */
+        post: operations["softwareUpdate_cancelRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/software-update/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an update run (Admin)
+         * @description The run, reconciled with the host runner first.
+         *
+         *     **Requires:** authentication, plus system role `admin` and permission `software_update:read`.
+         */
+        get: operations["softwareUpdate_getRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/doctor": {
         parameters: {
             query?: never;
@@ -11927,6 +12087,11 @@ export interface components {
              * @example WEBHOOK_EVENT_UNKNOWN
              * @example WEBHOOK_EVENT_NOT_PERMITTED
              * @example WEBHOOK_LIMIT_REACHED
+             * @example SOFTWARE_UPDATE_ACTIVE
+             * @example NOT_CONFIGURED
+             * @example RUNNER_NOT_INSTALLED
+             * @example SOFTWARE_UPDATE_RUN_NOT_FOUND
+             * @example SOFTWARE_UPDATE_RUN_FINISHED
              * @example CONNECTION_NOT_FOUND
              * @example CONNECTION_LABEL_TAKEN
              * @example CONNECTION_LIMIT
@@ -18390,6 +18555,316 @@ export interface components {
             secrets?: {
                 [key: string]: string | null;
             };
+        };
+        SoftwareUpdateStatusDto: {
+            runner: {
+                installed: boolean;
+                info?: {
+                    /** @constant */
+                    v: 1;
+                    cliName: string;
+                    cliVersion: string;
+                    cliPath: string;
+                    nodePath: string;
+                    deployRoot: string;
+                    unitName: string;
+                    /** Format: date-time */
+                    installedAt: string;
+                };
+                problem?: string;
+            };
+            deployed: {
+                version?: string;
+                commitSha?: string;
+                ref?: string;
+                deployedAt?: string;
+            };
+            lastCheck?: {
+                /** @constant */
+                v: 1;
+                /** Format: uuid */
+                runId: string;
+                /** Format: date-time */
+                checkedAt: string;
+                ok: boolean;
+                error?: {
+                    code: string;
+                    message: string;
+                };
+                deployed: {
+                    ref?: string;
+                    sha?: string;
+                    version?: string;
+                };
+                remote?: {
+                    ref: string;
+                    sha: string;
+                    commitsBehind: number;
+                    latestTags: string[];
+                };
+                suggestedVersion?: string;
+            };
+            activeRun?: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "queued" | "backing_up" | "handed_off" | "running" | "succeeded" | "failed" | "cancelled" | "lost";
+                phase?: string;
+                requestedById: string | null;
+                /** @enum {string} */
+                credentialKind: "session" | "pat" | "oauth";
+                ref?: string;
+                appVersion?: string;
+                noVersionBump: boolean;
+                options: {
+                    force?: boolean;
+                    noCache?: boolean;
+                    skipSeed?: boolean;
+                    skipProxy?: boolean;
+                    maintenance?: boolean;
+                    createDatabase?: boolean;
+                    skipRenewal?: boolean;
+                    skipOAuthCheck?: boolean;
+                };
+                backupFirst: boolean;
+                backupRunId?: string;
+                fromVersion?: string;
+                fromSha?: string;
+                toVersion?: string;
+                toSha?: string;
+                changed?: boolean;
+                steps: {
+                    id: string;
+                    title: string;
+                    /** @enum {string} */
+                    state: "pending" | "running" | "ok" | "skipped" | "failed";
+                    /** Format: date-time */
+                    startedAt?: string;
+                    /** Format: date-time */
+                    finishedAt?: string;
+                    durationMs?: number;
+                    detail?: string;
+                }[];
+                currentStepId?: string;
+                progress?: string;
+                lastError?: {
+                    code: string;
+                    message: string;
+                };
+                rollback?: {
+                    ref: string;
+                    force: boolean;
+                };
+                journalPath?: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                handedOffAt?: string;
+                /** Format: date-time */
+                startedAt?: string;
+                /** Format: date-time */
+                finishedAt?: string;
+                /** Format: date-time */
+                heartbeatAt?: string;
+            };
+            backup: {
+                available: boolean;
+                reason?: string;
+            };
+            configured: boolean;
+        };
+        SoftwareUpdateFormDto: {
+            defaults: {
+                ref?: string;
+                appVersion?: string;
+                backupFirst: boolean;
+            };
+            options: {
+                option: string;
+                flag: string;
+                label: string;
+                help: string;
+                default: boolean;
+            }[];
+            steps: {
+                id: string;
+                title: string;
+            }[];
+            /** @constant */
+            confirmation: "UPDATE";
+        };
+        SoftwareUpdateRunDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "backing_up" | "handed_off" | "running" | "succeeded" | "failed" | "cancelled" | "lost";
+            phase?: string;
+            requestedById: string | null;
+            /** @enum {string} */
+            credentialKind: "session" | "pat" | "oauth";
+            ref?: string;
+            appVersion?: string;
+            noVersionBump: boolean;
+            options: {
+                force?: boolean;
+                noCache?: boolean;
+                skipSeed?: boolean;
+                skipProxy?: boolean;
+                maintenance?: boolean;
+                createDatabase?: boolean;
+                skipRenewal?: boolean;
+                skipOAuthCheck?: boolean;
+            };
+            backupFirst: boolean;
+            backupRunId?: string;
+            fromVersion?: string;
+            fromSha?: string;
+            toVersion?: string;
+            toSha?: string;
+            changed?: boolean;
+            steps: {
+                id: string;
+                title: string;
+                /** @enum {string} */
+                state: "pending" | "running" | "ok" | "skipped" | "failed";
+                /** Format: date-time */
+                startedAt?: string;
+                /** Format: date-time */
+                finishedAt?: string;
+                durationMs?: number;
+                detail?: string;
+            }[];
+            currentStepId?: string;
+            progress?: string;
+            lastError?: {
+                code: string;
+                message: string;
+            };
+            rollback?: {
+                ref: string;
+                force: boolean;
+            };
+            journalPath?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            handedOffAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: date-time */
+            heartbeatAt?: string;
+        };
+        SoftwareUpdateCheckStartedDto: {
+            /** Format: uuid */
+            runId: string;
+        };
+        SoftwareUpdateStartedDto: {
+            run: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "queued" | "backing_up" | "handed_off" | "running" | "succeeded" | "failed" | "cancelled" | "lost";
+                phase?: string;
+                requestedById: string | null;
+                /** @enum {string} */
+                credentialKind: "session" | "pat" | "oauth";
+                ref?: string;
+                appVersion?: string;
+                noVersionBump: boolean;
+                options: {
+                    force?: boolean;
+                    noCache?: boolean;
+                    skipSeed?: boolean;
+                    skipProxy?: boolean;
+                    maintenance?: boolean;
+                    createDatabase?: boolean;
+                    skipRenewal?: boolean;
+                    skipOAuthCheck?: boolean;
+                };
+                backupFirst: boolean;
+                backupRunId?: string;
+                fromVersion?: string;
+                fromSha?: string;
+                toVersion?: string;
+                toSha?: string;
+                changed?: boolean;
+                steps: {
+                    id: string;
+                    title: string;
+                    /** @enum {string} */
+                    state: "pending" | "running" | "ok" | "skipped" | "failed";
+                    /** Format: date-time */
+                    startedAt?: string;
+                    /** Format: date-time */
+                    finishedAt?: string;
+                    durationMs?: number;
+                    detail?: string;
+                }[];
+                currentStepId?: string;
+                progress?: string;
+                lastError?: {
+                    code: string;
+                    message: string;
+                };
+                rollback?: {
+                    ref: string;
+                    force: boolean;
+                };
+                journalPath?: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                handedOffAt?: string;
+                /** Format: date-time */
+                startedAt?: string;
+                /** Format: date-time */
+                finishedAt?: string;
+                /** Format: date-time */
+                heartbeatAt?: string;
+            };
+            links: {
+                self: string;
+                events: string;
+            };
+        };
+        StartSoftwareUpdateDto: {
+            /** @constant */
+            confirmation: "UPDATE";
+            ref?: string;
+            appVersion?: string;
+            noVersionBump?: boolean;
+            options?: {
+                force?: boolean;
+                noCache?: boolean;
+                skipSeed?: boolean;
+                skipProxy?: boolean;
+                maintenance?: boolean;
+                createDatabase?: boolean;
+                skipRenewal?: boolean;
+                skipOAuthCheck?: boolean;
+            };
+            /** @default true */
+            backupFirst?: boolean;
+        };
+        SoftwareUpdateEventsResponseDto: {
+            events: {
+                seq: number;
+                /** Format: date-time */
+                ts: string;
+                /** @enum {string} */
+                type: "state" | "step_start" | "step_result" | "log" | "progress";
+                stepId?: string;
+                title?: string;
+                message?: string;
+                /** @enum {string} */
+                outcome?: "ok" | "skipped" | "failed";
+                durationMs?: number;
+                state?: string;
+            }[];
+            nextAfter: number;
+            done: boolean;
         };
         DoctorReportDto: {
             /**
@@ -48963,6 +49438,493 @@ export interface operations {
             };
             /** @description Version conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateStatusDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_getForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateFormDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_listRuns: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            items: components["schemas"]["SoftwareUpdateRunDto"][];
+                            /**
+                             * @description Total matching rows across all pages.
+                             * @example 42
+                             */
+                            total: number;
+                            /**
+                             * @description One-based page number.
+                             * @example 1
+                             */
+                            page: number;
+                            /** @example 20 */
+                            pageSize: number;
+                            /** @example 3 */
+                            totalPages: number;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_startRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSoftwareUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description The run was accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateStartedDto"];
+                    };
+                };
+            };
+            /** @description Wrong confirmation, bad ref or version, or both appVersion and noVersionBump */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description NOT_CONFIGURED, RUNNER_NOT_INSTALLED or SOFTWARE_UPDATE_ACTIVE (`details.activeRunId`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_startCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check was requested */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateCheckStartedDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description NOT_CONFIGURED, RUNNER_NOT_INSTALLED or SOFTWARE_UPDATE_ACTIVE (`details.activeRunId`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_getEvents: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateEventsResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_cancelRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateRunDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The run has already finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    softwareUpdate_getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SoftwareUpdateRunDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such run */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

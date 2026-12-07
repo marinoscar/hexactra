@@ -14,6 +14,12 @@ const PLAIN_RUN_ID_COLUMNS = ['AgentFile.runId', 'ApprovalRule.lastUsedRunId', '
  * run is deleted by hand or by retention (#483). A benchmark trial keeps its verdict
  * and the metrics copied from its run, so a scorecard outlives run retention (E44, #738).
  */
+/**
+ * Platform columns whose name ends in `runId` but which point at a platform record, not at an agent `Run`, so a run delete has
+ * nothing to clear: `SoftwareUpdateRun.backupRunId` is the database backup taken before a software update (#1470).
+ */
+const NOT_AGENT_RUN_IDS = ['SoftwareUpdateRun.backupRunId'];
+
 const SET_NULL_RUN_KEYS = ['BenchmarkTrial.run', 'ChatMessage.run', 'RunBatchItem.run'];
 
 describe('relations to Run', () => {
@@ -33,7 +39,7 @@ describe('relations to Run', () => {
 
   it('a run id held without a foreign key is one the delete clears', () => {
     const fkColumns = new Set(foreignKeys.flatMap((fk) => fk.field.relation!.fields.map((c) => `${fk.model}.${c}`)));
-    const plain = models.flatMap((m) => m.fields.filter((f) => /runId$/i.test(f.name) && !fkColumns.has(`${m.name}.${f.name}`)).map((f) => `${m.name}.${f.name}`));
+    const plain = models.flatMap((m) => m.fields.filter((f) => /runId$/i.test(f.name) && !fkColumns.has(`${m.name}.${f.name}`) && !NOT_AGENT_RUN_IDS.includes(`${m.name}.${f.name}`)).map((f) => `${m.name}.${f.name}`));
     expect(plain.sort()).toEqual(PLAIN_RUN_ID_COLUMNS);
   });
 });

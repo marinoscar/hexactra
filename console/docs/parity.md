@@ -221,6 +221,14 @@ The registry row it adds is `policies.enabled`.
 |---|---|---|---|---|---|---|---|
 | Turn an agent policy, built-in or your own, on or off: one that is off is not offered in the chat, the task form, New run or the schedule editor; a task, schedule or chat that names it keeps it; your default stays on (`policies.enabled`, #1453, [README](../README.md#built-in-policies-and-your-own)) | **Implemented.** `PUT /api/agent-policies/{id}/enabled` `{ enabled }` (`agent_policies:write`; `409 POLICY_IS_DEFAULT`, audited `policy.enabled_changed`); `enabled` on every policy; `GET /api/agent-policies?enabled=true` | **Not offered, because** which policies the pickers offer is the owner's own setting; `policies_list` lists only the policies that are on | **Implemented.** `hexactra policies off <policy>`, `policies on <policy>`; `policies list` marks one that is off `[off]` | **Not offered, because** the TUI is for watching and answering | **Implemented.** `hx.policies.setEnabled(ref, enabled)`, `hx.policies.list({ enabled: true })` | **Implemented.** A switch per policy on Settings → Agent policies (the default's is disabled, with the reason); the pickers list only the policies that are on, plus the item's own choice marked "(off)"; the runs filter still lists every policy | Through the web app |
 
+## What in-app software update added (#1470)
+
+The feature is the platform's `software-update` slice, so its routes are the platform's and have no registry row ([software-update.md](software-update.md)).
+
+| Capability | REST | MCP | CLI | TUI | SDK | Web | Android |
+|---|---|---|---|---|---|---|---|
+| Update the deployed console: check, start, follow, cancel ([software-update.md](software-update.md)) | **Implemented.** `/api/admin/software-update` (`software_update:read`, `software_update:write`; administrators only) | **Not offered, because** updating the server is an administrator's act; an agent uses REST with an administrator's personal access token | **Implemented.** `hexactra deploy update` and `hexactra deploy runner install\|uninstall\|status` | **Implemented.** The deploy update screen | Typed through `hx.api` | **Implemented.** Administration → Software update | Through the web app |
+
 ## The Android column
 
 The Android app opens the console in a Trusted Web Activity, so every page above is there.

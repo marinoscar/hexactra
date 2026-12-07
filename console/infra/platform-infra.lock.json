@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-next.40",
+  "version": "0.1.0-next.44",
   "identity": {
     "cliName": "hexactra",
     "envPrefix": "HEXACTRA_",
@@ -15,7 +15,7 @@
         "infra/compose/dev.compose.yml": "5c289ee8d21b816550c677b3dc35de37c7a8a7033bbd3a2b0c7c2b477825d07c",
         "infra/compose/devdb.compose.yml": "3eb626711e6a4cd68178fe09ed8449c10c9c862782f1797891ad2a61bf9f6441",
         "infra/compose/prod.compose.yml": "027ca7b6c38af5c056a465d849af205528f78a3c2ebc6a57b7a8534877125e6a",
-        "infra/compose/vps.compose.yml": "05d5fa25747d1edeb11ed292ed23dc205457c7d3981c1a4df3eed2c470cf5be9",
+        "infra/compose/vps.compose.yml": "7862bbb0277231fb8923983b0c9b4dc677823c5ff2894f1e0cd7e83d786c6bbf",
         "infra/compose/worker.compose.yml": "8d3d4f267afcc94bb294f037273b6ac838373f06e6d16c6373b54f9357a34dbd",
         "infra/compose/worker.build.compose.yml": "8675ce8b0dfb5e8de057d9fed224bea918abfebf6c856d8c643156baf28c27d8",
         "infra/compose/test.compose.yml": "7a68055dcb8d90f327c7ae682727eed344232656f7a4d1fa677eefa06aad9b28",
@@ -38,7 +38,7 @@
     },
     "env": {
       "files": {
-        "infra/compose/.env.example": "8d670246b632311492c5a079a4a91f9bbe285823fb2c78af79589b6dcda880ad",
+        "infra/compose/.env.example": "2e92d4e9166f52108aff9a26ea256e2bbee5cc77aec7bf3da8bc8abc259eb9e7",
         "infra/compose/.env.worker.example": "5255c1284a18f26055c6944a783b7de5caf6d923674504673a24768db5b5be5c"
       }
     },
