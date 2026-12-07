@@ -180,7 +180,7 @@ describe('paired: Compare now', () => {
     expect(await modes.asksEveryCommit(s.userId, second.id)).toBe(true);
     const firstSnap = await snapshotOf(s, first.id);
     expect('decisionModel' in firstSnap).toBe(false);
-    expect((await snapshotOf(s, second.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', comparisonId: v.id, arm: 'second' });
+    expect((await snapshotOf(s, second.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', live: ['d1', 'd2', 'd3', 'judge'], comparisonId: v.id, arm: 'second' });
 
     await finish(s, second.id);
     expect((await call<View>(s, 'GET', `/decision-model/comparisons/${v.id}`)).data).toMatchObject({ status: 'done', stopReason: null, second: { status: 'succeeded' } });
@@ -190,7 +190,7 @@ describe('paired: Compare now', () => {
     // The order alternates between comparisons.
     const again = await compare(s, t.id);
     expect(again.data).toMatchObject({ order: 'decision_model_first', first: { mode: 'decision_model' }, second: { mode: 'standard' } });
-    expect((await snapshotOf(s, again.data.first.runId!)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', comparisonId: again.data.id, arm: 'first' });
+    expect((await snapshotOf(s, again.data.first.runId!)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', live: ['d1', 'd2', 'd3', 'judge'], comparisonId: again.data.id, arm: 'first' });
     expect(await modes.asksEveryCommit(s.userId, again.data.first.runId!)).toBe(false);
     const list = await call<{ items: View[] }>(s, 'GET', `/tasks/${t.id}/decision-model/comparisons`);
     expect(list.data.items.map((x) => x.id)).toEqual([again.data.id, v.id]);
@@ -276,7 +276,7 @@ describe('alternate: a task whose policy is in Compare mode', () => {
       { kind: 'alternate', status: 'done', first: ids[0], second: ids[1] },
       { kind: 'alternate', status: 'done', first: ids[2], second: ids[3] },
     ]);
-    expect((await snapshotOf(s, ids[1]!)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy', comparisonId: rows[0]!.id, arm: 'second' });
+    expect((await snapshotOf(s, ids[1]!)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'], comparisonId: rows[0]!.id, arm: 'second' });
     expect(await db(s).dmRun.findFirst({ where: { runId: ids[0]! }, select: { agentMode: true, source: true, comparisonId: true } })).toEqual({ agentMode: 'standard', source: 'policy', comparisonId: rows[0]!.id });
     // An alternate run is not the second of a pair: it asks as an ordinary run.
     expect(await modes.asksEveryCommit(s.userId, ids[1]!)).toBe(false);

@@ -175,7 +175,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     await put(owner, '/agent-policies/builtin:economy/decision-model', { agentMode: 'default' });
   });
 
-  it("runs a decision-model arm's trial in shadow from its frozen mode only, records the decision model's rows, and keeps the trial isolated", async () => {
+  it("runs a decision-model arm's trial live from its frozen mode only (E62.18), records the decision model's rows, and keeps the trial isolated", async () => {
     const db = prisma.forUser({ userId: owner.userId });
     const context = benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-00000000e621', trialId: '00000000-0000-4000-8000-00000000e622', allowedDomains: ['shop.example.test'], confirmRiskyActions: false, captureRounds: true, agentMode: { mode: 'decision_model', source: 'policy' } });
     const trial = await db.run.create({ data: { userId: owner.userId, goal: 'Open the bills page and download the bill', trigger: 'benchmark', origin: 'system', policyRef: 'builtin:balanced', policySource: 'run', context: context as never } });
@@ -185,11 +185,10 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     try {
       const dm = await advance(trial.id, owner.userId, port('scroll'));
       const base = await advance(standard.id, owner.userId, port('scroll'));
-      expect(dm.snapshot.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+      expect(dm.snapshot.decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] });
       expect(base.snapshot.decisionModel).toBeUndefined();
-      // Shadow: the fabric receives exactly the Standard trial's actions; the LLM decided every step.
-      expect(dm.outcome).toBe(base.outcome);
-      expect(dm.actions).toEqual(base.actions);
+      // E62.18 (#1471): the arm acts before calibration: every live point is on the trial's snapshot.
+      expect((dm.snapshot as { decisionModel?: { live?: string[] } }).decisionModel?.live).toEqual(['d1', 'd2', 'd3', 'judge']);
       // Isolated as any trial: the same tools as the Standard trial, no connection or web search on the snapshot.
       expect(dm.offered[0]).toEqual(base.offered[0]);
       expect((dm.snapshot as { connections?: unknown }).connections).toBeUndefined();
@@ -198,7 +197,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
       expect(await db.dmRun.findFirst({ where: { runId: trial.id }, select: { agentMode: true, source: true, reason: true } })).toEqual({ agentMode: 'decision_model', source: 'policy', reason: null });
       const rows = await db.dmDecision.findMany({ where: { runId: trial.id } });
       expect(rows.length).toBeGreaterThan(0);
-      expect(rows.every((r) => !r.acted && !r.live)).toBe(true);
+      expect(rows.some((r) => r.live)).toBe(true);
       expect(await db.dmRoundState.count({ where: { runId: trial.id } })).toBeGreaterThan(0);
       // The Standard trial records nothing at all.
       expect(await db.dmRun.count({ where: { runId: standard.id } })).toBe(0);
@@ -248,22 +247,25 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     const balanced = card.policies.find((p) => p.ref === 'builtin:balanced')!;
     expect('decisionModel' in economy).toBe(false);
     const dm = balanced.decisionModel!;
-    expect(dm).toMatchObject({ agentMode: 'decision_model', source: 'policy', reason: null, live: [], trials: { decisionModel: 1, forcedStandard: 0 }, calls: 2, failures: 0, inputTokens: 3000, estimatedCostUsd: 0.0006, acted: 0 });
+    expect(dm).toMatchObject({ agentMode: 'decision_model', source: 'policy', reason: null, live: ['d1', 'd2', 'd3', 'judge'], trials: { decisionModel: 1, forcedStandard: 0 }, calls: 2, failures: 0, inputTokens: 3000, estimatedCostUsd: 0.0006, acted: 3 });
     const rows = await db.dmDecision.findMany({ where: { runId: trial.id } });
     expect(dm.rounds).toBe(new Set(rows.map((r) => r.round)).size);
     expect(dm.latencyMs.p50).toBe(140);
-    expect(dm.d1.asked).toBe(rows.filter((r) => r.point === 'd1').length);
-    // The LLM scrolled in the round D1 picked `scroll`, and finished in the next: one agreement of two comparable rounds.
-    expect(dm.d1.agreement).toMatchObject({ k: 1, n: 2 });
-    expect(dm.wouldAct.rounds).toBeGreaterThan(0);
+    // A stall row is recorded with nothing asked: the scorecard leaves it out.
+    expect(dm.d1.asked).toBe(rows.filter((r) => r.point === 'd1' && r.handBack !== 'stall').length);
+    // E62.18 (#1471): the arm acts, so its steps are the decision model's (`acted` above), and no round is left in shadow.
+    expect(rows.filter((r) => r.acted)).toHaveLength(3);
+    expect(rows.some((r) => r.handBack === 'shadow' || r.handBack === 'not_calibrated')).toBe(false);
+    expect(dm.wouldAct.rounds).toBe(0);
 
     // The report carries the block in its scorecard; the PDF says the mode.
     const benchmark = await app.get(BenchmarksService).get(owner.userId, fixture.id);
     const report = buildBenchmarkReport({ benchmark, scorecard: card, trials: [], runs: new Map(), baseline: null, consoleVersion: '0.0.0-test', exportedAt: new Date() });
     expect(report.scorecard.policies.find((p) => p.ref === 'builtin:balanced')!.decisionModel).toEqual(dm);
     const pdf = JSON.stringify(buildBenchmarkReportDefinition(report));
-    expect(pdf).toContain('Balanced ( Decision ): Agent mode: Decision model, shadow');
-    expect(pdf).toContain('D1 agreed with the LLM in 50% (1 of 2)');
+    expect(pdf).toContain('Balanced ( Decision ): Agent mode: Decision model, live points: d1, d2, d3, judge');
+    expect(pdf).toContain('D1 agreed with the LLM in');
+    expect(pdf).toContain('took 3 steps');
 
     // A Standard-only benchmark: no block anywhere, in the scorecard, the report or the PDF.
     const plain = await createGradedBenchmark(prisma, owner.userId, { challengeIds: ['nav-lookup'], trials: 1, result: (c) => (c.policyRef === 'builtin:balanced' ? { runId: trial.id } : undefined) });

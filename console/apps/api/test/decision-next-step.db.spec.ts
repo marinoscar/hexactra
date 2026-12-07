@@ -198,7 +198,7 @@ describe('live next-step decisions: D1 and D2 (E62.11)', () => {
     expect(await gateService.deciders(owner.userId, r.runId)).toEqual(new Map());
   });
 
-  it('with the production thresholds (provisional) D1 is not live: recorded as not_calibrated, the LLM decides', async () => {
+  it('with the raw calibrated table (provisional) D1 is not live: recorded as not_calibrated, the LLM decides', async () => {
     const r = await runOnce(owner.userId, { port: port('1'), thresholds: decisionThresholdsFor });
     expect(r.snap.decisionModel!.live).toBeUndefined();
     expect(clicks(r.actions)).toEqual([]);
