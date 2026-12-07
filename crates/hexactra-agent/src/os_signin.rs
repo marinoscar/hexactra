@@ -270,6 +270,33 @@ struct Look {
     legacy: bool,
 }
 
+/// Whether a miss means the target point is covered by something above the page (a browser popup, such as the autofill list): the
+/// page saw the pointer elsewhere, but not at the point the agent put it on the target. A wrong aim differs: the page sees the pointer
+/// where it was put, only not on the target (#1468).
+///
+/// `in_view`: the target point lies inside the viewport, as the origin the page just taught places it. A point outside the page (a
+/// window geometry that misled) is not covered: the page could not see the pointer there anyway.
+fn covered(look: &Look, put_on_target: bool, in_view: bool) -> bool {
+    in_view && look.armed && !look.legacy && look.last.is_some() && !(put_on_target && look.fresh)
+}
+
+/// Whether `at` (X screen px) is inside the viewport whose top-left corner is at `origin`, `view` CSS px wide and high at `dpr`.
+fn in_view(at: Point, origin: Option<(f64, f64)>, view: Option<(f64, f64)>, dpr: f64) -> bool {
+    let (Some(o), Some((w, h))) = (origin, view) else {
+        return false;
+    };
+    let d = if dpr > 0.0 && dpr.is_finite() {
+        dpr
+    } else {
+        1.0
+    };
+    let (x, y) = ((at.0 as f64 - o.0) / d, (at.1 as f64 - o.1) / d);
+    (0.0..w).contains(&x) && (0.0..h).contains(&y)
+}
+
+/// How long the page is given after Escape closed a popup above it.
+const COVER_SETTLE_MS: u64 = 150;
+
 /// X key names for the keys the sign-in sequence presses.
 fn x_key(key: &str) -> Option<&'static str> {
     match key {
@@ -482,7 +509,10 @@ impl Run<'_> {
             Target::Selector(s) => json!(s),
             Target::Point(..) => Value::Null,
         };
-        for aim_no in 0..AIMS {
+        // One Escape per click, for a target point covered by something above the page (#1468).
+        let mut escaped = false;
+        let mut aim_no = 0;
+        while aim_no < AIMS {
             let aim = self.target(target, expect).await?;
             let learned_origin = self.learned(&aim.key).is_some();
             let at = self
@@ -491,6 +521,7 @@ impl Run<'_> {
                 .unwrap_or(aim.guess);
             if at.0 < 0 || at.1 < 0 {
                 self.learn(&aim.key, None);
+                aim_no += 1;
                 continue;
             }
             self.move_to(at).await?;
@@ -547,6 +578,21 @@ impl Run<'_> {
                 "os sign-in: the page did not see the pointer on the target"
             );
             self.learn(&aim.key, origin);
+            if !escaped && covered(&look, put == at, in_view(at, origin, aim.view, aim.dpr)) {
+                // The page sees the pointer, but never where it was put on the target: something drawn above the page covers that
+                // point, as Chrome's autofill list under a field just typed in does over the next field (#1468). Escape closes it, as a
+                // person would; the aim is then taken again and does not count.
+                escaped = true;
+                self.guard(None, expect, false).await?;
+                self.d
+                    .run(os_input::key_args(&["Escape"]))
+                    .await
+                    .map_err(|e| Stop::Fallback(format!("key:{e}")))?;
+                tracing::info!("os sign-in: the target was covered above the page; pressed Escape and aiming again");
+                self.d.pause(COVER_SETTLE_MS).await;
+                continue;
+            }
+            aim_no += 1;
         }
         Err(Stop::Fallback("pointer_missed".into()))
     }
@@ -1115,6 +1161,10 @@ mod tests {
         /// The browser's process and its one tab: a restart changes both (#1462).
         pid: u32,
         tab: i64,
+        /// A browser popup above the page over this client rect (x, y, w, h, CSS px), such as the autofill list: the page sees no
+        /// pointer there, until Escape closes it (#1468). `covers_again`: Escape does not close it.
+        cover: Option<(f64, f64, f64, f64)>,
+        covers_again: bool,
     }
 
     impl World {
@@ -1134,6 +1184,8 @@ mod tests {
                 checks_since_move: 0,
                 pid: 4242,
                 tab: 7,
+                cover: None,
+                covers_again: false,
             }
         }
         fn client(&self, p: Point) -> (f64, f64) {
@@ -1151,7 +1203,10 @@ mod tests {
                 .copied()
                 .filter(|p| {
                     let c = self.client(*p);
-                    c.0 >= 0.0 && c.1 >= 0.0 && c.0 < 1000.0 && c.1 < 700.0
+                    let under_cover = self.cover.is_some_and(|(x, y, w, h)| {
+                        c.0 >= x && c.0 < x + w && c.1 >= y && c.1 < y + h
+                    });
+                    c.0 >= 0.0 && c.1 >= 0.0 && c.0 < 1000.0 && c.1 < 700.0 && !under_cover
                 })
                 .collect();
             if self.checks_since_move <= self.late_checks && inside.len() >= 2 {
@@ -1370,6 +1425,11 @@ mod tests {
                     }
                     w.pointer = p;
                     i += 3;
+                } else if args[i] == "Escape" {
+                    if !w.covers_again {
+                        w.cover = None;
+                    }
+                    i += 1;
                 } else {
                     i += 1;
                 }
@@ -2090,7 +2150,9 @@ mod tests {
             .result
             .unwrap();
         assert_eq!(r["os_fallback"], "pointer_missed");
-        assert_eq!(b.count("os_target"), AIMS);
+        // To the agent it looks covered (the path seen, the target point never): one Escape and one more aim, then no press (#1468).
+        assert_eq!(escapes(&d), 1);
+        assert_eq!(b.count("os_target"), AIMS + 1);
     }
 
     #[tokio::test]
@@ -2105,6 +2167,95 @@ mod tests {
         assert_eq!(r["method"], "os", "{r}");
         assert_eq!(r["os_aim"], "retried");
         assert_eq!(d.world.lock().unwrap().pointer, (100, 250));
+    }
+
+    fn escapes(d: &FakeDesk) -> usize {
+        d.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.split(' ').any(|a| a == "Escape"))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_field_covered_above_the_page_is_uncovered_with_escape_and_typed() {
+        // #1468: the autofill list under the field typed just before covers the password field. The page sees the pointer on its way
+        // but never on the field; one Escape closes the list and the aim is taken again.
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        b.world.lock().unwrap().cover = Some((60.0, 20.0, 200.0, 80.0));
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(false), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok, "{r:?}");
+        assert_eq!(escapes(&d), 1, "one Escape");
+        assert_eq!(d.typed.lock().unwrap().as_str(), "p4ss!");
+        assert!(b.world.lock().unwrap().cover.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_cover_escape_does_not_close_falls_back_after_one_escape() {
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        {
+            let mut w = b.world.lock().unwrap();
+            w.cover = Some((60.0, 20.0, 200.0, 80.0));
+            w.covers_again = true;
+        }
+        let Outcome::Fallback(why) = os
+            .run("default", &b, &d, &secret_type(false), deadline())
+            .await
+        else {
+            panic!("no fallback");
+        };
+        assert_eq!(why, "pointer_missed");
+        // One Escape per click: the sequence tries once more after a miss (`begin` again), so two in all, never a loop.
+        assert_eq!(escapes(&d), 2, "one Escape per attempt");
+        assert!(d.typed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_wrong_aim_presses_no_escape() {
+        // The page sees the pointer where it was put, only not on the target (a bar the geometry missed; the toolbar): no cover.
+        for off in [-40.0, -150.0] {
+            let os = OsSignIn::new();
+            let (b, d) = fakes();
+            let r = click_after_code(&os, &b, &d, |w| w.guess_off = (0.0, off))
+                .await
+                .result
+                .unwrap();
+            assert_eq!(r["method"], "os", "{r}");
+            assert_eq!(escapes(&d), 0, "no Escape for a guess off by {off}");
+        }
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        click_after_code(&os, &b, &d, |w| w.never_hovered = true).await;
+        assert_eq!(
+            escapes(&d),
+            0,
+            "no Escape when the page sees the pointer where it was put"
+        );
+    }
+
+    #[test]
+    fn a_point_is_in_view_only_inside_the_viewport() {
+        let view = Some((1000.0, 700.0));
+        assert!(in_view((500, 400), Some((0.0, 200.0)), view, 1.0));
+        assert!(
+            !in_view((500, 150), Some((0.0, 200.0)), view, 1.0),
+            "above the page: the toolbar"
+        );
+        assert!(!in_view((1000, 400), Some((0.0, 200.0)), view, 1.0));
+        assert!(
+            in_view((1500, 1000), Some((0.0, 0.0)), view, 2.0),
+            "device px at dpr 2"
+        );
+        assert!(!in_view((500, 400), None, view, 1.0));
+        assert!(!in_view((500, 400), Some((0.0, 0.0)), None, 1.0));
     }
 
     #[tokio::test]
