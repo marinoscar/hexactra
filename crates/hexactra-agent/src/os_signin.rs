@@ -259,6 +259,8 @@ impl Aim {
 
 /// What the page made of the pointer after a move.
 struct Look {
+    /// The page held the armed target when last asked (a page that navigated or reloaded since `os_target` lost it).
+    armed: bool,
     hovered: bool,
     /// The last event the page saw since the target was armed.
     last: Option<Seen>,
@@ -442,6 +444,7 @@ impl Run<'_> {
     /// Ask the page what it saw until it saw the pointer at `at` (a busy page sees the last move late), or the polls run out.
     async fn look(&mut self, selector: &Value, at: Point, scale: f64) -> Result<Look, Stop> {
         let mut look = Look {
+            armed: false,
             hovered: false,
             last: None,
             fresh: false,
@@ -455,6 +458,7 @@ impl Run<'_> {
                 .step(json!({"type": "os_check", "selector": selector}))
                 .await
                 .map_err(refusal_or_fallback)?;
+            look.armed = c["armed"] != json!(false);
             look.hovered = c["hovered"] == json!(true);
             look.last = Seen::of(&c["last"]);
             look.fresh = look.last.is_some_and(|l| l.is_at(at, scale));
@@ -480,6 +484,7 @@ impl Run<'_> {
         };
         for aim_no in 0..AIMS {
             let aim = self.target(target, expect).await?;
+            let learned_origin = self.learned(&aim.key).is_some();
             let at = self
                 .learned(&aim.key)
                 .map(|o| aim.at(o))
@@ -524,7 +529,23 @@ impl Run<'_> {
                 }
                 return Ok(out);
             }
-            // A miss: what the page saw tells where the viewport is; the next aim reads the element again.
+            // A miss: what the page saw tells where the viewport is; the next aim reads the element again. Said in the node's log
+            // with what the page reported (flags and screen positions only), so a miss can be told apart: a page that saw no pointer
+            // at all (the window not taking input) from an aim the page saw elsewhere (#1468).
+            tracing::info!(
+                aim = aim_no,
+                armed = look.armed,
+                seen = look.last.is_some(),
+                hovered = look.hovered,
+                fresh = look.fresh,
+                learned = learned_origin,
+                at = ?at,
+                put = ?put,
+                guess = ?aim.guess,
+                seen_at = ?look.last.map(|l| (l.sx, l.sy, l.cx, l.cy)),
+                key = aim.key.as_deref().unwrap_or(""),
+                "os sign-in: the page did not see the pointer on the target"
+            );
             self.learn(&aim.key, origin);
         }
         Err(Stop::Fallback("pointer_missed".into()))
@@ -655,6 +676,17 @@ impl OsSignIn {
     /// sequence, and the tab it was on, are gone with it.
     pub fn browser_closed(&self, profile: &str) {
         self.end_mode(profile);
+        // A viewport origin was learned in the browser that closed: the next one numbers its windows from 1 again, so a learned key
+        // could name a new window that only looks the same (#1468).
+        self.forget_origins(profile);
+    }
+
+    fn forget_origins(&self, profile: &str) {
+        let prefix = format!("{profile}|");
+        self.offsets
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|k, _| !k.starts_with(&prefix));
     }
 
     fn end_mode(&self, profile: &str) {
@@ -1740,6 +1772,37 @@ mod tests {
         assert!(os.claims("default", &click));
         os.browser_closed("default");
         assert!(!os.claims("default", &click));
+    }
+
+    #[tokio::test]
+    async fn a_closed_browser_forgets_the_viewport_origins_it_taught() {
+        // The next Chrome numbers its windows from 1 again: an origin learned in the old one must not aim in the new one (#1468).
+        let os = OsSignIn::new();
+        let (b, d) = fakes();
+        assert!(matches!(
+            os.run("default", &b, &d, &secret_type(false), deadline())
+                .await,
+            Outcome::Done(_)
+        ));
+        os.offsets
+            .lock()
+            .unwrap()
+            .insert("work|1:0:0:1280:800:1280:700:1".into(), (0.0, 100.0));
+        assert!(
+            os.offsets
+                .lock()
+                .unwrap()
+                .keys()
+                .any(|k| k.starts_with("default|")),
+            "the run learned an origin for the default profile"
+        );
+        os.browser_closed("default");
+        let left: Vec<String> = os.offsets.lock().unwrap().keys().cloned().collect();
+        assert_eq!(
+            left,
+            vec!["work|1:0:0:1280:800:1280:700:1".to_string()],
+            "only the closed profile's origins go"
+        );
     }
 
     #[tokio::test]

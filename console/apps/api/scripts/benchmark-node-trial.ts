@@ -294,14 +294,20 @@ async function trial(id: ChallengeId, label: string = id): Promise<boolean> {
   }
 }
 
+/** How many times auth-late-focus runs back to back on the node (#1462, #1468). */
+const BACK_TO_BACK = 5;
+
 async function main(): Promise<number> {
   const ids = CHALLENGES.filter((id) => !only || id === only);
   if (ids.length === 0) throw new Error(`no such trial: ${String(only)} (one of ${CHALLENGES.join(', ')})`);
   let passed = true;
   for (const id of ids) passed = (await trial(id)) && passed;
   // #1462: the node's keyboard refused ("begin") in the second of two back-to-back runs on one node, after the first had typed its
-  // password with it. The sign-in again, right after, in a fresh session with a fresh start, as a benchmark's second run.
-  if (ids.includes('auth-late-focus')) passed = (await trial('auth-late-focus', 'auth-late-focus (the second run, back to back)')) && passed;
+  // password with it. The sign-in again, right after, in a fresh session with a fresh start, as a benchmark's next runs. #1468: the
+  // pointer missed the field once in such a run, right after Chrome started, so it runs four more times back to back (about 5 s each).
+  if (ids.includes('auth-late-focus')) {
+    for (let n = 2; n <= BACK_TO_BACK; n += 1) passed = (await trial('auth-late-focus', `auth-late-focus (run ${n} of ${BACK_TO_BACK}, back to back)`)) && passed;
+  }
   return passed ? 0 : 1;
 }
 main().then(
