@@ -11,7 +11,8 @@
     "exports",
     "onboarding",
     "android-app",
-    "telemetry"
+    "telemetry",
+    "software-update"
   ],
   "catalog": {
     "credentials": {
@@ -57,6 +58,10 @@
     "telemetry": {
       "label": "Telemetry: OpenTelemetry export gate, GreptimeDB explorer, dashboard, metric groups",
       "requires": ["credentials"]
+    },
+    "software-update": {
+      "label": "Software update: update the deployed app from Administration or the API (host runner)",
+      "requires": ["notifications"]
     }
   }
 }
