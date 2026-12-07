@@ -5,11 +5,12 @@
 //   2. the point is in `LIVE_POINTS`, the server's list we extend point by point once its go rule is met on the benchmark (paper §10);
 //   3. the administrator's backend and model have thresholds that are NOT provisional for that point (`isPointCalibrated`).
 // Today `LIVE_POINTS` is D3 (the page type) and `judge` (D5, the Knowledge Graph replay) since E62.10, and D1 (the next routine mark) and
-// D2 (did it land) since E62.11. The only thresholds row is provisional until E62.7 measures it on phase 1 data: so NOTHING acts live in
-// production yet, D1 and D2 included; the benchmark's phase 3 go rule (paper §10) is still to be met on a real node. The code path is complete and tested with test-only
-// non-provisional thresholds. The gate checks the answering version's row again at every question (a reply naming another version has
-// its own row, or none).
-import { decisionThresholdsFor, isPointCalibrated, type DecisionPoint, type DecisionThresholdsLookup } from '@marinoscar/hexactra-agent';
+// D2 (did it land) since E62.11. E62.18 (#1471): a decision-model run reads the provisional row through `ACTING_THRESHOLDS` (the row's τ,
+// `provisional` read as false), so every point acts in a decision-model run before E62.7 measures it. The gate checks the answering
+// version's row again at every question, with the same lookup (`decisionGateFor`).
+import { isPointCalibrated, type DecisionPoint, type DecisionThresholdsLookup } from '@marinoscar/hexactra-agent';
+
+import { ACTING_THRESHOLDS } from './acting-thresholds';
 
 import type { AgentMode } from './resolve-agent-mode';
 
@@ -34,7 +35,8 @@ export function resolveLivePoints(input: LivePointsInput): DecisionPoint[] {
   if (input.mode !== 'decision_model') return [];
   let row = null;
   try {
-    row = (input.thresholds ?? decisionThresholdsFor)(input.backend, input.model) ?? null;
+    // E62.18 (#1471): a decision-model run acts on the row's τ before calibration (`ACTING_THRESHOLDS`); a test passes its own table.
+    row = (input.thresholds ?? ACTING_THRESHOLDS)(input.backend, input.model) ?? null;
   } catch {
     row = null;
   }

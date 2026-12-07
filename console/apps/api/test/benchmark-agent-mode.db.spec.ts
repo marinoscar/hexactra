@@ -175,7 +175,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     await put(owner, '/agent-policies/builtin:economy/decision-model', { agentMode: 'default' });
   });
 
-  it("runs a decision-model arm's trial in shadow from its frozen mode only, records the decision model's rows, and keeps the trial isolated", async () => {
+  it("runs a decision-model arm's trial live from its frozen mode only (E62.18), records the decision model's rows, and keeps the trial isolated", async () => {
     const db = prisma.forUser({ userId: owner.userId });
     const context = benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-00000000e621', trialId: '00000000-0000-4000-8000-00000000e622', allowedDomains: ['shop.example.test'], confirmRiskyActions: false, captureRounds: true, agentMode: { mode: 'decision_model', source: 'policy' } });
     const trial = await db.run.create({ data: { userId: owner.userId, goal: 'Open the bills page and download the bill', trigger: 'benchmark', origin: 'system', policyRef: 'builtin:balanced', policySource: 'run', context: context as never } });
@@ -187,9 +187,8 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
       const base = await advance(standard.id, owner.userId, port('scroll'));
       expect(dm.snapshot.decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
       expect(base.snapshot.decisionModel).toBeUndefined();
-      // Shadow: the fabric receives exactly the Standard trial's actions; the LLM decided every step.
-      expect(dm.outcome).toBe(base.outcome);
-      expect(dm.actions).toEqual(base.actions);
+      // E62.18 (#1471): the arm acts before calibration: every live point is on the trial's snapshot.
+      expect((dm.snapshot as { decisionModel?: { live?: string[] } }).decisionModel?.live).toEqual(['d1', 'd2', 'd3', 'judge']);
       // Isolated as any trial: the same tools as the Standard trial, no connection or web search on the snapshot.
       expect(dm.offered[0]).toEqual(base.offered[0]);
       expect((dm.snapshot as { connections?: unknown }).connections).toBeUndefined();
@@ -198,7 +197,7 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
       expect(await db.dmRun.findFirst({ where: { runId: trial.id }, select: { agentMode: true, source: true, reason: true } })).toEqual({ agentMode: 'decision_model', source: 'policy', reason: null });
       const rows = await db.dmDecision.findMany({ where: { runId: trial.id } });
       expect(rows.length).toBeGreaterThan(0);
-      expect(rows.every((r) => !r.acted && !r.live)).toBe(true);
+      expect(rows.some((r) => r.live)).toBe(true);
       expect(await db.dmRoundState.count({ where: { runId: trial.id } })).toBeGreaterThan(0);
       // The Standard trial records nothing at all.
       expect(await db.dmRun.count({ where: { runId: standard.id } })).toBe(0);

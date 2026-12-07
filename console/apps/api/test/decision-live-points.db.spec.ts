@@ -139,7 +139,7 @@ describe('live decision points, low risk first (E62.10)', () => {
     expect(r.rows.find((x) => x.point === 'd1')).toMatchObject({ acted: false, live: true });
   });
 
-  it('with the production thresholds (provisional) nothing is live: the snapshot lists no point and the banner is the LLM\'s', async () => {
+  it('with the raw calibrated table (provisional) nothing is live: the snapshot lists no point and the banner is the LLM\'s', async () => {
     const r = await runOnce(owner.userId, banner(), decisionThresholdsFor);
     expect(r.snap.decisionModel).toBeDefined();
     expect(r.snap.decisionModel!.live).toBeUndefined();
@@ -150,7 +150,10 @@ describe('live decision points, low risk first (E62.10)', () => {
 
   it('LIVE_POINTS is d1, d2, d3 and judge (E62.11 added d1 and d2); only decision_model gets live points, and only calibrated ones', () => {
     expect([...LIVE_POINTS]).toEqual(['d1', 'd2', 'd3', 'judge']);
-    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna' })).toEqual([]);
+    // E62.18 (#1471): by default a decision-model run acts on the row's τ before calibration (ACTING_THRESHOLDS).
+    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna' })).toEqual(['d1', 'd2', 'd3', 'judge']);
+    // The raw calibrated table (provisional) still makes nothing live: what a test passes to see the gate's provisional rule.
+    expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: decisionThresholdsFor })).toEqual([]);
     expect(resolveLivePoints({ mode: 'decision_model', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual(['d1', 'd2', 'd3', 'judge']);
     expect(resolveLivePoints({ mode: 'compare', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual([]);
     expect(resolveLivePoints({ mode: 'standard', backend: 'openai', model: 'gpt-6-luna', thresholds: TEST_DECISION_THRESHOLDS })).toEqual([]);

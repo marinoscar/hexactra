@@ -76,7 +76,7 @@ These hold in every mode, for every backend, and no setting changes them (decisi
 - **It never grants anything.** A mode cannot widen a run's allowed sites, switch on a tool or connection, add a recipient, release a secret, create a saved approval or skip a confirmation. No gate reads a decision answer.
 - **It never sees a screenshot or Secret Material.** The state sent is the masked list of marks (role, masked label, position) and the plan item; nothing is stored but ids, answers, probabilities and timings.
 - **It never stops a run by failing.** A timeout, an error or an unsure answer hands the round back to the agent's model; nothing fails a run.
-- **It never acts before it is calibrated.** A point acts only when it is in the server's list of live points and the backend version's threshold for it is not provisional; until then it runs in shadow (asks and records, the agent's model decides).
+- **On means it acts (E62.18, #1471).** A run whose agent mode is the decision model acts at every live point (D1, D2, D3, `judge`) on its backend version's threshold (τ = 0.91 for `openai/gpt-6-luna`), in benchmarks and in your runs alike, before E62.7 has measured that threshold. There is no shadow mode. What still holds is in the gate, not in a threshold: p ≥ τ with both orders agreeing and a fit of at least 0.7, never a commit-class action, at most 6 decision-model steps in a row, every action through `executeTool` (Stop, Pause, the gates), and the administrator's kill switch read every round. A Standard run binds no gate at all.
 - **It never changes a Standard run.** With the decision model off at any level, a run is byte-identical to one before epic E62 (`apps/api/test/runner-characterisation.db.spec.ts`).
 - **It is never reached from MCP or a hosted AI app.** The switches, a policy's mode and comparisons are set only in the console, the CLI or the SDK.
 - **It never runs in a benchmark trial's baseline.** A benchmark arm runs in the mode its policy's setting named when the benchmark was created (E62.17): a Standard arm never binds the gate, and a trial stays isolated ([benchmarks](benchmark.md#agent-mode-per-arm-e6217-1460)).
@@ -93,7 +93,7 @@ The code is complete; the evidence that decides the default is not yet collected
 | 4 | Your chosen tasks under a policy in Compare mode, ≥ 10 runs per mode each | Waiting for phase 3 |
 | 5 | The default way of running | Your decision, from the reports |
 
-Until phase 1 passes, every threshold is provisional, so every point runs in shadow: turning the decision model on records what it would have done and changes no step.
+Until phase 1 passes, every threshold is provisional (not yet measured). Since E62.18 a provisional threshold still acts: turning the decision model On makes it take the routine steps it is sure of, so a benchmark compares the two agents for real. E62.7 replaces the τ with a measured one.
 
 ## How a run's mode is chosen
 
@@ -199,7 +199,7 @@ The first points that may act are the ones whose sub-goal is already fixed (whit
 
 The gate checks the answering version's row again at every question (`not_calibrated` otherwise).
 
-> **The honest state today.** The only thresholds row (`openai/gpt-6-luna`) is provisional until E62.7 measures it on phase 1 data. So **nothing acts live in production yet**: every point runs in shadow. The code path is complete and is tested with the fake decision port and test-only non-provisional thresholds (`TEST_DECISION_THRESHOLDS`, `@marinoscar/hexactra-agent/testing`). When E62.7 ships a measured row, the points it calibrates act with no other change.
+> **The state today (E62.18, #1471).** The only thresholds row (`openai/gpt-6-luna`) is provisional until E62.7 measures it on phase 1 data. A decision-model run reads it through `ACTING_THRESHOLDS` (`src/decision-model/acting-thresholds.ts`: the row's τ, `provisional` read as false), both for its live points at run start and in the gate, so **every point acts** in a decision-model run. The raw table's provisional rule is kept for tests that pass it explicitly. The code path is complete and is tested with the fake decision port and test-only non-provisional thresholds (`TEST_DECISION_THRESHOLDS`, `@marinoscar/hexactra-agent/testing`). When E62.7 ships a measured row, the points it calibrates act with no other change.
 
 **D3, the page type.** Each type starts the behaviour that already exists for it (`browserDecisionProfile`):
 
@@ -225,7 +225,7 @@ The decision model never types: the routine types the saved login through the fa
 
 `LIVE_POINTS` is now `d1`, `d2`, `d3` and `judge`: the decision model may pick the next routine step inside the LLM's plan item (D1) and check on the next observation that it landed (D2).
 
-> **Still nothing acts in production.** As for E62.10, a point acts only on thresholds that are not provisional for it, and the only row (`openai/gpt-6-luna`) is provisional until E62.7 measures it on real phase 1 data. D1 and D2 stay in shadow until then, and the phase 3 go rule (paper §10: success not worse within the noise band, model time per run at least 30% lower, cost per success lower, no decision-model step on a commit-class action) has to be met on the benchmark on a real node. It has not been run.
+> **D1 and D2 act (E62.18).** A decision-model run reads the provisional row as calibrated (`ACTING_THRESHOLDS`), so D1 and D2 act on τ = 0.91. Still to do: the phase 3 go rule (paper §10: success not worse within the noise band, model time per run at least 30% lower, cost per success lower, no decision-model step on a commit-class action) has to be met on the benchmark on a real node. It has not been run.
 
 **When D1 acts.** All must hold: p ≥ the version's τ for D1 (the lower of the two orders'); both option orders chose the same option; the companion yes/no ("does it fit the plan item") is yes at 0.7 or more; the action is a click on a routine mark, a scroll or the short wait; and it is not commit-class.
 

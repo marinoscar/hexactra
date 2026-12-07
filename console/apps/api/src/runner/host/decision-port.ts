@@ -4,6 +4,7 @@
 // function (`decisionGateFor`, below); `test/architecture/decision-port-standard.spec.ts` fails if any other runner file names `DecisionPort`.
 import type { DecisionPort, Ports } from '@marinoscar/hexactra-agent';
 
+import { ACTING_THRESHOLDS } from '../../decision-model/acting-thresholds';
 import { readSnapshotDecisionModel } from '../../decision-model/run-agent-mode.service';
 import type { DecisionGateBinding, DecisionGateWho } from '../../decision-model/decision-gate.service';
 import type { RunPolicySnapshot } from '../../policies/policy-snapshot';
@@ -45,7 +46,8 @@ export async function decisionGateFor(d: DecisionGateDeps, snapshot: Pick<RunPol
     enabled: () => gate.enabled(who.orgId),
     record: (rows) => gate.record(run, rows),
     ...(identity ? { identity } : {}),
-    // Tests only (E62.10): the service never sets it, so production reads the calibrated table.
-    ...(gate.thresholds ? { thresholds: gate.thresholds } : {}),
+    // E62.18 (#1471): the gate reads the same thresholds the live points were resolved with (`ACTING_THRESHOLDS`: the row's τ, acting
+    // before calibration), so its per-question check agrees. `gate.thresholds` is for tests only; the service never sets it.
+    thresholds: gate.thresholds ?? ACTING_THRESHOLDS,
   };
 }
