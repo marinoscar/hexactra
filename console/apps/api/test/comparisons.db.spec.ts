@@ -190,7 +190,7 @@ describe('paired: Compare now', () => {
     // The order alternates between comparisons.
     const again = await compare(s, t.id);
     expect(again.data).toMatchObject({ order: 'decision_model_first', first: { mode: 'decision_model' }, second: { mode: 'standard' } });
-    expect((await snapshotOf(s, again.data.first.runId!)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', comparisonId: again.data.id, arm: 'first' });
+    expect((await snapshotOf(s, again.data.first.runId!)).decisionModel).toEqual({ mode: 'decision_model', source: 'run', live: ['d1', 'd2', 'd3', 'judge'], comparisonId: again.data.id, arm: 'first' });
     expect(await modes.asksEveryCommit(s.userId, again.data.first.runId!)).toBe(false);
     const list = await call<{ items: View[] }>(s, 'GET', `/tasks/${t.id}/decision-model/comparisons`);
     expect(list.data.items.map((x) => x.id)).toEqual([again.data.id, v.id]);

@@ -287,7 +287,7 @@ describe('both switches on', () => {
     expect('decisionModel' in (await snapshotOf(owner, plain.data.id))).toBe(false);
     const chosen = await startRun(owner, { policyId: fast });
     expect(chosen.statusCode).toBe(201);
-    expect((await snapshotOf(owner, chosen.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy' });
+    expect((await snapshotOf(owner, chosen.data.id)).decisionModel).toEqual({ mode: 'decision_model', source: 'policy', live: ['d1', 'd2', 'd3', 'judge'] });
     expect(await dmRun(owner, chosen.data.id)).toEqual({ agentMode: 'decision_model', source: 'policy', reason: null, comparisonId: null });
     // A run with no task under a Compare policy runs Standard (nothing to alternate with).
     await policyMode(owner, fast, 'compare');

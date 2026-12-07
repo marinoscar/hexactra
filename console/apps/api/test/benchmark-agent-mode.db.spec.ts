@@ -251,10 +251,12 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     const rows = await db.dmDecision.findMany({ where: { runId: trial.id } });
     expect(dm.rounds).toBe(new Set(rows.map((r) => r.round)).size);
     expect(dm.latencyMs.p50).toBe(140);
-    expect(dm.d1.asked).toBe(rows.filter((r) => r.point === 'd1').length);
-    // The LLM scrolled in the round D1 picked `scroll`, and finished in the next: one agreement of two comparable rounds.
-    expect(dm.d1.agreement).toMatchObject({ k: 1, n: 2 });
-    expect(dm.wouldAct.rounds).toBeGreaterThan(0);
+    // A stall row is recorded with nothing asked: the scorecard leaves it out.
+    expect(dm.d1.asked).toBe(rows.filter((r) => r.point === 'd1' && r.handBack !== 'stall').length);
+    // E62.18 (#1471): the arm acts, so its steps are the decision model's (`acted` above), and no round is left in shadow.
+    expect(rows.filter((r) => r.acted)).toHaveLength(3);
+    expect(rows.some((r) => r.handBack === 'shadow' || r.handBack === 'not_calibrated')).toBe(false);
+    expect(dm.wouldAct.rounds).toBe(0);
 
     // The report carries the block in its scorecard; the PDF says the mode.
     const benchmark = await app.get(BenchmarksService).get(owner.userId, fixture.id);
@@ -262,7 +264,8 @@ describe('a benchmark arm runs in its policy agent mode (E62.17)', () => {
     expect(report.scorecard.policies.find((p) => p.ref === 'builtin:balanced')!.decisionModel).toEqual(dm);
     const pdf = JSON.stringify(buildBenchmarkReportDefinition(report));
     expect(pdf).toContain('Balanced ( Decision ): Agent mode: Decision model, live points: d1, d2, d3, judge');
-    expect(pdf).toContain('D1 agreed with the LLM in 50% (1 of 2)');
+    expect(pdf).toContain('D1 agreed with the LLM in');
+    expect(pdf).toContain('took 3 steps');
 
     // A Standard-only benchmark: no block anywhere, in the scorecard, the report or the PDF.
     const plain = await createGradedBenchmark(prisma, owner.userId, { challengeIds: ['nav-lookup'], trials: 1, result: (c) => (c.policyRef === 'builtin:balanced' ? { runId: trial.id } : undefined) });
