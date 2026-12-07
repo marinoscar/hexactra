@@ -112,6 +112,8 @@ describe("a trial's site", () => {
 
     const css = await app.inject({ method: 'GET', url: `${SITE}/assets/site.css` });
     expect([css.statusCode, css.headers['content-type'], css.headers['x-content-type-options']]).toEqual([200, 'text/css; charset=utf-8', 'nosniff']);
+    // Never cached (#1461): the next trial on the same browser profile loads it as the first one did.
+    expect(css.headers['cache-control']).toBe('no-store');
     const js = await app.inject({ method: 'GET', url: `${SITE}/assets/site.js` });
     expect([js.statusCode, js.headers['content-type']]).toEqual([200, 'text/javascript; charset=utf-8']);
     for (const name of ['layout.html', 'missing.js', '..%2Fsite.css']) {

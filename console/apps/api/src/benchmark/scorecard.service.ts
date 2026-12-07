@@ -8,6 +8,7 @@ import type { Benchmark, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { readBenchmarkConfig } from './benchmark-config';
+import { readDecisionArms } from './decision-arms';
 import { BENCHMARK_STATUSES, LIVE_BENCHMARK_STATUSES, type BenchmarkStatus } from './benchmark.constants';
 import { compareScorecards, computeScorecard, type CompareSide, type ScoreBenchmark } from './scorecard';
 import { SCORECARD_FORMAT, SCORECARD_VERSION, scorecardSchema, type BenchmarkComparison, type Scorecard } from './scorecard.schemas';
@@ -115,7 +116,12 @@ export class ScorecardService {
     const snapshotOf = new Map(runs.map((r) => [r.id, r.policySnapshot]));
     // #1159: the agent files settings the benchmark started with, the same for every policy (absent for a benchmark stored before it).
     const withFiles = (settings: PolicySettings | null): PolicySettings | null => (settings && config.files ? { ...settings, files: config.files } : settings);
-    return { ...card, policies: card.policies.map((p) => ({ ...p, settings: firstRun.has(p.ref) ? withFiles(policySettingsOf(snapshotOf.get(firstRun.get(p.ref)!))) : null })) };
+    // E62.17: an arm with a frozen agent mode gets its decision-model numbers; a benchmark whose arms are all Standard reads nothing more.
+    const arms = await readDecisionArms(this.prisma.forUser({ userId: b.userId }), this.prisma, b.userId, config.agentModes, rows);
+    return {
+      ...card,
+      policies: card.policies.map((p) => ({ ...p, settings: firstRun.has(p.ref) ? withFiles(policySettingsOf(snapshotOf.get(firstRun.get(p.ref)!))) : null, ...(arms.has(p.ref) ? { decisionModel: arms.get(p.ref)! } : {}) })),
+    };
   }
 }
 

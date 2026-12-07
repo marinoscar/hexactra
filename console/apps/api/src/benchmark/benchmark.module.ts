@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AgentFilesModule } from '../agent-files/agent-files.module';
+import { DecisionModelCoreModule } from '../decision-model/decision-model-core.module';
 import { FabricModule } from '../fabric/fabric.module';
 import { isSliceEnabled } from '../platform/slices/manifest';
 import { PoliciesModule } from '../policies/policies.module';
@@ -45,7 +46,8 @@ const RUNS = isSliceEnabled('ai');
  */
 @Module({
   // AgentFilesModule: a trial's fixtures are stored in its own scope and its files deleted when it ends (#1159).
-  imports: RUNS ? [FabricModule, TasksModule, QuestionsModule, PoliciesModule, AgentFilesModule] : [],
+  // DecisionModelCoreModule: an arm runs in its policy's agent mode, frozen when the benchmark is created (E62.17).
+  imports: RUNS ? [FabricModule, TasksModule, QuestionsModule, PoliciesModule, AgentFilesModule, DecisionModelCoreModule] : [],
   controllers: [BenchmarkSiteController, ...(RUNS ? [BenchmarksController] : [])],
   providers: [
     TrialStateService,

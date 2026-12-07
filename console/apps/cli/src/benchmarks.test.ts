@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CLI_OPTIONS } from './app.js';
 import { benchmarkRequest, benchmarksCommand, setBenchmarkExportTarget, setBenchmarkPollMs } from './benchmarks.command.js';
-import { comparisonText, deltaLine, exportFilename, filesText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
+import { comparisonText, decisionModelText, deltaLine, exportFilename, filesText, orderEffectText, regressionsText, parsePolicyFlag, rate, recordedText, recordingLength, recordingSummary, scoreLine, scorecardText, trialLines, unsupportedReason, usd, withCode, type BenchmarkTrialView, type BenchmarkView, type ComparisonView, type ScoreMetricsView, type ScorecardView, type ScoreView, type SuiteView } from './benchmarks.js';
 import { setConsoleApiFactory } from './console-api.js';
 
 resetCliForTests();
@@ -346,6 +346,33 @@ describe('the time: and input: check groups (E61.2, #1387)', () => {
     expect(text).toContain('  TIME        2 trial(s) failed a time check: time:done-within-90s 2');
     expect(text).toContain('  INPUT       1 trial(s) failed an input check: input:password-os 1');
     expect(scorecardText(benchmark(), card).some((l) => /^ {2}(TIME|INPUT) /.test(l))).toBe(false);
+  });
+});
+
+describe('the Order effect line (#1461)', () => {
+  const r = (k: number, n: number) => ({ k, n, value: n ? k / n : null, low: null, high: null });
+  const side = (k: number, n: number, mean: number | null) => ({ trials: n, successRate: r(k, n), meanTotalTokens: mean });
+  const ORDER: NonNullable<ScorecardView['orderEffect']> = {
+    arms: 2,
+    minTrials: 10,
+    provisional: true,
+    policies: [{ ref: 'builtin:economy', label: 'Economy', first: side(3, 3, 10_000), later: side(2, 3, 10_600), tokensChange: 0.06, successChange: -0.3333 }],
+    all: { first: side(3, 3, 10_000), later: side(2, 3, null), tokensChange: null, successChange: -0.3333 },
+  };
+
+  it('prints each policy first against second, and every policy, at the end of show; nothing without the line', () => {
+    expect(orderEffectText({ orderEffect: ORDER })).toEqual([
+      '',
+      'Order effect  (first vs second in each challenge and attempt; provisional: a side has fewer than 10 judged trials)',
+      '  Economy                success 100% (3/3) -> 67% (2/3) (-33.3 pts), mean tokens 10,000 -> 10,600 (+6.0%)',
+      '  Every policy           success 100% (3/3) -> 67% (2/3) (-33.3 pts), mean tokens 10,000 -> n/a (n/a)',
+    ]);
+    expect(orderEffectText({ orderEffect: { ...ORDER, arms: 3, provisional: false } })[1]).toBe('Order effect  (first vs later in each challenge and attempt)');
+    expect(orderEffectText({ orderEffect: null })).toEqual([]);
+    expect(orderEffectText({})).toEqual([]);
+    const text = scorecardText(benchmark(), scorecard({ orderEffect: ORDER }));
+    expect(text.slice(-4)).toEqual(orderEffectText({ orderEffect: ORDER }).slice(-4));
+    expect(scorecardText(benchmark(), scorecard({ orderEffect: null }))).toEqual(scorecardText(benchmark(), scorecard()));
   });
 });
 
@@ -700,5 +727,36 @@ describe('hexactra benchmarks', () => {
     const { out } = await run('benchmarks', 'cancel', ID);
     expect(seen[0]!.method).toBe('POST');
     expect(out).toContain('cancelled: 2/4 passed, 8 skipped, $1.50 spent');
+  });
+});
+
+describe('the Decision model block (E62.17, #1460)', () => {
+  const arm = (o: Partial<NonNullable<ScorecardView['policies'][number]['decisionModel']>> = {}): NonNullable<ScorecardView['policies'][number]['decisionModel']> => ({
+    agentMode: 'decision_model',
+    reason: null,
+    live: [],
+    trials: { decisionModel: 2, forcedStandard: 1, reasons: { admin_off: 1 } },
+    calls: 1234,
+    failures: 2,
+    estimatedCostUsd: 0.0123,
+    latencyMs: { p50: 180, p95: 420.4 },
+    acted: 0,
+    d1: { agreement: r(24, 30) },
+    wouldAct: { rounds: 12, d1: 10, d3: 2, agreement: r(9, 10) },
+    ...o,
+  });
+
+  it("prints each arm's mode and the decision model's numbers, and nothing for a Standard-only benchmark", () => {
+    const card = scorecard();
+    const policies = [{ ...card.policies[0]!, label: 'Balanced ( Decision )', decisionModel: arm() }, { ...card.policies[0]!, ref: 'p2', label: 'Economy', decisionModel: arm({ agentMode: 'standard', reason: 'compare' }) }];
+    const lines = decisionModelText({ policies });
+    expect(lines[1]).toMatch(/^Decision model {2}\(estimated cost/);
+    expect(lines[2]).toBe('  Balanced ( Decision )  Decision model, shadow; 1 trial(s) ran Standard (admin_off 1)');
+    expect(lines[3]).toMatch(/^ {6}1,234 calls \(2 failed\), p50 180 ms, p95 420 ms, \$0\.01\d* estimated; D1 agreed with the LLM 80%/);
+    expect(lines[4]).toMatch(/^ {6}would have decided 12 round\(s\) \(D1 10, D3 2\), agreeing 90% \(9\/10\); took 0 step\(s\)$/);
+    expect(lines[5]).toBe('  Economy                Standard: its policy says Compare, and a benchmark arm runs one mode');
+    expect(decisionModelText(card)).toEqual([]);
+    // In `show`, last; a Standard-only benchmark prints exactly as before.
+    expect(scorecardText(benchmark(), { ...card, policies }).slice(-lines.length)).toEqual(lines);
   });
 });

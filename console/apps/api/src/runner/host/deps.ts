@@ -78,7 +78,7 @@ export interface HostDeps {
    * The agent mode (E62.8): resolved once into the policy snapshot. Absent: every run is Standard and its snapshot is as before.
    * `asksEveryCommit` (E62.12): whether the run is the second run of a paired comparison, read from `dm_comparisons` only.
    */
-  agentModes?: Pick<RunAgentModeService, 'forRunStart'> & Partial<Pick<RunAgentModeService, 'asksEveryCommit'>>;
+  agentModes?: Pick<RunAgentModeService, 'forRunStart'> & Partial<Pick<RunAgentModeService, 'asksEveryCommit' | 'forBenchmarkTrial'>>;
   /** The decision gate (E62.9): bound through `decisionGateFor` only for a run whose snapshot says decision_model. Absent: never. */
   decisionGate?: DecisionGateBinding;
   /** The wall clock; tests replace it to pass time without waiting. */

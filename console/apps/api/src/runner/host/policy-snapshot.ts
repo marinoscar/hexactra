@@ -1,5 +1,5 @@
 // The run's policy, snapshotted once at its first advance (#401), and the deployment's price table and budget ceilings.
-import { benchmarkIsolated } from './run-limits';
+import { benchmarkAgentMode, benchmarkIsolated } from './run-limits';
 import { Prisma } from '@prisma/client';
 
 import { balancedSpec, builtinPolicy, SYSTEM_DEFAULT_POLICY_REF } from '../../policies/builtin-policies';
@@ -102,9 +102,16 @@ export async function policySnapshot(
     // The run plan (E60.2): a task on `always` asks for a plan first; fixed for the run. Absent: `auto`.
     if (run.task?.planning === 'always') snapshot = { ...snapshot, planning: 'always' };
     // The agent mode (E62.8): resolved once, here, and recorded in `dm_runs`. Present only when it is not Standard, so a Standard run's
-    // snapshot is as before. It follows the setting of the policy the run resolved to (E62.16), never the policy's spec. A benchmark trial stays Standard and records nothing (a benchmark sets a mode per arm in a later issue).
+    // snapshot is as before. It follows the setting of the policy the run resolved to (E62.16), never the policy's spec. A benchmark trial
+    // takes ONLY its arm's mode, frozen in the benchmark's config when it was created (E62.17): never the owner's settings now. A trial with
+    // no such mode stays Standard and records nothing, as before.
     if (!isolated && d.agentModes) {
       const decisionModel = snapshotDecisionModelOf(await d.agentModes.forRunStart(run, orgId, snapshot.ref));
+      if (decisionModel) snapshot = { ...snapshot, decisionModel };
+    }
+    const arm = isolated ? benchmarkAgentMode(run) : null;
+    if (arm && d.agentModes?.forBenchmarkTrial) {
+      const decisionModel = snapshotDecisionModelOf(await d.agentModes.forBenchmarkTrial(run, orgId, arm));
       if (decisionModel) snapshot = { ...snapshot, decisionModel };
     }
     // Compare-and-set: only the first writer's snapshot stands (a retried job re-reads it).

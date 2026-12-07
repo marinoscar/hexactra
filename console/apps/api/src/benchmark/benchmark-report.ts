@@ -90,6 +90,8 @@ export const CSV_COLUMNS = [
   'stop_reason',
   'run_id',
   'recording',
+  // #1461: 0-based position among the policies' trials of the same challenge and attempt (0 ran first); empty before trial slots.
+  'slot',
 ] as const;
 
 type Cell = string | number | boolean | null | undefined;
@@ -133,6 +135,7 @@ export function benchmarkReportCsv(report: BenchmarkReport): string {
     t.stopReason,
     t.runId,
     t.recording?.status,
+    t.slot,
   ]);
   const lines = [CSV_COLUMNS.join(','), ...rows.map((r) => r.map(csvCell).join(','))];
   return `${lines.join('\r\n')}\r\n`;

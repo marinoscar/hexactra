@@ -133682,6 +133682,24 @@
                       "default": false,
                       "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                       "type": "boolean"
+                    },
+                    "armOrder": {
+                      "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                      "type": "object",
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "description": "`williams/1`: a seeded, balanced Latin square."
+                        },
+                        "seed": {
+                          "type": "string",
+                          "description": "The seed the order is built from: the same seed gives the same order."
+                        }
+                      },
+                      "required": [
+                        "method",
+                        "seed"
+                      ]
                     }
                   },
                   "required": [
@@ -133960,6 +133978,24 @@
                 "default": false,
                 "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                 "type": "boolean"
+              },
+              "armOrder": {
+                "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "description": "`williams/1`: a seeded, balanced Latin square."
+                  },
+                  "seed": {
+                    "type": "string",
+                    "description": "The seed the order is built from: the same seed gives the same order."
+                  }
+                },
+                "required": [
+                  "method",
+                  "seed"
+                ]
               }
             },
             "required": [
@@ -134289,6 +134325,19 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "0-based attempt of this challenge under this policy."
+                },
+                "slot": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order."
                 },
                 "status": {
                   "type": "string",
@@ -134650,6 +134699,7 @@
                 "policyRef",
                 "policyLabel",
                 "trialIndex",
+                "slot",
                 "status",
                 "verdict",
                 "failureReason",
@@ -136844,6 +136894,304 @@
                       "type": "null"
                     }
                   ]
+                },
+                "decisionModel": {
+                  "type": "object",
+                  "properties": {
+                    "agentMode": {
+                      "type": "string",
+                      "enum": [
+                        "standard",
+                        "decision_model"
+                      ],
+                      "description": "The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`."
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "policy",
+                        "user",
+                        "forced_standard"
+                      ],
+                      "description": "Where it came from: the policy's setting, your default, or a switch that forced Standard."
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "admin_off",
+                            "no_key",
+                            "user_off",
+                            "compare"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode)."
+                    },
+                    "live": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides)."
+                    },
+                    "trials": {
+                      "type": "object",
+                      "properties": {
+                        "decisionModel": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Trials whose run ran the decision model."
+                        },
+                        "forcedStandard": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Trials that ran Standard because the administrator's switch was off or the backend had no key when they started."
+                        },
+                        "reasons": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "admin_off",
+                              "no_key"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "description": "`forcedStandard` by reason."
+                        }
+                      },
+                      "required": [
+                        "decisionModel",
+                        "forcedStandard",
+                        "reasons"
+                      ],
+                      "description": "The arm's trials that started a run, by the mode they ran."
+                    },
+                    "calls": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Calls to the decision backend (one per round the gate asked)."
+                    },
+                    "failures": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Calls that failed (the round went to the LLM)."
+                    },
+                    "inputTokens": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "estimatedCostUsd": {
+                      "type": "number",
+                      "description": "An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost."
+                    },
+                    "latencyMs": {
+                      "type": "object",
+                      "properties": {
+                        "n": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "p50": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "p95": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "n",
+                        "p50",
+                        "p95"
+                      ],
+                      "description": "Latency of a round's call (nearest rank)."
+                    },
+                    "rounds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Rounds the gate asked the decision model."
+                    },
+                    "acted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Steps the decision model took (a live point); 0 in shadow."
+                    },
+                    "d1": {
+                      "type": "object",
+                      "properties": {
+                        "asked": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Rounds D1 (the next routine action) was asked."
+                        },
+                        "answered": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "D1 gave a mark, scroll or wait (not \"none\", not unanswered)."
+                        },
+                        "agreement": {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "n": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "low": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "high": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "k",
+                            "n",
+                            "value",
+                            "low",
+                            "high"
+                          ],
+                          "description": "D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable."
+                        }
+                      },
+                      "required": [
+                        "asked",
+                        "answered",
+                        "agreement"
+                      ],
+                      "description": "D1 against the LLM."
+                    },
+                    "wouldAct": {
+                      "type": "object",
+                      "properties": {
+                        "rounds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting."
+                        },
+                        "d1": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Of them, a D1 routine step (a click, a scroll or a wait)."
+                        },
+                        "d3": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in)."
+                        },
+                        "agreement": {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "n": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "low": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "high": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "k",
+                            "n",
+                            "value",
+                            "low",
+                            "high"
+                          ],
+                          "description": "Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept."
+                        }
+                      },
+                      "required": [
+                        "rounds",
+                        "d1",
+                        "d3",
+                        "agreement"
+                      ],
+                      "description": "What the decision model would have decided (phase 2 of the white paper, §10)."
+                    }
+                  },
+                  "required": [
+                    "agentMode",
+                    "source",
+                    "reason",
+                    "live",
+                    "trials",
+                    "calls",
+                    "failures",
+                    "inputTokens",
+                    "estimatedCostUsd",
+                    "latencyMs",
+                    "rounds",
+                    "acted",
+                    "d1",
+                    "wouldAct"
+                  ],
+                  "description": "E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard."
                 }
               },
               "required": [
@@ -137380,6 +137728,449 @@
               }
             ],
             "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
+          },
+          "orderEffect": {
+            "description": "The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "arms": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "How many policies take turns."
+                  },
+                  "minTrials": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Judged trials each side of each policy needs before the line is more than provisional."
+                  },
+                  "provisional": {
+                    "type": "boolean",
+                    "description": "True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only."
+                  },
+                  "policies": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "first": {
+                          "type": "object",
+                          "properties": {
+                            "trials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials on this side that ran (their tokens count)."
+                            },
+                            "successRate": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "How many counted (the numerator)."
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Out of how many (the denominator)."
+                                },
+                                "value": {
+                                  "description": "k / n, 0 to 1; null when n is 0.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "description": "Lower bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "description": "Upper bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Passes over judged trials on this side."
+                            },
+                            "meanInputTokens": {
+                              "description": "Mean input tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "meanTotalTokens": {
+                              "description": "Mean input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "medianTotalTokens": {
+                              "description": "Median input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "trials",
+                            "successRate",
+                            "meanInputTokens",
+                            "meanTotalTokens",
+                            "medianTotalTokens"
+                          ],
+                          "description": "The trials that ran first (slot 0)."
+                        },
+                        "later": {
+                          "type": "object",
+                          "properties": {
+                            "trials": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials on this side that ran (their tokens count)."
+                            },
+                            "successRate": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "How many counted (the numerator)."
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Out of how many (the denominator)."
+                                },
+                                "value": {
+                                  "description": "k / n, 0 to 1; null when n is 0.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "description": "Lower bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "description": "Upper bound of the Wilson 95% interval.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Passes over judged trials on this side."
+                            },
+                            "meanInputTokens": {
+                              "description": "Mean input tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "meanTotalTokens": {
+                              "description": "Mean input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "medianTotalTokens": {
+                              "description": "Median input + output tokens per trial that ran; null without one.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "trials",
+                            "successRate",
+                            "meanInputTokens",
+                            "meanTotalTokens",
+                            "medianTotalTokens"
+                          ],
+                          "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                        },
+                        "tokensChange": {
+                          "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "successChange": {
+                          "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "first",
+                        "later",
+                        "tokensChange",
+                        "successChange",
+                        "ref",
+                        "label"
+                      ]
+                    },
+                    "description": "In the benchmark's policy order."
+                  },
+                  "all": {
+                    "type": "object",
+                    "properties": {
+                      "first": {
+                        "type": "object",
+                        "properties": {
+                          "trials": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Trials on this side that ran (their tokens count)."
+                          },
+                          "successRate": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "How many counted (the numerator)."
+                              },
+                              "n": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Out of how many (the denominator)."
+                              },
+                              "value": {
+                                "description": "k / n, 0 to 1; null when n is 0.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "low": {
+                                "description": "Lower bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "high": {
+                                "description": "Upper bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "n",
+                              "value",
+                              "low",
+                              "high"
+                            ],
+                            "description": "Passes over judged trials on this side."
+                          },
+                          "meanInputTokens": {
+                            "description": "Mean input tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "meanTotalTokens": {
+                            "description": "Mean input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "medianTotalTokens": {
+                            "description": "Median input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "trials",
+                          "successRate",
+                          "meanInputTokens",
+                          "meanTotalTokens",
+                          "medianTotalTokens"
+                        ],
+                        "description": "The trials that ran first (slot 0)."
+                      },
+                      "later": {
+                        "type": "object",
+                        "properties": {
+                          "trials": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Trials on this side that ran (their tokens count)."
+                          },
+                          "successRate": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "How many counted (the numerator)."
+                              },
+                              "n": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Out of how many (the denominator)."
+                              },
+                              "value": {
+                                "description": "k / n, 0 to 1; null when n is 0.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "low": {
+                                "description": "Lower bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "high": {
+                                "description": "Upper bound of the Wilson 95% interval.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "n",
+                              "value",
+                              "low",
+                              "high"
+                            ],
+                            "description": "Passes over judged trials on this side."
+                          },
+                          "meanInputTokens": {
+                            "description": "Mean input tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "meanTotalTokens": {
+                            "description": "Mean input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "medianTotalTokens": {
+                            "description": "Median input + output tokens per trial that ran; null without one.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "trials",
+                          "successRate",
+                          "meanInputTokens",
+                          "meanTotalTokens",
+                          "medianTotalTokens"
+                        ],
+                        "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                      },
+                      "tokensChange": {
+                        "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "successChange": {
+                        "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "first",
+                      "later",
+                      "tokensChange",
+                      "successChange"
+                    ],
+                    "description": "Every policy together."
+                  }
+                },
+                "required": [
+                  "arms",
+                  "minTrials",
+                  "provisional",
+                  "policies",
+                  "all"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -138064,6 +138855,24 @@
                     "default": false,
                     "description": "The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated.",
                     "type": "boolean"
+                  },
+                  "armOrder": {
+                    "description": "How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed.",
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "description": "`williams/1`: a seeded, balanced Latin square."
+                      },
+                      "seed": {
+                        "type": "string",
+                        "description": "The seed the order is built from: the same seed gives the same order."
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "seed"
+                    ]
                   }
                 },
                 "required": [
@@ -140399,6 +141208,304 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "decisionModel": {
+                      "type": "object",
+                      "properties": {
+                        "agentMode": {
+                          "type": "string",
+                          "enum": [
+                            "standard",
+                            "decision_model"
+                          ],
+                          "description": "The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`."
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "policy",
+                            "user",
+                            "forced_standard"
+                          ],
+                          "description": "Where it came from: the policy's setting, your default, or a switch that forced Standard."
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "admin_off",
+                                "no_key",
+                                "user_off",
+                                "compare"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode)."
+                        },
+                        "live": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides)."
+                        },
+                        "trials": {
+                          "type": "object",
+                          "properties": {
+                            "decisionModel": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials whose run ran the decision model."
+                            },
+                            "forcedStandard": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Trials that ran Standard because the administrator's switch was off or the backend had no key when they started."
+                            },
+                            "reasons": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "enum": [
+                                  "admin_off",
+                                  "no_key"
+                                ]
+                              },
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "description": "`forcedStandard` by reason."
+                            }
+                          },
+                          "required": [
+                            "decisionModel",
+                            "forcedStandard",
+                            "reasons"
+                          ],
+                          "description": "The arm's trials that started a run, by the mode they ran."
+                        },
+                        "calls": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Calls to the decision backend (one per round the gate asked)."
+                        },
+                        "failures": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Calls that failed (the round went to the LLM)."
+                        },
+                        "inputTokens": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "estimatedCostUsd": {
+                          "type": "number",
+                          "description": "An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost."
+                        },
+                        "latencyMs": {
+                          "type": "object",
+                          "properties": {
+                            "n": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "p50": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "p95": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "n",
+                            "p50",
+                            "p95"
+                          ],
+                          "description": "Latency of a round's call (nearest rank)."
+                        },
+                        "rounds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Rounds the gate asked the decision model."
+                        },
+                        "acted": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Steps the decision model took (a live point); 0 in shadow."
+                        },
+                        "d1": {
+                          "type": "object",
+                          "properties": {
+                            "asked": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Rounds D1 (the next routine action) was asked."
+                            },
+                            "answered": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "D1 gave a mark, scroll or wait (not \"none\", not unanswered)."
+                            },
+                            "agreement": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable."
+                            }
+                          },
+                          "required": [
+                            "asked",
+                            "answered",
+                            "agreement"
+                          ],
+                          "description": "D1 against the LLM."
+                        },
+                        "wouldAct": {
+                          "type": "object",
+                          "properties": {
+                            "rounds": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting."
+                            },
+                            "d1": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Of them, a D1 routine step (a click, a scroll or a wait)."
+                            },
+                            "d3": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in)."
+                            },
+                            "agreement": {
+                              "type": "object",
+                              "properties": {
+                                "k": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "n": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "value": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "low": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "high": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "k",
+                                "n",
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "description": "Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept."
+                            }
+                          },
+                          "required": [
+                            "rounds",
+                            "d1",
+                            "d3",
+                            "agreement"
+                          ],
+                          "description": "What the decision model would have decided (phase 2 of the white paper, §10)."
+                        }
+                      },
+                      "required": [
+                        "agentMode",
+                        "source",
+                        "reason",
+                        "live",
+                        "trials",
+                        "calls",
+                        "failures",
+                        "inputTokens",
+                        "estimatedCostUsd",
+                        "latencyMs",
+                        "rounds",
+                        "acted",
+                        "d1",
+                        "wouldAct"
+                      ],
+                      "description": "E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard."
                     }
                   },
                   "required": [
@@ -140935,6 +142042,449 @@
                   }
                 ],
                 "description": "The Regressions section (E61.1): the lessons challenges per policy, which must stay at 100%. Null when the benchmark has no lessons challenge."
+              },
+              "orderEffect": {
+                "description": "The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it.",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "arms": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "How many policies take turns."
+                      },
+                      "minTrials": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Judged trials each side of each policy needs before the line is more than provisional."
+                      },
+                      "provisional": {
+                        "type": "boolean",
+                        "description": "True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only."
+                      },
+                      "policies": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "first": {
+                              "type": "object",
+                              "properties": {
+                                "trials": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Trials on this side that ran (their tokens count)."
+                                },
+                                "successRate": {
+                                  "type": "object",
+                                  "properties": {
+                                    "k": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "How many counted (the numerator)."
+                                    },
+                                    "n": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "Out of how many (the denominator)."
+                                    },
+                                    "value": {
+                                      "description": "k / n, 0 to 1; null when n is 0.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "low": {
+                                      "description": "Lower bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "high": {
+                                      "description": "Upper bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "k",
+                                    "n",
+                                    "value",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "description": "Passes over judged trials on this side."
+                                },
+                                "meanInputTokens": {
+                                  "description": "Mean input tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "meanTotalTokens": {
+                                  "description": "Mean input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "medianTotalTokens": {
+                                  "description": "Median input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "trials",
+                                "successRate",
+                                "meanInputTokens",
+                                "meanTotalTokens",
+                                "medianTotalTokens"
+                              ],
+                              "description": "The trials that ran first (slot 0)."
+                            },
+                            "later": {
+                              "type": "object",
+                              "properties": {
+                                "trials": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Trials on this side that ran (their tokens count)."
+                                },
+                                "successRate": {
+                                  "type": "object",
+                                  "properties": {
+                                    "k": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "How many counted (the numerator)."
+                                    },
+                                    "n": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "Out of how many (the denominator)."
+                                    },
+                                    "value": {
+                                      "description": "k / n, 0 to 1; null when n is 0.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "low": {
+                                      "description": "Lower bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "high": {
+                                      "description": "Upper bound of the Wilson 95% interval.",
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "k",
+                                    "n",
+                                    "value",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "description": "Passes over judged trials on this side."
+                                },
+                                "meanInputTokens": {
+                                  "description": "Mean input tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "meanTotalTokens": {
+                                  "description": "Mean input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "medianTotalTokens": {
+                                  "description": "Median input + output tokens per trial that ran; null without one.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "trials",
+                                "successRate",
+                                "meanInputTokens",
+                                "meanTotalTokens",
+                                "medianTotalTokens"
+                              ],
+                              "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                            },
+                            "tokensChange": {
+                              "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "successChange": {
+                              "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "first",
+                            "later",
+                            "tokensChange",
+                            "successChange",
+                            "ref",
+                            "label"
+                          ]
+                        },
+                        "description": "In the benchmark's policy order."
+                      },
+                      "all": {
+                        "type": "object",
+                        "properties": {
+                          "first": {
+                            "type": "object",
+                            "properties": {
+                              "trials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials on this side that ran (their tokens count)."
+                              },
+                              "successRate": {
+                                "type": "object",
+                                "properties": {
+                                  "k": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "How many counted (the numerator)."
+                                  },
+                                  "n": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Out of how many (the denominator)."
+                                  },
+                                  "value": {
+                                    "description": "k / n, 0 to 1; null when n is 0.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "low": {
+                                    "description": "Lower bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "high": {
+                                    "description": "Upper bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "k",
+                                  "n",
+                                  "value",
+                                  "low",
+                                  "high"
+                                ],
+                                "description": "Passes over judged trials on this side."
+                              },
+                              "meanInputTokens": {
+                                "description": "Mean input tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "meanTotalTokens": {
+                                "description": "Mean input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "medianTotalTokens": {
+                                "description": "Median input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "trials",
+                              "successRate",
+                              "meanInputTokens",
+                              "meanTotalTokens",
+                              "medianTotalTokens"
+                            ],
+                            "description": "The trials that ran first (slot 0)."
+                          },
+                          "later": {
+                            "type": "object",
+                            "properties": {
+                              "trials": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Trials on this side that ran (their tokens count)."
+                              },
+                              "successRate": {
+                                "type": "object",
+                                "properties": {
+                                  "k": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "How many counted (the numerator)."
+                                  },
+                                  "n": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Out of how many (the denominator)."
+                                  },
+                                  "value": {
+                                    "description": "k / n, 0 to 1; null when n is 0.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "low": {
+                                    "description": "Lower bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "high": {
+                                    "description": "Upper bound of the Wilson 95% interval.",
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "k",
+                                  "n",
+                                  "value",
+                                  "low",
+                                  "high"
+                                ],
+                                "description": "Passes over judged trials on this side."
+                              },
+                              "meanInputTokens": {
+                                "description": "Mean input tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "meanTotalTokens": {
+                                "description": "Mean input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "medianTotalTokens": {
+                                "description": "Median input + output tokens per trial that ran; null without one.",
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "trials",
+                              "successRate",
+                              "meanInputTokens",
+                              "meanTotalTokens",
+                              "medianTotalTokens"
+                            ],
+                            "description": "The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second."
+                          },
+                          "tokensChange": {
+                            "description": "(later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "successChange": {
+                            "description": "later - first of the success rate, -1 to 1. Null when a side has no judged trial.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "first",
+                          "later",
+                          "tokensChange",
+                          "successChange"
+                        ],
+                        "description": "Every policy together."
+                      }
+                    },
+                    "required": [
+                      "arms",
+                      "minTrials",
+                      "provisional",
+                      "policies",
+                      "all"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -141008,6 +142558,19 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "0-based attempt of this challenge under this policy."
+                },
+                "slot": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order."
                 },
                 "status": {
                   "type": "string",
@@ -141383,6 +142946,7 @@
                 "policyRef",
                 "policyLabel",
                 "trialIndex",
+                "slot",
                 "status",
                 "verdict",
                 "failureReason",

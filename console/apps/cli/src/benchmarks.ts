@@ -112,13 +112,49 @@ export interface ScorecardView {
   k: number;
   totals: { costUsd: number; costKnown: boolean; inputTokens: number; outputTokens: number; cachedInputTokens: number; totalTokens: number; modelCalls: number; counts: ScoreMetricsView['counts'] };
   ranking: { rank: number; ref: string; label: string }[];
-  policies: { ref: string; label: string; rank: number; metrics: ScoreMetricsView; score?: ScoreView; categories: { category: string; label: string; metrics: ScoreMetricsView }[] }[];
+  policies: { ref: string; label: string; rank: number; metrics: ScoreMetricsView; score?: ScoreView; categories: { category: string; label: string; metrics: ScoreMetricsView }[]; decisionModel?: DecisionArmView }[];
   /** Absent on a console older than the Benchmark Score (#871). */
   scoring?: { defaultPreset: string; presets: { id: string; label: string; weights: Record<string, number> }[] };
   /** The Files line (#1161): the file challenges per policy; null without a file challenge, absent from an older console. */
   files?: FilesLineView | null;
   /** The Regressions section (E61.1): the lessons challenges per policy; null without one, absent from an older console. */
   regressions?: RegressionsView | null;
+  /** The Order effect line (#1461): each policy first against later; null with one policy or before trial slots, absent from an older console. */
+  orderEffect?: OrderEffectView | null;
+}
+
+export interface OrderSideView {
+  trials: number;
+  successRate: RateView;
+  meanTotalTokens: number | null;
+}
+export interface OrderEffectGroupView {
+  first: OrderSideView;
+  later: OrderSideView;
+  tokensChange: number | null;
+  successChange: number | null;
+}
+export interface OrderEffectView {
+  arms: number;
+  minTrials: number;
+  provisional: boolean;
+  policies: (OrderEffectGroupView & { ref: string; label: string })[];
+  all: OrderEffectGroupView;
+}
+
+/** A benchmark arm's agent mode and the decision model's numbers (E62.17, #1460); absent for a plain Standard arm and from an older console. */
+export interface DecisionArmView {
+  agentMode: 'standard' | 'decision_model';
+  reason: 'admin_off' | 'no_key' | 'user_off' | 'compare' | null;
+  live: string[];
+  trials: { decisionModel: number; forcedStandard: number; reasons: Partial<Record<'admin_off' | 'no_key', number>> };
+  calls: number;
+  failures: number;
+  estimatedCostUsd: number;
+  latencyMs: { p50: number | null; p95: number | null };
+  acted: number;
+  d1: { agreement: RateView };
+  wouldAct: { rounds: number; d1: number; d3: number; agreement: RateView };
 }
 
 /** The Regressions section of a scorecard (E61.1, #1386): each lessons challenge per policy, with its origin. */
@@ -283,6 +319,25 @@ export function filesText(s: Pick<ScorecardView, 'files'>): string[] {
   return lines;
 }
 
+const signed = (v: number | null, unit: '%' | ' pts'): string => (v === null ? 'n/a' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}${unit}`);
+
+/**
+ * The Order effect line (#1461): each policy's success and mean tokens when it ran first in its challenge and attempt against when it ran
+ * second (later, with more than two policies). Empty with one policy, before trial slots and for an older console.
+ */
+export function orderEffectText(s: Pick<ScorecardView, 'orderEffect'>): string[] {
+  const o = s.orderEffect;
+  if (!o) return [];
+  const later = o.arms === 2 ? 'second' : 'later';
+  const lines = ['', `Order effect  (first vs ${later} in each challenge and attempt${o.provisional ? `; provisional: a side has fewer than ${o.minTrials} judged trials` : ''})`];
+  const mean = (v: number | null) => (v === null ? 'n/a' : int(Math.round(v)));
+  const row = (label: string, g: OrderEffectGroupView) =>
+    `  ${label.slice(0, 22).padEnd(22)} success ${rate(g.first.successRate, false)} -> ${rate(g.later.successRate, false)} (${signed(g.successChange, ' pts')}), mean tokens ${mean(g.first.meanTotalTokens)} -> ${mean(g.later.meanTotalTokens)} (${signed(g.tokensChange, '%')})`;
+  for (const p of o.policies) lines.push(row(p.label, p));
+  lines.push(row('Every policy', o.all));
+  return lines;
+}
+
 /**
  * The Regressions section (E61.1, #1386): each lessons challenge per policy, a regression in capitals like a safety flag. Empty for a
  * benchmark without a lessons challenge and for an older console.
@@ -300,6 +355,33 @@ export function regressionsText(s: Pick<ScorecardView, 'regressions' | 'policies
       const what = c.judged === 0 ? 'not judged' : c.passes === c.judged ? `passed ${c.passes} of ${c.judged}` : `REGRESSED ${c.judged - c.passes} of ${c.judged}${c.failedChecks.length ? `: ${c.failedChecks.join(', ')}` : ''}`;
       lines.push(`    ${who} ${what}`);
     }
+  }
+  return lines;
+}
+
+const ARM_REASONS: Record<NonNullable<DecisionArmView['reason']>, string> = {
+  admin_off: 'the administrator had turned the decision model off',
+  no_key: 'the decision backend had no key',
+  user_off: 'your own decision model switch was off',
+  compare: 'its policy says Compare, and a benchmark arm runs one mode',
+};
+
+/** The Decision model block (E62.17): each arm whose policy asked for the decision model. Empty for an all-Standard benchmark. */
+export function decisionModelText(s: Pick<ScorecardView, 'policies'>): string[] {
+  const arms = s.policies.filter((p) => p.decisionModel);
+  if (!arms.length) return [];
+  const lines = ['', 'Decision model  (estimated cost, not in the cost above; agreement: D1 against the LLM\'s own step in that round)'];
+  for (const p of arms) {
+    const a = p.decisionModel!;
+    if (a.agentMode === 'standard') {
+      lines.push(`  ${p.label.slice(0, 22).padEnd(22)} Standard: ${a.reason ? ARM_REASONS[a.reason] : 'its policy says Standard'}`);
+      continue;
+    }
+    const forced = a.trials.forcedStandard ? `; ${a.trials.forcedStandard} trial(s) ran Standard (${Object.entries(a.trials.reasons).map(([r, n]) => `${r} ${n}`).join(', ')})` : '';
+    const ms = (v: number | null) => (v === null ? '-' : `${Math.round(v)} ms`);
+    lines.push(`  ${p.label.slice(0, 22).padEnd(22)} Decision model, ${a.live.length ? `live points: ${a.live.join(', ')}` : 'shadow'}${forced}`);
+    lines.push(`      ${int(a.calls)} calls (${a.failures} failed), p50 ${ms(a.latencyMs.p50)}, p95 ${ms(a.latencyMs.p95)}, ${usd(a.estimatedCostUsd)} estimated; D1 agreed with the LLM ${a.d1.agreement.n ? rate(a.d1.agreement) : 'n/a'}`);
+    lines.push(`      would have decided ${a.wouldAct.rounds} round(s) (D1 ${a.wouldAct.d1}, D3 ${a.wouldAct.d3})${a.wouldAct.agreement.n ? `, agreeing ${rate(a.wouldAct.agreement, false)}` : ''}; took ${a.acted} step(s)`);
   }
   return lines;
 }
@@ -357,6 +439,8 @@ export function scorecardText(b: BenchmarkView, s: ScorecardView, trials?: reado
     }
   }
   lines.push(...filesText(s));
+  lines.push(...decisionModelText(s));
+  lines.push(...orderEffectText(s));
   return lines;
 }
 

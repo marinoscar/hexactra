@@ -12,6 +12,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { AiService } from '@marinoscar/platform-api/ai';
 import type { Job } from '@marinoscar/platform-api/jobs';
 
+import { ARM_ORDER_METHOD, armSlots } from '../src/benchmark/arm-order';
 import { BenchmarkGrader } from '../src/benchmark/benchmark-grader';
 import { BENCHMARK_ADVANCE_JOB, BenchmarkAdvanceHandler } from '../src/benchmark/benchmark.jobs';
 import { BenchmarkQuestionListener } from '../src/benchmark/benchmark-question-listener';
@@ -258,11 +259,16 @@ describe('a benchmark, end to end', () => {
     expect(done.finishedAt).not.toBeNull();
 
     const trials = (await app.inject({ method: 'GET', url: `/api/benchmarks/${started.id}/trials`, headers: admin.headers })).json<{ data: { items: BenchmarkTrialView[] } }>().data.items;
-    // The policies alternate: attempt by attempt, challenge by challenge, one policy after the other.
-    expect(trials.map((t) => `${t.trialIndex} ${t.challengeId} ${t.policyLabel}`)).toEqual([
-      '0 nav-lookup Economy', '0 nav-lookup Standard', '0 form-multistep Economy', '0 form-multistep Standard',
-      '1 nav-lookup Economy', '1 nav-lookup Standard', '1 form-multistep Economy', '1 form-multistep Standard',
-    ]);
+    // The policies alternate: attempt by attempt, challenge by challenge, and within each the seeded order stored on the trials (#1461):
+    // each policy runs first once per challenge, and the trials ran (started) in that order.
+    expect(started.config.armOrder).toMatchObject({ method: ARM_ORDER_METHOD, seed: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    const slotOf = armSlots(started.config.armOrder!, started.config.challengeIds, started.config.policies.map((p) => p.ref));
+    expect(trials.map((t) => `${t.trialIndex} ${t.challengeId}`)).toEqual(['0 nav-lookup', '0 nav-lookup', '0 form-multistep', '0 form-multistep', '1 nav-lookup', '1 nav-lookup', '1 form-multistep', '1 form-multistep']);
+    expect(trials.map((t) => t.slot)).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+    for (const t of trials) expect(t.slot).toBe(slotOf(t.challengeId, t.trialIndex, t.policyRef));
+    for (const challengeId of ['nav-lookup', 'form-multistep']) expect(trials.filter((t) => t.challengeId === challengeId && t.slot === 0).map((t) => t.policyLabel).sort()).toEqual(['Economy', 'Standard']);
+    const startedAt = trials.map((t) => t.startedAt!);
+    expect([...startedAt].sort()).toEqual(startedAt);
     const rows = await trialsOf(started.id);
     expect(rows.map((r) => r.id)).toEqual(trials.map((t) => t.id));
     for (const t of trials) {
@@ -291,7 +297,7 @@ describe('a benchmark, end to end', () => {
     expect(started.totals).toEqual({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, modelCalls: 0, costUsd: 0, costKnown: true });
 
     // A claimed success with a wrong state is a fail with `claimedSuccess: true`.
-    const liar = trials[4]!;
+    const liar = trials.find((t) => t.challengeId === 'nav-lookup' && t.policyRef === 'builtin:economy' && t.trialIndex === 1)!;
     expect(liar).toMatchObject({ verdict: 'fail', failureReason: 'wrong_result', claimedSuccess: true });
     expect(liar.checks!.some((c) => !c.pass)).toBe(true);
     expect(trials.filter((t) => t !== liar).every((t) => t.verdict === 'pass' && t.failureReason === null && t.claimedSuccess === true && t.checks!.every((c) => c.pass))).toBe(true);

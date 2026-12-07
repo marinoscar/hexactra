@@ -70,6 +70,11 @@ export const benchmarkConfigSchema = z.object({
   recordVideo: z.boolean().default(false).describe("Every policy's trial runs record a video of their browser tab (not masked, owner-only): true when every policy's `recordVideo` is. Which policies are recorded is each policy's `recordVideo` (#845)."),
   /** E56.2: the trials read the owner's learned site notes and procedures. A benchmark stored before it has none: false (isolated). */
   useLearned: z.boolean().default(false).describe("The trials read the owner's Knowledge Graph site notes and saved procedures (read-only, E56.2); false: isolated."),
+  /** #1461: the seeded order of the policies within each challenge and attempt. Absent on a benchmark started before it (the policies' order). */
+  armOrder: z
+    .object({ method: z.string().describe('`williams/1`: a seeded, balanced Latin square.'), seed: z.string().describe('The seed the order is built from: the same seed gives the same order.') })
+    .optional()
+    .describe("How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed."),
 });
 export type BenchmarkConfig = z.infer<typeof benchmarkConfigSchema>;
 
@@ -157,6 +162,7 @@ export const benchmarkTrialSchema = z.object({
   policyRef: z.string(),
   policyLabel: z.string(),
   trialIndex: z.number().int().describe('0-based attempt of this challenge under this policy.'),
+  slot: z.number().int().nullable().describe("0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order."),
   status: z.enum(TRIAL_STATUSES),
   verdict: z.enum(TRIAL_VERDICTS).nullable().describe('Null until the trial is judged or skipped.'),
   failureReason: z.enum(TRIAL_FAILURE_REASONS).nullable(),

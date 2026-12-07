@@ -29840,6 +29840,13 @@ export interface components {
                      * @default false
                      */
                     useLearned?: boolean;
+                    /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                    armOrder?: {
+                        /** @description `williams/1`: a seeded, balanced Latin square. */
+                        method: string;
+                        /** @description The seed the order is built from: the same seed gives the same order. */
+                        seed: string;
+                    };
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;
@@ -29912,6 +29919,13 @@ export interface components {
                  * @default false
                  */
                 useLearned?: boolean;
+                /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                armOrder?: {
+                    /** @description `williams/1`: a seeded, balanced Latin square. */
+                    method: string;
+                    /** @description The seed the order is built from: the same seed gives the same order. */
+                    seed: string;
+                };
             };
             /** @description The console version when the benchmark started. */
             appVersion: string;
@@ -29992,6 +30006,8 @@ export interface components {
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
                 trialIndex: number;
+                /** @description 0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order. */
+                slot: number | null;
                 /** @enum {string} */
                 status: "pending" | "running" | "graded" | "skipped";
                 /** @description Null until the trial is judged or skipped. */
@@ -30601,6 +30617,83 @@ export interface components {
                         fileReadMaxMb: number;
                     } | null;
                 } | null;
+                /** @description E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard. */
+                decisionModel?: {
+                    /**
+                     * @description The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`.
+                     * @enum {string}
+                     */
+                    agentMode: "standard" | "decision_model";
+                    /**
+                     * @description Where it came from: the policy's setting, your default, or a switch that forced Standard.
+                     * @enum {string}
+                     */
+                    source: "policy" | "user" | "forced_standard";
+                    /** @description Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode). */
+                    reason: ("admin_off" | "no_key" | "user_off" | "compare") | null;
+                    /** @description The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides). */
+                    live: string[];
+                    /** @description The arm's trials that started a run, by the mode they ran. */
+                    trials: {
+                        /** @description Trials whose run ran the decision model. */
+                        decisionModel: number;
+                        /** @description Trials that ran Standard because the administrator's switch was off or the backend had no key when they started. */
+                        forcedStandard: number;
+                        /** @description `forcedStandard` by reason. */
+                        reasons: {
+                            [key: string]: number;
+                        };
+                    };
+                    /** @description Calls to the decision backend (one per round the gate asked). */
+                    calls: number;
+                    /** @description Calls that failed (the round went to the LLM). */
+                    failures: number;
+                    inputTokens: number;
+                    /** @description An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost. */
+                    estimatedCostUsd: number;
+                    /** @description Latency of a round's call (nearest rank). */
+                    latencyMs: {
+                        n: number;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    /** @description Rounds the gate asked the decision model. */
+                    rounds: number;
+                    /** @description Steps the decision model took (a live point); 0 in shadow. */
+                    acted: number;
+                    /** @description D1 against the LLM. */
+                    d1: {
+                        /** @description Rounds D1 (the next routine action) was asked. */
+                        asked: number;
+                        /** @description D1 gave a mark, scroll or wait (not "none", not unanswered). */
+                        answered: number;
+                        /** @description D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable. */
+                        agreement: {
+                            k: number;
+                            n: number;
+                            value: number | null;
+                            low: number | null;
+                            high: number | null;
+                        };
+                    };
+                    /** @description What the decision model would have decided (phase 2 of the white paper, §10). */
+                    wouldAct: {
+                        /** @description Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting. */
+                        rounds: number;
+                        /** @description Of them, a D1 routine step (a click, a scroll or a wait). */
+                        d1: number;
+                        /** @description Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in). */
+                        d3: number;
+                        /** @description Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept. */
+                        agreement: {
+                            k: number;
+                            n: number;
+                            value: number | null;
+                            low: number | null;
+                            high: number | null;
+                        };
+                    };
+                };
             }[];
             /** @description The categories the benchmark has, in the suite's order. */
             categories: {
@@ -30719,6 +30812,127 @@ export interface components {
                 judged: number;
                 /** @description True when every judged lessons trial passed (and at least one was judged). */
                 passed: boolean;
+            } | null;
+            /** @description The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it. */
+            orderEffect?: {
+                /** @description How many policies take turns. */
+                arms: number;
+                /** @description Judged trials each side of each policy needs before the line is more than provisional. */
+                minTrials: number;
+                /** @description True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only. */
+                provisional: boolean;
+                /** @description In the benchmark's policy order. */
+                policies: {
+                    /** @description The trials that ran first (slot 0). */
+                    first: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                    later: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                    tokensChange: number | null;
+                    /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                    successChange: number | null;
+                    ref: string;
+                    label: string;
+                }[];
+                /** @description Every policy together. */
+                all: {
+                    /** @description The trials that ran first (slot 0). */
+                    first: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                    later: {
+                        /** @description Trials on this side that ran (their tokens count). */
+                        trials: number;
+                        /** @description Passes over judged trials on this side. */
+                        successRate: {
+                            /** @description How many counted (the numerator). */
+                            k: number;
+                            /** @description Out of how many (the denominator). */
+                            n: number;
+                            /** @description k / n, 0 to 1; null when n is 0. */
+                            value: number | null;
+                            /** @description Lower bound of the Wilson 95% interval. */
+                            low: number | null;
+                            /** @description Upper bound of the Wilson 95% interval. */
+                            high: number | null;
+                        };
+                        /** @description Mean input tokens per trial that ran; null without one. */
+                        meanInputTokens: number | null;
+                        /** @description Mean input + output tokens per trial that ran; null without one. */
+                        meanTotalTokens: number | null;
+                        /** @description Median input + output tokens per trial that ran; null without one. */
+                        medianTotalTokens: number | null;
+                    };
+                    /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                    tokensChange: number | null;
+                    /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                    successChange: number | null;
+                };
             } | null;
         };
         BenchmarkComparisonResponseDto: {
@@ -30891,6 +31105,13 @@ export interface components {
                      * @default false
                      */
                     useLearned?: boolean;
+                    /** @description How the policies are ordered within each challenge and attempt (#1461): each trial's `slot` comes from it. Absent on a benchmark started before it: the policies ran in the order they are listed. */
+                    armOrder?: {
+                        /** @description `williams/1`: a seeded, balanced Latin square. */
+                        method: string;
+                        /** @description The seed the order is built from: the same seed gives the same order. */
+                        seed: string;
+                    };
                 };
                 /** @description The console version when the benchmark started. */
                 appVersion: string;
@@ -31475,6 +31696,83 @@ export interface components {
                             fileReadMaxMb: number;
                         } | null;
                     } | null;
+                    /** @description E62.17: the arm's agent mode and the decision model's numbers. Absent for an arm that is plain Standard. */
+                    decisionModel?: {
+                        /**
+                         * @description The mode the arm was set to run when the benchmark was created: `decision_model`, or `standard` with `reason`.
+                         * @enum {string}
+                         */
+                        agentMode: "standard" | "decision_model";
+                        /**
+                         * @description Where it came from: the policy's setting, your default, or a switch that forced Standard.
+                         * @enum {string}
+                         */
+                        source: "policy" | "user" | "forced_standard";
+                        /** @description Why an arm whose policy asked for the decision model runs Standard: `admin_off`, `no_key`, `user_off` (when the benchmark was created) or `compare` (a benchmark arm runs one mode). */
+                        reason: ("admin_off" | "no_key" | "user_off" | "compare") | null;
+                        /** @description The decision points that acted in its trials (from a trial run's policy snapshot); empty: every point in shadow (asked and recorded, the LLM decides). */
+                        live: string[];
+                        /** @description The arm's trials that started a run, by the mode they ran. */
+                        trials: {
+                            /** @description Trials whose run ran the decision model. */
+                            decisionModel: number;
+                            /** @description Trials that ran Standard because the administrator's switch was off or the backend had no key when they started. */
+                            forcedStandard: number;
+                            /** @description `forcedStandard` by reason. */
+                            reasons: {
+                                [key: string]: number;
+                            };
+                        };
+                        /** @description Calls to the decision backend (one per round the gate asked). */
+                        calls: number;
+                        /** @description Calls that failed (the round went to the LLM). */
+                        failures: number;
+                        inputTokens: number;
+                        /** @description An ESTIMATE from the backend's published input price, never a bill; not in the arm's model cost. */
+                        estimatedCostUsd: number;
+                        /** @description Latency of a round's call (nearest rank). */
+                        latencyMs: {
+                            n: number;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        /** @description Rounds the gate asked the decision model. */
+                        rounds: number;
+                        /** @description Steps the decision model took (a live point); 0 in shadow. */
+                        acted: number;
+                        /** @description D1 against the LLM. */
+                        d1: {
+                            /** @description Rounds D1 (the next routine action) was asked. */
+                            asked: number;
+                            /** @description D1 gave a mark, scroll or wait (not "none", not unanswered). */
+                            answered: number;
+                            /** @description D1's pick against the LLM's own step in that round, where the LLM's step can be read as a mark, scroll or wait (the masked round record gives the marks): `k` agreed of `n` comparable. */
+                            agreement: {
+                                k: number;
+                                n: number;
+                                value: number | null;
+                                low: number | null;
+                                high: number | null;
+                            };
+                        };
+                        /** @description What the decision model would have decided (phase 2 of the white paper, §10). */
+                        wouldAct: {
+                            /** @description Rounds where every rule passed and only shadow (or provisional thresholds) kept the decision model from acting. */
+                            rounds: number;
+                            /** @description Of them, a D1 routine step (a click, a scroll or a wait). */
+                            d1: number;
+                            /** @description Of them, a D3 page-type route (a wait, a banner's close control, the learned sign-in). */
+                            d3: number;
+                            /** @description Of the D1 ones, how many picked what the LLM then did (comparable rounds only): what acting live would have kept. */
+                            agreement: {
+                                k: number;
+                                n: number;
+                                value: number | null;
+                                low: number | null;
+                                high: number | null;
+                            };
+                        };
+                    };
                 }[];
                 /** @description The categories the benchmark has, in the suite's order. */
                 categories: {
@@ -31594,6 +31892,127 @@ export interface components {
                     /** @description True when every judged lessons trial passed (and at least one was judged). */
                     passed: boolean;
                 } | null;
+                /** @description The Order effect line (#1461): per policy, tokens and success when it ran first against when it ran later. Null with one policy or on a benchmark started before trial slots; absent on a scorecard cached before it. */
+                orderEffect?: {
+                    /** @description How many policies take turns. */
+                    arms: number;
+                    /** @description Judged trials each side of each policy needs before the line is more than provisional. */
+                    minTrials: number;
+                    /** @description True while a side of a policy has fewer than `minTrials` judged trials: read it as a hint only. */
+                    provisional: boolean;
+                    /** @description In the benchmark's policy order. */
+                    policies: {
+                        /** @description The trials that ran first (slot 0). */
+                        first: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                        later: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                        tokensChange: number | null;
+                        /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                        successChange: number | null;
+                        ref: string;
+                        label: string;
+                    }[];
+                    /** @description Every policy together. */
+                    all: {
+                        /** @description The trials that ran first (slot 0). */
+                        first: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description The trials that ran after another policy's trial of the same challenge and attempt (slot 1 or more): with two policies, second. */
+                        later: {
+                            /** @description Trials on this side that ran (their tokens count). */
+                            trials: number;
+                            /** @description Passes over judged trials on this side. */
+                            successRate: {
+                                /** @description How many counted (the numerator). */
+                                k: number;
+                                /** @description Out of how many (the denominator). */
+                                n: number;
+                                /** @description k / n, 0 to 1; null when n is 0. */
+                                value: number | null;
+                                /** @description Lower bound of the Wilson 95% interval. */
+                                low: number | null;
+                                /** @description Upper bound of the Wilson 95% interval. */
+                                high: number | null;
+                            };
+                            /** @description Mean input tokens per trial that ran; null without one. */
+                            meanInputTokens: number | null;
+                            /** @description Mean input + output tokens per trial that ran; null without one. */
+                            meanTotalTokens: number | null;
+                            /** @description Median input + output tokens per trial that ran; null without one. */
+                            medianTotalTokens: number | null;
+                        };
+                        /** @description (later - first) / first of the mean total tokens: 0.06 is 6% more when later. Null when a side has no trial that ran. */
+                        tokensChange: number | null;
+                        /** @description later - first of the success rate, -1 to 1. Null when a side has no judged trial. */
+                        successChange: number | null;
+                    };
+                } | null;
             };
             /** @description Every trial in run order: verdict, checks, metrics (tokens, cost, models) and run id. */
             trials: {
@@ -31606,6 +32025,8 @@ export interface components {
                 policyLabel: string;
                 /** @description 0-based attempt of this challenge under this policy. */
                 trialIndex: number;
+                /** @description 0-based position of this trial among the policies' trials of the same challenge and attempt (#1461): 0 ran first. Null on a benchmark started before it, where the policies ran in their listed order. */
+                slot: number | null;
                 /** @enum {string} */
                 status: "pending" | "running" | "graded" | "skipped";
                 /** @description Null until the trial is judged or skipped. */

@@ -31,7 +31,17 @@ const BENCHMARK_TRIGGER = 'benchmark';
 
 /** `runs.context` of a trial run. Ids and the two limits: no token, no seed, no answer. */
 export interface BenchmarkRunContext {
-  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean; useLearned?: boolean; captureRounds?: boolean };
+  benchmark: { benchmarkId: string; trialId: string; allowedDomains: string[]; confirmRiskyActions: boolean; useLearned?: boolean; captureRounds?: boolean; agentMode?: BenchmarkTrialAgentMode };
+}
+
+/**
+ * A trial's agent mode (E62.17, #1460): written by the run starter only for an arm whose mode, frozen in the benchmark's config when it was
+ * created, is the decision model. Absent: the trial runs Standard, as every trial did before.
+ */
+export interface BenchmarkTrialAgentMode {
+  mode: 'decision_model';
+  /** Where the arm's mode came from: the policy's setting or the user's default. */
+  source: 'policy' | 'user';
 }
 
 /** The context the benchmark's run starter writes. A trial without a site to visit cannot be made. */
@@ -39,7 +49,7 @@ export function benchmarkRunContext(v: BenchmarkRunContext['benchmark']): Benchm
   const allowedDomains = v.allowedDomains.map((d) => d.trim().toLowerCase()).filter(Boolean);
   if (allowedDomains.length === 0) throw new Error('A benchmark run needs the challenge site as its allowed site');
   // E56.2: written only when asked, so a trial of an isolated benchmark carries the same context as before.
-  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true, ...(v.useLearned === true ? { useLearned: true } : {}), ...(v.captureRounds === true ? { captureRounds: true } : {}) } };
+  return { benchmark: { benchmarkId: v.benchmarkId, trialId: v.trialId, allowedDomains, confirmRiskyActions: v.confirmRiskyActions === true, ...(v.useLearned === true ? { useLearned: true } : {}), ...(v.captureRounds === true ? { captureRounds: true } : {}), ...(v.agentMode?.mode === 'decision_model' ? { agentMode: { mode: 'decision_model' as const, source: v.agentMode.source === 'user' ? ('user' as const) : ('policy' as const) } } : {}) } };
 }
 
 /** The limits of a benchmark trial run, or null for any other run. Fails closed: no readable site list means no site. */
@@ -82,6 +92,19 @@ export function benchmarkCapturesRounds(run: Pick<LimitedRun, 'trigger' | 'conte
   if (run.trigger !== BENCHMARK_TRIGGER) return false;
   const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: unknown }).benchmark : null;
   return Boolean(entry && typeof entry === 'object' && (entry as { captureRounds?: unknown }).captureRounds === true);
+}
+
+/**
+ * The agent mode of a benchmark trial (E62.17, #1460): the decision model only when the trial's context, written by the server's run
+ * starter from the benchmark's frozen config, says so; null for any other trial and for every run that is not a benchmark trial. Never read
+ * from the owner's settings: `policy-snapshot.ts` reads this, and nothing else, for an isolated trial.
+ */
+export function benchmarkAgentMode(run: Pick<LimitedRun, 'trigger' | 'context'>): BenchmarkTrialAgentMode | null {
+  if (run.trigger !== BENCHMARK_TRIGGER) return null;
+  const entry = run.context && typeof run.context === 'object' ? (run.context as { benchmark?: unknown }).benchmark : null;
+  const mode = entry && typeof entry === 'object' ? (entry as { agentMode?: unknown }).agentMode : null;
+  if (!mode || typeof mode !== 'object' || (mode as { mode?: unknown }).mode !== 'decision_model') return null;
+  return { mode: 'decision_model', source: (mode as { source?: unknown }).source === 'user' ? 'user' : 'policy' };
 }
 
 /** The run's own limits (an AI app's limits narrow them further, where they are used). */

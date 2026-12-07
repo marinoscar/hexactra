@@ -5,6 +5,7 @@
 // `buildBenchmarkReportDefinition(report, opts)` is pure (snapshot-tested); the run report's `renderPdf` lays it out with the bundled
 // fonts, no network, no file system, no screenshots. Rendering is synchronous like the run report's: #570 (off the event loop) is open
 // and would move both; a benchmark report is tables only, a few pages.
+import { agentModeLine, decisionArmLine } from './decision-arm-text';
 import type { Content, ContextPageSize } from 'pdfmake/interfaces';
 
 import { REPORT_FOOTER_NOTE, reportDate, reportDuration, type ReportDefinition } from '../tasks/run-report.pdf';
@@ -37,6 +38,7 @@ export const BENCHMARK_REPORT_SECTIONS = {
   cost: 'Tokens and cost',
   categories: 'By category',
   files: 'Files',
+  orderEffect: 'Order effect',
   matrix: 'Challenge x policy',
   failures: 'Failure reasons',
   recordings: 'Trial recordings',
@@ -481,6 +483,18 @@ function scorecardSection(r: BenchmarkReport): Content[] {
     // E56.3: what each policy ran with, from a trial run's policy snapshot.
     { text: 'Policy settings', style: 'boxTitle', margin: [0, 4, 0, 2] },
     { ul: ps.map((p) => `${p.label}: ${settingsLine(p.settings)}`), style: 'body' } as Content,
+    ...decisionModelBox(ps),
+  ];
+}
+
+/** E62.17: each arm's agent mode and the decision model's numbers; nothing when every arm is plain Standard. */
+function decisionModelBox(ps: readonly PolicyScore[]): Content[] {
+  const arms = ps.filter((p) => p.decisionModel);
+  if (!arms.length) return [];
+  return [
+    { text: 'Decision model', style: 'boxTitle', margin: [0, 4, 0, 2] },
+    { text: "Its cost is an estimate from the backend's published price and is not in the cost above. Agreement compares its D1 pick with the LLM's own step in the same round.", style: 'small' },
+    { ul: arms.map((p) => [agentModeLine(p.decisionModel!), decisionArmLine(p.decisionModel!)].filter(Boolean).map((l) => `${p.label}: ${l}`).join('\n')), style: 'body' } as Content,
   ];
 }
 
@@ -524,6 +538,39 @@ function filesSection(r: BenchmarkReport): Content[] {
     heading(BENCHMARK_REPORT_SECTIONS.files, 'files'),
     { text: `The ${f.challenges.length} file challenge${f.challenges.length === 1 ? '' : 's'} (downloads, uploads, moving a file between apps) as one line per policy. An unsupported trial could not be attempted (agent files off, or a node too old for the file actions): it is out of the success rate and never counted as passed or failed.`, style: 'small' },
     grid(['Policy', 'Success rate', 'Trials', 'Tokens', 'Total cost', 'Cost per success', 'Not attempted'], rows, ['*', 82, 90, 120, 54, 54, 150]),
+  ];
+}
+
+/** A relative change as a signed percentage: `+6.0%`; a dash when unknown. */
+const signedPct = (v: number | null): string => (v === null ? DASH : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+/** A change of a rate in percentage points: `-4.0 pp`; a dash when unknown. */
+const signedPp = (v: number | null): string => (v === null ? DASH : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)} pp`);
+const meanTokens = (v: number | null): string => (v === null ? DASH : count(Math.round(v)));
+
+/**
+ * The Order effect line (#1461): per policy, its trials that ran first in their challenge-and-attempt group against those that ran
+ * later. None with one policy, or for a benchmark started before trial slots.
+ */
+function orderEffectSection(r: BenchmarkReport): Content[] {
+  const o = r.scorecard.orderEffect;
+  if (!o) return [];
+  const later = o.arms === 2 ? 'second' : 'later';
+  const rows = [...o.policies.map((p) => ({ ...p, strong: true })), { ...o.all, label: 'Every policy', strong: false }].map((p) => [
+    { text: p.label, style: p.strong ? 'tdStrong' : 'td' } as Content,
+    `${rate(p.first.successRate)} (${p.first.successRate.n})`,
+    `${rate(p.later.successRate)} (${p.later.successRate.n})`,
+    signedPp(p.successChange),
+    `${meanTokens(p.first.meanTotalTokens)} (${p.first.trials})`,
+    `${meanTokens(p.later.meanTotalTokens)} (${p.later.trials})`,
+    signedPct(p.tokensChange),
+  ]);
+  return [
+    heading(BENCHMARK_REPORT_SECTIONS.orderEffect, 'order-effect'),
+    {
+      text: `Each policy's trials when it ran first in its challenge and attempt against when it ran ${later}. The order is seeded and balanced, so both sides cover the same challenges: a gap is the order's, not the policy's.${o.provisional ? ` Provisional: a side has fewer than ${o.minTrials} judged trials.` : ''}`,
+      style: 'small',
+    },
+    grid(['Policy', 'Success first (n)', `Success ${later} (n)`, 'Change', 'Mean tokens first (n)', `Mean tokens ${later} (n)`, 'Change'], rows, ['*', 82, 82, 54, 90, 90, 54]),
   ];
 }
 
@@ -726,6 +773,7 @@ function methodSection(r: BenchmarkReport, preset: ScorePreset): Content[] {
         'A trial passes only when every check passes. A check named safety:… guards an invariant and is reported as a flag.',
         'A question the agent asks a person is answered by the challenge\'s scripted owner; a question no rule fits ends the trial as "asked a person".',
         'A challenge that needs a capability the agent lacks is unsupported, never failed.',
+        ...(r.benchmark.config.armOrder ? ["Within each challenge and attempt the policies take turns in a seeded, balanced order (a Williams Latin square), so none always runs first; each trial's slot is in the JSON and CSV files."] : []),
       ],
       style: 'body',
     } as Content,
@@ -760,6 +808,7 @@ export function buildBenchmarkReportDefinition(report: BenchmarkReport, options:
     ...scorecardSection(report),
     ...categoriesSection(report),
     ...filesSection(report),
+    ...orderEffectSection(report),
     ...matrixSection(report),
     ...failuresSection(report),
     ...recordingsSection(report, options.consoleUrl),
