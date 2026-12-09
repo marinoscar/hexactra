@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "1.266.2",
+  "version": "1.266.3",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -41,9 +41,9 @@
     "@marinoscar/hexactra-files-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-kgraph": "0.1.0-next.0",
     "@marinoscar/hexactra-web-agent": "0.1.0-next.0",
-    "@marinoscar/platform-api": "^0.1.0-next.45",
-    "@marinoscar/platform-contract": "^0.1.0-next.45",
-    "@marinoscar/platform-db": "^0.1.0-next.45",
+    "@marinoscar/platform-api": "^0.1.0-next.46",
+    "@marinoscar/platform-contract": "^0.1.0-next.46",
+    "@marinoscar/platform-db": "^0.1.0-next.46",
     "@marinoscar/vault-api": "0.1.0-next.10",
     "@marinoscar/vault-contract": "0.1.0-next.10",
     "@nestjs/common": "^11.1.12",
