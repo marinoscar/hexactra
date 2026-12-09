@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`hexactra deploy install` on a server shared with other apps** (#1478, console 1.266.3; platform `0.1.0-next.46`, marinoscar/EnterpriseAppBase#1244).
+- **`hexactra deploy install` on a server shared with other apps** (#1478, console 1.266.3; `platform-cli` and `platform-infra` `0.1.0-next.46`, marinoscar/EnterpriseAppBase#1244).
   - **A changed port answer is used.** A host port another app's stack holds (e.g. `GREPTIME_BIND_PG_PORT`) can be changed in the terminal UI or with `--answer`. Before, the preflight judged the old value in `.env` and failed every run, and only a hand edit of `.env` got out.
   - **`--resume` keeps changed answers.** It re-runs the environment step when an answer differs from `.env`.
   - **The failure names a free port.** For example, `set GREPTIME_BIND_PG_PORT=14016 … or pass --answer GREPTIME_BIND_PG_PORT=14016`, checked against Docker.
+  - **Only the CLI moves.** The API and the web app stay on platform `0.1.0-next.45`: `@marinoscar/vault-api` and `vault-web` `0.1.0-next.10` accept the platform up to `next.45` only, and a second copy of `platform-api` breaks the build. The CLI's own copy of `platform-contract` (`next.46`) is nested under it.
 
 - **Software update works on the VPS** (#1476, console 1.266.2; platform `0.1.0-next.45`, marinoscar/EnterpriseAppBase#1240, #1241).
   - **The runner runs as the deployment's owner, not root.** As root, git refused the operator's checkout ("dubious ownership"), so Check for updates failed.
