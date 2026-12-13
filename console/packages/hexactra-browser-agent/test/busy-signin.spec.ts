@@ -4,7 +4,7 @@
 import { GatePipeline } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 
-import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, busyScript, registerSignInRetry, waitWhileBusy } from '../src/busy';
+import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, BUSY_WAIT_SIGNIN_MS, STATIC_SIGNIN_MS, busyScript, registerSignInRetry, waitWhileBusy } from '../src/busy';
 import { fieldEmptyScript, signInRetry, submitControlScript, SUBMIT_SELECTOR } from '../src/sign-in-retry';
 import { STAY_CONFIRM, STAY_NEVER, STAY_SIGNED_IN, stayConfirmScript, stayScript, tickStaySignedIn } from '../src/stay-signed-in';
 import { fakeBrowserRun } from '../src/testing';
@@ -150,7 +150,7 @@ describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
     const s = stuckSignIn(true);
     s.spin();
     const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
-    expect(out).toMatch(/^ The page was still loading after 180 s, so the run restarted the browser and opened the sign-in page again\. It typed the saved login again and clicked the sign-in button/);
+    expect(out).toMatch(/^ The page was still loading after 90 s, so the run restarted the browser and opened the sign-in page again\. It typed the saved login again and clicked the sign-in button/);
     expect(s.restarts).toHaveLength(1);
     expect(s.typed).toEqual(['password']);
     expect(s.submits()).toBe(1);
@@ -161,7 +161,7 @@ describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
     ]);
     const notes = s.run.store.rows().filter((r) => r.action === 'busy_wait' || r.action === 'browser_restart');
     expect(notes.map((r) => [r.action, r.summary, r.ok])).toEqual([
-      ['busy_wait', 'The page is still loading after 180 s (spinner).', false],
+      ['busy_wait', 'The page is still loading after 90 s (spinner; 0 changes seen).', false],
       ['browser_restart', 'Restarted the browser (the profile and its sign-ins are kept)', true],
     ]);
     expect(s.run.questions.opened).toEqual([]);
@@ -174,9 +174,9 @@ describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
     s.spin();
     const t0 = s.at();
     const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
-    expect(s.at() - t0).toBe(2 * BUSY_WAIT_MS);
+    expect(s.at() - t0).toBe(2 * BUSY_WAIT_SIGNIN_MS);
     const evidence =
-      'The sign-in at www.att.example did not complete: after Sign in was submitted, the page kept loading for 180 s. The run restarted the browser (same profile), opened the sign-in page again, typed the saved login again and submitted it again. After the next submit the page kept loading for 180 s. The page\'s title now: "Page". The site did not let this browser sign in; it was not asked to take over.';
+      'The sign-in at www.att.example did not complete: after Sign in was submitted, the page kept loading for 90 s. The run restarted the browser (same profile), opened the sign-in page again, typed the saved login again and submitted it again. After the next submit the page kept loading for 90 s. The page\'s title now: "Page". The site did not let this browser sign in; it was not asked to take over.';
     expect(out).toMatch(/The run ends here as failed\./);
     expect(s.run.store.rows().filter((r) => r.action === 'busy_wait' && r.ok === false)).toHaveLength(2);
     expect(s.run.store.rows().filter((r) => r.action === 'sign_in_blocked_site').map((r) => [r.summary, r.ok])).toEqual([[evidence, false]]);
@@ -203,7 +203,7 @@ describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
     delete s.run.ctx.ext.hooks.restartBrowser;
     s.spin();
     const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
-    expect(out).toMatch(/^ The page was still loading after 180 s, so the run opened the sign-in page again\./);
+    expect(out).toMatch(/^ The page was still loading after 90 s, so the run opened the sign-in page again\./);
     expect(s.run.store.rows().filter((r) => r.action === 'browser_restart')).toEqual([]);
   });
 
@@ -236,6 +236,87 @@ describe('the harness retries a stuck sign-in itself (E58.22, #1264)', () => {
     expect(fieldEmptyScript('#password')).toMatch(/el\.value\.length === 0/);
     expect(fieldEmptyScript('#password')).not.toMatch(/return \{ empty: el\.value \}/);
     expect(submitControlScript('#password').startsWith('/* hexactra:submit-control */')).toBe(true);
+  });
+
+  // E54.8 (#1480): the owner's runs 3b7b6edb, ec1b923e, f6ac3ddc and c6b48216. A sign-in that finished did so within 78 s; one whose spinner
+  // never changed waited 180 s, twice, before site_blocked_signin. An unchanged page on such a sign-in is stuck after 45 s; any is cut at 90 s.
+  it('an unchanged spinner both times: stuck after 45 s each, then site_blocked_signin, in about 1.5 minutes instead of 6 (E54.8)', async () => {
+    const s = stuckSignIn(false);
+    s.run.browser.busySig = () => 'https://www.att.example/signin|12|300|40';
+    s.spin();
+    const t0 = s.at();
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    expect(s.at() - t0).toBe(2 * (STATIC_SIGNIN_MS + 1_000));
+    expect(out).toMatch(/The run ends here as failed\./);
+    const waits = s.run.store.rows().filter((r) => r.action === 'busy_wait');
+    expect(waits.map((r) => [r.summary, r.ok])).toEqual([
+      ['The sign-in page showed a loading sign (spinner) and did not change for 45 s: treated as stuck after 46 s (0 changes seen).', false],
+      ['The sign-in page showed a loading sign (spinner) and did not change for 45 s: treated as stuck after 46 s (0 changes seen).', false],
+    ]);
+    expect(s.restarts).toHaveLength(1);
+    expect(s.submits()).toBe(1);
+    expect(s.run.questions.opened).toEqual([]);
+    expect(s.run.ctx.state.finished?.stopReason).toBe('site_blocked_signin');
+    expect(s.run.ctx.state.finished?.result).toMatch(/the page kept loading for 46 s\. .* After the next submit the page kept loading for 46 s\./);
+  });
+
+  it('an unchanged spinner the first time, then the retry works: the retry runs after 46 s, not 3 minutes (E54.8)', async () => {
+    const s = stuckSignIn(true);
+    s.run.browser.busySig = () => 'same';
+    s.spin();
+    const t0 = s.at();
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    expect(out).toMatch(/^ The page was still loading after 46 s, so the run restarted the browser and opened the sign-in page again\./);
+    expect(s.restarts).toEqual([t0 + STATIC_SIGNIN_MS + 1_000]);
+    expect(s.run.ctx.state.finished).toBeNull();
+  });
+
+  it('a sign-in page that keeps changing waits up to 90 s, then the harness retries (E54.8)', async () => {
+    const s = stuckSignIn(true);
+    let n = 0;
+    s.run.browser.busySig = () => `sig|${(n += 1)}`;
+    s.spin();
+    const t0 = s.at();
+    const out = await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    expect(s.restarts).toEqual([t0 + BUSY_WAIT_SIGNIN_MS]);
+    expect(out).toMatch(/^ The page was still loading after 90 s, so the run restarted/);
+    expect(s.run.store.rows().find((r) => r.action === 'busy_wait')?.summary).toBe('The page is still loading after 90 s (spinner; 45 changes seen).');
+  });
+
+  it('a sign-in that finishes at 78 s while its page changes: loaded, no retry (the slowest real finish, run 3b7b6edb)', async () => {
+    const { run, at } = signInRun(78_000);
+    let n = 0;
+    run.browser.busySig = () => `sig|${(n += 1)}`;
+    let retried = 0;
+    registerSignInRetry(run.ctx as BrowserContext, 'www.att.example', async () => {
+      retried += 1;
+      return { submitted: true, text: '' };
+    });
+    const t0 = at();
+    const out = await call(run, click, { selector: '#signin', reason: 'sign in' });
+    expect(out).toBe('ok (The page was loading for 78 s and has finished: look at it now.)');
+    expect(at() - t0).toBe(78_000);
+    expect(retried).toBe(0);
+    expect(run.ctx.state.finished).toBeNull();
+  });
+
+  it('a sign-in that finishes in under 45 s on an unchanged page: loaded, as before (E54.8)', async () => {
+    const { run } = signInRun(40_000);
+    run.browser.busySig = () => 'same';
+    registerSignInRetry(run.ctx as BrowserContext, 'www.att.example', async () => ({ submitted: true, text: '' }));
+    const out = await call(run, click, { selector: '#signin', reason: 'sign in' });
+    expect(out).toBe('ok (The page was loading for 40 s and has finished: look at it now.)');
+    expect(run.ctx.state.finished).toBeNull();
+  });
+
+  it('the wait notes hold only the harness words and counts: no address, no page text (E54.8)', async () => {
+    const s = stuckSignIn(false);
+    s.run.browser.busySig = () => 'https://www.att.example/signin?user=someone|12|300|40';
+    s.spin();
+    await waitWhileBusy(s.run.ctx as BrowserContext, { retry: s.retry });
+    for (const r of s.run.store.rows().filter((x) => x.action === 'busy_wait')) {
+      expect(String(r.summary)).not.toMatch(/att\.example|signin\?|someone|https?:/);
+    }
   });
 });
 

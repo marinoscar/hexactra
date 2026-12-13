@@ -4,7 +4,8 @@
 // does not re-read an unchanged page meanwhile. Still busy after that, the run tries once more; still busy after the retry, the run ends as
 // failed with what happened (E59.11, #1317): the owner never takes the browser over for a page that keeps loading. A sign-in the harness
 // can type again (a saved login) is retried by the harness itself: a fresh browser, the sign-in page again, the login typed again and a real
-// click on Sign in; still loading after that, the run ends with the stop reason `site_blocked_signin` and the evidence.
+// click on Sign in; still loading after that, the run ends with the stop reason `site_blocked_signin` and the evidence. Such a sign-in
+// waits less (E54.8, #1480): 90 s at most, and 45 s when the page does not change at all, which is the site refusing it, not a slow page.
 import { ACTION_TIMEOUT_MS } from './browser-port';
 import type { BrowserContext } from './context';
 import { hostOf } from './policy';
@@ -20,6 +21,16 @@ export const BUSY_POLL_MS = 2_000;
  * login was typed on), where a stuck spinner is the site refusing the sign-in and keeps the whole wait.
  */
 export const STATIC_BUSY_MS = 15_000;
+/**
+ * The most a run waits for a sign-in page the harness can retry (a saved login was typed on its host, E54.8, #1480). The owner's runs: a
+ * sign-in that finished did so within 78 s; the ones that hit three minutes never finished (the site had refused the sign-in, #1317).
+ */
+export const BUSY_WAIT_SIGNIN_MS = 90_000;
+/**
+ * On that sign-in page, a loading sign whose page does not change at all for this long is stuck, not loaded (E54.8): the wait ends and the
+ * harness's own retry (E59.11) runs at once. A page that keeps changing keeps waiting, up to `BUSY_WAIT_SIGNIN_MS`.
+ */
+export const STATIC_SIGNIN_MS = 45_000;
 
 /**
  * The page script that says whether the page is busy: the document still loading, a visible `aria-busy`, a progress bar, or a visible
@@ -151,7 +162,7 @@ export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRet
       delete ctx.memory.busy;
       return '';
     }
-    const out = await waitFor(ctx, first);
+    const out = await waitFor(ctx, first, !!opts.retry);
     if (typeof out === 'string') return out;
     stuck = out;
   } finally {
@@ -169,31 +180,43 @@ export async function waitWhileBusy(ctx: BrowserContext, opts: { retry?: BusyRet
 }
 
 /** The wait itself: '' (stopped), the model's sentence when the page finished, or what is known of a page still busy after the whole wait. */
-async function waitFor(ctx: BrowserContext, first: BusyRead): Promise<string | Stuck> {
+async function waitFor(ctx: BrowserContext, first: BusyRead, harnessRetry = false): Promise<string | Stuck> {
   const clock = ctx.ports.clock;
   const place = await activeTab(ctx);
   const host = hostOf(place.url);
   const mem: BusyMemory = ctx.memory.busy && ctx.memory.busy.host === host ? ctx.memory.busy : { host, waitedMs: 0 };
   ctx.memory.busy = mem;
-  await ctx.setActivity('acting', { action: { type: 'wait_for' }, reason: 'the page is loading', timeoutMs: Math.max(0, BUSY_WAIT_MS - mem.waitedMs) });
+  // The static check (#1361): since when the page's signature has not changed. A sign-in the harness can retry waits less (E54.8).
+  // The retry's own wait (a sign-in on this host already kept loading in this run, E59.11) is a sign-in wait too.
+  const signIn = harnessRetry || (!!ctx.ext.state.signIn && ctx.ext.state.signIn.host === host) || (!!ctx.memory.stuckSignIn && ctx.memory.stuckSignIn.host === host);
+  const limit = signIn ? BUSY_WAIT_SIGNIN_MS : BUSY_WAIT_MS;
+  await ctx.setActivity('acting', { action: { type: 'wait_for' }, reason: 'the page is loading', timeoutMs: Math.max(0, limit - mem.waitedMs) });
   const started = clock.now();
   const startWaited = mem.waitedMs;
   let read: BusyRead = first;
   let why: string | null = first.why;
-  // The static check (#1361): since when the page's signature has not changed.
-  const signIn = ctx.ext.state.signIn && ctx.ext.state.signIn.host === host;
   let sigSince = clock.now();
   let still = false;
-  while (why && mem.waitedMs < BUSY_WAIT_MS) {
+  let stuckStill = false;
+  let changes = 0;
+  while (why && mem.waitedMs < limit) {
     if (ctx.ports.control.requested || ctx.ports.control.pauseRequested) return '';
     await sleepFor(ctx, BUSY_POLL_MS);
     mem.waitedMs = startWaited + (clock.now() - started);
     const next = await readBusy(ctx);
-    if (next.sig === null || next.sig !== read.sig) sigSince = clock.now();
+    if (next.sig === null || next.sig !== read.sig) {
+      sigSince = clock.now();
+      if (next.sig !== null && read.sig !== null) changes += 1;
+    }
     read = next;
     why = next.why;
     if (why && why !== 'loading' && read.sig !== null && !read.password && !signIn && clock.now() - sigSince >= STATIC_BUSY_MS) {
       still = true;
+      break;
+    }
+    // E54.8: on a sign-in the harness can retry, a page that does not change at all is the site refusing it: stop waiting and retry now.
+    if (why && why !== 'loading' && read.sig !== null && signIn && clock.now() - sigSince >= STATIC_SIGNIN_MS) {
+      stuckStill = true;
       break;
     }
   }
@@ -211,7 +234,14 @@ async function waitFor(ctx: BrowserContext, first: BusyRead): Promise<string | S
     return ` (The page was loading for ${seconds} s and has finished: look at it now.)`;
   }
   ctx.memory.stuckOnPage = true;
-  await ctx.note('note', 'busy_wait', `The page is still loading after ${Math.round(mem.waitedMs / 1000)} s (${why}).`, { ok: false });
+  if (stuckStill) {
+    // The harness's words and counts only (E54.8): never page text, never an address.
+    await ctx.note('note', 'busy_wait', `The sign-in page showed a loading sign (${why}) and did not change for ${STATIC_SIGNIN_MS / 1000} s: treated as stuck after ${Math.round(mem.waitedMs / 1000)} s (${changes} ${changes === 1 ? 'change' : 'changes'} seen).`, { ok: false });
+  } else if (signIn) {
+    await ctx.note('note', 'busy_wait', `The page is still loading after ${Math.round(mem.waitedMs / 1000)} s (${why}; ${changes} ${changes === 1 ? 'change' : 'changes'} seen).`, { ok: false });
+  } else {
+    await ctx.note('note', 'busy_wait', `The page is still loading after ${Math.round(mem.waitedMs / 1000)} s (${why}).`, { ok: false });
+  }
   const now = await activeTab(ctx);
   return { host, url: now.url ?? place.url, title: now.title, why, seconds: Math.round(mem.waitedMs / 1000) };
 }

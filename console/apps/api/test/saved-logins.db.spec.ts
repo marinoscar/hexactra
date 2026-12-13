@@ -573,7 +573,7 @@ describe('saved logins: a password is typed again only into an empty field, on t
     };
     expect(await runner.advance(run.id, o.userId, null)).toBe('succeeded');
     // E59.11: a fresh browser first (the node's restart, the profile kept), then the sign-in page again.
-    expect(a.outputs[1]).toContain('The page was still loading after 180 s, so the run restarted the browser and opened the sign-in page again.');
+    expect(a.outputs[1]).toContain('The page was still loading after 90 s, so the run restarted the browser and opened the sign-in page again.');
     expect(a.outputs[1]).toContain('clicked the sign-in button');
     // The run's own fresh start (E40.5), then the restart before the retry.
     expect(fabric.restarts).toEqual(['default', 'default']);
@@ -584,7 +584,7 @@ describe('saved logins: a password is typed again only into an empty field, on t
     expect(fabric.typed().filter((c) => c.field === 'password')).toHaveLength(2);
     expect(fabric.actions.filter((x) => x.type === 'navigate' || (x.type === 'click' && x.selector === '[data-hexactra-submit="1"]')).map((x) => x.type)).toEqual(['navigate', 'click']);
     const notes = await prisma.runStep.findMany({ where: { runId: run.id, action: 'busy_wait' }, orderBy: { seq: 'asc' } });
-    expect(notes.map((n) => [n.summary, n.ok])).toEqual([['The page is still loading after 180 s (spinner).', false]]);
+    expect(notes.map((n) => [n.summary, n.ok])).toEqual([['The page is still loading after 90 s (spinner; 0 changes seen).', false]]);
     expect(await prisma.runStep.count({ where: { runId: run.id, ok: true, summary: { contains: 'again, after reloading the page that kept loading' } } })).toBe(1);
     expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
     const seen = await everythingAbout(run.id);
@@ -611,7 +611,7 @@ describe('saved logins: a password is typed again only into an empty field, on t
     expect(await prisma.question.count({ where: { runId: run.id } })).toBe(0);
     const done = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
     expect(done).toMatchObject({ status: 'failed', stopReason: 'site_blocked_signin' });
-    expect(done.result).toMatch(/^The sign-in at [^ ]+ did not complete: after Sign in was submitted, the page kept loading for 180 s\. The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 180 s\. The page's title now: "Sign in"\. The site did not let this browser sign in; it was not asked to take over\.$/);
+    expect(done.result).toMatch(/^The sign-in at [^ ]+ did not complete: after Sign in was submitted, the page kept loading for 90 s\. The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 90 s\. The page's title now: "Sign in"\. The site did not let this browser sign in; it was not asked to take over\.$/);
     expect(await prisma.runStep.count({ where: { runId: run.id, action: 'sign_in_blocked_site', ok: false } })).toBe(1);
     const seen = await everythingAbout(run.id);
     for (const v of PASSWORDS) expect(seen.stored).not.toContain(v);
@@ -657,7 +657,7 @@ describe('saved logins: a password is typed again only into an empty field, on t
     const done = await prisma.run.findUniqueOrThrow({ where: { id: run.id }, include: { steps: { orderBy: { seq: 'asc' } } } });
     expect(done.stopReason).toBe('site_blocked_signin');
     expect(done.error).toMatch(/did not complete the sign-in \(it kept loading after a retry\)/);
-    expect(done.result).toMatch(/The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 180 s\./);
+    expect(done.result).toMatch(/The run restarted the browser \(same profile\), opened the sign-in page again, typed the saved login again and submitted it again\. After the next submit the page kept loading for 90 s\./);
     const tail = done.steps.filter((st) => st.seq > done.steps.find((x) => x.action === 'click' && JSON.stringify(x.args).includes('#signin'))!.seq).map((st) => st.action);
     expect(tail).toEqual(['busy_wait', 'browser_restart', 'navigate', 'saved_login_phase', 'sign_in_with_saved_login', 'click', 'busy_wait', 'sign_in_blocked_site', null]);
     const seen = await everythingAbout(run.id);
