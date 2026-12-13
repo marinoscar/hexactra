@@ -163,6 +163,39 @@ describe('stateless revision 2026-07-28', () => {
   });
 });
 
+describe('server icons (#1482)', () => {
+  const PUBLIC = 'https://hexactra.example.com';
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.APP_URL;
+    process.env.APP_URL = PUBLIC;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = saved;
+  });
+  const icons = [
+    { src: `${PUBLIC}/icons/icon-192.png`, mimeType: 'image/png', sizes: ['192x192'] },
+    { src: `${PUBLIC}/icons/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
+    { src: `${PUBLIC}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+  ];
+
+  it('initialize at 2025-11-25 names the website and the icons', async () => {
+    const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '0' } } });
+    expect(init.json.result.serverInfo).toEqual({ name: 'hexactra-console', title: 'Hexactra', version: consoleVersion, websiteUrl: PUBLIC, icons });
+  });
+
+  it.each(['2025-06-18', '2025-03-26', '2024-11-05'])('initialize at %s is unchanged', async (version) => {
+    const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: version, capabilities: {}, clientInfo: { name: 'test', version: '0' } } });
+    expect(init.json.result.serverInfo).toEqual({ name: 'hexactra-console', title: 'Hexactra', version: consoleVersion });
+  });
+
+  it('2026-07-28 results carry the icons in _meta', async () => {
+    const d = await modern('server/discover');
+    expect(d.json.result._meta[META.serverInfo]).toEqual({ name: 'hexactra-console', title: 'Hexactra', version: consoleVersion, websiteUrl: PUBLIC, icons });
+  });
+});
+
 describe('version negotiation', () => {
   it('an unsupported header version is 400 naming the supported versions', async () => {
     const r = await post({ jsonrpc: '2.0', id: 9, method: 'tools/list' }, { 'mcp-protocol-version': '1900-01-01' });

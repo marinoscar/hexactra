@@ -28,6 +28,8 @@ export interface McpVersionFlags {
   listCacheHints: boolean;
   /** Multi round-trip requests (`resultType: "input_required"`) instead of server-initiated requests (2026-07-28). */
   multiRoundTrip: boolean;
+  /** `icons` and `websiteUrl` on the server's `Implementation` (2025-11-25 and later). */
+  serverIcons: boolean;
 }
 
 /** Every revision this server speaks, newest first. */
@@ -35,11 +37,11 @@ export const SUPPORTED_VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '20
 export type McpVersion = (typeof SUPPORTED_VERSIONS)[number];
 
 export const MCP_VERSIONS: Readonly<Record<McpVersion, McpVersionFlags>> = {
-  '2026-07-28': { handshake: false, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: true, listCacheHints: true, multiRoundTrip: true },
-  '2025-11-25': { handshake: true, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false },
-  '2025-06-18': { handshake: true, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false },
-  '2025-03-26': { handshake: true, batching: true, structuredContent: false, toolTitle: false, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false },
-  '2024-11-05': { handshake: true, batching: false, structuredContent: false, toolTitle: false, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false },
+  '2026-07-28': { handshake: false, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: true, listCacheHints: true, multiRoundTrip: true, serverIcons: true },
+  '2025-11-25': { handshake: true, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false, serverIcons: true },
+  '2025-06-18': { handshake: true, batching: false, structuredContent: true, toolTitle: true, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false, serverIcons: false },
+  '2025-03-26': { handshake: true, batching: true, structuredContent: false, toolTitle: false, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false, serverIcons: false },
+  '2024-11-05': { handshake: true, batching: false, structuredContent: false, toolTitle: false, perRequestMeta: false, listCacheHints: false, multiRoundTrip: false, serverIcons: false },
 };
 
 /** The answer to an `initialize` asking for a revision this server does not speak (the latest handshake revision). */

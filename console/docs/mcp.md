@@ -173,6 +173,8 @@ One endpoint speaks every MCP revision in use. There are no sessions: each reque
 
 How the revision of a request is found, in order: the `MCP-Protocol-Version` header; the `_meta` version; for `initialize`, its `protocolVersion`; else `2025-03-26`. An unsupported version is `400` with `UnsupportedProtocolVersion` (`-32022`) and `data.supported`. `initialize` with an unknown version is answered with `2025-11-25`; with a `2026-07-28` header it is `404` (call `server/discover` instead).
 
+**The server's identity** (`serverInfo` in the `initialize` answer; `_meta["io.modelcontextprotocol/serverInfo"]` on `2026-07-28`) is `name` `hexactra-console`, `title` `Hexactra` and the console's `version`. On `2025-11-25` and `2026-07-28` it also carries `websiteUrl` (the console's origin) and `icons`: the web app's own `/icons/icon-192.png`, `/icons/icon-512.png` and `/favicon.svg`, as absolute https URLs, so a client can show the Hexactra mark (#1482, `apps/api/src/mcp/mcp.server-info.ts`). They are sent only when `APP_URL` is a public https address; otherwise, and on earlier revisions, the identity is the three fields alone.
+
 The server offers `tools` and the three in-chat cards as `ui://` resources ([mcp-apps.md](mcp-apps.md)): `resources/list` lists a card when its widget is built and the caller is offered a tool that links it, `resources/read` returns the card's HTML, and any other URI is "not found" (`-32602` on `2026-07-28`, `-32002` before). `logging/setLevel`, `sampling/*`, `roots/*`, `prompts/*` and `completion/*` are not offered (`-32601`).
 
 ### Transport rules (every revision)

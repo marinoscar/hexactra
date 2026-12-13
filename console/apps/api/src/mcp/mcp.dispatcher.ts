@@ -17,7 +17,8 @@ import { ELICIT_KEY, ELICITING_TOOLS, argsDigest, clientCanElicitForm, openState
 import { McpMetrics, MCP_METRIC_METHODS } from './mcp.metrics';
 import { watchRun, type RunEventSource } from './mcp.run-watch';
 import { MCP_DEFAULT_SETTINGS } from './mcp.settings';
-import { LIST_CACHE_SCOPE, LIST_TTL_MS, META, SUPPORTED_VERSIONS, clientBucket, negotiateInitialize, type McpRequestContext, type RpcMessage } from './mcp.protocol';
+import { LIST_CACHE_SCOPE, LIST_TTL_MS, META, MCP_VERSIONS, SUPPORTED_VERSIONS, clientBucket, negotiateInitialize, type McpRequestContext, type McpVersionFlags, type RpcMessage } from './mcp.protocol';
+import { serverIdentity, type McpServerIdentity } from './mcp.server-info';
 import { McpApiError, mapUnknownError } from './mcp.errors';
 import { MCP_CLIENT_HEADER, mcpClientHeaderValue } from '../connected-apps/request-client';
 import {
@@ -259,9 +260,13 @@ export interface DispatchOutcome {
   headers?: Record<string, string>;
 }
 
-/** The server's identity; `version` is the console's own version. */
-export function serverInfo(): { name: string; title: string; version: string } {
-  return { name: 'hexactra-console', title: 'Hexactra', version: resolveApiVersion(__dirname) };
+/**
+ * The server's identity; `version` is the console's own version. With the
+ * revision's flags, revisions that define them also get `websiteUrl` and the
+ * console's icons when `APP_URL` is public https (#1482, `mcp.server-info.ts`).
+ */
+export function serverInfo(flags?: Pick<McpVersionFlags, 'serverIcons'>): McpServerIdentity {
+  return serverIdentity(resolveApiVersion(__dirname), flags, process.env.APP_URL);
 }
 
 /** Methods offered on no revision (deprecated or not served): always `-32601`. */
@@ -493,10 +498,11 @@ export class McpDispatcher {
             supported: [...SUPPORTED_VERSIONS],
           });
         }
+        const negotiated = negotiateInitialize((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion);
         return ok({
-          protocolVersion: negotiateInitialize((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion),
+          protocolVersion: negotiated,
           capabilities: this.capabilities(),
-          serverInfo: serverInfo(),
+          serverInfo: serverInfo(MCP_VERSIONS[negotiated]),
           instructions,
         });
       }
@@ -627,7 +633,7 @@ export class McpDispatcher {
       const requestState = sealState({ v: 1, tool: tool.name, args: argsDigest(data), sub: extra.userId ?? '', exp: Number.isFinite(st.expiresAt) ? st.expiresAt : Date.now() + 15 * 60_000, runId: st.runId, questionId: st.questionId, cursor: st.cursor });
       return {
         status: 200,
-        body: rpcResult(id, { resultType: 'input_required', inputRequests: result.inputRequired.inputRequests, requestState, _meta: { [META.serverInfo]: serverInfo() } }),
+        body: rpcResult(id, { resultType: 'input_required', inputRequests: result.inputRequired.inputRequests, requestState, _meta: { [META.serverInfo]: serverInfo(flags) } }),
       };
     }
     // The output schemas are checked by the tests against real REST answers; outside production a
@@ -656,7 +662,7 @@ export class McpDispatcher {
       ...result,
       resultType: 'complete',
       ...(cacheable && rctx.flags.listCacheHints ? { ttlMs: LIST_TTL_MS, cacheScope: LIST_CACHE_SCOPE } : {}),
-      _meta: { ...((result._meta as Record<string, unknown> | undefined) ?? {}), [META.serverInfo]: serverInfo() },
+      _meta: { ...((result._meta as Record<string, unknown> | undefined) ?? {}), [META.serverInfo]: serverInfo(rctx.flags) },
     };
   }
 }

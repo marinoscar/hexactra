@@ -158,6 +158,14 @@ Every run the app starts shows **Started by** with the app's name in your consol
 
 **Allow more later (step-up).** Ask for something the app may not do yet ("Open example.test and click Sign in" with only the default boxes): the client opens your console's consent page again, with only the new box to tick. In Claude Code, `/mcp` → hexactra → **Authenticate** does the same if the prompt does not appear on its own.
 
+**The Hexactra icon.** Where the client shows one, it comes from your console, not from a setting:
+
+| Client | Where the icon comes from |
+|---|---|
+| Claude | Your console's address: its favicon (`/favicon.ico`, `/favicon.svg`). |
+| VS Code and other clients that read the MCP `serverInfo.icons` (protocol `2025-11-25` and later) | The icons the console names in `serverInfo` ([mcp.md](mcp.md#protocol-versions)), sent when `APP_URL` is a public https address. |
+| ChatGPT (developer mode, a custom connector) | A generic icon: ChatGPT does not read the server's icons for a custom connector (*verify on screen*). An app listed in ChatGPT's directory uses the icon submitted with it. |
+
 **Pause or disconnect.**
 
 | Where | Pause | Disconnect |
