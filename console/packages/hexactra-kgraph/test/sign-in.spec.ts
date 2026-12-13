@@ -7,6 +7,7 @@ import {
   checkSignInRoutine,
   clickRole,
   learnSignInRoutine,
+  NEVER_SUBMITS,
   readSignInRoutine,
   replayLine,
   replaySignInRoutine,
@@ -89,6 +90,32 @@ describe('learning a sign-in routine from a clean run', () => {
   ])('is not learned from a run with %s', (_what, change, reason) => {
     const f = fixture('att.steps.json');
     expect(learnSignInRoutine({ ...f, steps: change(f.steps) })).toEqual({ ok: false, reason });
+  });
+
+  // E61.18 (#1485): owner run f8c06da9. The teaching run typed the saved login without submitting, then pressed Sign in by position, so the
+  // routine was "type and never submit": every replay missed ("still on the sign-in page"), retired after three, and was learned again.
+  it('is not learned when the password is typed without a submit and the run then submitted by an action it cannot repeat', () => {
+    const steps = [
+      step(1, 'action', 'saved_logins', {}),
+      step(2, 'action', 'sign_in_with_saved_login', { ref: 'login-1', submit: false, username_selector: '#\\:r9\\:-email', password_selector: '#\\:r9\\:-password' }),
+      step(3, 'action', 'click_at', { x: 1551, y: 738 }),
+      step(4, 'action', 'text', { selector: 'body' }),
+      step(5, 'action', 'click', { selector: '#payNow' }),
+    ];
+    expect(learnSignInRoutine({ site: 'marriott.com', login: 'www.marriott.com', steps })).toEqual({ ok: false, reason: NEVER_SUBMITS });
+  });
+
+  it('a password typed without a submit is fine when a sign-in click or a code follows it; only a stay box after it is not', () => {
+    const base: SignInRoutine = learned(fixture('marriott.steps.json'));
+    expect(checkSignInRoutine(base)).toEqual([]);
+    const typeOnly = { ...base, code: 'none' as const, steps: [base.steps[0]!] };
+    expect(checkSignInRoutine(typeOnly)).toContain(NEVER_SUBMITS);
+    const stayOnly = { ...typeOnly, steps: [base.steps[0]!, { kind: 'click' as const, selectors: ['#remember-me'], role: 'stay' as const }] };
+    expect(checkSignInRoutine(stayOnly)).toContain(NEVER_SUBMITS);
+    const withCode = { ...base, steps: [base.steps[0]!, base.steps[4]!] };
+    expect(checkSignInRoutine(withCode)).not.toContain(NEVER_SUBMITS);
+    // A stored routine of that shape is not offered for replay.
+    expect(readSignInRoutine(typeOnly)).toBeNull();
   });
 
   it('a question after the sign-in ended (the run asked about a payment) does not undo it', () => {

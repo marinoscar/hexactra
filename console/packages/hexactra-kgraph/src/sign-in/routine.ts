@@ -272,7 +272,29 @@ export function routineProblems(r: SignInRoutine): string[] {
     } else if (s.role) out.push(`step ${i + 1} is not a click but has a role`);
     if (s.kind === 'login' && !(s.passwordSelectors && s.passwordSelectors.length)) out.push(`step ${i + 1} has no password field`);
   }
+  if (!submitsAfterPassword(r.steps)) out.push(NEVER_SUBMITS);
   return [...new Set(out)];
+}
+
+/** Why a routine that types the saved password and never submits it is refused (E61.18, #1485). */
+export const NEVER_SUBMITS = 'the sign-in was submitted by an action a routine cannot repeat';
+
+/** Clicks that move a sign-in on once the password is in: the page only shows them after a submit, or they are the submit. */
+const SUBMITTING_ROLES: ReadonlySet<ClickRole> = new Set(['submit', 'continue', 'verify', 'code_method', 'send_code']);
+
+/**
+ * Whether the sign-in is submitted after its last password step (E61.18, #1485): the step itself presses Enter (`submit`), or a later step is
+ * a code or a click that submits or only appears after a submit. A routine that only types (its run submitted by a click it cannot repeat,
+ * such as one by position) can never sign in: on replay it types, waits and misses, and it would be learned again after it retires. Pure.
+ */
+function submitsAfterPassword(steps: readonly RoutineStep[]): boolean {
+  let last = -1;
+  steps.forEach((s, i) => {
+    if (s.kind === 'password' || s.kind === 'login') last = i;
+  });
+  if (last < 0) return true; // No password step: another rule refuses it.
+  if (steps[last]!.submit === true) return true;
+  return steps.slice(last + 1).some((s) => s.kind === 'email_code' || s.kind === 'saved_code' || (s.kind === 'click' && s.role !== undefined && SUBMITTING_ROLES.has(s.role)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------

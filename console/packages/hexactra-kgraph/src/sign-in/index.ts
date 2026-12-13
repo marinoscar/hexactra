@@ -4,6 +4,7 @@ export {
   describeStep,
   learnSignInRoutine,
   NEVER_CLICK_WORDS,
+  NEVER_SUBMITS,
   replayLine,
   replaySignInRoutine,
   routineProblems,
