@@ -1,10 +1,11 @@
 // A loading sign that never changes is not loading (#1361). The owner's run 2cac271d: after a click on a menu, a progress bar stayed on a
 // page that had finished, and the run waited the whole three minutes before it signed out. A page whose address, DOM, elements and network
-// requests all stay the same for 15 s is treated as loaded; a sign-in keeps the whole wait.
+// requests all stay the same for 15 s is treated as loaded; a sign-in is never treated as loaded (on a host a saved login was typed on, it is
+// treated as stuck after 45 s instead, E54.8, #1480).
 import { GatePipeline } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 
-import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, registerSignInRetry } from '../src/busy';
+import { BUSY_RETRY_TEXT, BUSY_WAIT_MS, BUSY_WAIT_SIGNIN_MS, STATIC_SIGNIN_MS, registerSignInRetry } from '../src/busy';
 import { fakeBrowserRun } from '../src/testing';
 import { click } from '../src/tools/click';
 
@@ -65,11 +66,16 @@ describe('a loading sign that does not change (#1361)', () => {
     expect(at() - t0).toBe(BUSY_WAIT_MS);
   });
 
-  it('a host a saved login was typed on keeps the whole wait', async () => {
+  it('a host a saved login was typed on is never treated as loaded: an unchanged page is stuck after 45 s, then the harness retries (E54.8)', async () => {
     const { run, at } = busyRun('spinner', () => 'same', 'https://www.att.example/signin');
     registerSignInRetry(run.ctx as never, 'www.att.example', async () => ({ submitted: false, text: '' }));
     const t0 = at();
     await call(run, click, { selector: '#signin', reason: 'sign in' });
-    expect(at() - t0).toBeGreaterThanOrEqual(BUSY_WAIT_MS);
+    expect(at() - t0).toBe(STATIC_SIGNIN_MS + 1_000);
+    expect(at() - t0).toBeLessThan(BUSY_WAIT_SIGNIN_MS);
+    const summaries = run.store.rows().map((r) => r.summary);
+    expect(summaries.some((t) => /treated as loaded/.test(String(t)))).toBe(false);
+    expect(summaries).toContain('The sign-in page showed a loading sign (spinner) and did not change for 45 s: treated as stuck after 46 s (0 changes seen).');
+    expect(run.ctx.state.finished?.stopReason).toBe('site_blocked_signin');
   });
 });
