@@ -17,7 +17,10 @@
 // - when no frame came for IDLE_MS, captures the tab (`Page.captureScreenshot`)
 //   or, when that cannot answer (a dialog, a hidden tab), repeats the last
 //   picture, so the video advances at least once a second;
-// - acknowledges every frame at once and counts every frame it leaves out.
+// - acknowledges every frame at once and counts every frame it leaves out;
+// - follows a popup window the recorded tab opened (a sign-in or payment
+//   popup, #1484): the run acts there, and returns to the opener when it closes;
+// - sends the frame the rate limit still holds when it stops or is paused.
 //
 // THE VIDEO IS NOT MASKED AND WITHHOLDS NOTHING (the owner's decision,
 // #882): every frame of the tab is kept, including while a secret, a one-time
@@ -225,6 +228,15 @@ function follow(r: Recording, tabId: number): void {
   void rearm(r);
 }
 
+/** Send the frame the rate limit still holds (#1484): it is the newest picture, and a stop or a pause must not lose it. */
+function flush(r: Recording): void {
+  if (r.pendingTimer) clearTimeout(r.pendingTimer);
+  r.pendingTimer = null;
+  const p = r.pending;
+  r.pending = null;
+  if (p && !r.ended && !suppressed(r)) send(r, p.data, Math.max(p.at, r.lastSent + 1));
+}
+
 /** Decide about one screencast frame: drop it, keep it, or hold it for the rate limit. */
 function onFrame(r: Recording, data: string): void {
   if (r.ended) return;
@@ -289,6 +301,14 @@ function listen(): void {
   // A new tab in front of the recorded one (a popup, a link opened in a new tab, the agent's switch): the run acts on the tab in front.
   chrome.tabs.onActivated?.addListener(({ tabId, windowId }) => {
     for (const r of recordings.values()) if (r.windowId === windowId) follow(r, tabId);
+  });
+  // A popup WINDOW the recorded tab opened (a sign-in or payment popup, #1484): the run acts there, so the video shows it. Only a tab
+  // the recorded tab opened is followed into another window; when it closes, `onRemoved` returns to the recorded window's tab.
+  chrome.tabs.onCreated?.addListener((tab) => {
+    if (tab.id === undefined || tab.openerTabId === undefined) return;
+    for (const r of recordings.values()) {
+      if (!r.ended && r.tabId === tab.openerTabId && r.windowId !== null && tab.windowId !== r.windowId) follow(r, tab.id);
+    }
   });
   chrome.tabs.onReplaced?.addListener((added, removed) => {
     for (const r of recordings.values()) if (r.tabId === removed) follow(r, added);
@@ -377,20 +397,19 @@ export async function recordPull(id: string) {
 
 export function recordPause(id: string, paused: boolean) {
   const r = get(id);
+  // The picture from before the pause is kept; nothing after it is.
+  if (paused) flush(r);
   r.paused = paused;
-  if (paused && r.pending) {
-    r.pending = null;
-    r.dropped++;
-  }
   return { paused };
 }
 
 export async function recordStop(id: string) {
   const r = get(id);
+  flush(r);
   if (!r.ended) r.ended = 'stopped';
   if (r.watch) clearInterval(r.watch);
-  await stopScreencast(r.tabId);
   if (r.pendingTimer) clearTimeout(r.pendingTimer);
+  await stopScreencast(r.tabId);
   const t = await offscreen<Taken>({ cmd: 'close', id, ts: Date.now() - r.startedAt });
   recordings.delete(id);
   return chunk(r, t, true);

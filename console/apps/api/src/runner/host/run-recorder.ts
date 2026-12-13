@@ -15,6 +15,11 @@ import { FabricSession } from '../fabric-session';
 import type { HostDeps } from './deps';
 
 export const RECORDING_PULL_EVERY_MS = 10_000;
+/**
+ * While the run has no browser session yet, the recorder looks for one this often (#1484): the video then starts with the session, not
+ * up to one pull later, which left the first seconds of a run (its first page) out. A look is one read of the run's row.
+ */
+export const RECORDING_START_POLL_MS = 1_000;
 /** Frames are at most this wide: the tab's real size up to 1920 px (#1289, the owner's decision: videos are for debugging). */
 export const RECORDING_MAX_WIDTH = 1920;
 /** The screencast's JPEG quality (#1289): text stays crisp. */
@@ -57,6 +62,8 @@ export class RunRecorder {
   private paused: boolean | null = null;
   private done = false;
   private lastNote: string | null = null;
+  /** The run has no browser session yet (a new run, a browser that restarts): the timer looks again soon. */
+  private awaitingSession = true;
 
   private constructor(
     private readonly d: Deps,
@@ -68,9 +75,9 @@ export class RunRecorder {
 
   /**
    * The recorder of one job, or null when the run does not record (not opted in, no storage, or its recording already ended). It ticks
-   * once now and then every 10 s until `endJob`.
+   * once now and then every 10 s until `endJob`; while the run has no session yet, every second.
    */
-  static async start(d: Deps, calls: RecorderCalls, runId: string, userId: string, opts: { everyMs?: number } = {}): Promise<RunRecorder | null> {
+  static async start(d: Deps, calls: RecorderCalls, runId: string, userId: string, opts: { everyMs?: number; startPollMs?: number } = {}): Promise<RunRecorder | null> {
     try {
       if (!d.artifacts) return null;
       const run = await d.prisma.forUser({ userId }).run.findFirst({ where: { id: runId }, select: { recordVideo: true } });
@@ -82,7 +89,17 @@ export class RunRecorder {
       r.row = existing;
       r.recordingSession = existing?.fabricId ? '?' : null;
       r.tick();
-      r.timer = setInterval(() => r.tick(), opts.everyMs ?? RECORDING_PULL_EVERY_MS);
+      const every = opts.everyMs ?? RECORDING_PULL_EVERY_MS;
+      const poll = Math.min(every, opts.startPollMs ?? RECORDING_START_POLL_MS);
+      let since = 0;
+      let busy = false;
+      r.timer = setInterval(() => {
+        since += poll;
+        if (busy || !(r.awaitingSession || since >= every)) return;
+        since = 0;
+        busy = true;
+        void r.tick().finally(() => (busy = false));
+      }, poll);
       r.timer.unref?.();
       return r;
     } catch (e) {
@@ -122,9 +139,14 @@ export class RunRecorder {
   }
 
   private async step(): Promise<void> {
-    if (this.done) return;
+    if (this.done) {
+      this.awaitingSession = false;
+      return;
+    }
     const run = await this.d.prisma.forUser({ userId: this.userId }).run.findFirst({ where: { id: this.runId }, select: { sessionId: true } });
     const sessionId = run?.sessionId;
+    // A run that is gone is not waited for; a failed start below is retried at the pull's pace, not this one.
+    this.awaitingSession = !!run && !sessionId;
     if (!sessionId) return;
     if (!this.row) {
       this.row = await this.db().runRecording.upsert({

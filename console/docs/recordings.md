@@ -14,7 +14,7 @@ In short:
 
 | Step | Who | What |
 |---|---|---|
-| Start | Runner host (`runner/host/recorder-port.ts`) | When the browser session is ready and the snapshot says `recordVideo`, it creates a `run_recordings` row (`recording`) and sends `record_start` to the fabric. |
+| Start | Runner host (`runner/host/run-recorder.ts`) | For a run with `runs.record_video`, it looks for the run's browser session every second; when there is one, it creates a `run_recordings` row (`recording`) and sends `record_start` to the fabric (#1484: before, it looked every 10 s, and the first seconds of a run were not in the video). |
 | Capture | Extension (`src/recorder.ts`, offscreen document) | `Page.startScreencast` (JPEG quality 92, the tab's real size up to 1920 px wide, at most 15 frames a second) → WebCodecs `VideoEncoder` (VP9 where the node's Chrome encodes it, else VP8 at a higher rate; a key frame at least every 2 s) → whole records of the `HXR1` framed stream (`apps/chrome-extension/src/recording-format.ts`). A steady timeline: see below. |
 | Pull | Runner host | Every 10 s, `record_pull` returns the bytes written since the last pull (at most 8 MiB). Each chunk is stored as a part object `run-recordings/<user>/<run>/part-NNNNN.hxr`. |
 | Stop | Runner host | When the run ends (done, failed, stopped, crashed) or `maxMinutes` is reached: `record_stop` returns the last bytes; the row becomes `processing` and the finalize job is queued. |
@@ -29,7 +29,8 @@ Chrome's screencast sends a frame only when the page paints, and only for a tab 
 - **follows the tab in front** of the recorded tab's window (a popup, a link opened in a new tab, a tab switch), a tab Chrome replaced (prerender), and the window's next tab when the recorded one closes;
 - **re-arms the screencast** after a navigation, after a detach it did not ask for (a command that timed out) and whenever no screencast frame came for 2 s; only the person's own "Cancel" on the debugging bar ends a recording (`detached`);
 - **never stands still more than about a second**: with no frame for 0.7 s it captures the tab (`Page.captureScreenshot`) or, when that cannot answer (a JavaScript dialog, a hidden tab), repeats the last picture. While the page moves it keeps up to 15 frames a second;
-- acknowledges every frame at once and counts every frame it leaves out (`droppedFrames`: the frames of a burst over 15 a second, frames while paused, frames the encoder could not take).
+- **follows a popup window** the recorded tab opened (a sign-in or payment popup, #1484), because the run acts there, and returns to the opener when the popup closes. It never follows a window the recorded tab did not open;
+- acknowledges every frame at once and counts every frame it leaves out (`droppedFrames`: the frames of a burst over 15 a second, frames while paused, frames the encoder could not take). The newest frame of a burst is always kept, also when the recording stops or is paused right after it (#1484).
 
 The recording entry (`GET /api/runs/:id/recording`) reports `frames` and `longestGapMs` of the finished video. Measured in real, headful Chrome (`apps/chrome-extension/tests/recorder-real-chrome.test.ts`: a spinner, a cross-site navigation, a still page, a new tab, a dialog and an upload's `Page.disable`): longest gap 11.1 s before, 1.0–1.3 s after.
 
@@ -41,7 +42,11 @@ The recording is held (no frame kept) only while the owner has paused the run; i
 
 **Watched live (#1359).** The live view (#1300) and the recording share the tab's one screencast. If the owner watches the run from its start, the live view's screencast runs first; the recorder stops it and starts its own, and the live view takes its frames from the recording. Before this fix, Chrome refused the second screencast ("Screencast is already active") and the video failed with `start_failed`. A start that still fails keeps its reason: `screencast_busy` (a node whose extension predates the fix; its next automatic update fixes it) or `start_failed`. A recording the tab already has (a start whose answer was lost) is adopted (`recording_active`). Real-Chrome test: `apps/chrome-extension/tests/recorder-real-chrome.test.ts`.
 
-**Limits.** The recording follows the tab that was active when it started; a page the agent opens in a new tab is not in the video. A run whose browser restarted (a new session) continues in a new recording, and the video skips the time in between (`note: restarted`).
+**Limits.**
+
+- A run whose browser restarted (a new session) continues in a new recording, and the video skips the time in between (`note: restarted`).
+- A window the recorded tab did not open (one the agent opened from the desktop, or a tab moved to another window) is not in the video.
+- While a run waits for its owner (a question, a takeover) no job pulls the video, and the extension holds at most 64 MiB of it (about 10 to 20 minutes of a still page). Past that, new frames are left out until the run goes on; they are counted in `droppedFrames`.
 
 ### When there is no video
 

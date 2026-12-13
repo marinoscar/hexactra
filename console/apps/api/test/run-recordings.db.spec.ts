@@ -109,7 +109,7 @@ describe('the run recorder (#759)', () => {
     const r = await newRun({ session: null });
     const store = memoryStore();
     const calls = fakeCalls([{ bytes: Buffer.concat([header(), frames(0, 3)]), durationMs: 300 }, { bytes: frames(300, 2), durationMs: 500 }], { bytes: frames(500, 1), durationMs: 600 });
-    const rec = (await RunRecorder.start(deps(store), calls, r.runId, r.userId, { everyMs }))!;
+    const rec = (await RunRecorder.start(deps(store), calls, r.runId, r.userId, { everyMs, startPollMs: everyMs }))!;
     await rec.tick();
     expect(calls.log).toEqual([]); // no session yet
     await prisma.run.update({ where: { id: r.runId }, data: { sessionId: '00000000-0000-4000-8000-0000000000aa' } });
@@ -137,6 +137,23 @@ describe('the run recorder (#759)', () => {
     expect(Number(row.bytes)).toBe(video.length);
     expect([...store.objects.keys()]).toEqual([recordingKey(r.userId, r.runId)]);
     expect(handler).toBeDefined();
+  });
+
+  it('starts recording about as soon as the run gets its session, not one pull later (#1484)', async () => {
+    const r = await newRun({ session: null });
+    const calls = fakeCalls([{ bytes: Buffer.concat([header(), frames(0, 3)]), durationMs: 300 }]);
+    const rec = (await RunRecorder.start(deps(memoryStore()), calls, r.runId, r.userId, { everyMs, startPollMs: 20 }))!;
+    await new Promise((ok) => setTimeout(ok, 100));
+    expect(calls.log).toEqual([]); // looked several times, called nothing: no session yet
+    await prisma.run.update({ where: { id: r.runId }, data: { sessionId: '00000000-0000-4000-8000-0000000000ab' } });
+    const until = Date.now() + 5_000;
+    while (!calls.log.some((l) => l.startsWith('start')) && Date.now() < until) await new Promise((ok) => setTimeout(ok, 20));
+    expect(calls.log.filter((l) => l.startsWith('start'))).toHaveLength(1);
+    // With a session, the recorder is back at the pull's pace: no second pull within the fast interval.
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect(calls.log.filter((l) => l.startsWith('pull'))).toHaveLength(1);
+    await prisma.run.update({ where: { id: r.runId }, data: { status: 'succeeded' } });
+    await rec.endJob();
   });
 
   it('withholds nothing while a secret is asked for, keeps recording while the run waits, and holds only while the owner paused it (#882)', async () => {

@@ -12,7 +12,12 @@ function makeChrome(opts: { offscreen?: boolean; focusSensitive?: () => boolean;
   const received: { id: string; data: string; ts: number }[] = [];
   const repeats: number[] = [];
   const open = new Set<string>();
-  const on = { activated: [] as ((i: { tabId: number; windowId: number }) => void)[], detach: [] as ((s: { tabId?: number }, r: string) => void)[] };
+  const on = {
+    activated: [] as ((i: { tabId: number; windowId: number }) => void)[],
+    detach: [] as ((s: { tabId?: number }, r: string) => void)[],
+    created: [] as ((t: { id?: number; windowId: number; openerTabId?: number }) => void)[],
+    removed: [] as ((tabId: number) => void)[],
+  };
   const api = {
     debugger: {
       attach: vi.fn(async () => undefined),
@@ -28,7 +33,8 @@ function makeChrome(opts: { offscreen?: boolean; focusSensitive?: () => boolean;
     tabs: {
       get: vi.fn(async (id: number) => ({ id, windowId: 1, url: 'https://shop.test/', active: true, status: 'complete' })),
       query: vi.fn(async () => [{ id: 1, windowId: 1, url: 'https://shop.test/', active: true, status: 'complete' }]),
-      onRemoved: { addListener: vi.fn() },
+      onRemoved: { addListener: (l: (typeof on.removed)[number]) => on.removed.push(l) },
+      onCreated: { addListener: (l: (typeof on.created)[number]) => on.created.push(l) },
       onActivated: { addListener: (l: (typeof on.activated)[number]) => on.activated.push(l) },
     },
     runtime: {
@@ -194,6 +200,47 @@ describe('run recordings (#755)', () => {
     c.frame(2, 'still recording');
     await tick();
     expect(c.received.at(-1)?.data).toBe('still recording');
+  });
+
+  it('follows a popup window the recorded tab opened, returns to the opener when it closes, and ignores other windows (#1484)', async () => {
+    await recordStart(1);
+    c.frame(1, 'opener');
+    await tick();
+    // A window the recorded tab did not open (the person's own, another run's) is never followed.
+    for (const l of c.on.created) l({ id: 8, windowId: 3 });
+    for (const l of c.on.created) l({ id: 9, windowId: 4, openerTabId: 77 });
+    for (const l of c.on.activated) l({ tabId: 8, windowId: 3 });
+    c.frame(8, 'not ours');
+    await tick();
+    for (const l of c.on.created) l({ id: 5, windowId: 2, openerTabId: 1 });
+    await tick();
+    c.frame(1, 'opener behind the popup');
+    c.frame(5, 'popup');
+    await tick();
+    for (const l of c.on.removed) l(5);
+    await tick();
+    c.frame(1, 'opener again');
+    await tick();
+    expect(c.received.map((r) => r.data)).toEqual(['opener', 'popup', 'opener again']);
+  });
+
+  it('keeps the frame the rate limit still holds at stop and at pause (#1484)', async () => {
+    const a = await recordStart(1);
+    c.frame(1, 'A');
+    c.frame(1, 'last before pause');
+    recordPause(a.recording_id, true);
+    c.frame(1, 'while paused');
+    await tick();
+    recordPause(a.recording_id, false);
+    c.frame(1, 'B');
+    await tick();
+    c.frame(1, 'C');
+    c.frame(1, 'last before stop');
+    await recordStop(a.recording_id);
+    expect(c.received.map((r) => r.data)).toEqual(['A', 'last before pause', 'B', 'C', 'last before stop']);
+    const ts = c.received.map((r) => r.ts);
+    expect([...ts].sort((x, y) => x - y)).toEqual(ts);
+    expect(new Set(ts).size).toBe(ts.length);
   });
 
   it('a detach the person made ends the recording', async () => {
