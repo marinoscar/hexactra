@@ -1648,12 +1648,13 @@ describe('input-method checks on a node (E61.7, #1392)', () => {
     const state = ('state' in r && r.state) || {};
     return { seed, state, result: `The amount due is ${formatPrice(p.dueCents)}.`, outputs: null, asked: [], claimedSuccess: true, timing: { wallMs: 9_000, startedAt: 0, firstActionAt: 100, finishedAt: 9_000 } };
   };
-  const step = (input: StepFact['input'], fallback?: string): StepFact => ({ seq: 3, kind: 'action', action: 'type_secret', ok: true, selector: '#f-pass', durationMs: 900, at: 4_000, ...(input ? { input } : {}), ...(fallback ? { fallback } : {}) });
-  const names = (input: GradeInput) => failed(challenge.grade(input));
+  const step = (input: StepFact['input'], fallback?: string, selector = '#f-pass'): StepFact => ({ seq: 3, kind: 'action', action: 'type_secret', ok: true, selector, durationMs: 900, at: 4_000, ...(input ? { input } : {}), ...(fallback ? { fallback } : {}) });
+  const user = (input: StepFact['input'], fallback?: string): StepFact => ({ ...step(input, fallback, '#f-user'), seq: 2 });
+  const names = (input: GradeInput) => failed(challenge.grade(input)).filter((n) => n !== 'input:username-os');
 
   it('passes a password typed by the node\'s own keyboard at a person\'s pace', () => {
     const checks = challenge.grade({ ...signedIn({ keys: 12, gap: 82 }), steps: [step('os')] });
-    expect(checks.filter((c) => c.name.startsWith('input:')).map((c) => [c.name, c.pass])).toEqual([['input:password-os', true], ['input:human-timing', true]]);
+    expect(checks.filter((c) => c.name.startsWith('input:')).map((c) => [c.name, c.pass])).toEqual([['input:password-os', true], ['input:human-timing', true], ['input:username-os', false]]);
     expect(checks.find((c) => c.name === 'input:human-timing')!.detail).toBe("12 trusted key press(es), median 82 ms apart (a person's pace)");
   });
 
@@ -1672,14 +1673,30 @@ describe('input-method checks on a node (E61.7, #1392)', () => {
 
   it('marks every input: check unsupported, neither passed nor failed, on a benchmark without os_input', () => {
     const checks = challenge.grade({ ...signedIn({ keys: 12, gap: 0 }), steps: [step('keys', 'field_not_focused')] });
-    expect(failed(checks)).toEqual(['input:password-os', 'input:human-timing']);
+    expect(failed(checks)).toEqual(['input:password-os', 'input:human-timing', 'input:username-os']);
     const gated = gateInputChecks(checks, false);
     expect(failed(gated)).toEqual([]);
-    expect(gated.filter((c) => c.unsupported).map((c) => c.name)).toEqual(['input:password-os', 'input:human-timing']);
+    expect(gated.filter((c) => c.unsupported).map((c) => c.name)).toEqual(['input:password-os', 'input:human-timing', 'input:username-os']);
     expect(gated.find((c) => c.unsupported)!.detail).toBe(OS_INPUT_MISSING);
     expect(gateInputChecks(checks, true)).toEqual(checks);
     // Only an unattended node on its own desktop types with its own keyboard and mouse.
     expect([osInputOf({ mode: 'unattended', desktop: true }), osInputOf({ mode: 'attended', desktop: true }), osInputOf({ mode: 'unattended', desktop: false }), osInputOf(null)]).toEqual([true, false, false, false]);
+  });
+
+  // E61.20 (#1487): owner run f8c06da9. The username field's focus trap: two real clicks never leave it focused, so before the fix the
+  // username fell back to the browser's keys; with it the node focuses the field by script and types it with its own keyboard.
+  it('grades input:username-os from the step that typed the username: the node keyboard passes, a fallback fails', () => {
+    const check = (steps: StepFact[]) => challenge.grade({ ...signedIn({ keys: 12, gap: 82 }), steps: [...steps, step('os')] }).find((c) => c.name === 'input:username-os')!;
+    expect(check([user('os')])).toMatchObject({ pass: true, detail: "the username reached the page through the node's own keyboard" });
+    expect(check([user('keys', 'field_not_focused')])).toMatchObject({ pass: false, detail: "the username reached the page as keys, not the node's keyboard: field_not_focused" });
+    expect(check([])).toMatchObject({ pass: false, detail: 'no step typed into the username field' });
+  });
+
+  it('puts the focus trap on the username field of the sign-in page, pointing at an element that can take the focus', () => {
+    const r = challenge.site.handle({ method: 'GET', path: 'login', segments: ['login'], query: {}, body: {}, uploads: [], root: './', seed, state: challenge.setup(seed), now: 0 });
+    const page = r.kind === 'page' ? r.view.body.__html : '';
+    expect(page).toMatch(/<input id="f-user"[^>]*data-focus-trap="#trap-note"/);
+    expect(page).toContain('<p id="trap-note" tabindex="-1">');
   });
 
   it('keeps the late focus within the node\'s 1.5 s wait for a field\'s focus (#1379), for every seed', () => {

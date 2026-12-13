@@ -202,7 +202,7 @@ export class FabricSession {
     return { rpId: String(r.rp_id ?? ''), userName: String(r.user_name ?? '') };
   }
 
-  async typeFromProvider(sessionId: string, opts: TypeFromProviderOptions): Promise<{ typed: true; method?: TypedInputMethod; osFallback?: string }> {
+  async typeFromProvider(sessionId: string, opts: TypeFromProviderOptions): Promise<{ typed: true; method?: TypedInputMethod; osFallback?: string; focusByScript?: true }> {
     const op = await this.act(
       sessionId,
       {
@@ -218,12 +218,13 @@ export class FabricSession {
       opts.timeoutMs,
       { waitForTakeover: opts.waitForTakeover },
     );
-    const r = secretsResult(op) as { method?: unknown; os_fallback?: unknown };
+    const r = secretsResult(op) as { method?: unknown; os_fallback?: unknown; focus?: unknown };
     // E59.13 (#1321): how the node typed it, one of the known words (an older fabric or node reports none).
     // #1369: why the node's own keyboard was not used, its short code only (`pointer:…` → `pointer`): nothing after the code, which may
     // quote the browser, reaches a step.
     const fallback = typeof r?.os_fallback === 'string' ? /^[a-z_]{1,40}/.exec(r.os_fallback)?.[0] : undefined;
-    return { typed: true, ...(isTypedInputMethod(r?.method) ? { method: r.method } : {}), ...(fallback ? { osFallback: fallback } : {}) };
+    // #1487: the node gave the field its focus by script (a focus trap) and still typed with its own keyboard.
+    return { typed: true, ...(isTypedInputMethod(r?.method) ? { method: r.method } : {}), ...(fallback ? { osFallback: fallback } : {}), ...(r?.focus === 'script' ? { focusByScript: true as const } : {}) };
   }
 
   /**

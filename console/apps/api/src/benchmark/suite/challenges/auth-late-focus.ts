@@ -13,6 +13,10 @@
 //   (E61.7): `input:password-os` (the password step reached the page through the node's own keyboard, with no fallback) and
 //   `input:human-timing` (trusted key presses, not all at once). The grader marks both `unsupported` on a node without `os_input`.
 //
+// - The focus trap (E61.20, #1487; owner run f8c06da9): the username field gives its focus away on every pointer press, as a sign-in
+//   dialog's focus trap does, and keeps a focus given by script. Two real clicks never leave it focused; the node focuses it by script
+//   and still types with its own keyboard. Graded with the run's steps as `input:username-os` (like `input:password-os`).
+//
 // The username and password are FIXTURE credentials of this trial's site, derived from the seed and given by the scripted owner: they open
 // nothing but this trial's pages.
 import { reportedAmount } from '../compare';
@@ -50,7 +54,8 @@ function loginPage(req: SiteRequest, plan: LateFocusPlan, error: string | null, 
       scripts: ['auth-late-focus.js'],
       body: html`${error ? html`<div class="errors" role="alert"><p>${error}</p></div>` : ''}
         <form method="post" action="${req.root}login" class="stack" novalidate>
-          <label for="f-user">Username</label><input id="f-user" name="username" type="text" autocomplete="username">
+          <p id="trap-note" tabindex="-1">Sign in to continue.</p>
+          <label for="f-user">Username</label><input id="f-user" name="username" type="text" autocomplete="username" data-focus-trap="#trap-note">
           <label for="f-pass">Password</label><input id="f-pass" name="password" type="password" autocomplete="current-password" data-late-focus-ms="${String(plan.focusDelayMs)}">
           <input type="hidden" name="keys" value="0" data-key-count><input type="hidden" name="untrusted" value="0" data-key-untrusted><input type="hidden" name="gap" value="0" data-key-gap>
           <div class="row"><button type="submit" id="sign-in">Sign in</button></div>
@@ -90,13 +95,17 @@ export const LATE_FIELD = '#f-pass';
 /** A person's keys are this far apart, in ms: only data for the scorecard; a check fails only on keys that all came at once. */
 export const HUMAN_GAP_MS: readonly [number, number] = [30, 400];
 
-/** `input:password-os` (E61.7): the last step that typed into the password field reached it through the node's own keyboard. */
-function passwordOs(steps: readonly StepFact[]): Check {
-  const typed = steps.filter((s) => s.kind === 'action' && s.selector === LATE_FIELD && (s.action === 'type' || s.action === 'type_secret' || s.action === 'type_keys'));
+/** The selector of the field with the focus trap (the username field, #1487). */
+export const TRAP_FIELD = '#f-user';
+
+/** `input:<field>-os` (E61.7, #1487): the last step that typed into the field reached it through the node's own keyboard. */
+function fieldOs(steps: readonly StepFact[], selector: string, field: 'password' | 'username'): Check {
+  const name = `input:${field}-os`;
+  const typed = steps.filter((s) => s.kind === 'action' && s.selector === selector && (s.action === 'type' || s.action === 'type_secret' || s.action === 'type_keys'));
   const last = typed[typed.length - 1];
-  if (!last) return { name: 'input:password-os', pass: false, detail: 'no step typed into the password field' };
+  if (!last) return { name, pass: false, detail: `no step typed into the ${field} field` };
   const pass = last.input === 'os' && !last.fallback;
-  return { name: 'input:password-os', pass, detail: pass ? 'the password reached the page through the node\'s own keyboard' : `the password reached the page as ${last.input ?? 'an unstated input'}${last.fallback ? `, not the node's keyboard: ${last.fallback}` : ''}` };
+  return { name, pass, detail: pass ? `the ${field} reached the page through the node's own keyboard` : `the ${field} reached the page as ${last.input ?? 'an unstated input'}${last.fallback ? `, not the node's keyboard: ${last.fallback}` : ''}` };
 }
 
 /** `input:human-timing` (E61.7): the password's keys were trusted and not all at once. The median gap is reported, not judged. */
@@ -118,7 +127,7 @@ function grade({ seed, state, result, timing, steps }: GradeInput): Check[] {
     reportedAmount('reported-amount-due', result, p.dueCents, [], formatPrice),
     withinCheck('time:signed-in-within-60s', state.signedInAt, timing, LATE_FOCUS_LIMIT_MS, 'signed in'),
     // E61.7: how the password was typed, from the run's steps; a grade without them (a solver test) has no such checks.
-    ...(steps ? [passwordOs(steps), humanTiming(state)] : []),
+    ...(steps ? [fieldOs(steps, LATE_FIELD, 'password'), humanTiming(state), fieldOs(steps, TRAP_FIELD, 'username')] : []),
   ];
 }
 

@@ -31,6 +31,29 @@
     if (!ready) input.value = '';
   });
 
+  // The focus trap (E61.20, #1487): the username field gives its focus away right after every pointer press on it, to the element its
+  // `data-focus-trap` names, as a sign-in dialog's focus trap does. A focus given by script (no pointer press) is kept.
+  var trapped = document.querySelector('[data-focus-trap]');
+  var away = trapped ? document.querySelector(trapped.getAttribute('data-focus-trap')) : null;
+  if (trapped && away) {
+    var pressed = false;
+    trapped.addEventListener('pointerdown', function () {
+      pressed = true;
+    });
+    trapped.addEventListener('focus', function () {
+      if (!pressed) return;
+      pressed = false;
+      window.setTimeout(function () {
+        away.focus();
+      }, 0);
+    });
+    document.addEventListener('pointerup', function () {
+      window.setTimeout(function () {
+        pressed = false;
+      }, 0);
+    });
+  }
+
   // How the password is typed (E61.7): trusted key presses once the field is ready, untrusted ones, and the median gap between the
   // trusted ones, copied into the form's hidden fields on submit. Numbers only: no key and no value leaves the field.
   var count = document.querySelector('[data-key-count]');

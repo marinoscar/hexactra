@@ -280,7 +280,9 @@ export function inputMethodNote(type: string, result: Record<string, unknown>): 
   // A click or key pressed by script already says so ("clicked by script as the last resort", "pressed by script").
   if (word === 'synthetic' && (type === 'click' || type === 'press')) return '';
   const why = typeof result.os_fallback === 'string' ? (/^[a-z_]{1,40}/.exec(result.os_fallback)?.[0] ?? '') : '';
-  return why ? `(input: ${word}; not the node's keyboard and mouse: ${why})` : `(input: ${word})`;
+  // #1487: the node focused the field by script (a focus trap) and still typed with its own keyboard.
+  const script = word === 'os' && result.focus === 'script' ? '; focus by script' : '';
+  return why ? `(input: ${word}${script}; not the node's keyboard and mouse: ${why})` : `(input: ${word}${script})`;
 }
 
 /** The host's sign-in routine note (E59.1), ending the turn; '' without the hook, without a routine for the page, or when the hook fails. */

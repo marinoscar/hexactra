@@ -27,7 +27,7 @@ import { isGoogleAccountsUrl, reportSignin } from './signin.js';
 import { MASK_ID, MASK_UNAVAILABLE, MAX_MASK_BOXES, loadSensitivePatterns, maskText, pageClearMask, pageMask, pageNextFrame, type MaskPattern } from './mask.js';
 import { pageWebauthnArm, pageWebauthnPending, pageWebauthnResolve, type BuiltCredential } from './webauthn.js';
 import { rememberTyped, scrubTyped } from './typed-secrets.js';
-import { geometryKey, pageOsArm, pageOsCheck, pageOsDisarm, screenPoint, screenScale, type PageGeometry } from './os-input.js';
+import { geometryKey, pageOsArm, pageOsCheck, pageOsDisarm, pageOsFocus, screenPoint, screenScale, type PageGeometry } from './os-input.js';
 import { own, readSessionId, sessionClosed, startSessionTabs } from './session-tabs.js';
 import {
   cancelDownload,
@@ -107,12 +107,15 @@ export type RemoteAction =
  *   the screen's scale and the window's geometry key, so the agent can learn the viewport's exact place from a mouse event (E59.15).
  * - `os_check`: the origin guard, whether the tab is in front, whether the pointer reached the target, whether the field has the focus;
  *   with `landed`, what the field holds now (flags only), as a trusted typing checks it.
+ * - `os_focus`: the origin guard, then the field's focus by script, once (#1487): only after two real clicks did not focus it (a focus
+ *   trap). No key, no value read; the node still types with its own keyboard.
  * - `os_end`: the debugger may attach again; `quiet_ms`: screenshots of this tab keep off the debugger that long (the sign-in goes on).
  */
 export type OsAction =
   | { type: 'os_begin'; tab_id?: number; expect_origin?: string; sensitive?: boolean; remember?: string }
   | { type: 'os_target'; tab_id?: number; selector?: string; x?: number; y?: number; expect_origin?: string }
   | { type: 'os_check'; tab_id?: number; selector?: string; expect_origin?: string; after_typing?: boolean; focus?: boolean; landed?: { text: string; clear: boolean } }
+  | { type: 'os_focus'; tab_id?: number; selector: string; expect_origin?: string }
   | { type: 'os_end'; tab_id?: number; quiet_ms?: number };
 
 /** How long an armed tab holds its next WebAuthn request for the control plane (E47.4). */
@@ -2121,6 +2124,14 @@ async function osStep(action: OsAction, deadline: number): Promise<unknown> {
       }
       return out;
     }
+    case 'os_focus': {
+      assertTabOrigin(tab, action.expect_origin);
+      if (typeof action.selector !== 'string' || !action.selector) throw new ActionError('os_focus needs a selector');
+      const r = (await inPage(tabId, pageOsFocus, [action.selector]).catch(() => ({ found: false, focused: false }))) as { found: boolean; focused: boolean };
+      // As the focus check before every key reads it (frames included).
+      const focused = r.found ? ((await inPage(tabId, pageTypeFocused, [action.selector]).catch(() => ({ focused: false }))) as { focused: boolean }).focused : false;
+      return { found: r.found, focused };
+    }
     case 'os_end': {
       await inPage(tabId, pageOsDisarm, []).catch(() => undefined);
       const during = cdp.release(tabId);
@@ -2523,6 +2534,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     case 'os_begin':
     case 'os_target':
     case 'os_check':
+    case 'os_focus':
     case 'os_end':
       return osStep(action, deadline);
     default:
