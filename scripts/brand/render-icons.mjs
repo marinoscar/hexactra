@@ -157,3 +157,21 @@ for (const { from, out } of vectors) {
   copyFileSync(join(BRAND, from), ensureDir(out));
   console.log(`copied ${out}`);
 }
+
+// favicon.ico (#1482): the 32 px PNG wrapped in an ICO container, so `/favicon.ico` is an image
+// (favicon fetchers, hosted MCP clients' connector lists) rather than the web app's fallback page.
+const icoFrom = (png) => {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(1, 4); // one image
+  const entry = Buffer.alloc(16);
+  entry[0] = png.readUInt32BE(16); // width (PNG IHDR)
+  entry[1] = png.readUInt32BE(20); // height
+  entry.writeUInt16LE(1, 4); // colour planes
+  entry.writeUInt16LE(32, 6); // bits per pixel
+  entry.writeUInt32LE(png.length, 8);
+  entry.writeUInt32LE(header.length + entry.length, 12);
+  return Buffer.concat([header, entry, png]);
+};
+writeFileSync(ensureDir('console/apps/web/public/favicon.ico'), icoFrom(readFileSync(join(ROOT, 'console/apps/web/public/icons/favicon-32.png'))));
+console.log('wrote console/apps/web/public/favicon.ico (32px)');
