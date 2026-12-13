@@ -669,6 +669,7 @@ Every closed issue of epics E52, E55, E58 and E59 that cites an owner run, read 
 | [#1383](https://github.com/marinoscar/hexactra/issues/1383) | `85f8ad67` | A checkbox the run ticked was clicked again, which unticked it | Covered: `auth-remember-device` |
 | [#1480](https://github.com/marinoscar/hexactra/issues/1480) | `ec1b923e`, `f6ac3ddc`, `c6b48216`, `3b7b6edb` | A sign-in whose page never changed after submit waited 3 minutes twice before the run ended | Not benchmarkable: the shorter wait applies only to a sign-in with a saved login, and a trial has none (isolated, E56); covered by the package tests `busy-signin.spec.ts` and `busy-static.spec.ts` |
 | [#1485](https://github.com/marinoscar/hexactra/issues/1485) | `f8c06da9` | A sign-in submitted by a click by position was learned as a routine that types the login and stops, so every replay missed | Not benchmarkable: a sign-in routine is learned only from a run with a saved login and the Knowledge Graph on, and a trial has neither (isolated, E56); covered by the package tests in `packages/hexactra-kgraph/test/sign-in.spec.ts` |
+| [#1486](https://github.com/marinoscar/hexactra/issues/1486) | `f8c06da9` | The sign-in was submitted by a click by position, so no usable routine could be learned from the run | Not benchmarkable, for the same reason as #1485 (a saved login and the Knowledge Graph, which a trial lacks); covered by the package tests in `packages/hexactra-kgraph/test/sign-in.spec.ts`, including the run's own step order |
 
 ## Suite changelog
 

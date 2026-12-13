@@ -105,6 +105,75 @@ describe('learning a sign-in routine from a clean run', () => {
     expect(learnSignInRoutine({ site: 'marriott.com', login: 'www.marriott.com', steps })).toEqual({ ok: false, reason: NEVER_SUBMITS });
   });
 
+  // E61.19 (#1486): the same run, as recorded. The position click right after the unsubmitted typing was answered by a page load, then the
+  // code method, the send button and the emailed code followed: the click is learned as the typing's own submit (Enter), never as a position.
+  it('learns a position click that submitted the typed login as the login\'s own submit', () => {
+    const steps = [
+      step(1, 'plan', 'plan'),
+      step(2, 'action', 'saved_logins', {}),
+      step(3, 'action', 'sign_in_with_saved_login', { submit: false, username_selector: '#\\:r9\\:-email', password_selector: '#\\:r9\\:-password' }),
+      step(4, 'note', 'sign_in_routine', {}, false),
+      step(5, 'plan', 'plan'),
+      step(6, 'action', 'click_at', { x: 1551, y: 738 }),
+      step(7, 'note', 'busy_wait', {}, true, 'Waited 2 s for the page to finish loading.'),
+      step(8, 'action', 'text', { selector: 'body' }),
+      step(9, 'action', 'click', { selector: '#email' }),
+      step(10, 'action', 'click', { selector: 'button[data-testid="send-code-btn"]' }),
+      step(11, 'note', 'busy_wait', {}, true, 'Waited 2 s for the page to finish loading.'),
+      step(12, 'action', 'type_email_code', { submit: true, selector: 'input' }),
+      step(13, 'action', 'click_at', { x: 1685, y: 575 }),
+      step(14, 'action', 'click', { selector: 'button[data-testid="verify-button"]' }),
+    ];
+    const r = learned({ site: 'marriott.com', login: 'www.marriott.com', steps });
+    expect(r.steps.map((s) => [s.kind, s.kind === 'click' ? s.role : s.submit])).toEqual([
+      ['login', true],
+      ['click', 'code_method'],
+      ['click', 'send_code'],
+      ['email_code', true],
+    ]);
+    expect(r.code).toBe('email');
+    expect(checkSignInRoutine(r)).toEqual([]);
+    // No coordinate reaches the routine.
+    expect(JSON.stringify(r)).not.toMatch(/1551|738|click_at|"x"|"y"/);
+  });
+
+  it('learns a position click straight into an emailed code as the submit; a click by mark counts the same', () => {
+    const steps = [
+      step(1, 'action', 'sign_in_with_saved_login', { submit: false, username_selector: '#user', password_selector: '#pass' }),
+      step(2, 'action', 'click_mark', { mark: 7 }),
+      step(3, 'action', 'type_email_code', { submit: true, selector: '#otp' }),
+    ];
+    const r = learned({ site: 'example.com', login: 'Example', steps });
+    expect(r.steps[0]).toMatchObject({ kind: 'login', submit: true });
+    expect(r.steps).toHaveLength(2);
+  });
+
+  it.each([
+    ['no page load and no code after it', [step(3, 'action', 'text', { selector: 'body' }), step(4, 'action', 'click', { selector: '#payNow' })]],
+    ['a page load that did not finish', [step(3, 'note', 'busy_wait', {}, false, 'Waited 180 s for the page to finish loading.')]],
+    ['a code step that failed', [step(3, 'action', 'type_email_code', { selector: '#otp' }, false)]],
+    ['a click that did not work', []],
+  ])('does not learn a position click as the submit with %s', (name, after) => {
+    const ok = name !== 'a click that did not work';
+    const steps = [
+      step(1, 'action', 'sign_in_with_saved_login', { submit: false, username_selector: '#user', password_selector: '#pass' }),
+      step(2, 'action', 'click_at', { x: 10, y: 20 }, ok),
+      ...(ok ? after : [step(3, 'note', 'busy_wait', {}, true, 'Waited 2 s for the page to finish loading.')]),
+    ];
+    expect(learnSignInRoutine({ site: 'example.com', login: 'Example', steps }).ok).toBe(false);
+  });
+
+  it('does not learn a position click as the submit when another action came between the typing and it', () => {
+    const steps = [
+      step(1, 'action', 'sign_in_with_saved_login', { submit: false, username_selector: '#user', password_selector: '#pass' }),
+      step(2, 'action', 'click', { selector: '#continue' }),
+      step(3, 'action', 'click_at', { x: 10, y: 20 }),
+      step(4, 'note', 'busy_wait', {}, true, 'Waited 2 s for the page to finish loading.'),
+    ];
+    const r = learned({ site: 'example.com', login: 'Example', steps });
+    expect(r.steps).toEqual([expect.objectContaining({ kind: 'login', submit: false }), expect.objectContaining({ kind: 'click', role: 'continue' })]);
+  });
+
   it('a password typed without a submit is fine when a sign-in click or a code follows it; only a stay box after it is not', () => {
     const base: SignInRoutine = learned(fixture('marriott.steps.json'));
     expect(checkSignInRoutine(base)).toEqual([]);
