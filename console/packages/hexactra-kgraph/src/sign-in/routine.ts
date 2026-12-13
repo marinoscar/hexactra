@@ -151,7 +151,7 @@ export function selectorCandidates(selector: string, field: 'username' | 'passwo
 // Learning
 
 const READS = new Set(['saved_logins', 'elements', 'text', 'look', 'evaluate', 'wait_for', 'observe_elements', 'read_text', 'screenshot', 'connections_list', 'mail_search', 'mail_read', 'site_facts', 'skill_read', 'memory_recall']);
-const NOTE_KINDS = new Set(['note', 'observe', 'routing', 'browser', 'guidance']);
+const NOTE_KINDS = new Set(['note', 'observe', 'routing', 'browser', 'guidance', 'plan']);
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
@@ -176,7 +176,9 @@ export function learnSignInRoutine(input: { site: string; login: string | null; 
   let typedPassword = false;
   let code: SignInRoutine['code'] = 'none';
   let waited = 0;
-  for (const s of steps.slice(first)) {
+  const rest = steps.slice(first);
+  let lastWasUnsubmittedPassword = false;
+  for (const [i, s] of rest.entries()) {
     if (s.kind === 'handoff') {
       // A question after the sign-in (a payment, a choice) is the run's own business: the sign-in had ended.
       if (typedPassword) break;
@@ -195,6 +197,8 @@ export function learnSignInRoutine(input: { site: string; login: string | null; 
     }
     const action = s.action ?? '';
     if (READS.has(action)) continue;
+    const afterUnsubmitted = lastWasUnsubmittedPassword;
+    lastWasUnsubmittedPassword = false;
     const args = s.args ?? {};
     const signInStep = action === 'sign_in_with_saved_login' || action === 'type_email_code' || action === 'type_saved_code';
     if (!s.ok) {
@@ -214,6 +218,7 @@ export function learnSignInRoutine(input: { site: string; login: string | null; 
       else if (user) out.push({ kind: 'username', selectors: selectorCandidates(user, 'username'), submit });
       else out.push({ kind: 'password', selectors: selectorCandidates(pass!, 'password'), submit });
       if (pass) typedPassword = true;
+      lastWasUnsubmittedPassword = pass !== null && !submit;
       continue;
     }
     if (action === 'type_email_code' || action === 'type_saved_code') {
@@ -235,6 +240,13 @@ export function learnSignInRoutine(input: { site: string; login: string | null; 
       out.push({ kind: 'click', selectors: selectorCandidates(sel, null), role });
       continue;
     }
+    // A click by position or by mark right after a password typed without Enter, that the page answered by loading or by asking for a code,
+    // submitted the sign-in: it is learned as the typing's own submit (Enter), never as a position (#1486). Server-recorded facts only.
+    if ((action === 'click_at' || action === 'click_mark') && afterUnsubmitted && submittedByClick(rest, i)) {
+      const typing = out[out.length - 1]!;
+      out[out.length - 1] = { ...typing, submit: true };
+      continue;
+    }
     // Anything else (typed text, a click by position, a key, a navigation, a script, another account's tool): the sign-in ended before it, or
     // the run did something during it that a routine cannot repeat.
     if (typedPassword) break;
@@ -253,6 +265,18 @@ export function learnSignInRoutine(input: { site: string; login: string | null; 
   };
   const problems = routineProblems(routine);
   return problems.length ? { ok: false, reason: problems[0]! } : { ok: true, routine };
+}
+
+/** Whether the step after `rest[i]` shows a submitted sign-in: a page load that finished, or a code step. Reads and notes are skipped. */
+function submittedByClick(rest: readonly RecordedStep[], i: number): boolean {
+  for (const n of rest.slice(i + 1)) {
+    if (n.kind === 'note' && n.action === 'busy_wait') return n.ok === true;
+    if (NOTE_KINDS.has(n.kind)) continue;
+    if (n.kind !== 'action') return false;
+    if (READS.has(n.action ?? '')) continue;
+    return n.ok === true && (n.action === 'type_email_code' || n.action === 'type_saved_code');
+  }
+  return false;
 }
 
 /** What makes a routine unusable, in words; empty when it is fine. The structural rules only (the host adds its sensitive-value check). Pure. */

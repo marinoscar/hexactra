@@ -22,7 +22,7 @@ At the end of a run that **succeeded** and signed in with a **saved login**, fro
 
 - no question to you before the sign-in ended (a run you had to help sign in teaches nothing);
 - every step of it worked, and the page did not keep loading;
-- nothing but saved-login typing, codes and sign-in clicks: no typed text, no click by position, no navigation, no repeated password, no harness retry;
+- nothing but saved-login typing, codes and sign-in clicks: no typed text, no click by position, no navigation, no repeated password, no harness retry. One exception: a click by position (or by mark) right after the password was typed without Enter, that the page answered by finishing a load or with a code step, submitted the sign-in; it is learned as the typing's own Enter, never as a position (#1486). Plan updates in between are ignored;
 - every click's selector reads as a sign-in control (continue, sign in, verify, keep me signed in, send the code, skip). A selector with a payment, send, delete, cancel, allow or sign-out word is refused.
 - it submits: after the last saved-login typing, either the typing pressed Enter, or a code step or a sign-in click (continue, sign in, verify, choose the code method, send the code) follows. A sign-in that a click by position submitted would end on typing a routine cannot get past, so it is not learned (#1485).
 
