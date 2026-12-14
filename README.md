@@ -19,7 +19,7 @@
   <a href="docs/promo/hexactra-teaser-vertical.mp4">vertical teaser</a>
 </p>
 
-**Hexactra acts as you.** It uses your browser, your accounts, your files and (planned) your phone, the way you would, under your control, from any AI assistant. It is a self-hosted personal agent with its owner's powers: your digital self. It picks the right capability for each job, learns a task once so the next run is faster and cheaper, and lets you watch and stop every step.
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone, the way you would, under your control, from any AI assistant. It is a self-hosted personal agent with its owner's powers: your digital self. It picks the right capability for each job, learns a task once so the next run is faster and cheaper, and lets you watch and stop every step.
 
 **What it can do:**
 
@@ -27,7 +27,7 @@
 2. **Accounts:** your Google and Microsoft mail, calendar, documents, sheets and Drive, and the MCP tools you add.
 3. **Files:** download, read, write and upload files, kept for a day.
 4. **Web search:** search and read public pages without opening the browser.
-5. **Phone:** place a call for you and report back (planned, epic E64 [#1503](https://github.com/marinoscar/hexactra/issues/1503)).
+5. **Phone:** place a call for you in English or Spanish and report back (epic E64 [#1503](https://github.com/marinoscar/hexactra/issues/1503); built and tested against fakes, not yet proven on a real call; [owner guide](console/docs/phone-calls.md)).
 
 **Three ways to use it:**
 
