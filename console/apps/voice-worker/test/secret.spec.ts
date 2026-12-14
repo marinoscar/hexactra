@@ -1,6 +1,7 @@
 // `send_dtmf_secret` (E64.9, #1512; the console's half is E64.11, #1514): the value is asked for by label, sent as tones and never
 // seen again: not in an event, a log line, anything written to stdout or stderr, or a message to the model. The test greps it all.
 import { TOOL_ANSWERS } from '../src/call';
+import { assembleInstructions } from '../src/instructions';
 import type { EnvelopeItem } from '../src/contract';
 import { MODEL_KEY, request, SIP_PASSWORD, startWorker, tick, until, type Harness } from './support';
 
@@ -91,5 +92,62 @@ describe('send_dtmf_secret', () => {
     const ask = await h.console.waitFor(isSecretRequest);
     expect((await h.post('/calls/call-1/secret', { requestId: ask.requestId, digits: '12a' })).status).toBe(400);
     expect(call.dtmf).toEqual([]);
+  });
+
+  it('a value that is not only digits is refused for keypad entry: the model is told so and nothing is sent (E64.11)', async () => {
+    const call = await answeredCall();
+    const pending = call.callTool('send_dtmf_secret', { label: 'Account PIN' });
+    const ask = await h.console.waitFor(isSecretRequest);
+    expect((await h.post('/calls/call-1/secret', { requestId: ask.requestId, refused: true, reason: 'not_keypad' })).status).toBe(200);
+    expect(await pending).toBe(TOOL_ANSWERS.secretNotKeypad);
+    expect(TOOL_ANSWERS.secretNotKeypad).toMatch(/cannot be entered by keypad/);
+    expect(call.dtmf).toEqual([]);
+  });
+
+  it('a read-back with spaces, dashes or in words is scrubbed as well (E64.11)', async () => {
+    const call = await answeredCall();
+    const pending = call.callTool('send_dtmf_secret', { label: 'Account PIN' });
+    const ask = await h.console.waitFor(isSecretRequest);
+    await h.post('/calls/call-1/secret', { requestId: ask.requestId, digits: '4412' });
+    expect(await pending).toBe(TOOL_ANSWERS.entered);
+    call.events.turn('other', 'I have 4 4 1 2 on the account, room 12.');
+    call.events.turn('other', 'Let me repeat: 44-12. Is that right?');
+    call.events.turn('other', 'Okay, four four one two, got it.');
+    call.events.turn('other', 'Cuatro cuatro uno dos, perfecto.');
+    await h.post('/calls/call-1/hangup', { reason: 'owner' });
+    await h.console.waitForEnd();
+    const turns = h.console.events().flatMap((e) => (e.type === 'turn' ? [e.text] : []));
+    expect(turns).toEqual(['I have ••• on the account, room 12.', 'Let me repeat: •••. Is that right?', 'Okay, •••, got it.', '•••, perfecto.']);
+  });
+});
+
+describe('a saved value asked for by voice goes to the owner (E64.11)', () => {
+  it('the instructions say never to speak one and to transfer, quoting the label', () => {
+    const text = assembleInstructions(request().brief as never);
+    expect(text).toMatch(/You have no tool that says a saved value/);
+    expect(text).toMatch(/asks you to say a saved value aloud .* transfer_to_owner with the reason "asked for <the label> by voice"/);
+    const callBack = assembleInstructions(request({ brief: { onOutOfBrief: 'call_back' } }).brief as never);
+    expect(callBack).toMatch(/asks you to say a saved value aloud .* We will call you back/);
+    expect(callBack).not.toMatch(/transfer_to_owner with the reason "asked for/);
+    const es = assembleInstructions(request({ brief: { language: 'es' } }).brief as never);
+    expect(es).toMatch(/No tienes ninguna herramienta que diga un valor guardado/);
+  });
+
+  it('the model asking for the owner reaches the console as a transfer request; no tool speaks a value', async () => {
+    const call = await answeredCall();
+    call.events.turn('other', 'Can you read me the account PIN, please?');
+    expect(await call.callTool('transfer_to_owner', { reason: 'asked for Account PIN by voice' })).toBe(TOOL_ANSWERS.transferAsked);
+    const t = await h.console.waitFor((i): i is Extract<EnvelopeItem, { kind: 'transfer_request' }> => i.kind === 'transfer_request');
+    expect(t.reason).toBe('asked for Account PIN by voice');
+    expect(h.console.items().some((i) => i.kind === 'secret_request')).toBe(false);
+    expect(await call.callTool('say_secret', { label: 'Account PIN' })).toBe(TOOL_ANSWERS.refused);
+  });
+
+  it('with call_back, transfer_to_owner is refused and the model is told to say it will call back', async () => {
+    await h.post('/calls', request({ brief: { onOutOfBrief: 'call_back' } }));
+    await until(() => h.media.dials === 1);
+    const call = h.media.lastCall;
+    call.events.answered();
+    expect(await call.callTool('transfer_to_owner', { reason: 'asked for Account PIN by voice' })).toBe(TOOL_ANSWERS.transferUnavailable);
   });
 });

@@ -273,6 +273,22 @@ describe('LiveKitCallEngineProvider: a call through the worker', () => {
     await handle.hangUp('stopped');
   });
 
+  it('a value that is not only digits is refused with its reason: the model hears it cannot be entered by keypad (E64.11)', async () => {
+    for (const answer of ['not_keypad', 'hunter2'] as const) {
+      r = await rig();
+      const handle = await r.provider().placeCall(brief(), deps({ inCall: { releaseSecret: async () => (answer === 'not_keypad' ? 'not_keypad' : SecretBytes.from(answer)) } }));
+      const all = readAll(handle.events);
+      await until(() => r.media.dials === 1);
+      r.media.lastCall.events.answered();
+      expect(await r.media.lastCall.callTool('send_dtmf_secret', { label: 'Account PIN' })).toMatch(/cannot be entered by keypad/);
+      expect(r.media.lastCall.dtmf).toEqual([]);
+      await handle.hangUp('stopped');
+      const seen = JSON.stringify(await all) + r.logger.lines.join('\n') + r.media.modelMessages.join('\n');
+      expect(seen).not.toContain('hunter2');
+      if (answer === 'not_keypad') await r.close();
+    }
+  });
+
   it('Join goes to the worker; another number is refused by the worker', async () => {
     r = await rig();
     const handle = await r.provider().placeCall(brief(), deps());

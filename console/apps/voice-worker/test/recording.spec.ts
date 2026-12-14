@@ -140,6 +140,31 @@ describe('with record on', () => {
   });
 });
 
+describe('a secret typed while recording (E64.11)', () => {
+  it('goes to the line as tones only: no part, complete or request of the recording carries it as text, and the read-back turn is scrubbed', async () => {
+    const SECRET = '90817243#';
+    const call = await answered({ record: true });
+    await until(() => call.recordingStarted);
+    call.audio(pcm(1000, 5));
+    const pending = call.callTool('send_dtmf_secret', { label: 'Account PIN' });
+    const ask = await h.console.waitFor((i): i is Extract<typeof i, { kind: 'secret_request' }> => i.kind === 'secret_request');
+    expect((await h.post('/calls/call-1/secret', { requestId: ask.requestId, digits: SECRET })).status).toBe(200);
+    await pending;
+    expect(call.dtmf).toEqual([SECRET]);
+    call.events.turn('other', `I have ${SECRET} on file.`);
+    call.audio(pcm(1000, 6));
+    call.events.closed('remote_hangup');
+    await h.console.waitForEnd();
+    await h.recordings.waitForComplete();
+    // The recording is the line's audio, as the adapter mixed it (tones included, as every frame is kept: run-recordings decision);
+    // the worker itself never writes a value into it, nor into a part's request or the completion.
+    expect(h.recordings.bytes()).toEqual(Buffer.concat([pcm(1000, 5), pcm(1000, 6)]));
+    const sent = [...h.recordings.urls, ...h.recordings.tokens, JSON.stringify(h.recordings.completes), h.recordings.bytes().toString('latin1')].join('\n');
+    expect(sent).not.toContain('90817243');
+    expect(h.console.raw.join('\n')).not.toContain('90817243');
+  });
+});
+
 describe('a recorder error never changes the call', () => {
   it('a line that cannot be said: nothing is recorded, the call goes on', async () => {
     h = await startWorker(FAST);
