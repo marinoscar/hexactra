@@ -4,7 +4,7 @@ The Hexactra voice toolset for [`@marinoscar/hexactra-agent`](../hexactra-agent/
 
 - **Tool** (`/tools`): `phone_call` (`{ to, goal, facts, language }`): one call, placed through the host's `VoicePort`. The whole call is one tool call: it goes through `executeTool` and is **commit-class** (`commits: true`), so its step is written as an intent before the port is asked.
 - **Family** (`/families`): `phoneFamily` ("The phone", rank 40) with its own how-to, `HOW_TO_CALL`. The how-to is emitted only when `phone_call` is offered, so a run without the phone reads none of it.
-- **Gate** (`/gates`): `phoneNumberGate` (`phone_number`): only a number the owner gave (`ctx.ext.voice.givenNumbers`) is dialled; United States only; emergency and service numbers (911, 988, every N11) and premium-rate numbers (1-900, 1-976) are refused; a task's non-empty `allowedNumbers` binds; a number whose earlier call in the run has an unknown outcome is not dialled again. Refusal code `NUMBER_REFUSED`, with a sentence the model can read. `checkPhoneNumber` is the same rule as a pure function.
+- **Gate** (`/gates`): `phoneNumberGate` (`phone_number`): only a number the owner gave (`ctx.ext.voice.givenNumbers`) is dialled; United States only; emergency and service numbers (911, 988, every N11) and premium-rate numbers (1-900, 1-976) are refused; a task's non-empty `allowedNumbers` binds; a number whose earlier call in the run has an unknown outcome is not dialled on its own: the owner is asked once (an `ask` verdict whose question carries the gate target `callTarget(number)`; the host clears the unknown outcome when they approve), and refused after that. Refusal code `NUMBER_REFUSED`, with a sentence the model can read. `checkPhoneNumber` is the same rule as a pure function.
 - **Brief** (`/brief`): `callBriefSchema` (zod) and `CallBrief`: the number (E.164), the language (`en`, `es`), the goal, the facts, the owner's instructions, the limits, what to do outside the brief, voicemail, recording and the labels of the secrets the worker may send as keypad tones. Never a secret's value. `buildBrief` makes one from the arguments and `ctx.ext.voice`.
 - **Numbers** (`/numbers`): `normalizeUsNumber`, `toE164` and `extractGivenNumbers(texts)`: the E.164 set of the United States numbers in the owner's own text, which the host (E64.10) puts in `ctx.ext.voice.givenNumbers`.
 - **Ports** (`/ports`): `VoicePort { placeCall(brief, signal) }` and `VoiceToolError` (codes a port throws when it dialled nothing: `NOT_CONFIGURED`, `UNAVAILABLE`, `LIMIT_REACHED`). Results (`/results`): `CallResult` and its outcomes.
@@ -49,7 +49,7 @@ registry.registerFamily(phoneFamily).registerAll(voiceTools);
 pipeline.add(phoneNumberGate);
 ```
 
-The console binds `VoicePort` in its runner in E64.10.
+The console binds `VoicePort` in its runner (E64.10: `apps/api/src/runner/host/voice-port.ts`).
 
 ## Build
 
