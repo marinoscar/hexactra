@@ -278,3 +278,4 @@ The agent works with its owner's full powers on the owner's own machines ([VISIO
 The **Trace** mark is one continuous line that starts at a single point and traces a hexagon: the path a person's hand takes. The wordmark is always lowercase **hexactra**. Logos, PNG exports, the color tokens (primary `#4B4BE8`, accent `#FF6B4A`) and usage rules are in [docs/brand/](docs/brand/README.md).
 
 <br clear="left">
+
