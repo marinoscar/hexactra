@@ -10,7 +10,7 @@ What the console's AI costs, in tokens and dollars: per user and for the whole d
 | An AI administrator, everyone | Administration → **AI usage & cost** (`/admin/settings/usage`) | `ai_config:read` |
 | Scripts | `GET /api/usage/report`, `GET /api/usage/export.csv` | as above |
 | The CLI | `hexactra usage report [--range 7d\|30d\|90d\|1y] [--by model\|tokenType\|feature\|provider\|user] [--all] [--json]`, `hexactra usage export [-o file]` | as above |
-| A hosted AI app (ChatGPT, Claude) | MCP tool `usage_report` (the caller's own usage), scope `usage:read` (low risk, ticked by default) | `usage:read` |
+| A hosted AI app (ChatGPT, Claude) | MCP tool `usage_report` (the caller's own usage), scope `usage:read` (low risk, opt-in since E64.20; an app connected before keeps it) | `usage:read` |
 
 The page shows:
 - **Period:** 7, 30 or 90 days by day, or **1 year** by month, in your time zone setting.

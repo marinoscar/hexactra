@@ -289,34 +289,34 @@ describe('the MCP endpoint as an OAuth protected resource (#459)', () => {
     }) as never);
   }
 
-  it('default consent: tools/list offers the delegate tools, lists browser, JavaScript, desktop and policy writes as step-up, in a stable order', async () => {
+  it('default consent: tools/list offers the lean delegation set; with mcp.advertiseStepUpTools on, the rest as step-up, in a stable order', async () => {
     const token = await mint(DEFAULTS);
-    const tools = await toolsOf(token);
-    const stepUp = tools.filter((t) => t.description.endsWith(STEP_UP_NOTE)).map((t) => t.name);
-    const callable = tools.filter((t) => !t.description.endsWith(STEP_UP_NOTE)).map((t) => t.name);
-    expect(callable).toEqual(expect.arrayContaining(['run_goal', 'run_wait', 'run_status', 'runs_list', 'task_create', 'task_run', 'tasks_list', 'inbox_list', 'inbox_answer', 'ask_human', 'policies_list', 'hosts_list']));
-    expect(callable.filter((n) => n.startsWith('browser_'))).toEqual([]);
-    expect(stepUp).toEqual(expect.arrayContaining(['browser_open', 'browser_click', 'browser_evaluate', 'browser_desktop_click', 'policy_create', 'policy_update', 'policy_set_default', 'policies_import']));
-    // Every tool says which scopes it needs (ChatGPT's per-tool securitySchemes), from the registry.
-    for (const t of tools) expect([t.name, t.securitySchemes]).toEqual([t.name, [{ type: 'oauth2', scopes: expect.arrayContaining([MCP_TOOLS.find((x) => x.name === t.name)!.scope]) }]]);
-    expect(tools.find((t) => t.name === 'browser_evaluate')!.securitySchemes[0]!.scopes).toEqual(['browser:evaluate', 'browser:drive']);
-    // The registry's order, and the same list on the next call.
-    const order = MCP_TOOLS.map((t) => t.name);
-    expect(tools.map((t) => t.name)).toEqual(order.filter((n) => tools.some((t) => t.name === n)));
-    expect((await toolsOf(token)).map((t) => t.name)).toEqual(tools.map((t) => t.name));
+    // The default (E64.20, #1523): only the tools the consent covers.
+    const lean = await toolsOf(token);
+    expect(lean.map((t) => t.name)).toEqual(['run_goal', 'run_status', 'run_wait', 'runs_list', 'run_cancel', 'run_pause', 'run_resume', 'tasks_list', 'task_run', 'inbox_list', 'inbox_answer', 'ask_human', 'question_status', 'run_card_poll', 'question_card_answer']);
+    expect(lean.some((t) => t.description.endsWith(STEP_UP_NOTE))).toBe(false);
+
+    // mcp.advertiseStepUpTools on: the step-up tools are listed too, marked.
+    await app.get(SystemSettingsService).patchSettings({ mcp: { advertiseStepUpTools: true } } as never, userId);
+    try {
+      const tools = await toolsOf(token);
+      const stepUp = tools.filter((t) => t.description.endsWith(STEP_UP_NOTE)).map((t) => t.name);
+      const callable = tools.filter((t) => !t.description.endsWith(STEP_UP_NOTE)).map((t) => t.name);
+      expect(callable).toEqual(lean.map((t) => t.name));
+      expect(stepUp).toEqual(expect.arrayContaining(['browser_open', 'browser_click', 'browser_evaluate', 'browser_desktop_click', 'policy_create', 'policy_update', 'policy_set_default', 'policies_import', 'task_create', 'policies_list', 'hosts_list']));
+      // Every tool says which scopes it needs (ChatGPT's per-tool securitySchemes), from the registry.
+      for (const t of tools) expect([t.name, t.securitySchemes]).toEqual([t.name, [{ type: 'oauth2', scopes: expect.arrayContaining([MCP_TOOLS.find((x) => x.name === t.name)!.scope]) }]]);
+      expect(tools.find((t) => t.name === 'browser_evaluate')!.securitySchemes[0]!.scopes).toEqual(['browser:evaluate', 'browser:drive']);
+      // The registry's order, and the same list on the next call.
+      const order = MCP_TOOLS.map((t) => t.name);
+      expect(tools.map((t) => t.name)).toEqual(order.filter((n) => tools.some((t) => t.name === n)));
+      expect((await toolsOf(token)).map((t) => t.name)).toEqual(tools.map((t) => t.name));
+    } finally {
+      await app.get(SystemSettingsService).patchSettings({ mcp: { advertiseStepUpTools: false } } as never, userId);
+    }
     // The instructions say nothing about driving a browser.
     const init = await rpc(`Bearer ${token}`, { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'scripted', version: '0' } } });
     expect(init.json.result.instructions).not.toMatch(/browser_|full authority/);
-
-    // mcp.advertiseStepUpTools off: the step-up tools are not listed at all.
-    await app.get(SystemSettingsService).patchSettings({ mcp: { advertiseStepUpTools: false } } as never, userId);
-    try {
-      const only = await toolsOf(token);
-      expect(only.map((t) => t.name).filter((n) => n.startsWith('browser_') || ['policy_create', 'policy_update', 'policy_set_default', 'policies_import'].includes(n))).toEqual([]);
-      expect(only.some((t) => t.description.endsWith(STEP_UP_NOTE))).toBe(false);
-    } finally {
-      await app.get(SystemSettingsService).patchSettings({ mcp: { advertiseStepUpTools: true } } as never, userId);
-    }
   }, 60_000);
 
   it('browser_open with the default consent: HTTP 403 insufficient_scope naming every granted scope plus browser:drive; nothing reaches the fabric', async () => {
@@ -437,7 +437,8 @@ describe('the MCP endpoint as an OAuth protected resource (#459)', () => {
   it('desktop:control without browser:drive is not enough', async () => {
     const token = await mint([...DEFAULTS, 'desktop:control']);
     const tools = await toolsOf(token);
-    expect(tools.find((t) => t.name === 'browser_desktop_screenshot')!.description.endsWith(STEP_UP_NOTE)).toBe(true);
+    // Not callable, so not listed (step-up tools are not advertised by default, E64.20).
+    expect(tools.some((t) => t.name === 'browser_desktop_screenshot')).toBe(false);
     const res = await callRaw(token, 'browser_desktop_screenshot', { session_id: randomUUID() });
     expect(res.status).toBe(403);
     const scope = challengeOf(res.headers['www-authenticate']).scope!.split(' ');

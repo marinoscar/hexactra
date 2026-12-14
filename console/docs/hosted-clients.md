@@ -36,7 +36,8 @@ Every client sends you to the same page on your console. It names the app and th
 
 | You want the app to… | Tick | Leave unticked |
 |---|---|---|
-| **Delegate only**: hand goals to your agent, follow runs, answer its questions, manage tasks and schedules | the five boxes ticked by default (runs, goals, tasks and schedules, questions) | browser control, JavaScript, desktop control, agent policies |
+| **Delegate only**: hand goals to your agent, follow runs, run your saved tasks, answer its questions | the four boxes ticked by default (runs and tasks, goals, the two question boxes) | everything else |
+| **Also manage**: create and change tasks and schedules, read run analysis, policies, machines or AI usage | the defaults **and** the boxes for what you want (each is its own box) | browser control, JavaScript, desktop control, changing policies |
 | **Let it drive**: open a browser on your machines and click and type itself, step by step | the defaults **and** "Control a browser on your machines directly" | JavaScript, desktop and policies, unless you need them |
 
 You do not have to decide everything now. When the app later needs something you did not tick, it asks again (a *step-up*): the same page opens with your earlier choices already allowed and only the new one to decide. Codes and passwords are never typed into the chat: the agent asks you for them in your console's Inbox.
@@ -65,11 +66,11 @@ Version checked: docs as of 2026-11-18; not yet verified on the live client.
 6. Sign in to your console if asked, check what ChatGPT asks to do, and choose Allow.
 7. In a new chat, open the + menu (or Developer mode tools) and switch Hexactra on (verify on screen).
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "Give goals to your Hexactra agent", "Runs, tasks and schedules" and "Questions" are ticked by default. Driving a browser yourself, running JavaScript, controlling the desktop and changing agent policies are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
 
 **First prompts to try:**
 
-- "What can you do with Hexactra?" A good answer: It lists giving goals to your agent, following runs, tasks and schedules, and answering the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
+- "What can you do with Hexactra?" A good answer: It says it can give Hexactra a goal (and names what your agent can use: a browser, and your mail, files or web search when they are on), follow the run, run your saved tasks and pass on the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
 - "Use Hexactra to find the opening hours of the public library in &lt;your town>." A good answer: It starts a run, reports what the agent is doing, shows or describes a screenshot, relays a question if the agent asks one, and ends with the hours and a link to the run in your console ("Started by" names the app).
 - "Which of my Hexactra tasks run on a schedule, and when do they run next?" A good answer: A short list of your tasks with their next run times, read from your console; nothing is started or changed.
 
@@ -91,11 +92,11 @@ Version checked: docs as of 2026-11-18; not yet verified on the live client.
 6. Sign in to your console if asked, check what Claude asks to do, and choose Allow.
 7. In a chat, choose + → Connectors and make sure Hexactra is on.
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "Give goals to your Hexactra agent", "Runs, tasks and schedules" and "Questions" are ticked by default. Driving a browser yourself, running JavaScript, controlling the desktop and changing agent policies are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
 
 **First prompts to try:**
 
-- "What can you do with Hexactra?" A good answer: It lists giving goals to your agent, following runs, tasks and schedules, and answering the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
+- "What can you do with Hexactra?" A good answer: It says it can give Hexactra a goal (and names what your agent can use: a browser, and your mail, files or web search when they are on), follow the run, run your saved tasks and pass on the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
 - "Use Hexactra to find the opening hours of the public library in &lt;your town>." A good answer: It starts a run, reports what the agent is doing, shows or describes a screenshot, relays a question if the agent asks one, and ends with the hours and a link to the run in your console ("Started by" names the app).
 - "Which of my Hexactra tasks run on a schedule, and when do they run next?" A good answer: A short list of your tasks with their next run times, read from your console; nothing is started or changed.
 
@@ -118,11 +119,11 @@ claude mcp add --transport http hexactra https://<console>/api/mcp
 3. Sign in to your console if asked, check what Claude Code asks to do, and choose Allow.
 4. Back in the terminal, /mcp shows hexactra as connected. Without OAuth, use a personal access token instead: claude mcp add --transport http hexactra `https://<console>/api/mcp` --header "Authorization: Bearer &lt;token>".
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "Give goals to your Hexactra agent", "Runs, tasks and schedules" and "Questions" are ticked by default. Driving a browser yourself, running JavaScript, controlling the desktop and changing agent policies are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
 
 **First prompts to try:**
 
-- "What can you do with Hexactra?" A good answer: It lists giving goals to your agent, following runs, tasks and schedules, and answering the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
+- "What can you do with Hexactra?" A good answer: It says it can give Hexactra a goal (and names what your agent can use: a browser, and your mail, files or web search when they are on), follow the run, run your saved tasks and pass on the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
 - "Use Hexactra to find the opening hours of the public library in &lt;your town>." A good answer: It starts a run, reports what the agent is doing, shows or describes a screenshot, relays a question if the agent asks one, and ends with the hours and a link to the run in your console ("Started by" names the app).
 - "Which of my Hexactra tasks run on a schedule, and when do they run next?" A good answer: A short list of your tasks with their next run times, read from your console; nothing is started or changed.
 
@@ -140,11 +141,11 @@ Version checked: docs as of 2026-11-18; not yet verified on the live client.
 2. With a personal access token: create one in Settings → Access tokens, then configure the client with `https://<console>/api/mcp` and the header "Authorization: Bearer &lt;token>". A token has all of your permissions and every tool; keep it secret.
 3. Agent frameworks (Hermes Agent, OpenClaw, Pi) have ready-made recipes in docs/agent-frameworks.md.
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "Give goals to your Hexactra agent", "Runs, tasks and schedules" and "Questions" are ticked by default. Driving a browser yourself, running JavaScript, controlling the desktop and changing agent policies are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
 
 **First prompts to try:**
 
-- "What can you do with Hexactra?" A good answer: It lists giving goals to your agent, following runs, tasks and schedules, and answering the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
+- "What can you do with Hexactra?" A good answer: It says it can give Hexactra a goal (and names what your agent can use: a browser, and your mail, files or web search when they are on), follow the run, run your saved tasks and pass on the agent's questions. With the default boxes it does not offer to click or type in a browser itself.
 - "Use Hexactra to find the opening hours of the public library in &lt;your town>." A good answer: It starts a run, reports what the agent is doing, shows or describes a screenshot, relays a question if the agent asks one, and ends with the hours and a link to the run in your console ("Started by" names the app).
 - "Which of my Hexactra tasks run on a schedule, and when do they run next?" A good answer: A short list of your tasks with their next run times, read from your console; nothing is started or changed.
 

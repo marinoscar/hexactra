@@ -284,12 +284,12 @@ async function delegate(client: HostedMcpClient) {
 async function stepUp(client: HostedMcpClient, granted: string[]) {
   const goal = `Open a page (${client.profile.name}, ${stamp})`;
   if (client.profile.readsSecuritySchemes) {
-    // It reads what the tool needs before calling it: not granted yet. It still calls once: the refusal (for
-    // ChatGPT a tool error with _meta["mcp/www_authenticate"], #531) carries the challenge naming the scopes to ask for.
+    // It reads what each listed tool needs: every listed tool is covered by the grant. browser_open is not listed at all (the lean default,
+    // E64.20: step-up tools are not advertised), so it calls once: the refusal (for ChatGPT a tool error with _meta["mcp/www_authenticate"],
+    // #531) carries the challenge naming the scopes to ask for.
     const listed = ok(await client.rpc('tools/list')) as unknown as { tools: Array<{ name: string; securitySchemes: Array<{ type: string; scopes: string[] }> }> };
-    const schemes = listed.tools.find((t) => t.name === 'browser_open')!.securitySchemes;
-    expect(schemes).toEqual([{ type: 'oauth2', scopes: ['browser:drive'] }]);
-    expect(schemes[0]!.scopes.every((s) => granted.includes(s))).toBe(false);
+    expect(listed.tools.some((t) => t.name === 'browser_open')).toBe(false);
+    for (const t of listed.tools) expect([t.name, t.securitySchemes[0]!.scopes.every((s) => granted.includes(s))]).toEqual([t.name, true]);
   }
   const refused = await client.callTool('browser_open', { goal });
   let challengeValue: unknown;

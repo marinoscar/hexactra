@@ -145,7 +145,7 @@ describe('run_export: fitting the trace into a tool result', () => {
 describe('the run_export tool', () => {
   it('reads the file without images through the export route and marks the result untrusted', async () => {
     const tool = MCP_TOOLS.find((t) => t.name === 'run_export')!;
-    expect([tool.title, tool.scope, tool.effect, tool.openWorld]).toEqual(["Export a run's trace", 'runs:read', 'read', false]);
+    expect([tool.title, tool.scope, tool.effect, tool.openWorld]).toEqual(["Export a run's trace", 'runs:analyze', 'read', false]);
     const paths: string[] = [];
     const result = await tool.call({ run_id: RUN }, {
       api: async <T>(_m: string, path: string) => {

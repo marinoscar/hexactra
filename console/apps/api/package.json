@@ -23,6 +23,7 @@
     "scenarios": "ts-node --transpile-only scripts/scenarios.ts",
     "scenarios:schema": "ts-node --transpile-only scripts/scenarios.ts --write-schema",
     "scenarios:live": "ts-node --transpile-only scripts/scenarios-live.ts",
+    "mcp:tool-selection": "ts-node --transpile-only scripts/mcp-tool-selection.ts",
     "benchmark:node-trial": "ts-node --transpile-only scripts/benchmark-node-trial.ts",
     "kgraph:loadtest": "node scripts/kgraph-loadtest.mjs",
     "db:compose": "platform db compose",

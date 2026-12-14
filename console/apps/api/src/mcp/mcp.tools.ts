@@ -28,6 +28,7 @@ import { browserActionScope } from '../browser/browser-action-scopes';
 import { fitRunTrace, runExportOutputSchema, traceHasPageText } from './run-export';
 import type { RunTrace } from '../tasks/run-trace.schemas';
 import { MCP_CARD_SCOPE_IDS, grantedScopes, type McpCardScope, type McpEffect, type McpScope } from './mcp.scopes';
+import { capabilitySentence, type OwnerCapabilities } from './mcp.capabilities';
 import { QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, type McpToolVisibility } from './mcp.apps';
 
 export type { McpContent, McpContext, McpToolResult } from './mcp.results';
@@ -65,6 +66,12 @@ export interface McpTool {
    * direct call answers `featureOffText`. Absent: always available (every tool before E46.22).
    */
   feature?: McpToolFeature;
+  /**
+   * The description an app signed in with OAuth reads instead of `description` (E64.20, #1523): it says what the agent can do for this
+   * owner, from what is switched on at `tools/list` time (`McpCapabilitiesService`). Deterministic text, at most 1,024 characters with every
+   * capability. Personal access tokens and sessions always read `description`, byte for byte.
+   */
+  hostedDescription?: (caps: OwnerCapabilities) => string;
   call(args: Record<string, unknown>, ctx: McpContext): Promise<McpToolResult>;
 }
 
@@ -723,9 +730,41 @@ function authoritySentence(can: InstructionScopes): string {
  */
 export function instructionsFor(can: InstructionScopes, opts: { hosted?: boolean } = {}): string {
   const drive = can('browser:drive');
-  const ways = drive ? [INSTR_DELEGATE, INSTR_DRIVE, INSTR_POLICIES, INSTR_ASK] : [INSTR_DELEGATE, INSTR_POLICIES, INSTR_ASK];
-  const numbered = ways.flatMap((w, i) => [`${i + 1}. ${w}`, ...(w === INSTR_POLICIES ? [INSTR_SCHEDULES] : [])]);
-  return [INSTR_INTRO, drive ? 'Two ways to work:' : 'How to work:', ...numbered, ...(drive ? [authoritySentence(can), INSTR_HELP] : []), INSTR_UNTRUSTED, ...(opts.hosted ? [INSTR_HOSTED] : [])].join('\n');
+  // The policies and schedules paragraphs name tools of opt-in scopes (E64.20): only a caller that can use them reads about them.
+  const policies = can('policies:read');
+  const schedules = can('tasks:write');
+  const ask = can('inbox:write');
+  const ways = [INSTR_DELEGATE, ...(drive ? [INSTR_DRIVE] : []), ...(policies ? [INSTR_POLICIES] : []), ...(ask ? [INSTR_ASK] : [])];
+  const numbered = ways.flatMap((w, i) => [`${i + 1}. ${w}`, ...(w === INSTR_POLICIES && schedules ? [INSTR_SCHEDULES] : [])]);
+  const intro = opts.hosted ? [INSTR_HOSTED_INTRO] : [INSTR_INTRO];
+  const more = opts.hosted ? moreToolsSentence(can) : '';
+  return [...intro, drive ? 'Two ways to work:' : 'How to work:', ...numbered, ...(drive ? [authoritySentence(can), INSTR_HELP] : []), INSTR_UNTRUSTED, ...(more ? [more] : []), ...(opts.hosted ? [INSTR_HOSTED] : [])].join('\n');
+}
+
+/**
+ * The first line an app signed in with OAuth reads (E64.20, #1523): delegation first. A hosted assistant sees about a dozen tools by
+ * default, so it is told plainly that the job is Hexactra's: give it the goal, wait, answer its questions.
+ */
+export const INSTR_HOSTED_INTRO =
+  "Hexactra is the user's own agent: give it a goal, wait for it, and answer its questions. It does the job itself, as the user, in real browsers on the user's machines and with the accounts and tools they switched on (run_goal says which).";
+
+/** The opt-in tool sets an OAuth app does not hold, by the scope that offers them, in consent order. */
+const OPT_IN_SETS: ReadonlyArray<{ scope: McpScope; what: string }> = [
+  { scope: 'runs:analyze', what: 'run analysis' },
+  { scope: 'schedules:read', what: 'schedules' },
+  { scope: 'policies:read', what: 'agent policies' },
+  { scope: 'fleet:read', what: 'machines' },
+  { scope: 'usage:read', what: 'AI usage' },
+  { scope: 'tasks:write', what: 'creating and changing tasks' },
+  { scope: 'browser:drive', what: 'driving a browser step by step' },
+];
+
+/** One sentence naming the tool sets the app could be allowed, so the model can tell the user; empty when it holds them all. */
+function moreToolsSentence(can: InstructionScopes): string {
+  const missing = OPT_IN_SETS.filter((x) => !can(x.scope)).map((x) => x.what);
+  if (missing.length === 0) return '';
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
+  return `Tools for ${list} are not part of this connection; the user can allow them by reconnecting Hexactra in this app.`;
 }
 
 export const MCP_INSTRUCTIONS = instructionsFor(() => true);
@@ -837,6 +876,15 @@ export const MCP_TOOLS: McpTool[] = [
       "Hand a goal to Hexactra's own browser agent, which plans and acts by itself on the user's machine. " +
       'Use it for a task the agent can finish on its own; follow the run with run_wait. ' +
       "Returns the run with a progress block (`progress`: what it is doing, whether it needs the user, its result). With wait_s it first waits like run_wait. Without policy_id the run uses the user's default agent policy (see policies_list).",
+    hostedDescription: (caps) =>
+      [
+        "Give Hexactra a goal in plain words and its own agent does the whole job by itself, as the user, on the user's own accounts and machines: booking, buying, filling in forms, finding and downloading documents, checking an account, writing to someone.",
+        capabilitySentence(caps),
+        "Use it for any task the user asks to have done, instead of saying you cannot. Then follow the run with run_wait until it ends; when it needs the user (needs_human and answerable_here), ask them in the chat and pass the answer on with inbox_answer.",
+        'Returns the run with a progress block (`progress`: what it is doing, whether it needs the user, its result). With wait_s it first waits like run_wait. Without policy_id the run uses the user\'s default agent policy.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     input: z.object({ goal: z.string().min(1).max(4000).describe('What the agent should do, in plain words.'), profile, policy_id: policyIdParam.optional(), wait_s: startWaitS }),
     output: runWithProgressOutput,
     scope: 'runs:write',
@@ -1010,7 +1058,7 @@ export const MCP_TOOLS: McpTool[] = [
       '`truncated` says when it was cut to fit: reasoning first, then the oldest steps. A live run has `partial: true`.',
     input: z.object({ run_id: runId }),
     output: runExportOutputSchema,
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1032,7 +1080,7 @@ export const MCP_TOOLS: McpTool[] = [
       'Each finding has a severity (warn or info), a title, a detail and the steps it is about. Texts are masked like the trace.',
     input: z.object({ run_id: runId }),
     output: z.object({ runId: z.string(), truncated: z.boolean(), findings: z.array(z.object({ code: z.string(), severity: z.string(), title: z.string(), detail: z.string(), seqFrom: z.number().nullable(), seqTo: z.number().nullable() }).passthrough()) }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1050,7 +1098,7 @@ export const MCP_TOOLS: McpTool[] = [
       'last is 3 to 50 (default 20). Use it to see whether a task needs a better goal (task_improvement_request).',
     input: z.object({ task_id: taskId, last: z.number().int().min(3).max(50).optional().describe('How many of the newest finished runs to count (default 20).') }),
     output: z.object({ taskId: z.string(), runs: z.number(), label: z.string() }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1079,7 +1127,7 @@ export const MCP_TOOLS: McpTool[] = [
       tz: z.string().max(64).optional().describe("IANA time zone for day and week; default the owner's setting."),
     }),
     output: z.object({ groupBy: z.string(), total: z.object({ runs: z.number() }).passthrough(), groups: z.array(z.object({ key: z.string(), label: z.string(), runs: z.number() }).passthrough()) }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1117,7 +1165,7 @@ export const MCP_TOOLS: McpTool[] = [
       'To use a ready proposal, the owner saves the goal in the task form in the console; this tool cannot apply it.',
     input: z.object({ improvement_id: id.describe('The proposal id (from task_improvement_request).') }),
     output: z.object({ id: z.string(), status: z.string(), proposedGoal: z.string().nullable() }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1252,6 +1300,15 @@ export const MCP_TOOLS: McpTool[] = [
       wait_s: startWaitS,
       inputs: z.record(z.string().min(1).max(80), z.union([z.string().max(500), z.number()])).optional().describe("Values for the task's parameters, by key or label, e.g. { \"amount\": \"25\" }."),
     }),
+    hostedDescription: (caps) =>
+      [
+        "Start one of the user's saved tasks now (find it with tasks_list); Hexactra's own agent does the whole job by itself, as the user.",
+        capabilitySentence(caps),
+        'Follow the run with run_wait until it ends; when it needs the user (needs_human and answerable_here), ask them in the chat and pass the answer on with inbox_answer.',
+        "Returns the run with its progress block; with wait_s it first waits like run_wait. policy_id runs it under another agent policy for this run only. inputs gives values for the task's {{parameters}} (tasks_list lists them), by key or label; a required value still missing is asked of the user in one form before the run starts. Never pass a sensitive parameter.",
+      ]
+        .filter(Boolean)
+        .join(' '),
     output: runWithProgressOutput,
     scope: 'runs:write',
     effect: 'write',
@@ -1277,7 +1334,7 @@ export const MCP_TOOLS: McpTool[] = [
       policy_id: policyIdParam.optional(),
     }),
     output: batchResponseSchema,
-    scope: 'runs:write',
+    scope: 'tasks:write',
     effect: 'write',
     openWorld: true,
     async call(a, ctx) {
@@ -1292,7 +1349,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Read a batch of runs: its status, each row's values (masked), run id and status, and the start of each run's result. Use it to follow task_run_batch.",
     input: z.object({ batch_id: z.uuid().describe('The batch id task_run_batch returned.') }),
     output: batchResponseSchema,
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1338,7 +1395,7 @@ export const MCP_TOOLS: McpTool[] = [
       'Use it before task_create or schedule_create.',
     input: z.object({ cron: cronParam, timezone: timezoneParam, count: z.number().int().min(1).max(10).optional().describe('How many next firings to list (default 5).') }),
     output: schedulePreviewSchema,
-    scope: 'runs:read',
+    scope: 'schedules:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1385,7 +1442,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "List the schedules of the user's tasks, each with its cron expression in words, time zone and next firing. Use it to see when tasks run by themselves.",
     input: z.object({}),
     output: z.object({ items: z.array(scheduleResponseSchema) }),
-    scope: 'runs:read',
+    scope: 'schedules:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1546,7 +1603,7 @@ export const MCP_TOOLS: McpTool[] = [
       POLICY_NOTE,
     input: z.object({}),
     output: z.object({ items: z.array(policyListItemSchema) }),
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1575,7 +1632,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: 'Read one agent policy with its full spec (models, budget, stall detection, context). Use it before policy_update, or to copy a spec into policy_create. ' + POLICY_NOTE,
     input: z.object({ policy_id: policyIdParam }),
     output: agentPolicyResponseSchema,
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1657,7 +1714,7 @@ export const MCP_TOOLS: McpTool[] = [
       ids: z.string().max(8000).default('all').describe('"all", or a comma-separated list of policy ids.'),
       include_pins: z.boolean().default(true).describe('false strips model pins.'),
     }),
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1688,7 +1745,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "List the user's browser machines with their mode (unattended, attended or container), whether they are online, can share a desktop, and their profiles and running browsers. Use it to see where a run or session can go.",
     input: z.object({}),
     output: z.object({ items: z.array(fleetHostResponseSchema) }),
-    scope: 'runs:read',
+    scope: 'fleet:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
