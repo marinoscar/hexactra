@@ -9,6 +9,11 @@
 //                       GET  /status                 signed                                                     -> 200 { ready, calls }
 //                       GET  /health                 not signed, liveness only                                  -> 200 { status: 'ok' }
 //   worker -> console   POST <console.eventsUrl>     Envelope, `Authorization: Bearer <the per-call token>`     -> 200 { ack, hangup? }
+//                       POST <recording.url>/parts/<n>   multipart, one file part `part` (call audio, `CALL_AUDIO`), Bearer <the handle>
+//                       POST <recording.url>/complete    { note }                                                -> 200
+//
+// CALL AUDIO (E64.19, #1522) goes only by its own handle: a short-lived signed token for one call's recording, given in `console.recording`
+// only when the owner switched recording on. The bytes never ride on an envelope (a control message) and never pass through the model.
 //
 // Every request of the console is signed with HMAC-SHA256 over the time, the method, the path and the body's SHA-256, with the key the
 // console holds as the service credential `voice.engine_livekit` and the worker as `HEXACTRA_VOICE_WORKER_KEY` (`signing.ts`): the key
@@ -113,7 +118,18 @@ export const startCallSchema = z
         apiKey: z.string().min(1).max(500),
       })
       .strict(),
-    console: z.object({ eventsUrl: z.string().url().max(500).refine((u) => /^https?:\/\//.test(u)), token: z.string().min(32).max(200) }).strict(),
+    console: z
+      .object({
+        eventsUrl: z.string().url().max(500).refine((u) => /^https?:\/\//.test(u)),
+        token: z.string().min(32).max(200),
+        /** Where the call's audio goes, by its own handle (E64.19): only when the brief's `record` is true. */
+        recording: z
+          .object({ url: z.string().url().max(500).refine((u) => /^https?:\/\//.test(u)), token: z.string().min(32).max(1000) })
+          .strict()
+          .nullable()
+          .default(null),
+      })
+      .strict(),
   })
   .strict();
 
@@ -147,3 +163,14 @@ export interface EnvelopeAck {
 
 /** The console is unreachable this long during a call: the worker says a closing line and hangs up. */
 export const CONSOLE_UNREACHABLE_MS = 30_000;
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Call audio (E64.19, #1522): the format both sides agree on, the size of one part, and the closed notes a recording may end with.
+
+/** Raw PCM, signed 16-bit little-endian, 16 kHz, mono: the console wraps it in a WAV header when the call ends. */
+export const CALL_AUDIO = { encoding: 'pcm_s16le', sampleRate: 16_000, channels: 1, bytesPerSecond: 32_000 } as const;
+/** Every part is exactly this long (10 seconds), except the last one, which may be shorter. */
+export const RECORDING_PART_BYTES = 320_000;
+/** Why a recording ended early or holds nothing: short codes, never call content. */
+export const RECORDING_NOTES = ['announcement_failed', 'not_available', 'recorder_error', 'upload_failed', 'max_length', 'joined'] as const;
+export type RecordingNote = (typeof RECORDING_NOTES)[number];

@@ -13,13 +13,18 @@
 //   4. keypad tones with `publishDtmf`; Join dials the owner's number into the same room and the agent goes quiet (a warm Join:
 //      the spike lists `transferSipParticipant`, a cold SIP REFER, as the other documented way; the owner's calls decide);
 //   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
-//   6. hang-up deletes the room, which ends every leg at once.
-import { Room, RoomEvent, type RemoteParticipant } from '@livekit/rtc-node';
+//   6. hang-up deletes the room, which ends every leg at once;
+//   7. recording (E64.19, only when the core asks, after the announcement): the agent's own published audio track and the callee's
+//      track, each read as 16 kHz mono PCM (`AudioStream`), mixed by rtc-node's `AudioMixer` in 100 ms blocks and written to the core's
+//      sink. The worker records itself, NOT through LiveKit Egress: Egress uploads to a cloud bucket with its own storage credentials,
+//      and call audio must reach the console only by the call's short-lived recording handle. The owner's leg (Join) is never mixed in.
+import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
 import { AccessToken, RoomServiceClient, SipCallError, SipClient } from 'livekit-server-sdk';
 
 import type { Logger } from '../log';
+import { CALL_AUDIO } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 
 export interface LiveKitConfig {
@@ -155,6 +160,17 @@ export class LiveKitMedia implements MediaAdapter {
       if (answeredAt.t) events.usage(Math.round((Date.now() - answeredAt.t) / 1000), null);
     }, 10_000);
 
+    let mixer: AudioMixer | null = null;
+    const stopRecording = async () => {
+      const m = mixer;
+      mixer = null;
+      await m?.aclose().catch(() => undefined);
+    };
+    const audioTrack = (pubs: Map<string, { kind?: TrackKind; track?: Track }> | undefined): Track | null => {
+      for (const p of pubs?.values() ?? []) if (p.kind === TrackKind.KIND_AUDIO && p.track) return p.track;
+      return null;
+    };
+
     let hungUp = false;
     return {
       say: async (text) => {
@@ -182,15 +198,34 @@ export class LiveKitMedia implements MediaAdapter {
           // The session may be closing.
         }
       },
-      startRecording: async () => {
-        // The recording's bytes and their upload are E64.19 (#1522): until then nothing is recorded, and the log says so.
-        this.logger.log('warn', 'recording_not_available', {});
+      startRecording: async (sink) => {
+        if (mixer) return;
+        const callee = [...room.remoteParticipants.values()].find((p) => p.identity === CALLEE);
+        const theirs = audioTrack(callee?.trackPublications);
+        const ours = audioTrack(room.localParticipant?.trackPublications);
+        if (!theirs || !ours) throw new Error('no audio track to record');
+        const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10 });
+        m.addStream(new AudioStream(theirs, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        m.addStream(new AudioStream(ours, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        mixer = m;
+        void (async () => {
+          try {
+            for await (const frame of m) {
+              if (mixer !== m) break;
+              sink.write(Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength));
+            }
+          } catch {
+            this.logger.log('warn', 'recording_stream_failed', {});
+          }
+        })();
       },
+      stopRecording,
       hangUp: async () => {
         if (hungUp) return;
         hungUp = true;
         closed = true;
         clearInterval(usage);
+        await stopRecording();
         await rooms.deleteRoom(roomName).catch(() => undefined);
         await session.close().catch(() => undefined);
         await room.disconnect().catch(() => undefined);

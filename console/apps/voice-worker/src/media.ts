@@ -3,6 +3,7 @@
 // and its OpenAI plugin); the tests and the console's conformance run use `testing/fake-media.ts`. The core holds every rule; an
 // adapter only carries audio and reports what it saw.
 import type { InCallToolDefinition, StartCallRequest } from './contract';
+import type { RecordingSink } from './recording';
 
 /** What one dial is given. The instructions were assembled by the core (the fixed rules first); the adapter passes them on unchanged. */
 export interface DialRequest {
@@ -50,8 +51,13 @@ export interface MediaCall {
   transfer(number: string): Promise<void>;
   /** On hold: the model is idle (no replies, lowest cost) but the line is still heard, to notice the end of the hold. */
   setIdle(idle: boolean): void;
-  /** Starts recording the call audio (only when the brief's `record` is true; the bytes are E64.19's). */
-  startRecording(): Promise<void>;
+  /**
+   * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true, and only after the announcement was
+   * said): both parties mixed, as `CALL_AUDIO` says. Rejects when the adapter cannot record; the call goes on either way.
+   */
+  startRecording(sink: RecordingSink): Promise<void>;
+  /** Stops writing into the sink (the transfer point of a Join, or the end of the call). Idempotent. */
+  stopRecording(): Promise<void>;
   /** Ends the call at once, for every party. Idempotent. */
   hangUp(): Promise<void>;
 }

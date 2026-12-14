@@ -147,7 +147,7 @@ describe('Join', () => {
 });
 
 describe('recording', () => {
-  it('is off unless the brief says `record`', async () => {
+  it('is off unless the brief says `record` (the rest is in recording.spec.ts)', async () => {
     let call = await answered({ record: false });
     await tick(20);
     expect(call.recordingStarted).toBe(false);
