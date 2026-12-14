@@ -46920,6 +46920,217 @@
         ]
       }
     },
+    "/api/runs/{id}/calls/{callId}/recording": {
+      "get": {
+        "description": "Owner only. The audio is NOT masked. The link (ready recordings only) is valid for 15 minutes and names this recording. 404 `RECORDING_NOT_FOUND` when the call has none (recording was off, or it was deleted).\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "runCallRecording_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CallRecordingViewDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A call's audio recording: its status, when it is deleted, and a short-lived link to play it",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      },
+      "delete": {
+        "description": "Owner only. The call and its masked transcript stay. Audited as `runs.call_recording_deleted`.\n\n**Requires:** authentication, plus permission `runs:delete`.",
+        "operationId": "runCallRecording_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Delete a call's audio recording",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:delete"
+          ]
+        }
+      }
+    },
+    "/api/call-recordings/{token}": {
+      "get": {
+        "description": "No session: the signed token from `GET /runs/{id}/calls/{callId}/recording` is the authority, for 15 minutes. Streams `audio/wav` from storage (never read whole) with HTTP Range (206) and `Cache-Control: private, no-store`. An expired, altered or unknown link, and a deleted recording, are all 404.",
+        "operationId": "callRecordingLink_play",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The signed token of the playback link.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole recording (not masked)."
+          },
+          "206": {
+            "description": "The requested byte range."
+          },
+          "404": {
+            "description": "`RECORDING_LINK_INVALID`."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "A call's audio, by its playback link",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
     "/api/runs/{id}/calls": {
       "get": {
         "description": "Owner only, oldest first. The number is masked to its last 4 digits. 404 `RUN_NOT_FOUND` for a run that is missing or not the caller's.\n\n**Requires:** authentication, plus permission `runs:read`.",
@@ -125051,6 +125262,88 @@
         "required": [
           "url",
           "expiresAt"
+        ]
+      },
+      "CallRecordingViewDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "processing",
+              "ready",
+              "failed"
+            ],
+            "description": "recording: the call records; processing: the audio is being made; ready: playable; failed: no audio"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mime": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Why it ended early or holds nothing: announcement_failed, not_available, upload_failed, max_length, joined, worker_lost, empty, …",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "description": "When the retention policy deletes it; null while recordings are kept indefinitely, or while it records",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "A same-origin path to the audio, valid until linkExpiresAt; null unless ready",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "type": "boolean",
+            "const": false,
+            "description": "Call audio is never masked"
+          }
+        },
+        "required": [
+          "status",
+          "bytes",
+          "durationMs",
+          "mime",
+          "note",
+          "startedAt",
+          "endedAt",
+          "expiresAt",
+          "url",
+          "linkExpiresAt",
+          "masked"
         ]
       },
       "CallListDto": {

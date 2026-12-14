@@ -19,7 +19,8 @@
     "GET /api/benchmark-site/assets/{file}": "a script or stylesheet of the benchmark challenge site (E44.2): static files a challenge page links, opened by a node's browser, not a client operation",
     "GET /api/benchmark-site/t/{token}": "the benchmark challenge site (E44.2): redirects a trial's address without its trailing slash to its start page; opened by a node's browser, not a client operation",
     "GET /api/benchmark-site/t/{token}/{path}": "a page of a benchmark trial's challenge (E44.2): fixture HTML for the browser the agent drives, the token in the path is the authority; starting and reading a benchmark is the benchmarks capability",
-    "POST /api/benchmark-site/t/{token}/{path}": "a form post or script call of a benchmark trial's challenge page (E44.2): it changes only that trial's fixture state, made by the browser the agent drives; not a client operation"
+    "POST /api/benchmark-site/t/{token}/{path}": "a form post or script call of a benchmark trial's challenge page (E44.2): it changes only that trial's fixture state, made by the browser the agent drives; not a client operation",
+    "GET /api/call-recordings/{token}": "the short-lived playback link of a call's audio (E64.19): the signed token is the authority, for the browser's audio player, which cannot send a bearer token; on every surface the recording is runs.calls.recording"
   },
   "capabilities": [
     {
@@ -749,6 +750,24 @@
       "web": {
         "none": "Arrives with the call panel on the run page (E64.17, #1520)"
       }
+    },
+    {
+      "id": "runs.calls.recording",
+      "description": "A phone call's audio recording (E64.19, #1522): kept only when the owner chose Record calls, announced on the call; its status, playback by a 15-minute link, and Delete. Not masked, owner-only",
+      "rest": [
+        "GET /api/runs/{id}/calls/{callId}/recording",
+        "DELETE /api/runs/{id}/calls/{callId}/recording"
+      ],
+      "cli": {
+        "none": "Call audio is played in a browser: the call panel on the run page plays it"
+      },
+      "mcp": {
+        "none": "Deliberate: call audio is not masked, so recordings never enter MCP; no AI app can read, play or delete one"
+      },
+      "tui": {
+        "none": "A terminal cannot play audio: use the run page"
+      },
+      "web": "/runs/:id"
     },
     {
       "id": "runs.viewer",
