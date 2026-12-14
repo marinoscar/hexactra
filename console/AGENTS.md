@@ -129,6 +129,7 @@ The packages enforce these in their own code; your code must not undo them. `app
 5. **`notify()` after the commit.** A notification is sent after the triggering write commits, outside any `$transaction`.
 6. **Environment variables.** Deployment secrets only (`infra/compose/.env.example` is generated: an app variable goes in `infra/compose/app.env.example`, then `npm run platform:infra:sync`). Storage, AI, SMTP and Web Push are configured at runtime in the admin UI and never get an environment variable. **Never add a commented `# KEY=value` line** to an `.env.example`: the CLI's env parser reads it as a declared variable and its conformance test fails.
 7. **Migrations.** The platform's migrations are installed by `npm run db:sync` and never edited; yours are authored with `npm run prisma:migrate:dev` after them. The API never migrates on startup.
+8. **An error code is registered.** The platform's exception filter keeps a thrown `code` only when `registerErrorCode` names it for that status; any other code reaches the caller as the status default (`CONFLICT`, `NOT_FOUND`). Register a new code in an `*.errors.ts` file next to the code that throws it, one status per code, then regenerate `packages/sdk/openapi.json` (`UPDATE_SDK_OPENAPI=1`, `sdk.db.spec.ts`) and the SDK types. `apps/api/test/error-codes-registered.spec.ts` fails on an unregistered code; never add one to its known list (#1502).
 
 ## Key commands
 

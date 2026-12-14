@@ -45,7 +45,7 @@ A question of input `scan` is for a sign-in or an approval that needs the owner 
 - **Channels.** Done or declined only on `web`, `android_app` and `inbox` (`SCAN_ANSWER_CHANNELS`); every other channel, declining included, is `403 CHANNEL_NOT_ALLOWED`. A notification, a webhook, the CLI, MCP and hosted AI apps get the prompt and a link, never the picture.
 - **To the fabric** a scan is a handoff of input `none`: the browser waits, and a plain screenshot is still allowed while it waits (#525).
 - **Free-standing** (`POST /api/questions`, MCP `ask_human`) it is `400 SCAN_NEEDS_BROWSER`.
-- **Bluetooth.** A node reports whether its machine has a Bluetooth adapter (`bluetooth` on the host, from `/sys/class/bluetooth` on Linux; absent when it cannot tell). For a `desktop` scan on a node that reported none, `request_human` answers the agent that a phone cannot reach Chrome's code there and to ask for a takeover instead; nothing is asked.
+- **Bluetooth.** A node reports whether its machine has a Bluetooth adapter (`bluetooth` on the host, from `/sys/class/bluetooth` on Linux; absent when it cannot tell). For a `desktop` scan on a node that reported none, `request_human` answers the agent that a phone cannot reach Chrome's code there and to ask for a takeover instead; nothing is asked. An external agent's handoff (`POST /api/browser/sessions/:runId/handoffs`, MCP `browser_request_human`) is refused there with `409 SCAN_NO_BLUETOOTH`, and nothing is asked (#1491).
 - **What it does not do.** The QR code is never decoded: its payload is a sign-in grant and stays a picture on the owner's signed-in card. A passkey on the node itself (a PIN, a fingerprint, a security key) is still a takeover.
 
 ### Memory proposals (#553)

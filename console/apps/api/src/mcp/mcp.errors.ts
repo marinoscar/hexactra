@@ -22,7 +22,7 @@ export class McpApiError extends Error {
 }
 
 /** What the model is pointed at when an id is unknown: the thing and the tool that lists it. */
-const NOT_FOUND_BY_CODE: Readonly<Record<string, [thing: string, list: string]>> = {
+export const NOT_FOUND_BY_CODE: Readonly<Record<string, [thing: string, list: string]>> = {
   RUN_NOT_FOUND: ['run', 'runs_list'],
   TASK_NOT_FOUND: ['task', 'tasks_list'],
   SCHEDULE_NOT_FOUND: ['schedule', 'schedules_list'],
@@ -44,7 +44,7 @@ function notFoundByTool(tool: string): [string, string] {
 }
 
 /** The next step after a conflict, by the route's code. */
-const CONFLICT_NEXT_STEP: Readonly<Record<string, string>> = {
+export const CONFLICT_NEXT_STEP: Readonly<Record<string, string>> = {
   RUN_LIVE: 'Wait for the run to finish (run_status) or stop it with run_cancel, then try again.',
   RUN_FINISHED: 'The run has already finished, so it cannot be paused: read it with run_status.',
   RUN_NOT_PAUSED: 'The run is not paused: read it with run_status. To hold a running run use run_pause.',
@@ -72,7 +72,7 @@ const CONFLICT_NEXT_STEP: Readonly<Record<string, string>> = {
 };
 
 /** Codes that mean the browser machine could not be reached. */
-const MACHINE_CODES = new Set(['FABRIC_UNREACHABLE', 'FABRIC_NOT_CONFIGURED', 'FABRIC_UNAUTHORIZED', 'FABRIC_ERROR', 'NO_BROWSER', 'HOST_COMMAND_FAILED']);
+export const MACHINE_CODES = new Set(['FABRIC_UNREACHABLE', 'FABRIC_NOT_CONFIGURED', 'FABRIC_UNAUTHORIZED', 'FABRIC_ERROR', 'NO_BROWSER', 'HOST_COMMAND_FAILED']);
 
 /** A REST message that says nothing useful to a model. */
 function generic(message: string): boolean {

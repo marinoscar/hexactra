@@ -54,6 +54,7 @@ import {
   type QuestionSpec,
   type QuestionStatusType,
 } from './questions.contract';
+import './questions.errors';
 
 /** Thrown inside the answer's transaction when another answer won: the rule it made is rolled back. */
 class LostRace extends Error {}

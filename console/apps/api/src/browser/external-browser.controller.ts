@@ -16,6 +16,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { registerErrorCode } from '@marinoscar/platform-api/core';
 import { Auth, AuthCredential, CurrentUser, type AuthCredentialInfo } from '@marinoscar/platform-api/identity';
 import { JobsService } from '@marinoscar/platform-api/jobs';
 import type { FastifyReply } from 'fastify';
@@ -40,6 +41,7 @@ import { ConnectedAppsService } from '../connected-apps/connected-apps.service';
 import { RequestClientService, clientColumns } from '../connected-apps/request-client';
 import { FabricClient, FabricError } from '../fabric/fabric.client';
 import { assertBrowserScopes, browserActionScope } from './browser-action-scopes';
+import './browser.errors';
 import { profileNameSchema } from '../fleet/fleet.schemas';
 import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { PrismaService } from '../prisma/prisma.service';
@@ -92,6 +94,8 @@ interface SessionTranscript {
   /** Approval requests of sensitive actions (#465). */
   approvals?: ApprovalEntry[];
 }
+
+registerErrorCode({ code: 'SCAN_NO_BLUETOOTH', status: 409, description: "A scan of the machine's screen was asked on a machine that reported no Bluetooth adapter, where a phone cannot answer Chrome's passkey code: ask for a takeover instead. Nothing was asked." });
 
 const handoffSchema = questionSpecObject.extend({
   kind: z.enum(QUESTION_KINDS),
@@ -407,6 +411,10 @@ export class ExternalBrowserController {
     const spec = parseHandoffSpec(body);
     const run = await this.liveRun(userId, runId);
     const started = Date.now();
+    // Chrome's own passkey code needs the phone near the machine (#924): on a machine that said it has no Bluetooth, nothing is asked (#1491).
+    if (spec.input === 'scan' && spec.scan?.source === 'desktop' && (await this.noBluetooth(run.sessionId!))) {
+      throw new ConflictException({ code: 'SCAN_NO_BLUETOOTH', message: 'This computer has no Bluetooth, so a phone cannot answer Chrome\'s "use a phone or tablet" passkey code here. Ask for a takeover (kind passkey) instead.' });
+    }
     const created = await new FabricSession(this.fabric).openHandoff(run.sessionId!, {
       kind: spec.kind,
       prompt: spec.prompt,
@@ -416,13 +424,15 @@ export class ExternalBrowserController {
       confirmLabel: spec.confirmLabel,
       denyLabel: spec.denyLabel,
       risk: spec.risk,
-      timeoutMs: body.timeoutMs,
+      // A scan has its own short wait (#924): 3 minutes unless the asker said otherwise.
+      timeoutMs: spec.input === 'scan' ? spec.timeoutMs : body.timeoutMs,
     });
     const { id, expiresAt } = created;
+    let questionId: string | null = null;
     // Mirror it in the question broker (the inbox and every channel read it there).
     if (this.questions) {
       try {
-        await this.questions.mirrorHandoff({ id: userId }, spec, created, { askedBy: `agent:${(run.actor ?? 'external agent').slice(0, 190)}`, runId, fabricSessionId: run.sessionId, client: { clientId: run.clientId, clientName: run.clientName, grantId: run.grantId } });
+        questionId = (await this.questions.mirrorHandoff({ id: userId }, spec, created, { askedBy: `agent:${(run.actor ?? 'external agent').slice(0, 190)}`, runId, fabricSessionId: run.sessionId, client: { clientId: run.clientId, clientName: run.clientName, grantId: run.grantId } })).id;
       } catch (e) {
         // The handoff exists on the fabric: the inbox mirrors it on first answer.
         this.log.warn(`run ${runId}: could not mirror handoff ${id}: ${e instanceof Error ? e.message : String(e)}`);
@@ -431,7 +441,18 @@ export class ExternalBrowserController {
     await this.record(runId, userId, 'handoff', null, { kind: body.kind, input: body.input }, true, `asked a person (${body.kind}): ${body.prompt.slice(0, 300)}`, started);
     await this.tasks.transition(userId, runId, 'waiting_human', { handoffId: id, handoffExpiresAt: expiresAt });
     await this.notifier?.needsYou(userId, { ...run, handoffId: id }, body.prompt, body.kind, body.input, expiresAt);
-    return { handoffId: id };
+    return { handoffId: id, ...(questionId ? { questionId } : {}) };
+  }
+
+  /** Whether the session's machine said it has no Bluetooth adapter; false when it cannot be told (an older agent is asked as usual). */
+  private async noBluetooth(sessionId: string): Promise<boolean> {
+    try {
+      const s = await this.fabric.request<{ host_id?: string }>('GET', `/v1/sessions/${encodeURIComponent(sessionId)}`);
+      if (!s.host_id) return false;
+      return (await this.fabric.hosts()).find((h) => h.id === s.host_id)?.bluetooth === false;
+    } catch {
+      return false;
+    }
   }
 
   /** A handoff's status; a text or choice answer is included, a secret never is. */
