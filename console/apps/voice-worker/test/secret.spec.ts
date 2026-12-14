@@ -125,10 +125,10 @@ describe('a saved value asked for by voice goes to the owner (E64.11)', () => {
   it('the instructions say never to speak one and to transfer, quoting the label', () => {
     const text = assembleInstructions(request().brief as never);
     expect(text).toMatch(/You have no tool that says a saved value/);
-    expect(text).toMatch(/asks you to say a saved value aloud .* use transfer_to_owner with the reason "asked for <the label> by voice"/);
+    expect(text).toMatch(/asks you to say a saved value aloud .* transfer_to_owner with the reason "asked for <the label> by voice"/);
     const callBack = assembleInstructions(request({ brief: { onOutOfBrief: 'call_back' } }).brief as never);
     expect(callBack).toMatch(/asks you to say a saved value aloud .* We will call you back/);
-    expect(callBack).not.toMatch(/use transfer_to_owner with the reason "asked for/);
+    expect(callBack).not.toMatch(/transfer_to_owner with the reason "asked for/);
     const es = assembleInstructions(request({ brief: { language: 'es' } }).brief as never);
     expect(es).toMatch(/No tienes ninguna herramienta que diga un valor guardado/);
   });

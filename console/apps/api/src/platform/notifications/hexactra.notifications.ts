@@ -48,6 +48,8 @@ export const MAIL_TRIGGER_ATTENTION_EVENT = 'mail_triggers.attention';
 export const TASK_HEALTH_CHECK_FAILED_EVENT = 'tasks.health_check_failed';
 /** The weekly run review is ready (E59.7): once per owner and week, Monday 08:00 their time, with the top 3 findings and their fixes. */
 export const RUN_WEEKLY_REVIEW_EVENT = 'runs.weekly_review';
+/** The agent on a phone call asked for the owner (E64.12, #1515): his phone is about to ring with the call. Once per transfer. */
+export const CALL_TRANSFERRING_EVENT = 'calls.transferring';
 
 const str = (d: unknown, k: string) => (typeof (d as Record<string, unknown>)[k] === 'string' ? String((d as Record<string, unknown>)[k]) : '');
 const trim = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -140,6 +142,11 @@ const cardAmountMismatch: BrowserNotificationTemplate = (d) => ({
   title: 'The amount charged differs',
   body: trim(str(d, 'line') || 'The amount an agent read on the confirmation page differs from the one it declared.', 180),
   link: `/runs/${str(d, 'runId')}`,
+});
+const callTransferring: BrowserNotificationTemplate = (d) => ({
+  title: 'Your phone will ring: a call for you',
+  body: trim(`The agent on a call needs you and is connecting you now. ${str(d, 'goal')}`, 180),
+  link: finishedLink(d),
 });
 const secretsNeedsReconnect: BrowserNotificationTemplate = () => ({
   title: 'Reconnect your Vault',
@@ -461,6 +468,16 @@ export const HEXACTRA_NOTIFICATIONS: readonly NotificationRegistration[] = [
     emailTemplate: 'run-review',
     browserTemplate: weeklyReview,
   },
+  {
+    event: {
+      key: CALL_TRANSFERRING_EVENT,
+      label: 'A call is being transferred to you',
+      description: 'The agent on a phone call needs a decision only you can make and is transferring the call to your phone. Answer within 30 seconds, or the agent says you will call back.',
+      channels: ['browser', ...PUSH],
+      defaultEnabled: true,
+    },
+    browserTemplate: callTransferring,
+  },
 ];
 
 /**
@@ -526,6 +543,7 @@ export const hexactraPushPayload: PushPayloadHook = (event, data) => {
   if (event.key === KGRAPH_SUSPENDED_EVENT) return { tag: `kgraph-${str(data, 'versionId') || 'suspended'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === TASK_PREFLIGHT_FAILED_EVENT) return { tag: `preflight-${str(data, 'scheduleId') || 'task'}`.slice(0, 64), urgency: 'normal' };
   if (event.key === RUN_WEEKLY_REVIEW_EVENT) return { tag: `weekly-review-${str(data, 'weekStart') || 'week'}`.slice(0, 64), urgency: 'normal' };
+  if (event.key === CALL_TRANSFERRING_EVENT) return { tag: runId ? `call-${runId}`.slice(0, 64) : 'call', urgency: 'high' };
   if (event.key === SCHEDULE_FAILING_EVENT) return { tag: `schedule-${str(data, 'scheduleId') || 'failing'}`, urgency: 'normal' };
   return null;
 };

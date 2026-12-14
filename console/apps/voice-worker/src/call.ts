@@ -11,6 +11,11 @@
 // instruction). The worker follows the other party too (`spokenLanguage`, a word count, never a model), so a closing line or the
 // voicemail ask is in the language the call is in by then; it changes nothing else.
 //
+// Join (E64.12): the console asks (the owner's Join, or the console's answer to the model's `transfer_to_owner`); the worker says the
+// transfer line itself, rings the brief's transfer number for 30 seconds and, when the owner answers, leaves the call: nothing after that
+// point is sent (no turn, no model). When the owner does not answer, the agent says the owner will call back, reports `follow_up` and
+// ends the call `completed`.
+//
 // The model gets the five fixed in-call tools and nothing else (`IN_CALL_TOOL_NAMES`). `send_dtmf_secret` asks the console for the
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
@@ -39,7 +44,7 @@ import {
 import { maskKeypadRuns } from './digits';
 import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
-import { CLOSING_LINES, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
 import { DialError, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
 
@@ -51,10 +56,15 @@ export interface CallTimings {
   secretTimeoutMs: number;
   /** The most a closing line or a voicemail message may take before the line is cut. */
   sayTimeoutMs: number;
+  /** How long the owner's phone rings on a transfer before the agent says the owner will call back (E64.12: 30 s). */
+  transferTimeoutMs: number;
   link: Partial<ConsoleLinkOptions>;
 }
 
-export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, link: {} };
+export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, link: {} };
+
+/** The fact a transfer the owner did not answer leaves in the result (E64.12): the owner calls back. */
+export const FOLLOW_UP_REPORT = { key: 'follow_up', value: 'owner to call back' } as const;
 
 /** The tool answers the model reads. Fixed text: never a value, never what a person said. */
 export const TOOL_ANSWERS = {
@@ -63,7 +73,7 @@ export const TOOL_ANSWERS = {
   secretUnavailable: 'That saved value is not available. Do not ask for it and do not guess it: transfer to the owner, or say the customer will call back.',
   /** E64.11 (#1514): the saved value is not only digits (0-9, * and #), so it cannot be entered by keypad. Never said aloud either. */
   secretNotKeypad: 'That saved value cannot be entered by keypad: it is not only digits. Do not say it aloud and do not guess it: transfer to the owner, or say the customer will call back.',
-  transferAsked: 'The owner was asked to join. Ask the other party to hold a moment.',
+  transferAsked: 'The owner was asked to join. Say nothing more: the transfer line is said for you.',
   transferUnavailable: 'The owner cannot join this call. Say the customer will call back, then end the call.',
   ending: 'Ending the call.',
   recorded: 'Recorded.',
@@ -83,6 +93,7 @@ export class CallSession {
   private onHold = false;
   private voicemailSeen = false;
   private transferred = false;
+  private joining = false;
   private pendingJoin: string | null = null;
   private ended = false;
   private hungUpBy: HangUpReason | null = null;
@@ -240,7 +251,7 @@ export class CallSession {
     this.timer('call', this.req.brief.limits.maxMinutes * this.timings.minuteMs, () => void this.end('completed', { line: 'call_limit' }));
     // Recording is off unless the owner switched it on for this call (the bytes are E64.19's).
     if (this.req.brief.record && this.media) await this.safe(() => this.media!.startRecording());
-    if (this.pendingJoin) await this.doJoin(this.pendingJoin);
+    if (this.pendingJoin) void this.doJoin(this.pendingJoin);
   }
 
   /**
@@ -257,6 +268,11 @@ export class CallSession {
     if (this.ended || this.transferred || typeof raw !== 'string') return;
     const text = cap(this.scrub(raw).trim(), TURN_TEXT_MAX);
     if (!text) return;
+    // While the owner's phone rings the call stays `transferring`: the turns are kept, the status is not changed by them.
+    if (this.joining) {
+      this.emit({ type: 'turn', speaker, text, at: at() });
+      return;
+    }
     if (speaker === 'other') {
       this.otherTurns += 1;
       if (!this.voicemailSeen && this.otherTurns <= 2 && soundsLikeVoicemail(text)) {
@@ -290,7 +306,7 @@ export class CallSession {
   }
 
   private setHold(on: boolean): void {
-    if (this.ended || this.transferred || on === this.onHold) return;
+    if (this.ended || this.transferred || this.joining || on === this.onHold) return;
     this.onHold = on;
     // On hold the model is idle: no talking, the lowest cost.
     this.media?.setIdle(on);
@@ -414,32 +430,70 @@ export class CallSession {
   // -------------------------------------------------------------------------------------------------------------------------------
   // The console's commands.
 
-  /** `/join`: only the brief's transfer number. Before the answer it waits for it. */
+  /**
+   * `/join` (E64.12): only the brief's transfer number. True when the transfer started (or will, once the call is answered); the rest is
+   * events: `transferring`, then `owner_joined` and later `ended(transferred)`, or, when the owner does not answer, the call-back line,
+   * a `follow_up` report and `ended(completed)`. A second Join while one is under way is the same Join.
+   */
   async join(number: string): Promise<boolean> {
     if (this.ended || this.transferred || !E164.test(number) || number !== this.req.brief.transferNumber) return false;
+    if (this.joining || this.pendingJoin) return true;
     if (!this.answered || !this.media) {
       this.pendingJoin = number;
       return true;
     }
-    return this.doJoin(number);
+    void this.doJoin(number);
+    return true;
   }
 
-  private async doJoin(number: string): Promise<boolean> {
+  /**
+   * The transfer: the worker says the transfer line itself (in the call's language, with the owner's first name when the brief has it),
+   * the model goes quiet, the owner's phone rings for `transferTimeoutMs`. Answered: the agent leaves and nothing more is captured. Not
+   * answered (or the dial failed): the agent comes back, says the owner will call back, reports `follow_up` and ends `completed`.
+   */
+  private async doJoin(number: string): Promise<void> {
     this.pendingJoin = null;
-    if (!this.media || this.ended) return false;
+    const media = this.media;
+    if (!media || this.ended || this.joining || this.transferred) return;
+    this.joining = true;
     this.setStatus('transferring');
+    await this.safe(() => media.say(transferLine(this.language, this.req.brief.ownerName)), this.timings.sayTimeoutMs);
+    if (this.ended) return;
+    media.setIdle(true);
+    let answered = false;
     try {
-      await this.media.transfer(number);
+      // The ring timer is one of the call's timers: the end of the call clears it.
+      await Promise.race([
+        media.transfer(number, this.timings.transferTimeoutMs),
+        new Promise<never>((_, reject) => this.timer('transfer', this.timings.transferTimeoutMs, () => reject(new Error('owner_no_answer')))),
+      ]);
+      answered = true;
     } catch {
-      this.logger.log('warn', 'transfer_failed', {});
-      this.setStatus('talking');
-      return false;
+      answered = false;
+    } finally {
+      this.clear('transfer');
     }
-    // From here the call is the owner's: no transcript, no model.
+    if (this.ended) return;
+    if (!answered) {
+      this.joining = false;
+      this.logger.log('info', 'transfer_not_answered', {});
+      media.setIdle(false);
+      if (this.reports < REPORTS_MAX) {
+        this.reports += 1;
+        this.link.send({ kind: 'report', key: FOLLOW_UP_REPORT.key, value: FOLLOW_UP_REPORT.value });
+      }
+      await this.end('completed', { line: 'owner_no_answer' });
+      return;
+    }
+    // From here the call is the owner's: no transcript, no model, no limit of ours (the owner hangs up when he is done).
     this.transferred = true;
+    this.joining = false;
     this.clear('hold');
-    this.media.setIdle(true);
-    return true;
+    this.clear('call');
+    this.onHold = false;
+    this.link.send({ kind: 'owner_joined' });
+    this.logger.log('info', 'owner_joined', {});
+    await this.safe(() => media.leave());
   }
 
   /** `/hangup` (or a hang-up piggybacked on an acknowledgement): at once, no closing line. */

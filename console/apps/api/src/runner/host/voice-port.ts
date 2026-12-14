@@ -30,6 +30,7 @@ import type { HostDeps, RunVoiceDeps } from './deps';
 import type { SnapshotVoice } from './voice-availability';
 import { callSecretItems, releaseSecretHook, type CallSecretKinds } from './voice-secrets';
 import { ReleasedDigits, type CallSecretItem } from '../../voice/call-secrets';
+import { CallJoin, joinBinding, type JoinBinding } from './voice-join';
 
 /** The sources of a task parameter value that are the owner's own (never a memory, an email or saved details). */
 export const OWNER_VALUE_SOURCES: ReadonlySet<InputSource> = new Set<InputSource>(['provided', 'default', 'asked', 'schedule']);
@@ -95,7 +96,7 @@ export interface BindVoiceInput {
 }
 
 /** The voice context of one job of a run, or null (the phone off for the run, or the module absent). Never throws. */
-export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log'>, s: BindVoiceInput): Promise<VoiceExt | null> {
+export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log' | 'notifier'>, s: BindVoiceInput): Promise<VoiceExt | null> {
   const v = d.voice;
   if (!s.voice || !v) return null;
   try {
@@ -107,7 +108,7 @@ export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log'>, s
     const taskText = s.run.task?.phoneInstructions?.trim() || null;
     return {
       enabled: true,
-      port: voicePort(v, { userId: s.userId, orgId: s.orgId, runId: s.runId, live: s.live, log: d.log, db: d.prisma, secretItems }),
+      port: voicePort(v, { userId: s.userId, orgId: s.orgId, runId: s.runId, live: s.live, log: d.log, join: joinBinding(d, s.userId, { ...s.run, id: s.runId }), db: d.prisma, secretItems }),
       givenNumbers: new Set(extractGivenNumbers(ownerTexts(s.run, messages))),
       allowedNumbers: [...(s.run.task?.allowedNumbers ?? [])],
       // The instructions: the task's text for both languages, else the owner's (their own text, or the shipped text of each language, E64.14).
@@ -144,6 +145,8 @@ interface PortContext {
   /** E64.11: where a keypad release is recorded, and the saved values a call may enter (none when absent). */
   db?: HostDeps['prisma'];
   secretItems?: ReadonlyMap<string, CallSecretItem>;
+  /** Join (E64.12, `voice-join.ts`). */
+  join?: JoinBinding;
 }
 
 /** The `VoicePort` of one job. One call at a time. */
@@ -226,7 +229,9 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
       onOutOfBrief: brief.onOutOfBrief,
       secretLabels: [...brief.secretLabels],
       openingLine: null,
+      ownerName: u.transferNumber ? ((await c.join?.ownerName()) ?? null) : null,
     };
+    const join = new CallJoin(v, c, callId, { transferNumber: u.transferNumber, onOutOfBrief: brief.onOutOfBrief }, c.join);
     const reported: Record<string, string> = {};
     // The values released on this call (digests only), for the second masking pass of every later turn and reported fact.
     const released = new ReleasedDigits();
@@ -239,6 +244,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
         signal,
         inCall: {
           reported: (key, value) => void (reported[key] = released.mask(value)),
+          ...join.hooks,
           ...(c.secretItems?.size && c.db ? { releaseSecret: releaseSecretHook(v, { userId: c.userId, runId: c.runId, items: c.secretItems, db: c.db, log: c.log }, { callId, number: brief.to, labels: engineBrief.secretLabels ?? [], released }) } : {}),
         },
       });
@@ -246,9 +252,11 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
       released.wipe();
       return refusedByEngine(v, c, callId, e);
     }
+    join.attach(handle);
     try {
-      return await follow(v, c, handle, callId, signal, reported, released);
+      return await follow(v, c, handle, callId, signal, reported, released, join);
     } finally {
+      join.detach();
       released.wipe();
     }
   } finally {
@@ -266,7 +274,7 @@ async function refusedByEngine(v: RunVoiceDeps, c: PortContext, callId: string, 
 }
 
 /** The call's events, written as they arrive; Stop hangs up at once; the cost counts toward the run's budget. */
-async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callId: string, signal: AbortSignal, reported: Record<string, string>, released: ReleasedDigits): Promise<CallResult> {
+async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callId: string, signal: AbortSignal, reported: Record<string, string>, released: ReleasedDigits, join?: CallJoin): Promise<CallResult> {
   let hungUp = false;
   const hang = (reason: 'stopped' | 'limit_reached') => {
     if (hungUp) return;
@@ -287,6 +295,8 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
       if (ev.type === 'status') {
         if (ev.status !== 'ended') await safe(c, 'status', () => v.calls.setStatus(callId, ev.status, { at: new Date(ev.at) }));
       } else if (ev.type === 'turn') {
+        // After the owner joined nothing of the call is kept (E64.12).
+        if (join?.joined) continue;
         // The second pass: a value released on this call is masked before the write, read back in any form (E64.11).
         const t = await safe(c, 'turn', () => v.calls.appendTurn(callId, { speaker: ev.speaker, text: released.mask(ev.text), at: new Date(ev.at) }));
         if (t) lines.push(`${SPEAKER[ev.speaker]}: ${t.text}`);
@@ -297,7 +307,7 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
           await safe(c, 'cost', () => v.calls.addCost(callId, { usd: delta }));
           c.live.tracker?.add({ costUsd: delta });
           // The run's cost budget is reached mid-call: the worker closes politely and hangs up.
-          if (c.live.tracker?.state().exhausted === 'cost') hang('limit_reached');
+          if (c.live.tracker?.state().exhausted === 'cost' && !join?.joined) hang('limit_reached');
         }
       } else if (ev.type === 'ended') {
         outcome = ev.outcome;
@@ -306,8 +316,9 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
   } finally {
     signal.removeEventListener('abort', onAbort);
   }
+  await join?.settled();
   const all = Object.fromEntries(Object.entries({ ...(handle.reported?.() ?? {}), ...reported }).map(([k, val]) => [k, released.mask(val)]));
-  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...(lastCost > 0 ? { totalCostUsd: lastCost } : {}) }));
+  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...(lastCost > 0 ? { totalCostUsd: lastCost } : {}), ...(join?.joined ? { joinedByOwner: true } : {}) }));
   const text = lines.join('\n');
   return {
     callId,

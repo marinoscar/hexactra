@@ -9352,6 +9352,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/calls/{callId}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What can be done with a call under way
+         * @description Owner only. Whether the call is live, whether Join is offered (and why not), and whether Listen in is. 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`. Never a number or a link.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runCalls_liveState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}/calls/{callId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a call: transfer it to the owner's phone
+         * @description Owner only (E64.12). The agent tells the other party it is connecting them, the owner's transfer number (Settings → Phone) rings, and when the owner answers the agent leaves: nothing after that point is kept (a `system` turn marks it) and the call ends `transferred`. No answer in 30 seconds: the agent says the owner will call back and ends the call (`completed`, reported `follow_up`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE`, `CALL_NO_TRANSFER_NUMBER`, `CALL_TRANSFER_UNAVAILABLE` or `CALL_ALREADY_JOINED`.
+         *
+         *     **Requires:** authentication, plus permission `runs:write`.
+         */
+        post: operations["runCalls_join"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}/calls": {
         parameters: {
             query?: never;
@@ -12373,6 +12417,10 @@ export interface components {
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
              * @example CALL_NOT_FOUND
+             * @example CALL_NOT_LIVE
+             * @example CALL_NO_TRANSFER_NUMBER
+             * @example CALL_TRANSFER_UNAVAILABLE
+             * @example CALL_ALREADY_JOINED
              * @example VOICE_PROVIDER_UNKNOWN
              * @example VOICE_COMBINATION_INVALID
              * @example VOICE_SETTING_INVALID
@@ -27714,6 +27762,30 @@ export interface components {
             /** @description A same-origin path to the video, valid until expiresAt */
             url: string;
             expiresAt: string;
+        };
+        LiveCallDto: {
+            /** @description The call is under way (in this server) */
+            live: boolean;
+            /** @description Null when the call is not live */
+            join: {
+                /** @description Join is offered now */
+                available: boolean;
+                /** @description Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, … */
+                reason: ("CALL_NOT_LIVE" | "CALL_NO_TRANSFER_NUMBER" | "CALL_TRANSFER_UNAVAILABLE" | "CALL_ALREADY_JOINED") | null;
+                /** @description The owner's phone is ringing */
+                joining: boolean;
+                /** @description The owner answered: the call is his */
+                joined: boolean;
+            } | null;
+            /** @description Listen in is offered (E64.13) */
+            listen: boolean;
+        };
+        JoinStartedDto: {
+            /**
+             * @description The owner's phone rings; the call's events say how it went
+             * @constant
+             */
+            status: "transferring";
         };
         CallListDto: {
             items: {
@@ -62890,6 +62962,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCalls_liveState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LiveCallDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCalls_join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["JoinStartedDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
             };
             /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
             default: {
