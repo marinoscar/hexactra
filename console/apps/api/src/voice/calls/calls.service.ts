@@ -268,36 +268,27 @@ export class CallsService {
     if (!(CALL_OUTCOMES as readonly string[]).includes(input.outcome)) throw new RangeError('unknown call outcome');
     const total = input.totalCostUsd === undefined ? undefined : usd(input.totalCostUsd, 'totalCostUsd');
     const at = input.at ?? new Date();
+    const hold = seconds(input.holdSeconds) ?? 0;
+    const unknownCost = input.costKnown === false;
+    const summary = input.summary == null ? null : maskAndClip(input.summary, CALL_LIMITS.summary).text;
     await this.prisma.$transaction(async (tx) => {
-      // Locks the call row, so two ends (or an end and a cost) never add the same money twice.
-      const [row] = await tx.$queryRaw<{ run_id: string; user_id: string; ended_at: Date | null; answered_at: Date | null; cost_usd: Prisma.Decimal }[]>(
-        Prisma.sql`SELECT run_id, user_id, ended_at, answered_at, cost_usd FROM run_calls WHERE id = ${callId}::uuid FOR UPDATE`,
-      );
-      if (!row) throw new Error('call not found');
-      if (row.ended_at) return;
-      const hold = seconds(input.holdSeconds) ?? 0;
-      const talk = seconds(input.talkSeconds) ?? (row.answered_at ? Math.max(0, Math.round((at.getTime() - row.answered_at.getTime()) / 1000) - hold) : 0);
-      const delta = total ? Prisma.Decimal.max(0, total.minus(row.cost_usd)) : new Prisma.Decimal(0);
-      const unknownCost = input.costKnown === false;
-      const summary = input.summary == null ? null : maskAndClip(input.summary, CALL_LIMITS.summary).text;
-      await tx.runCall.update({
-        where: { id: callId },
-        data: {
-          status: 'ended',
-          outcome: input.outcome,
-          endedAt: at,
-          talkSeconds: talk,
-          holdSeconds: hold,
-          summary,
-          reported: maskReported(input.reported),
-          ...(input.joinedByOwner ? { joinedByOwner: true } : {}),
-          ...(delta.isZero() ? {} : { costUsd: { increment: delta } }),
-          ...(unknownCost ? { costKnown: false } : {}),
-        },
+      // Claims the end: only one end writes, and the claimed row stays locked until the commit, so a concurrent `addCost` waits and the
+      // cost read below is the call's last; the same money is never added twice.
+      const claimed = await tx.runCall.updateMany({
+        where: { id: callId, endedAt: null },
+        data: { status: 'ended', outcome: input.outcome, endedAt: at, holdSeconds: hold, summary, reported: maskReported(input.reported), ...(input.joinedByOwner ? { joinedByOwner: true } : {}), ...(unknownCost ? { costKnown: false } : {}) },
       });
+      if (claimed.count === 0) {
+        if (!(await tx.runCall.findUnique({ where: { id: callId }, select: { id: true } }))) throw new Error('call not found');
+        return;
+      }
+      const row = await tx.runCall.findUniqueOrThrow({ where: { id: callId }, select: { runId: true, userId: true, answeredAt: true, costUsd: true } });
+      const talk = seconds(input.talkSeconds) ?? (row.answeredAt ? Math.max(0, Math.round((at.getTime() - row.answeredAt.getTime()) / 1000) - hold) : 0);
+      const delta = total ? Prisma.Decimal.max(0, total.minus(row.costUsd)) : new Prisma.Decimal(0);
+      await tx.runCall.update({ where: { id: callId }, data: { talkSeconds: talk, ...(delta.isZero() ? {} : { costUsd: { increment: delta } }) } });
       if (!delta.isZero() || unknownCost) {
         await tx.run.updateMany({
-          where: { id: row.run_id, userId: row.user_id },
+          where: { id: row.runId, userId: row.userId },
           data: { ...(delta.isZero() ? {} : { costUsd: { increment: delta } }), ...(unknownCost ? { costKnown: false } : {}) },
         });
       }

@@ -120,6 +120,9 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   // Decision model counts per day and per run (E62.5): with the AI usage they sit next to.
   { model: 'DmUsageDaily', category: 'ai' },
   { model: 'DmRunUsage', category: 'ai' },
+  // A run's phone calls and their audio (E64.6, #1509): with the runs that placed them.
+  { model: 'RunCall', category: 'browser-tasks' },
+  { model: 'RunCallRecording', category: 'browser-tasks' },
 ];
 
 /** Narrow scopes, such as "delete my memories" (none by default: the built-in scopes cover every category). */
