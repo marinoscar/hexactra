@@ -35,6 +35,8 @@ export const IDS = {
   // Connections in the console (E39.10, #607): a task with accounts and four deliveries, a run an email started, an approval card per kind.
   carTask: '11111111-1111-4111-8111-11111111111b',
   carRun: '3333333c-3333-4333-8333-333333333333',
+  // Phone calls (E64.17): a run that placed two calls, one passed to the owner after a long transcript, one of unknown outcome.
+  callRun: '3333333d-3333-4333-8333-333333333333',
   // The memory `GET /memories` lists as "My wife".
   memory: 'a1000000-0000-4000-8000-000000000001',
   // Benchmarks (E44.5, #743): a completed one with three policies, the running one, and the baseline it is compared with.
@@ -354,7 +356,7 @@ const listRun = (n, status, extra = {}) => {
 const runRows = [
   { ...runs[0], taskName: 'Check fare', startedAt: iso(-600_000) },
   { ...runs[1], taskName: 'Check fare', startedAt: iso(-900_000), costUsd: 0.4 },
-  listRun(1, 'succeeded', { stopReason: 'finished', result: 'Held the 9:00 fare.', costUsd: 0.31, trigger: 'schedule' }),
+  listRun(1, 'succeeded', { stopReason: 'finished', result: 'Held the 9:00 fare.', costUsd: 0.31, trigger: 'schedule', callCount: 1 }),
   listRun(2, 'failed', { stopReason: 'budget_cost', costUsd: 2.01, trigger: 'schedule', policy: { id: IDS.policy, name: 'Careful shopping with a rather long policy name', version: 3, source: 'task', builtin: false } }),
   listRun(3, 'failed', { stopReason: 'stalled', costUsd: 0.74, costKnown: false, trigger: 'mcp', origin: 'mcp', client: { id: IDS.app, name: 'chatgpt.com', verified: true } }),
   listRun(4, 'cancelled', { stopReason: 'cancelled', costUsd: null, trigger: 'api', origin: 'cli' }),
@@ -1663,4 +1665,44 @@ Object.assign(RESPONSES, {
   ],
 });
 
-export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
+// ---- Phone calls on the run page (E64.17): two calls with fake 555 numbers, masked to their last 4 digits ----
+
+const callStart = -1_500_000;
+const callSteps = [
+  step(1, 'action', 'navigate', 'Opened https://dentist.example.test/contact'),
+  step(2, 'action', 'read_page', 'Read the contact page (1,800 characters)'),
+  step(3, 'action', 'phone_call', 'called the number: transferred (6 min 20 s)', { args: { language: 'en', goal: 'Book a cleaning next week, mornings only', facts: 2, outcome: 'transferred', durationS: 380, callId: 'ca110000-0000-4000-8000-000000000001' } }),
+  step(4, 'action', 'phone_call', 'the outcome of the call is not known', { ok: false, args: { language: 'es', goal: 'Confirm the appointment', facts: 1 } }),
+];
+const callTurnLines = [
+  ['agent', 'Hello, I am calling on behalf of a patient to book a cleaning next week. Mornings work best.'],
+  ['other', 'Sure, let me check the calendar. Can I have the patient\'s name and date of birth?'],
+  ['agent', 'The name is on the account as Person A. I can give the date of birth if you need it.'],
+  ['other', 'Thanks. We have Tuesday at nine or Thursday at ten thirty. Which do you prefer?'],
+];
+const callTurns = Array.from({ length: 300 }, (_, i) => ({ seq: i + 1, speaker: callTurnLines[i % 4][0], text: callTurnLines[i % 4][1], masked: i === 1 ? 1 : 0, at: iso(callStart + 8_000 + i * 1_200) }));
+callTurns.push({ seq: 301, speaker: 'system', text: 'You joined the call', masked: 0, at: iso(callStart + 380_000) });
+const callView = (id, stepSeq, extra) => ({
+  id, runId: IDS.callRun, stepSeq, toMasked: '(•••) •••-0199', language: 'en', status: 'ended', outcome: 'completed', startedAt: iso(callStart), answeredAt: iso(callStart + 6_000), endedAt: iso(callStart + 386_000),
+  talkSeconds: 320, holdSeconds: 60, costUsd: 0.47, costKnown: true, telephonyProvider: 'telnyx', voiceModelProvider: 'openai', engineProvider: 'livekit', voiceModel: 'voice-model', summary: null, reported: {}, joinedByOwner: false, recorded: false, turnCount: 0, ...extra,
+});
+const runCallsList = [
+  callView('ca110000-0000-4000-8000-000000000001', 3, {
+    outcome: 'transferred', joinedByOwner: true, turnCount: callTurns.length,
+    summary: 'The office offered Tuesday at 9:00 or Thursday at 10:30 and asked for the date of birth, so the call was passed to you to choose and confirm.',
+    reported: { 'Times offered': 'Tuesday 9:00, Thursday 10:30', 'Asked for': 'Date of birth', 'Office reference': 'R-20-4471-B with a long reference that wraps on a phone' },
+  }),
+  callView('ca110000-0000-4000-8000-000000000002', 4, { toMasked: '(•••) •••-0142', language: 'es', status: 'ended', outcome: 'unknown', startedAt: iso(-900_000), answeredAt: null, endedAt: iso(-880_000), talkSeconds: 0, holdSeconds: 0, costUsd: 0.01, costKnown: false }),
+];
+const callRun = run(IDS.callRun, 'succeeded', {
+  taskId: null, title: 'Book a dental cleaning by phone', goal: 'Call the dental office and book a cleaning next week, mornings only. Then confirm it by phone.', result: 'The office offered two times; the call was passed to you to choose.', finishedAt: iso(-850_000), stopReason: 'finished', steps: callSteps, stepCount: callSteps.length, costUsd: 0.71,
+});
+RESPONSES[`GET /runs/${IDS.callRun}`] = callRun;
+RESPONSES[`GET /runs/${IDS.callRun}/calls`] = { items: runCallsList };
+RESPONSES[`GET /runs/${IDS.callRun}/calls/${runCallsList[0].id}/turns`] = (url) => {
+  const after = Number(url.searchParams.get('after') ?? 0);
+  const items = callTurns.filter((t) => t.seq > after).slice(0, 500);
+  return { items, hasMore: callTurns.some((t) => t.seq > (items.at(-1)?.seq ?? after)) };
+};
+
+export const MOCK_IDS = { callRun: IDS.callRun, builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
