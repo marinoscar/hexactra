@@ -21682,8 +21682,8 @@ export interface components {
                 loginName: string | null;
                 /** @description Which field was typed. Never its value. */
                 field: ("username" | "password" | "one_time_code" | "full_name" | "date_of_birth" | "id_type" | "id_number" | "id_issuing_country" | "address_line1" | "address_line2" | "city" | "region" | "postal_code" | "country" | "phone" | "email" | "number" | "expiry" | "exp_month" | "exp_year" | "holder_name" | "security_code") | null;
-                /** @description Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), or `service_call` (a key read for a call to its service). Null for a lookup. */
-                purpose: ("login" | "signup" | "password_change" | "mfa" | "form" | "purchase" | "save_login" | "service_call") | null;
+                /** @description Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), `service_call` (a key read for a call to its service), or `phone_call` (a saved value entered on the keypad of a phone call, E64.11). Null for a lookup. */
+                purpose: ("login" | "signup" | "password_change" | "mfa" | "form" | "purchase" | "save_login" | "phone_call" | "service_call") | null;
                 /** @description A closed code: `typed`, `selected`, `saved`, `ok`, or why nothing was typed or saved (`origin_mismatch`, `not_found`, `name_taken`, `disabled`, `rate_limited`, ...). */
                 outcome: string;
                 /** @description Nothing was typed: the fabric or the provider refused or failed. */

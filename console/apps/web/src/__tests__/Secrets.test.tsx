@@ -95,6 +95,11 @@ describe('the words', () => {
     expect(whatWords({ event: 'lookup', field: null, matches: 0 })).toBe('Looked for a saved login: none found');
     expect(outcomeWords('origin_mismatch')).toBe('Refused: the page was not the saved site');
     expect(outcomeWords('something_new')).toBe('Failed');
+    // A saved value entered on a phone call's keypad (E64.11).
+    expect(whatWords({ event: 'release', field: 'password', matches: null, purpose: 'phone_call' })).toBe('Entered the password on a phone keypad');
+    expect(whatWords({ event: 'release', field: null, matches: null, purpose: 'phone_call' })).toBe('Entered a saved value on a phone keypad');
+    expect(outcomeWords('not_keypad')).toBe('Refused: not only digits, so it cannot be entered by keypad');
+    expect(outcomeWords('intent')).toBe('Not known: the console stopped before it heard back');
   });
 });
 

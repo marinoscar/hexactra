@@ -46,6 +46,7 @@ import {
   type StartCallRequest,
   type VoiceLanguage,
 } from './contract';
+import { maskKeypadRuns } from './digits';
 import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
 import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
@@ -75,6 +76,8 @@ export const TOOL_ANSWERS = {
   pressed: 'Pressed.',
   entered: 'Entered on the keypad.',
   secretUnavailable: 'That saved value is not available. Do not ask for it and do not guess it: transfer to the owner, or say the customer will call back.',
+  /** E64.11 (#1514): the saved value is not only digits (0-9, * and #), so it cannot be entered by keypad. Never said aloud either. */
+  secretNotKeypad: 'That saved value cannot be entered by keypad: it is not only digits. Do not say it aloud and do not guess it: transfer to the owner, or say the customer will call back.',
   transferAsked: 'The owner was asked to join. Say nothing more: the transfer line is said for you.',
   transferUnavailable: 'The owner cannot join this call. Say the customer will call back, then end the call.',
   ending: 'Ending the call.',
@@ -106,7 +109,7 @@ export class CallSession {
   private timers = new Map<string, NodeJS.Timeout>();
   /** Released secret values, kept only to scrub them out of turns; wiped at the end. */
   private released: Buffer[] = [];
-  private secretWaits = new Map<string, { resolve: (digits: Buffer | null) => void; timer: NodeJS.Timeout }>();
+  private secretWaits = new Map<string, { resolve: (digits: Buffer | 'not_keypad' | null) => void; timer: NodeJS.Timeout }>();
   private endedPromise: Promise<void>;
   private resolveEnded!: () => void;
 
@@ -256,14 +259,14 @@ export class CallSession {
     if (this.pendingJoin) void this.doJoin(this.pendingJoin);
   }
 
-  /** Removes every released secret value from a text. */
+  /**
+   * Removes every released secret value from a text: written as one string, or read back digit by digit with spaces, dashes or dots
+   * between them, or in words (`digits.ts`, E64.11).
+   */
   private scrub(text: string): string {
-    let out = text;
-    for (const b of this.released) {
-      const v = b.toString('utf8');
-      if (v) out = out.split(v).join('•••');
-    }
-    return out;
+    if (!this.released.length) return text;
+    const values = this.released.map((b) => b.toString('utf8')).filter(Boolean);
+    return maskKeypadRuns(text, [...new Set(values.map((v) => v.length))], (candidate) => values.includes(candidate));
   }
 
   private onTurn(speaker: 'agent' | 'other', raw: string): void {
@@ -387,7 +390,7 @@ export class CallSession {
   private async sendSecret(label: unknown): Promise<string> {
     if (typeof label !== 'string' || !this.req.brief.secretLabels.includes(label) || !this.media) return TOOL_ANSWERS.secretUnavailable;
     const requestId = randomUUID();
-    const answer = new Promise<Buffer | null>((resolve) => {
+    const answer = new Promise<Buffer | 'not_keypad' | null>((resolve) => {
       const timer = setTimeout(() => {
         this.secretWaits.delete(requestId);
         resolve(null);
@@ -396,6 +399,10 @@ export class CallSession {
     });
     this.link.send({ kind: 'secret_request', requestId, label });
     const digits = await answer;
+    if (digits === 'not_keypad') {
+      this.logger.log('info', 'secret_not_keypad', {});
+      return TOOL_ANSWERS.secretNotKeypad;
+    }
     if (!digits || this.ended) {
       digits?.fill(0);
       this.logger.log('info', 'secret_not_released', {});
@@ -411,13 +418,17 @@ export class CallSession {
     return TOOL_ANSWERS.entered;
   }
 
-  /** `/secret`: the console's answer to one request. False when no such request is waiting. */
-  answerSecret(requestId: string, digits: string | null): boolean {
+  /**
+   * `/secret`: the console's answer to one request. False when no such request is waiting. A refusal may say why: `not_keypad` (the
+   * saved value is not only digits, E64.11); any other refusal reads as "not available".
+   */
+  answerSecret(requestId: string, digits: string | null, reason?: 'not_keypad' | 'unavailable'): boolean {
     const w = this.secretWaits.get(requestId);
     if (!w) return false;
     this.secretWaits.delete(requestId);
     clearTimeout(w.timer);
-    w.resolve(digits !== null && DTMF_DIGITS.test(digits) ? Buffer.from(digits, 'utf8') : null);
+    if (digits === null && reason === 'not_keypad') w.resolve('not_keypad');
+    else w.resolve(digits !== null && DTMF_DIGITS.test(digits) ? Buffer.from(digits, 'utf8') : null);
     return true;
   }
 

@@ -31,6 +31,7 @@ import type { WebSearchService } from '../../web-search/web-search.service';
 import type { RunAgentModeService } from '../../decision-model/run-agent-mode.service';
 import type { DecisionGateBinding } from '../../decision-model/decision-gate.service';
 import type { CallsService } from '../../voice/calls/calls.service';
+import type { CallSecretsSource } from '../../voice/call-secrets';
 import type { LiveCalls } from '../../voice/calls/live-calls';
 import type { VoiceCredentials } from '../../voice/voice.auth';
 import type { VoiceProviderRegistry } from '../../voice/voice.registry';
@@ -42,6 +43,8 @@ export interface RunVoiceDeps {
   registry: Pick<VoiceProviderRegistry, 'getTelephony' | 'getVoiceModel' | 'getEngine'>;
   credentials: Pick<VoiceCredentials, 'resolve'>;
   calls: Pick<CallsService, 'start' | 'appendTurn' | 'setStatus' | 'addCost' | 'end'>;
+  /** Saved values a call may enter on the keypad (E64.11): absent, and a call lists no label (no provider binds a value to a number yet). */
+  secrets?: CallSecretsSource;
   /** The calls under way, for the run page's Join (E64.12, `voice-join.ts`). Absent: Join answers `CALL_NOT_LIVE`. */
   live?: Pick<LiveCalls, 'add'>;
 }

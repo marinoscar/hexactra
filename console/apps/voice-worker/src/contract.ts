@@ -10,7 +10,7 @@
 //                       POST /calls/{id}/listen      {}  (E64.13)                                               -> 200 ListenGrant | 409
 //                                                    a listen-only access (subscribe, never publish), valid 2 minutes to connect; 409
 //                                                    once the call ended or the owner joined it (every listener is dropped then)
-//                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true }       -> 200 | 404 | 409
+//                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true, reason? } -> 200 | 404 | 409
 //                       GET  /status                 signed                                                     -> 200 { ready, calls }
 //                       GET  /health                 not signed, liveness only                                  -> 200 { status: 'ok' }
 //   worker -> console   POST <console.eventsUrl>     Envelope, `Authorization: Bearer <the per-call token>`     -> 200 { ack, hangup? }
@@ -134,7 +134,7 @@ export const listenSchema = z.object({}).strict();
 /** How long a listen access may be used to connect (E64.13: 2 minutes). */
 export const LISTEN_TTL_SECONDS = 120;
 export const joinSchema = z.object({ number: z.string().regex(E164) }).strict();
-export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max(64), digits: z.string().regex(DTMF_DIGITS) }).strict(), z.object({ requestId: z.string().min(1).max(64), refused: z.literal(true) }).strict()]);
+export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max(64), digits: z.string().regex(DTMF_DIGITS) }).strict(), z.object({ requestId: z.string().min(1).max(64), refused: z.literal(true), reason: z.enum(['not_keypad', 'unavailable']).optional() }).strict()]);
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Worker -> console
