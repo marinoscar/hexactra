@@ -10,6 +10,7 @@ import { DEFAULT_PHONE_INSTRUCTIONS } from '@app/shared/phone-instructions';
 
 import { AdminVoicePage } from '../pages/AdminVoicePage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
+import { usePhoneEnabled } from '../phone/usePhoneEnabled';
 import type { VoiceAdminView, VoiceUserView } from '../voice/api';
 import { PHONE_AI_HINT, PHONE_GUIDANCE, PhoneSection } from '../voice/PhoneSection';
 import { ConfirmProvider } from '../ui';
@@ -127,5 +128,23 @@ describe('the administrator Voice page', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Telnyx + OpenAI + LiveKit' }));
     fireEvent.click(screen.getByRole('button', { name: 'Use these' }));
     await waitFor(() => expect(sent(host, 'PUT')).toEqual([['/voice/admin', { combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' } }]]));
+  });
+});
+
+describe('usePhoneEnabled (the task form asks it, E64.16)', () => {
+  function Probe() {
+    return <span>{usePhoneEnabled() ? 'phone on' : 'phone off'}</span>;
+  }
+  it("follows the owner's Phone switch", async () => {
+    mount(<Probe />, ['connections:read'], { 'GET /voice/settings': { ...USER, phoneOn: true } });
+    expect(await screen.findByText('phone on')).toBeInTheDocument();
+  });
+  it('is off while the switch is off, and without the permission', async () => {
+    mount(<Probe />, ['connections:read'], { 'GET /voice/settings': USER });
+    expect(await screen.findByText('phone off')).toBeInTheDocument();
+    document.body.innerHTML = '';
+    const host = mount(<Probe />, [], { 'GET /voice/settings': { ...USER, phoneOn: true } });
+    expect(await screen.findByText('phone off')).toBeInTheDocument();
+    expect(host.requests).toEqual([]);
   });
 });

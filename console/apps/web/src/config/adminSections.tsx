@@ -71,14 +71,6 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         path: '/admin/settings/web-search',
         permission: 'system_settings:read',
       },
-      // Voice (E64.15, #1518): `system_settings:read` is what GET /api/voice/admin enforces; saving, the keys and Test need `:write`.
-      {
-        title: 'Voice',
-        description: 'Phone calls the agent places: the switch, the telephony, voice model and call engine providers, their keys, settings and Test.',
-        Icon: PhoneInTalkOutlinedIcon,
-        path: '/admin/settings/voice',
-        permission: 'system_settings:read',
-      },
     ],
   },
   // Limits: the most a run, an AI app or a model may cost or use here. Each Limits, Retention and Features card on
@@ -197,6 +189,14 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         description: "Whether the agent may sign in with your users' saved logins (the kill switch), the default Vault they connect to, and how much it is used.",
         Icon: KeyOutlinedIcon,
         path: '/admin/settings/secrets',
+        permission: 'system_settings:read',
+      },
+      // Voice (E64.15, #1518), appended (Setup holds its 11): the deployment's phone switch, off by default. `system_settings:read` is what GET /api/voice/admin enforces; saving, the keys and Test need `:write`.
+      {
+        title: 'Voice',
+        description: 'Phone calls the agent places: the switch, the telephony, voice model and call engine providers, their keys, settings and Test.',
+        Icon: PhoneInTalkOutlinedIcon,
+        path: '/admin/settings/voice',
         permission: 'system_settings:read',
       },
     ],

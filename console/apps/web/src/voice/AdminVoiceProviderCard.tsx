@@ -101,12 +101,13 @@ export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy
         )}
         {p.credential === 'ai_service' && (
           <Typography variant="body2" color="text.secondary">
-            Uses the OpenAI key of the AI settings (the user&apos;s own, the organization&apos;s or the deployment&apos;s).
+            Uses the {p.label} key of the AI settings (the user&apos;s own, the organization&apos;s or the deployment&apos;s). The key below is
+            used only when those have none.
           </Typography>
         )}
         {p.keyRef && (
           <KeyField
-            label={`The deployment's ${p.label} ${p.credential === 'sip_login' ? 'SIP password' : 'API key'}`}
+            label={p.credential === 'ai_service' ? `${p.label} voice key (optional)` : `The deployment's ${p.label} ${p.credential === 'sip_login' ? 'SIP password' : 'API key'}`}
             hasKey={credential?.tiers.system.set === true}
             setAt={credential?.tiers.system.setAt ?? null}
             kept={keptWords(credential?.binding)}
