@@ -19,6 +19,7 @@ import { GoalRunnerService } from '../src/runner/goal-runner.service';
 import { benchmarkReadsLearned, benchmarkRunContext } from '../src/runner/host/run-limits';
 import { RunStopSignal } from '../src/runner/stop-signal';
 import { connectionKit, fakeFabric, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
+import { fakeVoiceDeps } from './support/fake-voice-deps';
 
 let app: NestFastifyApplication;
 let kit: Kit;
@@ -83,6 +84,8 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
     const real = app.get(GoalRunnerService) as unknown as Record<string, unknown>;
     const target = runner as unknown as Record<string, unknown>;
     for (const k of ['memoryContext', 'proposals', 'kgraph', 'kgraphAfterRun', 'kgraphStore', 'kgraphSiteFacts', 'skills', 'webSearch', 'webFetch']) target[k] = real[k];
+    // The phone (E64.10), set up and switched on for the owner.
+    runner.voice = fakeVoiceDeps(app).deps;
     await runner.advance(run.id, owner.userId, null);
     const row = await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } });
     return { run: row, tools: model.offered[0] ?? [], request: JSON.stringify(model.requests[0] ?? {}), input: model.inputs[0] ?? '' };
@@ -90,7 +93,7 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
 
   it('a one-off run of the owner gets the account: connections, memories, skills and the everyday Knowledge Graph', async () => {
     const r = await advance({ trigger: 'manual' });
-    expect(r.tools).toEqual(expect.arrayContaining(['mail_search', 'mail_send', 'skill_read', 'procedures_list']));
+    expect(r.tools).toEqual(expect.arrayContaining(['mail_search', 'mail_send', 'skill_read', 'procedures_list', 'phone_call']));
     expect(JSON.stringify(r.run.policySnapshot)).toContain('"Work"');
     expect(r.input + r.request).toContain('My landlord');
   });
@@ -99,9 +102,10 @@ describe('a benchmark trial runs isolated from the owner account (E56.1)', () =>
     const trial = { trigger: 'benchmark', context: benchmarkRunContext({ benchmarkId: '00000000-0000-4000-8000-000000000001', trialId: '00000000-0000-4000-8000-000000000002', allowedDomains: [SITE], confirmRiskyActions: false }) };
     const r = await advance(trial);
     expect(r.tools.length).toBeGreaterThan(0);
-    for (const n of ['mail_search', 'mail_read', 'mail_send', 'skill_read', 'procedures_list', 'run_procedure', 'site_facts', 'site_fact_propose', 'propose_memory']) expect([n, r.tools.includes(n)]).toEqual([n, false]);
-    const snapshot = (r.run.policySnapshot ?? {}) as { connections?: unknown; web?: unknown };
+    for (const n of ['mail_search', 'mail_read', 'mail_send', 'skill_read', 'procedures_list', 'run_procedure', 'site_facts', 'site_fact_propose', 'propose_memory', 'phone_call']) expect([n, r.tools.includes(n)]).toEqual([n, false]);
+    const snapshot = (r.run.policySnapshot ?? {}) as { connections?: unknown; web?: unknown; voice?: unknown };
     expect(snapshot.connections).toBeUndefined();
+    expect(snapshot.voice).toBeUndefined();
     expect(snapshot.web).toBeUndefined();
     expect(r.input + r.request).not.toContain('My landlord');
     expect(r.input + r.request).not.toContain('Sign in first.');

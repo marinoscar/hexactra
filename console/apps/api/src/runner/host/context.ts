@@ -8,6 +8,7 @@ import type { BrowserExt } from '@marinoscar/hexactra-browser-agent/context';
 import type { RunContext } from '@marinoscar/hexactra-agent';
 import type { FilesHostExt } from '@marinoscar/hexactra-files-agent';
 import type { WebHostExt } from '@marinoscar/hexactra-web-agent';
+import type { VoiceHostExt } from '@marinoscar/hexactra-voice-agent';
 import type { UsedSavedCard } from '../saved-cards';
 import type { UsedSavedIdentity } from '../saved-identity';
 import type { UsedSavedLogin } from '../saved-logins';
@@ -21,7 +22,7 @@ export interface UsedSaved {
   cards: UsedSavedCard[];
 }
 
-export interface HostExt extends BrowserExt, WebHostExt, FilesHostExt {
+export interface HostExt extends BrowserExt, WebHostExt, FilesHostExt, VoiceHostExt {
   d: HostDeps;
   db: ReturnType<HostDeps['prisma']['forUser']>;
   /** The fabric session of the run: the saved-secret tools call the provider operations of the browser host through it. */
