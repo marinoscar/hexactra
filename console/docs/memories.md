@@ -1,6 +1,6 @@
 # Memories
 
-A **memory** is a fact you let the agent use, so it does not have to ask you each time: a person ("My wife: name, the phone she uses for Zelle"), an account ("Checking account: the bank and the last four digits"), a preference ("Aisle seat") or another fact. You keep them on **Settings → Browser agent → Memories** (`/settings/memories`, also in the avatar menu). This page covers storing them (#551) and how the agent reads and proposes them (#553, epic #549).
+A **memory** is a fact you let the agent use, so it does not have to ask you each time: a person ("My wife: name, the phone she uses for Zelle"), an account ("Checking account: the bank and the last four digits"), a preference ("Aisle seat") or another fact. You keep them on **Settings → What the agent knows → Memories** (`/settings/memories`, also in the avatar menu). This page covers storing them (#551) and how the agent reads and proposes them (#553, epic #549).
 
 ## What a memory is, and what it is not
 

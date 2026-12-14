@@ -99,7 +99,7 @@ A looser rule is made by answering a new request with "Don't ask again" ticked.
 
 ## The page
 
-**Settings → Browser agent → Saved approvals** (`/settings/approvals`, `approvals:read`): rules grouped by site, each with its summary, a category chip (payment, purchase, send and delete in the warning colour), its limits in words ("up to $50.00 · only in the task Weekly groceries · until Dec 31, 2026"), how often it was used with a link to the last run, and a switch. The row menu has **Add a limit** (amount, end date, task; it refuses to loosen and says why) and **Delete** (asks first). **Pause all** in the header turns every rule off and shows a banner while it is on. Without `approvals:write` the page is read-only. A run step that a saved approval allowed (#555) links to its rule (`/settings/approvals#rule-<id>`).
+**Settings → What the agent can use → Saved approvals** (`/settings/approvals`, `approvals:read`): rules grouped by site, each with its summary, a category chip (payment, purchase, send and delete in the warning colour), its limits in words ("up to $50.00 · only in the task Weekly groceries · until Dec 31, 2026"), how often it was used with a link to the last run, and a switch. The row menu has **Add a limit** (amount, end date, task; it refuses to loosen and says why) and **Delete** (asks first). **Pause all** in the header turns every rule off and shows a banner while it is on. Without `approvals:write` the page is read-only. A run step that a saved approval allowed (#555) links to its rule (`/settings/approvals#rule-<id>`).
 
 ## API
 

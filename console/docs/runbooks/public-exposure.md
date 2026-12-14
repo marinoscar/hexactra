@@ -186,7 +186,7 @@ Connections let the agent read and send the owner's mail, read and change their 
 - **Incident: "something sent a mail I did not expect."**
   1. **Stop the run** (Runs, the run, Stop, or `hexactra runs cancel <id>`); its steps list the recipients and the subject of every send, never the body.
   2. **Pause the connection**: Settings → Accounts and tools → Pause (or `hexactra connections pause <connection>`). Nothing uses it until it is resumed; the health job keeps its sign-in alive so you can look.
-  3. **Turn off what remembered it**: Settings → Browser agent → Saved approvals, **Pause all**, then delete the `connection` rule that let the send through; switch off the task's mail triggers and deliveries if they are involved.
+  3. **Turn off what remembered it**: Settings → What the agent can use → Saved approvals, **Pause all**, then delete the `connection` rule that let the send through; switch off the task's mail triggers and deliveries if they are involved.
   4. **Disconnect** the account if you cannot tell what happened: Google is asked to revoke the grant; **Microsoft cannot be asked**, so remove the app at the account's own page (`account.live.com/consent/Manage`, or My Apps for a work or school account).
   5. If a client secret may have leaked, [rotate it](operations.md#rotate-the-providers-app-secret).
 
