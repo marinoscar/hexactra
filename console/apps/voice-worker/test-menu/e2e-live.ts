@@ -13,6 +13,9 @@
 //   transfer   the owner's Join after the person spoke: the test owner's number answers, the call ends `transferred`.
 // Without the configuration it prints "skipped: not configured" with the missing names and exits 2: a run that did not happen never passes.
 // Numbers are printed masked (last 4 digits). Exit 0 only when every scenario that ran passed.
+// The menu scenario needs the upstream seam: the console binds no source of saved values for a call yet (E64.11, `voice/call-secrets.ts`;
+// the Vault provider accepts only https origins, not a phone number). Until one lands, `menu` fails at the keypad step (the agent asks the
+// owner); that is a real failure, never a pass. `stop` and `transfer` do not need it.
 import { createHash, randomInt } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 
