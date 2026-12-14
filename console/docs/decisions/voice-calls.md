@@ -193,7 +193,7 @@ A call's cost is added to the run's cost and to usage the way a model call is, s
 
 | Question | Current position | Answered by |
 |---|---|---|
-| **Worker language: Node or Python?** | Open. "Node fits the console" is not a reason; the worker is a separate service. Chosen on features: outgoing SIP call, keypad tones, transfer to a second number, voicemail detection, a third party listening. | E64.3 (#1506) |
+| **Worker language: Node or Python?** | Node/TypeScript, provisional (section 11: chosen on features from the documentation; confirmed by the owner's real calls and sign-off). "Node fits the console" is not a reason; the worker is a separate service. Chosen on features: outgoing SIP call, keypad tones, transfer to a second number, voicemail detection, a third party listening. | E64.3 (#1506) |
 | **Spoken secrets.** A person asks the agent to say a date of birth or card digits. | First version: the agent never says a saved value aloud; it transfers to the owner (or, with `call_back`, says it will call back). An assumption the owner can change. | E64.11 (#1514) |
 | **The TCPA question.** The FCC treats an AI voice as an "artificial voice", which needs consent for calls to mobile phones; how that applies to a personal assistant's one-off, non-sales calls is unsettled. A federal AI-disclosure rule is still a proposal; some states have their own. Recording needs every party's consent in some states. | Open. Low volume and no sales pitch reduce the risk; the shipped instructions disclose the AI; recording is opt-in and announced. A lawyer's opinion is advised before regular use. Not legal advice. | Legal notes in the owner guide, E64.22 (#1525) |
 | **Call-backs** (a business calls the bought number back) and **answering incoming calls**. | Deferred: a larger threat model. The owner guide documents forwarding the number in the provider's portal. | E64.22 (#1525) documents forwarding; handling is a later epic |
@@ -201,4 +201,41 @@ A call's cost is added to the run's cost and to usage the way a model call is, s
 
 ## 11. Spike results
 
-*Empty. E64.3 (#1506) fills this section with the measured answers: Node or Python, delay per turn in English and Spanish, phone menus and holds, tool calls over the phone connection, cost per minute talking and on hold, the spam label, the current OpenAI API and model, and how fast Stop ends a call. Until then every item marked "to be confirmed by E64.3" above stays unconfirmed.*
+**Status (2026-12-14):** the spike's code is written (`console/apps/voice-worker/spike/`, a spike that nothing imports; its README
+has the exact commands). **No real call has been placed yet**: this environment has no Telnyx or LiveKit account. Question 1 is
+answered from the providers' documentation; every other row is **pending the owner's real calls**, and no number below is a
+measurement until the owner fills it in. Until then every item marked "to be confirmed by E64.3" above stays unconfirmed.
+
+**Versions** (read 2026-12-14): `@livekit/agents` 1.12.0 and `@livekit/agents-plugin-openai` 1.12.0 (npm, 2026-12-10),
+`@livekit/rtc-node` 1.2.4, `livekit-server-sdk` 2.20.2 (2026-12-09); Python `livekit-agents` 1.9.2 (PyPI, 2026-12-10), for comparison
+only. Node 24.
+
+| # | Question | Answer | How established, date |
+|---|---|---|---|
+| 1 | **Node or Python** for the worker | See the feature table below: every feature the product needs has a documented Node path; the one Python-only feature (session-level IVR detection) is replaceable by the agent's own `send_dtmf`. **Recommendation: Node/TypeScript — provisional, pending the owner's real calls** (the outgoing call, keypad tones and stop of questions 3, 4 and 8 placed with the Node spike) and the owner's sign-off in #1506. | [documentation], 2026-12-14 |
+| 2 | Delay per turn, English and Spanish (median, worst) | Pending: owner's real call (run `npm run call -- --to <own number> --language en --goal "..."`, then `--language es`, in `console/apps/voice-worker/spike/`) | — |
+| 3 | Phone menus and holds (two keypad choices, 3 minutes of hold music) | Pending: owner's real call (run `npm run call -- --to <test line> --measure menu --max-minutes 8`) | — |
+| 4 | Tool calls over the phone connection (20 calls, one `send_dtmf` each, misses) | Pending: owner's real call (run `npm run call -- --to <test line> --measure dtmf --count 20`) | — |
+| 5 | Cost per minute talking and per minute on hold | Pending: owner's real call (the calls of questions 2 and 3, then the Telnyx call records, LiveKit project usage and OpenAI usage; the spike's estimate is not the answer) | — |
+| 6 | Spam label (5 calls to the owner's mobile, two carriers if possible) | Pending: owner's real call (run `npm run call -- --to <own mobile> --measure spam --count 5`, note each label) | — |
+| 7 | Which OpenAI API and model, through LiveKit or directly | Documentation: outgoing SIP calls are offered through the **Live API** only (`gpt-live-1`; the Realtime API, `gpt-realtime-2.1`, is documented for incoming calls only); LiveKit's OpenAI plugin wraps it as `GPTLiveModel` (Node and Python; the plugin's default model is `gpt-live-1`). The spike connects **through LiveKit** (LiveKit dials over the Telnyx trunk; the agent talks to GPT-Live over a WebSocket). Pending: owner's real call confirms the model that answered (run any call of question 2; the agent logs the model id). | [documentation], 2026-12-14; call pending |
+| 8 | Stop: how fast an outside signal ends the call (median) | Pending: owner's real call (run `npm run call -- --to <own number> --measure stop --count 10 --stop-after 8`) | — |
+
+**Question 1, the features in each SDK** (from the documentation, 2026-12-14; "documented" is not "proved": the Node rows are proved
+by the owner's calls (questions 3, 4, 8) and by E64.9, #1512):
+
+| Feature the worker needs | Node (LiveKit Agents JS 1.12, server SDK 2.20) | Python (LiveKit Agents 1.9) | Source |
+|---|---|---|---|
+| Outgoing SIP call | Yes: `SipClient.createSipParticipant(trunkId, number, room, { waitUntilAnswered })` (server SDK, any language) | Yes: `CreateSIPParticipantRequest` | LiveKit, Telephony, Outbound calls |
+| Keypad tones | Yes: `LocalParticipant.publishDtmf(code, digit)` (`@livekit/rtc-node`), and the `dtmf` field of the dial | Yes: `publish_dtmf` | `@livekit/rtc-node` types; LiveKit SIP API reference |
+| Phone menu navigation helper | No session-level IVR detection ("Node.js has no session-level IVR detection"); the agent presses keys itself with its own `send_dtmf` tool (what the product's fixed in-call list does anyway) | Yes: session `ivr_detection` | LiveKit recipe, IVR navigator |
+| Transfer to a second number | Yes: `SipClient.transferSipParticipant` (SIP REFER, cold transfer; server SDK, any language); warm transfer documented | Yes | LiveKit, SIP quickstart; SIP participants API |
+| Voicemail detection | Yes: `voice.AMD` (answering machine detection: person, voicemail or menu), Node example documented (`start()` / `aclose()`, milliseconds) | Yes | LiveKit, Telephony, Answering machine detection |
+| A third party listening | Yes: a subscribe-only room token (`AccessToken`, `canPublish: false`), server SDK, any language; the spike's own observer joins this way (hidden, no audio subscription) | Yes | `livekit-server-sdk` grants |
+| GPT-Live voice model | Yes: `openai.realtime.GPTLiveModel` (`@livekit/agents-plugin-openai`), `maxSessionDuration` present in the Node types | Yes | LiveKit, GPT-Live plugin |
+
+Sources: docs.livekit.io/telephony/making-calls/outbound-calls, docs.livekit.io/telephony/features/answering-machine-detection,
+docs.livekit.io/reference/recipes/ivr-navigator, docs.livekit.io/sip/quickstart, docs.livekit.io/agents/models/realtime/plugins/gpt-live,
+developers.openai.com/api/docs/guides/voice-sip (all read 2026-12-14); package type definitions of the versions above.
+
+**Recommendation:** Node/TypeScript for the worker — provisional, pending the owner's real calls and sign-off in #1506.
