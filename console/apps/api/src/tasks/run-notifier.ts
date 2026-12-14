@@ -243,8 +243,10 @@ export class RunNotifier {
    * The agent on a phone call started a transfer to the owner (E64.12): his phone is about to ring. Once per transfer. The goal and the
    * run's page only: never the number, the reason the model gave or the call's words.
    */
-  async callTransferring(userId: string, run: RunRef): Promise<void> {
-    await this.sendFor(run, CALL_TRANSFERRING_EVENT, userId, { runId: run.id, goal: run.goal.slice(0, 300), ...this.at(run, `/runs/${run.id}`, 'runUrl') });
+  async callTransferring(userId: string, run: RunRef, callId?: string): Promise<void> {
+    // The link opens the run page at the call's live panel (E64.18): `#call-<id>`.
+    const anchor = callId ? `#call-${callId}` : '';
+    await this.sendFor(run, CALL_TRANSFERRING_EVENT, userId, { runId: run.id, goal: run.goal.slice(0, 300), ...(callId ? { callId } : {}), ...this.at(run, `/runs/${run.id}${anchor}`, 'runUrl') });
   }
 
   /** A run has been paused for an hour (E38.2): once per pause. It leads to the chat or the run page, where it is resumed or stopped. No webhook. */

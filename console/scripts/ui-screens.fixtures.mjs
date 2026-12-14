@@ -37,6 +37,10 @@ export const IDS = {
   carRun: '3333333c-3333-4333-8333-333333333333',
   // Phone calls (E64.17): a run that placed two calls, one passed to the owner after a long transcript, one of unknown outcome.
   callRun: '3333333d-3333-4333-8333-333333333333',
+  // The live call (E64.18): talking with Join and Listen in offered; on hold without a transfer number; joined by the owner.
+  liveCallRun: '3333333e-3333-4333-8333-333333333333',
+  holdCallRun: '3333333f-3333-4333-8333-333333333333',
+  joinedCallRun: '33333340-3333-4333-8333-333333333333',
   // The memory `GET /memories` lists as "My wife".
   memory: 'a1000000-0000-4000-8000-000000000001',
   // Benchmarks (E44.5, #743): a completed one with three policies, the running one, and the baseline it is compared with.
@@ -1705,4 +1709,25 @@ RESPONSES[`GET /runs/${IDS.callRun}/calls/${runCallsList[0].id}/turns`] = (url) 
   return { items, hasMore: callTurns.some((t) => t.seq > (items.at(-1)?.seq ?? after)) };
 };
 
-export const MOCK_IDS = { callRun: IDS.callRun, builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
+// ---- The live call on the run page (E64.18): three runs in a call, the call's live state and its turns so far ----
+
+const liveCallTurns = callTurnLines.concat([
+  ['agent', 'Tuesday at nine works. Can you book it under the name on the account?'],
+  ['other', 'One moment, I need to put you on hold while I check with the hygienist.'],
+]).map(([speaker, text], i) => ({ seq: i + 1, speaker, text, masked: 0, at: iso(-95_000 + 8_000 + i * 9_000) }));
+const liveCallRunOf = (id, callId, status, live, extra = {}) => {
+  const cs = [step(1, 'action', 'navigate', 'Opened https://dentist.example.test/contact'), step(2, 'action', 'phone_call', 'calling the number', { args: { language: 'en', goal: 'Book a cleaning next week, mornings only', facts: 2, callId } })];
+  RESPONSES[`GET /runs/${id}`] = run(id, 'running', { taskId: null, title: 'Book a dental cleaning by phone', goal: 'Call the dental office and book a cleaning next week, mornings only.', steps: cs, stepCount: cs.length, costUsd: 0.31, activity: { phase: 'acting', action: 'phone_call', reason: 'Calling the office', startedAt: iso(-95_000), note: null } });
+  RESPONSES[`GET /runs/${id}/calls`] = { items: [{ ...callView(callId, 2, { status, outcome: null, startedAt: iso(-95_000), answeredAt: iso(-89_000), endedAt: null, talkSeconds: 0, holdSeconds: 0, costUsd: 0.14, costKnown: true, turnCount: liveCallTurns.length, ...extra }), runId: id }] };
+  RESPONSES[`GET /runs/${id}/calls/${callId}/turns`] = (url) => {
+    const after = Number(url.searchParams.get('after') ?? 0);
+    return { items: liveCallTurns.filter((t) => t.seq > after), hasMore: false };
+  };
+  RESPONSES[`GET /runs/${id}/calls/${callId}/live`] = live;
+  RESPONSES[`POST /runs/${id}/calls/${callId}/join`] = { status: 'transferring' };
+};
+liveCallRunOf(IDS.liveCallRun, 'ca110000-0000-4000-8000-000000000011', 'talking', { live: true, join: { available: true, reason: null, joining: false, joined: false, to: '(•••) •••-1234' }, listen: true });
+liveCallRunOf(IDS.holdCallRun, 'ca110000-0000-4000-8000-000000000012', 'on_hold', { live: true, join: { available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false, to: null }, listen: false }, { holdSeconds: 40 });
+liveCallRunOf(IDS.joinedCallRun, 'ca110000-0000-4000-8000-000000000013', 'transferring', { live: true, join: { available: false, reason: 'CALL_ALREADY_JOINED', joining: false, joined: true, to: '(•••) •••-1234' }, listen: false }, { joinedByOwner: true });
+
+export const MOCK_IDS = { liveCallRun: IDS.liveCallRun, holdCallRun: IDS.holdCallRun, joinedCallRun: IDS.joinedCallRun, callRun: IDS.callRun, builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };

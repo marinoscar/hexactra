@@ -38,6 +38,9 @@ describe('run activity (#379)', () => {
   it('warns only once an activity runs past the stall threshold', () => {
     expect(stallMessage(acting, at)).toBeNull();
     expect(stallMessage(acting, at + 24_000)).toBe('The agent has been waiting on the browser for 47 s (click_at). Take over to help it, or cancel the run.');
+    // A phone call is not a stall (E64.18): its card shows where it is.
+    expect(stallMessage({ ...acting, action: 'phone_call' }, at + 600_000)).toBeNull();
+    expect(describeActivity({ ...acting, action: 'phone_call' })).toBe('On a phone call');
     expect(stallMessage({ phase: 'thinking', startedAt: acting.startedAt }, at + 24_000)).toBe('The model has been thinking for 47 s.');
   });
 

@@ -152,9 +152,16 @@ export interface RunCallsState {
   reload: () => void;
 }
 
+/** A call that has not ended: the live panel (E64.18) shows it. */
+export const isCallLive = (c: Pick<RunCallView, 'outcome' | 'status'>): boolean => c.outcome === null && c.status !== 'ended';
+
+/** How often the live panel reads a call under way (its row, its new turns, its controls): new turns show within 2 seconds. */
+export const LIVE_POLL_MS = 2_000;
+
 /**
  * The run's calls. Asked only when the run has a `phone_call` step, so a run without one makes no request and its page is the one it
- * always was; asked again when another such step arrives or the run's status changes (`refreshKey`).
+ * always was; asked again when another such step arrives or the run's status changes (`refreshKey`), and every 2 seconds while a call
+ * is under way (E64.18: its status, time and cost), until it ended.
  */
 export function useRunCalls(runId: string, steps: readonly { action: string | null }[] | undefined, refreshKey?: string): RunCallsState {
   const { api, viewer } = usePlatformHost();
@@ -183,6 +190,12 @@ export function useRunCalls(runId: string, steps: readonly { action: string | nu
     };
   }, [api, runId, canRead, callSteps, refreshKey, attempt]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const anyLive = calls.some(isCallLive);
+  useEffect(() => {
+    if (!anyLive) return;
+    const t = setInterval(reload, LIVE_POLL_MS);
+    return () => clearInterval(t);
+  }, [anyLive, reload]);
   return { calls, error, reload };
 }
 

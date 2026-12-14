@@ -106,6 +106,7 @@ export function describeActivity(a: RunActivity): string {
     case 'thinking':
       return 'Thinking about the next step';
     case 'acting': {
+      if (a.action === 'phone_call') return 'On a phone call';
       const t = target(a.args);
       return `Doing: ${a.action ?? 'an action'}${t ? ` ${t}` : ''}`;
     }
@@ -114,6 +115,8 @@ export function describeActivity(a: RunActivity): string {
 
 /** The stall warning, or null while the activity is within normal time. */
 export function stallMessage(a: RunActivity, now: number): string | null {
+  // A phone call lasts minutes by nature, and its card shows where it is (E64.18): it is not a stall.
+  if (a.phase === 'acting' && a.action === 'phone_call') return null;
   const ms = activityElapsed(a, now);
   if (ms < STALL_MS) return null;
   const took = formatDuration(ms);
