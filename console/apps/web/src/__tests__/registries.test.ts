@@ -42,12 +42,10 @@ describe('settings registries', () => {
     expect(read('../../../api/src/platform/about.config.ts')).not.toMatch(/permission\s*:/);
   });
 
-  it('gate the notes card with the permission GET /api/notes enforces', () => {
-    const controller = read('../../../api/src/notes/notes.controller.ts');
-    const listRoute = /@Get\(\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(controller);
-    const card = cards.find((c) => c.path === '/notes');
-    expect(listRoute?.[1]).toBe('notes:read');
-    expect(card?.permission).toBe(listRoute?.[1]);
+  it('have no My notes card or route: the starter\'s sample feature is gone (#1494)', () => {
+    expect(cards.find((c) => c.path === '/notes')).toBeUndefined();
+    expect(cards.some((c) => [c.permission ?? []].flat().some((p) => p.startsWith('notes:')))).toBe(false);
+    expect(routedPaths.has('notes')).toBe(false);
   });
 });
 
@@ -193,8 +191,9 @@ describe('browser agent cards', () => {
     expect(ADMIN_SECTIONS[0]!.cards[0]!.path).toBe('/admin/settings/fabric');
     const userLabels = USER_SETTINGS_SECTIONS.map((s) => s.label);
     const at = userLabels.indexOf('Browser agent');
-    expect(userLabels.slice(0, 3)).toEqual(['Account', 'Security', 'Notes']);
-    expect(at).toBeGreaterThan(userLabels.indexOf('Notes'));
+    expect(userLabels.slice(0, 2)).toEqual(['Account', 'Security']);
+    expect(userLabels).not.toContain('Notes');
+    expect(at).toBeGreaterThan(userLabels.indexOf('Security'));
     if (userLabels.includes('Integrations')) expect(at).toBe(userLabels.indexOf('Integrations') + 1);
     // No existing group gained one of the new cards.
     const newPaths = new Set(['/settings/agent-policies', '/settings/agent-model-tiers', '/settings/run-history', '/settings/ai-apps', '/admin/settings/agent-model-tiers', '/admin/settings/agent-ceilings', '/admin/settings/agent-pricing', '/admin/settings/run-history', '/admin/settings/ai-app-limits', '/settings/secrets', '/admin/settings/secrets']);

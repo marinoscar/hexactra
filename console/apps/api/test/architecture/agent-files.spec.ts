@@ -259,7 +259,7 @@ describe('agent files: the epic rules (E57.24)', () => {
       expect(telemetryViolations(rel, 'span.setAttributes({ a: 1 });')).toHaveLength(1);
       expect(telemetryViolations(rel, "this.metrics?.add('agentFilesBytes', bytes, { source, name });")).toHaveLength(1);
       expect(telemetryViolations(rel, "span.setAttribute('agent_files.size_bucket', sizeBucket(size));\nthis.metrics?.add('agentFilesCount', 1, { state: 'ready' });")).toEqual([]);
-      expect(telemetryViolations('apps/api/src/notes/notes.service.ts', "span.setAttribute('note.title', note.name);")).toEqual([]);
+      expect(telemetryViolations('apps/api/src/memories/memories.service.ts', "span.setAttribute('memory.label', memory.name);")).toEqual([]);
     });
   });
 

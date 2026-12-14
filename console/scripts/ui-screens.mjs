@@ -178,7 +178,6 @@ export const ROUTES = [
   // "Fix sign-ins" (E48.6): the queue grouped by host, then its summary after a run (mock only: the queue is seeded in the tab).
   ['fleet-signin-queue', '/fleet/signin-queue'],
   ['fleet-signin-queue-summary', '/fleet/signin-queue', { action: signinQueueSummary }],
-  ['notes', '/notes'],
   // Settings (the user's hub and its pages).
   ['settings', '/settings'],
   ['settings-run-history', '/settings/run-history'],

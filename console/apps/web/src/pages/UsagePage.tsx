@@ -44,7 +44,6 @@ const FEATURE_LABEL: Record<string, string> = {
   browser_agent: 'Browser agent',
   chat_orchestrator: 'Chat',
   task_builder: 'Task builder',
-  notes_summary: 'Notes summary',
   none: 'No feature',
 };
 
