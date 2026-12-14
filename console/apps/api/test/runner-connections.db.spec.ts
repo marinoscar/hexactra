@@ -553,11 +553,11 @@ describe('a narrow Google Drive says what it cannot see (E58.1, #1208)', () => {
     await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
     expect(model.outputs[0]).toContain('"files":[]');
     expect(model.outputs[0]).toContain('"Work" lets Hexactra see only the Google Drive files it created or the owner picked');
-    expect(model.outputs[0]).toContain('reconnect "Work" on the Connections page');
+    expect(model.outputs[0]).toContain('reconnect "Work" on the Accounts and tools page');
     // Something found: no note.
     expect(model.outputs[1]).toContain('Made by Hexactra');
-    expect(model.outputs[1]).not.toContain('Connections page');
-    expect(model.outputs[2]).toMatch(/^That item was not found\. .*reconnect "Work" on the Connections page/);
+    expect(model.outputs[1]).not.toContain('Accounts and tools page');
+    expect(model.outputs[2]).toMatch(/^That item was not found\. .*reconnect "Work" on the Accounts and tools page/);
   });
 
   it('E58.4 (#1211): a Google connection granted the whole Drive never gets the note: not for an empty search, not for a file id it cannot find', async () => {
@@ -566,9 +566,9 @@ describe('a narrow Google Drive says what it cannot see (E58.1, #1208)', () => {
     const model = scriptedModel([[DOCS_SEARCH('ATT-Bills'), ['docs_read', { connection: null, file_id: 'missing-file-id-123' }], FINISH]]);
     await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null);
     expect(model.outputs[0]).toContain('"files":[]');
-    expect(model.outputs[0]).not.toContain('Connections page');
+    expect(model.outputs[0]).not.toContain('Accounts and tools page');
     expect(model.outputs[1]).toMatch(/^That item was not found\./);
-    expect(model.outputs[1]).not.toContain('Connections page');
+    expect(model.outputs[1]).not.toContain('Accounts and tools page');
   });
 
   it('only a Google connection is narrow (Microsoft covers the whole drive)', () => {

@@ -48,7 +48,7 @@ A task with a *required* file cannot run on a schedule or as a batch: the file i
 ## What asks you and what does not
 
 - **A website upload is like a click** (owner decision 5 of #1133). It is refused on a site outside the task's allowed sites, and asks only when the control it uses commits something. Because many sites send a file the moment it is chosen, an upload is recorded before it is made and is never repeated when its outcome is unknown: the agent looks at the page instead.
-- **A save to an account, a mail and a write through an added tool do not ask** when you switched that capability on (owner decision E58.6, #1213): what you switched on is used when the goal needs it. The one exception is a call whose outcome was not known: it is not repeated until you approve it, on a card that names the file, its size and where it came from (`downloaded from bank.com`, `added by you`). Switch the capability off on the Connections page to stop such writes.
+- **A save to an account, a mail and a write through an added tool do not ask** when you switched that capability on (owner decision E58.6, #1213): what you switched on is used when the goal needs it. The one exception is a call whose outcome was not known: it is not repeated until you approve it, on a card that names the file, its size and where it came from (`downloaded from bank.com`, `added by you`). Switch the capability off on the Accounts and tools page to stop such writes.
 - **Downloading, reading, listing and deleting the agent's own files do not ask.**
 - **A file Chrome flags as dangerous is never kept.** The agent tells you; nothing accepts it on your behalf.
 

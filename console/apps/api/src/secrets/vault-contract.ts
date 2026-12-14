@@ -96,7 +96,7 @@ export const VAULT_IDENTITY_DISABLED = 'IDENTITY_ACCESS_DISABLED';
 /**
  * `agentIdentityLookupResponseSchema` (contract 1.1): `{ data: [{ id, name, originAllowed, fields: [{ field, label, sensitive,
  * fillable }] }] }`. Labels and flags only; unknown fields are ignored. The console reads it only to LIST what the owner saved
- * (the Secrets page): a value is the fabric's, never the console's.
+ * (the Saved logins page): a value is the fabric's, never the console's.
  */
 export const vaultIdentityLookupSchema = z.object({
   data: z.array(
@@ -127,7 +127,7 @@ export const VAULT_CARD_DISABLED = 'CARD_ACCESS_DISABLED';
 /**
  * `agentCardsLookupResponseSchema` (contract 1.1): `{ data: [{ id, name, brand, last4, expMonth, expYear, grant: { maxAmount,
  * currency, includesSecurityCode, expiresAt } }] }` for ONE merchant: only opened cards with a live grant for it. The console
- * reads it only to LIST what the owner granted for a merchant (the Secrets page): a value is the fabric's, never the console's.
+ * reads it only to LIST what the owner granted for a merchant (the Saved logins page): a value is the fabric's, never the console's.
  * `last4` is the only part of a number the contract carries; it is cut to four digits here as well.
  */
 export const vaultCardsLookupSchema = z.object({

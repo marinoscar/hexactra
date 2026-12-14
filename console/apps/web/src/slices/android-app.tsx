@@ -24,7 +24,8 @@ export const ANDROID_IDENTITY = androidIdentity(ANDROID_IDENTITY_SOURCE);
 
 /** Where people download the app (#301); title and description mirror the page's. */
 const DOWNLOAD_PATH = '/settings/android-app';
-const DOWNLOAD_TITLE = 'Android app';
+// "Get the Android app" (E63.4, #1497): apart from Administration → Android app, the deployment's releases.
+const DOWNLOAD_TITLE = 'Get the Android app';
 const DOWNLOAD_DESCRIPTION = 'Download and install the Android app to control your agents and get their notifications on your phone.';
 
 /** "Get the Android app" in the user menu; hidden inside the app itself. */

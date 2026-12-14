@@ -271,7 +271,7 @@ export const ROUTES = [
       await page.waitForTimeout(300);
     },
   }],
-  // Connections and tools (E50.14): the panel with a failing test (the Google Drive API off), the Web search section, the provider app's
+  // Accounts and tools (E50.14): the panel with a failing test (the Google Drive API off), the Web search section, the provider app's
   // test, and the administrator's Web search card. The panel opens from the visible Test button of the Work account.
   ['settings-connections-test', '/settings/connections', {
     viewport: true,
@@ -401,7 +401,7 @@ export const ROUTES = [
   ['task-outputs', '/tasks/{outputsTask}'],
   ['run-outputs', '/runs/{outputsRun}'],
   // Connections in the console (E39.10): the task form with the accounts and deliveries sections open, each delivery editor, the guided setup,
-  // the task page, a run an email started with account steps and deliveries, the Connections page with an account's details, and the approval cards.
+  // the task page, a run an email started with account steps and deliveries, the Accounts and tools page with an account's details, and the approval cards.
   ['task-edit-accounts', '/tasks/{carTask}/edit', { action: openSections }],
   ['task-edit-delivery-email', '/tasks/{carTask}/edit', { viewport: true, action: openDelivery('Email to 2 people') }],
   ['task-edit-delivery-sheet', '/tasks/{carTask}/edit', { viewport: true, action: openDelivery('Add a row to') }],
@@ -516,7 +516,7 @@ async function openGuided(page) {
   await page.waitForTimeout(400);
 }
 
-/** The Connections page: open the first account's "What it is used for". */
+/** The Accounts and tools page: open the first account's "What it is used for". */
 async function openConnectionDetails(page) {
   await page.getByRole('button', { name: 'What it is used for' }).first().click({ timeout: 5_000 });
   await page.getByText('Recent activity').first().waitFor({ timeout: 5_000 });

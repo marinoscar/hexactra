@@ -84,7 +84,7 @@ export interface DiagnosticRemedy {
   readonly remedy: string;
   /** Who can fix it. */
   readonly who: 'owner' | 'admin';
-  /** Where to fix it: the owner's Connections page, Administration, the provider's own console, or the owner's Web search settings. */
+  /** Where to fix it: the owner's Accounts and tools page, Administration, the provider's own console, or the owner's Web search settings. */
   readonly link?: 'settings' | 'admin' | 'provider_console' | 'web_search';
 }
 /** The remedy table, keyed by code (`UNAVAILABLE`, `GRANT_REVOKED`, ...). */

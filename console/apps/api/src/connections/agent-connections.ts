@@ -31,7 +31,7 @@ export const connectionSelectionsField = z
   .array(connectionSelectionSchema)
   .max(MAX_CONNECTIONS_PER_USER)
   .meta({ deprecated: true })
-  .describe('Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list.');
+  .describe('Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list.');
 
 /** What the API returns for each selected connection. */
 export const connectionSelectionViewSchema = connectionSelectionSchema.extend({

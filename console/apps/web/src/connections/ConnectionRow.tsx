@@ -1,4 +1,4 @@
-// One row of the Connections and tools page (E39.2; E50.14, #984): the provider mark, the name, the account or address, what is on, the
+// One row of the Accounts and tools page (E39.2; E50.14, #984): the provider mark, the name, the account or address, what is on, the
 // health chip from the last diagnostic, one on/off switch (Pause and Resume), a visible Test button, and a menu with the rest.
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';

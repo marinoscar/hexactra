@@ -30,7 +30,7 @@ export function MailTriggerForm({ draft, onChange, connections, parameters, erro
 
   return (
     <Stack spacing={2.5} sx={{ pt: 1 }}>
-      {connections.length === 0 && <Alert severity="info">No connected account can read mail yet. Connect one in Settings → Connections and switch on reading mail.</Alert>}
+      {connections.length === 0 && <Alert severity="info">No connected account can read mail yet. Connect one in Settings → Accounts and tools and switch on reading mail.</Alert>}
 
       <TextField
         select

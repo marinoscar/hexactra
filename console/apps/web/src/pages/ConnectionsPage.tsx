@@ -35,7 +35,7 @@ const hostOf = (url: string): string | null => {
 const targetOf = (c: Connection): DiagnosticTarget => ({ kind: 'connection', id: c.id, provider: c.provider, capabilities: c.capabilities, name: c.label, host: c.mcp ? hostOf(c.mcp.url) : null });
 
 /**
- * `/settings/connections`, "Connections and tools" (E39.2, #599; E50.14, #984): everything the agent may use, in three sections:
+ * `/settings/connections`, "Accounts and tools" (E39.2, #599; E50.14, #984): everything the agent may use, in three sections:
  * Accounts (Google, Microsoft), Added tools (MCP servers) and Web search. What is switched on here is available to the agent in every
  * task and chat (E50.17); each row has one switch, a visible Test (the diagnostics panel) and its health from the last test. Writes need
  * `connections:write`. No token or scope string is ever shown: the API returns none.
@@ -191,7 +191,7 @@ export function ConnectionsPage() {
 
   return (
     <PageContainer width="default">
-      <PageHeader title="Connections and tools" subtitle="Everything the agent may use for you: your accounts, the tools you added and web search." back={{ to: '/settings', label: 'Settings' }} />
+      <PageHeader title="Accounts and tools" subtitle="Everything the agent may use for you: your accounts, the tools you added and web search." back={{ to: '/settings', label: 'Settings' }} />
       {outcome && (
         <Alert severity={outcome.severity} onClose={() => setBanner(null)} sx={{ mb: 2 }} role="status">
           {outcome.text}

@@ -1,4 +1,4 @@
-// "Keys of outside services" on Settings → Secrets (E50.3, #973): the owner's own keys of services Hexactra calls for them (a web
+// "Keys of outside services" on Settings → Saved logins (E50.3, #973): the owner's own keys of services Hexactra calls for them (a web
 // search provider), where each is kept (the console, their Vault or the built-in store) and when it was set, with Move and Remove.
 // A key is SET on the screen of its service (Settings → Web search); this block links there. No value, nor any part of one, is
 // ever shown: the API has no route that returns one.

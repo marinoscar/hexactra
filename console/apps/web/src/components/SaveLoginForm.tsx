@@ -83,7 +83,7 @@ export function SaveLoginForm({ card, onSubmit, disabled: off, busy = false }: S
         </Button>
       </Stack>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, ...WRAP }}>
-        Saved in your vault, where you decide which logins the agent may use. “Never for this site” stops these offers for {card.domain}; you can undo it in Settings → Secrets.
+        Saved in your vault, where you decide which logins the agent may use. “Never for this site” stops these offers for {card.domain}; you can undo it in Settings → Saved logins.
       </Typography>
     </Box>
   );

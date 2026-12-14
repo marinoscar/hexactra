@@ -37312,7 +37312,7 @@
     },
     "/api/connections/diagnostics/summary": {
       "get": {
-        "description": "For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished (\"last checked\"). One query, for the chips of the Connections page.\n\n**Requires:** authentication, plus permission `connections:read`.",
+        "description": "For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished (\"last checked\"). One query, for the chips of the Accounts and tools page.\n\n**Requires:** authentication, plus permission `connections:read`.",
         "operationId": "connectionDiagnostics_summary",
         "parameters": [],
         "responses": {
@@ -47576,7 +47576,7 @@
             "PAT-auth": []
           }
         ],
-        "summary": "External AI apps: status (Admin)",
+        "summary": "AI app limits: status (Admin)",
         "tags": [
           "Connected apps"
         ],
@@ -63791,7 +63791,7 @@
                   "read",
                   "read_write"
                 ],
-                "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse."
+                "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse."
               }
             },
             "required": [
@@ -64477,7 +64477,7 @@
                   "read",
                   "read_write"
                 ],
-                "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse."
+                "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse."
               }
             },
             "required": [
@@ -65232,7 +65232,7 @@
                       "read",
                       "read_write"
                     ],
-                    "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse."
+                    "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse."
                   }
                 }
               },
@@ -72472,7 +72472,7 @@
                       "read",
                       "read_write"
                     ],
-                    "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse."
+                    "description": "Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse."
                   }
                 },
                 "required": [
@@ -98924,7 +98924,7 @@
               },
               "enabled": {
                 "type": "boolean",
-                "description": "Whether the store is offered to owners now: mounted and switched on in Administration → Secrets (`secrets.store.enabled`)."
+                "description": "Whether the store is offered to owners now: mounted and switched on in Administration → Saved logins for everyone (`secrets.store.enabled`)."
               },
               "keyId": {
                 "description": "The key's public id (first 8 hex characters of a hash), or null when there is no usable key. Never the key.",
@@ -102355,7 +102355,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "type": "array",
@@ -103098,7 +103098,7 @@
                     "listed"
                   ],
                   "deprecated": true,
-                  "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+                  "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
                 },
                 "connections": {
                   "type": "array",
@@ -104080,7 +104080,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "type": "array",
@@ -105082,7 +105082,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "maxItems": 25,
@@ -105111,7 +105111,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list."
           },
           "recordVideo": {
             "default": false,
@@ -105313,7 +105313,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "type": "array",
@@ -106005,7 +106005,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "maxItems": 25,
@@ -106034,7 +106034,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list."
           },
           "recordVideo": {
             "type": "boolean",
@@ -106244,7 +106244,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it."
+            "description": "Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it."
           },
           "connections": {
             "type": "array",
@@ -128116,7 +128116,7 @@
                     "listed"
                   ],
                   "deprecated": true,
-                  "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools."
+                  "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools."
                 },
                 "connections": {
                   "type": "array",
@@ -128161,7 +128161,7 @@
                     ]
                   },
                   "deprecated": true,
-                  "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list."
+                  "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list."
                 },
                 "lastMessageAt": {
                   "type": "string",
@@ -128371,7 +128371,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools."
           },
           "connections": {
             "type": "array",
@@ -128416,7 +128416,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list."
+            "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list."
           },
           "lastMessageAt": {
             "type": "string",
@@ -128533,7 +128533,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools."
           },
           "connections": {
             "maxItems": 25,
@@ -128562,7 +128562,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list."
           }
         }
       },
@@ -128649,7 +128649,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools."
           },
           "connections": {
             "type": "array",
@@ -128694,7 +128694,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list."
+            "description": "Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list."
           },
           "lastMessageAt": {
             "type": "string",
@@ -129000,7 +129000,7 @@
               "listed"
             ],
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools."
           },
           "connections": {
             "maxItems": 25,
@@ -129029,7 +129029,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list."
+            "description": "Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list."
           }
         }
       },
@@ -129443,7 +129443,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Accounts and tools."
           }
         },
         "required": [
@@ -131251,7 +131251,7 @@
               ]
             },
             "deprecated": true,
-            "description": "Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Connections and tools."
+            "description": "Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Accounts and tools."
           },
           "unattendedPayments": {
             "type": "string",

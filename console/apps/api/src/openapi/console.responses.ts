@@ -104,7 +104,7 @@ export const taskResponseSchema = z.object({
   needsBrowser: z.enum(['auto', 'always', 'never']).describe("Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"),
   planning: z.enum(['auto', 'always']).describe("Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"),
   recordVideo: z.boolean().describe("Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only"),
-  connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.'),
+  connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.'),
   connections: z.array(connectionSelectionViewSchema).meta({ deprecated: true }).describe('Deprecated (E50.17): always empty. A task has no connection list.'),
   model: z.string().nullable().meta({ deprecated: true }).describe('Deprecated: see `policyId`'),
   policyId: z.string().nullable().describe("The task's agent policy (an own policy's UUID or `builtin:<key>`); null follows the user's default"),

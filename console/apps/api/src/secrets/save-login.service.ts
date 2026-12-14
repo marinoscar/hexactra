@@ -391,8 +391,8 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
       return fail('SAVE_DISABLED', provider === 'builtin' ? 'The built-in store is no longer your provider (or it was switched off). Nothing was saved.' : 'Vault is no longer your provider. Nothing was saved.', 'provider_changed');
     }
     const registered = await this.registrar.ensureRegistered(userId, { force: true });
-    if (registered === 'not_enabled') return fail('SAVE_DISABLED', 'Saved logins are switched off. Turn them on in Settings → Secrets, then try again.', 'not_enabled');
-    if (registered === 'needs_reconnect' || registered === 'not_connected') return fail('SAVE_RECONNECT', 'Vault needs to be connected again. Reconnect it in Settings → Secrets, then try again.', registered);
+    if (registered === 'not_enabled') return fail('SAVE_DISABLED', 'Saved logins are switched off. Turn them on in Settings → Saved logins, then try again.', 'not_enabled');
+    if (registered === 'needs_reconnect' || registered === 'not_connected') return fail('SAVE_RECONNECT', 'Vault needs to be connected again. Reconnect it in Settings → Saved logins, then try again.', registered);
     if (registered !== 'registered') return fail('SAVE_UNAVAILABLE', 'Vault could not be reached. Try again in a moment.', 'unavailable');
     try {
       const saved = await new FabricSession(this.fabric).saveLogin(userId, provider, { handoffId: parsed.handoffId, name, origin: parsed.origin, ...(ctx.runId ? { runId: ctx.runId } : {}), clientLabel: 'Hexactra' });
@@ -416,7 +416,7 @@ export class SaveLoginService implements SaveLoginPort, OnModuleInit {
         return fail('SAVE_NAME_TAKEN', 'You already have a secret with that name in Vault. Choose another name.', e.code);
       case 'unauthorized':
         await this.recordOutcome(userId, false, 'UNAUTHORIZED');
-        return fail('SAVE_RECONNECT', 'Vault refused the connection. Reconnect it in Settings → Secrets, then try again.', e.code);
+        return fail('SAVE_RECONNECT', 'Vault refused the connection. Reconnect it in Settings → Saved logins, then try again.', e.code);
       case 'disabled':
         await this.recordOutcome(userId, false, 'DISABLED');
         return fail('SAVE_DISABLED', "Vault's agent access is switched off, so it cannot save logins.", e.code);

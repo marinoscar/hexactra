@@ -1,4 +1,4 @@
-// What the owner granted for a merchant, for the Secrets page (E37.7, #596): the cards the provider lists for ONE merchant, each
+// What the owner granted for a merchant, for the Saved logins page (E37.7, #596): the cards the provider lists for ONE merchant, each
 // with its brand, last four digits, expiry and the grant (limit, currency, whether the security code is included), read-only.
 //
 // Vault's agent API lists a card only for a merchant it holds a live grant for, so there is no call that lists every card: the page

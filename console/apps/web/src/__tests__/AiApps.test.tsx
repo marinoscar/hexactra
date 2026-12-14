@@ -428,7 +428,7 @@ describe('limits draft', () => {
   });
 });
 
-describe('External AI apps (admin, #465)', () => {
+describe('AI app limits (admin, #465)', () => {
   const DOC = { version: 7, mcp: { elicitation: true, advertiseStepUpTools: true, maxConcurrentRunsPerApp: 3, externalAppsEnabled: true, patMcpEnabled: true, rateLimitPerCredential: 120, sensitiveHosts: ['bank.example.test'] } };
   const ADMIN_APP = {
     grantId: 'cccccccc-3333-4333-8333-333333333333',
