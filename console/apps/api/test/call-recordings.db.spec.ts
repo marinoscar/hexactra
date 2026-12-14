@@ -112,6 +112,7 @@ describe('call audio (#1522)', () => {
     const forged = signToken(CALL_RECORDING_HANDLE_KIND, { c: callId, u: owner.userId }, 600);
     expect((await postPart(forged, 0, PART(1))).statusCode).toBe(404);
     expect((await complete(forged, 'joined')).statusCode).toBe(200);
+    expect(await prisma.runCallRecording.count({ where: { callId } })).toBe(0);
     expect(objects.size).toBe(before);
     expect(keysOf(owner.userId).filter((k) => k.includes(callId))).toEqual([]);
     expect(await prisma.runCall.findUniqueOrThrow({ where: { id: callId }, select: { recorded: true } })).toEqual({ recorded: false });
@@ -181,7 +182,8 @@ describe('call audio (#1522)', () => {
     const body = got.json<{ data: { url: string; status: string; masked: boolean; expiresAt: string } }>().data;
     expect(body).toMatchObject({ status: 'ready', masked: false, mime: 'audio/wav' });
     expect(body.url).toMatch(/^\/api\/call-recordings\//);
-    expect(JSON.stringify(body)).not.toContain('call-recordings/');
+    expect(JSON.stringify(body)).not.toContain(`call-recordings/${owner.userId}`);
+    expect(JSON.stringify(body)).not.toContain('audio.wav');
     const whole = await as(null, 'GET', body.url);
     expect(whole.statusCode).toBe(200);
     expect(whole.headers['content-type']).toMatch(/^audio\/wav/);

@@ -135,11 +135,12 @@ export class CallRecordingsService {
   /** The worker's end of the recording: joins the parts. A note without any part leaves a `failed` row that says why. */
   async complete(claims: UploadClaims, rawNote: unknown): Promise<UploadResult> {
     const note = isNote(rawNote) ? rawNote : null;
-    const call = await this.prisma.runCall.findFirst({ where: { id: claims.callId, userId: claims.userId }, select: { id: true } });
+    const call = await this.prisma.runCall.findFirst({ where: { id: claims.callId, userId: claims.userId }, select: { id: true, run: { select: { recordCalls: true } } } });
     if (!call) return { status: 404, body: { code: 'not_found' } };
     const rec = await this.prisma.runCallRecording.findUnique({ where: { callId: claims.callId } });
     if (!rec) {
-      if (note) {
+      // A row only for a call whose run records calls: otherwise nothing is written at all.
+      if (note && call.run.recordCalls) {
         await this.prisma.runCallRecording
           .create({ data: { callId: claims.callId, userId: claims.userId, status: 'failed', note, mime: CALL_RECORDING_CONTENT_TYPE, endedAt: new Date() } })
           .catch(() => undefined);
