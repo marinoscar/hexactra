@@ -2,7 +2,7 @@
 
 Epic E64 (#1503). The agent places a phone call for its owner with one tool, `phone_call`, through `executeTool`; a voice worker runs the call under a brief, with a fixed in-call tool list ([decisions/voice-calls.md](decisions/voice-calls.md)). This page says, for each misuse, **what stops it, which test proves it, and what does not stop it**. It follows the layout of [security-web-search.md](security-web-search.md); the threats of saved secrets are in [security-secrets.md](security-secrets.md), of hosted AI apps in [security-hosted-clients.md](security-hosted-clients.md). The owner's guide is [phone-calls.md](phone-calls.md).
 
-**Status: final for the controls as built** (E64.22, #1525, 2026-12-14; skeleton E64.1, #1504). Every control below exists in the code. E64.23 (#1526) adds the end-to-end call over the fakes and the architecture tests that pin the rules across the code base; until it merges, the lines marked "pinned by E64.23" are proved by the unit and db tests named, not by an architecture test.
+**Status: final for the controls as built** (E64.22, #1525, 2026-12-14; skeleton E64.1, #1504). Every control below exists in the code. E64.23 (#1526) adds the end-to-end call over the fakes (`apps/api/test/voice-e2e.db.spec.ts`) and the architecture tests that pin the rules across the code base (`apps/api/test/architecture/voice.spec.ts`, and `tests/one_agent_loop.rs` for `crates/`); the lines marked "pinned by E64.23" are proved by those tests as well as by the unit and db tests named.
 
 **How to read the "Tested by" lines.** Each names a test file and the title (or the start of the title) of a test in it. Paths are under `console/`. Every one of those tests runs against **fakes**: the fake telephony, voice model and call engine (`apps/api/src/voice/testing/`), the fake media and fake console of the worker (`apps/voice-worker/src/testing/`), the fake voice port of the package, a fake secrets source. **No real call was placed, and no Telnyx, LiveKit or OpenAI account was used.** A test proves the console's and the worker's own rules; it does not prove a provider behaves as its fake does. "By design" means a property of the code's structure with no test that would fail if it changed. "Not verified" is for the owner's real calls ([phone-calls.md, What has not been verified](phone-calls.md#what-has-not-been-verified)).
 
@@ -94,7 +94,7 @@ Epic E64 (#1503). The agent places a phone call for its owner with one tool, `ph
 - `apps/api/test/runner-voice-number.db.spec.ts`: "after an unknown outcome the next call to the same number asks the owner once (by the keyed hash); nothing stored holds the number".
 - `apps/api/src/voice/engine/providers/livekit.provider.spec.ts`: "ends its items when the worker is silent too long (an outcome the console does not know)".
 
-**Planned.** A lessons challenge that fails if the agent redials after an unknown outcome (E64.23, #1526).
+**Lesson (E64.23, #1526).** `apps/api/test/voice-e2e.db.spec.ts` fails if the agent redials after an unknown outcome or dials a number read on a page. It is a db-tier test, not a benchmark challenge: a benchmark trial is isolated and is never offered a call (E56), so the challenge suite cannot host it.
 
 ### 5. A recording or transcript leaks
 
@@ -135,15 +135,16 @@ Epic E64 (#1503). The agent places a phone call for its owner with one tool, `ph
 
 ### 8. Cost run-away on hold
 
-**What stops it.** Limits before dialling: the brief carries the owner's longest call and longest hold (defaults 30 and 20 minutes, at most 240), and the worker ends the call with a closing line when one is reached (`LIMIT_REACHED` for the hold). On hold the model is idle. Hang up is shown during a call. If the console is unreachable for 30 seconds, the worker says a closing line and hangs up. A call's reported cost is added to the run and its budget; at the cost budget the worker closes and hangs up.
+**What stops it.** Limits before dialling: the brief carries the owner's longest call and longest hold (defaults 30 and 20 minutes, at most 240), and the worker ends the call with a closing line when one is reached (`LIMIT_REACHED` for the hold). On hold the model is idle. Hang up is shown during a call. If the console is unreachable for 30 seconds, the worker says a closing line and hangs up. A call's cost is added to the run and its budget as the call runs; at the cost budget the worker closes and hangs up. The console prices the call, not the worker (E64.25, #1581): the seconds the engine reports without a price are priced from the per-minute prices of the call's telephony, voice model and engine (the administrator's price on the Voice page, else the provider's built-in estimate), so the budget fires during a real call.
 
 **Tested by.**
 - `apps/voice-worker/test/hard-rules.spec.ts`: "hard rule 3: the longest call and the longest hold end the call, with a closing line".
 - `apps/voice-worker/test/behaviours.spec.ts`: "on hold the model is idle and `on_hold` is reported; …".
 - `apps/voice-worker/test/outage.spec.ts`: "ends the call within 30 seconds with the closing line, and delivers the end once the console is back".
 - `apps/api/test/voice-host.spec.ts`: "the cost budget reached mid-call: the engine is told limit_reached"; `apps/api/test/voice-calls.db.spec.ts`: "adds the call's cost to the run in the same transaction, and to the usage report's runs total".
+- `apps/api/test/voice-cost.spec.ts`; `apps/api/test/runner-voice-cost.db.spec.ts`: "a run cost budget smaller than the call's cost ends the call".
 
-**What does not stop it (a known gap).** **The real engine reports no price today.** The LiveKit worker reports a call's minutes with no price, and the console does not yet apply the per-minute estimates (`VoiceSettingsService.costPerMinuteOf` is not called on a call), so a real call adds $0.00 to the run and the cost budget never fires on it. The tests above use a fake engine that reports a price. Until fixed, only the longest call and the longest hold bound a call's cost. A follow-up issue fixes it; the owner guide says so ([phone-calls.md, Costs](phone-calls.md#costs)).
+**What does not stop it (expected).** A provider with no price (LiveKit has no built-in estimate) makes the call's and the run's cost unknown (`costKnown: false`, shown as "at least"), never $0 and never guessed (E64.8 #1511, E64.25 #1581); only the priced parts count toward the cost budget, as for a model with no price. The longest call and the longest hold still end the call. The prices are estimates until the owner compares them with the providers' bills.
 
 ### 9. Stop, and the switches that must hold
 
@@ -187,7 +188,7 @@ The epic accepts these, and the owner was told:
 - **A recording the owner opted into holds everything said**, unmasked, including what the other party says and keypad tones; it is owner-only and kept for the retention period.
 - **The other party can mislead the agent** about a fact, and the agent reports it as heard; the transcript is the evidence.
 - **The providers carry the audio** during the call, under their own terms.
-- **Until the cost gap of threat 8 is fixed,** the run's cost budget does not see a call; the longest call and longest hold do.
+- **A call's cost is an estimate** from per-minute prices (threat 8); a provider with no price leaves it unknown, and only the longest call and longest hold bound that part.
 - **Nothing here is proven on a real call yet.** Provider behaviour (voicemail detection, the speed of a hang-up, the caller-ID rating, the transfer) is to be confirmed by the owner's first calls.
 
 ## Not covered here

@@ -11,7 +11,9 @@
 //   - the owner's Stop hangs the call up at once (`hangUp('stopped')` from the abort listener, before any later event is handled); a Pause
 //     never aborts the call: it is "after this call";
 //   - the call's cost is added to the run as it arrives (`CallsService.addCost`) and to the job's budget; when the cost budget is reached the
-//     engine is told `limit_reached` (the worker closes politely and hangs up);
+//     engine is told `limit_reached` (the worker closes politely and hangs up). The console prices the call (E64.25, `call-pricing.ts`): a
+//     usage the engine reports with no price, and an answered call it reported no cost for, is priced from the providers' per-minute
+//     prices; a provider with no price makes the cost unknown (`costKnown: false`), never $0 known;
 //   - a port error before anything was dialled is a `VoiceToolError` (nothing placed); anything after the engine may have dialled is a
 //     result, `unknown` when the engine cannot tell. The call is never placed twice by this file.
 //   - keys are wiped after the call; no key, number, instruction or provider text reaches a log line (codes and error names only);
@@ -32,6 +34,8 @@ import type { SnapshotVoice } from './voice-availability';
 import { callSecretItems, releaseSecretHook, type CallSecretKinds } from './voice-secrets';
 import { ReleasedDigits, type CallSecretItem } from '../../voice/call-secrets';
 import { CallJoin, joinBinding, type JoinBinding } from './voice-join';
+import { callPricesOf, type CallPrices } from '../../voice/calls/call-pricing';
+import { CallCost } from './voice-cost';
 
 /** The sources of a task parameter value that are the owner's own (never a memory, an email or saved details). */
 export const OWNER_VALUE_SOURCES: ReadonlySet<InputSource> = new Set<InputSource>(['provided', 'default', 'asked', 'schedule']);
@@ -211,6 +215,8 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
     }
     // Stop before anything was dialled: nothing is placed (the tool reads the owner's Stop).
     if (signal.aborted) throw new Error('stopped before dialling');
+    // The prices are read once, before the call: the console prices the seconds the engine reports without a price (E64.25).
+    const prices = await callPricesOf((kind, id) => v.settings.costPerMinuteOf(kind, id), { telephony: tel.id, voice_model: model.id, engine: engine.id });
     let callId: string;
     try {
       callId = (await v.calls.start({ userId: c.userId, runId: c.runId, stepSeq: c.live.stepSeq(), to: brief.to, language: brief.language, telephonyProvider: tel.id, voiceModelProvider: model.id, engineProvider: engine.id, voiceModel: session.model, recorded: brief.record })).id;
@@ -257,7 +263,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
     }
     join.attach(handle, engine.capabilities.listen);
     try {
-      return await follow(v, c, handle, callId, signal, reported, released, join);
+      return await follow(v, c, handle, callId, signal, reported, released, prices, join);
     } finally {
       join.detach();
       released.wipe();
@@ -277,7 +283,7 @@ async function refusedByEngine(v: RunVoiceDeps, c: PortContext, callId: string, 
 }
 
 /** The call's events, written as they arrive; Stop hangs up at once; the cost counts toward the run's budget. */
-async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callId: string, signal: AbortSignal, reported: Record<string, string>, released: ReleasedDigits, join?: CallJoin): Promise<CallResult> {
+async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callId: string, signal: AbortSignal, reported: Record<string, string>, released: ReleasedDigits, prices: CallPrices, join?: CallJoin): Promise<CallResult> {
   let hungUp = false;
   const hang = (reason: 'stopped' | 'limit_reached') => {
     if (hungUp) return;
@@ -289,9 +295,13 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
   const lines: string[] = [];
-  let lastCost = 0;
+  const cost = new CallCost(prices, c.live.tracker, (usd, known) => safe(c, 'cost', () => v.calls.addCost(callId, { usd, ...(known ? {} : { known: false }) })));
   let outcome: CallOutcome = 'unknown';
   const started = Date.now();
+  // The run's cost budget is reached mid-call: the worker closes politely and hangs up (never after the owner joined: the call is theirs).
+  const overBudget = () => {
+    if (c.live.tracker?.state().exhausted === 'cost' && !join?.joined) hang('limit_reached');
+  };
   try {
     for await (const ev of handle.events) {
       if (signal.aborted) hang('stopped');
@@ -304,14 +314,7 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
         const t = await safe(c, 'turn', () => v.calls.appendTurn(callId, { speaker: ev.speaker, text: released.mask(ev.text), at: new Date(ev.at) }));
         if (t) lines.push(`${SPEAKER[ev.speaker]}: ${t.text}`);
       } else if (ev.type === 'cost') {
-        const delta = Math.max(0, Math.round((ev.usd - lastCost) * 1e6) / 1e6);
-        lastCost = Math.max(lastCost, ev.usd);
-        if (delta > 0) {
-          await safe(c, 'cost', () => v.calls.addCost(callId, { usd: delta }));
-          c.live.tracker?.add({ costUsd: delta });
-          // The run's cost budget is reached mid-call: the worker closes politely and hangs up.
-          if (c.live.tracker?.state().exhausted === 'cost' && !join?.joined) hang('limit_reached');
-        }
+        if (await cost.report(ev.usd, ev.seconds)) overBudget();
       } else if (ev.type === 'ended') {
         outcome = ev.outcome;
       }
@@ -321,7 +324,9 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
   }
   await join?.settled();
   const all = Object.fromEntries(Object.entries({ ...(handle.reported?.() ?? {}), ...reported }).map(([k, val]) => [k, released.mask(val)]));
-  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...(lastCost > 0 ? { totalCostUsd: lastCost } : {}), ...(join?.joined ? { joinedByOwner: true } : {}) }));
+  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...cost.endInput(), ...(join?.joined ? { joinedByOwner: true } : {}) }));
+  // The seconds the call used, as the calls service counted them, priced by the console when the engine gave no price.
+  if (view) await cost.settle(view.talkSeconds + view.holdSeconds);
   const text = lines.join('\n');
   return {
     callId,

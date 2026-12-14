@@ -129,6 +129,21 @@ describe('recording', () => {
   });
 });
 
+describe('usage', () => {
+  it('usage with no price is sent as `usd: null` for the console to price, never as $0 (E64.25)', async () => {
+    const call = await answered();
+    call.events.usage(30, null);
+    call.events.usage(40, 0.02);
+    call.events.usage(50, Number.NaN);
+    await until(() => h.console.events().filter((e) => e.type === 'cost').length === 3);
+    expect(h.console.events().filter((e) => e.type === 'cost')).toEqual([
+      { type: 'cost', usd: null, seconds: 30 },
+      { type: 'cost', usd: 0.02, seconds: 40 },
+      { type: 'cost', usd: null, seconds: 50 },
+    ]);
+  });
+});
+
 describe('the end of a call', () => {
   it('the other party hanging up ends `completed`; before the answer `no_answer`', async () => {
     let call = await answered();

@@ -30,8 +30,11 @@ export const TURN_TEXT_MAX = 2000;
 export type CallEvent =
   | { type: 'status'; status: CallStatus; at: string }
   | { type: 'turn'; speaker: CallSpeaker; text: string; at: string }
-  /** The call's cost SO FAR (cumulative, not a delta): an estimate in USD and the seconds billed. */
-  | { type: 'cost'; usd: number; seconds: number }
+  /**
+   * The call's usage SO FAR (cumulative, not a delta): the seconds billed and the engine's estimate in USD, or null when the engine has no
+   * price (the LiveKit worker): the console then prices the seconds itself (E64.25, `calls/call-pricing.ts`), never as $0.
+   */
+  | { type: 'cost'; usd: number | null; seconds: number }
   /** The last event. `error`: the closed code when the outcome is `failed` or `unknown`. */
   | { type: 'ended'; outcome: CallOutcome; at: string; error?: VoiceErrorCode };
 
@@ -55,7 +58,7 @@ export function callEventProblem(e: unknown): string | null {
       if (typeof ev.text !== 'string' || [...ev.text].length > TURN_TEXT_MAX) return 'bad turn text';
       return isTime(ev.at) ? null : 'bad time';
     case 'cost':
-      return isAmount(ev.usd) && isAmount(ev.seconds) ? null : 'bad cost';
+      return (ev.usd === null || isAmount(ev.usd)) && isAmount(ev.seconds) ? null : 'bad cost';
     case 'ended':
       if (!OUTCOMES.has(ev.outcome as string)) return 'unknown outcome';
       if (ev.error !== undefined && !isVoiceErrorCode(ev.error)) return 'error is not a closed code';

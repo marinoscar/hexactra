@@ -97,6 +97,15 @@ describe('hard rule 3: the longest call and the longest hold end the call, with 
     expect(call.said).toEqual([CLOSING_LINES.es.hold_limit]);
   });
 
+  it('the run\'s cost budget (the console\'s `limit_reached`) ends it `completed` with the closing line (E64.25)', async () => {
+    const call = await answered();
+    expect((await h.post('/calls/call-1/hangup', { reason: 'limit_reached' })).status).toBe(200);
+    const ended = await h.console.waitForEnd();
+    expect(ended).toMatchObject({ outcome: 'completed' });
+    expect(call.said).toEqual([CLOSING_LINES.en.call_limit]);
+    expect(call.hungUp).toBe(true);
+  });
+
   it('a hold that ends in time clears the hold limit', async () => {
     const call = await answered({ limits: { maxMinutes: 60, maxHoldMinutes: 1 } }, { minuteMs: 150 });
     call.events.turn('other', 'Please hold.');
