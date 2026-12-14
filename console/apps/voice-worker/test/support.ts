@@ -4,14 +4,16 @@ import type { AddressInfo } from 'node:net';
 import type { CallTimings } from '../src/call';
 import type { StartCallRequest } from '../src/contract';
 import { signature, SIGNATURE_HEADER, TIME_HEADER } from '../src/signing';
-import { createVoiceWorker, FakeConsole, FakeMedia, MemoryLogger, type VoiceWorker } from '../src/testing';
+import { createVoiceWorker, FakeConsole, FakeMedia, FakeRecordingStore, MemoryLogger, type VoiceWorker } from '../src/testing';
 
 export const KEY = 'worker-key-invented-0123456789';
 export const MODEL_KEY = 'model-key-invented-abcdef0123';
 export const SIP_PASSWORD = 'sip-password-invented-987';
 export const TOKEN = 'per-call-token-invented-0123456789abcdef';
+export const RECORDING_TOKEN = 'recording-handle-invented-0123456789abcdef';
+export const RECORDING_URL = 'http://console.example.test/api/internal/voice-calls/v1/recording';
 
-export function request(over: { brief?: Partial<StartCallRequest['brief']>; callId?: string } = {}): Record<string, unknown> {
+export function request(over: { brief?: Partial<StartCallRequest['brief']>; callId?: string; recording?: null } = {}): Record<string, unknown> {
   return {
     callId: over.callId ?? 'call-1',
     brief: {
@@ -39,7 +41,7 @@ export function request(over: { brief?: Partial<StartCallRequest['brief']>; call
       tools: ['send_dtmf', 'send_dtmf_secret', 'transfer_to_owner', 'end_call', 'report'].map((name) => ({ name, description: `The ${name} tool.`, parameters: { type: 'object' } })),
       apiKey: MODEL_KEY,
     },
-    console: { eventsUrl: 'http://console.example.test/api/internal/voice-calls/v1/call-1/events', token: TOKEN },
+    console: { eventsUrl: 'http://console.example.test/api/internal/voice-calls/v1/call-1/events', token: TOKEN, ...(over.brief?.record && over.recording !== null ? { recording: { url: RECORDING_URL, token: RECORDING_TOKEN } } : {}) },
   };
 }
 
@@ -47,6 +49,7 @@ export interface Harness {
   worker: VoiceWorker;
   media: FakeMedia;
   console: FakeConsole;
+  recordings: FakeRecordingStore;
   logger: MemoryLogger;
   base: string;
   post(path: string, body: unknown, opts?: { key?: string; time?: number }): Promise<{ status: number; body: Record<string, unknown> }>;
@@ -58,7 +61,8 @@ export async function startWorker(timings: Partial<CallTimings> = {}, extra: { m
   const media = new FakeMedia();
   const fake = new FakeConsole();
   const logger = new MemoryLogger();
-  const worker = createVoiceWorker({ media, key: Buffer.from(KEY), logger, transport: fake.transport, timings, maxCalls: extra.maxCalls });
+  const recordings = new FakeRecordingStore();
+  const worker = createVoiceWorker({ media, key: Buffer.from(KEY), logger, transport: fake.transport, recordingTransport: recordings.transport, timings, maxCalls: extra.maxCalls });
   await new Promise<void>((resolve) => worker.server.listen(0, '127.0.0.1', () => resolve()));
   const base = `http://127.0.0.1:${(worker.server.address() as AddressInfo).port}`;
   const call = async (method: string, path: string, body: string, key: string | null, time = Date.now()) => {
@@ -74,6 +78,7 @@ export async function startWorker(timings: Partial<CallTimings> = {}, extra: { m
     worker,
     media,
     console: fake,
+    recordings,
     logger,
     base,
     post: (path, body, opts = {}) => call('POST', path, JSON.stringify(body), opts.key ?? KEY, opts.time),
