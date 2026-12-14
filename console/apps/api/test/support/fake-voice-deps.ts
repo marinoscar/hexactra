@@ -21,6 +21,8 @@ export interface FakeVoice {
   setPhone(on: boolean): void;
   /** The owner's transfer number (Settings → Phone; none by default) and out-of-brief setting (E64.12). */
   setTransfer(number: string | null, onOutOfBrief?: 'transfer' | 'call_back'): void;
+  /** The per-minute prices `costPerMinuteOf` answers (E64.25); none by default: a call the engine does not price is then unknown. */
+  setPrices(prices: Partial<Record<'telephony' | 'voice_model' | 'engine', number | null>>): void;
 }
 
 export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: RunVoiceDeps['calls']) => RunVoiceDeps['calls']): FakeVoice {
@@ -31,6 +33,7 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
   let phone = true;
   let transferNumber: string | null = null;
   let onOutOfBrief: 'transfer' | 'call_back' = 'transfer';
+  let prices: Partial<Record<'telephony' | 'voice_model' | 'engine', number | null>> = {};
   const real = app.get(CallsService);
   const calls: RunVoiceDeps['calls'] = {
     start: (i) => real.start(i),
@@ -45,7 +48,7 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
       combinationValid: () => true,
       userSettings: async () => ({ enabled: phone, instructions: OWNER_PHONE_INSTRUCTIONS, transferNumber, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief }) as never,
       forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, instructionsByLanguage: { en: OWNER_PHONE_INSTRUCTIONS, es: OWNER_PHONE_INSTRUCTIONS }, transferNumber, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief }) as never,
-      costPerMinuteOf: async () => null,
+      costPerMinuteOf: async (kind) => prices[kind] ?? null,
     },
     registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },
     credentials: { resolve: async () => SecretBytes.from('fake-voice-key') },
@@ -61,5 +64,6 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
       transferNumber = n;
       onOutOfBrief = o;
     },
+    setPrices: (p) => void (prices = { ...p }),
   };
 }

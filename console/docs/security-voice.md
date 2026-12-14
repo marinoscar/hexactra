@@ -135,15 +135,16 @@ Epic E64 (#1503). The agent places a phone call for its owner with one tool, `ph
 
 ### 8. Cost run-away on hold
 
-**What stops it.** Limits before dialling: the brief carries the owner's longest call and longest hold (defaults 30 and 20 minutes, at most 240), and the worker ends the call with a closing line when one is reached (`LIMIT_REACHED` for the hold). On hold the model is idle. Hang up is shown during a call. If the console is unreachable for 30 seconds, the worker says a closing line and hangs up. A call's reported cost is added to the run and its budget; at the cost budget the worker closes and hangs up.
+**What stops it.** Limits before dialling: the brief carries the owner's longest call and longest hold (defaults 30 and 20 minutes, at most 240), and the worker ends the call with a closing line when one is reached (`LIMIT_REACHED` for the hold). On hold the model is idle. Hang up is shown during a call. If the console is unreachable for 30 seconds, the worker says a closing line and hangs up. A call's cost is added to the run and its budget as the call runs; at the cost budget the worker closes and hangs up. The console prices the call, not the worker (E64.25, #1581): the seconds the engine reports without a price are priced from the per-minute prices of the call's telephony, voice model and engine (the administrator's price on the Voice page, else the provider's built-in estimate), so the budget fires during a real call.
 
 **Tested by.**
 - `apps/voice-worker/test/hard-rules.spec.ts`: "hard rule 3: the longest call and the longest hold end the call, with a closing line".
 - `apps/voice-worker/test/behaviours.spec.ts`: "on hold the model is idle and `on_hold` is reported; …".
 - `apps/voice-worker/test/outage.spec.ts`: "ends the call within 30 seconds with the closing line, and delivers the end once the console is back".
 - `apps/api/test/voice-host.spec.ts`: "the cost budget reached mid-call: the engine is told limit_reached"; `apps/api/test/voice-calls.db.spec.ts`: "adds the call's cost to the run in the same transaction, and to the usage report's runs total".
+- `apps/api/test/voice-cost.spec.ts`; `apps/api/test/runner-voice-cost.db.spec.ts`: "a run cost budget smaller than the call's cost ends the call".
 
-**What does not stop it (a known gap).** **The real engine reports no price today.** The LiveKit worker reports a call's minutes with no price, and the console does not yet apply the per-minute estimates (`VoiceSettingsService.costPerMinuteOf` is not called on a call), so a real call adds $0.00 to the run and the cost budget never fires on it. The tests above use a fake engine that reports a price. Until fixed, only the longest call and the longest hold bound a call's cost. A follow-up issue fixes it; the owner guide says so ([phone-calls.md, Costs](phone-calls.md#costs)).
+**What does not stop it (expected).** A provider with no price (LiveKit has no built-in estimate) makes the call's and the run's cost unknown (`costKnown: false`, shown as "at least"), never $0 and never guessed (E64.8 #1511, E64.25 #1581); only the priced parts count toward the cost budget, as for a model with no price. The longest call and the longest hold still end the call. The prices are estimates until the owner compares them with the providers' bills.
 
 ### 9. Stop, and the switches that must hold
 
@@ -187,7 +188,7 @@ The epic accepts these, and the owner was told:
 - **A recording the owner opted into holds everything said**, unmasked, including what the other party says and keypad tones; it is owner-only and kept for the retention period.
 - **The other party can mislead the agent** about a fact, and the agent reports it as heard; the transcript is the evidence.
 - **The providers carry the audio** during the call, under their own terms.
-- **Until the cost gap of threat 8 is fixed,** the run's cost budget does not see a call; the longest call and longest hold do.
+- **A call's cost is an estimate** from per-minute prices (threat 8); a provider with no price leaves it unknown, and only the longest call and longest hold bound that part.
 - **Nothing here is proven on a real call yet.** Provider behaviour (voicemail detection, the speed of a hang-up, the caller-ID rating, the transfer) is to be confirmed by the owner's first calls.
 
 ## Not covered here

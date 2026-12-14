@@ -264,15 +264,19 @@ Off by default. **Record call audio** on a task (or `recordCalls` on a run's sta
 
 A call costs telephony minutes, LiveKit minutes and voice model minutes; time on hold is the largest part. The built-in estimates
 (Telnyx about $0.007 a minute, OpenAI about $0.05 an active minute, dated 2026-12-14) are estimates the administrator overrides on the
-Voice page, never prices.
+Voice page, never prices. LiveKit has no built-in estimate: enter its price per minute on the Voice page (0 for a self-hosted LiveKit
+server).
 
-**Today a call's cost is not computed.** The LiveKit worker reports the call's minutes without a price, and the console does not yet
-apply the per-minute estimates, so a real call would show $0.00 on its card, in the run's cost and on the Usage page, and the run's cost
-budget would not see it. The longest call and the longest hold are the limits that hold. Until this is fixed, read the cost in Telnyx's,
-LiveKit's and OpenAI's own usage pages. (A cost a provider does not report is meant to show as unknown, never a guess.)
+**The console prices a call.** The worker reports the minutes a call used; the console multiplies them by the per-minute prices of the
+call's telephony, voice model and engine (your price on the Voice page, else the built-in estimate), as the call runs. A call that ends
+before its first report is priced from its own talk and hold time when it ends.
 
-Where cost shows when it is reported: the call's card (talk time, hold time, cost), the run's cost, the Usage page and the run's
-budget (at the budget the agent closes and hangs up).
+**A provider with no price.** The call's cost and the run's cost show as **at least** the priced parts (unknown), never $0 and never a
+guess. Only the priced parts count toward the run's cost budget, as for a model with no price; the longest call and the longest hold
+still end the call.
+
+Where the cost shows: the call's card (talk time, hold time, cost), the run's cost, the Usage page and the run's budget. At the cost
+budget the agent says a closing line and hangs up, and the run stops as for any budget.
 
 ## Using it from an AI assistant
 
@@ -454,7 +458,7 @@ Owner testing, deferred until the owner's accounts exist (each needs a real call
 - How fast Stop and Hang up end a call (target under a second).
 - Join's warm transfer, Listen in's audio, and the recording's mixed audio on a real call.
 - The spam label a mobile carrier shows for the bought number.
-- Cost per minute talking and on hold, and computing a call's cost ([Costs](#costs)).
+- Cost per minute talking and on hold, compared with the providers' bills ([Costs](#costs)).
 
 The commands for these measurements are in the spike's README (`console/apps/voice-worker/spike/`) and the decision record's
 [§11](decisions/voice-calls.md#11-spike-results).
