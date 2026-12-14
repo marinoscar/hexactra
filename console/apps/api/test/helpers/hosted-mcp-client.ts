@@ -3,7 +3,7 @@
 // to (#468, Part A). It knows only the console's MCP URL: everything else it
 // learns from the `401` challenge and the two discovery documents.
 //
-// One class, five PROFILES (a row of behaviours each, named after what it
+// One class, six PROFILES (a row of behaviours each, named after what it
 // imitates, never after a vendor): how it registers (Client ID Metadata
 // Document, Dynamic Client Registration, or a predefined client), where it
 // is sent back to (a fixed HTTPS callback or a loopback address on a random
@@ -23,7 +23,7 @@ export type HostedProtocol = '2025-06-18' | '2025-11-25' | '2026-07-28';
 /** One row of client behaviour (#468, "Profiles"). */
 export interface HostedClientProfile {
   /** The profile's name, as the issue's table names it. */
-  name: 'hosted-cimd' | 'hosted-dcr' | 'native-loopback' | 'stateless' | 'tool-level-auth';
+  name: 'hosted-cimd' | 'hosted-dcr' | 'native-loopback' | 'stateless' | 'tool-level-auth' | 'chatgpt-dcr';
   /** What it imitates, for the test titles. */
   imitates: string;
   /** How it gets a client identity. */
@@ -51,10 +51,12 @@ export interface HostedClientProfile {
 const run = randomUUID().slice(0, 6);
 
 /**
- * The five profiles. Hosts are placeholders (`*.example.test`), never a
- * vendor's; the one exception is `tool-level-auth`'s redirect URI on
- * `chatgpt.com` (`CHATGPT_REDIRECT_URI`), which makes the console treat it as
- * ChatGPT (#531).
+ * The six profiles. Hosts are placeholders (`*.example.test`), never a
+ * vendor's, with two exceptions on ChatGPT's redirect URI
+ * (`CHATGPT_REDIRECT_URI`), which makes the console treat the client as
+ * ChatGPT: `tool-level-auth` (a predefined client, #531) and `chatgpt-dcr`,
+ * ChatGPT as it connects on the live client (2026-12-14, #513): Dynamic Client
+ * Registration with that redirect URI, so its host is `chatgpt.com` (#1542).
  */
 export const HOSTED_CLIENT_PROFILES: readonly HostedClientProfile[] = [
   { name: 'hosted-cimd', imitates: 'a hosted assistant with a client metadata document', registration: 'cimd', redirect: 'fixed', protocol: '2025-11-25', host: `assistant-a-${run}.example.test`, appendsOfflineAccess: true, readsSecuritySchemes: false, elicitation: false, chatGptRedirect: false },
@@ -62,10 +64,36 @@ export const HOSTED_CLIENT_PROFILES: readonly HostedClientProfile[] = [
   { name: 'native-loopback', imitates: 'a terminal client signing in through a loopback page', registration: 'cimd', redirect: 'loopback', protocol: '2025-11-25', host: `assistant-c-${run}.example.test`, appendsOfflineAccess: true, readsSecuritySchemes: false, elicitation: false, chatGptRedirect: false },
   { name: 'stateless', imitates: 'a client on the stateless 2026-07-28 revision with forms', registration: 'cimd', redirect: 'fixed', protocol: '2026-07-28', host: `assistant-d-${run}.example.test`, appendsOfflineAccess: true, readsSecuritySchemes: false, elicitation: true, chatGptRedirect: false },
   { name: 'tool-level-auth', imitates: 'a hosted assistant on ChatGPT\'s redirect URI that reads per-tool securitySchemes', registration: 'predefined', redirect: 'fixed', protocol: '2025-06-18', host: `assistant-e-${run}.example.test`, appendsOfflineAccess: false, readsSecuritySchemes: true, elicitation: false, chatGptRedirect: true },
+  { name: 'chatgpt-dcr', imitates: 'ChatGPT as it connects today: Dynamic Client Registration with its own redirect URI', registration: 'dcr', redirect: 'fixed', protocol: '2025-06-18', host: 'chatgpt.com', appendsOfflineAccess: true, readsSecuritySchemes: true, elicitation: false, chatGptRedirect: true },
 ];
 
 /** ChatGPT's OAuth redirect URI, as its connector documentation gives it: the predefined client of `tool-level-auth` registers it. */
 export const CHATGPT_REDIRECT_URI = 'https://chatgpt.com/connector_platform_oauth_redirect';
+
+/** Where ChatGPT publishes its client metadata document (its default registration method, CIMD). */
+export const CHATGPT_CIMD_URL = 'https://chatgpt.com/oauth/client.json';
+
+/**
+ * ChatGPT's client metadata document, field for field as `CHATGPT_CIMD_URL`
+ * served it on 2026-12-14 (#1542): a CONFIDENTIAL client that authenticates at
+ * the token endpoint with `private_key_jwt` and a key set at `jwks_uri`. The
+ * platform's OAuth server accepts only public clients (`none`) from a metadata
+ * document, so the console refuses it; ChatGPT connects with Dynamic Client
+ * Registration instead (`chatgpt-dcr`).
+ */
+export const CHATGPT_CIMD_DOCUMENT = {
+  client_id: CHATGPT_CIMD_URL,
+  client_uri: 'https://chatgpt.com/',
+  redirect_uris: [CHATGPT_REDIRECT_URI],
+  client_name: 'ChatGPT',
+  logo_uri: 'https://persistent.oaistatic.com/sonic/misc/openai-logo.png',
+  token_endpoint_auth_method: 'private_key_jwt',
+  token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+  grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+  response_types: ['code'],
+  token_endpoint_auth_signing_alg: 'RS256',
+  jwks_uri: 'https://chatgpt.com/oauth/jwks.json',
+} as const;
 
 /** The `_meta` keys of 2026-07-28 (mirrors `META` in src/mcp/mcp.protocol.ts, read from there by the spec). */
 export interface StatelessMetaKeys {
@@ -260,7 +288,10 @@ export class HostedMcpClient {
 
   /** A fixed HTTPS callback, or a loopback one on a fresh random port (`localhost` when asked). */
   redirectUri(loopbackName: '127.0.0.1' | 'localhost' = '127.0.0.1'): string {
-    if (this.profile.redirect === 'fixed') return this.profile.registration === 'predefined' ? this.env.predefined!.redirectUri : `https://${this.profile.host}/oauth/callback`;
+    if (this.profile.redirect === 'fixed') {
+      if (this.profile.registration === 'predefined') return this.env.predefined!.redirectUri;
+      return this.profile.chatGptRedirect ? CHATGPT_REDIRECT_URI : `https://${this.profile.host}/oauth/callback`;
+    }
     return `http://${loopbackName}:${randomInt(20_000, 60_000)}/callback`;
   }
 
@@ -289,7 +320,7 @@ export class HostedMcpClient {
           method: 'POST',
           url: new URL(found.as.registration_endpoint).pathname,
           headers: { 'content-type': 'application/json' },
-          payload: JSON.stringify({ client_name: `Scripted ${p.name}`, redirect_uris: [`https://${p.host}/oauth/callback`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
+          payload: JSON.stringify({ client_name: `Scripted ${p.name}`, redirect_uris: [this.redirectUri()], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
         }),
       );
       if (res.statusCode !== 201 && res.statusCode !== 200) throw new Error(`registration: ${res.statusCode} ${res.body}`);

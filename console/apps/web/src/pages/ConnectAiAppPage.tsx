@@ -193,7 +193,7 @@ export function ConnectAiAppPage() {
             Who can add it: {guide.whoCanAdd}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-            Steps checked: {GUIDE_CHECKED}.
+            Steps checked: {guide.checked ?? GUIDE_CHECKED}.
           </Typography>
           <Button component="a" href={HOSTED_CLIENTS_DOC_URL} target="_blank" rel="noopener noreferrer" sx={{ mt: 1, minHeight: 44, px: 0 }}>
             Full recipe and troubleshooting

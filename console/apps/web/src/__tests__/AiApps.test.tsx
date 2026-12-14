@@ -297,7 +297,10 @@ describe('Connect an AI app', () => {
     expect(await screen.findByText('Your console is ready for AI apps')).toBeInTheDocument();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['ChatGPT', 'Claude', 'Claude Code', 'Other MCP client']);
     expect(screen.getAllByTestId('copy-value')[0]).toHaveTextContent('https://console.example.test/api/mcp');
-    expect(screen.getByTestId('guide-chatgpt')).toHaveTextContent('paste https://console.example.test/api/mcp as the MCP server URL');
+    expect(screen.getByTestId('guide-chatgpt')).toHaveTextContent('keep Server URL and paste https://console.example.test/api/mcp');
+    // ChatGPT's own client metadata document is refused (#1542): the guide says to choose DCR, and when it was checked.
+    expect(screen.getByTestId('guide-chatgpt')).toHaveTextContent('Registration method to Dynamic Client Registration (DCR)');
+    expect(screen.getByTestId('guide-chatgpt')).toHaveTextContent('Steps checked: live on ChatGPT web, 2026-12-14 (#513).');
     fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }));
     expect(await screen.findByTestId('guide-claude-code')).toBeInTheDocument();
     expect(screen.getAllByTestId('copy-value')[1]).toHaveTextContent('claude mcp add --transport http hexactra https://console.example.test/api/mcp');

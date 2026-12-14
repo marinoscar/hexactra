@@ -1,7 +1,7 @@
 // A scripted OAuth MCP client in CI (E33.10, #468, Part A), against a real
 // database and a mocked fabric. Hosted assistants cannot run in CI, so a
 // client that knows only `<APP_URL>/api/mcp` behaves the way they are
-// documented to, in five profiles (test/helpers/hosted-mcp-client.ts):
+// documented to, in six profiles (test/helpers/hosted-mcp-client.ts):
 //
 //   hosted-cimd       Client ID Metadata Document, fixed HTTPS callback, 2025-11-25, appends offline_access
 //   hosted-dcr        Dynamic Client Registration on every connection, 2025-06-18
@@ -9,6 +9,12 @@
 //   stateless         CIMD, 2026-07-28: no initialize, server/discover, Mcp-Method/Mcp-Name, elicitation
 //   tool-level-auth   a predefined client that reads per-tool securitySchemes, 2025-06-18; acts as ChatGPT
 //                     (redirect URI on chatgpt.com): its step-up is a tool error with _meta["mcp/www_authenticate"] (#531)
+//   chatgpt-dcr       ChatGPT as it connects on the live client (#513): DCR with ChatGPT's redirect URI, reads
+//                     securitySchemes, tool-error step-up (#1542)
+//
+// ChatGPT's default registration method, its client metadata document, is a
+// confidential client (private_key_jwt): the platform refuses it today, and the
+// last describe below pins that refusal (#1542).
 //
 // Every profile runs the same eight-step journey:
 //   1 the 401 and both discovery documents   5 browser_open: step-up (403, or ChatGPT's tool error), re-authorize, the same call works
@@ -39,7 +45,7 @@ import { MCP_TOOLS } from '../src/mcp/mcp.tools';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { QuestionsService } from '../src/questions/questions.service';
 import { TasksService } from '../src/tasks/tasks.service';
-import { CHATGPT_REDIRECT_URI, HOSTED_CLIENT_PROFILES, HostedMcpClient, StubCimdTransport, parseChallenge, type Approver, type HostedClientProfile, type McpAnswer } from './helpers/hosted-mcp-client';
+import { CHATGPT_CIMD_DOCUMENT, CHATGPT_CIMD_URL, CHATGPT_REDIRECT_URI, HOSTED_CLIENT_PROFILES, HostedMcpClient, StubCimdTransport, parseChallenge, type Approver, type HostedClientProfile, type McpAnswer } from './helpers/hosted-mcp-client';
 
 /** What the issue asks of every OAuth endpoint in the test. */
 const OAUTH_BUDGET_MS = 2_000;
@@ -459,6 +465,33 @@ describe.each(HOSTED_CLIENT_PROFILES.map((p) => [p.name, p] as [string, HostedCl
     // 8. Timings.
     timings(client);
   }, 180_000);
+});
+
+describe("ChatGPT's own client metadata document (#1542)", () => {
+  // ChatGPT's default registration method. Its document is a confidential client
+  // (private_key_jwt with a jwks_uri); platform-api 0.1.0-next.45 accepts only public
+  // clients from a metadata document, and reports the refusal as "unavailable".
+  // When the platform seam ships (docs/oauth-cimd-private-key-jwt-seam-request.md),
+  // this test flips to "reaches the consent page" in the PR that upgrades the platform.
+  it('is refused today: the person lands on the client_metadata_unavailable page and no client is stored', async () => {
+    cimd.set(CHATGPT_CIMD_URL, CHATGPT_CIMD_DOCUMENT);
+    const query = new URLSearchParams({
+      response_type: 'code',
+      client_id: CHATGPT_CIMD_URL,
+      redirect_uri: CHATGPT_REDIRECT_URI,
+      state: `st-${stamp}`,
+      code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+      code_challenge_method: 'S256',
+      resource: mcpUrl,
+      scope: DEFAULT_SCOPES.join(' '),
+    });
+    const res = await app.inject({ method: 'GET', url: `/api/oauth/authorize?${query}` });
+    expect(res.statusCode).toBe(302);
+    expect(String(res.headers.location)).toBe(`${appUrl}/oauth/error?code=client_metadata_unavailable`);
+    // It was read (the host is allowed) and refused, not unreachable.
+    expect(cimd.fetched).toContain(CHATGPT_CIMD_URL);
+    expect(await prisma.oAuthClient.count({ where: { clientId: CHATGPT_CIMD_URL } })).toBe(0);
+  });
 });
 
 describe('what the hosted clients leave behind', () => {
