@@ -18,7 +18,9 @@
 //      used: a REFER drops the call from LiveKit before the owner answers, so a no-answer could not come back to the agent, and it depends
 //      on the trunk accepting REFER. The owner's real calls confirm the warm way;
 //   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
-//   6. hang-up deletes the room, which ends every leg at once.
+//   6. hang-up deletes the room, which ends every leg at once;
+//   7. Listen in (E64.13): a hidden, subscribe-only room token per listener (`listen-token.ts`), 2 minutes to connect; at the transfer
+//      point of a Join every listener is removed from the room (`dropListeners`), and deleting the room at the end removes the rest.
 import { Room, RoomEvent, type RemoteParticipant } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
@@ -26,6 +28,7 @@ import { AccessToken, RoomServiceClient, SipCallError, SipClient } from 'livekit
 
 import type { Logger } from '../log';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
+import { mintListenToken } from './listen-token';
 
 export interface LiveKitConfig {
   /** `wss://<project>.livekit.cloud` or a self-hosted server. */
@@ -79,7 +82,8 @@ export class LiveKitMedia implements MediaAdapter {
     let room: Room;
     let session: voice.AgentSession;
     try {
-      await rooms.createRoom({ name: roomName, emptyTimeout: 60, maxParticipants: 4 });
+      // The agent, the callee, the owner on a Join and a few listeners (E64.13).
+      await rooms.createRoom({ name: roomName, emptyTimeout: 60, maxParticipants: 8 });
       const token = new AccessToken(cfg.apiKey, cfg.apiSecret, { identity: AGENT, ttl: '6h' });
       token.addGrant({ room: roomName, roomJoin: true, canPublish: true, canSubscribe: true });
       room = new Room();
@@ -167,6 +171,10 @@ export class LiveKitMedia implements MediaAdapter {
     }, 10_000);
 
     let hungUp = false;
+    // Every listener identity minted, with the time its token stops being accepted at connect.
+    const listeners = new Map<string, number>();
+    let listenSweep: NodeJS.Timeout | null = null;
+    const removeListeners = () => Promise.all([...listeners.keys()].map((id) => rooms.removeParticipant(roomName, id).catch(() => undefined)));
     return {
       say: async (text) => {
         await session.generateReply({ instructions: `Say exactly this sentence and nothing else: "${text.replace(/"/g, "'")}"` }).waitForPlayout();
@@ -210,6 +218,27 @@ export class LiveKitMedia implements MediaAdapter {
           // The session may be closing.
         }
       },
+      listen: async (ttlSeconds) => {
+        const { identity, token } = await mintListenToken(cfg.apiKey, cfg.apiSecret, roomName, ttlSeconds);
+        const expiresAt = Date.now() + ttlSeconds * 1000;
+        listeners.set(identity, expiresAt);
+        return { url: cfg.url, token, expiresAt: new Date(expiresAt).toISOString() };
+      },
+      dropListeners: async () => {
+        await removeListeners();
+        // A token minted before the transfer point may still connect until it expires: it is removed again every few seconds until then.
+        const last = Math.max(0, ...listeners.values());
+        if (listenSweep || last <= Date.now()) return;
+        listenSweep = setInterval(() => {
+          if (Date.now() > last + 5_000 || hungUp) {
+            if (listenSweep) clearInterval(listenSweep);
+            listenSweep = null;
+            return;
+          }
+          void removeListeners();
+        }, 3_000);
+        listenSweep.unref();
+      },
       startRecording: async () => {
         // The recording's bytes and their upload are E64.19 (#1522): until then nothing is recorded, and the log says so.
         this.logger.log('warn', 'recording_not_available', {});
@@ -220,6 +249,7 @@ export class LiveKitMedia implements MediaAdapter {
         left = true;
         closed = true;
         clearInterval(usage);
+        if (listenSweep) clearInterval(listenSweep);
         await rooms.deleteRoom(roomName).catch(() => undefined);
         await session.close().catch(() => undefined);
         await room.disconnect().catch(() => undefined);

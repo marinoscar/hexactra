@@ -16,6 +16,10 @@
 // point is sent (no turn, no model). When the owner does not answer, the agent says the owner will call back, reports `follow_up` and
 // ends the call `completed`.
 //
+// Listen in (E64.13): the console asks for a listen-only access (`/listen`) while the call is live and the owner has not taken it; the
+// media mints it (subscribe only, 2 minutes to connect). At the transfer point of a Join every listener is dropped before anything else:
+// the owner's own conversation is never heard through the console. A listener records nothing and changes nothing on the line.
+//
 // The model gets the five fixed in-call tools and nothing else (`IN_CALL_TOOL_NAMES`). `send_dtmf_secret` asks the console for the
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
@@ -27,6 +31,7 @@ import {
   E164,
   END_CALL_OUTCOMES,
   IN_CALL_TOOL_NAMES,
+  LISTEN_TTL_SECONDS,
   REPORT_KEY,
   REPORT_VALUE_MAX,
   REPORTS_MAX,
@@ -45,7 +50,7 @@ import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } f
 import { assembleInstructions } from './instructions';
 import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
-import { DialError, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
+import { DialError, type ListenGrant, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
 
 export interface CallTimings {
   /** One "minute" of the brief's limits, in ms (tests shrink it). */
@@ -474,8 +479,9 @@ export class CallSession {
       await this.end('completed', { line: 'owner_no_answer' });
       return;
     }
-    // From here the call is the owner's: no transcript, no model, no limit of ours (the owner hangs up when he is done).
+    // From here the call is the owner's: no listener, no transcript, no model, no limit of ours (the owner hangs up when he is done).
     this.transferred = true;
+    await this.safe(() => media.dropListeners());
     this.joining = false;
     this.clear('hold');
     this.clear('call');
@@ -483,6 +489,26 @@ export class CallSession {
     this.link.send({ kind: 'owner_joined' });
     this.logger.log('info', 'owner_joined', {});
     await this.safe(() => media.leave());
+  }
+
+  /**
+   * `/listen` (E64.13): a listen-only access while the call is live and not the owner's, or null. The access is returned to the console
+   * once and kept nowhere here; the log line says only that a listener was let in.
+   */
+  async listen(): Promise<ListenGrant | null> {
+    const media = this.media;
+    if (this.ended || this.transferred || !media) return null;
+    let grant: ListenGrant;
+    try {
+      grant = await media.listen(LISTEN_TTL_SECONDS);
+    } catch {
+      this.logger.log('warn', 'listen_unavailable', {});
+      return null;
+    }
+    // The call may have ended, or the owner taken it, while the access was minted.
+    if (this.ended || this.transferred) return null;
+    this.logger.log('info', 'listen_started', {});
+    return grant;
   }
 
   /** `/hangup` (or a hang-up piggybacked on an acknowledgement): at once, no closing line. */

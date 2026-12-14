@@ -108,7 +108,7 @@ describe('the conformance kits fire on a broken provider', () => {
           { type: 'ended', outcome: 'completed', at },
           { type: 'ended', outcome: 'failed', at },
         ];
-        return { events: (async function* () { yield* events; })(), hangUp: async () => undefined, join: async () => undefined, listenLink: () => null };
+        return { events: (async function* () { yield* events; })(), hangUp: async () => undefined, join: async () => undefined, listenLink: async () => null };
       }
     }
     const problems = (await runCallEngineConformance(engineHarness(() => new Unguarded('fake_unguarded')))).join('\n');

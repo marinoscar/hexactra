@@ -1,5 +1,5 @@
 // What the worker's tests and the console's conformance run use. Imports no LiveKit package: the real adapter is never loaded here.
-export { FakeMedia, type FakeCall } from './fake-media';
+export { FakeMedia, type FakeCall, type FakeListener } from './fake-media';
 export { FakeConsole } from './fake-console';
 export { createVoiceWorker, type VoiceWorker, type WorkerOptions } from '../server';
 export { DialError } from '../media';

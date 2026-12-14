@@ -9,3 +9,6 @@ registerErrorCode({ code: 'CALL_NOT_LIVE', status: 409, description: 'The call h
 registerErrorCode({ code: 'CALL_NO_TRANSFER_NUMBER', status: 409, description: 'No number to transfer calls to is set: add one in Settings → Phone. Without it the agent says you will call back.' });
 registerErrorCode({ code: 'CALL_TRANSFER_UNAVAILABLE', status: 409, description: 'The call engine could not start the transfer. The call goes on with the agent.' });
 registerErrorCode({ code: 'CALL_ALREADY_JOINED', status: 409, description: 'You already joined this call.' });
+
+// Listen in (E64.13, #1516): `POST /api/runs/{id}/calls/{callId}/listen` (also answers `CALL_NOT_LIVE`).
+registerErrorCode({ code: 'CALL_LISTEN_UNAVAILABLE', status: 409, description: 'Listen in is not available for this call: the call engine offers none, or you joined the call (it is yours now).' });

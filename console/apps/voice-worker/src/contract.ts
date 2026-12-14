@@ -7,6 +7,9 @@
 //                       POST /calls/{id}/join        { number }  (the brief's transfer number only)             -> 200 | 409
 //                                                    200: the transfer started (the outcome follows as events: `owner_joined`, or the
 //                                                    call closed with the call-back line when the owner did not answer in 30 s)
+//                       POST /calls/{id}/listen      {}  (E64.13)                                               -> 200 ListenGrant | 409
+//                                                    a listen-only access (subscribe, never publish), valid 2 minutes to connect; 409
+//                                                    once the call ended or the owner joined it (every listener is dropped then)
 //                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true }       -> 200 | 404 | 409
 //                       GET  /status                 signed                                                     -> 200 { ready, calls }
 //                       GET  /health                 not signed, liveness only                                  -> 200 { status: 'ok' }
@@ -127,6 +130,9 @@ export type StartCallRequest = z.output<typeof startCallSchema>;
 export type WorkerBrief = StartCallRequest['brief'];
 
 export const hangupSchema = z.object({ reason: z.enum(HANG_UP_REASONS) }).strict();
+export const listenSchema = z.object({}).strict();
+/** How long a listen access may be used to connect (E64.13: 2 minutes). */
+export const LISTEN_TTL_SECONDS = 120;
 export const joinSchema = z.object({ number: z.string().regex(E164) }).strict();
 export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max(64), digits: z.string().regex(DTMF_DIGITS) }).strict(), z.object({ requestId: z.string().min(1).max(64), refused: z.literal(true) }).strict()]);
 

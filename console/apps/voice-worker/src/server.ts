@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { CallSession, DEFAULT_TIMINGS, type CallTimings } from './call';
 import { fetchTransport, type Transport } from './console-link';
-import { CALL_ID, hangupSchema, joinSchema, secretSchema, startCallSchema } from './contract';
+import { CALL_ID, hangupSchema, joinSchema, listenSchema, secretSchema, startCallSchema } from './contract';
 import { JsonLogger, type Logger } from './log';
 import type { MediaAdapter } from './media';
 import { verifySignature } from './signing';
@@ -103,7 +103,7 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
       return;
     }
 
-    const m = /^\/calls\/([^/]+)\/(hangup|join|secret)$/.exec(path);
+    const m = /^\/calls\/([^/]+)\/(hangup|join|listen|secret)$/.exec(path);
     if (method === 'POST' && m) {
       const id = decodeURIComponent(m[1]!);
       const call = CALL_ID.test(id) ? calls.get(id) : undefined;
@@ -119,6 +119,11 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
         const p = joinSchema.safeParse(json);
         if (!p.success) return send(res, 400, { code: 'bad_request' });
         return (await call.join(p.data.number)) ? send(res, 200, { ok: true }) : send(res, 409, { code: 'transfer_refused' });
+      }
+      if (m[2] === 'listen') {
+        if (!listenSchema.safeParse(json).success) return send(res, 400, { code: 'bad_request' });
+        const grant = await call.listen();
+        return grant ? send(res, 200, grant) : send(res, 409, { code: 'listen_unavailable' });
       }
       const p = secretSchema.safeParse(json);
       if (!p.success) return send(res, 400, { code: 'bad_request' });
