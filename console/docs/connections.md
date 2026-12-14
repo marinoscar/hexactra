@@ -15,6 +15,7 @@ Epic E39 (#581) lets the owner connect their accounts at Google and Microsoft, a
 - **Tokens stay on the server**, with one named exception (the Google file picker, [below](#choosing-files-the-picker-e3910)). They are encrypted in the credential store, refreshed in the background, and reach no API response, model, step, log, span or export.
 - **A connection that stops working says so** (`needs_reconnect`), tells the owner once, and is never chosen until it is connected again.
 - **No connection is exposed through Hexactra's own MCP server.** A hosted assistant cannot list, use or change the owner's accounts.
+- **The phone is on the same page, but it is not a connection** (epic E64): the **Phone** card (shown once the administrator set voice up) holds the owner's Phone switch and call settings. Switched on, every run and chat run is offered `phone_call`, like web search; a hosted AI app's run also needs its `allowCalls` (off by default). Owner guide: [phone-calls.md](phone-calls.md).
 
 ## Where things are
 
