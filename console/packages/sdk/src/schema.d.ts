@@ -27872,12 +27872,14 @@ export interface components {
             join: {
                 /** @description Join is offered now */
                 available: boolean;
-                /** @description Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, … */
+                /** @description Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_TRANSFER_UNAVAILABLE` (the call engine cannot transfer a call), `CALL_ALREADY_JOINED`, … */
                 reason: ("CALL_NOT_LIVE" | "CALL_NO_TRANSFER_NUMBER" | "CALL_TRANSFER_UNAVAILABLE" | "CALL_ALREADY_JOINED") | null;
                 /** @description The owner's phone is ringing */
                 joining: boolean;
                 /** @description The owner answered: the call is his */
                 joined: boolean;
+                /** @description The owner's transfer number, only its last 4 digits (`(•••) •••-1234`); null when none is set */
+                to: string | null;
             } | null;
             /** @description Listen in is offered (E64.13): the engine can, the call is live and the owner has not joined it */
             listen: boolean;
