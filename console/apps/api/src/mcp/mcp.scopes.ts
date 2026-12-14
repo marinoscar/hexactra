@@ -85,7 +85,7 @@ export const MCP_SCOPES: readonly McpScopeDefinition[] = [
   {
     id: 'runs:write',
     title: 'Give goals to your Hexactra agent, start and stop runs',
-    description: 'Give goals to your Hexactra agent, run your tasks, and stop runs. It can follow the runs it starts.',
+    description: 'Give goals to your Hexactra agent, run your tasks, and stop runs. It can follow the runs it starts. Phone calls stay off for this app until you switch them on on its AI apps page; then the numbers in its goals count as numbers you gave.',
     risk: 'low',
     default: true,
     // POST /runs, /tasks/:id/runs, /runs/:id/cancel; the started run is read back (GET /runs/:id).

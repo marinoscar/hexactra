@@ -12,7 +12,7 @@ import type { RunMemory } from './run-memory';
 import { runConnections } from './connections/run-connections';
 import { runWeb } from './web-availability';
 import { runFiles } from './files-availability';
-import { runVoice } from './voice-availability';
+import { appCallsOffNote, runVoice } from './voice-availability';
 import type { HostDeps } from './deps';
 import { snapshotDecisionModelOf } from '../../decision-model/run-agent-mode.service';
 
@@ -103,6 +103,9 @@ export async function policySnapshot(
     // The phone (E64.10): set up and switched on means offered, decided now and fixed for the run. Never a benchmark trial. Absent: off.
     const voice = isolated ? null : await runVoice(d, run, appLimits);
     if (voice) snapshot = { ...snapshot, voice };
+    // An AI app's run without the phone only because of the app's `allowCalls` (E64.21): one log line says why, so the app can tell the owner.
+    const callsOff = voice || isolated ? null : await appCallsOffNote(d, run, appLimits);
+    if (callsOff) notes = [...notes, callsOff];
     // The run plan (E60.2): a task on `always` asks for a plan first; fixed for the run. Absent: `auto`.
     if (run.task?.planning === 'always') snapshot = { ...snapshot, planning: 'always' };
     // The agent mode (E62.8): resolved once, here, and recorded in `dm_runs`. Present only when it is not Standard, so a Standard run's

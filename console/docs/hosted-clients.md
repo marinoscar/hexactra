@@ -69,7 +69,7 @@ Version checked: live on ChatGPT web, 2026-12-14 (#513).
 9. Sign in to your console if asked, check what ChatGPT asks to do, and choose Allow. ChatGPT shows the connector as connected.
 10. In a new chat, choose Hexactra from the + menu (or mention it), then ask.
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.
 
 **First prompts to try:**
 
@@ -95,7 +95,7 @@ Version checked: docs as of 2026-11-18; not yet verified on the live client.
 6. Sign in to your console if asked, check what Claude asks to do, and choose Allow.
 7. In a chat, choose + → Connectors and make sure Hexactra is on.
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.
 
 **First prompts to try:**
 
@@ -122,7 +122,7 @@ claude mcp add --transport http hexactra https://<console>/api/mcp
 3. Sign in to your console if asked, check what Claude Code asks to do, and choose Allow.
 4. Back in the terminal, /mcp shows hexactra as connected. Without OAuth, use a personal access token instead: claude mcp add --transport http hexactra `https://<console>/api/mcp` --header "Authorization: Bearer &lt;token>".
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.
 
 **First prompts to try:**
 
@@ -144,7 +144,7 @@ Version checked: docs as of 2026-11-18; not yet verified on the live client.
 2. With a personal access token: create one in Settings → Access tokens, then configure the client with `https://<console>/api/mcp` and the header "Authorization: Bearer &lt;token>". A token has all of your permissions and every tool; keep it secret.
 3. Agent frameworks (Hermes Agent, OpenClaw, Pi) have ready-made recipes in docs/agent-frameworks.md.
 
-**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.
+**What your console will ask.** Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.
 
 **First prompts to try:**
 

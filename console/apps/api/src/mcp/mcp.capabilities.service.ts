@@ -86,13 +86,17 @@ export class McpCapabilitiesService implements OnModuleInit {
   async of(userId: string | undefined, orgId: string | null, clientId: string | null): Promise<OwnerCapabilities> {
     if (!userId) return { ...BROWSER_ONLY };
     const limits = clientId && this.apps ? await this.apps.limits(userId, clientId).catch(() => null) : null;
-    const [accounts, files, webSearch, phone] = await Promise.all([
+    const [accounts, files, webSearch, ownerPhone] = await Promise.all([
       limits && limits.allowConnections !== true ? Promise.resolve(NO_ACCOUNTS) : this.accounts(userId),
       limits && limits.allowFiles === false ? Promise.resolve(false) : this.files(),
       limits && limits.allowWebSearch === false ? Promise.resolve(false) : this.web(userId, orgId),
-      this.phone(userId, orgId, clientId),
+      // An app whose limits cannot be read: no phone (fail closed). Otherwise the owner's half of the rule (the voice feature's check).
+      clientId && !limits ? Promise.resolve(false) : this.phone(userId, orgId, clientId),
     ]);
-    return { browser: true, ...accounts, files, webSearch, phone };
+    // The app's half (E64.21, #1524): `allowCalls`, off by default. Off while the owner's phone is on: the description names the switch.
+    const appCalls = limits ? limits.allowCalls === true : true;
+    const phone = ownerPhone && appCalls;
+    return { browser: true, ...accounts, files, webSearch, phone, ...(ownerPhone && !appCalls ? { phoneOffForApp: true } : {}) };
   }
 
   private async accounts(userId: string): Promise<Pick<OwnerCapabilities, 'mail' | 'calendar' | 'documents'>> {

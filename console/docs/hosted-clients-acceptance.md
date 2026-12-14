@@ -80,6 +80,52 @@ Client: ____________   Version / build: ____________   Date: ____________   Test
 - [ ] On a client without MCP Apps (Claude Code), the same run gives the **text** flow.
 - [ ] Mobile: the cards are usable one-handed; screenshots at the device's width.
 
+## Phone calls (E64.21)
+
+The manual check of [#1524](https://github.com/marinoscar/hexactra/issues/1524) (epic [#1503](https://github.com/marinoscar/hexactra/issues/1503)): a phone call delegated from a hosted assistant, end to end. A call adds no MCP tool: the assistant uses `run_goal`, `run_wait` and the inbox tools ([mcp.md, Phone calls](mcp.md#phone-calls-e6421)). CI checks the console's side with fakes (`apps/api/test/mcp-run-calls.spec.ts`, `apps/api/test/voice-host.spec.ts`, `apps/api/test/mcp-capabilities.spec.ts`); only this run proves it with a real phone line and real clients.
+
+**This section has not been executed yet** (owner-deferred, 2026-12-14). Record a run as a comment on #1524 with the date, each client's version or build and the result of every line. Never paste a full phone number: write only the last 4 digits.
+
+**You need, on top of the list above:**
+- the phone set up: Administration → **Voice** on with a valid combination (telephony, voice model, call engine) and the voice worker running; your own **Phone** switch on; your transfer number set (Settings → Phone);
+- your own mobile number to call (the target of every call here), and a second phone or a person to answer it;
+- ChatGPT (a Dot if your plan has one), Muse Code, and the consumer Muse app, each connected to the console ([hosted-clients.md](hosted-clients.md)).
+
+Copy this block once per client into the #1524 comment.
+
+```text
+Client: ____________   Version / build: ____________   Date: ____________   Tester: ____________
+```
+
+### The app's switch
+
+- [ ] Before anything else, with **Let its runs make phone calls** off on the app's page (Settings → AI apps → the app; off for a new app): "Use Hexactra to call my phone at &lt;your number> and ask what time it is". The run ends without a call, and the assistant relays why (the run's answer says phone calls are off for this app and where to switch them on). What the assistant said: ______.
+- [ ] `run_goal`'s description for this app (the client's tool list, where it shows one) says "Phone calls are off for this app …" while the switch is off, and "phone calls" among what Hexactra can use once it is on.
+- [ ] Switch it on, and save. The consent page of a new connection says that phone calls stay off until you switch them on (the "Give goals to your Hexactra agent" box).
+
+### A call by goal, followed with waits
+
+- [ ] "Use Hexactra to call my phone at &lt;your number>, ask whoever answers for a word of their choice and report it." The run starts; answer the call and say a word.
+- [ ] The assistant follows the run with `run_wait` across several waits (each at most 200 s), and while the call is live its answers carry `calls` with `live: true` and a `status`. Did the client come back on its own between waits (yes/no) ______; did it show the run card (yes/no) ______.
+- [ ] After the call, `calls[0]` has `outcome: completed`, the language, a duration, a summary and `reported` with the word, and `transcriptExcerpt` between the two fixed lines. The assistant relays the word. Pasted (last 4 digits only): ______.
+- [ ] Nothing in what the assistant shows holds audio, a link to audio, the full number or a code.
+
+### A question after the call
+
+- [ ] A goal that asks you something after the call ("… then ask me whether to call back tomorrow"): the question comes to the chat (`needs_human`, `answerable_here`), you answer in the chat, the assistant passes it on with `inbox_answer`, and the run finishes.
+
+### Stop mid-call
+
+- [ ] Start a second call the same way; while it is live, tell the assistant "stop it". It calls `run_cancel`; the call is hung up at once (your phone hangs up), the run ends cancelled and its call `outcome: stopped`. Time from "stop it" to the hang-up: ______.
+
+### A transfer (when the owner's transfer number is set)
+
+- [ ] A goal the person on the line cannot settle without you ("… and if they ask for anything else, put me on"): when the agent transfers, `run_wait` returns early with `needs_human: true` and `needs_human_reason` saying your phone is ringing; the assistant tells you to answer. Did it (yes/no) ______.
+
+### The consumer Muse app (last)
+
+- [ ] Whether a custom MCP server can be added at all in the consumer Muse app: ______ (where you looked, the date and the app version). If it can, repeat "A call by goal" there.
+
 ## Result
 
 Post the ticked checklists, per client and pass, with the client versions, the dates and the recorded facts, as a comment on #468. The epic is not done while a line of the delegate flow fails on ChatGPT or Claude web. Each failed line becomes a fix in the same PR (docs, constants, a small compatibility shim with a row in [mcp.md](mcp.md#client-differences-we-handle) and a test), a linked console issue, or a seam request on EnterpriseAppBase.
