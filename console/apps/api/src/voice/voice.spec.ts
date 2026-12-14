@@ -203,9 +203,10 @@ describe('VoiceError', () => {
 });
 
 describe('VoiceProviderRegistry and the capability table', () => {
-  it('ships with Telnyx as its one telephony provider (each real one is a one-line issue)', () => {
+  it('ships with Telnyx and OpenAI, one line each (each real one is a one-line issue)', () => {
     expect(TELEPHONY_PROVIDERS.map((c) => c.name)).toEqual(['TelnyxTelephonyProvider']);
-    expect([VOICE_MODEL_PROVIDERS, CALL_ENGINE_PROVIDERS].map((l) => l.length)).toEqual([0, 0]);
+    expect(VOICE_MODEL_PROVIDERS.map((c) => c.name)).toEqual(['OpenAiVoiceModelProvider']);
+    expect(CALL_ENGINE_PROVIDERS).toHaveLength(0);
     const empty = new VoiceProviderRegistry();
     expect(validCombinations(empty)).toEqual([]);
   });
