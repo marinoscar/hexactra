@@ -79,7 +79,7 @@ export function ParameterField({ def, value, onChange, error, disabled, suggesti
     );
   }
 
-  const htmlType = def.sensitive ? 'password' : def.type === 'email' ? 'email' : def.type === 'phone' ? 'tel' : 'text';
+  const htmlType = def.sensitive ? 'password' : def.type === 'email' ? 'email' : def.type === 'phone' || def.type === 'call_number' ? 'tel' : 'text';
   const htmlInput = {
     inputMode: def.sensitive ? 'text' : inputModeOf(def.type),
     autoComplete: def.sensitive ? 'new-password' : 'off',
