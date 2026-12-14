@@ -6,9 +6,13 @@
 // normalised number (E64.10, the unknown-outcome rule of the connection gate). Their approval clears the unknown outcome of that number
 // (the host folds a question's `gate` target: `clearUnknown`), so exactly the next call to it goes ahead; a number still unknown after it was
 // asked (declined, or unknown again) is refused for the rest of the run.
+//
+// The full number is never stored (E64.24, #1576): a step, a summary and the redial card hold the masked number (`maskNumber`, the last 4
+// digits), and the unknown-outcome rule remembers a number by its keyed hash (`numberKeyOf`: the host binds the call row's `callNumberHash`),
+// both in the run's memory and in an intent step's gate target, so a job that reads the rule back from a step never reads the number.
 import { clip, targetUnknown, type Gate, type GateTarget, type HarnessMemory } from '@marinoscar/hexactra-agent';
 import type { VoiceContext, VoiceExt } from '../context';
-import { normalizeUsNumber, toE164, type NumberProblem } from '../numbers';
+import { maskNumber, normalizeUsNumber, toE164, type NumberProblem } from '../numbers';
 
 export const PHONE_NUMBER_GATE = 'phone_number';
 export const NUMBER_REFUSED = 'NUMBER_REFUSED';
@@ -33,11 +37,17 @@ export function numberRefusalText(reason: NumberRefusalReason, allowed: readonly
 
 export type NumberCheck = { ok: true; e164: string } | { ok: false; code: typeof NUMBER_REFUSED; reason: NumberRefusalReason; text: string };
 
-/** The target an unknown outcome is remembered under: a call to this number. */
-export const callTarget = (e164: string): GateTarget => ({ category: 'phone_call', label: 'phone_call', host: e164 });
+/** The key a run remembers a number by: the host's keyed hash, else the masked number (stricter). Never the number. */
+export function numberKeyOf(voice: Pick<VoiceExt, 'numberKey'> | null | undefined, e164: string): string {
+  const key = voice?.numberKey?.(e164);
+  return typeof key === 'string' && key.length > 0 && !key.includes(e164) ? key : maskNumber(e164);
+}
+
+/** The target an unknown outcome is remembered under: a call to the number whose key (`numberKeyOf`, never the number) is `key`. */
+export const callTarget = (key: string): GateTarget => ({ category: 'phone_call', label: 'phone_call', host: key });
 
 /** The whole rule, as a pure function: what the gate decides for `raw` with the host's facts and the run's memory. */
-export function checkPhoneNumber(voice: Pick<VoiceExt, 'givenNumbers' | 'allowedNumbers'>, raw: unknown, memory?: Pick<HarnessMemory, 'unknownSteps'> | null): NumberCheck {
+export function checkPhoneNumber(voice: Pick<VoiceExt, 'givenNumbers' | 'allowedNumbers' | 'numberKey'>, raw: unknown, memory?: Pick<HarnessMemory, 'unknownSteps'> | null): NumberCheck {
   const refuse = (reason: NumberRefusalReason, allowed: readonly string[] = []): NumberCheck => ({ ok: false, code: NUMBER_REFUSED, reason, text: numberRefusalText(reason, allowed) });
   const n = normalizeUsNumber(raw);
   if (!n.ok) return refuse(n.problem);
@@ -49,7 +59,7 @@ export function checkPhoneNumber(voice: Pick<VoiceExt, 'givenNumbers' | 'allowed
   if (!given.has(n.e164)) return refuse('not_given');
   const allowed = voice.allowedNumbers.map(toE164).filter((e): e is string => e !== null);
   if (voice.allowedNumbers.length > 0 && !allowed.includes(n.e164)) return refuse('not_allowed', allowed);
-  if (memory && targetUnknown(memory as HarnessMemory, callTarget(n.e164))) return refuse('unknown_outcome');
+  if (memory && targetUnknown(memory as HarnessMemory, callTarget(numberKeyOf(voice, n.e164)))) return refuse('unknown_outcome');
   return { ok: true, e164: n.e164 };
 }
 
@@ -63,14 +73,15 @@ export interface PhoneNumberDecision {
   to: string;
 }
 
-/** The numbers the gate asked the owner about after an unknown outcome (in the run's memory): each is asked once. */
+/** The numbers the gate asked the owner about after an unknown outcome (in the run's memory, by key: `numberKeyOf`): each is asked once. */
 export interface PhoneGateMemory {
   phoneAsked?: string[];
 }
 
-/** The card the owner reads before a number with an unknown outcome is called again. Fixed words and the normalised number only. */
+/** The card the owner reads before a number with an unknown outcome is called again. Fixed words and the masked number only. */
 export function redialPrompt(e164: string): string {
-  return clip(`An earlier call to ${e164} in this run has an unknown outcome: it may have been placed, and the other party may have heard it. The agent asks to call ${e164} again.`, 2_000);
+  const shown = maskNumber(e164);
+  return clip(`An earlier call to ${shown} in this run has an unknown outcome: it may have been placed, and the other party may have heard it. The agent asks to call ${shown} again.`, 2_000);
 }
 
 export const REDIAL_ASKED_TEXT = 'Asked the owner whether to call this number again. The run waits for their answer: do not call anything else this round.';
@@ -85,16 +96,17 @@ export const phoneNumberGate: Gate<VoiceContext> = {
     const verdict = checkPhoneNumber(voice, r.to, ctx.memory);
     if (verdict.ok) return { kind: 'allow', data: { to: verdict.e164 } satisfies PhoneNumberDecision };
     const normalised = toE164(r.to);
-    // An unknown outcome: the owner decides, once per number. The card names the number the server normalised, never the model's words.
+    // An unknown outcome: the owner decides, once per number. The card names the number the server normalised (masked), never the model's words.
     const mem = ctx.memory as PhoneGateMemory;
-    if (verdict.reason === 'unknown_outcome' && normalised && !(mem.phoneAsked ?? []).includes(normalised) && !ctx.state.stop) {
+    const key = normalised ? numberKeyOf(voice, normalised) : null;
+    if (verdict.reason === 'unknown_outcome' && normalised && key && !(mem.phoneAsked ?? []).includes(key) && !ctx.state.stop) {
       const prompt = redialPrompt(normalised);
       const parsed = ctx.ports.questions.parse({ kind: 'confirmation', input: 'confirm', prompt, confirmLabel: 'Call again', denyLabel: 'Do not call', risk: 'high' });
       if (parsed.ok) {
-        mem.phoneAsked = [...(mem.phoneAsked ?? []), normalised].slice(-20);
-        return { kind: 'ask', question: { ...parsed.spec, gate: callTarget(normalised) }, text: REDIAL_ASKED_TEXT };
+        mem.phoneAsked = [...(mem.phoneAsked ?? []), key].slice(-20);
+        return { kind: 'ask', question: { ...parsed.spec, gate: callTarget(key) }, text: REDIAL_ASKED_TEXT };
       }
     }
-    return { kind: 'refuse', text: verdict.text, step: { action: 'phone_call', args: normalised ? { to: normalised } : {}, summary: `refused by policy (${NUMBER_REFUSED}): ${verdict.reason}` } };
+    return { kind: 'refuse', text: verdict.text, step: { action: 'phone_call', args: normalised ? { to: maskNumber(normalised) } : {}, summary: `refused by policy (${NUMBER_REFUSED}): ${verdict.reason}` } };
   },
 };

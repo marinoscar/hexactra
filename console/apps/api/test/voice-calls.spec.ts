@@ -1,5 +1,7 @@
 // E64.6 (#1509): the pure parts of a run's call data. The number is kept only as its last 4 digits and an HMAC; call text is masked with
 // the shared sensitive patterns plus spoken codes before any write.
+import { maskNumber } from '@marinoscar/hexactra-voice-agent';
+
 import { callNumberHash, isE164, maskCallNumber } from '../src/voice/calls/call-number';
 import { maskAndClip, maskCallText } from '../src/voice/calls/call-transcript-mask';
 import { maskReported } from '../src/voice/calls/calls.service';
@@ -21,6 +23,10 @@ describe('the call number (#1509)', () => {
     expect(masked).toBe('(•••) •••-0199');
     expect(masked.replace(/\D/g, '')).toBe('0199');
     expect(() => maskCallNumber('555-0199')).toThrow(RangeError);
+  });
+
+  it("is the same text as the voice package's step mask (E64.24): a step and the call row show a number alike", () => {
+    for (const n of ['+15555550199', '+12125550100', '+19875550001', '+525512345678']) expect(maskNumber(n)).toBe(maskCallNumber(n));
   });
 
   it('hashes with a server key: stable, keyed, and never the number', () => {
