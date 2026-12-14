@@ -83,7 +83,7 @@ export function RecordingRetentionPage() {
     <PageContainer width="narrow">
       <PageHeader
         title="Run recordings"
-        subtitle="Videos of the runs your users chose to record. They are not masked, so keep them only as long as they are useful."
+        subtitle="Run recordings and call audio: the videos of runs and the audio of phone calls your users chose to record. They are not masked, so keep them only as long as they are useful."
         back={{ to: '/admin/settings', label: 'Settings' }}
       />
       <ErrorBanner error={action.error} />
@@ -108,7 +108,7 @@ export function RecordingRetentionPage() {
                 value={draft.days}
                 disabled={!canWrite}
                 error={Boolean(daysError)}
-                helperText={daysError ?? 'A recording is deleted this many days after it was made, by the nightly cleanup. A shorter period also applies to recordings already kept. The run and its masked steps stay.'}
+                helperText={daysError ?? 'A run recording or call audio is deleted this many days after it was made, by the nightly cleanup. A shorter period also applies to recordings already kept. The run, its masked steps and the call transcript stay.'}
                 onChange={(e) => edit({ days: e.target.value })}
                 slotProps={{ htmlInput: { min: 1, max: RECORDINGS_MAX_KEEP_DAYS, inputMode: 'numeric', 'aria-label': 'Days a recording is kept' } }}
               />
@@ -121,7 +121,7 @@ export function RecordingRetentionPage() {
               value={draft.minutes}
               disabled={!canWrite}
               error={Boolean(minutesError)}
-              helperText={minutesError ?? 'A recording stops at this length; the run goes on. About 2 to 8 MB per minute.'}
+              helperText={minutesError ?? 'A recording stops at this length; the run or call goes on. Video: about 2 to 8 MB per minute; call audio: about 2 MB per minute.'}
               onChange={(e) => edit({ minutes: e.target.value })}
               slotProps={{ htmlInput: { min: 1, max: RECORDINGS_MAX_MINUTES, inputMode: 'numeric', 'aria-label': 'Longest recording in minutes' } }}
             />
