@@ -220,6 +220,19 @@ describe('an AI app\'s page', () => {
     expect(Object.keys((host.requests.find((r) => r.method === 'PATCH')!.body ?? {}) as object)).toEqual(['allowFiles']);
   });
 
+  it('phone calls (E64.21): off when the console says nothing, says why, and saves only allowCalls', async () => {
+    restore = mockViewport(1440);
+    const host = renderAt(`/settings/ai-apps/${CLIENT}`, responses());
+    const toggle = await screen.findByRole('switch', { name: 'Let its runs make phone calls' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByTestId('app-calls-help')).toHaveTextContent('Hexactra cannot tell a number you gave from one the app chose');
+    expect(screen.getByTestId('app-calls-help')).toHaveTextContent("the numbers in the app's goal count as numbers you gave");
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Save limits' }));
+    await waitFor(() => expect(host.requests.find((r) => r.method === 'PATCH')).toMatchObject({ body: { allowCalls: true } }));
+    expect(Object.keys((host.requests.find((r) => r.method === 'PATCH')!.body ?? {}) as object)).toEqual(['allowCalls']);
+  });
+
   it('saved identity details (E37.6): off by default, needs saved logins, saved as allowSavedIdentity', async () => {
     restore = mockViewport(1440);
     const host = renderAt(`/settings/ai-apps/${CLIENT}`, responses());

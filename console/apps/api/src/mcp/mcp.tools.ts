@@ -21,6 +21,7 @@ import { importPoliciesResponseSchema } from '../policies/policy-transfer.schema
 import { RUN_STATUSES, STOP_REASON_FILTERS } from '../tasks/runs.schemas';
 
 import { McpApiError, errorOutcome } from './mcp.errors';
+import { maskRunCallNumbers } from './run-calls';
 import { appUrlOf, followRun, progressOf, readRunState, relayChannel, runScreenshot, viaOf, type Followed } from './mcp.run-follow';
 import { MAX_TOOL_WAIT_S, UNTRUSTED_NOTICE, limitsOf, textResult, toolOutput, type McpContext, type McpToolResult } from './mcp.results';
 import { answerableHere, howToAnswer, progressHasPageText, progressQuestionSchema, progressSummary, questionBlock, runProgressSchema, type ProgressQuestion, type RunProgress } from './run-progress';
@@ -354,7 +355,8 @@ async function awaitQuestion(ctx: McpContext, qid: string, waitS: number, first?
 function stripRun<T extends Record<string, unknown>>(r: T): Omit<T, 'transcript' | 'policySnapshot' | 'policy_snapshot' | 'warnings'> {
   // `warnings` (a run start's, E48.5) is for the console and the REST API: the tools' run shape is unchanged.
   const { transcript: _t, policySnapshot: _p, policy_snapshot: _s, warnings: _w, ...rest } = r;
-  return rest;
+  // A phone call's number is cut to its last 4 digits (E64.21): no result holds the full number. A run without a call is unchanged.
+  return maskRunCallNumbers(rest);
 }
 
 function runSummary(r: Record<string, unknown>): string {
@@ -1004,7 +1006,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'run_cancel',
     title: 'Stop a run',
-    description: 'Stop a run after its current step. Use it when the user asks to stop, or a run is going wrong. Stopping a run that already ended changes nothing. Returns the run with its progress block; follow it with run_wait until it says cancelled.',
+    description: 'Stop a run after its current step; a phone call it has on the line is hung up at once. Use it when the user asks to stop, or a run is going wrong. Stopping a run that already ended changes nothing. Returns the run with its progress block; follow it with run_wait until it says cancelled.',
     input: z.object({ run_id: runId }),
     output: runWithProgressOutput,
     scope: 'runs:write',

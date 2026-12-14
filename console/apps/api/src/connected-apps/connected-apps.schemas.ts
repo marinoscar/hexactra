@@ -26,6 +26,8 @@ export const APP_LIMIT_DEFAULTS = {
   allowWebSearch: true,
   // On by default (E57.24, #1158): the file tools are available to an app's runs too, as to every run of the owner, unless turned off here.
   allowFiles: true,
+  // Off by default (E64.21, #1524): an app writes the goal, so Hexactra cannot tell a number the owner gave from one the app chose.
+  allowCalls: false,
   paused: false,
 } as const;
 
@@ -64,6 +66,11 @@ export const appLimitsSchema = z.object({
   allowFiles: z
     .boolean()
     .describe("Let this app's runs use agent files (E57.24): download into agent storage, list, read, upload and delete the owner's stored files, which are owner-wide (a file from another run is there too). On by default, as for every run of the owner. Turn it off to keep this app's runs away from the owner's stored files. The app itself can only list and delete files (scope files:manage), never read one."),
+  allowCalls: z
+    .boolean()
+    .describe(
+      "Let this app's runs place phone calls (E64.21) when the owner set up the phone and switched it on. Off by default: the app writes the goal, so Hexactra cannot tell a number the owner gave from one the app chose. While it is on, the numbers in the app's goal count as numbers the owner gave. The app itself can never join, listen to or play a call.",
+    ),
   paused: z.boolean().describe('Refuse new runs and sessions from this app without disconnecting it.'),
 });
 export type AppLimits = z.infer<typeof appLimitsSchema>;
@@ -87,6 +94,7 @@ export const patchAppSettingsSchema = z
     allowConnections: z.boolean(),
     allowWebSearch: z.boolean(),
     allowFiles: z.boolean(),
+    allowCalls: z.boolean(),
     paused: z.boolean(),
   })
   .partial()
