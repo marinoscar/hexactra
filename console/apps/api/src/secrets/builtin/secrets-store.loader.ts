@@ -1,7 +1,7 @@
 // Loads the built-in store when its key is configured (E37.5, #594; #711).
 //
 // Mounting is not switching on: the store is OFFERED only while the administrator's switch (system setting
-// `secrets.store.enabled`, Administration → Secrets) is on. The module is mounted whenever the deployment has a store key
+// `secrets.store.enabled`, Administration → Saved logins for everyone) is on. The module is mounted whenever the deployment has a store key
 // (the installer generates `SECRETS_STORE_KEY`), so the switch takes effect without a restart.
 //
 // This file imports nothing of `@marinoscar/vault-*`, Nest feature modules or Prisma, so `app.module.ts` can import it

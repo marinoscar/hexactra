@@ -135,8 +135,8 @@ describe('the tools and accounts section of the task form (E50.17)', () => {
     await waitFor(() => expect(screen.getByTestId('accounts-summary')).toHaveTextContent('Everything you switched on: Work, Personal, Reader'));
     fireEvent.click(toggle);
     const line = await screen.findByTestId('switched-on-tools');
-    expect(line).toHaveTextContent('The agent can use everything you switched on in Connections and tools: Work, Personal, Reader.');
-    expect(within(line).getByRole('link', { name: 'Connections and tools' })).toHaveAttribute('href', '/settings/connections');
+    expect(line).toHaveTextContent('The agent can use everything you switched on in Accounts and tools: Work, Personal, Reader.');
+    expect(within(line).getByRole('link', { name: 'Accounts and tools' })).toHaveAttribute('href', '/settings/connections');
     expect(screen.queryByRole('button', { name: 'Limit this task' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Read only: / })).toBeNull();
     expect(screen.queryByLabelText('Does this task use a browser?')).toBeNull();
@@ -250,7 +250,7 @@ describe('chat', () => {
   it('shows the one read-only line instead of a choice, and never sends accounts', async () => {
     const onSave = mountDialog(['connections:read', 'agent_policies:read']);
     const region = await screen.findByRole('region', { name: 'Tools and accounts' });
-    await waitFor(() => expect(within(region).getByTestId('switched-on-tools')).toHaveTextContent('The agent can use everything you switched on in Connections and tools: Work, Personal, Reader.'));
+    await waitFor(() => expect(within(region).getByTestId('switched-on-tools')).toHaveTextContent('The agent can use everything you switched on in Accounts and tools: Work, Personal, Reader.'));
     expect(screen.queryByRole('button', { name: /Read and change: / })).toBeNull();
     expect(screen.queryByText(/New chats/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

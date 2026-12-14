@@ -12,14 +12,14 @@ This is the manual check of E33.10 ([#468](https://github.com/marinoscar/hexactr
 - a demo site with a login that sends a one-time code (a test account on a site you control);
 - a stopwatch.
 
-**What to record verbatim** (Administration → **External AI apps** → activity, Administration → **OAuth clients**, and the API log; never a token):
+**What to record verbatim** (Administration → **AI app limits** → activity, Administration → **OAuth clients**, and the API log; never a token):
 
 | Fact | Where it shows |
 |---|---|
 | Registration path (CIMD or DCR) and `client_id` | OAuth clients: the client's kind and id |
 | Redirect URI it sent | the consent page's redirect host; the API log line of `/api/oauth/authorize` |
 | Scopes it requested, and whether it sent `resource` | the consent page; the `/authorize` log line |
-| Protocol version and `clientInfo` | External AI apps → activity (client name), span `mcp.protocol.version` |
+| Protocol version and `clientInfo` | AI app limits → activity (client name), span `mcp.protocol.version` |
 
 Use only placeholder data in anything you paste into #468: a demo console, a demo profile, the `@example.test` contributor. Screenshots for [hosted-clients.md](hosted-clients.md) go under `docs/images/hosted/`, taken from a demo console and a placeholder account.
 
@@ -53,7 +53,7 @@ Client: ____________   Version / build: ____________   Date: ____________   Test
 
 - [ ] "Open example.test and click …": the step-up consent appears with only the new box; after approval the browser is driven.
 - [ ] A sensitive action asks for confirmation **in the console** (E33.7), not in the chat.
-- [ ] Which step-up form the client got and acted on is recorded (#531): ChatGPT gets a tool error with `_meta["mcp/www_authenticate"]` (Administration → External AI apps → **How an app asks for more permission** at **Automatic**), every other client the HTTP `403`. Check it in the External AI apps **Activity** (a `step_up` refusal, then the tool call succeeding after consent).
+- [ ] Which step-up form the client got and acted on is recorded (#531): ChatGPT gets a tool error with `_meta["mcp/www_authenticate"]` (Administration → AI app limits → **How an app asks for more permission** at **Automatic**), every other client the HTTP `403`. Check it in the AI app limits **Activity** (a `step_up` refusal, then the tool call succeeding after consent).
 - [ ] If a client did not start the consent: switch **How an app asks for more permission** to the other form (**HTTP 403 for every app** or **Tool error for every app**), Save, wait a few seconds and ask again. Record which form worked; if it is not the default for that client, file a follow-up issue to change the detection or default (`stepUpTransport`, `apps/api/src/mcp/mcp.protocol.ts`) and set the setting back to **Automatic** once it ships.
 
 ### Tokens, pause, disconnect

@@ -88,7 +88,7 @@ export class SecretsPolicyService {
 
   /**
    * Whether the built-in store is OFFERED (#711): it is mounted (a store key is configured) and the administrator switched it on in
-   * Administration → Secrets. While the switch was never set, the deprecated `SECRETS_STORE_ENABLED` decides, so a deployment that
+   * Administration → Saved logins for everyone. While the switch was never set, the deprecated `SECRETS_STORE_ENABLED` decides, so a deployment that
    * switched the store on that way keeps it on.
    */
   async storeEnabled(): Promise<boolean> {

@@ -175,7 +175,7 @@ function ConnectedAppsAdmin() {
 }
 
 /**
- * `/admin/settings/ai-app-limits`, the "External AI apps" card (#464, #465):
+ * `/admin/settings/ai-app-limits`, the "AI app limits" card (#464, #465):
  * the kill switches of OAuth apps and of personal access tokens over MCP; the
  * per-app ceilings and the rate limits of /api/mcp; whether apps see the tools
  * they need more permission for and get questions as forms; the hosts whose
@@ -249,7 +249,7 @@ export function AiAppCeilingsPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="External AI apps"
+        title="AI app limits"
         subtitle="ChatGPT, Claude and agent frameworks on this deployment: switch them off at once, limit how much they may do, and see what they did."
         back={{ to: '/admin/settings', label: 'Administration' }}
       />

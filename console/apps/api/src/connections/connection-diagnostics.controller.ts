@@ -26,7 +26,7 @@ export class ConnectionDiagnosticsController {
   @Auth({ permissions: ['connections:read'] })
   @ApiOperation({
     summary: 'The last diagnostic result of each of your connections',
-    description: 'For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished ("last checked"). One query, for the chips of the Connections page.',
+    description: 'For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished ("last checked"). One query, for the chips of the Accounts and tools page.',
   })
   summary(@CurrentUser('id') userId: string) {
     return this.diagnostics.summary(userId);

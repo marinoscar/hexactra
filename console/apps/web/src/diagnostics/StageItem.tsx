@@ -25,7 +25,7 @@ export interface StageActions {
   onReviewTools?: () => void;
   /** Where the administrator fixes it (a settings card), shown to a viewer who can open it. */
   adminHref?: string;
-  /** Where the owner fixes it (the Connections and tools page), when the panel is elsewhere. */
+  /** Where the owner fixes it (the Accounts and tools page), when the panel is elsewhere. */
   settingsHref?: string;
   /** The provider, for a link to its own console (Google, Microsoft). */
   provider?: string;
@@ -91,7 +91,7 @@ function Remedy({ stage, actions }: { stage: DiagnosticStage; actions: StageActi
           )}
           {remedy?.link === 'settings' && !reconnect && actions.settingsHref && (
             <Button size="small" variant="outlined" component={RouterLink} to={actions.settingsHref} sx={TOUCH}>
-              Open Connections and tools
+              Open Accounts and tools
             </Button>
           )}
           {consoleUrl && (

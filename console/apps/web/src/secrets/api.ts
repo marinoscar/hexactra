@@ -1,4 +1,4 @@
-// The wire shapes and calls of the Secrets pages (E37.4, #593). Nothing here carries a login, a password or a code:
+// The wire shapes and calls of the Saved logins pages (E37.4, #593). Nothing here carries a login, a password or a code:
 // the API never returns one.
 import type { PlatformApiClient } from '@marinoscar/platform-web/core';
 

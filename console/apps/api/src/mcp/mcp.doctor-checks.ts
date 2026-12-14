@@ -180,7 +180,7 @@ export class McpExposureCheck extends McpCheck {
 @Injectable()
 export class McpKillSwitchCheck extends McpCheck {
   readonly id = 'mcp.kill_switch';
-  readonly label = 'External AI apps switches';
+  readonly label = 'AI app limits switches';
 
   constructor(registry: DoctorCheckRegistry, config: ConfigService, private readonly settings: McpSettingsReader, @Optional() oauth?: OAuthServerSettingsReader) {
     super(registry, config, oauth);
@@ -213,7 +213,7 @@ export class McpHighRiskGrantsCheck extends McpCheck {
     return {
       status: 'warn',
       detail: `${c.highRiskGrants} of ${c.connectedApps} connected app(s) may run JavaScript, control the desktop or change agent policies (${HIGH_RISK_GRANT_SCOPES.join(', ')}).`,
-      remedy: 'Review them in Administration → External AI apps and disconnect what is not needed; each user sees theirs in Settings → AI apps.',
+      remedy: 'Review them in Administration → AI app limits and disconnect what is not needed; each user sees theirs in Settings → AI apps.',
       data: c,
     };
   }

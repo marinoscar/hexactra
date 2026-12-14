@@ -9,7 +9,7 @@ A skill (#1008, [skills.md](skills.md)) is text the owner wrote that the agent r
 | A skill can | A skill cannot |
 |---|---|
 | Tell the agent where a button is, how to word a message, what to check before sending | Widen a run's allowed sites (the site gate reads the task's, chat's or app's limits) |
-| Make the agent prefer one of the tools it already has | Switch a tool, an account or an MCP server on (the Connections page is the only switch) |
+| Make the agent prefer one of the tools it already has | Switch a tool, an account or an MCP server on (the Accounts and tools page is the only switch) |
 | Make the agent ask the owner more often | Skip a confirmation (the risk gate classifies the target from the page, never from text) |
 | | Add a recipient or change a delivery (fixed when the owner set it up) |
 | | Release a secret (the origin is read from the browser at typing time) |

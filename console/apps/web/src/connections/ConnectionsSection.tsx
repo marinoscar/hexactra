@@ -1,4 +1,4 @@
-// A section of the Connections and tools page (E50.14, #984): a heading (with a smaller second name: "Added tools" beside "MCP servers"),
+// A section of the Accounts and tools page (E50.14, #984): a heading (with a smaller second name: "Added tools" beside "MCP servers"),
 // one line in plain words, its own Add or Set up button, and its rows or an empty state that says what it is for and what to do.
 import { Box, Button, List, Paper, Stack, Typography } from '@mui/material';
 import type { ElementType, ReactNode } from 'react';

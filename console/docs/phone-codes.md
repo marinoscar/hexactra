@@ -11,8 +11,8 @@ A site that signs you in with a code by text message (AT&T, Marriott, your bank)
    - The app opens the console to approve this phone (the device flow): check the code it shows and approve. The app gets a personal access token, kept encrypted on the phone.
    - Once you approve, the app comes back to this screen saying **On** (#1458). Where Android does not let the app come forward from the background, a notification "Text-message codes are on" opens the screen instead; the screen withdraws it. The approval is picked up even if you left the screen. While it waits, the button reopens the same approval page; it never starts a second one (#1381).
    - If the screen offers **Keep this working when the app is unused**, tap it and switch off Android's **Manage app if unused** (Pause app activity if unused). Otherwise Android may remove the text-message permission after a few months and codes stop.
-4. **Check it in the console:** Settings → Android app, section **Text-message codes**, lists each paired phone, when it was paired and when it was last used (#1458). With none, it says how to turn it on.
-5. **Turn off** on the same screen removes the phone from the console, revokes its token and stops looking at messages. **Remove** on Settings → Android app does the same from the console, the token included. Revoking the token in the console (Settings → Access tokens) stops it too.
+4. **Check it in the console:** Settings → Get the Android app, section **Text-message codes**, lists each paired phone, when it was paired and when it was last used (#1458). With none, it says how to turn it on.
+5. **Turn off** on the same screen removes the phone from the console, revokes its token and stops looking at messages. **Remove** on Settings → Get the Android app does the same from the console, the token included. Revoking the token in the console (Settings → Access tokens) stops it too.
 
 Nothing is read until step 3, and nothing is read after you turn it off.
 
@@ -50,7 +50,7 @@ All five routes are `/api/phone-codes/*`, for the paired app's personal access t
 |---|---|
 | `POST /api/phone-codes/devices` `{ label }` | The paired app registers itself with its own token (a browser session is refused, `phone_token_required`). |
 | `GET /api/phone-codes/devices` | Your phones (never a token). |
-| `DELETE /api/phone-codes/devices/{id}` | Turns a phone off and revokes its personal access token (the phone's Turn off, or Remove on Settings → Android app). |
+| `DELETE /api/phone-codes/devices/{id}` | Turns a phone off and revokes its personal access token (the phone's Turn off, or Remove on Settings → Get the Android app). |
 | `GET /api/phone-codes/pending` | The code requests the phone may answer now: `[{ questionId, site, names, askedAt }]`. Only the registered token (`phone_not_paired` otherwise). |
 | `POST /api/phone-codes/answers` `{ questionId, site, code }` | Answers one request. Refused: another site (`site_mismatch`), a request that was not asked for a phone, or another owner's (`question_not_found`), older than 10 minutes (`phone_window_passed`), already answered by a phone or anyone (`already_answered`). One code per request: a second one is refused even when the first was wrong. |
 

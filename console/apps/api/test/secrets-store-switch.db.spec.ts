@@ -1,4 +1,4 @@
-// The built-in store is switched on and off in Administration → Secrets (#711), never by an environment variable. With a key
+// The built-in store is switched on and off in Administration → Saved logins for everyone (#711), never by an environment variable. With a key
 // configured and no on/off variable, it is mounted but not offered until the administrator turns `secrets.store.enabled` on,
 // which takes effect without a restart; turning it off again keeps the owner's choice and data but stops using the store.
 import './support/secrets-store-key-only-env';

@@ -45,7 +45,9 @@ describe('settings registries', () => {
   it('have no My notes card or route: the starter\'s sample feature is gone (#1494)', () => {
     expect(cards.find((c) => c.path === '/notes')).toBeUndefined();
     expect(cards.some((c) => [c.permission ?? []].flat().some((p) => p.startsWith('notes:')))).toBe(false);
-    expect(routedPaths.has('notes')).toBe(false);
+    // `/notes` only redirects to Settings, where the card was (no route breaks, epic E63).
+    expect(appSource).toMatch(/<Route path="notes" element=\{<Navigate to="\/settings" replace \/>\} \/>/);
+    expect(appSource).not.toMatch(/NotesPage/);
   });
 });
 
@@ -74,8 +76,8 @@ describe('shell navigation', () => {
 
   it('keeps Fleet, Settings and Administration in the full table the user menu and the rail draw', () => {
     // The Knowledge Graph (E46.20) shows only while the `kgraph` feature is on (both switches), behind what GET /api/kgraph/procedures enforces.
-    // Files (E57.5, #1138) comes after the daily five (the phone's four and Overview), behind what GET /api/files enforces.
-    expect(NAVIGATION.destinations.slice(5).map((d) => d.key)).toEqual(['files', 'kgraph', 'fleet', 'settings', 'console']);
+    // Files (E57.5, #1138) comes after the daily four (the phone's bar; Overview was removed in E63.2), behind what GET /api/files enforces.
+    expect(NAVIGATION.destinations.slice(4).map((d) => d.key)).toEqual(['files', 'kgraph', 'fleet', 'settings', 'console']);
     const files = NAVIGATION.destinations.find((d) => d.key === 'files');
     expect([files?.path, files?.permission]).toEqual(['/files', 'files:read']);
     const kgraph = NAVIGATION.destinations.find((d) => d.key === 'kgraph');
@@ -134,7 +136,7 @@ describe('browser agent cards', () => {
       ['/settings/helper-models', 'user_settings:read', 'ai'],
       // E46.20 (#794), appended: what GET /api/kgraph/status enforces.
       ['/settings/kgraph', 'kgraph:read', undefined],
-      // E50.5 (#975) appended `/settings/web-search`; E50.14 (#984) made it a section of Connections and tools (one card).
+      // E50.5 (#975) appended `/settings/web-search`; E50.14 (#984) made it a section of Accounts and tools (one card).
       // #1008, appended: what GET /api/skills enforces.
       ['/settings/skills', 'skills:read', undefined],
       // E62.15 (#1412), appended: what GET /api/me/decision-model enforces, shown only while the administrator's switch is on.
@@ -150,12 +152,12 @@ describe('browser agent cards', () => {
       ['Model prices', '/admin/settings/agent-pricing', 'system_settings:read', undefined],
       // #422, appended.
       ['Run history limit', '/admin/settings/run-history', 'system_settings:read', undefined],
-      // #464, appended; #465 made it "External AI apps" (same route, same permission).
-      ['External AI apps', '/admin/settings/ai-app-limits', 'system_settings:read', undefined],
+      // #464, appended; #465 made it "AI app limits" (same route, same permission).
+      ['AI app limits', '/admin/settings/ai-app-limits', 'system_settings:read', undefined],
       // #593, appended: what GET /api/secrets/admin/summary enforces.
-      ['Secrets', '/admin/settings/secrets', 'system_settings:read', undefined],
+      ['Saved logins for everyone', '/admin/settings/secrets', 'system_settings:read', undefined],
       // E39.2 (#599), appended: what GET /api/connections/admin/apps enforces.
-      ['Connections', '/admin/settings/connections', 'system_settings:read', undefined],
+      ['Google and Microsoft apps', '/admin/settings/connections', 'system_settings:read', undefined],
       // E40.4 (#688), appended: the `questions` namespace of the system settings.
       ['Request history', '/admin/settings/request-history', 'system_settings:read', undefined],
       // E43.4 (#734), appended: what GET /api/usage/report?scope=all enforces.
@@ -163,19 +165,19 @@ describe('browser agent cards', () => {
       // E45.6 (#761), appended: the `recordings` namespace of the system settings.
       ['Run recordings', '/admin/settings/run-recordings', 'system_settings:read', undefined],
       // E46.20 (#794), appended: what GET and PUT /api/admin/kgraph/settings enforce.
-      ['Knowledge Graph', '/admin/settings/kgraph', 'kgraph:admin', undefined],
+      ['Knowledge Graph for everyone', '/admin/settings/kgraph', 'kgraph:admin', undefined],
       // E44.5 (#743), appended: what GET /api/benchmarks enforces.
       ['Benchmarks', '/admin/settings/benchmarks', 'benchmarks:read', undefined],
       // E50.5 (#975), appended: what GET /api/web-search/admin enforces.
       ['Web search', '/admin/settings/web-search', 'system_settings:read', undefined],
       // #1008, appended: the `skills` namespace of the system settings.
-      ['Skills', '/admin/settings/skills', 'system_settings:read', undefined],
+      ['Skills for everyone', '/admin/settings/skills', 'system_settings:read', undefined],
       // E53.5 (#1073), appended: what GET /api/admin/runs/stats enforces.
       ['Runs analytics', '/admin/runs/analytics', 'run_stats:read_all', undefined],
       // E57.3 (#1136), appended: what GET /api/admin/files/settings enforces.
       ['Agent files', '/admin/settings/agent-files', 'system_settings:read', undefined],
       // E62.15 (#1412), appended: what GET /api/admin/decision-model enforces.
-      ['Decision model', '/admin/settings/decision-model', 'system_settings:read', undefined],
+      ['Decision model for everyone', '/admin/settings/decision-model', 'system_settings:read', undefined],
     ]);
     expect(/@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\)?\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(connectionsAdminController)?.[1]).toBe('system_settings:read');
     // E57.3 (#1136): the Agent files card's permission is the one GET /api/admin/files/settings enforces.
@@ -220,5 +222,39 @@ describe('browser agent cards', () => {
     expect(appSource).toMatch(/path="admin\/settings\/agent-pricing" element=\{<Gate permission="system_settings:read">/);
     expect(appSource).toMatch(/path="settings\/secrets" element=\{<Gate permission="secrets:read">/);
     expect(appSource).toMatch(/path="admin\/settings\/secrets" element=\{<Gate permission="system_settings:read">/);
+  });
+});
+
+// One word, one meaning (E63.4, #1497): "connections" names only what the agent uses; deployment plumbing never says "connection".
+describe('card names (E63.4)', () => {
+  const cards = [...USER_SETTINGS_SECTIONS, ...ADMIN_SECTIONS].flatMap((section) => section.cards);
+
+  it('gives no two cards across both hubs the same title', () => {
+    const seen = new Map<string, number>();
+    for (const card of cards) seen.set(card.title, (seen.get(card.title) ?? 0) + 1);
+    expect([...seen].filter(([, count]) => count > 1).map(([title]) => title)).toEqual([]);
+  });
+
+  it('puts no "Connection" in an Administration card title', () => {
+    expect(ADMIN_SECTIONS.flatMap((section) => section.cards).filter((card) => /connection/i.test(card.title)).map((card) => card.title)).toEqual([]);
+  });
+
+  it('names the cards that shared the word Connections apart, at the same paths', () => {
+    const title = (path: string) => cards.find((card) => card.path === path)?.title;
+    expect(title('/settings/connections')).toBe('Accounts and tools');
+    expect(title('/settings/secrets')).toBe('Saved logins');
+    expect(title('/settings/ai-apps')).toBe('AI apps');
+    expect(title('/admin/settings/connections')).toBe('Google and Microsoft apps');
+    expect(title('/admin/settings/fabric')).toBe('Browser fabric');
+    expect(title('/admin/settings/ai-app-limits')).toBe('AI app limits');
+    expect(title('/admin/settings/secrets')).toBe('Saved logins for everyone');
+  });
+
+  it('says the direction in the first sentence of the cards about what the agent uses and what uses Hexactra', () => {
+    const description = (path: string) => cards.find((card) => card.path === path)?.description ?? '';
+    expect(description('/settings/connections')).toMatch(/^The agent uses/);
+    expect(description('/settings/secrets')).toMatch(/^The agent uses/);
+    expect(description('/settings/ai-apps')).toMatch(/can use Hexactra/);
+    expect(description('/admin/settings/ai-app-limits')).toMatch(/can use Hexactra/);
   });
 });

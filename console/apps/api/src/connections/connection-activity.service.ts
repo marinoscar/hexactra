@@ -1,4 +1,4 @@
-// What an account was used for lately (E39.10, #607), for the "Recent activity" of a connection on the Connections page: the agent's
+// What an account was used for lately (E39.10, #607), for the "Recent activity" of a connection on the Accounts and tools page: the agent's
 // tool calls (the run steps that name the account) and the deliveries sent through it. The operation, the time, whether it worked and the
 // run: NEVER a subject, an address, a body, a cell or a file name (a run step's summary can carry some, so it is not read).
 import { Injectable } from '@nestjs/common';

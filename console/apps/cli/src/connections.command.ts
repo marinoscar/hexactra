@@ -148,7 +148,7 @@ export function toolArguments(args: readonly string[], jsonFile?: string, read: 
 
 /** `hexactra connections …` over /api/connections: your connected Google and Microsoft accounts. Connecting is done in the web app (it needs a browser). */
 export const connectionsCommand: CliCommandRegistration = (program: Command) => {
-  const connections = program.command('connections').description('Connections: your Google and Microsoft accounts and MCP servers (connect them in the web app: Settings → Connections)');
+  const connections = program.command('connections').description('Connections: your Google and Microsoft accounts and MCP servers (connect them in the web app: Settings → Accounts and tools)');
   connections
     .command('list')
     .description('Your connected accounts: label, account, what each may do, status')
@@ -156,7 +156,7 @@ export const connectionsCommand: CliCommandRegistration = (program: Command) => 
     .action(async (o: { json?: boolean }) => {
       const list = await consoleApi().get<ConnectionView[]>('/connections');
       if (o.json) return out(JSON.stringify(list, null, 2));
-      if (list.length === 0) return out('No connected accounts. Connect one in the web app: Settings → Connections.');
+      if (list.length === 0) return out('No connected accounts. Connect one in the web app: Settings → Accounts and tools.');
       // HEALTH: the last diagnostic of each connection (one query); when it cannot be read the column is left out, never guessed.
       const summary = await consoleApi()
         .get<DiagnosticSummaryView[]>('/connections/diagnostics/summary')
@@ -229,7 +229,7 @@ export const connectionsCommand: CliCommandRegistration = (program: Command) => 
       if (o.json) return out(JSON.stringify(r, null, 2));
       if (r.tools.length === 0) return out('The server lists no tools.');
       for (const t of r.tools) out(`${t.mode.padEnd(5)}  ${t.name.padEnd(32)}  ${t.review ? `[${t.review}: review in the web app]  ` : ''}suggested ${t.suggested}${t.title ? `  ${t.title}` : ''}`);
-      if (r.needsReview > 0) out(`${r.needsReview} tool${r.needsReview === 1 ? '' : 's'} to review: Settings → Connections.`);
+      if (r.needsReview > 0) out(`${r.needsReview} tool${r.needsReview === 1 ? '' : 's'} to review: Settings → Accounts and tools.`);
     });
   connections
     .command('try <connection> <tool>')
@@ -245,7 +245,7 @@ export const connectionsCommand: CliCommandRegistration = (program: Command) => 
       const { tools } = await api.get<{ tools: McpToolView[] }>(`/connections/${c.id}/tools`);
       const tool = tools.find((t) => t.id === toolRef || t.name === toolRef);
       if (!tool) throw new Error(`${c.label} has no tool "${toolRef}". Run \`connections tools ${ref}\`.`);
-      if (tool.mode !== 'read') throw new UsageError(`Only a tool set to Read can be tried here (${tool.name} is ${tool.mode}): set it in the web app, Settings → Connections.`);
+      if (tool.mode !== 'read') throw new UsageError(`Only a tool set to Read can be tried here (${tool.name} is ${tool.mode}): set it in the web app, Settings → Accounts and tools.`);
       const r = await api.post<McpTryResultView>(`/connections/${c.id}/tools/${encodeURIComponent(tool.id)}/try`, { arguments: args });
       if (o.json) out(JSON.stringify(r, null, 2));
       else {

@@ -807,7 +807,7 @@ describe('no secret leaks (seeded markers)', () => {
 });
 
 
-describe('the identity listing for the Secrets page (E37.6)', () => {
+describe('the identity listing for the Saved logins page (E37.6)', () => {
   let admin: Session;
   beforeAll(async () => {
     admin = await login('sec-id-admin', 'admin');

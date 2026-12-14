@@ -189,7 +189,7 @@ describe('kill switches (#465)', () => {
     try {
       const off = await ping(token);
       expect(off.status).toBe(503);
-      expect(off.json).toMatchObject({ jsonrpc: '2.0', id: 7, error: { message: expect.stringMatching(/^External AI apps are turned off on this Hexactra/) } });
+      expect(off.json).toMatchObject({ jsonrpc: '2.0', id: 7, error: { message: expect.stringMatching(/^AI app limits are turned off on this Hexactra/) } });
       expect((await ping(p)).status).toBe(200);
       expect((await ping(u.token)).status).toBe(200);
       expect(await prisma.mcpActivity.count({ where: { userId: u.id, event: 'kill_switch' } })).toBe(1);

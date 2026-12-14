@@ -53,7 +53,6 @@ import { FabricConnectionPage } from './pages/FabricConnectionPage';
 import { DesktopPage } from './pages/DesktopPage';
 import { FleetPage } from './pages/FleetPage';
 import { SigninQueuePage } from './pages/SigninQueuePage';
-import { OverviewPage } from './pages/OverviewPage';
 import { ChatPage } from './pages/ChatPage';
 import { InboxPage } from './pages/InboxPage';
 import { QuestionPage } from './pages/QuestionPage';
@@ -157,10 +156,10 @@ function Gate({ permission, children }: { permission: string; children: ReactEle
   );
 }
 
-/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the overview of runs. */
+/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the runs (E63.2, #1495: the Overview page is gone). */
 function HomeRoute() {
   return (
-    <RequirePermission permission="chat:read" fallback={<OverviewPage />}>
+    <RequirePermission permission="chat:read" fallback={<Navigate to="/runs" replace />}>
       <ChatPage />
     </RequirePermission>
   );
@@ -276,7 +275,10 @@ export function AppRoutes() {
         <Route path="oauth/consent" element={<OAuthConsentPage slots={CONSENT_SLOTS} />} />
         <Route element={shell}>
           <Route index element={<HomeRoute />} />
-          <Route path="overview" element={<OverviewPage />} />
+          {/* The Overview page was removed (E63.2, #1495): Runs, Inbox and Chat show what it showed. Old links land on Runs. */}
+          <Route path="overview" element={<Navigate to="/runs" replace />} />
+          {/* My notes was removed (E63.1, #1494): old links land on Settings, where its card was. */}
+          <Route path="notes" element={<Navigate to="/settings" replace />} />
           <Route path="tasks" element={<Gate permission="tasks:read"><TasksPage /></Gate>} />
           <Route path="tasks/new" element={<Gate permission="tasks:write"><TaskCreatePage /></Gate>} />
           {TASK_BUILDER_ENABLED && <Route path="tasks/builder/:id" element={<Gate permission="tasks:write"><TaskBuilderPage /></Gate>} />}
@@ -360,7 +362,7 @@ export function AppRoutes() {
           {/* Connections (E39.2): `connections:read` is what /api/connections enforces; writes are gated in the page. The admin page reads the deployment's apps only. */}
           <Route path="settings/connections" element={<Gate permission="connections:read"><ConnectionsPage /></Gate>} />
           <Route path="admin/settings/connections" element={<Gate permission="system_settings:read"><AdminConnectionsPage /></Gate>} />
-          {/* E50.14: web search is a section of Connections and tools; the old address still lands there. */}
+          {/* E50.14: web search is a section of Accounts and tools; the old address still lands there. */}
           <Route path="settings/web-search" element={<Navigate to="/settings/connections#web-search" replace />} />
           <Route path="admin/settings/web-search" element={<Gate permission="system_settings:read"><AdminWebSearchPage /></Gate>} />
           <Route path="settings/ai-apps/connect" element={<Gate permission="connected_apps:read"><ConnectAiAppPage /></Gate>} />

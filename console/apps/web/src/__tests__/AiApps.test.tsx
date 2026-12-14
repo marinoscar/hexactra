@@ -13,7 +13,6 @@ vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStre
 import { draftErrors, draftPatch, toDraft, type AppLimits, type AppPreflight, type ConnectedApp } from '../aiApps/types';
 import { applyStartedBy, startedByValue } from '../components/RunFilterControls';
 import { RunList } from '../components/RunList';
-import { RecentRunsBlock } from '../components/home/blocks';
 import { NO_FILTERS, apiFilter, filtersFromParams, filtersToParams, matchesFilters } from '../components/runFilters';
 import { StartedByChip, appDisplayName, startedBy } from '../components/StartedByChip';
 import { CONNECT_GUIDES, stepsFor } from '../content/connect-ai-apps';
@@ -418,20 +417,6 @@ describe('Started by (#464)', () => {
   });
 });
 
-describe('Home recent runs (#464)', () => {
-  it('shows who started a run that the console did not', () => {
-    const row = { id: 'r1', taskId: null, taskName: null, goal: 'Book a table', status: 'succeeded' as const, trigger: 'api', createdAt: '2026-11-17T10:00:00.000Z', startedAt: null, finishedAt: '2026-11-17T10:01:00.000Z', stepCount: 2, stopReason: null, costUsd: null, costKnown: true, error: null };
-    render(
-      <MemoryRouter>
-        <RecentRunsBlock recentRuns={{ items: [{ ...row, origin: 'mcp', client: { id: CLIENT, name: 'claude.ai', verified: true } }, { ...row, id: 'r2', origin: 'web', client: null }] }} />
-      </MemoryRouter>,
-    );
-    const chips = screen.getAllByTestId('started-by');
-    expect(chips).toHaveLength(1);
-    expect(chips[0]).toHaveTextContent('Claude');
-  });
-});
-
 describe('limits draft', () => {
   it('validates and diffs', () => {
     const d = toDraft(LIMITS);
@@ -443,7 +428,7 @@ describe('limits draft', () => {
   });
 });
 
-describe('External AI apps (admin, #465)', () => {
+describe('AI app limits (admin, #465)', () => {
   const DOC = { version: 7, mcp: { elicitation: true, advertiseStepUpTools: true, maxConcurrentRunsPerApp: 3, externalAppsEnabled: true, patMcpEnabled: true, rateLimitPerCredential: 120, sensitiveHosts: ['bank.example.test'] } };
   const ADMIN_APP = {
     grantId: 'cccccccc-3333-4333-8333-333333333333',

@@ -1,7 +1,7 @@
 // "This could have used your account" (E41.5, #702; reworded by E50.17, #987): a run that did account work in the browser (it visited a
 // webmail, calendar or files site of a provider) while it had no connection of that provider able to do that kind of work. Since every
 // connection the owner switched on is available to every run (E50.17), that can only be because the owner's account of that provider is
-// paused, or has that capability switched off: the line says which switch to turn on, on the Connections page. Information for the owner
+// paused, or has that capability switched off: the line says which switch to turn on, on the Accounts and tools page. Information for the owner
 // only: never shown to the model, and it changes no setting. Computed from the run's own steps and snapshot, so no column is needed.
 import { accountHostsVisited, type AccountService } from '@marinoscar/hexactra-browser-agent/account-hosts';
 
@@ -16,7 +16,7 @@ export interface SuggestedConnection {
   site: string;
   /** Where the run came from: a task, or a chat. */
   scope: 'task' | 'chat';
-  /** The switch to turn on, on the Connections page: resume the account, or switch the capability on. */
+  /** The switch to turn on, on the Accounts and tools page: resume the account, or switch the capability on. */
   fix: 'resume' | 'capability';
   /** The line the result card and the run page show. */
   text: string;
@@ -55,7 +55,7 @@ export async function suggestedConnections(
       const fix = r.status === 'paused' ? (capable ? 'resume' : null) : capable ? null : 'capability';
       if (!fix || out.some((o) => o.connectionId === r.id)) continue;
       const what = fix === 'resume' ? `"${r.label}" is paused: resume it` : `"${r.label}" has ${SERVICE_WORDS[site.service]} switched off: switch it on`;
-      out.push({ connectionId: r.id, label: r.label, provider: site.provider, site: site.name, scope, fix, text: `This used the browser for ${site.name}. ${what} in Connections and tools to do this without the browser.` });
+      out.push({ connectionId: r.id, label: r.label, provider: site.provider, site: site.name, scope, fix, text: `This used the browser for ${site.name}. ${what} in Accounts and tools to do this without the browser.` });
     }
   }
   return out.slice(0, 5);
