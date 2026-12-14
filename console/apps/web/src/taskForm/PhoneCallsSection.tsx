@@ -114,7 +114,7 @@ export function PhoneCallsSection({ recordCalls, phoneInstructions, allowedNumbe
           label="Record call audio"
         />
         <FormHelperText sx={{ mt: 0 }} id={`${uid}-record-help`}>
-          The call says it is recorded. Only you can listen to it, on the run page.
+          The other party hears that the call is recorded. In some states recording without everyone's consent is illegal. Only you can listen to it, on the run page.
         </FormHelperText>
       </Box>
       <Box data-field="phoneInstructions">

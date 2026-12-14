@@ -280,6 +280,8 @@ Every run keeps a trace a person can follow afterwards (#541): its steps (`run_s
 - **Removed with the run** by a delete and by the nightly retention; a storage failure never keeps a run.
 - **Metrics.** `app.runs.trace_screenshots` (labels `moment`, `result`: `stored`, `skipped`, `failed`) and `app.runs.trace_screenshot_bytes`. The Doctor's `runs.trace_storage` warns when storage is off. No image, key or prompt text is ever logged.
 
+**Phone calls (E64.10).** A run with the phone on records each call as one `phone_call` `action` step, written as an intent before the dial (commit-class): the number masked to its last four digits, the language, the goal masked and the count of facts, never the phone instructions; its summary is the outcome. The call itself is a `run_calls` row with its masked transcript (`run_call_turns`), shown in the run page's **Phone calls** section (below); its cost is added to the run's `costUsd` as it is reported. A step left in `intent` becomes `unknown` and the number is not called again in the run without the owner's approval. Owner guide: [phone-calls.md](phone-calls.md).
+
 **Web search (E50.7).** A run with web search on records `web_search` and `web_fetch` as `action` steps: the query (masked), the count, the freshness and the site of a search, the host and path of a page read; never the text of a result or a page. The run trace file's `usage.web` (`{ searches, reads, estimatedSearchCostUsd }`, absent when the run made no web call) counts the searches and reads that were sent; the search cost is an **estimate** (searches times the provider's cost per call, as the run started) and is never added to `costUsd`, which is the AI cost.
 
 ### A slow sign-in, a banner, a stuck page (E58.9, #1223)
