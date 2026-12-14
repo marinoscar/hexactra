@@ -1,7 +1,7 @@
 import { Alert, Chip } from '@mui/material';
 
 import type { KgHealth, KgMode, KgRunMode, KgStatus, KgStepHow, KgVersionItem, KgVersionState } from './api';
-import { AdminSetupHint, formatCost } from '../ui';
+import { formatCost } from '../ui';
 
 /** The three choices of a task, each with one line of help. `off` is "AI only". */
 export const MODE_CHOICES: { value: KgMode; label: string; help: string }[] = [
@@ -96,7 +96,6 @@ export function KgraphOffNotice({ status }: { status: KgStatus | null }) {
   return (
     <Alert severity="info" sx={{ mb: 2 }} data-testid="kgraph-off">
       The Knowledge Graph learns the steps of your saved tasks from their runs, so later runs can repeat them without the model. {reason}
-      {status && !status.deployment && <AdminSetupHint permission="kgraph:admin" to="/admin/settings/kgraph" page="Knowledge Graph for everyone" action="Allow it" />}
     </Alert>
   );
 }

@@ -18,7 +18,8 @@ import { ToolsToReview } from '../connections/ToolsToReview';
 import { SECTION_WORDS, outcomeBanner, type Outcome } from '../connections/words';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
-import { AdminSetupHint, ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 import { WebSearchSection } from '../webSearch/WebSearchSection';
 
 const RETURN_TO = '/settings/connections';

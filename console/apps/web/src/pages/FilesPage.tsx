@@ -14,7 +14,8 @@ import { FILES_OFF_TEXT, FILTER_SOURCES, fileErrorCode, fileErrorMessage, isExpi
 import { FILES_TICK_MS } from '../files/RunFiles';
 import { useFileActions } from '../files/useFileActions';
 import { useFileUpload } from '../files/useFileUpload';
-import { AdminSetupHint, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader } from '../ui';
+import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 const PAGE_SIZE = 50;
 const SUBTITLE = 'What your agent holds for you: its downloads, files from your accounts and the files you give it.';

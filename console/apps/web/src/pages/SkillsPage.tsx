@@ -35,7 +35,8 @@ import {
   type Skill,
   type SkillInput,
 } from '../skills/api';
-import { AdminSetupHint, CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, toast, useApiAction, useBreakpoint, useConfirm, type Column } from '../ui';
+import { CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, toast, useApiAction, useBreakpoint, useConfirm, type Column } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 /** The explanation line (exact text, #1008). */
 export const SKILLS_EXPLANATION = 'A skill tells the agent how you want a kind of job done. It cannot allow a site, a payment or a recipient: those stay with your settings and approvals.';

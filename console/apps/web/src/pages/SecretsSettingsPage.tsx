@@ -31,7 +31,8 @@ import { CONNECT_RESULT_WORDS, fieldsWords, hasCardsScope, hasIdentityScope, has
 import { ServiceKeysSection } from '../secrets/ServiceKeysSection';
 import { limitsText, type ApprovalRule, type ApprovalRulesList } from '../approvals/types';
 import { PasskeysSection } from '../secrets/PasskeysSection';
-import { AdminSetupHint, CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, useApiAction, useConfirm, type Column } from '../ui';
+import { CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, useApiAction, useConfirm, type Column } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 const TOUCH = { minHeight: { xs: 44, sm: 'auto' } } as const;
 

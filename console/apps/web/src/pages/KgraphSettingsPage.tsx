@@ -6,7 +6,8 @@ import { Link as RouterLink } from 'react-router-dom';
 import { getKgStatus, purgeKgraph, setKgAutoApproveFacts, setKgEverydaySwitch, setKgUserSwitch, type KgStatus } from '../kgraph/api';
 import { useKgraphStatus } from '../kgraph/KgraphStatusProvider';
 import { everydayDisabledReason } from '../kgraph/labels';
-import { AdminSetupHint, CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 /**
  * `/settings/kgraph` (E46.20): the owner's own Knowledge Graph switch (`kgraph.enabled` of the user settings, off by default), a link

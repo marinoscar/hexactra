@@ -11,7 +11,8 @@ import type { KgStatus } from '../kgraph/api';
 import { DecisionModelSettingsPage } from '../pages/DecisionModelSettingsPage';
 import { FilesPage } from '../pages/FilesPage';
 import { SkillsPage } from '../pages/SkillsPage';
-import { AdminSetupHint, ConfirmProvider } from '../ui';
+import { ConfirmProvider } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 import { WebSearchSection } from '../webSearch/WebSearchSection';
 
 const ADMIN = 'system_settings:read';
