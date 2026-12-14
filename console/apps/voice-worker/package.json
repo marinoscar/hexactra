@@ -1,0 +1,31 @@
+{
+  "name": "@hexactra/voice-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Hexactra voice worker (E64.9): carries one phone call at a time per request under a brief, through LiveKit, with the fixed in-call tool list and the hard rules.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "jest --config ./test/jest.config.js",
+    "test:run": "jest --config ./test/jest.config.js --ci"
+  },
+  "dependencies": {
+    "@livekit/agents": "1.12.0",
+    "@livekit/agents-plugin-openai": "1.12.0",
+    "@livekit/rtc-node": "1.2.4",
+    "livekit-server-sdk": "2.20.2"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.15.32",
+    "jest": "^30.4.2",
+    "ts-jest": "^29.4.12",
+    "typescript": "^6.0.3"
+  }
+}
