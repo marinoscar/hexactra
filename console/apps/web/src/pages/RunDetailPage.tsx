@@ -6,7 +6,7 @@ import { RunFindings } from '../components/RunFindings';
 import { ImproveTaskButton } from '../taskImprover/ImproveTask';
 import { RunDeliveries } from '../deliveries/RunDeliveries';
 import { StartedByEmail } from '../mailTriggers/StartedByEmail';
-import { useCallback, useEffect, useId, useRef, useState, type ElementType, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ElementType, type MouseEvent } from 'react';
 import { Alert, Box, Button, Collapse, IconButton, Link, Paper, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
@@ -41,6 +41,8 @@ import { UsedSavedCards } from '../components/UsedSavedCards';
 import { RunTimeline } from '../components/RunTimeline';
 import { RunTimeBreakdown } from '../components/RunTimeBreakdown';
 import { RunRecording } from '../components/RunRecording';
+import { RunCalls } from '../components/RunCalls';
+import { callsByStep, useRunCalls } from '../components/runCalls';
 import { RunFiles } from '../files/RunFiles';
 import { RunKgraphPanel } from '../kgraph/RunKgraphPanel';
 import { RunTraceId } from '../components/RunTraceId';
@@ -159,6 +161,9 @@ export function RunDetailPage() {
   const exportMenuId = useId();
   const isWide = useMediaQuery(useTheme().breakpoints.up('lg'));
   const compact = !useBreakpoint().isDesktop;
+  // The run's phone calls (E64.17): asked only once the run has a `phone_call` step, so a run without one is the page it always was.
+  const runCalls = useRunCalls(id ?? '', run?.steps, run?.status);
+  const callSteps = useMemo(() => callsByStep(runCalls.calls, run?.steps ?? []), [runCalls.calls, run?.steps]);
 
   const load = useCallback(async () => {
     try {
@@ -409,6 +414,8 @@ export function RunDetailPage() {
   const planPanel = <RunPlanPanel plan={run.plan} live={isLive} steps={run.steps ?? []} />;
   // What the run returned (E39.5): once it has ended; a live run has nothing to show yet.
   const outputs = !isLive && <RunOutputs outputs={run.outputs} complete={run.outputsComplete} />;
+  // The calls the run placed (E64.17): one card each, after the call. Nothing for a run without one.
+  const calls = <RunCalls runId={run.id} calls={runCalls.calls} error={runCalls.error} onRetry={runCalls.reload} />;
   // Where the time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model.
   const timing = <RunTimeBreakdown timing={run.timing} live={isLive} />;
   // Where the run spent effort it did not need (E52.6): findings from its steps, once it has ended. Information only.
@@ -518,7 +525,7 @@ export function RunDetailPage() {
       watch && frameBody
     ));
   const timeline = (
-    <RunTimeline steps={run.steps ?? []} live={isLive} runId={run.id} fromChat={run.trigger === 'chat'} confirmedSeqs={Array.isArray(run.confirmedActions) ? run.confirmedActions.map((c) => c.seq) : []} />
+    <RunTimeline steps={run.steps ?? []} live={isLive} runId={run.id} fromChat={run.trigger === 'chat'} confirmedSeqs={Array.isArray(run.confirmedActions) ? run.confirmedActions.map((c) => c.seq) : []} callSteps={callSteps} />
   );
   // Below `md` the sticky bar carries the run's actions and, in its menu, Export.
   const exportBusy = exporter.busy !== null;
@@ -575,6 +582,7 @@ export function RunDetailPage() {
               {findings}
               {timing}
               {outputs}
+              {calls}
               {deliveries}
               {files}
               {recording}
@@ -598,6 +606,7 @@ export function RunDetailPage() {
       {findings}
       {timing}
       {outputs}
+      {calls}
       {deliveries}
       {files}
       {recording}
