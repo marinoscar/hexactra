@@ -18,6 +18,11 @@ export interface VoiceExt {
   allowedNumbers: readonly string[];
   /** The owner's free-text instructions for the phone agent (the task's override, else the owner's, else the shipped text). */
   instructions: string;
+  /**
+   * The instructions per call language (E64.14), when the host has them: the owner's own text for both when they wrote one, else the shipped
+   * text of each language. A call uses its language's entry over `instructions`. Absent: `instructions` for every call.
+   */
+  instructionsByLanguage?: Readonly<Partial<Record<CallLanguage, string>>>;
   limits: { maxMinutes: number; maxHoldMinutes: number };
   defaults: { language: CallLanguage; onOutOfBrief: 'transfer' | 'call_back'; voicemail: 'hang_up' | 'leave_message'; record: boolean };
   /** The labels of saved secrets the worker may send as keypad tones (E64.11). Labels only: never a value. */
