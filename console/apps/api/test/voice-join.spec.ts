@@ -1,5 +1,6 @@
 // Join a call (E64.12, #1515), without a database: `CallJoin` (the runner host's side), `LiveCalls` (what the routes reach), the first name
 // of the transfer line, the worker item `owner_joined`, and the fake engine's Join, which plays what the worker does.
+import { callTransferring } from '../src/platform/notifications/hexactra.notifications';
 import { CallJoin, OWNER_JOINED_TURN, ownerFirstName } from '../src/runner/host/voice-join';
 import { LiveCalls } from '../src/voice/calls/live-calls';
 import type { CallHandle } from '../src/voice/engine/call-engine-provider';
@@ -24,7 +25,7 @@ function fakeHandle(over: Partial<CallHandle> = {}): CallHandle & { joins: strin
   };
 }
 
-function setup(settings: { transferNumber: string | null; onOutOfBrief?: 'transfer' | 'call_back' }) {
+function setup(settings: { transferNumber: string | null; onOutOfBrief?: 'transfer' | 'call_back'; transfer?: boolean }) {
   const writes: string[] = [];
   const calls = {
     appendTurn: async (_id: string, t: { speaker: string; text: string }) => void writes.push(`turn:${t.speaker}:${t.text}`),
@@ -32,12 +33,18 @@ function setup(settings: { transferNumber: string | null; onOutOfBrief?: 'transf
   };
   const live = new LiveCalls();
   const notified: string[] = [];
-  const join = new CallJoin({ calls: calls as never, live }, { userId: 'u1', runId: 'r1', log }, 'c1', { transferNumber: settings.transferNumber, onOutOfBrief: settings.onOutOfBrief ?? 'transfer' }, {
+  const notifiedCalls: (string | undefined)[] = [];
+  const join = new CallJoin({ calls: calls as never, live }, { userId: 'u1', runId: 'r1', log }, 'c1', { transferNumber: settings.transferNumber, onOutOfBrief: settings.onOutOfBrief ?? 'transfer', transfer: settings.transfer }, {
     run: { id: 'r1', goal: 'Book a table.' },
-    notifier: { callTransferring: async (_u, run) => void notified.push(run.id) },
+    notifier: {
+      callTransferring: async (_u, run, callId) => {
+        notified.push(run.id);
+        notifiedCalls.push(callId);
+      },
+    },
     ownerName: async () => 'Pat',
   });
-  return { join, live, writes, notified };
+  return { join, live, writes, notified, notifiedCalls };
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -46,12 +53,12 @@ describe('CallJoin', () => {
   it("the owner's Join: through LiveCalls, only for the call's own user and run; to the owner's transfer number; not notified", async () => {
     const s = setup({ transferNumber: OWNER_PHONE });
     const h = fakeHandle();
-    expect(s.join.state()).toEqual({ available: false, reason: 'CALL_NOT_LIVE', joining: false, joined: false });
+    expect(s.join.state()).toEqual({ available: false, reason: 'CALL_NOT_LIVE', joining: false, joined: false, to: '(•••) •••-0199' });
     s.join.attach(h);
     expect(s.live.get('u2', 'r1', 'c1')).toBeNull();
     expect(s.live.get('u1', 'r2', 'c1')).toBeNull();
     const live = s.live.get('u1', 'r1', 'c1')!;
-    expect(live.joinState()).toEqual({ available: true, reason: null, joining: false, joined: false });
+    expect(live.joinState()).toEqual({ available: true, reason: null, joining: false, joined: false, to: '(•••) •••-0199' });
     expect(await live.join()).toEqual({ ok: true });
     expect(live.joinState()).toMatchObject({ available: false, joining: true });
     // A second press while the phone rings is the same Join.
@@ -85,6 +92,19 @@ describe('CallJoin', () => {
     await flush();
     expect(h.joins).toEqual([OWNER_PHONE]);
     expect(s.notified).toEqual(['r1']);
+    // The notification opens the run page at this call's live panel (E64.18).
+    expect(s.notifiedCalls).toEqual(['c1']);
+  });
+
+  it('an engine that cannot transfer (E64.18): Join is not offered (CALL_TRANSFER_UNAVAILABLE), nothing is dialled', async () => {
+    const s = setup({ transferNumber: OWNER_PHONE, transfer: false });
+    const h = fakeHandle();
+    s.join.attach(h);
+    expect(s.join.state()).toEqual({ available: false, reason: 'CALL_TRANSFER_UNAVAILABLE', joining: false, joined: false, to: '(•••) •••-0199' });
+    expect(await s.join.join('owner')).toEqual({ ok: false, code: 'CALL_TRANSFER_UNAVAILABLE' });
+    s.join.hooks.transferRequested!('x');
+    await flush();
+    expect(h.joins).toEqual([]);
   });
 
   it("with call back, the agent's ask is not followed; the owner's Join still is", async () => {
@@ -102,7 +122,7 @@ describe('CallJoin', () => {
     const s = setup({ transferNumber: null });
     const h = fakeHandle();
     s.join.attach(h);
-    expect(s.join.state()).toEqual({ available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false });
+    expect(s.join.state()).toEqual({ available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false, to: null });
     expect(await s.join.join('owner')).toEqual({ ok: false, code: 'CALL_NO_TRANSFER_NUMBER' });
     s.join.hooks.transferRequested!('x');
     await flush();
@@ -126,6 +146,17 @@ describe('CallJoin', () => {
     fail = false;
     expect(await s.join.join('owner')).toEqual({ ok: true });
     expect(joins).toEqual([OWNER_PHONE]);
+  });
+});
+
+describe('the transfer notification (E64.18)', () => {
+  const CALL = '77777777-7777-4777-8777-777777777771';
+  const render = (d: Record<string, string>) => (callTransferring as unknown as (d: Record<string, string>) => { link?: string })(d);
+  it("links to the call's live panel on the run page; a chat's run opens its chat; a call id that is not a uuid is not put in a link", () => {
+    expect(render({ runId: 'r1', goal: 'Book.', callId: CALL }).link).toBe(`/runs/r1#call-${CALL}`);
+    expect(render({ runId: 'r1', goal: 'Book.', callId: CALL, conversationId: 'k1' }).link).toBe('/chat/k1');
+    expect(render({ runId: 'r1', goal: 'Book.', callId: 'x"><b>' }).link).toBe('/runs/r1');
+    expect(render({ runId: 'r1', goal: 'Book.' }).link).toBe('/runs/r1');
   });
 });
 

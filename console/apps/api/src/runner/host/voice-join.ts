@@ -18,6 +18,7 @@
 //   - a hook's error never ends the call and never fails the run.
 import type { RunNotifier, RunRef } from '../../tasks/run-notifier';
 import type { CallHandle, InCallHooks } from '../../voice/engine/call-engine-provider';
+import { isE164, maskCallNumber } from '../../voice/calls/call-number';
 import type { JoinResult, JoinState, LiveCall } from '../../voice/calls/live-calls';
 import type { HostDeps, RunVoiceDeps } from './deps';
 
@@ -77,7 +78,8 @@ export class CallJoin {
     private readonly v: Pick<RunVoiceDeps, 'calls' | 'live'>,
     private readonly c: JoinContext,
     readonly callId: string,
-    private readonly settings: { transferNumber: string | null; onOutOfBrief: 'transfer' | 'call_back' },
+    /** `transfer`: the call engine can transfer a call (its `capabilities.transfer`; true when not said). */
+    private readonly settings: { transferNumber: string | null; onOutOfBrief: 'transfer' | 'call_back'; transfer?: boolean },
     private readonly binding?: JoinBinding,
   ) {}
 
@@ -143,12 +145,14 @@ export class CallJoin {
 
   state(): JoinState {
     const reason = this.refusal();
-    return { available: reason === null && !this.joining, reason, joining: this.joining, joined: this.joined };
+    const n = this.settings.transferNumber;
+    return { available: reason === null && !this.joining, reason, joining: this.joining, joined: this.joined, to: n && isE164(n) ? maskCallNumber(n) : null };
   }
 
   private refusal(): Exclude<JoinResult, { ok: true }>['code'] | null {
     if (this.ended || !this.handle) return 'CALL_NOT_LIVE';
     if (this.joined) return 'CALL_ALREADY_JOINED';
+    if (this.settings.transfer === false) return 'CALL_TRANSFER_UNAVAILABLE';
     if (!this.settings.transferNumber) return 'CALL_NO_TRANSFER_NUMBER';
     return null;
   }
@@ -170,7 +174,7 @@ export class CallJoin {
       const { notifier, run } = this.binding;
       // Not awaited and not one of the call's writes: a slow notification never holds the call up.
       void Promise.resolve()
-        .then(() => notifier.callTransferring(this.c.userId, run))
+        .then(() => notifier.callTransferring(this.c.userId, run, this.callId))
         .catch(() => this.c.log.warn(`run ${this.c.runId}: the transfer notification failed`));
     }
     return { ok: true };

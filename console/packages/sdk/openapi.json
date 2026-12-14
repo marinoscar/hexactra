@@ -125386,7 +125386,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, …"
+                    "description": "Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_TRANSFER_UNAVAILABLE` (the call engine cannot transfer a call), `CALL_ALREADY_JOINED`, …"
                   },
                   "joining": {
                     "type": "boolean",
@@ -125395,13 +125395,21 @@
                   "joined": {
                     "type": "boolean",
                     "description": "The owner answered: the call is his"
+                  },
+                  "to": {
+                    "description": "The owner's transfer number, only its last 4 digits (`(•••) •••-1234`); null when none is set",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
                   "available",
                   "reason",
                   "joining",
-                  "joined"
+                  "joined",
+                  "to"
                 ]
               },
               {

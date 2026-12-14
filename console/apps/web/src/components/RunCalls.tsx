@@ -14,6 +14,7 @@ import VoicemailOutlinedIcon from '@mui/icons-material/VoicemailOutlined';
 import { Alert, Box, Button, Chip, Divider, Paper, Stack, Typography } from '@mui/material';
 
 import { ErrorBanner, formatCost, formatDateTime, type StatusColor } from '../ui';
+import { LiveCallPanel, type LiveCallPanelControls } from './RunCallLive';
 import {
   OUTCOME_LABEL,
   OUTCOME_TEXT,
@@ -21,6 +22,7 @@ import {
   STATUS_LABEL,
   callAnchor,
   formatCallSeconds,
+  isCallLive,
   languageLabel,
   turnOffset,
   useCallTurns,
@@ -149,8 +151,8 @@ function CallTranscript({ runId, call }: { runId: string; call: RunCallView }) {
   );
 }
 
-/** One call's card, at `#call-<id>`. */
-export function RunCallCard({ runId, call }: { runId: string; call: RunCallView }) {
+/** One call's card, at `#call-<id>`. While the call lasts it is the live view (E64.18, `RunCallLive.tsx`). */
+export function RunCallCard({ runId, call, live }: { runId: string; call: RunCallView; live?: LiveCallPanelControls | null }) {
   const facts = Object.entries(call.reported ?? {});
   const cost = formatCost(call.costUsd, call.costKnown);
   const times = [`Talk ${formatCallSeconds(call.talkSeconds)}`, call.holdSeconds > 0 ? `on hold ${formatCallSeconds(call.holdSeconds)}` : null, cost].filter(Boolean).join(' · ');
@@ -162,8 +164,13 @@ export function RunCallCard({ runId, call }: { runId: string; call: RunCallView 
           Call to {call.toMasked}
         </Typography>
         <Chip size="small" variant="outlined" label={languageLabel(call.language)} data-testid="call-language" />
-        <CallOutcomeChip call={call} />
+        {/* A call under way shows where it is in its status line instead (E64.18). */}
+        {!isCallLive(call) && <CallOutcomeChip call={call} />}
       </Stack>
+      {isCallLive(call) ? (
+        <LiveCallPanel runId={runId} call={call} live={live} />
+      ) : (
+      <>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }} data-testid="call-times">
         {formatDateTime(call.startedAt)} · {times}
       </Typography>
@@ -196,6 +203,8 @@ export function RunCallCard({ runId, call }: { runId: string; call: RunCallView 
         </Box>
       )}
       <CallTranscript runId={runId} call={call} />
+      </>
+      )}
     </Paper>
   );
 }
@@ -206,13 +215,15 @@ export interface RunCallsProps {
   /** The calls could not be read. */
   error?: string | null;
   onRetry?: () => void;
+  /** The live call's controls (E64.18): the page's Join state, Listen in and the run's Stop as Hang up. */
+  live?: LiveCallPanelControls | null;
 }
 
 /**
  * The run's calls, oldest first. Nothing at all for a run without a call. Opened at `/runs/:id#call-<id>` (the timeline's link), the page
  * brings that card into view once.
  */
-export function RunCalls({ runId, calls, error = null, onRetry }: RunCallsProps) {
+export function RunCalls({ runId, calls, error = null, onRetry, live = null }: RunCallsProps) {
   const scrolled = useRef(false);
   const count = calls.length;
   useEffect(() => {
@@ -228,7 +239,7 @@ export function RunCalls({ runId, calls, error = null, onRetry }: RunCallsProps)
       </Typography>
       <ErrorBanner error={error} onRetry={onRetry} />
       {calls.map((c) => (
-        <RunCallCard key={c.id} runId={runId} call={c} />
+        <RunCallCard key={c.id} runId={runId} call={c} live={live} />
       ))}
     </Box>
   );

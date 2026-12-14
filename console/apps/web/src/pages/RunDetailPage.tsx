@@ -9,12 +9,14 @@ import { StartedByEmail } from '../mailTriggers/StartedByEmail';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ElementType, type MouseEvent } from 'react';
 import { Alert, Box, Button, Collapse, IconButton, Link, Paper, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import CallEndOutlinedIcon from '@mui/icons-material/CallEndOutlined';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import PanToolOutlinedIcon from '@mui/icons-material/PanToolOutlined';
 import PauseCircleOutlinedIcon from '@mui/icons-material/PauseCircleOutlined';
+import PhoneForwardedOutlinedIcon from '@mui/icons-material/PhoneForwardedOutlined';
 import PlayCircleOutlinedIcon from '@mui/icons-material/PlayCircleOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -42,7 +44,8 @@ import { RunTimeline } from '../components/RunTimeline';
 import { RunTimeBreakdown } from '../components/RunTimeBreakdown';
 import { RunRecording } from '../components/RunRecording';
 import { RunCalls } from '../components/RunCalls';
-import { callsByStep, useRunCalls } from '../components/runCalls';
+import { callsByStep, isCallLive, useRunCalls } from '../components/runCalls';
+import { HANG_UP_CONFIRM, liveCallOf, useLiveCall } from '../components/liveCall';
 import { RunFiles } from '../files/RunFiles';
 import { RunKgraphPanel } from '../kgraph/RunKgraphPanel';
 import { RunTraceId } from '../components/RunTraceId';
@@ -164,6 +167,9 @@ export function RunDetailPage() {
   // The run's phone calls (E64.17): asked only once the run has a `phone_call` step, so a run without one is the page it always was.
   const runCalls = useRunCalls(id ?? '', run?.steps, run?.status);
   const callSteps = useMemo(() => callsByStep(runCalls.calls, run?.steps ?? []), [runCalls.calls, run?.steps]);
+  // The call under way (E64.18): its status, transcript and controls live in its card; Hang up is the run's Stop, Pause waits.
+  const liveCall = liveCallOf(runCalls.calls, isCallLive);
+  const callControls = useLiveCall(id ?? '', liveCall, confirm, viewer.hasPermission('runs:write'));
 
   const load = useCallback(async () => {
     try {
@@ -327,6 +333,13 @@ export function RunDetailPage() {
       .catch((e: unknown) => setActionError(e instanceof Error ? e.message : 'Could not resume the run'))
       .finally(() => setResuming(false));
   };
+  // Hang up (E64.18): asks once, then the run's Stop, which hangs the call up at once.
+  const inCall = Boolean(liveCall) && isLive;
+  const hangUp = () => {
+    if (stopping) return;
+    void confirm(HANG_UP_CONFIRM).then((ok) => ok && cancel());
+  };
+  const callPanel = inCall ? { controls: callControls, onHangUp: canCancel ? hangUp : undefined, stopping, compact } : null;
   const takeOverHost = where?.desktop && where.hostId && viewer.hasPermission('fleet:desktop') ? where.hostId : null;
   const takeOver = () => navigate(`/fleet/hosts/${takeOverHost}/desktop`);
   const takeOverLabel = `Take over${where?.hostName ? ` on ${where.hostName}` : ''}`;
@@ -415,7 +428,7 @@ export function RunDetailPage() {
   // What the run returned (E39.5): once it has ended; a live run has nothing to show yet.
   const outputs = !isLive && <RunOutputs outputs={run.outputs} complete={run.outputsComplete} />;
   // The calls the run placed (E64.17): one card each, after the call. Nothing for a run without one.
-  const calls = <RunCalls runId={run.id} calls={runCalls.calls} error={runCalls.error} onRetry={runCalls.reload} />;
+  const calls = <RunCalls runId={run.id} calls={runCalls.calls} error={runCalls.error} onRetry={runCalls.reload} live={callPanel} />;
   // Where the time went (E58.27): the model, the browser and tools, the site, the owner; and the slowest model.
   const timing = <RunTimeBreakdown timing={run.timing} live={isLive} />;
   // Where the run spent effort it did not need (E52.6): findings from its steps, once it has ended. Information only.
@@ -444,12 +457,12 @@ export function RunDetailPage() {
   // Below `md` these live in the sticky bar at the bottom instead.
   const actions = isLive && !compact && (
     <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
-      {canCancel && !paused && (
+      {canCancel && !paused && !inCall && (
         <Button color="error" variant="outlined" disabled={stopping} onClick={cancel}>
           {stopping ? 'Stopping…' : 'Cancel run'}
         </Button>
       )}
-      {canCancel && canPauseRun(run) && !stopping && (
+      {canCancel && canPauseRun(run) && !stopping && !inCall && (
         <Button variant="outlined" disabled={pausing} onClick={pause}>
           {pausing ? 'Pausing…' : 'Pause'}
         </Button>
@@ -537,8 +550,10 @@ export function RunDetailPage() {
       // Sticks above the phone's bottom bar (and the safe area) while the page scrolls; it is the page's last element, so at the end it rests in place.
       sx={{ position: 'sticky', bottom: aboveBottomBar(8), zIndex: 'speedDial', mt: 2, p: 0.5, display: 'flex', gap: 0.5, borderRadius: 2 }}
     >
-      {isLive && canCancel && !paused && <BarAction label={stopping ? 'Stopping…' : 'Cancel run'} short={stopping ? 'Stopping…' : 'Cancel'} Icon={CancelOutlinedIcon} color="error" disabled={stopping} onClick={cancel} />}
-      {canCancel && canPauseRun(run) && !stopping && <BarAction label={pausing ? 'Pausing…' : 'Pause'} short={pausing ? 'Pausing…' : 'Pause'} Icon={PauseCircleOutlinedIcon} disabled={pausing} onClick={pause} />}
+      {inCall && canCancel && <BarAction label={stopping ? 'Hanging up…' : 'Hang up'} short={stopping ? 'Hanging up…' : 'Hang up'} Icon={CallEndOutlinedIcon} color="error" disabled={stopping} onClick={hangUp} />}
+      {inCall && callControls.joinShown && <BarAction label="Join the call" short="Join" Icon={PhoneForwardedOutlinedIcon} onClick={() => void callControls.join()} />}
+      {isLive && canCancel && !paused && !inCall && <BarAction label={stopping ? 'Stopping…' : 'Cancel run'} short={stopping ? 'Stopping…' : 'Cancel'} Icon={CancelOutlinedIcon} color="error" disabled={stopping} onClick={cancel} />}
+      {canCancel && canPauseRun(run) && !stopping && !inCall && <BarAction label={pausing ? 'Pausing…' : 'Pause'} short={pausing ? 'Pausing…' : 'Pause'} Icon={PauseCircleOutlinedIcon} disabled={pausing} onClick={pause} />}
       {paused && canCancel && <BarAction label={resuming ? 'Resuming…' : 'Resume'} short={resuming ? 'Resuming…' : 'Resume'} Icon={PlayCircleOutlinedIcon} disabled={resuming} onClick={resume} />}
       {isLive && <BarAction label={watch ? 'Stop watching' : 'Watch the browser'} short={watch ? 'Stop watching' : 'Watch'} Icon={watch ? VisibilityOffOutlinedIcon : VisibilityOutlinedIcon} onClick={() => setWatch((w) => !w)} />}
       {isLive && takeOverHost && <BarAction label={takeOverLabel} short="Take over" Icon={PanToolOutlinedIcon} onClick={takeOver} />}

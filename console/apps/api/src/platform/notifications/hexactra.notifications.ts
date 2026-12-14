@@ -52,6 +52,8 @@ export const RUN_WEEKLY_REVIEW_EVENT = 'runs.weekly_review';
 export const CALL_TRANSFERRING_EVENT = 'calls.transferring';
 
 const str = (d: unknown, k: string) => (typeof (d as Record<string, unknown>)[k] === 'string' ? String((d as Record<string, unknown>)[k]) : '');
+/** A call's id, before it goes into a link. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const trim = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 /**
@@ -143,10 +145,11 @@ const cardAmountMismatch: BrowserNotificationTemplate = (d) => ({
   body: trim(str(d, 'line') || 'The amount an agent read on the confirmation page differs from the one it declared.', 180),
   link: `/runs/${str(d, 'runId')}`,
 });
-const callTransferring: BrowserNotificationTemplate = (d) => ({
+export const callTransferring: BrowserNotificationTemplate = (d) => ({
   title: 'Your phone will ring: a call for you',
   body: trim(`The agent on a call needs you and is connecting you now. ${str(d, 'goal')}`, 180),
-  link: finishedLink(d),
+  // The run page at the call's live panel (E64.18); a chat's run opens its chat.
+  link: str(d, 'conversationId') || !UUID.test(str(d, 'callId')) ? finishedLink(d) : `/runs/${str(d, 'runId')}#call-${str(d, 'callId')}`,
 });
 const secretsNeedsReconnect: BrowserNotificationTemplate = () => ({
   title: 'Reconnect your Vault',
