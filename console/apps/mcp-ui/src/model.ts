@@ -30,6 +30,42 @@ export interface CardProgress {
   console_url: string;
   screenshot?: 'included' | 'unavailable' | 'hidden';
   screenshot_note?: string;
+  /** The call under way (E64.18, from the block's `calls`): the masked number and where it is. Never audio, a link or a transcript here. */
+  live_call?: CardCall;
+}
+
+/** A call under way, as the card's status line shows it. */
+export interface CardCall {
+  /** Only the last 4 digits: `(•••) •••-0199`. */
+  to: string;
+  status: string;
+}
+
+/** Where a call under way is, in the card's words (the run page's status line, E64.18). */
+export const CALL_STATUS_TEXT: Readonly<Record<string, string>> = {
+  dialing: 'Dialling',
+  ringing: 'Ringing',
+  answered: 'Talking',
+  talking: 'Talking',
+  menu: 'In a phone menu',
+  on_hold: 'On hold',
+  voicemail: 'Voicemail',
+  transferring: 'Connecting you',
+};
+
+/** The newest live call of the progress block's `calls`, or undefined. */
+function liveCallOf(v: unknown): CardCall | undefined {
+  if (!Array.isArray(v)) return undefined;
+  for (let i = v.length - 1; i >= 0; i--) {
+    const c = obj(v[i]);
+    if (c && c.live === true && typeof c.to === 'string' && typeof c.status === 'string') return { to: c.to.slice(0, 32), status: c.status.slice(0, 32) };
+  }
+  return undefined;
+}
+
+/** "On a call to (•••) •••-0199 · Talking". */
+export function callLine(c: CardCall): string {
+  return `On a call to ${c.to} · ${CALL_STATUS_TEXT[c.status] ?? c.status.replace(/_/g, ' ')}`;
 }
 
 /** The run fields the card reads (the REST run, without steps). */
@@ -61,6 +97,7 @@ function progressOf(v: unknown): CardProgress | undefined {
   if (!p || typeof p.run_id !== 'string' || typeof p.status !== 'string') return undefined;
   const question = questionFromBlock(p.question);
   const budget = obj(p.budget);
+  const liveCall = liveCallOf(p.calls);
   return {
     run_id: p.run_id,
     status: p.status,
@@ -76,6 +113,7 @@ function progressOf(v: unknown): CardProgress | undefined {
     console_url: str(p.console_url) ?? '',
     ...(p.screenshot === 'included' || p.screenshot === 'unavailable' || p.screenshot === 'hidden' ? { screenshot: p.screenshot } : {}),
     ...(str(p.screenshot_note) ? { screenshot_note: str(p.screenshot_note) } : {}),
+    ...(liveCall ? { live_call: liveCall } : {}),
   };
 }
 

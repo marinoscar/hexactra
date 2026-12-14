@@ -11,6 +11,7 @@ import type { HostBridge, HostContextLike } from './bridge';
 import {
   STATE_LABEL,
   budgetMeter,
+  callLine,
   cardState,
   formatCost,
   formatDuration,
@@ -346,6 +347,12 @@ export function RunCard({ host, pollerOptions, channelFactory, isVisible }: RunC
         {snap.image && !hideShot && ago !== null ? <figcaption className="muted">{terminal ? 'Last screenshot' : `Updated ${ago} s ago`}</figcaption> : null}
       </figure>
 
+      {/* The call under way (E64.18): its masked number and where it is. No audio and no Listen in here. */}
+      {!terminal && p.live_call ? (
+        <p className="now" data-testid="card-call">
+          <span className="now-label">Call</span> <span>{callLine(p.live_call)}</span>
+        </p>
+      ) : null}
       {!terminal ? (
         <p className="now">
           <span className="now-label">Now</span> <span>{p.activity}</span>
