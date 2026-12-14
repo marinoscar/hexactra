@@ -9,7 +9,7 @@
 //   5. `benchmarkIsolated` covers voice: a benchmark trial is never offered a call and nothing of the owner's voice settings is read for it;
 //   6. the worker dials only for a signed `POST /calls` with a brief from the console: no other entry dials, the only other number it
 //      ever rings is the brief's transfer number (Join).
-// The seventh rule, "no voice model client or call planning in crates/", is the Rust test `crates/hexactra-core/tests/one_agent_loop.rs`.
+// The seventh rule, "no voice model client or call planning in crates/", is the Rust test `tests/one_agent_loop.rs` (the workspace's `hexactra-tests` crate).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
