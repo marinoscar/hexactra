@@ -33,12 +33,13 @@ export function signWorkerRequest(key: Buffer, method: string, path: string, bod
   return { [WORKER_TIME_HEADER]: time, [WORKER_SIGNATURE_HEADER]: `v1=${sig}` };
 }
 
-/** What the worker sends besides a call event (never a secret's value). */
+/** What the worker sends besides a call event (never a secret's value). `owner_joined`: the owner answered the transfer (E64.12). */
 export type WorkerItem =
   | { kind: 'event'; event: CallEvent }
   | { kind: 'secret_request'; requestId: string; label: string }
   | { kind: 'transfer_request'; reason: string }
-  | { kind: 'report'; key: string; value: string };
+  | { kind: 'report'; key: string; value: string }
+  | { kind: 'owner_joined' };
 
 const STATUSES: ReadonlySet<string> = new Set(CALL_STATUSES);
 const SPEAKERS: ReadonlySet<string> = new Set(CALL_SPEAKERS);
@@ -46,7 +47,7 @@ const OUTCOMES: ReadonlySet<string> = new Set(CALL_OUTCOMES);
 const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
 const REPORT_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 
-/** The item, if it is one of the four shapes (the event itself is checked again by `guardCallEvents`). */
+/** The item, if it is one of the five shapes (the event itself is checked again by `guardCallEvents`). */
 export function parseWorkerItem(raw: unknown): WorkerItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const i = raw as Record<string, unknown>;
@@ -65,6 +66,8 @@ export function parseWorkerItem(raw: unknown): WorkerItem | null {
       return typeof i.reason === 'string' && i.reason.length <= 200 ? { kind: 'transfer_request', reason: i.reason } : null;
     case 'report':
       return typeof i.key === 'string' && REPORT_KEY.test(i.key) && typeof i.value === 'string' && i.value.length <= 200 ? { kind: 'report', key: i.key, value: i.value } : null;
+    case 'owner_joined':
+      return { kind: 'owner_joined' };
     default:
       return null;
   }
