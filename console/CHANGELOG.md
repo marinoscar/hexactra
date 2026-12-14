@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ChatGPT connects: the guide says to choose Dynamic Client Registration** (#1542, console 1.268.2). ChatGPT's default registration method is a client metadata document that describes a confidential client (`private_key_jwt`), which the platform's OAuth server does not accept yet. ChatGPT then landed on "Could not read the app's details. Try again in a few minutes", and trying again never helped.
+  - **The guide and the preflight say what to do.** Settings → AI apps → Connect an AI app (and `docs/hosted-clients.md`) tell ChatGPT users to set **Registration method: Dynamic Client Registration (DCR)** in ChatGPT's Advanced OAuth settings. The ChatGPT steps now use the labels of the live client (checked 2026-12-14, #513), and the preflight's ChatGPT line carries the same hint.
+  - **CI pins it.** The scripted-client spec presents ChatGPT's real client metadata document and pins the refusal, and a new profile, `chatgpt-dcr`, runs the whole journey the way ChatGPT connects today.
+  - **The platform fix is requested.** The seam request for `private_key_jwt` and an honest error code is drafted in `docs/oauth-cimd-private-key-jwt-seam-request.md`.
 - **The live run card in ChatGPT, and following a run that waits for you** (#1543, console 1.268.1). In ChatGPT the run card never showed ("Couldn't open Wait for a run", 2 of 2 calls on the owner's console, #513), and a run waiting for a sign-in ended ChatGPT's turn without the result.
   - **The run card uses the small bridge.** It talked to its host through the MCP Apps SDK, which made it 286 KB; it now uses the same postMessage bridge as the question and tasks cards (58 KB, budget 250 KB). The bridge is tested against the SDK's own host side.
   - **ChatGPT's `window.openai` is the fallback.** If the MCP Apps handshake stays silent for 1.5 s inside ChatGPT, every card reads its data and calls its allowed tools through `window.openai`. Outside ChatGPT nothing changes.
