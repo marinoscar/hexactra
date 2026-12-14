@@ -107,7 +107,7 @@
   {
     "name": "run_export",
     "title": "Export a run's trace",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Export a run's trace",
@@ -122,7 +122,7 @@
   {
     "name": "run_diagnostics",
     "title": "What happened in a run",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "What happened in a run",
@@ -137,7 +137,7 @@
   {
     "name": "task_consistency",
     "title": "How consistent a task's runs are",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "How consistent a task's runs are",
@@ -152,7 +152,7 @@
   {
     "name": "runs_stats",
     "title": "Run statistics",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Run statistics",
@@ -182,7 +182,7 @@
   {
     "name": "task_improvement_get",
     "title": "Read a proposed goal",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Read a proposed goal",
@@ -257,7 +257,7 @@
   {
     "name": "task_run_batch",
     "title": "Run a saved task for several rows",
-    "scope": "runs:write",
+    "scope": "tasks:write",
     "effect": "write",
     "annotations": {
       "title": "Run a saved task for several rows",
@@ -272,7 +272,7 @@
   {
     "name": "batch_status",
     "title": "See a batch",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "See a batch",
@@ -302,7 +302,7 @@
   {
     "name": "schedule_preview",
     "title": "Check a schedule",
-    "scope": "runs:read",
+    "scope": "schedules:read",
     "effect": "read",
     "annotations": {
       "title": "Check a schedule",
@@ -347,7 +347,7 @@
   {
     "name": "schedules_list",
     "title": "List schedules",
-    "scope": "runs:read",
+    "scope": "schedules:read",
     "effect": "read",
     "annotations": {
       "title": "List schedules",
@@ -437,7 +437,7 @@
   {
     "name": "policies_list",
     "title": "List agent policies",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "List agent policies",
@@ -452,7 +452,7 @@
   {
     "name": "policy_get",
     "title": "Read an agent policy",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "Read an agent policy",
@@ -512,7 +512,7 @@
   {
     "name": "policies_export",
     "title": "Export agent policies",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "Export agent policies",
@@ -542,7 +542,7 @@
   {
     "name": "hosts_list",
     "title": "List machines",
-    "scope": "runs:read",
+    "scope": "fleet:read",
     "effect": "read",
     "annotations": {
       "title": "List machines",

@@ -102,8 +102,9 @@ describe('OAuth routes (#459)', () => {
 
 describe('the consent page scope icons', () => {
   it('cover exactly the scopes the API registers', () => {
-    // The ten scopes of E33, plus procedures:read and procedures:run (E46.22), plus site_facts:read and site_facts:write (E46.35), plus files:manage (E57.4).
-    expect(API_SCOPE_IDS).toHaveLength(15);
+    // The ten scopes of E33, plus procedures:read and procedures:run (E46.22), plus site_facts:read and site_facts:write (E46.35), plus files:manage (E57.4),
+    // plus runs:analyze, schedules:read, policies:read and fleet:read (E64.20).
+    expect(API_SCOPE_IDS).toHaveLength(19);
     expect(Object.keys(MCP_SCOPE_ICONS).sort()).toEqual([...API_SCOPE_IDS].sort());
     expect(API_SCOPE_TITLES.map((s) => s.id)).toEqual(API_SCOPE_IDS);
   });

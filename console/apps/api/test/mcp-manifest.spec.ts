@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
+import { BROWSER_ONLY, EVERY_CAPABILITY } from '../src/mcp/mcp.capabilities';
 import { MCP_EFFECTS, MCP_SCOPES, MCP_SCOPE_IDS } from '../src/mcp/mcp.scopes';
 import { MCP_TOOLS, READ_ONLY_TOOLS, toolAnnotations, type McpTool } from '../src/mcp/mcp.tools';
 import { connectionTools } from '../src/runner/host/tools/connections';
@@ -132,8 +133,8 @@ describe('MCP tool manifest (#462)', () => {
       expect([s.id, MCP_TOOLS.some((t) => t.scope === s.id)]).toEqual([s.id, true]);
       expect([s.id, s.permissions.length > 0]).toEqual([s.id, true]);
     }
-    // The default consent is delegation only: no browser, desktop or policy change (epic #458, decision 3). Reading one's own AI usage (#733) is default too.
-    expect(MCP_SCOPES.filter((s) => s.default).map((s) => s.id)).toEqual(['runs:read', 'usage:read', 'runs:write', 'tasks:write', 'inbox:read', 'inbox:write']);
+    // The default consent is delegation only (epic #458, decision 3), and lean (E64.20, #1523): follow runs, start and stop them, the inbox.
+    expect(MCP_SCOPES.filter((s) => s.default).map((s) => s.id)).toEqual(['runs:read', 'runs:write', 'inbox:read', 'inbox:write']);
     expect(MCP_SCOPES.filter((s) => s.risk === 'high').map((s) => s.id)).toEqual(['browser:evaluate', 'desktop:control', 'policies:write']);
   });
 
@@ -195,8 +196,8 @@ describe('MCP tool manifest (#462)', () => {
       const idem = t.effect === 'read' || ['task_pause', 'task_resume', 'policy_set_default', 'run_cancel', 'run_pause', 'run_resume', 'browser_close', 'site_fact_propose'].includes(t.name);
       expect([t.name, t.idempotent ?? false]).toEqual([t.name, idem]);
     }
-    // Read tools sit in a read scope; policies_export only reads, so it is runs:read (not policies:write).
-    expect(by('policies_export').scope).toBe('runs:read');
+    // Read tools sit in a read scope; policies_export only reads, so it is policies:read (not policies:write).
+    expect(by('policies_export').scope).toBe('policies:read');
     expect(by('browser_evaluate').scope).toBe('browser:evaluate');
   });
 
@@ -237,6 +238,39 @@ describe('MCP tool manifest (#462)', () => {
     // The output of the list holds no hash, link or content field.
     const fileFields = Object.keys(((MCP_TOOLS.find((t) => t.name === 'files_list')!.output!.shape.files as unknown as { element: { shape: Record<string, unknown> } }).element.shape));
     expect(fileFields.sort()).toEqual(['created_at', 'expires_at', 'expires_in_s', 'handle', 'id', 'name', 'origin_domain', 'run_id', 'size', 'source', 'type', 'type_mismatch']);
+  });
+
+  it('the lean default (E64.20, #1523): default consent offers exactly the twelve delegation tools, plus question_status and the card helpers', () => {
+    const defaults = new Set(MCP_SCOPES.filter((s) => s.default).map((s) => s.id as string));
+    const offered = MCP_TOOLS.filter((t) => defaults.has(t.scope));
+    expect(offered.filter((t) => !t.visibility && t.name !== 'question_status').map((t) => t.name).sort()).toEqual(
+      ['run_goal', 'task_run', 'tasks_list', 'run_status', 'run_wait', 'runs_list', 'run_cancel', 'run_pause', 'run_resume', 'inbox_list', 'inbox_answer', 'ask_human'].sort(),
+    );
+    // ask_human's own follow-up (its description and the question card name it) stays with it.
+    expect(offered.some((t) => t.name === 'question_status')).toBe(true);
+    expect(offered.filter((t) => t.visibility).map((t) => t.name).sort()).toEqual(['question_card_answer', 'run_card_poll']);
+    // The moved tools, each in its opt-in scope.
+    const scopeOf = (n: string) => MCP_TOOLS.find((t) => t.name === n)!.scope;
+    for (const n of ['run_export', 'run_diagnostics', 'task_consistency', 'runs_stats', 'task_improvement_get', 'batch_status']) expect([n, scopeOf(n)]).toEqual([n, 'runs:analyze']);
+    for (const n of ['schedule_preview', 'schedules_list']) expect([n, scopeOf(n)]).toEqual([n, 'schedules:read']);
+    for (const n of ['policies_list', 'policy_get', 'policies_export']) expect([n, scopeOf(n)]).toEqual([n, 'policies:read']);
+    expect([scopeOf('hosts_list'), scopeOf('task_run_batch'), scopeOf('usage_report')]).toEqual(['fleet:read', 'tasks:write', 'usage:read']);
+  });
+
+  it('the hosted descriptions (E64.20): only run_goal and task_run have one, within 1,024 characters with every capability, naming only what is on', () => {
+    expect(MCP_TOOLS.filter((t) => t.hostedDescription).map((t) => t.name)).toEqual(['run_goal', 'task_run']);
+    for (const t of MCP_TOOLS.filter((x) => x.hostedDescription)) {
+      const all = t.hostedDescription!(EVERY_CAPABILITY);
+      expect([t.name, all.length <= 1024]).toEqual([t.name, true]);
+      expect(all).toMatch(/mail and calendar/);
+      expect(all).toMatch(/web search/);
+      expect(all).toMatch(/phone calls/);
+      const bare = t.hostedDescription!(BROWSER_ONLY);
+      expect(bare).toMatch(/real browser/);
+      expect(bare).not.toMatch(/mail|calendar|web search|phone|files \(/);
+      // Deterministic: the same capabilities, the same text.
+      expect(t.hostedDescription!(EVERY_CAPABILITY)).toBe(all);
+    }
   });
 
   it('declares an output schema for the 22 tools #462 lists', () => {

@@ -25,8 +25,10 @@ export const mcpSettingsSchema = z.object({
   /**
    * Also list, to an app signed in with OAuth, the tools its consent does not
    * cover but the user may allow (#460): marked "Needs extra permission", so
-   * the model knows they exist and the app can ask the user (step-up). Off:
-   * such an app sees only the tools it may call.
+   * the model knows they exist and the app can ask the user (step-up). Off
+   * (the default since E64.20, #1523: a hosted assistant picks tools worse as
+   * the list grows): such an app sees only the tools it may call, and the
+   * instructions name the tool sets it could be allowed.
    */
   advertiseStepUpTools: z.boolean(),
   /**
@@ -73,7 +75,7 @@ export const mcpSettingsPatchSchema = mcpSettingsSchema.partial();
 
 export const MCP_DEFAULT_SETTINGS = {
   elicitation: true,
-  advertiseStepUpTools: true,
+  advertiseStepUpTools: false,
   maxConcurrentRunsPerApp: 5,
   maxDailyRunsPerApp: 200,
   externalAppsEnabled: true,
