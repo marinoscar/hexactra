@@ -731,6 +731,26 @@
       "web": "/runs/:id"
     },
     {
+      "id": "runs.calls",
+      "description": "A run's phone calls (epic E64, #1509): each call with its masked number, outcome, times and cost, and its masked call transcript. Owner-only",
+      "rest": [
+        "GET /api/runs/{id}/calls",
+        "GET /api/runs/{id}/calls/{callId}/turns"
+      ],
+      "cli": {
+        "none": "Not yet: the call panel on the run page (E64.17, #1520) shows them; a CLI view waits for a need"
+      },
+      "mcp": {
+        "none": "A call adds no MCP tool: an AI app reads a run's outcome with run_get and run_wait (epic E64, \"One MCP endpoint\"; E64.21)"
+      },
+      "tui": {
+        "none": "Not yet: the call panel on the run page (E64.17, #1520) shows them"
+      },
+      "web": {
+        "none": "Arrives with the call panel on the run page (E64.17, #1520)"
+      }
+    },
+    {
       "id": "runs.viewer",
       "description": "Watch or take over a run's browser",
       "rest": [

@@ -46036,6 +46036,207 @@
         ]
       }
     },
+    "/api/runs/{id}/calls": {
+      "get": {
+        "description": "Owner only, oldest first. The number is masked to its last 4 digits. 404 `RUN_NOT_FOUND` for a run that is missing or not the caller's.\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "runCalls_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CallListDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A run's phone calls",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      }
+    },
+    "/api/runs/{id}/calls/{callId}/turns": {
+      "get": {
+        "description": "Owner only. The turns after `after`, in order, at most `limit` (500). Every turn was masked before it was stored. 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`.\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "runCalls_turns",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Only turns after this seq (0: from the start)",
+            "schema": {
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 500,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TurnPageDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A call's transcript, masked",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      }
+    },
     "/api/browser/sessions": {
       "post": {
         "operationId": "externalBrowser_open",
@@ -60336,6 +60537,7 @@
               "TASK_BUILDER_ARCHIVED",
               "INVALID_TASK_SPEC",
               "TASK_SPEC_INCOMPLETE",
+              "CALL_NOT_FOUND",
               "DECISION_BACKEND_UNKNOWN",
               "DECISION_MODEL_UNKNOWN",
               "DECISION_MODEL_NO_KEY",
@@ -122372,6 +122574,236 @@
         "required": [
           "url",
           "expiresAt"
+        ]
+      },
+      "CallListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "runId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "stepSeq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "The run step that placed the call"
+                },
+                "toMasked": {
+                  "type": "string",
+                  "description": "The number called, only its last 4 digits: `(•••) •••-0199`"
+                },
+                "language": {
+                  "type": "string",
+                  "description": "`en` or `es`"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "dialing",
+                    "ringing",
+                    "answered",
+                    "menu",
+                    "on_hold",
+                    "talking",
+                    "voicemail",
+                    "transferring",
+                    "ended"
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "completed",
+                        "no_answer",
+                        "busy",
+                        "voicemail",
+                        "failed",
+                        "transferred",
+                        "stopped",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null until the call ended. `unknown`: the call may or may not have gone through; the agent never redials it without the owner"
+                },
+                "startedAt": {
+                  "type": "string"
+                },
+                "answeredAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "endedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "talkSeconds": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "holdSeconds": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "costUsd": {
+                  "type": "number",
+                  "description": "What the call cost in USD (also counted in the run's cost); a lower bound while costKnown is false"
+                },
+                "costKnown": {
+                  "type": "boolean"
+                },
+                "telephonyProvider": {
+                  "type": "string"
+                },
+                "voiceModelProvider": {
+                  "type": "string"
+                },
+                "engineProvider": {
+                  "type": "string"
+                },
+                "voiceModel": {
+                  "type": "string"
+                },
+                "summary": {
+                  "description": "What the call achieved, masked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reported": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "What the agent reported, masked"
+                },
+                "joinedByOwner": {
+                  "type": "boolean",
+                  "description": "The owner joined the call; nothing after that point is in the transcript"
+                },
+                "recorded": {
+                  "type": "boolean",
+                  "description": "The owner switched recording on for the call"
+                },
+                "turnCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "runId",
+                "stepSeq",
+                "toMasked",
+                "language",
+                "status",
+                "outcome",
+                "startedAt",
+                "answeredAt",
+                "endedAt",
+                "talkSeconds",
+                "holdSeconds",
+                "costUsd",
+                "costKnown",
+                "telephonyProvider",
+                "voiceModelProvider",
+                "engineProvider",
+                "voiceModel",
+                "summary",
+                "reported",
+                "joinedByOwner",
+                "recorded",
+                "turnCount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TurnPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "speaker": {
+                  "type": "string",
+                  "enum": [
+                    "agent",
+                    "other",
+                    "owner",
+                    "system"
+                  ],
+                  "description": "agent, other (the other party), owner, or system (a point in the call)"
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Masked before it was stored: there is no unmasked turn"
+                },
+                "masked": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many sensitive values were masked in this turn"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "seq",
+                "speaker",
+                "text",
+                "masked",
+                "at"
+              ]
+            }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "More turns follow: ask again with `after` = the last seq"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore"
         ]
       },
       "OpenDto": {

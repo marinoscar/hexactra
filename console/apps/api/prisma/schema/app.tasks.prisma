@@ -366,6 +366,9 @@ model Run {
   // composed from app:questions.prisma
   questions Question[]
 
+  // composed from app:voice.prisma
+  calls RunCall[]
+
   @@index([userId, createdAt])
   /// The runs list filtered by status, newest first (#420).
   @@index([userId, status, createdAt])

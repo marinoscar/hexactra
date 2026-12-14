@@ -9164,6 +9164,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A run's phone calls
+         * @description Owner only, oldest first. The number is masked to its last 4 digits. 404 `RUN_NOT_FOUND` for a run that is missing or not the caller's.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runCalls_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}/calls/{callId}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A call's transcript, masked
+         * @description Owner only. The turns after `after`, in order, at most `limit` (500). Every turn was masked before it was stored. 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`.
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runCalls_turns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/browser/sessions": {
         parameters: {
             query?: never;
@@ -12138,6 +12182,7 @@ export interface components {
              * @example TASK_BUILDER_ARCHIVED
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
+             * @example CALL_NOT_FOUND
              * @example DECISION_BACKEND_UNKNOWN
              * @example DECISION_MODEL_UNKNOWN
              * @example DECISION_MODEL_NO_KEY
@@ -27080,6 +27125,64 @@ export interface components {
             /** @description A same-origin path to the video, valid until expiresAt */
             url: string;
             expiresAt: string;
+        };
+        CallListDto: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                runId: string;
+                /** @description The run step that placed the call */
+                stepSeq: number;
+                /** @description The number called, only its last 4 digits: `(•••) •••-0199` */
+                toMasked: string;
+                /** @description `en` or `es` */
+                language: string;
+                /** @enum {string} */
+                status: "dialing" | "ringing" | "answered" | "menu" | "on_hold" | "talking" | "voicemail" | "transferring" | "ended";
+                /** @description Null until the call ended. `unknown`: the call may or may not have gone through; the agent never redials it without the owner */
+                outcome: ("completed" | "no_answer" | "busy" | "voicemail" | "failed" | "transferred" | "stopped" | "unknown") | null;
+                startedAt: string;
+                answeredAt: string | null;
+                endedAt: string | null;
+                talkSeconds: number;
+                holdSeconds: number;
+                /** @description What the call cost in USD (also counted in the run's cost); a lower bound while costKnown is false */
+                costUsd: number;
+                costKnown: boolean;
+                telephonyProvider: string;
+                voiceModelProvider: string;
+                engineProvider: string;
+                voiceModel: string;
+                /** @description What the call achieved, masked */
+                summary: string | null;
+                /** @description What the agent reported, masked */
+                reported: {
+                    [key: string]: string;
+                };
+                /** @description The owner joined the call; nothing after that point is in the transcript */
+                joinedByOwner: boolean;
+                /** @description The owner switched recording on for the call */
+                recorded: boolean;
+                turnCount: number;
+            }[];
+        };
+        TurnPageDto: {
+            items: {
+                seq: number;
+                /**
+                 * @description agent, other (the other party), owner, or system (a point in the call)
+                 * @enum {string}
+                 */
+                speaker: "agent" | "other" | "owner" | "system";
+                /** @description Masked before it was stored: there is no unmasked turn */
+                text: string;
+                /** @description How many sensitive values were masked in this turn */
+                masked: number;
+                at: string;
+            }[];
+            /** @description More turns follow: ask again with `after` = the last seq */
+            hasMore: boolean;
         };
         OpenDto: {
             /** @default default */
@@ -61625,6 +61728,111 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCalls_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallListDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCalls_turns: {
+        parameters: {
+            query?: {
+                /** @description Only turns after this seq (0: from the start) */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TurnPageDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
             };
             /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
             default: {
