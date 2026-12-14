@@ -326,7 +326,7 @@ export function SavedApprovalsPage() {
               </Typography>
               {g.rules.some((r) => r.kind === 'connection') && (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} data-testid="connection-writes-note">
-                  Writes with your accounts and added tools no longer ask: what you switched on on the Connections page is used without a question. These saved approvals are kept for your records.
+                  Writes with your accounts and added tools no longer ask: what you switched on on the Accounts and tools page is used without a question. These saved approvals are kept for your records.
                 </Typography>
               )}
               <Stack spacing={1}>

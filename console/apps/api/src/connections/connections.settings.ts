@@ -10,7 +10,7 @@
 //                                          reconnected.
 //   user `connections` (the OWNER's own setting, #680)
 //     newChats                             DEPRECATED (E50.17): has no effect. Every chat may use everything the owner switched on in
-//                                          Connections and tools. Kept so a stored settings document still parses.
+//                                          Accounts and tools. Kept so a stored settings document still parses.
 //   The client SECRETS are system credentials (`connection_app_google`, `connection_app_microsoft`), write-only.
 //     mcp.enabled                          MCP servers as connections (E39.9), default OFF: while off, none can be added or used.
 //     mcp.allowedHosts / mcp.blockedHosts  exact host names or `*.example.test` suffixes. Empty allow-list: any public host.
@@ -140,7 +140,7 @@ export const NEW_CHAT_ACCOUNTS = ['off', 'read', 'read_write'] as const;
 export type NewChatAccounts = (typeof NEW_CHAT_ACCOUNTS)[number];
 
 export const connectionsUserSettingsSchema = z.object({
-  newChats: z.enum(NEW_CHAT_ACCOUNTS).describe('Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse.'),
+  newChats: z.enum(NEW_CHAT_ACCOUNTS).describe('Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse.'),
 });
 export type ConnectionsUserSettings = z.infer<typeof connectionsUserSettingsSchema>;
 export const connectionsUserSettingsPatchSchema = connectionsUserSettingsSchema.partial();

@@ -28,12 +28,12 @@ Each step is a checklist. Tick what you saw.
 
 ### 1. Connect
 
-- [ ] Connect **two accounts of one provider and one of the other**, each with a label you choose (`Work`, `Personal`, `Outlook`). Settings → Connections.
+- [ ] Connect **two accounts of one provider and one of the other**, each with a label you choose (`Work`, `Personal`, `Outlook`). Settings → Accounts and tools.
 - [ ] On the consent screen tick every permission asked; the page shows the capabilities that were granted. Switch on **Mail: read and write**, **Calendar: read** and **Documents: read and write** on at least one account of each provider.
 - [ ] Press **Test** on each account: one cheap read per switched-on capability passes, and the page shows no token and no scope string.
 - [ ] Note which **kinds** of account worked and which did not (a personal Gmail with the restricted permissions, a Workspace account, a personal Microsoft account, a work account that needed administrator approval). This settles the decision record's experiment matrix.
 - [ ] A **second account of the same provider** is a second connection (no duplicate); connecting the first again updates it.
-- [ ] **Always available** (E50.17): the Connections page says "What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that." (E58.6: a write you switched on runs without a question.) A new chat, a task and a one-off run each can use your active accounts (at the capabilities switched on) and the MCP tools you set to read or write; pause one account and the next run does not get it; resume it and it is back.
+- [ ] **Always available** (E50.17): the Accounts and tools page says "What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that." (E58.6: a write you switched on runs without a question.) A new chat, a task and a one-off run each can use your active accounts (at the capabilities switched on) and the MCP tools you set to read or write; pause one account and the next run does not get it; resume it and it is back.
 
 ### 2. The example task
 
@@ -68,7 +68,7 @@ The owner cannot make a provider lose an answer, so this step checks what can be
 
 ### 6. A failing delivery
 
-- [ ] **Pause** the connection a delivery uses (Settings → Connections → Pause, or `hexactra connections pause`). Run the task again.
+- [ ] **Pause** the connection a delivery uses (Settings → Accounts and tools → Pause, or `hexactra connections pause`). Run the task again.
 - [ ] The **run still succeeds**. The delivery is `failed` with a plain reason ("the connection is paused"), the owner gets one notification ("A delivery after a run failed"), and the run's status did not change.
 - [ ] **Resume** the connection and press **Retry**: the delivery is sent, once.
 
@@ -112,7 +112,7 @@ Epic E58 (#1207). Done when the owner's bill goal, **unchanged**, runs on a fres
 
 - [ ] **Google Cloud project:** on the Google Auth Platform's **Data access** page, the scope `https://www.googleapis.com/auth/drive` is added ([connections.md, The Drive permission](connections.md#the-drive-permission-e584)).
 - [ ] **Publishing status** is **In production** (in Testing every sign-in expires after 7 days).
-- [ ] Administration → Connections → Google: **Drive permission** is **The whole Drive (recommended)**, the default.
+- [ ] Administration → Google and Microsoft apps → Google: **Drive permission** is **The whole Drive (recommended)**, the default.
 - [ ] **Reconnect** the Google account (Connections, **Reconnect to give Hexactra your whole Drive**, or connect it fresh), with Documents read and write and Mail send switched on. Afterwards the row no longer offers the reconnect, and **Diagnose** reports `drive_scope: full` with no `DRIVE_RECONNECT_FOR_FULL` warning.
 - [ ] In Drive, by hand, a folder (for example `ATT-Bills`) and a sheet (`ATT-Payments`) that Hexactra did not create.
 - [ ] The task's goal is **unchanged** from the one that failed (run d3e4aa4a): it names the folder and the sheet in plain words, and **Notify me and send results** has no folder or spreadsheet delivery ([task-builder.md, Writing a goal that saves to Drive](task-builder.md#writing-a-goal-that-saves-to-drive-e585)).
@@ -124,7 +124,7 @@ Epic E58 (#1207). Done when the owner's bill goal, **unchanged**, runs on a fres
 
 These are not among the issue's eleven steps and have no result below until someone does them; record each as pass, fail or deferred.
 
-- [ ] **An MCP server, for real.** In Administration → Connections switch MCP on; add a public test MCP server (or one you run) with the sign-in it needs; switch on one read tool and one write tool; run a task that lists the connection; check the run calls both, the approval card for the write and the step list; then change a tool's description on the server and press **Refresh tools**: it comes back **off** and flagged.
+- [ ] **An MCP server, for real.** In Administration → Google and Microsoft apps switch MCP on; add a public test MCP server (or one you run) with the sign-in it needs; switch on one read tool and one write tool; run a task that lists the connection; check the run calls both, the approval card for the write and the step list; then change a tool's description on the server and press **Refresh tools**: it comes back **off** and flagged.
 - [ ] **The file picker.** Not expected to open until the platform seam lands (see below); check the fallbacks work: search, a pasted link, a spreadsheet created on the first send.
 - [ ] **Android.** Not run on a device: the checklist is [runbooks/android-app.md, section 7](runbooks/android-app.md#7-connections-on-a-phone-e3910).
 - [ ] **Multi-organization.** `TENANCY_MODE=multi` has not been tried for deliveries.

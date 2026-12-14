@@ -71,18 +71,19 @@ describe('phone bottom bar', () => {
 
 describe('the rail order (#1353)', () => {
   it('lists Chat, Tasks, Runs and Inbox first', () => {
-    expect(NAVIGATION.destinations.map((d) => d.key).slice(0, 5)).toEqual(['chat', 'tasks', 'runs', 'inbox', 'overview']);
+    expect(NAVIGATION.destinations.map((d) => d.key).slice(0, 4)).toEqual(['chat', 'tasks', 'runs', 'inbox']);
   });
 });
 
 describe('chat is the home (#713)', () => {
-  it('marks Chat active on / and on every chat, and Overview on /overview', async () => {
+  it('marks Chat active on / and on every chat, and nothing on /overview (removed, E63.2)', async () => {
     const { resolveActiveDestination, shellDestinationRoutes } = await import('@marinoscar/platform-web/shell/headless');
     const routes = shellDestinationRoutes(NAVIGATION);
     expect(resolveActiveDestination(routes, '/')).toBe('chat');
     expect(resolveActiveDestination(routes, '/chat')).toBe('chat');
     expect(resolveActiveDestination(routes, '/chat/abc')).toBe('chat');
-    expect(resolveActiveDestination(routes, '/overview')).toBe('overview');
+    expect(resolveActiveDestination(routes, '/overview')).toBeNull();
+    expect(NAVIGATION.destinations.some((d) => d.path === '/overview')).toBe(false);
     expect(resolveActiveDestination(routes, '/tasks')).toBe('tasks');
   });
 });
@@ -93,7 +94,7 @@ describe('Inbox badge on the other surfaces', () => {
     renderNav(<ShellNavigationRail navigation={NAVIGATION} />, [question('a'), question('b'), question('c')]);
     expect(await screen.findByRole('link', { name: 'Inbox (3)' })).toBeInTheDocument();
     // Every destination is on the rail (tablet and desktop).
-    for (const name of ['Chat', 'Overview', 'Tasks', 'Runs', 'Fleet', 'Settings', 'Administration']) expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    for (const name of ['Chat', 'Tasks', 'Runs', 'Fleet', 'Settings', 'Administration']) expect(screen.getByRole('link', { name })).toBeInTheDocument();
   });
 });
 

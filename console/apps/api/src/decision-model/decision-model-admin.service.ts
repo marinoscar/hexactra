@@ -66,7 +66,7 @@ export class DecisionModelAdminService {
       throw new ConflictException({ code: 'DECISION_MODEL_NOT_CONFIGURED', message: backend.settings.includes('cloudflareAccountId') ? 'Add your Cloudflare account id first' : 'Add the address of your decision service first' });
     }
     if (next.enabled && !before.enabled && !(await this.keys.keyPresent(next.backend, { orgId }))) {
-      throw new ConflictException({ code: 'DECISION_MODEL_NO_KEY', message: backend.keySource === 'ai_provider' ? `Add an ${backend.keyProvider === 'openai' ? 'OpenAI' : backend.keyProvider} key in Administration → AI → Organization keys first` : `Add the ${backend.label} key on this page first` });
+      throw new ConflictException({ code: 'DECISION_MODEL_NO_KEY', message: backend.keySource === 'ai_provider' ? `Add an ${backend.keyProvider === 'openai' ? 'OpenAI' : backend.keyProvider} key in Administration → Setup → Organization AI keys first` : `Add the ${backend.label} key on this page first` });
     }
     await this.service().patchSettings({ decisionModel: next } as never, userId);
     const changed = (Object.keys(next) as (keyof DecisionModelSystemSettings)[]).filter((k) => before[k] !== next[k]);

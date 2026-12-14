@@ -297,9 +297,11 @@ describe('sensitive patterns (#538)', () => {
       }
       return min;
     };
+    // 100k against 400k characters: a pass takes milliseconds, so a runner's scheduling or GC noise cannot pass for
+    // growth (at 25k a pass took ~0.2 ms and one pause failed CI). Linear is ~4, quadratic 16; the bar stays at 8.
     for (const [name, make] of inputs) {
-      const small = make(25_000);
-      const large = make(100_000);
+      const small = make(100_000);
+      const large = make(400_000);
       expect(large.length).toBeGreaterThanOrEqual(3.9 * small.length);
       maskSensitive(small); // warm up
       const growth = best(large) / Math.max(best(small), 0.01);

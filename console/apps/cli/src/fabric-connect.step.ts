@@ -73,7 +73,7 @@ export async function connectFabric(ctx: DeployStepContext): Promise<'kept' | 'c
   }
   const before = parseStatus((await ctx.exec(['docker', 'exec', api, 'node', SCRIPT, 'status'], { allowExitCodes: TOLERATED_EXIT_CODES })).stdout);
   if (!before) {
-    ctx.log('fabric-connect: WARNING could not read the console\'s fabric connection (the check may have been killed for memory: see docker stats and the kernel log); set it at Administration → Fabric connection, or run deploy update again.');
+    ctx.log('fabric-connect: WARNING could not read the console\'s fabric connection (the check may have been killed for memory: see docker stats and the kernel log); set it at Administration → Browser fabric, or run deploy update again.');
     return 'failed';
   }
   switch (decide(before)) {
@@ -94,7 +94,7 @@ export async function connectFabric(ctx: DeployStepContext): Promise<'kept' | 'c
   const result = await ctx.exec(['bash', '-c', pipeline], { allowExitCodes: TOLERATED_EXIT_CODES });
   const after = parseStatus(result.stdout);
   if (result.exitCode !== 0 || after?.state !== 'connected') {
-    ctx.log(`fabric-connect: WARNING the console could not connect to the bundled fabric (${after?.error ?? 'no status'}); set it at Administration → Fabric connection, or run deploy update again.`);
+    ctx.log(`fabric-connect: WARNING the console could not connect to the bundled fabric (${after?.error ?? 'no status'}); set it at Administration → Browser fabric, or run deploy update again.`);
     return 'failed';
   }
   ctx.log(`fabric-connect: the console is connected to ${after.url} with a new service token (${after.tokenHint}).`);

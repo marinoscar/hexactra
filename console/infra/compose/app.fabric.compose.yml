@@ -4,7 +4,7 @@
 # Adds the fabric control plane and one containerized browser host to every
 # mode built on base.compose.yml. Neither publishes a port: the console API
 # reaches the fabric at http://fabric-control:8787 on app-network (set it at
-# Administration → Fabric connection), and nginx proxies the host's viewer at
+# Administration → Browser fabric), and nginx proxies the host's viewer at
 # /viewer/local/ behind viewer tickets (infra/nginx/app.d/locations/viewer.conf).
 # More hosts (your desktop, other machines) enroll from the Fleet page and
 # reach the fabric over Tailscale; see docs/runbooks/vps-stack.md.

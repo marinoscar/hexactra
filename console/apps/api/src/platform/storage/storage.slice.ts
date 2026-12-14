@@ -3,7 +3,7 @@
 // object-key prefix registry. The provider, bucket, region and credential are
 // runtime settings (`/admin/settings/storage`): no environment variable.
 //
-// The sample feature's key prefix is the minimal example; the profile-image
+// The app's key prefixes are `./storage-prefixes.ts`; the profile-image
 // adapters are the host ports the slice replaces.
 import type { ApiSlice } from '../slices/slice';
 

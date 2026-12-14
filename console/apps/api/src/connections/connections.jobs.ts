@@ -66,7 +66,7 @@ export class ConnectionsHealthHandler implements JobHandler, OnModuleInit {
     this.registry.register(this);
   }
 
-  /** E50.10: a report (trigger `health_job`) of why the refresh failed, so the Connections page shows it. Asks the provider nothing more. */
+  /** E50.10: a report (trigger `health_job`) of why the refresh failed, so the Accounts and tools page shows it. Asks the provider nothing more. */
   private async report(id: string, failure: unknown): Promise<void> {
     try {
       const row = await this.health.row(id);

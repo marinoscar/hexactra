@@ -41,9 +41,9 @@ export class SecretsStoreController {
   @Get('secrets/store/status')
   @ApiDataResponse(StoreStatusResponseDto)
   @Auth({ permissions: ['secrets:read'] })
-  @ApiOperation({ summary: 'Status of your built-in secrets store', description: 'Only present when the administrator switched the built-in store on (Administration → Secrets); otherwise 404. Which provider is yours (`byDefault`: you never chose, E58.19), how many saved logins you have and how many are open to the agent. Never a value or a key.' })
+  @ApiOperation({ summary: 'Status of your built-in secrets store', description: 'Only present when the administrator switched the built-in store on (Administration → Saved logins for everyone); otherwise 404. Which provider is yours (`byDefault`: you never chose, E58.19), how many saved logins you have and how many are open to the agent. Never a value or a key.' })
   async status(@CurrentUser('id') userId: string) {
-    // Switched off in Administration → Secrets (#711): the deployment does not offer the store, as if it were not mounted.
+    // Switched off in Administration → Saved logins for everyone (#711): the deployment does not offer the store, as if it were not mounted.
     if (!(await this.policy.storeEnabled())) throw new NotFoundException({ code: 'SECRETS_STORE_OFF', message: 'The built-in store is not switched on for this deployment.' });
     const [{ provider, byDefault }, logins, openToAgent] = await Promise.all([
       this.policy.providerOf(userId),

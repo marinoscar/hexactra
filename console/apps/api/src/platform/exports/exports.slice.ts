@@ -1,7 +1,7 @@
 // The exports slice: signed, expiring downloads of a user's data (the Your data
 // page, `/settings/data-export`) and of an organization's (offboarding), as
 // JSON, CSV or XLSX, written to object storage by queue jobs. A source is a
-// registration; `notes.export-source.ts` is the example.
+// registration; `app.export-sources.ts` lists the app's.
 import type { ApiSlice } from '../slices/slice';
 
 export const exportsSlice: ApiSlice = {
@@ -15,7 +15,7 @@ export const exportsSlice: ApiSlice = {
   register: () => {
     const exports = require('@marinoscar/platform-api/exports') as typeof import('@marinoscar/platform-api/exports');
     const userData = require('@marinoscar/platform-api/user-data') as typeof import('@marinoscar/platform-api/user-data');
-    const { APP_EXPORT_SOURCES } = require('./notes.export-source') as typeof import('./notes.export-source');
+    const { APP_EXPORT_SOURCES } = require('./app.export-sources') as typeof import('./app.export-sources');
     for (const source of APP_EXPORT_SOURCES) exports.registerExportSource(source);
     // An organization is not offboarded without a recent export of its data.
     userData.registerOffboardingPrecondition(userData.RECENT_ORG_EXPORT_PRECONDITION);

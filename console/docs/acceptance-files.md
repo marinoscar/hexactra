@@ -7,7 +7,7 @@ Epic E57 ([#1133](https://github.com/marinoscar/hexactra/issues/1133)) lets the 
 ## Before you start
 
 - **The deployed stack** at the commit under test ([runbooks/vps-stack.md](runbooks/vps-stack.md)), with object storage set up. Note whether it is local disk or S3: real S3 has never been tried.
-- **Agent files switched on:** Administration → Browser agent → **Agent files**: on, 24 hours, 500 MB, 5 GB per owner. Administration → Doctor: `runs.agent_files_retention` is ok.
+- **Agent files switched on:** Administration → Retention → **Agent files**: on, 24 hours, 500 MB, 5 GB per owner. Administration → Doctor: `runs.agent_files_retention` is ok.
 - **Each node updated** after the console deploy:
 
   ```bash

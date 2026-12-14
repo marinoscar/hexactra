@@ -174,7 +174,7 @@ Every run the app starts shows **Started by** with the app's name in your consol
 | Where | Pause | Disconnect |
 |---|---|---|
 | Your console | Settings → **AI apps** → the app → **Paused**: it cannot start runs or browser sessions; runs already working continue. Switch it off to resume. | Settings → **AI apps** → the app → **Disconnect**. Its next call fails and the client offers to sign in again. |
-| An administrator | Administration → **External AI apps** → **Kill switches**: stop every OAuth app (or every personal access token over MCP) at once; `hexactra mcp disable`. | Administration → **External AI apps** → connected apps → **Disconnect** (any user's app), or Administration → **OAuth clients** → the client → **Details** → **Connections** → **Revoke** (one user's connection to that client). |
+| An administrator | Administration → **AI app limits** → **Kill switches**: stop every OAuth app (or every personal access token over MCP) at once; `hexactra mcp disable`. | Administration → **AI app limits** → connected apps → **Disconnect** (any user's app), or Administration → **OAuth clients** → the client → **Details** → **Connections** → **Revoke** (one user's connection to that client). |
 | Claude | + → **Connectors** in a chat turns it off for that conversation. | Customize → **Connectors** → Hexactra → **Remove** (or the three-dot menu). |
 | ChatGPT | Leave Hexactra out of the chat (it is used only when you pick or mention it). | Plugins → Hexactra → **Settings**: the account under **Connected accounts** (its menu), or **Delete app** to remove the connector. |
 | Claude Code | — | `claude mcp remove hexactra` |
@@ -194,9 +194,9 @@ Every run the app starts shows **Started by** with the app's name in your consol
 | The same, with a redirect error on the consent page | The redirect URI the client sent is not one it registered (a vendor changed its callback). | Note the redirect host on the consent page and the refused host in Administration → OAuth clients; report it on #468. |
 | The URL redirects (apex to `www.`, a vanity domain) | Clients drop the `Authorization` header on a redirect to another host. | Give the client the URL the console answers on, with no redirect. |
 | Tools are missing | The scope was not granted, or your role lacks the permission (a **viewer** sees read tools only). | Ask for the task: the client asks for more (step-up). Or disconnect and connect again with the box ticked; ask an administrator for a role. |
-| Only some tools are listed, and browser tools never appear | Administration → External AI apps → **Show apps the tools they need more permission for** is off. | Turn it on, or connect with "Control a browser" ticked. |
+| Only some tools are listed, and browser tools never appear | Administration → AI app limits → **Show apps the tools they need more permission for** is off. | Turn it on, or connect with "Control a browser" ticked. |
 | "Tool timed out" or the chat stops waiting | A call waited longer than the client allows. OAuth calls wait at most 200 s and answer by 220 s; the run keeps going. | Ask "How is my Hexactra run doing?": the app calls `run_wait` again. |
-| A refusal saying the app is paused, a limit, or "External AI apps are turned off" | The app is paused, reached a per-app limit, or a kill switch is on. | Settings → AI apps → the app; Administration → External AI apps. |
+| A refusal saying the app is paused, a limit, or "AI app limits are turned off" | The app is paused, reached a per-app limit, or a kill switch is on. | Settings → AI apps → the app; Administration → AI app limits. |
 | The run card does not render | The client or the plan does not support MCP Apps (Claude Code never does), or it cached an older card. | The text answer is the same information. Remove and re-add the connector to refresh a cached card. |
 | A code or password is requested | Secrets are never answered in a chat. | Open the link the app gives you (your console's Inbox) and type it there. |
 

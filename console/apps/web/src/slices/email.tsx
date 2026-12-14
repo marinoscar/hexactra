@@ -14,7 +14,7 @@ export const emailWebSlice: WebSlice = {
   routes: [{ path: 'admin/settings/email', permission: 'system_settings:read', element: <EmailSettingsPage /> }],
   adminCards: [
     {
-      group: 'General',
+      group: 'Setup',
       cards: [
         {
           title: 'Email',

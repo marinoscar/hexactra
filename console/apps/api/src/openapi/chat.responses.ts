@@ -27,8 +27,8 @@ export const chatResponseSchema = z.object({
   useSavedIdentity: z.boolean().meta({ deprecated: true }).describe('Deprecated (E58.10, #1227): always true; saved identity details are always on with saved logins'),
   useSavedCards: z.boolean().describe("Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit; off by default"),
   recordVideo: z.boolean().describe("Record a video of the chat's runs (epic #755); off by default. Not masked, owner-only"),
-  connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools.'),
-  connections: z.array(connectionSelectionViewSchema).meta({ deprecated: true }).describe('Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list.'),
+  connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools.'),
+  connections: z.array(connectionSelectionViewSchema).meta({ deprecated: true }).describe('Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list.'),
   lastMessageAt: iso,
   createdAt: iso,
   updatedAt: iso,
@@ -84,7 +84,7 @@ export const chatTaskDraftResponseSchema = z.object({
   connections: z
     .array(z.object({ connectionId: z.uuid(), access: z.enum(['read', 'read_write']) }))
     .meta({ deprecated: true })
-    .describe('Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Connections and tools.'),
+    .describe('Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Accounts and tools.'),
 });
 export class ChatTaskDraftResponseDto extends createZodDto(chatTaskDraftResponseSchema) {}
 

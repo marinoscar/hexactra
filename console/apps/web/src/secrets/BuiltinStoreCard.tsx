@@ -35,7 +35,7 @@ export function BuiltinStoreCard({ canWrite }: { canWrite: boolean }) {
         Built-in store
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Hexactra&rsquo;s own encrypted store for saved logins, for people without a Vault. When it is on, each user can choose &ldquo;Store in Hexactra&rdquo; on their Secrets page. Logins only.
+        Hexactra&rsquo;s own encrypted store for saved logins, for people without a Vault. When it is on, each user can choose &ldquo;Store in Hexactra&rdquo; on their Saved logins page. Logins only.
       </Typography>
       {action.error && (
         <Alert severity="error" sx={{ mb: 1.5 }} onClose={action.clearError}>

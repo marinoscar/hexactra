@@ -40,7 +40,7 @@ export interface SaveUnavailable {
   fix?: SignInFix | null;
 }
 
-/** Where the console's own fix lives: Settings → Secrets. */
+/** Where the console's own fix lives: Settings → Saved logins. */
 export const SECRETS_SETTINGS_HREF = '/settings/secrets';
 
 /** The provider's registration at the run's start (`RegistrationResult`), as a sign-in reason; null when it was registered. */
@@ -121,7 +121,7 @@ export function whyText(args: { code: SignInReasonCode; site: string | null; pro
 
 /** The fix linked from the "Why you're asked" line, when there is one the owner can make. */
 export function whyFix(code: SignInReasonCode, provider: 'vault' | 'builtin' | null, vaultAddress: string | null): SignInFix | null {
-  if (code === 'provider_not_connected') return { label: 'Connect in Settings → Secrets', href: SECRETS_SETTINGS_HREF };
+  if (code === 'provider_not_connected') return { label: 'Connect in Settings → Saved logins', href: SECRETS_SETTINGS_HREF };
   if (code === 'no_logins_open_to_agents' || code === 'no_match_for_origin') {
     if (provider === 'vault' && vaultAddress) return { label: 'Open Vault', href: vaultAddress };
     return { label: 'My saved logins', href: SECRETS_SETTINGS_HREF };
@@ -136,19 +136,19 @@ export function saveUnavailableOf(code: SaveUnavailableCode, opts: { storeEnable
     case 'kill_switch_off':
       return { code, text: 'Saving logins is switched off for this Hexactra (the administrator\'s switch).', fix: null };
     case 'not_connected':
-      return { code, text: `Nowhere to save this sign-in: connect Vault${opts.storeEnabled ? ' or choose the built-in store' : ''} in Settings → Secrets.`, fix: { label: 'Settings → Secrets', href: SECRETS_SETTINGS_HREF } };
+      return { code, text: `Nowhere to save this sign-in: connect Vault${opts.storeEnabled ? ' or choose the built-in store' : ''} in Settings → Saved logins.`, fix: { label: 'Settings → Saved logins', href: SECRETS_SETTINGS_HREF } };
     case 'vault_needs_reconnect':
       return { code, text: `Your Vault connection needs to be connected again before it can save logins${orStore}.`, fix: { label: 'Reconnect Vault', href: SECRETS_SETTINGS_HREF } };
     case 'vault_no_write_scope':
       return { code, text: `Your Vault connection can't save logins: reconnect Vault and allow saving${orStore}.`, fix: { label: 'Reconnect Vault', href: SECRETS_SETTINGS_HREF } };
     case 'vault_no_save_feature':
-      return { code, text: `Your Vault can't save logins yet (it needs agent contract 1.3): update Vault${orStore}.`, fix: opts.storeEnabled ? { label: 'Settings → Secrets', href: SECRETS_SETTINGS_HREF } : null };
+      return { code, text: `Your Vault can't save logins yet (it needs agent contract 1.3): update Vault${orStore}.`, fix: opts.storeEnabled ? { label: 'Settings → Saved logins', href: SECRETS_SETTINGS_HREF } : null };
     case 'provider_unavailable':
       return { code, text: 'Your Vault could not be reached to check whether it can save logins.', fix: null };
     case 'not_https':
       return { code, text: 'Only a sign-in on an https page can be saved.', fix: null };
     case 'never_for_site':
-      return { code, text: 'You chose "Never for this site" for saving its logins.', fix: { label: 'Settings → Secrets', href: SECRETS_SETTINGS_HREF } };
+      return { code, text: 'You chose "Never for this site" for saving its logins.', fix: { label: 'Settings → Saved logins', href: SECRETS_SETTINGS_HREF } };
     case 'isolated':
       return { code, text: 'A benchmark trial never saves a sign-in.', fix: null };
   }

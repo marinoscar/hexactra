@@ -291,7 +291,7 @@ Since the owner's decision of 2026-11-30, a Google connection asks for Google's 
 - **Writes go through the connection gate as for any account.** Since E58.6 a switched-on Documents write runs without a question (see the residual risk above); the gate still records the intent, never repeats a write of unknown outcome without the owner, and honours Stop and Pause. No tool deletes a Drive file. The Drive permission changes which files a write can reach, not the gate. **Tested** for the gate itself (threat 1 and 11a's tests are unchanged by the scope).
 - **What is read stays in the run.** A file read with the whole Drive follows 11a: bytes never reach a model's context, a step, a span or a log; names are data. Sending anything anywhere asks (threat 1).
 - **The setting is the administrator's, the grant is the owner's.** No agent tool, MCP tool, page or task can change `connections.providers.google.driveScope` (`system_settings:write` only) or widen a connection's grant: only the owner's own consent at Google does. A connection keeps what it was granted until reconnected. **Tested** (`google-connections.db.spec.ts`, "the Drive permission (E58.4, #1211)").
-- **What was granted is shown.** The Connections page and the diagnostics' `permissions` stage say which Drive permission each account holds (`drive_scope`). **Tested** (`drive-scope.spec.ts`, `google-connections.db.spec.ts`).
+- **What was granted is shown.** The Accounts and tools page and the diagnostics' `permissions` stage say which Drive permission each account holds (`drive_scope`). **Tested** (`drive-scope.spec.ts`, `google-connections.db.spec.ts`).
 
 **What does not stop it**
 

@@ -27,7 +27,7 @@ The "Console VPS stack" job brings up the console, the fabric and the browser ho
 
 You need the deployed stack ([vps-stack.md](vps-stack.md)) at the commit under test, with:
 
-- a real model on the Standard tier (Administration → Browser agent → Model tiers) and prices for it ([operations.md, Model prices](operations.md#model-prices)), so cost is known;
+- a real model on the Standard tier (Administration → Limits → Agent model tiers) and prices for it ([operations.md, Model prices](operations.md#model-prices)), so cost is known;
 - the residential node connected and healthy (Administration → Machines);
 - the telemetry slice on and collection turned on (Administration → Telemetry), with a collector you can search by attribute (items 1 and 7);
 - an account with `runs:read`, `runs:write` and `tasks:write`, and a phone signed in to the same console (item 3);
