@@ -13,7 +13,9 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "jest --config ./test/jest.config.js",
-    "test:run": "jest --config ./test/jest.config.js --ci"
+    "test:run": "jest --config ./test/jest.config.js --ci",
+    "test-menu": "node -r ts-node/register/transpile-only test-menu/telnyx-menu.ts",
+    "e2e:live": "node -r ts-node/register/transpile-only test-menu/e2e-live.ts"
   },
   "dependencies": {
     "@livekit/agents": "1.12.0",
@@ -26,6 +28,7 @@
     "@types/node": "^22.15.32",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
+    "ts-node": "^10.9.2",
     "typescript": "^6.0.3"
   }
 }

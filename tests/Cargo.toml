@@ -17,3 +17,7 @@ serde_json.workspace = true
 [[test]]
 name = "platform_compatibility"
 path = "platform_compatibility.rs"
+
+[[test]]
+name = "one_agent_loop"
+path = "one_agent_loop.rs"

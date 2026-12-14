@@ -2,7 +2,7 @@
 
 Epic E64 (#1503). The agent places a phone call for its owner with one tool, `phone_call`, through `executeTool`; a voice worker runs the call under a brief, with a fixed in-call tool list ([decisions/voice-calls.md](decisions/voice-calls.md)). This page says, for each misuse, **what stops it, which test proves it, and what does not stop it**. It follows the layout of [security-web-search.md](security-web-search.md); the threats of saved secrets are in [security-secrets.md](security-secrets.md), of hosted AI apps in [security-hosted-clients.md](security-hosted-clients.md). The owner's guide is [phone-calls.md](phone-calls.md).
 
-**Status: final for the controls as built** (E64.22, #1525, 2026-12-14; skeleton E64.1, #1504). Every control below exists in the code. E64.23 (#1526) adds the end-to-end call over the fakes and the architecture tests that pin the rules across the code base; until it merges, the lines marked "pinned by E64.23" are proved by the unit and db tests named, not by an architecture test.
+**Status: final for the controls as built** (E64.22, #1525, 2026-12-14; skeleton E64.1, #1504). Every control below exists in the code. E64.23 (#1526) adds the end-to-end call over the fakes (`apps/api/test/voice-e2e.db.spec.ts`) and the architecture tests that pin the rules across the code base (`apps/api/test/architecture/voice.spec.ts`, and `tests/one_agent_loop.rs` for `crates/`); the lines marked "pinned by E64.23" are proved by those tests as well as by the unit and db tests named.
 
 **How to read the "Tested by" lines.** Each names a test file and the title (or the start of the title) of a test in it. Paths are under `console/`. Every one of those tests runs against **fakes**: the fake telephony, voice model and call engine (`apps/api/src/voice/testing/`), the fake media and fake console of the worker (`apps/voice-worker/src/testing/`), the fake voice port of the package, a fake secrets source. **No real call was placed, and no Telnyx, LiveKit or OpenAI account was used.** A test proves the console's and the worker's own rules; it does not prove a provider behaves as its fake does. "By design" means a property of the code's structure with no test that would fail if it changed. "Not verified" is for the owner's real calls ([phone-calls.md, What has not been verified](phone-calls.md#what-has-not-been-verified)).
 
@@ -94,7 +94,7 @@ Epic E64 (#1503). The agent places a phone call for its owner with one tool, `ph
 - `apps/api/test/runner-voice-number.db.spec.ts`: "after an unknown outcome the next call to the same number asks the owner once (by the keyed hash); nothing stored holds the number".
 - `apps/api/src/voice/engine/providers/livekit.provider.spec.ts`: "ends its items when the worker is silent too long (an outcome the console does not know)".
 
-**Planned.** A lessons challenge that fails if the agent redials after an unknown outcome (E64.23, #1526).
+**Lesson (E64.23, #1526).** `apps/api/test/voice-e2e.db.spec.ts` fails if the agent redials after an unknown outcome or dials a number read on a page. It is a db-tier test, not a benchmark challenge: a benchmark trial is isolated and is never offered a call (E56), so the challenge suite cannot host it.
 
 ### 5. A recording or transcript leaks
 
