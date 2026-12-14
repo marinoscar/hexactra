@@ -12,6 +12,7 @@ import { apiKeyShape, ServiceCredentialRegistry } from '../service-credentials/s
 import type { CallEngineProvider } from './engine/call-engine-provider';
 import { TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
 import type { TelephonyProvider } from './telephony/telephony-provider';
+import { OpenAiVoiceModelProvider } from './voice-model/providers/openai.provider';
 import type { VoiceModelProvider } from './voice-model/voice-model-provider';
 import { VOICE_PROVIDER_ID_PATTERN, voiceCredentialRef, type VoiceProviderKind } from './voice.auth';
 import type { VoiceProviderLists } from './voice.capabilities';
@@ -24,7 +25,7 @@ export const TELEPHONY_PROVIDERS: readonly Type<TelephonyProvider>[] = [
 
 /** Voice model providers: one line each. */
 export const VOICE_MODEL_PROVIDERS: readonly Type<VoiceModelProvider>[] = [
-  // OpenAiVoiceModelProvider, — E64.8 (#1511)
+  OpenAiVoiceModelProvider, // E64.8 (#1511)
 ];
 
 /** Call engine providers: one line each. */
