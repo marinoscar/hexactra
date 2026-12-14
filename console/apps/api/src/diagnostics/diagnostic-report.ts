@@ -6,7 +6,7 @@ import { z } from 'zod';
 export const STAGE_STATUSES = ['pass', 'warn', 'fail', 'skipped'] as const;
 export type StageStatus = (typeof STAGE_STATUSES)[number];
 
-export const DIAGNOSTIC_TARGET_KINDS = ['connection', 'provider_app', 'search_provider'] as const;
+export const DIAGNOSTIC_TARGET_KINDS = ['connection', 'provider_app', 'search_provider', 'voice'] as const;
 export type DiagnosticTargetKind = (typeof DIAGNOSTIC_TARGET_KINDS)[number];
 
 export const DIAGNOSTIC_TRIGGERS = ['owner', 'admin', 'cli', 'health_job'] as const;

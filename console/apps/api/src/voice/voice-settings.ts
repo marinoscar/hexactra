@@ -2,9 +2,10 @@
 // `voice.telephony.telnyx.callerNumber`. A provider declares its keys as constants in its own file header; E64.15 (#1518) adds the
 // store, the validation and the page, and keeps these keys.
 //
-// Until E64.15 registers the `voice` system settings namespace, `SystemVoiceSettingsReader` reads the stored namespace the way web
-// search reads `webSearch` (`SystemSettingsService.getNamespace`): an unregistered namespace reads as nothing, so every key is null and
-// a provider answers `NOT_CONFIGURED`. A failed read is null too: never an exception, never a guess.
+// `SystemVoiceSettingsReader` reads the `voice` system settings namespace (registered by E64.15 in `voice.settings.ts`, where the
+// administrator's Voice page writes a provider's declared fields at `voice.<kind>.<id>.<name>`) the way web search reads `webSearch`
+// (`SystemSettingsService.getNamespace`). A key never saved is null and a provider answers `NOT_CONFIGURED`. A failed read is null too:
+// never an exception, never a guess.
 //
 // A value here is configuration, never Secret Material: a key is never kept in settings (it is a service credential, `voice.auth.ts`).
 import { Injectable, Optional } from '@nestjs/common';
@@ -43,8 +44,7 @@ export class SystemVoiceSettingsReader extends VoiceSettingsReader {
   async get(key: string): Promise<string | null> {
     if (!this.settings) return null;
     try {
-      // Not a registered namespace until E64.15: the untyped read answers undefined for it.
-      const ns = await this.settings.getNamespace(VOICE_SETTINGS_NAMESPACE as never);
+      const ns = await this.settings.getNamespace('voice');
       return settingAt(ns as unknown, key);
     } catch {
       return null;
