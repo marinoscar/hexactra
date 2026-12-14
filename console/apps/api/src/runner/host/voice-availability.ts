@@ -5,8 +5,10 @@
 //
 // Two exceptions, each a line of the table below:
 //   - a benchmark trial (E56.1): a measurement, isolated from the owner's account; it is never offered a call;
-//   - the run of a hosted AI app: only while that app's `allowCalls` limit is on. E64.21 (#1524) adds the limit; until then no app has it,
-//     so an app's run is never offered a call.
+//   - the run of a hosted AI app: only while that app's `allowCalls` limit is on (E64.21, #1524; off by default for every app: the app
+//     writes the goal, so Hexactra cannot tell a number the owner gave from one the app chose). While it is on, the numbers in the app's
+//     goal count as given (`ownerTexts`, voice-port.ts). While it is off and the phone is otherwise on, the run's log says why in one line
+//     (`APP_CALLS_OFF_NOTE`), so the agent can tell the app, and the app the owner.
 //
 // Decided once, at the run's first advance, and written onto the policy snapshot (`voice`), so a switch flipped mid-run never changes what
 // that run is offered (the cached prompt prefix holds); the port then refuses the call with `NOT_CONFIGURED`. Absent from the snapshot: off,
@@ -36,13 +38,20 @@ export function voiceAvailability(i: VoiceAvailabilityInputs): boolean {
 }
 
 /**
- * An app's `allowCalls` limit (E64.21, #1524), read defensively: on only when the stored limits say so. Until E64.21 adds the field, no
- * app's limits have it, so an app's run is never offered a call. Null: no app started the run.
+ * An app's `allowCalls` limit (E64.21, #1524), read defensively: on only when the stored limits say so (a run started before the limit
+ * existed has none: off). Null: no app started the run.
  */
-export function appAllowsCalls(appLimits: SnapshotAppLimits | null | undefined): boolean | null {
+export function appAllowsCalls(appLimits: Pick<SnapshotAppLimits, 'allowCalls'> | null | undefined): boolean | null {
   if (!appLimits) return null;
-  return (appLimits as SnapshotAppLimits & { allowCalls?: unknown }).allowCalls === true;
+  return appLimits.allowCalls === true;
 }
+
+/**
+ * The line the run's log gets when the AI app that started it may not place calls but the owner's phone is otherwise on (E64.21): fixed
+ * words the agent can pass on, so the app can tell the owner what to switch on. Never a number, never the app's goal.
+ */
+export const APP_CALLS_OFF_NOTE =
+  "Phone calls are off for the AI app that started this run, so no call can be placed in it. If the goal needs a phone call, say so in your answer: the owner can switch on Phone calls for this app on its page under AI apps in Hexactra, then start the run again.";
 
 /** What the snapshot keeps (`policy_snapshot.voice`); absent on a run without the phone. */
 export interface SnapshotVoice {
@@ -73,6 +82,15 @@ export async function phoneOnFor(d: Pick<HostDeps, 'voice' | 'log'>, userId: str
   }
 }
 
+/**
+ * The log line of an app's run that is not offered the phone only because of the app's `allowCalls` limit (`APP_CALLS_OFF_NOTE`), else
+ * null: no app, the limit on, a benchmark trial, or the phone off anyway (then the run is byte-identical to a run before the phone).
+ */
+export async function appCallsOffNote(d: Pick<HostDeps, 'voice' | 'log'>, run: { userId: string } & Pick<LimitedRun, 'trigger' | 'context'>, appLimits: SnapshotAppLimits | null): Promise<string | null> {
+  if (!d.voice || appAllowsCalls(appLimits) !== false || benchmarkIsolated(run)) return null;
+  return (await phoneOnFor(d, run.userId, null)) ? APP_CALLS_OFF_NOTE : null;
+}
+
 /** Whether the owner's run gets the phone now. Null: off (and nothing is written to the snapshot). A failed read is off: the phone never fails a run. */
 export async function runVoice(d: Pick<HostDeps, 'voice' | 'log'>, run: { userId: string } & Pick<LimitedRun, 'trigger' | 'context'>, appLimits: SnapshotAppLimits | null): Promise<SnapshotVoice | null> {
   if (!d.voice) return null;
@@ -87,9 +105,10 @@ export function voiceDepsOf(settings?: RunVoiceDeps['settings'], registry?: RunV
 }
 
 /**
- * The check the MCP capability sentence reads (`bindPhoneCallsCheck`, E64.20): the same rule as a run's. Through an AI app (a client id) it
- * is off until E64.21 (#1524) adds the app's `allowCalls` limit and its read here; a personal access token or a session has no app limits.
+ * The check the MCP capability sentence reads (`bindPhoneCallsCheck`, E64.20): the owner's half of a run's rule (the deployment's switch, the
+ * providers, the owner's Phone switch). The app's half, its `allowCalls` limit (E64.21), is applied by the caller, which holds the app's
+ * limits (`McpCapabilitiesService.of`): it reports the phone as off for the app, or names the switch, without asking this check twice.
  */
 export function phoneCallsCheck(d: Pick<HostDeps, 'voice' | 'log'>): (userId: string, orgId: string | null, clientId: string | null) => Promise<boolean> {
-  return (userId, _orgId, clientId) => (clientId ? Promise.resolve(false) : phoneOnFor(d, userId, null));
+  return (userId) => phoneOnFor(d, userId, null);
 }

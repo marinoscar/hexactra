@@ -2,7 +2,7 @@
 // assistant picks a tool by its description: when it reads that the agent can use the owner's mail and calendar, files, web search or the
 // phone, it delegates those jobs instead of saying it cannot do them. The list is read at `tools/list` time from what is switched on for the
 // owner now (the same switches that decide what a run is offered: `runConnections`, `web-availability.ts`, `files-availability.ts`), under
-// the app's own limits (`allowConnections`, `allowWebSearch`, `allowFiles`). Deterministic text, no model.
+// the app's own limits (`allowConnections`, `allowWebSearch`, `allowFiles`, `allowCalls`). Deterministic text, no model.
 //
 // Only an app signed in with OAuth gets the capability sentence: a personal access token's and a session's `tools/list` stay byte-identical
 // (epic #458, decision 5). The sentence is description text, never a permission: a run is still offered exactly what its own snapshot says.
@@ -22,8 +22,13 @@ export interface OwnerCapabilities {
   files: boolean;
   /** Web search (a usable provider, the deployment's and the owner's switches). */
   webSearch: boolean;
-  /** Phone calls (E64): false until the voice feature binds its check (`bindPhoneCallsCheck`, mcp.capabilities.service.ts). */
+  /** Phone calls (E64): the voice feature's check (`bindPhoneCallsCheck`, mcp.capabilities.service.ts) and, for an app, its `allowCalls`. */
   phone: boolean;
+  /**
+   * The owner's phone is on, but this app's `allowCalls` limit is off (E64.21, #1524): the description says so, and where the owner switches
+   * it on, so the app can tell them instead of saying calls are impossible. Absent: false.
+   */
+  phoneOffForApp?: boolean;
 }
 
 /** Only the browser: what the description says when nothing else can be read. */
@@ -52,9 +57,13 @@ function joinWords(words: readonly string[]): string {
   return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 }
 
+/** What an app is told when the owner's phone is on but its own `allowCalls` is off (E64.21): fixed words, the switch's place. */
+export const PHONE_OFF_FOR_APP_SENTENCE = 'Phone calls are off for this app: the user can switch them on for it under AI apps in Hexactra.';
+
 /** The capability sentence of `run_goal` and `task_run`: "Hexactra can use a, b and c." (empty when nothing is on). */
 export function capabilitySentence(c: OwnerCapabilities): string {
   const words = capabilityWords(c);
-  return words.length ? `For this user Hexactra can use ${joinWords(words)}.` : '';
+  const can = words.length ? `For this user Hexactra can use ${joinWords(words)}.` : '';
+  return c.phoneOffForApp && !c.phone ? [can, PHONE_OFF_FOR_APP_SENTENCE].filter(Boolean).join(' ') : can;
 }
 

@@ -6,7 +6,7 @@ import { defaultPhoneInstructions } from '@app/shared/phone-instructions';
 
 import { SecretBytes } from '../src/secrets/secrets-provider.port';
 import type { RunVoiceDeps } from '../src/runner/host/deps';
-import { appAllowsCalls, phoneCallsCheck, readSnapshotVoice, runVoice, voiceAvailability } from '../src/runner/host/voice-availability';
+import { APP_CALLS_OFF_NOTE, appAllowsCalls, appCallsOffNote, phoneCallsCheck, readSnapshotVoice, runVoice, voiceAvailability } from '../src/runner/host/voice-availability';
 import { bindVoice, ownerTexts, voicePort } from '../src/runner/host/voice-port';
 import { FakeCallEngine } from '../src/voice/testing/fake-call-engine';
 import { FakeTelephony } from '../src/voice/testing/fake-telephony';
@@ -242,13 +242,29 @@ describe('binding', () => {
     expect(own!.instructions).toBe('Ask for the billing desk.');
   });
 
-  it('a benchmark trial is never offered the phone; the MCP check is off through an app (until E64.21)', async () => {
+  it("a benchmark trial is never offered the phone; an app's run only with its allowCalls on (E64.21)", async () => {
     const s = setup();
     expect(await runVoice({ voice: s.v, log }, { userId: 'u', trigger: 'benchmark', context: { benchmark: { trialId: 't' } } }, null)).toBeNull();
     expect(await runVoice({ voice: s.v, log }, { userId: 'u', trigger: 'manual', context: null }, null)).toEqual({ on: true });
+    // A run started before the limit existed has none: off.
     expect(await runVoice({ voice: s.v, log }, { userId: 'u', trigger: 'mcp', context: null }, { clientId: 'app' } as never)).toBeNull();
+    expect(await runVoice({ voice: s.v, log }, { userId: 'u', trigger: 'mcp', context: null }, { clientId: 'app', allowCalls: false } as never)).toBeNull();
+    expect(await runVoice({ voice: s.v, log }, { userId: 'u', trigger: 'mcp', context: null }, { clientId: 'app', allowCalls: true } as never)).toEqual({ on: true });
+    // The owner's half of the rule: the MCP capabilities service applies the app's limit itself.
     const check = phoneCallsCheck({ voice: s.v, log });
     expect(await check('u', null, null)).toBe(true);
-    expect(await check('u', null, 'app')).toBe(false);
+    expect(await check('u', null, 'app')).toBe(true);
+  });
+
+  it("an app's run without the phone only because of its allowCalls gets one log line saying why; otherwise none", async () => {
+    const s = setup();
+    const mcp = { userId: 'u', trigger: 'mcp', context: null };
+    expect(await appCallsOffNote({ voice: s.v, log }, mcp, { clientId: 'app', allowCalls: false } as never)).toBe(APP_CALLS_OFF_NOTE);
+    expect(APP_CALLS_OFF_NOTE).toMatch(/Phone calls are off for the AI app/);
+    expect(APP_CALLS_OFF_NOTE).not.toMatch(/\d{3}/);
+    expect(await appCallsOffNote({ voice: s.v, log }, mcp, { clientId: 'app', allowCalls: true } as never)).toBeNull();
+    expect(await appCallsOffNote({ voice: s.v, log }, { ...mcp, trigger: 'manual' }, null)).toBeNull();
+    expect(await appCallsOffNote({ voice: undefined, log }, mcp, { clientId: 'app', allowCalls: false } as never)).toBeNull();
+    expect(await appCallsOffNote({ voice: s.v, log }, { userId: 'u', trigger: 'benchmark', context: { benchmark: { trialId: 't' } } }, { clientId: 'app', allowCalls: false } as never)).toBeNull();
   });
 });
