@@ -300,7 +300,9 @@ export function AppRoutes() {
           <Route path="fleet/signin-queue" element={<Gate permission="fleet:desktop"><SigninQueuePage /></Gate>} />
           <Route path="settings" element={<Hub sections={USER_SETTINGS_SECTIONS} hubKey="user-settings-hub" title="Settings" subtitle="Manage your account preferences." />} />
           <Route path="settings/tokens" element={<UserTokensPage />} />
-          <Route path="settings/connected-apps" element={<ConnectedAppsPage />} />
+          {/* E63.7 (#1500): AI apps is the one place for the apps that hold an OAuth grant; the platform's
+              Connected apps path sends a viewer who may open AI apps there, and still renders for anyone else. */}
+          <Route path="settings/connected-apps" element={<RequirePermission permission="connected_apps:read" fallback={<ConnectedAppsPage />}><Navigate to="/settings/ai-apps" replace /></RequirePermission>} />
           <Route path="admin/settings" element={<Hub sections={ADMIN_SECTIONS} hubKey="admin-settings-hub" title="Administration" subtitle="Users, background jobs and the health of this deployment." />} />
           <Route path="admin/settings/users" element={<Gate permission="users:read"><UsersPage /></Gate>} />
           <Route path="admin/settings/oauth-clients" element={<Gate permission="oauth_clients:read"><OAuthClientsPage /></Gate>} />

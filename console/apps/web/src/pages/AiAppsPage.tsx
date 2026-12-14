@@ -1,7 +1,7 @@
 import AddLinkOutlinedIcon from '@mui/icons-material/AddLinkOutlined';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
-import { Box, CardActionArea, FormControlLabel, Link, Paper, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Box, CardActionArea, FormControlLabel, Paper, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
@@ -44,8 +44,9 @@ export function AppName({ app }: { app: ConnectedApp }) {
  * `/settings/ai-apps` (#464): the AI apps connected to the signed-in user's
  * account (ChatGPT, Claude, ...), what each may do, when it was connected and
  * last used, its runs and spend over 30 days, and a Paused switch. The detail
- * page holds its limits and Disconnect. Disconnecting anything OAuth is also
- * on the platform's "Connected apps" page; both use the same grants.
+ * page holds its limits and Disconnect. It is the one place for these apps
+ * (E63.7, #1500): the platform's "Connected apps" page lists the same grants,
+ * so its card is not offered and its path redirects here.
  */
 export function AiAppsPage() {
   const { api, viewer } = usePlatformHost();
@@ -132,13 +133,6 @@ export function AiAppsPage() {
       {apps !== null && apps.length > 0 && (
         <ResponsiveList items={apps} columns={columns} renderCard={card} getKey={(a) => a.clientId} getLabel={(a) => a.displayName} onRowClick={(a) => navigate(`/settings/ai-apps/${a.clientId}`)} />
       )}
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-        Every app you signed in to with your account, AI or not, is also on{' '}
-        <Link component={RouterLink} to="/settings/connected-apps">
-          Connected apps
-        </Link>
-        . Disconnecting it there or here is the same.
-      </Typography>
     </PageContainer>
   );
 }

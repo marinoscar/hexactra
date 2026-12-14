@@ -200,8 +200,9 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
     ],
   },
   { label: 'Account', cards: [] },
-  // `Connected apps` (#459: the OAuth grants of ChatGPT, Claude and other AI apps) shows only while the server is on (`feature: 'oauthServer'`).
-  { label: 'Security', cards: [...identityUserSettingsSections.security, ...identityUserSettingsSections.connectedApps] },
+  // The platform's `Connected apps` card (#459) is not offered: AI apps (Apps that control Hexactra) lists the same
+  // OAuth grants with their scopes, revokes them and adds the app's limits (E63.7, #1500). Its path redirects there.
+  { label: 'Security', cards: [...identityUserSettingsSections.security] },
   // `Danger Zone` stays LAST (docs/specs/settings-ui.md): add new groups above it.
   { label: DANGER_ZONE_GROUP_LABEL, cards: [{ ...dangerZoneSettingsPage.card, Icon: dangerZoneSettingsPage.Icon }] },
 ];
