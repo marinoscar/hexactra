@@ -21,6 +21,7 @@ COPY packages/hexactra-browser-agent/package.json ./packages/hexactra-browser-ag
 COPY packages/hexactra-kgraph/package.json ./packages/hexactra-kgraph/
 COPY packages/hexactra-web-agent/package.json ./packages/hexactra-web-agent/
 COPY packages/hexactra-files-agent/package.json ./packages/hexactra-files-agent/
+COPY packages/hexactra-voice-agent/package.json ./packages/hexactra-voice-agent/
 RUN npm ci --workspace=api --include-workspace-root
 # The PDF report (#543) runs pdfmake on Node only: drop the browser bundles,
 # the bundled Roboto fonts and the source maps of pdfmake, pdfkit and fontkit,
@@ -61,6 +62,7 @@ COPY packages/hexactra-browser-agent ./packages/hexactra-browser-agent
 COPY packages/hexactra-kgraph ./packages/hexactra-kgraph
 COPY packages/hexactra-web-agent ./packages/hexactra-web-agent
 COPY packages/hexactra-files-agent ./packages/hexactra-files-agent
+COPY packages/hexactra-voice-agent ./packages/hexactra-voice-agent
 RUN npm run build:packages
 COPY apps/api ./apps/api
 COPY --from=widgets /app/apps/mcp-ui/dist ./apps/mcp-ui/dist
@@ -77,6 +79,7 @@ COPY packages/hexactra-browser-agent ./packages/hexactra-browser-agent
 COPY packages/hexactra-kgraph ./packages/hexactra-kgraph
 COPY packages/hexactra-web-agent ./packages/hexactra-web-agent
 COPY packages/hexactra-files-agent ./packages/hexactra-files-agent
+COPY packages/hexactra-voice-agent ./packages/hexactra-voice-agent
 RUN npm run build:packages
 COPY apps/api ./apps/api
 WORKDIR /app/apps/api
