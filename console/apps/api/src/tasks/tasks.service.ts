@@ -25,6 +25,7 @@ import { TaskSchedulesService } from './task-schedules.service';
 import { prepareParameters, requiredFileParameters, scheduleFileMessage } from './task-params';
 import { readParameters } from './task-params.schemas';
 import { prepareOutputs } from './task-outputs';
+import { preparePhoneFields } from './task-phone';
 import { runTiming, tiersByModel } from './run-timing';
 import { readSnapshot } from '../policies/policy-snapshot';
 import { runPlanView } from './run-plan.view';
@@ -140,12 +141,14 @@ export class TasksService {
     const parameters = prepareParameters(fields.goal, defs);
     // The values a run must return (E39.5, #600): keys derived, checked; none stored as null.
     const outputs = prepareOutputs(outputDefs);
+    // The phone fields (E64.16): numbers in E.164 with the gate's rules, instructions without Secret Material; checked before anything is written.
+    const phone = preparePhoneFields(fields);
     await this.policies?.assertAssignable(userId, policyId);
     const prepared = schedules?.length && this.taskSchedules ? await this.taskSchedules.prepare(userId, schedules, { request, parameters }) : [];
     const limits = { maxSteps: fields.maxSteps, maxMinutes: fields.maxMinutes, model: fields.model ?? null };
     const policyRef = policyId !== undefined ? policyId : this.policies && !isDefaultLimits(limits) ? await this.policies.ensureLegacyPolicy(userId, fields.name, limits) : null;
     const data = {
-      ...fields,
+      ...phone,
       userId,
       hostId: fields.hostId ?? null,
       model: fields.model ?? null,
@@ -166,8 +169,9 @@ export class TasksService {
   async updateTask(userId: string, id: string, patch: UpdateTaskDto) {
     // E50.17: the deprecated `connections` and `connectionsMode` are accepted and ignored; so are `useSavedLogins` and `useSavedIdentity` (E58.10).
     const { policyId, parameters: defs, outputs: outputDefs, useSavedLogins: _logins, useSavedIdentity: _identity, connections: _connections, connectionsMode: _mode, ...fields } = patch;
+    const phone = preparePhoneFields(fields);
     await this.policies?.assertAssignable(userId, policyId);
-    const data: Prisma.TaskUpdateManyMutationInput = { ...fields };
+    const data: Prisma.TaskUpdateManyMutationInput = { ...phone };
     // A new goal or new definitions: the parameters are reconciled with the goal again (#552).
     if (fields.goal !== undefined || defs !== undefined) {
       const task = await this.getTask(userId, id);

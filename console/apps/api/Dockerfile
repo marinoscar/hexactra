@@ -95,6 +95,7 @@ COPY --from=build /app/packages/hexactra-browser-agent/dist ./packages/hexactra-
 COPY --from=build /app/packages/hexactra-kgraph/dist ./packages/hexactra-kgraph/dist
 COPY --from=build /app/packages/hexactra-web-agent/dist ./packages/hexactra-web-agent/dist
 COPY --from=build /app/packages/hexactra-files-agent/dist ./packages/hexactra-files-agent/dist
+COPY --from=build /app/packages/hexactra-voice-agent/dist ./packages/hexactra-voice-agent/dist
 # The seed (`npm run prisma:seed`) reads the permission catalog and settings
 # registry from src/, so the image carries them with prisma/. The same copy
 # brings assets/: the report fonts (assets/fonts) and the pages, scripts and

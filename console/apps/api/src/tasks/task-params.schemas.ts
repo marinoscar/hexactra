@@ -18,9 +18,12 @@ export const taskParameterSchema = z
     key: z.string().trim().min(1).max(60).describe('The placeholder\'s key: its name lower-cased, spaces, `_` and `-` as one `_` (`Phone Number` → `phone_number`).'),
     label: z.string().trim().min(1).max(80).optional().describe('What a form shows; defaults to the placeholder\'s name.'),
     type: z
-      .enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'] satisfies typeof PARAMETER_TYPES)
+      .enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number'] satisfies typeof PARAMETER_TYPES)
       .default('text')
-      .describe('`file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.'),
+      .describe(
+        '`file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule. ' +
+          '`call_number` (E64.16): a United States number the agent may call, stored in E.164 (`+15550100199`); emergency, service and premium-rate numbers and numbers of other countries are refused. It counts as a number you gave. `phone` is any phone number (a form field).',
+      ),
     required: z.boolean().default(true),
     options: z.array(z.string().trim().min(1).max(100)).max(50).optional().describe('choice: 2 to 50 options.'),
     help: z.string().trim().max(200).optional().describe('One line under the field.'),

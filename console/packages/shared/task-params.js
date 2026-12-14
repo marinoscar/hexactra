@@ -26,7 +26,69 @@ const IDENTITY_DEFAULT_FIELDS = ['full_name', 'date_of_birth', 'id_type', 'id_nu
 
 const MAX_PARAMETERS = 20;
 const MAX_NAME_LENGTH = 40;
-const PARAMETER_TYPES = Object.freeze(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']);
+const PARAMETER_TYPES = Object.freeze(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number']);
+
+// ---- United States numbers to call (E64.16, #1519) ----
+//
+// A `call_number` parameter holds a number the agent may call: a United States number, stored in E.164. The rule is the phone number
+// gate's (`@marinoscar/hexactra-voice-agent/numbers`, `normalizeUsNumber`), copied here because this file is dependency-free (the web form,
+// the API and the CLI read it); `apps/api/test/phone-number-rules.spec.ts` pins the two to the same answers, area code by area code.
+// `phone` stays what it was: any phone number of any country (a form field), not a number to call.
+
+/** Area codes of the North American Numbering Plan that are not the United States (Canada, the Caribbean and the Atlantic). */
+const NON_US_AREA_CODES = Object.freeze([
+  // Canada.
+  '204', '226', '236', '249', '250', '257', '263', '289', '306', '343', '354', '365', '367', '368', '382', '403', '416', '418', '428', '431', '437', '438',
+  '450', '460', '468', '474', '506', '514', '519', '548', '579', '581', '584', '587', '600', '604', '613', '622', '633', '639', '644', '647', '655', '672',
+  '677', '683', '688', '705', '709', '742', '753', '778', '780', '782', '807', '819', '825', '851', '867', '873', '879', '902', '905', '942',
+  // The Caribbean and the Atlantic.
+  '242', '246', '264', '268', '284', '345', '441', '473', '649', '658', '664', '721', '758', '767', '784', '809', '829', '849', '868', '869', '876',
+]);
+const NON_US = new Set(NON_US_AREA_CODES);
+/** Premium-rate area codes (1-900, 1-976); the 976 exchange in any area code is refused too. */
+const PREMIUM_AREA_CODES = Object.freeze(['900', '976']);
+const isServiceCode = (digits) => /^[2-9]11$/.test(digits) || digits === '988';
+
+/** Why a number cannot be called, in words a person acts on. */
+const US_PHONE_PROBLEMS = Object.freeze({
+  not_a_number: 'Enter a United States phone number, such as (555) 010-0199',
+  not_us: 'Only United States numbers can be called',
+  emergency: 'Emergency and service numbers (911, 988 and the other N11 codes) are never called',
+  premium: 'Premium-rate numbers (1-900, 1-976) are never called',
+});
+
+/**
+ * A written United States number in E.164 (`{ ok: true, e164 }`), or why it cannot be called (`{ ok: false, problem }`: `not_a_number`,
+ * `not_us`, `emergency`, `premium`). The same answers as the gate's `normalizeUsNumber`.
+ */
+function normalizeUsPhone(raw) {
+  if (typeof raw !== 'string') return { ok: false, problem: 'not_a_number' };
+  const text = raw.trim();
+  if (text.length === 0 || text.length > 40 || !/^[+\d\s().-]+$/.test(text)) return { ok: false, problem: 'not_a_number' };
+  const plus = text.startsWith('+');
+  if (text.indexOf('+', 1) !== -1) return { ok: false, problem: 'not_a_number' };
+  const digits = text.replace(/\D/g, '');
+  if (isServiceCode(digits) || (digits.length === 4 && digits.startsWith('1') && isServiceCode(digits.slice(1)))) return { ok: false, problem: 'emergency' };
+  let national;
+  if (plus) {
+    if (!digits.startsWith('1')) return { ok: false, problem: digits.length >= 7 ? 'not_us' : 'not_a_number' };
+    national = digits.slice(1);
+  } else if (digits.startsWith('011') && digits.length > 10) {
+    return { ok: false, problem: 'not_us' };
+  } else if (digits.length === 11 && digits.startsWith('1')) {
+    national = digits.slice(1);
+  } else {
+    national = digits;
+  }
+  if (national.length !== 10) return { ok: false, problem: 'not_a_number' };
+  const area = national.slice(0, 3);
+  const exchange = national.slice(3, 6);
+  if (!/^[2-9]/.test(area)) return { ok: false, problem: 'not_a_number' };
+  if (isServiceCode(area)) return { ok: false, problem: 'emergency' };
+  if (PREMIUM_AREA_CODES.includes(area) || exchange === '976') return { ok: false, problem: 'premium' };
+  if (NON_US.has(area)) return { ok: false, problem: 'not_us' };
+  return { ok: true, e164: `+1${national}` };
+}
 
 /**
  * A `file` parameter's value (E57.6, #1140): a file of the owner's agent storage, by its handle (`file_` and ten hex digits) or its id.
@@ -284,6 +346,11 @@ function normalizeValue(def, raw, opts) {
       if (!/^\+?[\d\s().-]+$/.test(v) || digits.length < 7 || digits.length > 15) return { error: 'Enter a phone number' };
       return withPattern(v);
     }
+    case 'call_number': {
+      // E64.16: a number the agent may call, stored in E.164. No pattern: the rule is the gate's.
+      const n = normalizeUsPhone(v);
+      return n.ok ? { value: n.e164 } : { error: US_PHONE_PROBLEMS[n.problem] };
+    }
     case 'email':
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return { error: 'Enter an email address' };
       return withPattern(v);
@@ -322,6 +389,12 @@ function definitionProblems(def) {
     if (def.sensitive) add('A file parameter cannot be sensitive');
     if (Object.keys(c).length) add('A file parameter has no limits');
     return out;
+  }
+  // A number to call (E64.16): the agent must read the number to call it, so it is never sensitive and never a saved detail it cannot see.
+  if (def.type === 'call_number') {
+    if (def.sensitive) add('A number to call cannot be sensitive: the agent reads the number to call it');
+    if (def.default && def.default.identity !== undefined) add('A number to call cannot come from your saved details: the agent reads the number to call it');
+    if (c.pattern !== undefined || typeof c.min === 'number' || typeof c.max === 'number' || typeof c.maxLength === 'number') add('A number to call has no limits: it is a United States number');
   }
   if (def.default && def.default.identity !== undefined) {
     const f = def.default.identity && def.default.identity.field;
@@ -375,6 +448,10 @@ exports.MAX_VALUE_LENGTH = MAX_VALUE_LENGTH;
 exports.MAX_PATTERN_LENGTH = MAX_PATTERN_LENGTH;
 exports.PARAMETER_TYPES = PARAMETER_TYPES;
 exports.isFileValue = isFileValue;
+exports.NON_US_AREA_CODES = NON_US_AREA_CODES;
+exports.PREMIUM_AREA_CODES = PREMIUM_AREA_CODES;
+exports.US_PHONE_PROBLEMS = US_PHONE_PROBLEMS;
+exports.normalizeUsPhone = normalizeUsPhone;
 exports.MARK_OPEN = MARK_OPEN;
 exports.MARK_CLOSE = MARK_CLOSE;
 exports.paramKey = paramKey;

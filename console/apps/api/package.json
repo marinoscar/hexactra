@@ -41,6 +41,7 @@
     "@marinoscar/hexactra-browser-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-files-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-kgraph": "0.1.0-next.0",
+    "@marinoscar/hexactra-voice-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-web-agent": "0.1.0-next.0",
     "@marinoscar/platform-api": "^0.1.0-next.45",
     "@marinoscar/platform-contract": "^0.1.0-next.45",

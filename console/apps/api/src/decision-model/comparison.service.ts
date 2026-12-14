@@ -183,7 +183,7 @@ export class ComparisonService implements OnModuleInit, OnModuleDestroy {
     try {
       const first = await db.run.findFirst({
         where: { id: c.firstRunId! },
-        select: { inputs: true, profile: true, hostId: true, hostFallback: true, sessionId: true, trigger: true, origin: true, clientId: true, clientName: true, grantId: true, appLimits: true, policyRef: true, policySource: true, recordVideo: true },
+        select: { inputs: true, profile: true, hostId: true, hostFallback: true, sessionId: true, trigger: true, origin: true, clientId: true, clientName: true, grantId: true, appLimits: true, policyRef: true, policySource: true, recordVideo: true, recordCalls: true },
       });
       const task = await db.task.findFirst({ where: { id: c.taskId } });
       if (!first || !task) {
@@ -196,6 +196,7 @@ export class ComparisonService implements OnModuleInit, OnModuleDestroy {
         inputs: values,
         reason: 'run_started',
         record: first.recordVideo,
+        recordCalls: first.recordCalls,
         // The first run's machine when it is known (then no fallback: a comparison on another machine compares nothing), and its profile.
         pin: { profile: first.profile, hostId: host, hostFallback: host ? false : first.hostFallback },
         data: {
