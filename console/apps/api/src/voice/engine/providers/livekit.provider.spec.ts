@@ -26,6 +26,9 @@ import { LIVEKIT_SETTING_KEYS, LiveKitCallEngineProvider } from './livekit.provi
 
 interface FakeCallLike {
   request: { tools: readonly { name: string }[]; instructions: string };
+  said: string[];
+  recordingStarted: boolean;
+  audio(pcm: Buffer): void;
   dtmf: string[];
   transfers: string[];
   hungUp: boolean;
@@ -50,6 +53,8 @@ interface WorkerTesting {
   verifySignature(key: Buffer, headers: Record<string, string>, method: string, path: string, body: string): boolean;
   IN_CALL_TOOL_NAMES: readonly string[];
   CALL_OUTCOMES: readonly string[];
+  RECORDING_LINE: Readonly<Record<string, string>>;
+  RECORDING_PART_BYTES: number;
 }
 const WORKER_TESTING = join(__dirname, '../../../../../voice-worker/src/testing');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -59,6 +64,10 @@ const listen = (server: Server) => new Promise<string>((resolve) => server.liste
 
 interface Rig {
   media: FakeMediaLike;
+  /** What reached the console's call audio route (E64.19): the path, the bearer, the type and the size. */
+  recordingRequests: { url: string; authorization: string; contentType: string; bytes: number }[];
+  /** Every body that reached the event route. */
+  eventBodies: string[];
   logger: { lines: string[] };
   link: VoiceWorkerLink;
   provider: () => LiveKitCallEngineProvider;
@@ -74,10 +83,18 @@ async function rig(opts: { workerKey?: string; workerUrl?: string | null } = {})
   const link = new VoiceWorkerLink();
   // The console's event route, as the internal controller serves it.
   const controller = new VoiceWorkerEventsController(link);
+  const recordingRequests: Rig['recordingRequests'] = [];
+  const eventBodies: string[] = [];
   const consoleServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
+      if ((req.url ?? '').startsWith('/api/internal/voice-calls/v1/recording/')) {
+        recordingRequests.push({ url: req.url!, authorization: String(req.headers.authorization), contentType: String(req.headers['content-type']), bytes: Buffer.concat(chunks).length });
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+        return;
+      }
+      eventBodies.push(Buffer.concat(chunks).toString('utf8'));
       const m = /^\/api\/internal\/voice-calls\/v1\/([^/]+)\/events$/.exec(req.url ?? '');
       if (!m || req.method !== 'POST') {
         res.writeHead(404).end();
@@ -106,6 +123,8 @@ async function rig(opts: { workerKey?: string; workerUrl?: string | null } = {})
   let first: LiveKitCallEngineProvider | null = null;
   return {
     media,
+    recordingRequests,
+    eventBodies,
     logger,
     link,
     workerUrl,
@@ -392,5 +411,69 @@ describe('VoiceWorkerLink: the event line', () => {
     };
     new VoiceWorkerEventsController(link).events('../etc', undefined, {}, reply as never);
     expect(sent).toEqual({ status: 404, headers: { 'cache-control': 'no-store' }, body: { code: 'not_found' } });
+  });
+});
+
+describe('LiveKitCallEngineProvider: call audio (E64.19)', () => {
+  const HANDLE_TOKEN = 'recording-handle-invented-0123456789abcdef';
+
+  it('without a handle from the console the worker neither announces nor records, even when the brief says record', async () => {
+    r = await rig();
+    const p = r.provider();
+    const asked: string[] = [];
+    p.recordings = { handle: async (callId) => (asked.push(callId), null) };
+    const handle = await p.placeCall(brief({ record: true }), deps());
+    void readAll(handle.events);
+    await until(() => r.media.dials === 1);
+    r.media.lastCall.events.answered();
+    await new Promise((res) => setTimeout(res, 30));
+    expect(asked).toEqual([CONFORMANCE_BRIEF.callId]);
+    expect(r.media.lastCall.said).toEqual([]);
+    expect(r.media.lastCall.recordingStarted).toBe(false);
+    await handle.hangUp('owner');
+    expect(r.recordingRequests).toEqual([]);
+  });
+
+  it('a brief without record never asks for a handle', async () => {
+    r = await rig();
+    const p = r.provider();
+    const asked: string[] = [];
+    p.recordings = { handle: async (callId) => (asked.push(callId), { url: 'http://unused.example.test', token: HANDLE_TOKEN }) };
+    const handle = await p.placeCall(brief({ record: false }), deps());
+    void readAll(handle.events);
+    await until(() => r.media.dials === 1);
+    await handle.hangUp('owner');
+    expect(asked).toEqual([]);
+  });
+
+  it('with a handle: the announcement first, then the audio goes to the console by that handle only, never on the event line', async () => {
+    r = await rig();
+    const p = r.provider();
+    const settings = await p.settings();
+    p.recordings = { handle: async () => ({ url: `${settings.callbackUrl}/api/internal/voice-calls/v1/recording`, token: HANDLE_TOKEN }) };
+    const handle = await p.placeCall(brief({ record: true }), deps());
+    const all = readAll(handle.events);
+    await until(() => r.media.dials === 1);
+    const call = r.media.lastCall;
+    call.events.answered();
+    await until(() => call.recordingStarted);
+    expect(call.said[0]).toBe(worker.RECORDING_LINE.en);
+    call.audio(Buffer.alloc(worker.RECORDING_PART_BYTES + 640, 3));
+    await handle.hangUp('owner');
+    const events = await all;
+    const firstAgent = events.find((e) => e.type === 'turn' && e.speaker === 'agent');
+    expect(firstAgent).toMatchObject({ text: worker.RECORDING_LINE.en });
+    await until(() => r.recordingRequests.some((q) => q.url.endsWith('/complete')));
+    expect(r.recordingRequests.map((q) => q.url)).toEqual([
+      '/api/internal/voice-calls/v1/recording/parts/0',
+      '/api/internal/voice-calls/v1/recording/parts/1',
+      '/api/internal/voice-calls/v1/recording/complete',
+    ]);
+    expect(r.recordingRequests.every((q) => q.authorization === `Bearer ${HANDLE_TOKEN}`)).toBe(true);
+    expect(r.recordingRequests[0]!.contentType).toMatch(/^multipart\/form-data/);
+    expect(r.recordingRequests[0]!.bytes).toBeGreaterThan(worker.RECORDING_PART_BYTES);
+    // The event line never carries the handle or the audio.
+    expect(r.eventBodies.join('\n')).not.toContain(HANDLE_TOKEN);
+    expect(Math.max(...r.eventBodies.map((b) => b.length))).toBeLessThan(5_000);
   });
 });

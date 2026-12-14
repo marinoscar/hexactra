@@ -10,6 +10,8 @@
 //   hangUp      `POST /calls/<id>/hangup`, and the same hang-up piggybacked on every acknowledgement (in case that POST is lost).
 //   join        `POST /calls/<id>/join` with the owner's transfer number (the worker accepts only the brief's).
 //   listenLink  none yet (E64.13).
+//   recording   when the brief says `record` (E64.19, #1522), the console's call recordings service decides (the run's `record_calls`)
+//               and gives a short-lived upload handle for that call's audio; the worker uploads the audio by it, never on the event line.
 //
 // THE KEY. `voice.engine_livekit` is the key the console and the worker share (`HEXACTRA_VOICE_WORKER_KEY` in the worker): every
 // request is signed with it (`signWorkerRequest`) and it never crosses the wire. The LiveKit project's own key and secret live in the
@@ -29,6 +31,7 @@ import { ModuleRef } from '@nestjs/core';
 import { AiKeyResolver } from '@marinoscar/platform-api/ai';
 
 import { OutboundHttp, OutboundHttpError, type OutboundResponse } from '../../../oauth-client/outbound-http';
+import { CallRecordingsService } from '../../../recordings/call-recordings.service';
 import { E164_PATTERN } from '../../telephony/telephony-provider';
 import { IN_CALL_TOOLS } from '../../voice-model/in-call-tools';
 import type { VoiceAuth } from '../../voice.auth';
@@ -75,6 +78,8 @@ export interface LiveKitSettings {
 }
 
 export type LiveKitKeyResolver = Pick<AiKeyResolver, 'resolve'>;
+/** Who gives a call's recording handle (`CallRecordingsService.handle`). */
+export type CallRecordingHandles = Pick<CallRecordingsService, 'handle'>;
 
 const stage = (id: string, status: DiagnosticStage['status'], code: DiagnosticCode | null, ms: number | null, data?: DiagnosticStage['data']): DiagnosticStage => ({ id, status, code, remedy: code, ms, ...(data ? { data } : {}) });
 const skipped = (id: string): DiagnosticStage => stage(id, 'skipped', null, null);
@@ -108,6 +113,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   workerSilenceMs = 60_000;
   /** Set by a test; otherwise the AI slice's resolver, looked up when first needed. */
   keys: LiveKitKeyResolver | null = null;
+  /** Set by a test; otherwise the console's call recordings service, looked up when first needed. */
+  recordings: CallRecordingHandles | null = null;
   now: () => number = () => performance.now();
   private readonly link: VoiceWorkerLink;
 
@@ -159,6 +166,17 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
       this.keys = null;
     }
     return this.keys;
+  }
+
+  /** The upload handle of this call's audio (E64.19): only when the brief says `record` and the console agrees; otherwise null. */
+  private async recordingHandle(brief: CallBrief, callbackUrl: string): Promise<{ url: string; token: string } | null> {
+    if (!brief.record) return null;
+    try {
+      this.recordings ??= this.modules?.get(CallRecordingsService, { strict: false }) ?? null;
+      return (await this.recordings?.handle(brief.callId, callbackUrl, brief.limits.maxMinutes)) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** The voice model's key for this call (the service credential, or the AI slice's key for the owner). */
@@ -218,6 +236,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     if (status!.status !== 200) fail(new VoiceError('PROVIDER_UNREACHABLE', { reason: 'worker', httpStatus: status!.status }));
     if (!ready) fail(new VoiceError('NOT_CONFIGURED', { reason: 'livekit' }));
 
+    // Recording happens only with a handle: without one the worker records nothing (and says no announcement).
+    const recording = await this.recordingHandle(brief, s.callbackUrl);
     const id = workerCallId(brief.callId);
     const ch = this.link.open(id);
     if (!ch) return fail(new VoiceError('OUTCOME_UNKNOWN'));
@@ -232,7 +252,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         instructions: brief.instructions,
         limits: { maxMinutes: brief.limits.maxMinutes, maxHoldMinutes: brief.limits.maxHoldMinutes },
         transferNumber: brief.transferNumber,
-        record: brief.record,
+        record: brief.record && !!recording,
         voicemail: brief.voicemail ?? 'hang_up',
         onOutOfBrief: brief.onOutOfBrief ?? 'transfer',
         secretLabels: [...(brief.secretLabels ?? [])],
@@ -257,7 +277,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         ...(deps.voiceModel.config.options ? { options: deps.voiceModel.config.options } : {}),
         apiKey: modelKey,
       },
-      console: { eventsUrl: `${s.callbackUrl}/api/${VOICE_WORKER_EVENTS_PATH}/${encodeURIComponent(id)}/events`, token: ch.token },
+      console: { eventsUrl: `${s.callbackUrl}/api/${VOICE_WORKER_EVENTS_PATH}/${encodeURIComponent(id)}/events`, token: ch.token, recording },
     };
 
     // THE one POST that may dial. Never retried.
