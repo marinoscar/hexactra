@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-115 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+118 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -248,6 +248,9 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `TRANSFER_NUMBER_MISSING` | No number to transfer calls to | Without it the agent cannot hand a call over to you. Add your US number in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
 | `VOICE_KEY_REFUSED` | The key was refused | The provider refused the key it was given. Your administrator sets a valid key for it in Administration → Voice. | Your administrator | Administration |
 | `VOICE_MODEL_NOT_REACHABLE` | The voice model cannot be used | The voice model set for calls is not enabled, cannot be reached with the key that would pay, or does not exist. Your administrator picks another one in Administration → Voice. | Your administrator | Administration |
+| `WORKER_URL_MISSING` | No voice worker address | The call engine runs calls in the voice worker. Your administrator enters the worker's address (for example http://voice-worker:8080) in Administration → Voice. | Your administrator | Administration |
+| `WORKER_UNREACHABLE` | The voice worker did not answer | The console could not reach the voice worker at the address set in Administration → Voice. Check that the worker is running and that the console can reach that address. | Your administrator | Administration |
+| `LIVEKIT_NOT_CONFIGURED` | The voice worker has no LiveKit project | The voice worker answers but has no LiveKit address, API key and secret. Your administrator sets LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in the worker's environment and restarts it. | Your administrator | Administration |
 
 <!-- diagnostics-codes:end -->
 

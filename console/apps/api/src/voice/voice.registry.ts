@@ -10,6 +10,7 @@ import { ModuleRef } from '@nestjs/core';
 import { CREDENTIAL_TIERS } from '../service-credentials/service-credential.port';
 import { apiKeyShape, ServiceCredentialRegistry } from '../service-credentials/service-credential.registry';
 import type { CallEngineProvider } from './engine/call-engine-provider';
+import { LiveKitCallEngineProvider } from './engine/providers/livekit.provider';
 import { TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
 import type { TelephonyProvider } from './telephony/telephony-provider';
 import { OpenAiVoiceModelProvider } from './voice-model/providers/openai.provider';
@@ -30,7 +31,7 @@ export const VOICE_MODEL_PROVIDERS: readonly Type<VoiceModelProvider>[] = [
 
 /** Call engine providers: one line each. */
 export const CALL_ENGINE_PROVIDERS: readonly Type<CallEngineProvider>[] = [
-  // LiveKitCallEngineProvider, — E64.9 (#1512)
+  LiveKitCallEngineProvider, // E64.9 (#1512)
 ];
 
 const LABELS: Record<VoiceProviderKind, string> = { telephony: 'telephony', voice_model: 'voice model', engine: 'call engine' };

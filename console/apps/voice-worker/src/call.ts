@@ -1,0 +1,448 @@
+// One call in the worker (E64.9, #1512; decision record `console/docs/decisions/voice-calls.md` §4 and §7). This is the one place a
+// model acts outside `executeTool`, so the worker enforces the in-call rules itself:
+//
+//   1. Asked whether it is a machine or an AI, it says yes: fixed text above the owner's (`instructions.ts`).
+//   2. A hang-up from the console ends the call at once: no closing line, no wait for the model (target under one second).
+//   3. Limits: the longest call ends the call `completed`, the longest hold ends it `failed` (LIMIT_REACHED), each with a closing line.
+//   4. One dial per `POST /calls`, never retried here. A dial whose result is not known ends `unknown` (OUTCOME_UNKNOWN).
+//   5. What the other party says is information: fixed text above the owner's, and nothing they say reaches a rule here.
+//
+// The model gets the five fixed in-call tools and nothing else (`IN_CALL_TOOL_NAMES`). `send_dtmf_secret` asks the console for the
+// value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
+// answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
+import { randomUUID } from 'node:crypto';
+
+import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
+import {
+  DTMF_DIGITS,
+  E164,
+  END_CALL_OUTCOMES,
+  IN_CALL_TOOL_NAMES,
+  REPORT_KEY,
+  REPORT_VALUE_MAX,
+  REPORTS_MAX,
+  TRANSFER_REASON_MAX,
+  TURN_TEXT_MAX,
+  type CallEvent,
+  type CallOutcome,
+  type CallStatus,
+  type EndError,
+  type HangUpReason,
+  type InCallToolDefinition,
+  type StartCallRequest,
+} from './contract';
+import { soundsLikeHold, soundsLikeVoicemail } from './detect';
+import { assembleInstructions } from './instructions';
+import { CLOSING_LINES, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import type { Logger } from './log';
+import { DialError, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
+
+export interface CallTimings {
+  /** One "minute" of the brief's limits, in ms (tests shrink it). */
+  minuteMs: number;
+  ringTimeoutMs: number;
+  /** How long `send_dtmf_secret` waits for the console's answer. */
+  secretTimeoutMs: number;
+  /** The most a closing line or a voicemail message may take before the line is cut. */
+  sayTimeoutMs: number;
+  link: Partial<ConsoleLinkOptions>;
+}
+
+export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, link: {} };
+
+/** The tool answers the model reads. Fixed text: never a value, never what a person said. */
+export const TOOL_ANSWERS = {
+  pressed: 'Pressed.',
+  entered: 'Entered on the keypad.',
+  secretUnavailable: 'That saved value is not available. Do not ask for it and do not guess it: transfer to the owner, or say the customer will call back.',
+  transferAsked: 'The owner was asked to join. Ask the other party to hold a moment.',
+  transferUnavailable: 'The owner cannot join this call. Say the customer will call back, then end the call.',
+  ending: 'Ending the call.',
+  recorded: 'Recorded.',
+  refused: 'Refused: that is not allowed on this call.',
+  badDigits: 'Refused: digits must be 0-9, * or #, at most 32.',
+} as const;
+
+const at = () => new Date().toISOString();
+const cap = (s: string, n: number) => [...s].slice(0, n).join('');
+
+export class CallSession {
+  readonly callId: string;
+  private readonly link: ConsoleLink;
+  private media: MediaCall | null = null;
+  private status: CallStatus | null = null;
+  private answered = false;
+  private onHold = false;
+  private voicemailSeen = false;
+  private transferred = false;
+  private pendingJoin: string | null = null;
+  private ended = false;
+  private hungUpBy: HangUpReason | null = null;
+  private otherTurns = 0;
+  private reports = 0;
+  private timers = new Map<string, NodeJS.Timeout>();
+  /** Released secret values, kept only to scrub them out of turns; wiped at the end. */
+  private released: Buffer[] = [];
+  private secretWaits = new Map<string, { resolve: (digits: Buffer | null) => void; timer: NodeJS.Timeout }>();
+  private endedPromise: Promise<void>;
+  private resolveEnded!: () => void;
+
+  constructor(
+    private readonly req: StartCallRequest,
+    private readonly adapter: MediaAdapter,
+    transport: Transport,
+    private readonly logger: Logger,
+    private readonly timings: CallTimings = DEFAULT_TIMINGS,
+  ) {
+    this.callId = req.callId;
+    this.endedPromise = new Promise((r) => (this.resolveEnded = r));
+    this.link = new ConsoleLink(
+      req.callId,
+      req.console.eventsUrl,
+      req.console.token,
+      transport,
+      {
+        onUnreachable: () => void this.end('failed', { error: 'PROVIDER_UNREACHABLE', line: 'console_lost' }),
+        onHangup: (reason) => void this.hangUp(reason),
+      },
+      logger,
+      timings.link,
+    );
+  }
+
+  /** The instructions the model is given (assembled once). */
+  instructions(): string {
+    return assembleInstructions(this.req.brief);
+  }
+
+  get isEnded(): boolean {
+    return this.ended;
+  }
+
+  /** Resolves when the call ended (the `ended` event is queued; delivery may still run). */
+  whenEnded(): Promise<void> {
+    return this.endedPromise;
+  }
+
+  /** Resolves when the call ended and the console acknowledged everything (or the link gave up). */
+  async whenDelivered(): Promise<void> {
+    await this.endedPromise;
+    await this.link.drained();
+  }
+
+  /** The tools given to the model: the console's definitions, kept only when on the fixed list, once each. */
+  private tools(): InCallToolDefinition[] {
+    const seen = new Set<string>();
+    return (this.req.model.tools ?? []).filter((t) => (IN_CALL_TOOL_NAMES as readonly string[]).includes(t.name) && !seen.has(t.name) && seen.add(t.name));
+  }
+
+  /** Dials once. Never retried, whatever happens. */
+  async start(): Promise<void> {
+    this.setStatus('dialing');
+    this.timer('ring', this.timings.ringTimeoutMs, () => {
+      if (!this.answered) void this.end('no_answer');
+    });
+    let media: MediaCall;
+    try {
+      media = await this.adapter.dial(
+        {
+          callId: this.callId,
+          to: this.req.brief.to,
+          language: this.req.brief.language,
+          telephony: this.req.telephony,
+          model: this.req.model,
+          instructions: this.instructions(),
+          tools: this.tools(),
+          ringTimeoutMs: this.timings.ringTimeoutMs,
+        },
+        this.events(),
+      );
+    } catch (e) {
+      const d = e instanceof DialError ? e : new DialError(false);
+      this.logger.log('warn', 'dial_failed', { known: d.known, how: d.how });
+      if (!d.known) await this.end('unknown', { error: 'OUTCOME_UNKNOWN' });
+      else if (d.how === 'busy') await this.end('busy');
+      else if (d.how === 'no_answer') await this.end('no_answer');
+      else await this.end('failed', { error: d.how === 'not_configured' ? 'NOT_CONFIGURED' : 'CALL_FAILED' });
+      return;
+    }
+    this.media = media;
+    this.logger.log('info', 'dial_started', {});
+    // A hang-up or an end that arrived while dialling.
+    if (this.ended) await this.safe(() => media.hangUp());
+  }
+
+  private events(): MediaEvents {
+    return {
+      ringing: () => this.setStatus('ringing'),
+      answered: () => void this.onAnswered(),
+      menu: () => this.setStatus('menu'),
+      turn: (speaker, text) => this.onTurn(speaker, text),
+      voicemail: () => void this.onVoicemail(),
+      hold: (on) => this.setHold(on),
+      usage: (seconds, usd) => {
+        if (this.ended || !Number.isFinite(seconds) || seconds < 0) return;
+        this.emit({ type: 'cost', usd: usd !== null && Number.isFinite(usd) && usd >= 0 ? usd : 0, seconds });
+      },
+      toolCall: (name, args) => this.onTool(name, args),
+      closed: (how) => void this.onClosed(how),
+    };
+  }
+
+  private emit(event: CallEvent): void {
+    this.link.send({ kind: 'event', event });
+  }
+
+  private setStatus(status: CallStatus): void {
+    if (this.ended || this.status === status) return;
+    this.status = status;
+    this.emit({ type: 'status', status, at: at() });
+  }
+
+  private timer(name: string, ms: number, fn: () => void): void {
+    this.clear(name);
+    this.timers.set(name, setTimeout(fn, ms));
+  }
+
+  private clear(name: string): void {
+    const t = this.timers.get(name);
+    if (t) clearTimeout(t);
+    this.timers.delete(name);
+  }
+
+  private async safe(fn: () => Promise<void>, ms = 5_000): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([fn(), new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+    } catch {
+      // The media's error is not read.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async onAnswered(): Promise<void> {
+    if (this.ended || this.answered) return;
+    this.answered = true;
+    this.clear('ring');
+    this.setStatus('answered');
+    this.timer('call', this.req.brief.limits.maxMinutes * this.timings.minuteMs, () => void this.end('completed', { line: 'call_limit' }));
+    // Recording is off unless the owner switched it on for this call (the bytes are E64.19's).
+    if (this.req.brief.record && this.media) await this.safe(() => this.media!.startRecording());
+    if (this.pendingJoin) await this.doJoin(this.pendingJoin);
+  }
+
+  /** Removes every released secret value from a text. */
+  private scrub(text: string): string {
+    let out = text;
+    for (const b of this.released) {
+      const v = b.toString('utf8');
+      if (v) out = out.split(v).join('•••');
+    }
+    return out;
+  }
+
+  private onTurn(speaker: 'agent' | 'other', raw: string): void {
+    if (this.ended || this.transferred || typeof raw !== 'string') return;
+    const text = cap(this.scrub(raw).trim(), TURN_TEXT_MAX);
+    if (!text) return;
+    if (speaker === 'other') {
+      this.otherTurns += 1;
+      if (!this.voicemailSeen && this.otherTurns <= 2 && soundsLikeVoicemail(text)) {
+        this.emit({ type: 'turn', speaker, text, at: at() });
+        void this.onVoicemail();
+        return;
+      }
+      if (soundsLikeHold(text)) this.setHold(true);
+      else if (this.onHold) this.setHold(false);
+      else if (this.answered && !this.voicemailSeen) this.setStatus('talking');
+    }
+    this.emit({ type: 'turn', speaker, text, at: at() });
+  }
+
+  private setHold(on: boolean): void {
+    if (this.ended || this.transferred || on === this.onHold) return;
+    this.onHold = on;
+    // On hold the model is idle: no talking, the lowest cost.
+    this.media?.setIdle(on);
+    if (on) {
+      this.setStatus('on_hold');
+      this.timer('hold', this.req.brief.limits.maxHoldMinutes * this.timings.minuteMs, () => void this.end('failed', { error: 'LIMIT_REACHED', line: 'hold_limit' }));
+    } else {
+      this.clear('hold');
+      this.setStatus('talking');
+    }
+  }
+
+  private async onVoicemail(): Promise<void> {
+    if (this.ended || this.voicemailSeen) return;
+    this.voicemailSeen = true;
+    this.setStatus('voicemail');
+    if (this.req.brief.voicemail === 'leave_message' && this.media) {
+      const media = this.media;
+      await this.safe(() => media.reply(VOICEMAIL_REPLY[this.req.brief.language]), this.timings.sayTimeoutMs);
+    }
+    await this.end('voicemail');
+  }
+
+  private async onClosed(how: MediaClose): Promise<void> {
+    if (this.ended) return;
+    if (how === 'lost') return this.end('unknown', { error: 'OUTCOME_UNKNOWN' });
+    if (how === 'busy') return this.end('busy');
+    if (how === 'no_answer') return this.end(this.answered ? 'completed' : 'no_answer');
+    if (how === 'failed') return this.end('failed', { error: 'CALL_FAILED' });
+    if (this.transferred) return this.end('transferred');
+    if (this.voicemailSeen) return this.end('voicemail');
+    return this.end(this.answered ? 'completed' : 'no_answer');
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  // The in-call tools (the fixed list).
+
+  async onTool(name: string, args: unknown): Promise<string> {
+    if (this.ended) return TOOL_ANSWERS.ending;
+    const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    this.logger.log('info', 'tool_call', { tool: (IN_CALL_TOOL_NAMES as readonly string[]).includes(name) ? name : 'unknown' });
+    switch (name) {
+      case 'send_dtmf': {
+        const digits = a.digits;
+        if (typeof digits !== 'string' || !DTMF_DIGITS.test(digits)) return TOOL_ANSWERS.badDigits;
+        if (!this.media) return TOOL_ANSWERS.refused;
+        await this.media.sendDtmf(digits);
+        return TOOL_ANSWERS.pressed;
+      }
+      case 'send_dtmf_secret':
+        return this.sendSecret(a.label);
+      case 'transfer_to_owner': {
+        if (!this.req.brief.transferNumber || this.req.brief.onOutOfBrief === 'call_back') return TOOL_ANSWERS.transferUnavailable;
+        const reason = typeof a.reason === 'string' ? cap(a.reason.replace(/[\r\n]+/g, ' ').trim(), TRANSFER_REASON_MAX) : '';
+        this.link.send({ kind: 'transfer_request', reason: this.scrub(reason) || 'outside_the_brief' });
+        return TOOL_ANSWERS.transferAsked;
+      }
+      case 'end_call': {
+        const outcome = (END_CALL_OUTCOMES as readonly string[]).includes(a.outcome as string) ? (a.outcome as CallOutcome) : 'completed';
+        void this.end(outcome, outcome === 'failed' ? { error: 'CALL_FAILED' } : {});
+        return TOOL_ANSWERS.ending;
+      }
+      case 'report': {
+        const key = a.key;
+        const value = a.value;
+        if (typeof key !== 'string' || !REPORT_KEY.test(key) || typeof value !== 'string' || !value.trim() || this.reports >= REPORTS_MAX) return TOOL_ANSWERS.refused;
+        this.reports += 1;
+        this.link.send({ kind: 'report', key, value: cap(this.scrub(value.trim()), REPORT_VALUE_MAX) });
+        return TOOL_ANSWERS.recorded;
+      }
+      default:
+        return TOOL_ANSWERS.refused;
+    }
+  }
+
+  private async sendSecret(label: unknown): Promise<string> {
+    if (typeof label !== 'string' || !this.req.brief.secretLabels.includes(label) || !this.media) return TOOL_ANSWERS.secretUnavailable;
+    const requestId = randomUUID();
+    const answer = new Promise<Buffer | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.secretWaits.delete(requestId);
+        resolve(null);
+      }, this.timings.secretTimeoutMs);
+      this.secretWaits.set(requestId, { resolve, timer });
+    });
+    this.link.send({ kind: 'secret_request', requestId, label });
+    const digits = await answer;
+    if (!digits || this.ended) {
+      digits?.fill(0);
+      this.logger.log('info', 'secret_not_released', {});
+      return TOOL_ANSWERS.secretUnavailable;
+    }
+    this.released.push(digits);
+    try {
+      await this.media.sendDtmf(digits.toString('utf8'));
+    } catch {
+      return TOOL_ANSWERS.secretUnavailable;
+    }
+    this.logger.log('info', 'secret_sent_as_tones', { digits: digits.length });
+    return TOOL_ANSWERS.entered;
+  }
+
+  /** `/secret`: the console's answer to one request. False when no such request is waiting. */
+  answerSecret(requestId: string, digits: string | null): boolean {
+    const w = this.secretWaits.get(requestId);
+    if (!w) return false;
+    this.secretWaits.delete(requestId);
+    clearTimeout(w.timer);
+    w.resolve(digits !== null && DTMF_DIGITS.test(digits) ? Buffer.from(digits, 'utf8') : null);
+    return true;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  // The console's commands.
+
+  /** `/join`: only the brief's transfer number. Before the answer it waits for it. */
+  async join(number: string): Promise<boolean> {
+    if (this.ended || this.transferred || !E164.test(number) || number !== this.req.brief.transferNumber) return false;
+    if (!this.answered || !this.media) {
+      this.pendingJoin = number;
+      return true;
+    }
+    return this.doJoin(number);
+  }
+
+  private async doJoin(number: string): Promise<boolean> {
+    this.pendingJoin = null;
+    if (!this.media || this.ended) return false;
+    this.setStatus('transferring');
+    try {
+      await this.media.transfer(number);
+    } catch {
+      this.logger.log('warn', 'transfer_failed', {});
+      this.setStatus('talking');
+      return false;
+    }
+    // From here the call is the owner's: no transcript, no model.
+    this.transferred = true;
+    this.clear('hold');
+    this.media.setIdle(true);
+    return true;
+  }
+
+  /** `/hangup` (or a hang-up piggybacked on an acknowledgement): at once, no closing line. */
+  async hangUp(reason: HangUpReason): Promise<void> {
+    if (this.ended) return;
+    this.hungUpBy = reason;
+    await this.end(reason === 'stopped' ? 'stopped' : this.transferred ? 'transferred' : 'completed');
+  }
+
+  /** Ends the call once: an optional closing line, the hang-up, then `ended`. */
+  async end(outcome: CallOutcome, opts: { error?: EndError; line?: ClosingLine } = {}): Promise<void> {
+    if (this.ended) return;
+    this.ended = true;
+    for (const name of [...this.timers.keys()]) this.clear(name);
+    for (const [id, w] of this.secretWaits) {
+      clearTimeout(w.timer);
+      w.resolve(null);
+      this.secretWaits.delete(id);
+    }
+    const media = this.media;
+    if (media) {
+      if (opts.line && this.answered && !this.transferred) await this.safe(() => media.say(CLOSING_LINES[this.req.brief.language][opts.line!]), this.timings.sayTimeoutMs);
+      await this.safe(() => media.hangUp());
+    }
+    this.status = 'ended';
+    this.emit({ type: 'status', status: 'ended', at: at() });
+    this.emit({ type: 'ended', outcome, at: at(), ...(opts.error && (outcome === 'failed' || outcome === 'unknown') ? { error: opts.error } : {}) });
+    this.logger.log('info', 'call_ended', { outcome, by: this.hungUpBy ?? 'call', error: opts.error ? opts.error.toLowerCase() : null });
+    for (const b of this.released) b.fill(0);
+    this.released = [];
+    this.link.callEnded();
+    this.resolveEnded();
+  }
+
+  /** The worker is shutting down: end the call (outcome not known to the console otherwise) and stop delivery. */
+  async abort(): Promise<void> {
+    await this.end('unknown', { error: 'OUTCOME_UNKNOWN' });
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([this.link.drained(), new Promise<void>((resolve) => (timer = setTimeout(resolve, 2_000)))]);
+    clearTimeout(timer);
+    this.link.close();
+  }
+}
