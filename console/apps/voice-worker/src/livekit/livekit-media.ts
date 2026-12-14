@@ -1,0 +1,297 @@
+// The real media adapter: LiveKit (E64.9, #1512). TYPED AGAINST THE DOCUMENTED API of the pinned packages (`livekit-server-sdk`
+// 2.20.2, `@livekit/rtc-node` 1.2.4, `@livekit/agents` and `@livekit/agents-plugin-openai` 1.12.0) and type-checked here, but NOT yet
+// run against a LiveKit server or a real call: there is no LiveKit or Telnyx account in the build environment. The owner's first real
+// calls (the PR's "Owner testing", the spike E64.3, #1506) confirm or correct it. Everything a rule depends on is in the core
+// (`call.ts`), which the tests drive through the fake adapter; this file only carries audio and reports what it saw.
+//
+// One call:
+//   1. a room `hexactra-call-<callId>` (RoomServiceClient), the agent joins it (`@livekit/rtc-node` Room, a token it mints);
+//   2. an `AgentSession` with the OpenAI Live model (`GPTLiveModel`: the model, voice and key from the console's session config; the
+//      in-call tools registered from the console's definitions, each calling back into the core); no LiveKit Cloud recording;
+//   3. ONE `createSipParticipant` to the number, through the console's trunk (address, caller number, SIP login if any) given as a
+//      per-call outbound configuration; never retried. A SIP status ends it as busy / no answer / failed; anything else is `lost`;
+//   4. keypad tones with `publishDtmf`; Join (E64.12) dials the owner's number into the same room (`createSipParticipant`, waiting until
+//      answered, ringing at most the worker's 30 seconds) while the agent stays on the line: a WARM transfer. Once the owner answered,
+//      the agent leaves (`leave`: the AgentSession closes, so no transcript and no model cost; the agent's room connection stays,
+//      subscribed to nothing, only to see a party leave, and then deletes the room, which ends the other leg). The spike lists
+//      `SipClient.transferSipParticipant` (a cold SIP REFER of the callee to the owner's number) as the other documented way; it is not
+//      used: a REFER drops the call from LiveKit before the owner answers, so a no-answer could not come back to the agent, and it depends
+//      on the trunk accepting REFER. The owner's real calls confirm the warm way;
+//   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
+//   6. hang-up deletes the room, which ends every leg at once;
+//   7. Listen in (E64.13): a hidden, subscribe-only room token per listener (`listen-token.ts`), 2 minutes to connect; at the transfer
+//      point of a Join every listener is removed from the room (`dropListeners`), and deleting the room at the end removes the rest.
+//   8. recording (E64.19, only when the core asks, after the announcement): the agent's own published audio track and the callee's
+//      track, each read as 16 kHz mono PCM (`AudioStream`), mixed by rtc-node's `AudioMixer` in 100 ms blocks and written to the core's
+//      sink. The worker records itself, NOT through LiveKit Egress: Egress uploads to a cloud bucket with its own storage credentials,
+//      and call audio must reach the console only by the call's short-lived recording handle. The owner's leg (Join) and
+//      a listener (subscribe-only, publishes nothing) are never mixed in: only the callee's track and the agent's own.
+import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
+import { llm, voice } from '@livekit/agents';
+import * as openai from '@livekit/agents-plugin-openai';
+import { AccessToken, RoomServiceClient, SipCallError, SipClient } from 'livekit-server-sdk';
+
+import type { Logger } from '../log';
+import { CALL_AUDIO } from '../contract';
+import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
+import { mintListenToken } from './listen-token';
+
+export interface LiveKitConfig {
+  /** `wss://<project>.livekit.cloud` or a self-hosted server. */
+  url: string;
+  apiKey: string;
+  apiSecret: string;
+}
+
+const CALLEE = 'callee';
+const OWNER = 'owner';
+const AGENT = 'hexactra-agent';
+/** The keypad's DTMF event codes (RFC 4733). */
+const DTMF_CODE: Record<string, number> = { '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '*': 10, '#': 11 };
+
+const httpUrl = (url: string) => url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+
+/** How a failed dial ended, from its SIP status. */
+function dialEnd(e: unknown): 'busy' | 'no_answer' | 'failed' | 'lost' {
+  if (!(e instanceof SipCallError)) return 'lost';
+  const code = e.sipStatusCode;
+  if (code === 486 || code === 600) return 'busy';
+  if (code === 408 || code === 480 || code === 487) return 'no_answer';
+  return typeof code === 'number' ? 'failed' : 'lost';
+}
+
+export class LiveKitMedia implements MediaAdapter {
+  constructor(
+    private readonly config: LiveKitConfig | null,
+    private readonly logger: Logger,
+  ) {}
+
+  ready(): boolean {
+    return !!this.config;
+  }
+
+  async dial(req: DialRequest, events: MediaEvents): Promise<MediaCall> {
+    const cfg = this.config;
+    if (!cfg) throw new DialError(true, 'not_configured');
+    const roomName = `hexactra-call-${req.callId}`;
+    const rooms = new RoomServiceClient(httpUrl(cfg.url), cfg.apiKey, cfg.apiSecret);
+    const sip = new SipClient(httpUrl(cfg.url), cfg.apiKey, cfg.apiSecret);
+    let closed = false;
+    const close = (how: Parameters<MediaEvents['closed']>[0]) => {
+      if (closed) return;
+      closed = true;
+      events.closed(how);
+    };
+
+    let left = false;
+    // Nothing has reached the phone network until createSipParticipant below: any failure up to there is known.
+    let room: Room;
+    let session: voice.AgentSession;
+    try {
+      // The agent, the callee, the owner on a Join and a few listeners (E64.13).
+      await rooms.createRoom({ name: roomName, emptyTimeout: 60, maxParticipants: 8 });
+      const token = new AccessToken(cfg.apiKey, cfg.apiSecret, { identity: AGENT, ttl: '6h' });
+      token.addGrant({ room: roomName, roomJoin: true, canPublish: true, canSubscribe: true });
+      room = new Room();
+      await room.connect(cfg.url, await token.toJwt(), { autoSubscribe: true, dynacast: false });
+
+      const delegation = req.model.options?.delegation;
+      const responsesModel = req.model.options?.responsesModel;
+      const model = new openai.realtime.GPTLiveModel({
+        model: req.model.model,
+        ...(req.model.voice ? { voice: req.model.voice } : {}),
+        apiKey: req.model.apiKey,
+        ...(delegation === 'responses' || delegation === 'client' ? { delegation } : {}),
+        ...(typeof responsesModel === 'string' && responsesModel ? { responsesOptions: { model: responsesModel } } : {}),
+      });
+      const tools = Object.fromEntries(
+        req.tools.map((t) => [
+          t.name,
+          llm.tool({
+            description: t.description,
+            parameters: t.parameters as never,
+            execute: async (args: unknown) => events.toolCall(t.name, args),
+          }),
+        ]),
+      );
+      const agent = new voice.Agent({ instructions: req.instructions, tools });
+      session = new voice.AgentSession({ llm: model });
+      session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev) => {
+        if (ev.isFinal) events.turn('other', ev.transcript);
+      });
+      session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
+        const item = ev.item as { type?: string; role?: string; textContent?: string };
+        if (item.type === 'message' && item.role === 'assistant' && item.textContent) events.turn('agent', item.textContent);
+      });
+      // The session closing by itself is a lost call; closing it ourselves after a transfer (`leave`) is not.
+      session.on(voice.AgentSessionEventTypes.Close, () => {
+        if (!left) close('lost');
+      });
+      // Recording is the worker's own (E64.19), never LiveKit Cloud's session recording.
+      // `room` is the CommonJS build of rtc-node; the agents package names the ES module build of the same class.
+      await session.start({ agent, room: room as never, record: false });
+    } catch {
+      this.logger.log('error', 'livekit_setup_failed', {});
+      await rooms.deleteRoom(roomName).catch(() => undefined);
+      throw new DialError(true, 'failed');
+    }
+
+    room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
+      if (p.identity === CALLEE) close('remote_hangup');
+      // After the agent left, the owner hanging up ends the call for the other party too.
+      else if (p.identity === OWNER && left) close('remote_hangup');
+    });
+
+    const trunk = {
+      hostname: req.telephony.trunkAddress,
+      ...(req.telephony.auth.kind === 'sip_login' ? { authUsername: req.telephony.auth.username, authPassword: req.telephony.auth.password } : {}),
+    };
+    const dialOne = (number: string, identity: string, ringMs: number) =>
+      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false }, trunk as never);
+
+    // THE dial. Never retried.
+    events.ringing();
+    const answeredAt = { t: 0 };
+    void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
+      () => {
+        answeredAt.t = Date.now();
+        events.answered();
+        // LiveKit's answering-machine detection (`voice.AMD`, documented for Node): a voicemail greeting or a menu. Its failure
+        // changes nothing: the core's phrase lists (`detect.ts`) still apply.
+        void (async () => {
+          try {
+            const amd = new voice.AMD(session, { participantIdentity: CALLEE });
+            const done = await amd.execute();
+            const c = String(done.category);
+            if (c === 'machine-vm' || c === 'machine-unavailable') events.voicemail();
+            else if (c === 'machine-ivr') events.menu();
+          } catch {
+            this.logger.log('warn', 'amd_unavailable', {});
+          }
+        })();
+      },
+      (e: unknown) => close(dialEnd(e)),
+    );
+    const usage = setInterval(() => {
+      if (answeredAt.t) events.usage(Math.round((Date.now() - answeredAt.t) / 1000), null);
+    }, 10_000);
+
+    let mixer: AudioMixer | null = null;
+    const stopRecording = async () => {
+      const m = mixer;
+      mixer = null;
+      await m?.aclose().catch(() => undefined);
+    };
+    const audioTrack = (pubs: Map<string, { kind?: TrackKind; track?: Track }> | undefined): Track | null => {
+      for (const p of pubs?.values() ?? []) if (p.kind === TrackKind.KIND_AUDIO && p.track) return p.track;
+      return null;
+    };
+
+    let hungUp = false;
+    // Every listener identity minted, with the time its token stops being accepted at connect.
+    const listeners = new Map<string, number>();
+    let listenSweep: NodeJS.Timeout | null = null;
+    const removeListeners = () => Promise.all([...listeners.keys()].map((id) => rooms.removeParticipant(roomName, id).catch(() => undefined)));
+    return {
+      say: async (text) => {
+        await session.generateReply({ instructions: `Say exactly this sentence and nothing else: "${text.replace(/"/g, "'")}"` }).waitForPlayout();
+      },
+      reply: async (instruction) => {
+        await session.generateReply({ instructions: instruction }).waitForPlayout();
+      },
+      sendDtmf: async (digits) => {
+        for (const d of digits) {
+          await room.localParticipant!.publishDtmf(DTMF_CODE[d]!, d);
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      },
+      transfer: async (number, timeoutMs) => {
+        try {
+          await dialOne(number, OWNER, timeoutMs);
+        } catch (e) {
+          // Not answered, declined or failed: the owner's leg is removed if it is still ringing; the agent comes back.
+          await rooms.removeParticipant(roomName, OWNER).catch(() => undefined);
+          throw e;
+        }
+      },
+      leave: async () => {
+        if (left) return;
+        left = true;
+        // Nothing is recorded once the agent leaves (the core stopped it at the transfer already; this is the backstop).
+        await stopRecording();
+        // The model leaves: no more transcript, no more model cost. The room (and both phone legs) stays.
+        await session.close().catch(() => undefined);
+        try {
+          for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) pub.setSubscribed(false);
+        } catch {
+          // Nothing to unsubscribe from.
+        }
+      },
+      setIdle: (idle) => {
+        try {
+          if (idle) {
+            session.pauseReplyAuthorization();
+            void session.interrupt({ force: true });
+          } else session.resumeReplyAuthorization();
+        } catch {
+          // The session may be closing.
+        }
+      },
+      listen: async (ttlSeconds) => {
+        const { identity, token } = await mintListenToken(cfg.apiKey, cfg.apiSecret, roomName, ttlSeconds);
+        const expiresAt = Date.now() + ttlSeconds * 1000;
+        listeners.set(identity, expiresAt);
+        return { url: cfg.url, token, expiresAt: new Date(expiresAt).toISOString() };
+      },
+      dropListeners: async () => {
+        await removeListeners();
+        // A token minted before the transfer point may still connect until it expires: it is removed again every few seconds until then.
+        const last = Math.max(0, ...listeners.values());
+        if (listenSweep || last <= Date.now()) return;
+        listenSweep = setInterval(() => {
+          if (Date.now() > last + 5_000 || hungUp) {
+            if (listenSweep) clearInterval(listenSweep);
+            listenSweep = null;
+            return;
+          }
+          void removeListeners();
+        }, 3_000);
+        listenSweep.unref();
+      },
+      startRecording: async (sink) => {
+        if (mixer) return;
+        const callee = [...room.remoteParticipants.values()].find((p) => p.identity === CALLEE);
+        const theirs = audioTrack(callee?.trackPublications);
+        const ours = audioTrack(room.localParticipant?.trackPublications);
+        if (!theirs || !ours) throw new Error('no audio track to record');
+        const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10 });
+        m.addStream(new AudioStream(theirs, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        m.addStream(new AudioStream(ours, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        mixer = m;
+        void (async () => {
+          try {
+            for await (const frame of m) {
+              if (mixer !== m) break;
+              sink.write(Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength));
+            }
+          } catch {
+            this.logger.log('warn', 'recording_stream_failed', {});
+          }
+        })();
+      },
+      stopRecording,
+      hangUp: async () => {
+        if (hungUp) return;
+        hungUp = true;
+        left = true;
+        closed = true;
+        clearInterval(usage);
+        await stopRecording();
+        if (listenSweep) clearInterval(listenSweep);
+        await rooms.deleteRoom(roomName).catch(() => undefined);
+        await session.close().catch(() => undefined);
+        await room.disconnect().catch(() => undefined);
+      },
+    };
+  }
+}

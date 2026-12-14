@@ -55,6 +55,8 @@ const BEFORE: readonly Card[] = [
   ['/admin/settings/telemetry/explorer', 'telemetry:query', 'telemetry'],
   ['/admin/settings/telemetry/dashboard', 'telemetry:query', 'telemetry'],
   ['/admin/settings/factory-reset', 'system:factory_reset', undefined],
+  // Added after the regrouping: Voice (E64.15, #1518), in Features.
+  ['/admin/settings/voice', 'system_settings:read', undefined],
 ];
 
 const key = ([path, permission, feature]: Card) => `${path} ${JSON.stringify(permission)} ${feature ?? '-'}`;
@@ -87,7 +89,7 @@ describe('Administration groups (E63.6, #1499)', () => {
     ['Setup', ['/admin/settings/fabric', '/admin/settings/connections', '/admin/settings/web-search', '/admin/settings/storage', '/admin/settings/email', '/admin/settings/notifications', '/admin/settings/push', '/admin/settings/ai', '/admin/settings/ai/models', '/admin/settings/ai/organization-keys', '/admin/settings/setup']],
     ['Limits', ['/admin/settings/agent-ceilings', '/admin/settings/ai-app-limits', '/admin/settings/agent-pricing', '/admin/settings/agent-model-tiers']],
     ['Retention', ['/admin/settings/run-history', '/admin/settings/run-recordings', '/admin/settings/request-history', '/admin/settings/agent-files']],
-    ['Features', ['/admin/settings/kgraph', '/admin/settings/skills', '/admin/settings/decision-model', '/admin/settings/secrets']],
+    ['Features', ['/admin/settings/kgraph', '/admin/settings/skills', '/admin/settings/decision-model', '/admin/settings/secrets', '/admin/settings/voice']],
     ['Reports', ['/admin/settings/usage', '/admin/runs/analytics', '/admin/settings/benchmarks', '/admin/settings/ai/usage']],
   ] as const)('%s holds its cards, in order', (label, paths) => {
     expect(ADMIN_SECTIONS.find((s) => s.label === label)?.cards.map((c) => c.path)).toEqual(paths);

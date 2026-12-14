@@ -36,6 +36,8 @@ import { useTaskDeliveries } from '../deliveries/useTaskDeliveries';
 import { SwitchedOnTools } from '../taskConnections/AccountsSection';
 import { switchedOnSummary } from '../taskConnections/model';
 import { CollapsedSection } from '../taskForm/CollapsedSection';
+import { PhoneCallsSection } from '../taskForm/PhoneCallsSection';
+import { usePhoneEnabled } from '../phone/usePhoneEnabled';
 import { AllowedSitesInput } from './AllowedSitesInput';
 import { MachinePicker } from './MachinePicker';
 import { ProfilePicker } from './ProfilePicker';
@@ -199,6 +201,8 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
 
   const [form, setForm] = useState<FormState>(() => initialState(initial));
   const savedLogins = useSavedLoginsAvailability();
+  // The Phone calls section (E64.16) only while the owner's phone is switched on; hidden, the task's phone fields are kept as they are.
+  const phoneEnabled = usePhoneEnabled();
   const update = (change: Partial<FormState>) => setForm((f) => ({ ...f, ...change }));
   const { fields, rows, errors, saving } = form;
   /** Change task fields; a field's message goes when the field changes. */
@@ -299,7 +303,7 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
   }
   const required = Boolean(fields.name.trim() && fields.goal.trim()) && synced.errors.length === 0;
   const outputErrors = Object.keys(local).some((k) => k === 'outputs' || k.startsWith('output:'));
-  const blocked = saving !== null || !required || Boolean(local.profile) || Boolean(local.allowedDomains) || outputErrors || invalid.size > 0 || (mode === 'edit' && !dirty);
+  const blocked = saving !== null || !required || Boolean(local.profile) || Boolean(local.allowedDomains) || outputErrors || (phoneEnabled && Boolean(local.allowedNumbers || local.phoneInstructions)) || invalid.size > 0 || (mode === 'edit' && !dirty);
   const busy = saving !== null;
   const activeRows = rows.filter((r) => !r.removed);
   const savedById = useMemo(() => new Map((savedSchedules ?? []).map((s) => [s.id, s])), [savedSchedules]);
@@ -573,6 +577,7 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
               memories={memories}
               errors={Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith('param:')).map(([k, v]) => [k.slice(6), v]))}
               disabled={busy}
+              phoneEnabled={phoneEnabled}
             />
           </Section>
         )}
@@ -739,6 +744,19 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
             </FormHelperText>
           </Box>
         </Section>
+
+        {phoneEnabled && (
+          <Section title="Phone calls" id={`${uid}-phone`} anchor="phone">
+            <PhoneCallsSection
+              recordCalls={fields.recordCalls}
+              phoneInstructions={fields.phoneInstructions}
+              allowedNumbers={fields.allowedNumbers}
+              onChange={setFields}
+              disabled={busy}
+              errors={{ allowedNumbers: errors.allowedNumbers ?? local.allowedNumbers, phoneInstructions: errors.phoneInstructions ?? local.phoneInstructions }}
+            />
+          </Section>
+        )}
 
         <Section title="Schedule" id={`${uid}-schedule`} anchor="schedule">
           {errors.schedules && (

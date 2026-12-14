@@ -191,6 +191,8 @@ export const HIDDEN_RUN_TRIGGERS: readonly RunTrigger[] = ['benchmark'];
 export interface RunListItem extends Run {
   /** The run's task name; null for a run without a task, or whose task was deleted. */
   taskName?: string | null;
+  /** How many phone calls the run placed (E64.17): the list marks a run with one. */
+  callCount?: number;
 }
 
 /** One page of `GET /api/runs?envelope=1`. */

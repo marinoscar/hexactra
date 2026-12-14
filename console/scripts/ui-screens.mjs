@@ -45,7 +45,7 @@
 //
 // TO ADD A PAGE: append one line to ROUTES. `{task}`, `{liveRun}`,
 // `{finishedRun}`, `{chatRun}`, `{traceRun}`, `{pausedRun}`, `{pausedChat}`, `{host}`, `{question}`, `{policy}`, `{group}`, `{chat}`, `{app}`,
-// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924), `{saveSignInQuestion}` (mock only, E37.16) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
+// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{callRun}` (mock only, E64.17), `{liveCallRun}`, `{holdCallRun}` and `{joinedCallRun}` (mock only, E64.18), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924), `{saveSignInQuestion}` (mock only, E37.16) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
 // in from the account (or the fixtures). The enabled slices' routes are read
 // from apps/web/src/slices/<id>.tsx, so a new slice page needs nothing here.
 // A route's options may carry `action: async (page) => …`, run once the page
@@ -106,6 +106,25 @@ async function showFiles(page) {
   await block.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.getElementById('files')?.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
+}
+
+/** A route action (E64.17): bring the run page's calls into view; `open` presses "Show all" on the long transcript first. */
+function showCalls(open) {
+  return async (page) => {
+    const panel = page.locator('[data-testid="run-calls"]');
+    await panel.waitFor({ timeout: 5_000 });
+    if (open) await page.getByRole('button', { name: /^Show all \d+ turns$/ }).first().click({ timeout: 5_000 });
+    await panel.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+  };
+}
+
+/** A route action (E64.18): press Join on the live call (the card's button, or the run's bar on a phone), so the confirmation shows. */
+async function joinCall(page) {
+  await page.locator('[data-testid="live-call"]').waitFor({ timeout: 5_000 });
+  await page.waitForTimeout(2_500);
+  await page.getByRole('button', { name: /^Join the call/ }).first().click({ timeout: 5_000 });
+  await page.waitForTimeout(500);
 }
 
 /** A route action (#1138): give the page's file picker these files (a name and a size in bytes), then let the uploads settle. */
@@ -303,6 +322,15 @@ export const ROUTES = [
     await page.waitForTimeout(300);
   } }],
   ['admin-web-search', '/admin/settings/web-search'],
+  // Voice (E64.15, #1518): the Phone card, its Test, and the administrator's Voice page today (no call engine) and set up (mock only).
+  ['settings-connections-phone', '/settings/connections#phone', { viewport: true }],
+  ['settings-connections-phone-test', '/settings/connections#phone', { viewport: true, action: async (page) => {
+    await page.getByRole('region', { name: 'Phone' }).getByRole('button', { name: 'Test' }).click({ timeout: 5_000 });
+    await page.getByTestId('diagnostics-summary').waitFor({ timeout: 8_000 });
+    await page.waitForTimeout(300);
+  } }],
+  ['admin-voice', '/admin/settings/voice'],
+  ['admin-voice-ready', '/admin/settings/voice?state=ready', { mockOnly: true }],
   ['admin-web-search-test', '/admin/settings/web-search', { viewport: true, action: async (page) => {
     await page.getByRole('button', { name: 'Test Brave Search' }).click({ timeout: 5_000 });
     await page.getByTestId('diagnostics-summary').waitFor({ timeout: 8_000 });
@@ -365,6 +393,9 @@ export const ROUTES = [
   ['admin-ai-app-limits', '/admin/settings/ai-app-limits'],
   // Outside the shell.
   ['activate', '/activate'],
+  // The consent page (#459): a client that asked for no scope (the default four, E64.20) and one that asked for every scope (mock only: the request ids are the fixtures').
+  ['oauth-consent-default', '/oauth/consent?request=ui-consent-default', { action: consentReady, mockOnly: true }],
+  ['oauth-consent-all', '/oauth/consent?request=ui-consent-all', { action: consentReady, mockOnly: true }],
   ['oauth-error', '/oauth/error?code=client_not_allowed&host=client.example.test', { signedOut: true }],
   ['login', '/login', { signedOut: true }],
   // Task parameters (#556): the form with three, a schedule's values, the run dialog, the form card, a run's Inputs.
@@ -419,6 +450,14 @@ export const ROUTES = [
   ['task-edit-add-delivery-menu', '/tasks/{carTask}/edit', { viewport: true, action: openAddMenu }],
   ['task-connections-detail', '/tasks/{carTask}'],
   ['run-connections', '/runs/{carRun}'],
+  // Phone calls (E64.17): the Call panel after two calls (a long transcript passed to the owner, an unknown outcome), collapsed and opened.
+  ['run-calls', '/runs/{callRun}', { mockOnly: true, action: showCalls(false) }],
+  ['run-calls-transcript', '/runs/{callRun}', { mockOnly: true, action: showCalls(true) }],
+  // The live call (E64.18): talking (Hang up, Join, Listen in), on hold without a transfer number, joined by the owner, and Join's confirmation.
+  ['run-live-call', '/runs/{liveCallRun}', { mockOnly: true, action: showCalls(false) }],
+  ['run-live-call-hold', '/runs/{holdCallRun}', { mockOnly: true, action: showCalls(false) }],
+  ['run-live-call-joined', '/runs/{joinedCallRun}', { mockOnly: true, action: showCalls(false) }],
+  ['run-live-call-join', '/runs/{liveCallRun}', { mockOnly: true, action: joinCall, viewport: true }],
   ['settings-connections-details', '/settings/connections', { action: openConnectionDetails }],
   // The Knowledge Graph (E46.20, #794): the page's tabs, a procedure, a version's diff, the settings cards' pages. The task page
   // (`task-detail`), a finished run (`run-finished`) and the Inbox (`inbox`) show its control, panel and review card in the mock.
@@ -528,6 +567,16 @@ async function openConnectionDetails(page) {
   await page.getByRole('button', { name: 'What it is used for' }).first().click({ timeout: 5_000 });
   await page.getByText('Recent activity').first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(500);
+}
+
+/**
+ * The consent page: wait until `Allow` is armed (it stays disabled for the first second), then scroll to the end, so that on a phone the
+ * sticky action bar is drawn where it rests below the scopes rather than over them in the full-page picture.
+ */
+async function consentReady(page) {
+  await page.getByRole('button', { name: 'Allow' }).and(page.locator(':enabled')).waitFor({ timeout: 5_000 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
 }
 
 /** `run-trace`: scroll through the page so every lazy picture loads, then back to the top. */

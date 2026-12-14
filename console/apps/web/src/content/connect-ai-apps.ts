@@ -44,12 +44,12 @@ export interface ConnectGuide {
 export const GUIDE_CHECKED = 'docs as of 2026-11-18; not yet verified on the live client';
 
 export const CONSENT_TEXT =
-  'Your console opens a page that names the app and lists what it asks to do. "Give goals to your Hexactra agent", "Runs, tasks and schedules" and "Questions" are ticked by default. Driving a browser yourself, running JavaScript, controlling the desktop and changing agent policies are separate boxes: leave them unticked unless you need them; the app can ask again later.';
+  'Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.';
 
 export const TRY_FIRST = 'Ask it: "Use Hexactra to find the opening hours of the public library near me." It hands the goal to your agent, shows its progress and relays any question the agent asks you.';
 
 const PROMPTS: ConnectGuide['firstPrompts'] = [
-  { prompt: 'What can you do with Hexactra?', good: 'It lists giving goals to your agent, following runs, tasks and schedules, and answering the agent\'s questions. With the default boxes it does not offer to click or type in a browser itself.' },
+  { prompt: 'What can you do with Hexactra?', good: 'It says it can give Hexactra a goal (and names what your agent can use: a browser, and your mail, files or web search when they are on), follow the run, run your saved tasks and pass on the agent\'s questions. With the default boxes it does not offer to click or type in a browser itself.' },
   { prompt: 'Use Hexactra to find the opening hours of the public library in <your town>.', good: 'It starts a run, reports what the agent is doing, shows or describes a screenshot, relays a question if the agent asks one, and ends with the hours and a link to the run in your console ("Started by" names the app).' },
   { prompt: 'Which of my Hexactra tasks run on a schedule, and when do they run next?', good: 'A short list of your tasks with their next run times, read from your console; nothing is started or changed.' },
 ];

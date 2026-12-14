@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "1.268.2",
+  "version": "1.269.0",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -23,6 +23,7 @@
     "scenarios": "ts-node --transpile-only scripts/scenarios.ts",
     "scenarios:schema": "ts-node --transpile-only scripts/scenarios.ts --write-schema",
     "scenarios:live": "ts-node --transpile-only scripts/scenarios-live.ts",
+    "mcp:tool-selection": "ts-node --transpile-only scripts/mcp-tool-selection.ts",
     "benchmark:node-trial": "ts-node --transpile-only scripts/benchmark-node-trial.ts",
     "kgraph:loadtest": "node scripts/kgraph-loadtest.mjs",
     "db:compose": "platform db compose",
@@ -40,6 +41,7 @@
     "@marinoscar/hexactra-browser-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-files-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-kgraph": "0.1.0-next.0",
+    "@marinoscar/hexactra-voice-agent": "0.1.0-next.0",
     "@marinoscar/hexactra-web-agent": "0.1.0-next.0",
     "@marinoscar/platform-api": "^0.1.0-next.45",
     "@marinoscar/platform-contract": "^0.1.0-next.45",

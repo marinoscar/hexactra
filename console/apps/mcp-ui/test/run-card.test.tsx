@@ -53,6 +53,17 @@ describe('run states', () => {
     expect(screen.getByText('Book a table for two at eight')).toBeInTheDocument();
   });
 
+  it('shows the status line of a call under way (E64.18): the masked number and where it is; no audio and no Listen in', () => {
+    const call = (status: string, live: boolean) => ({ id: 'c1', to: '(•••) •••-0199', status, live, outcome: live ? null : 'completed', language: 'en', durationS: 30, summary: null, reported: {}, transcriptExcerpt: '' });
+    const m = mount({ tools: hang });
+    m.push(result('running', { progress: { calls: [call('ended', false), call('on_hold', true)] } }));
+    expect(screen.getByTestId('card-call')).toHaveTextContent('On a call to (•••) •••-0199 · On hold');
+    expect(screen.queryByRole('button', { name: /listen/i })).toBeNull();
+    expect(document.querySelector('audio')).toBeNull();
+    m.push(result('running', { progress: { calls: [call('ended', false)] } }));
+    expect(screen.queryByTestId('card-call')).toBeNull();
+  });
+
   it('shows the result, duration and cost when finished, and Run again', () => {
     const m = mount({ tools: hang });
     m.push(result('succeeded', { progress: { result: 'Booked for 20:00', elapsed_s: 100 } }));

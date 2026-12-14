@@ -30,6 +30,24 @@ import type { WebFetchService } from '../../web-search/fetch/web-fetch.service';
 import type { WebSearchService } from '../../web-search/web-search.service';
 import type { RunAgentModeService } from '../../decision-model/run-agent-mode.service';
 import type { DecisionGateBinding } from '../../decision-model/decision-gate.service';
+import type { CallsService } from '../../voice/calls/calls.service';
+import type { CallSecretsSource } from '../../voice/call-secrets';
+import type { LiveCalls } from '../../voice/calls/live-calls';
+import type { VoiceCredentials } from '../../voice/voice.auth';
+import type { VoiceProviderRegistry } from '../../voice/voice.registry';
+import type { VoiceSettingsService } from '../../voice/voice-settings.service';
+
+/** The phone (E64.10): the owner's voice settings, the providers, their keys at the moment of the call, and the writer of a run's calls. */
+export interface RunVoiceDeps {
+  settings: Pick<VoiceSettingsService, 'system' | 'combinationValid' | 'userSettings' | 'forUser' | 'costPerMinuteOf'>;
+  registry: Pick<VoiceProviderRegistry, 'getTelephony' | 'getVoiceModel' | 'getEngine'>;
+  credentials: Pick<VoiceCredentials, 'resolve'>;
+  calls: Pick<CallsService, 'start' | 'appendTurn' | 'setStatus' | 'addCost' | 'end'>;
+  /** Saved values a call may enter on the keypad (E64.11): absent, and a call lists no label (no provider binds a value to a number yet). */
+  secrets?: CallSecretsSource;
+  /** The calls under way, for the run page's Join (E64.12, `voice-join.ts`). Absent: Join answers `CALL_NOT_LIVE`. */
+  live?: Pick<LiveCalls, 'add'>;
+}
 
 export interface HostDeps {
   prisma: PrismaService;
@@ -81,6 +99,8 @@ export interface HostDeps {
   agentModes?: Pick<RunAgentModeService, 'forRunStart'> & Partial<Pick<RunAgentModeService, 'asksEveryCommit' | 'forBenchmarkTrial'>>;
   /** The decision gate (E62.9): bound through `decisionGateFor` only for a run whose snapshot says decision_model. Absent: never. */
   decisionGate?: DecisionGateBinding;
+  /** The phone (E64.10, `voice-availability.ts`, `voice-port.ts`). Absent without the voice module: no run is offered `phone_call`. */
+  voice?: RunVoiceDeps;
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number;
   /** How a busy page's wait sleeps (E58.9); a timer when absent. Tests pass one that moves the clock. */

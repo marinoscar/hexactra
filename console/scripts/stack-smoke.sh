@@ -12,7 +12,8 @@ cd "$(dirname "$0")/.."
 console=$PWD
 # The api's memory limit as a deploy applies it (`app.prod.api-memory.compose.yml`, #668): the fabric-connect step below boots a
 # second copy of the application inside the api container, and under the platform's 512M the pair is killed (exit 137, no output).
-files=(-f base.compose.yml -f prod.compose.yml -f devdb.compose.yml -f app.fabric.compose.yml -f app.prod.api-memory.compose.yml)
+# The voice worker (epic E64, `app.voice.compose.yml`) runs with its profile, so its image is built and checked here too (#1582).
+files=(-f base.compose.yml -f prod.compose.yml -f devdb.compose.yml -f app.fabric.compose.yml -f app.prod.api-memory.compose.yml -f app.voice.compose.yml)
 # CI (#1066): the image builds read and write a layer cache in the GitHub Actions cache (scripts/stack-smoke.cache.compose.yml).
 # It only changes how the images are built, never what is checked. Locally the script builds without it.
 if [ "${STACK_SMOKE_BUILD_CACHE:-0}" = 1 ]; then files+=(-f ../../scripts/stack-smoke.cache.compose.yml); fi
@@ -32,7 +33,9 @@ if [ ! -f "$env_file" ]; then
   set_var HEXACTRA_FABRIC_OPERATOR_TOKEN "$(openssl rand -hex 32)"
   # The built-in secrets store's key (#711): `deploy` generates it; the local init profile asks for it, so set it here.
   set_var SECRETS_STORE_KEY "$(openssl rand -base64 32)"
-  set_var COMPOSE_PROFILES bundled-host
+  set_var COMPOSE_PROFILES bundled-host,voice-worker
+  # The voice worker's key (E64, #1582): `deploy` generates it. No LiveKit project: the worker starts and refuses calls.
+  set_var HEXACTRA_VOICE_WORKER_KEY "$(openssl rand -hex 32)"
   set_var POSTGRES_HOST db
   # Blank, so init generates them with the CSPRNG.
   for k in JWT_SECRET COOKIE_SECRET SECRETS_ENCRYPTION_KEY; do set_var "$k" ""; done
@@ -79,6 +82,13 @@ pass "the API image reads the PDF self-test and the PDF corpus"
 [ -z "$(docker port "$(dc ps -q fabric-host)" 2>/dev/null)" ] || fail "the browser host is published"
 dc exec -T api node -e "fetch('http://fabric-control:8787/v1/health').then(r=>{if(!r.ok)process.exit(1)})" || fail "API cannot reach the fabric"
 pass "fabric unpublished, reachable from the API on the private network"
+
+# The voice worker (E64, #1582): healthy, unpublished, at the console's default worker address, and the console at the worker's
+# default callback address (http://api:3000).
+[ -z "$(docker port "$(dc ps -q voice-worker)" 2>/dev/null)" ] || fail "the voice worker is published"
+dc exec -T api node -e "fetch('http://voice-worker:8080/health').then(r=>{if(!r.ok)process.exit(1)},()=>process.exit(1))" || fail "API cannot reach the voice worker"
+dc exec -T voice-worker node -e "fetch('http://api:3000/api/health').then(r=>{if(!r.ok)process.exit(1)},()=>process.exit(1))" || fail "the voice worker cannot reach the API"
+pass "voice worker healthy and unpublished; it and the API reach each other at the default addresses"
 
 token=$(grep '^HEXACTRA_FABRIC_OPERATOR_TOKEN=' ../../infra/compose/.env 2>/dev/null | cut -d= -f2- || true)
 [ -n "$token" ] || token=$(grep '^HEXACTRA_FABRIC_OPERATOR_TOKEN=' .env | cut -d= -f2-)

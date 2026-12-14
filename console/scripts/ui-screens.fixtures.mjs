@@ -35,6 +35,12 @@ export const IDS = {
   // Connections in the console (E39.10, #607): a task with accounts and four deliveries, a run an email started, an approval card per kind.
   carTask: '11111111-1111-4111-8111-11111111111b',
   carRun: '3333333c-3333-4333-8333-333333333333',
+  // Phone calls (E64.17): a run that placed two calls, one passed to the owner after a long transcript, one of unknown outcome.
+  callRun: '3333333d-3333-4333-8333-333333333333',
+  // The live call (E64.18): talking with Join and Listen in offered; on hold without a transfer number; joined by the owner.
+  liveCallRun: '3333333e-3333-4333-8333-333333333333',
+  holdCallRun: '3333333f-3333-4333-8333-333333333333',
+  joinedCallRun: '33333340-3333-4333-8333-333333333333',
   // The memory `GET /memories` lists as "My wife".
   memory: 'a1000000-0000-4000-8000-000000000001',
   // Benchmarks (E44.5, #743): a completed one with three policies, the running one, and the baseline it is compared with.
@@ -354,7 +360,7 @@ const listRun = (n, status, extra = {}) => {
 const runRows = [
   { ...runs[0], taskName: 'Check fare', startedAt: iso(-600_000) },
   { ...runs[1], taskName: 'Check fare', startedAt: iso(-900_000), costUsd: 0.4 },
-  listRun(1, 'succeeded', { stopReason: 'finished', result: 'Held the 9:00 fare.', costUsd: 0.31, trigger: 'schedule' }),
+  listRun(1, 'succeeded', { stopReason: 'finished', result: 'Held the 9:00 fare.', costUsd: 0.31, trigger: 'schedule', callCount: 1 }),
   listRun(2, 'failed', { stopReason: 'budget_cost', costUsd: 2.01, trigger: 'schedule', policy: { id: IDS.policy, name: 'Careful shopping with a rather long policy name', version: 3, source: 'task', builtin: false } }),
   listRun(3, 'failed', { stopReason: 'stalled', costUsd: 0.74, costKnown: false, trigger: 'mcp', origin: 'mcp', client: { id: IDS.app, name: 'chatgpt.com', verified: true } }),
   listRun(4, 'cancelled', { stopReason: 'cancelled', costUsd: null, trigger: 'api', origin: 'cli' }),
@@ -420,6 +426,38 @@ const schedulePreview = (_url, body) => {
   return { valid: true, cron, timezone: body?.timezone ?? 'Etc/UTC', description, next: Array.from({ length: body?.count ?? 5 }, (_, i) => `${iso((i + 1) * 86_400_000).slice(0, 10)}T09:00:00.000Z`), intervalSeconds: 86_400 };
 };
 
+// The OAuth consent page (#459; the lean default of E64.20, #1523): what `GET /api/oauth/requests/:id` returns for a client that asked for
+// no scope (the default four) and for one that asked for every scope the deployment offers (the Knowledge Graph's are off by default, so
+// not shown). The titles and sentences are those of `apps/api/src/mcp/mcp.scopes.ts`, in its consent order: keep them in step with it.
+const CONSENT_SCOPES = [
+  ['runs:read', 'See your runs and tasks', 'See your runs, how they are going and what they found, and the tasks you saved.', 'low', true],
+  ['runs:write', 'Give goals to your Hexactra agent, start and stop runs', 'Give goals to your Hexactra agent, run your tasks, and stop runs. It can follow the runs it starts.', 'low', true],
+  ['inbox:read', 'See questions your agent is waiting on', 'See the questions your agent is waiting on and whether they were answered.', 'low', true],
+  ['inbox:write', 'Ask you questions and pass on answers you give in the chat', 'Ask you questions on behalf of an agent, and pass on the answers you give in the chat. Secrets are only ever answered on the console.', 'low', true],
+  ['runs:analyze', 'Analyse your runs and tasks', "Export a run's trace, read its diagnostics and your run statistics, check a task's consistency, read improvement proposals and follow batches.", 'low', false],
+  ['schedules:read', 'See your schedules', 'See the schedules of your tasks and check when a schedule would run.', 'low', false],
+  ['policies:read', 'See your agent policies', 'See the agent policies you can use (spending limits and model choices) and export them.', 'low', false],
+  ['fleet:read', 'See your machines', 'See the machines your agent runs browsers on, and whether they are online.', 'low', false],
+  ['usage:read', 'See your AI usage and cost', 'See how many AI tokens your account used and what they cost, by day, month and model.', 'low', false],
+  ['tasks:write', 'Create and change tasks and schedules', 'Create and change your tasks, add, pause and resume their schedules, and run a task over a list of values.', 'low', false],
+  ['files:manage', 'See and delete the files your agent holds', 'See the names, sizes and sources of the files your Hexactra agent holds, and delete them. It can never read, download or add a file.', 'elevated', false],
+  ['browser:drive', 'Control a browser on your machines directly, step by step', 'Open a browser on your machines and click, type, scroll, read pages and take screenshots, step by step.', 'elevated', false],
+  ['browser:evaluate', 'Run JavaScript in pages you are signed in to', 'Run any JavaScript in the pages of your browsers, with your sign-ins. Needs browser control as well.', 'high', false],
+  ['desktop:control', 'Control the whole desktop of your machines (mouse, keyboard, screen)', 'See the whole screen of your machines and use their mouse and keyboard, outside the browser too. Needs browser control as well.', 'high', false],
+  ['policies:write', 'Change spending limits and model choices for your agent', 'Create, change and import agent policies (spending limits and model choices) and choose your default policy.', 'high', false],
+];
+const consentRequest = (id, all) => ({
+  id,
+  client: { name: 'Assistant X', host: 'client.example.test', logoUri: null, kind: 'cimd', firstSeenAt: iso(-60_000), isNewToDeployment: true },
+  redirectHost: 'client.example.test',
+  isLoopbackRedirect: false,
+  resource: { id: 'mcp', name: 'Hexactra agent tools' },
+  scopes: CONSENT_SCOPES.filter(([, , , , required]) => all || required).map(([scope, title, description, risk, required]) => ({ id: scope, title, description, risk, grantable: true, required, alreadyGranted: false })),
+  offlineAccess: all,
+  organizations: [],
+  expiresAt: iso(10 * 60_000),
+});
+
 // Connected AI apps (#464).
 const appLimits = { policyId: null, allowedPolicyIds: [], allowedDomains: ['shop.example.test'], maxConcurrentRuns: 2, dailyRunLimit: 50, dailyCostLimitUsd: 5, confirmPurchases: true, paused: false };
 const connectedApps = [
@@ -427,7 +465,7 @@ const connectedApps = [
     clientId: IDS.app, grantId: '99999998-9999-4999-8999-999999999999', name: 'chatgpt.com', displayName: 'ChatGPT', selfName: 'ChatGPT', host: 'chatgpt.com', logoUri: null, verified: true, removed: false,
     connectedAt: iso(-12 * 86_400_000), lastUsedAt: iso(-3_600_000),
     scopes: [
-      { id: 'runs:read', label: 'See runs', consent: 'See your runs, tasks, schedules and machines', risk: 'low' },
+      { id: 'runs:read', label: 'See runs', consent: 'See your runs and tasks', risk: 'low' },
       { id: 'runs:write', label: 'Delegate', consent: 'Give goals to your Hexactra agent, start and stop runs', risk: 'low' },
       { id: 'inbox:read', label: 'Inbox', consent: 'See questions your agent is waiting on', risk: 'low' },
       { id: 'browser:drive', label: 'Drive browser', consent: 'Control a browser on your machines directly, step by step', risk: 'elevated' },
@@ -851,6 +889,8 @@ export const RESPONSES = {
   'GET /agent-policies/model-tiers/effective': { policy: null, tiers: { fast: effectiveTier('provider-a:model-small'), standard: effectiveTier('provider-a:model-mid'), frontier: effectiveTier('provider-a:model-large-2026') } },
   'GET /fabric/connection': { url: 'http://fabric-control:8787', tokenSet: true, source: 'settings', updatedAt: iso(-86_400_000) },
   'GET /connected-apps': connectedApps,
+  'GET /oauth/requests/ui-consent-default': consentRequest('ui-consent-default', false),
+  'GET /oauth/requests/ui-consent-all': consentRequest('ui-consent-all', true),
   // Memories (#551): a person, an account suggested by the agent, a preference and an archived fact.
   'GET /memories': (url) => (url.searchParams.get('status') === 'all' ? memories : memories.filter((m) => m.status === 'active')),
   // Skills (#1008).
@@ -1571,4 +1611,123 @@ Object.assign(RESPONSES, {
   'POST /web-search/search': { provider: 'brave', hits: [{ title: 'Opening hours of the city library', url: 'https://library.example.test/hours', snippet: '' }, { title: '', url: 'https://a-very-long-host-name-for-narrow-screens.example.test/a/long/path/to/a/page?with=a&query=string', snippet: '' }], answer: null },
 });
 
-export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };
+// Voice (E64.15, #1518): the owner's Phone card (shown: the administrator set voice up) and the administrator's Voice page. Without
+// `?state=ready` the page is what this console has today: no call engine, so no valid combination ("No call engine is available yet").
+const PHONE_DEFAULTS = {
+  en: 'You are an AI assistant making this call on my behalf.\nAt the start of the call, say that you are an AI assistant calling for me, then say why you are calling.\nBe polite, brief and clear. Speak naturally and let the other person finish.\nStay on the goal of the call. If you are asked whether you are a person or a recording, say that you are an AI assistant.\nBefore you hang up, repeat back anything that was agreed, such as a date, an amount or a confirmation number.',
+  es: 'Eres un asistente de inteligencia artificial (IA) que hace esta llamada en mi nombre.',
+};
+const voiceTelnyx = {
+  kind: 'telephony', id: 'telnyx', label: 'Telnyx', credential: 'api_key', hosts: ['api.telnyx.com', 'sip.telnyx.com'], keyRef: { service: 'voice', name: 'telephony_telnyx' },
+  defaultEstimatedCostPerMinuteUsd: 0.007, costPerMinuteUsd: null,
+  fields: [
+    { name: 'callerNumber', label: 'Caller number', help: 'The number calls come from: a number on your Telnyx account, in the +1 form.', pattern: '^\\+[1-9]\\d{7,14}$', maxLength: 16, required: true, placeholder: '+15550100199', value: '+15550100199' },
+    { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: '^\\d{1,30}$', maxLength: 30, required: false, placeholder: null, value: null },
+  ],
+};
+const voiceOpenAi = {
+  kind: 'voice_model', id: 'openai', label: 'OpenAI', credential: 'ai_service', hosts: ['api.openai.com'], keyRef: { service: 'voice', name: 'voice_model_openai' },
+  defaultEstimatedCostPerMinuteUsd: 0.05, costPerMinuteUsd: null,
+  fields: [
+    { name: 'model', label: 'Model', help: 'The OpenAI live voice model. Empty: the default.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: 'gpt-live-1.1', value: null },
+    { name: 'voice', label: 'Voice', help: 'The voice the agent speaks with. Empty: the default.', pattern: '^[a-z][a-z0-9_-]{0,39}$', maxLength: 40, required: false, placeholder: 'marin', value: null },
+    { name: 'responsesModel', label: 'Tools model', help: 'The model the in-call tools run under. Empty: the call engine decides.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: null, value: null },
+    { name: 'standbyCostPerMinuteUsd', label: 'Standby price per minute (USD)', help: 'Your price per standby minute, for the cost estimate. Empty: unknown.', pattern: '^\\d{1,6}(\\.\\d{1,8})?$', maxLength: 15, required: false, placeholder: null, value: null },
+  ],
+};
+const voiceLiveKit = { kind: 'engine', id: 'livekit', label: 'LiveKit', credential: 'api_key', hosts: ['livekit.example.test'], keyRef: { service: 'voice', name: 'engine_livekit' }, defaultEstimatedCostPerMinuteUsd: null, costPerMinuteUsd: null, fields: [] };
+const voiceCombo = { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: false, listen: true };
+const voiceAdmin = (_url, _body, referer) =>
+  /state=ready/.test(referer ?? '')
+    ? { enabled: true, available: true, combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' }, combinationValid: true, combinations: [voiceCombo], providers: [voiceTelnyx, voiceOpenAi, voiceLiveKit] }
+    : { enabled: false, available: false, combination: null, combinationValid: false, combinations: [], providers: [voiceTelnyx, voiceOpenAi] };
+const voiceReport = diagReport({ kind: 'voice', id: 'chain' }, 'warn', [
+  { id: 'voice_on', status: 'pass', code: null, remedy: null, ms: 1 },
+  { id: 'phone', status: 'pass', code: null, remedy: null, ms: 0 },
+  { id: 'call_engine', status: 'pass', code: null, remedy: null, ms: 0, data: { engines: 1 } },
+  { id: 'combination', status: 'pass', code: null, remedy: null, ms: 0, data: { telephony: 'telnyx', voice_model: 'openai', engine: 'livekit' } },
+  { id: 'telephony:credential', status: 'pass', code: null, remedy: null, ms: 2 },
+  { id: 'telephony:network', status: 'pass', code: null, remedy: null, ms: 80, data: { host: 'api.telnyx.com' } },
+  { id: 'telephony:number', status: 'pass', code: null, remedy: null, ms: 210, data: { http: 200 } },
+  { id: 'transfer_number', status: 'warn', code: 'TRANSFER_NUMBER_MISSING', remedy: 'TRANSFER_NUMBER_MISSING', ms: 0 },
+]);
+Object.assign(RESPONSES, {
+  'GET /voice/settings': {
+    available: true,
+    phoneOn: true,
+    settings: { enabled: true, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' },
+    defaults: { instructions: PHONE_DEFAULTS },
+  },
+  'POST /voice/diagnose': voiceReport,
+  'GET /voice/diagnostics': [voiceReport],
+  'GET /voice/admin': voiceAdmin,
+  'POST /voice/admin/diagnose': { ...voiceReport, trigger: 'admin' },
+  'GET /voice/admin/diagnostics': [voiceReport],
+  'GET /service-credentials': [
+    ...RESPONSES['GET /service-credentials'],
+    { service: 'voice', name: 'telephony_telnyx', label: 'Telnyx key', binding: 'credential_store', tier: 'system', tiers: credTiers(false, true) },
+  ],
+});
+
+// ---- Phone calls on the run page (E64.17): two calls with fake 555 numbers, masked to their last 4 digits ----
+
+const callStart = -1_500_000;
+const callSteps = [
+  step(1, 'action', 'navigate', 'Opened https://dentist.example.test/contact'),
+  step(2, 'action', 'read_page', 'Read the contact page (1,800 characters)'),
+  step(3, 'action', 'phone_call', 'called the number: transferred (6 min 20 s)', { args: { language: 'en', goal: 'Book a cleaning next week, mornings only', facts: 2, outcome: 'transferred', durationS: 380, callId: 'ca110000-0000-4000-8000-000000000001' } }),
+  step(4, 'action', 'phone_call', 'the outcome of the call is not known', { ok: false, args: { language: 'es', goal: 'Confirm the appointment', facts: 1 } }),
+];
+const callTurnLines = [
+  ['agent', 'Hello, I am calling on behalf of a patient to book a cleaning next week. Mornings work best.'],
+  ['other', 'Sure, let me check the calendar. Can I have the patient\'s name and date of birth?'],
+  ['agent', 'The name is on the account as Person A. I can give the date of birth if you need it.'],
+  ['other', 'Thanks. We have Tuesday at nine or Thursday at ten thirty. Which do you prefer?'],
+];
+const callTurns = Array.from({ length: 300 }, (_, i) => ({ seq: i + 1, speaker: callTurnLines[i % 4][0], text: callTurnLines[i % 4][1], masked: i === 1 ? 1 : 0, at: iso(callStart + 8_000 + i * 1_200) }));
+callTurns.push({ seq: 301, speaker: 'system', text: 'You joined the call', masked: 0, at: iso(callStart + 380_000) });
+const callView = (id, stepSeq, extra) => ({
+  id, runId: IDS.callRun, stepSeq, toMasked: '(•••) •••-0199', language: 'en', status: 'ended', outcome: 'completed', startedAt: iso(callStart), answeredAt: iso(callStart + 6_000), endedAt: iso(callStart + 386_000),
+  talkSeconds: 320, holdSeconds: 60, costUsd: 0.47, costKnown: true, telephonyProvider: 'telnyx', voiceModelProvider: 'openai', engineProvider: 'livekit', voiceModel: 'voice-model', summary: null, reported: {}, joinedByOwner: false, recorded: false, turnCount: 0, ...extra,
+});
+const runCallsList = [
+  callView('ca110000-0000-4000-8000-000000000001', 3, {
+    outcome: 'transferred', joinedByOwner: true, turnCount: callTurns.length,
+    summary: 'The office offered Tuesday at 9:00 or Thursday at 10:30 and asked for the date of birth, so the call was passed to you to choose and confirm.',
+    reported: { 'Times offered': 'Tuesday 9:00, Thursday 10:30', 'Asked for': 'Date of birth', 'Office reference': 'R-20-4471-B with a long reference that wraps on a phone' },
+  }),
+  callView('ca110000-0000-4000-8000-000000000002', 4, { toMasked: '(•••) •••-0142', language: 'es', status: 'ended', outcome: 'unknown', startedAt: iso(-900_000), answeredAt: null, endedAt: iso(-880_000), talkSeconds: 0, holdSeconds: 0, costUsd: 0.01, costKnown: false }),
+];
+const callRun = run(IDS.callRun, 'succeeded', {
+  taskId: null, title: 'Book a dental cleaning by phone', goal: 'Call the dental office and book a cleaning next week, mornings only. Then confirm it by phone.', result: 'The office offered two times; the call was passed to you to choose.', finishedAt: iso(-850_000), stopReason: 'finished', steps: callSteps, stepCount: callSteps.length, costUsd: 0.71,
+});
+RESPONSES[`GET /runs/${IDS.callRun}`] = callRun;
+RESPONSES[`GET /runs/${IDS.callRun}/calls`] = { items: runCallsList };
+RESPONSES[`GET /runs/${IDS.callRun}/calls/${runCallsList[0].id}/turns`] = (url) => {
+  const after = Number(url.searchParams.get('after') ?? 0);
+  const items = callTurns.filter((t) => t.seq > after).slice(0, 500);
+  return { items, hasMore: callTurns.some((t) => t.seq > (items.at(-1)?.seq ?? after)) };
+};
+
+// ---- The live call on the run page (E64.18): three runs in a call, the call's live state and its turns so far ----
+
+const liveCallTurns = callTurnLines.concat([
+  ['agent', 'Tuesday at nine works. Can you book it under the name on the account?'],
+  ['other', 'One moment, I need to put you on hold while I check with the hygienist.'],
+]).map(([speaker, text], i) => ({ seq: i + 1, speaker, text, masked: 0, at: iso(-95_000 + 8_000 + i * 9_000) }));
+const liveCallRunOf = (id, callId, status, live, extra = {}) => {
+  const cs = [step(1, 'action', 'navigate', 'Opened https://dentist.example.test/contact'), step(2, 'action', 'phone_call', 'calling the number', { args: { language: 'en', goal: 'Book a cleaning next week, mornings only', facts: 2, callId } })];
+  RESPONSES[`GET /runs/${id}`] = run(id, 'running', { taskId: null, title: 'Book a dental cleaning by phone', goal: 'Call the dental office and book a cleaning next week, mornings only.', steps: cs, stepCount: cs.length, costUsd: 0.31, activity: { phase: 'acting', action: 'phone_call', reason: 'Calling the office', startedAt: iso(-95_000), note: null } });
+  RESPONSES[`GET /runs/${id}/calls`] = { items: [{ ...callView(callId, 2, { status, outcome: null, startedAt: iso(-95_000), answeredAt: iso(-89_000), endedAt: null, talkSeconds: 0, holdSeconds: 0, costUsd: 0.14, costKnown: true, turnCount: liveCallTurns.length, ...extra }), runId: id }] };
+  RESPONSES[`GET /runs/${id}/calls/${callId}/turns`] = (url) => {
+    const after = Number(url.searchParams.get('after') ?? 0);
+    return { items: liveCallTurns.filter((t) => t.seq > after), hasMore: false };
+  };
+  RESPONSES[`GET /runs/${id}/calls/${callId}/live`] = live;
+  RESPONSES[`POST /runs/${id}/calls/${callId}/join`] = { status: 'transferring' };
+};
+liveCallRunOf(IDS.liveCallRun, 'ca110000-0000-4000-8000-000000000011', 'talking', { live: true, join: { available: true, reason: null, joining: false, joined: false, to: '(•••) •••-1234' }, listen: true });
+liveCallRunOf(IDS.holdCallRun, 'ca110000-0000-4000-8000-000000000012', 'on_hold', { live: true, join: { available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false, to: null }, listen: false }, { holdSeconds: 40 });
+liveCallRunOf(IDS.joinedCallRun, 'ca110000-0000-4000-8000-000000000013', 'transferring', { live: true, join: { available: false, reason: 'CALL_ALREADY_JOINED', joining: false, joined: true, to: '(•••) •••-1234' }, listen: false }, { joinedByOwner: true });
+
+export const MOCK_IDS = { liveCallRun: IDS.liveCallRun, holdCallRun: IDS.holdCallRun, joinedCallRun: IDS.joinedCallRun, callRun: IDS.callRun, builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };

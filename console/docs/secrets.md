@@ -60,6 +60,10 @@ The same rule holds for what a hosted AI app sees: the answer of the run, never 
 
 A provider that is unreachable, refusing, revoked, rate limited or simply has no match **makes the agent ask the owner**; it does not fail the run by itself. The runner turns each failure into an instruction ("Saved logins are not available right now. Ask the owner to sign in"), the run raises the sign-in card, and it continues after the owner answers, exactly as before saved logins existed. The connection's status follows what happened (`needs_reconnect` after a `401`, Vault's agent access off after a `403 AGENT_ACCESS_DISABLED`) and the owner is notified once. The cost is that **an unattended run waits for a person**: a scheduled task whose Vault is down stops at the sign-in card until someone answers. The runbook says how to find and fix it ([A run could not sign in](runbooks/operations.md#a-run-could-not-sign-in)).
 
+## On a phone call (E64.11)
+
+On a call, the agent can enter a saved value made only of digits (an account number, a PIN) on the keypad: the voice model names its label, the console fetches the value for the number called and the voice worker sends it as tones. No model sees it, and a read-back by the other party is masked in the transcript. Each entry is a row in the Activity list ("Entered the password on a phone keypad"). A value with letters is refused for keypad entry; a value asked for by voice is never said: the call goes to you, or the agent says you will call back. No provider can yet bind a saved value to a phone number, so today every such request goes to you; the rules are in [the decision record](decisions/voice-calls.md#secrets-on-calls-e6411-1514).
+
 ## Passkeys for Hexactra (E47, post-v1)
 
 A site that signs in with passkeys can have **one more passkey: Hexactra's**. Your own passkeys (phone, laptop, security key) stay as they are.

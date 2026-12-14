@@ -3,7 +3,7 @@
 Day-2 operations for the stack in [vps-stack.md](vps-stack.md): what holds state, how to back it up and restore it, how to upgrade, and how big a machine you need. In the commands, `$F` is the compose file list from that runbook:
 
 ```bash
-F="-f base.compose.yml -f prod.compose.yml -f app.fabric.compose.yml"   # + -f devdb.compose.yml for the bundled Postgres
+F="-f base.compose.yml -f prod.compose.yml -f app.fabric.compose.yml -f app.voice.compose.yml"   # + -f devdb.compose.yml for the bundled Postgres
 ```
 
 ## 1. What holds state

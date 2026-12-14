@@ -1,5 +1,5 @@
 /** The types a task parameter may have (E36.6, #552). */
-export type TaskParameterType = 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email' | 'file';
+export type TaskParameterType = 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email' | 'file' | 'call_number';
 
 /** The saved identity fields a parameter's default may name (E37.6). */
 export declare const IDENTITY_DEFAULT_FIELDS: readonly string[];
@@ -50,6 +50,15 @@ export declare const PARAMETER_TYPES: readonly TaskParameterType[];
 export declare const MARK_OPEN: string;
 export declare const MARK_CLOSE: string;
 
+/** Area codes of the North American Numbering Plan that are not the United States (E64.16; the gate's list). */
+export declare const NON_US_AREA_CODES: readonly string[];
+/** Premium-rate area codes (E64.16; the gate's list). */
+export declare const PREMIUM_AREA_CODES: readonly string[];
+export type UsPhoneProblem = 'not_a_number' | 'not_us' | 'emergency' | 'premium';
+/** The sentence for each problem. */
+export declare const US_PHONE_PROBLEMS: Readonly<Record<UsPhoneProblem, string>>;
+/** A written United States number in E.164, or why it cannot be called: the phone number gate's rule (E64.16). */
+export declare function normalizeUsPhone(raw: unknown): { ok: true; e164: string } | { ok: false; problem: UsPhoneProblem };
 /** Whether `value` has the shape of a `file` parameter's value (E57.6): a file handle (`file_` + ten hex digits) or a file id. */
 export declare function isFileValue(value: unknown): boolean;
 export declare function paramKey(name: string): string;

@@ -16,7 +16,7 @@ import { SAVE_UNAVAILABLE_REASONS, SIGN_IN_REASONS } from '../runner/sign-in-rea
 const iso = z.string().describe('ISO 8601 timestamp');
 const runStatus = z.enum(['queued', 'running', 'waiting_human', 'paused', 'succeeded', 'failed', 'cancelled']);
 
-const paramType = z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']);
+const paramType = z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number']);
 const paramConstraints = z.object({ min: z.number().optional(), max: z.number().optional(), maxLength: z.number().int().optional(), pattern: z.string().optional() });
 
 /** A task parameter (#552): one `{{Name}}` placeholder of the goal. */
@@ -104,6 +104,9 @@ export const taskResponseSchema = z.object({
   needsBrowser: z.enum(['auto', 'always', 'never']).describe("Whether the task's runs open a browser (E39.7): `auto` opens it at the first browser tool when the run has connections, `always` at the start, `never` offers no browser tool"),
   planning: z.enum(['auto', 'always']).describe("Whether the task's runs keep a plan (E60.2): `auto` the agent decides, `always` the run sets its plan before it acts"),
   recordVideo: z.boolean().describe("Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only"),
+  recordCalls: z.boolean().describe("Whether the task's phone calls record their audio (E64.16); off by default"),
+  phoneInstructions: z.string().nullable().describe("The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file"),
+  allowedNumbers: z.array(z.string()).describe('The only numbers the task\'s calls may dial, in E.164 (E64.16); empty: any number the owner gave'),
   connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.'),
   connections: z.array(connectionSelectionViewSchema).meta({ deprecated: true }).describe('Deprecated (E50.17): always empty. A task has no connection list.'),
   model: z.string().nullable().meta({ deprecated: true }).describe('Deprecated: see `policyId`'),
@@ -334,6 +337,7 @@ export const runListItemResponseSchema = runResponseSchema.extend({
   taskName: z.string().nullable().describe("The run's task name; null for a run without a task (ad-hoc, external) or whose task was deleted"),
   budget: runBudgetSchema.nullable().describe('The run budget while the run is live (queued, running, waiting_human, paused); null on a finished run in a list (read it from `GET /runs/{id}`).'),
   confirmedActions: z.number().int().describe('How many steps the owner confirmed that the run carried out (#540); the steps themselves are on `GET /runs/{id}`.'),
+  callCount: z.number().int().describe('How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`.'),
 });
 export class RunListItemResponseDto extends createZodDto(runListItemResponseSchema) {}
 

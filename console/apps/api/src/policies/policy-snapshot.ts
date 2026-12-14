@@ -11,6 +11,7 @@ import type { ResolvedTiers } from './model-tiers.schema';
 import type { SnapshotBrowserFit } from './browser-fit';
 import type { SnapshotFiles } from '../runner/host/files-availability';
 import type { SnapshotWeb } from '../runner/host/web-availability';
+import type { SnapshotVoice } from '../runner/host/voice-availability';
 import type { SnapshotDecisionModel } from '../decision-model/run-agent-mode.service';
 import { runTierView, type RunTierColumns, type RunTierView } from './run-tier-view';
 
@@ -81,6 +82,8 @@ export interface RunPolicySnapshot {
    * (`files-availability.ts`). Absent: off. A later flip of the switch never alters what a live run is offered.
    */
   files?: SnapshotFiles;
+  /** The phone (E64.10): `phone_call` is offered because voice was set up and the owner's Phone switch was on when it started (`voice-availability.ts`). Absent: off. */
+  voice?: SnapshotVoice;
   /**
    * The agent mode (E62.8, #1403): resolved once when the run first advanced (`resolveAgentMode`: the run's override, the task's setting,
    * the user's default; Standard while a switch is off) and fixed for the run. Present ONLY when it is not Standard: a Standard run's
@@ -128,6 +131,8 @@ export interface SnapshotAppLimits {
   allowWebSearch: boolean;
   /** The owner allowed this app's runs to use agent files (E57.24); on when absent (on by default for every app). */
   allowFiles: boolean;
+  /** The owner allowed this app's runs to place phone calls (E64.21); false when absent (off by default for every app). */
+  allowCalls: boolean;
   policyId: string | null;
   allowedPolicyIds: string[];
   appliedPolicyId: string | null;
@@ -152,6 +157,7 @@ export function readAppLimits(value: unknown): SnapshotAppLimits | null {
     allowConnections: v.allowConnections === true,
     allowWebSearch: v.allowWebSearch !== false,
     allowFiles: v.allowFiles !== false,
+    allowCalls: v.allowCalls === true,
     policyId: typeof v.policyId === 'string' ? v.policyId : null,
     allowedPolicyIds: Array.isArray(v.allowedPolicyIds) ? v.allowedPolicyIds.filter((d): d is string => typeof d === 'string') : [],
     appliedPolicyId: typeof v.appliedPolicyId === 'string' ? v.appliedPolicyId : null,

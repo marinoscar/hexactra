@@ -129,7 +129,7 @@ jobs:
       # it fails when the document is stale, so the table cannot drift from the remedies the app shows.
       - run: npm run docs:diagnostics -- --check
 
-      # The agent packages (E38.9, packages/hexactra-agent, hexactra-browser-agent, hexactra-kgraph, hexactra-web-agent, E50.4, and hexactra-files-agent, E57.12) before the apps: the API imports their built output.
+      # The agent packages (E38.9, packages/hexactra-agent, hexactra-browser-agent, hexactra-kgraph, hexactra-web-agent, E50.4, hexactra-files-agent, E57.12, and hexactra-voice-agent, E64.5) before the apps: the API imports their built output.
       # `test:packages` fails, rather than passes, when a package has no dist or a test did not run; `check:package-pack` dry-runs `npm pack`
       # (nothing is published) and checks the tarballs hold dist/, README and LICENSE only.
       - run: npm run build:packages
@@ -179,7 +179,8 @@ jobs:
     if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Two jobs in parallel (#1553): api, cli and mcp-ui (~3 min) and web (~4 min); one job ran them in sequence (~8 min).
+    # Two jobs in parallel (#1553): api, cli and mcp-ui (~3 min) and web (~4 min); one job ran them in sequence (~8 min). The voice
+    # worker's suite (apps/voice-worker, E64.9) runs in the first; Jest fails when it finds no test, so it never passes unrun.
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +215,7 @@ jobs:
       - run: npm run build:packages
       - run: npm run prisma:generate --workspace=api
       - if: matrix.suite == 'api, cli, mcp-ui'
-        run: npm test --workspace=api && npm run test:run --workspace=cli && npm run test:run --workspace=mcp-ui
+        run: npm test --workspace=api && npm run test:run --workspace=cli && npm run test:run --workspace=mcp-ui && npm run test:run --workspace=@hexactra/voice-worker
       - if: matrix.suite == 'web'
         run: npm run test:run --workspace=web
 

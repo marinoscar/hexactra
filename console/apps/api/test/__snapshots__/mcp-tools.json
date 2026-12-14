@@ -12,7 +12,7 @@
       "openWorldHint": true
     },
     "inputSchema": "598c2026b404ec09",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_status",
@@ -27,7 +27,7 @@
       "openWorldHint": false
     },
     "inputSchema": "ccc45f61684b506f",
-    "outputSchema": "6e3165a649661e73"
+    "outputSchema": "473138ec86f55f1a"
   },
   {
     "name": "run_wait",
@@ -42,7 +42,7 @@
       "openWorldHint": false
     },
     "inputSchema": "a15cb892c5955d1e",
-    "outputSchema": "825c0c258972a2ba"
+    "outputSchema": "574016fa413365f8"
   },
   {
     "name": "runs_list",
@@ -57,7 +57,7 @@
       "openWorldHint": false
     },
     "inputSchema": "2773ce7b46a05a21",
-    "outputSchema": "99504c9cc89ddea7"
+    "outputSchema": "4fd163b5ccebe202"
   },
   {
     "name": "run_cancel",
@@ -72,7 +72,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_pause",
@@ -87,7 +87,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_resume",
@@ -102,12 +102,12 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_export",
     "title": "Export a run's trace",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Export a run's trace",
@@ -117,12 +117,12 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "261279926cec1ca6"
+    "outputSchema": "f6a3164295dfd239"
   },
   {
     "name": "run_diagnostics",
     "title": "What happened in a run",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "What happened in a run",
@@ -137,7 +137,7 @@
   {
     "name": "task_consistency",
     "title": "How consistent a task's runs are",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "How consistent a task's runs are",
@@ -152,7 +152,7 @@
   {
     "name": "runs_stats",
     "title": "Run statistics",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Run statistics",
@@ -182,7 +182,7 @@
   {
     "name": "task_improvement_get",
     "title": "Read a proposed goal",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "Read a proposed goal",
@@ -207,7 +207,7 @@
       "openWorldHint": false
     },
     "inputSchema": "59f41b1e4f9a07f3",
-    "outputSchema": "f0563fe98d37c55a"
+    "outputSchema": "d4051c083faf4360"
   },
   {
     "name": "task_create",
@@ -221,8 +221,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "323e8c40a2c0aee4",
-    "outputSchema": "0a76c1ec0c8c09a6"
+    "inputSchema": "1ea987289829fa9a",
+    "outputSchema": "9341c69da32de800"
   },
   {
     "name": "task_update",
@@ -236,8 +236,8 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "inputSchema": "002f97188a7f88b0",
-    "outputSchema": "df609182bfb9ddc8"
+    "inputSchema": "b8be236570f7a71e",
+    "outputSchema": "af091bd1dfbe46e8"
   },
   {
     "name": "task_run",
@@ -252,12 +252,12 @@
       "openWorldHint": true
     },
     "inputSchema": "c1aba3cd46e48851",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "task_run_batch",
     "title": "Run a saved task for several rows",
-    "scope": "runs:write",
+    "scope": "tasks:write",
     "effect": "write",
     "annotations": {
       "title": "Run a saved task for several rows",
@@ -272,7 +272,7 @@
   {
     "name": "batch_status",
     "title": "See a batch",
-    "scope": "runs:read",
+    "scope": "runs:analyze",
     "effect": "read",
     "annotations": {
       "title": "See a batch",
@@ -302,7 +302,7 @@
   {
     "name": "schedule_preview",
     "title": "Check a schedule",
-    "scope": "runs:read",
+    "scope": "schedules:read",
     "effect": "read",
     "annotations": {
       "title": "Check a schedule",
@@ -327,7 +327,7 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "231cf28f94bf4b11"
+    "outputSchema": "0cfdfcf3b192a9ea"
   },
   {
     "name": "task_resume",
@@ -342,12 +342,12 @@
       "openWorldHint": false
     },
     "inputSchema": "f822a505f1af2ccd",
-    "outputSchema": "231cf28f94bf4b11"
+    "outputSchema": "0cfdfcf3b192a9ea"
   },
   {
     "name": "schedules_list",
     "title": "List schedules",
-    "scope": "runs:read",
+    "scope": "schedules:read",
     "effect": "read",
     "annotations": {
       "title": "List schedules",
@@ -372,7 +372,7 @@
       "openWorldHint": false
     },
     "inputSchema": "b5ceb7c3c697ea95",
-    "outputSchema": "7f883ad8c54d01f3"
+    "outputSchema": "ce1ee552e5d17be1"
   },
   {
     "name": "inbox_answer",
@@ -387,7 +387,7 @@
       "openWorldHint": false
     },
     "inputSchema": "c5cb75215b11476a",
-    "outputSchema": "09dcfc640edb2146"
+    "outputSchema": "92d53e19336a6622"
   },
   {
     "name": "ask_human",
@@ -437,7 +437,7 @@
   {
     "name": "policies_list",
     "title": "List agent policies",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "List agent policies",
@@ -452,7 +452,7 @@
   {
     "name": "policy_get",
     "title": "Read an agent policy",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "Read an agent policy",
@@ -512,7 +512,7 @@
   {
     "name": "policies_export",
     "title": "Export agent policies",
-    "scope": "runs:read",
+    "scope": "policies:read",
     "effect": "read",
     "annotations": {
       "title": "Export agent policies",
@@ -542,7 +542,7 @@
   {
     "name": "hosts_list",
     "title": "List machines",
-    "scope": "runs:read",
+    "scope": "fleet:read",
     "effect": "read",
     "annotations": {
       "title": "List machines",
@@ -1122,7 +1122,7 @@
       "openWorldHint": false
     },
     "inputSchema": "5b0d5bd2f2456d07",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "question_card_answer",
@@ -1137,6 +1137,6 @@
       "openWorldHint": false
     },
     "inputSchema": "58d3555a5ec2c48e",
-    "outputSchema": "09dcfc640edb2146"
+    "outputSchema": "92d53e19336a6622"
   }
 ]

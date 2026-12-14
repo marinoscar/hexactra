@@ -1,0 +1,78 @@
+name: Phone calls, live end to end
+
+# The live end-to-end of a phone call (E64.23, #1526; console/docs/phone-calls.md, "The test phone menu"). REAL calls through a console
+# set up with the phone, against the project's test phone menu (a second Telnyx number) and a test owner number. It costs money, so it
+# runs only when someone starts it (workflow_dispatch): never on a push or a pull request, and it is not a required check. CI proves the
+# same code path with the phone faked (console/apps/api/test/voice-e2e.db.spec.ts, in the console workflow's db tier).
+#
+# The scenarios: the menu with a saved account number by keypad, hold and the answer (in English and in Spanish); Stop during the hold
+# (the menu must hear the hang-up within the target); a transfer to the test owner's number.
+#
+# It needs repository secrets (none of them is created or written here; point them at a staging console and the test menu):
+#   VOICE_E2E_CONSOLE_URL      the console under test (https://…)
+#   VOICE_E2E_TOKEN            a personal access token of the test owner (runs:read, runs:write, connections:read)
+#   VOICE_E2E_MENU_URL         the test phone menu's control address (https://…), and VOICE_E2E_MENU_TOKEN, its MENU_CONTROL_TOKEN
+#   VOICE_E2E_MENU_NUMBER      the menu's number (E.164)
+#   VOICE_E2E_OWNER_NUMBER     the test owner's number (E.164), set as the test owner's transfer number in the console
+#   VOICE_E2E_ACCOUNT_NUMBER   the fixture account number saved for the test owner and bound to the menu's number (an invented value)
+# Without them the job says "skipped: not configured" and FAILS: a run that did not happen never reports success.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Only one scenario
+        type: choice
+        options: [all, menu, stop, transfer]
+        default: all
+      stop_target_ms:
+        description: The most the menu may wait for the hang-up after Stop, in ms
+        default: '3000'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-e2e-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Live calls
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the secrets are there
+        env:
+          HAVE_ALL: ${{ secrets.VOICE_E2E_CONSOLE_URL != '' && secrets.VOICE_E2E_TOKEN != '' && secrets.VOICE_E2E_MENU_URL != '' && secrets.VOICE_E2E_MENU_TOKEN != '' && secrets.VOICE_E2E_MENU_NUMBER != '' && secrets.VOICE_E2E_OWNER_NUMBER != '' && secrets.VOICE_E2E_ACCOUNT_NUMBER != '' }}
+        run: |
+          if [ "$HAVE_ALL" != "true" ]; then
+            echo "skipped: not configured" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::skipped: not configured. The VOICE_E2E_* secrets are not all set (see the header of this file): no call was placed, so this run fails rather than pass."
+            exit 1
+          fi
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci --workspace=@hexactra/voice-worker --include-workspace-root
+      - name: Place the calls
+        env:
+          VOICE_E2E_CONSOLE_URL: ${{ secrets.VOICE_E2E_CONSOLE_URL }}
+          VOICE_E2E_TOKEN: ${{ secrets.VOICE_E2E_TOKEN }}
+          VOICE_E2E_MENU_URL: ${{ secrets.VOICE_E2E_MENU_URL }}
+          VOICE_E2E_MENU_TOKEN: ${{ secrets.VOICE_E2E_MENU_TOKEN }}
+          VOICE_E2E_MENU_NUMBER: ${{ secrets.VOICE_E2E_MENU_NUMBER }}
+          VOICE_E2E_OWNER_NUMBER: ${{ secrets.VOICE_E2E_OWNER_NUMBER }}
+          VOICE_E2E_ACCOUNT_NUMBER: ${{ secrets.VOICE_E2E_ACCOUNT_NUMBER }}
+          VOICE_E2E_STOP_TARGET_MS: ${{ inputs.stop_target_ms }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=()
+          if [ -n "$ONLY" ] && [ "$ONLY" != "all" ]; then args+=(--only "$ONLY"); fi
+          # Writes its summary (numbers masked) to the job summary; exit 0 only when every scenario that ran passed.
+          npm run e2e:live --workspace=@hexactra/voice-worker -- "${args[@]}"

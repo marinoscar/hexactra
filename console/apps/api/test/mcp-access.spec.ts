@@ -12,7 +12,7 @@ import { challengeScopes, missingScopes, scopeUsable, toolAccess, toolScopes } f
 import { FORBIDDEN_TOOL_TEXT, McpDispatcher, STEP_UP_NOTE, listedTools, securitySchemes, stepUpScopes, tokenRevoked, toolListEntry } from '../src/mcp/mcp.dispatcher';
 import { MCP_VERSIONS, type McpRequestContext } from '../src/mcp/mcp.protocol';
 import { MCP_SCOPES, MCP_SCOPE_IDS, type McpScope } from '../src/mcp/mcp.scopes';
-import { MCP_INSTRUCTIONS, MCP_TOOLS, instructionsFor } from '../src/mcp/mcp.tools';
+import { INSTR_HOSTED_INTRO, MCP_INSTRUCTIONS, MCP_TOOLS, instructionsFor } from '../src/mcp/mcp.tools';
 
 const DEFAULT_SCOPES = MCP_SCOPES.filter((s) => s.default).map((s) => s.id);
 /** The permissions the console's roles give (their `defaultGrants`). */
@@ -36,7 +36,9 @@ describe('toolAccess (#460)', () => {
     const cred = oauth(DEFAULT_SCOPES);
     const user = { permissions: CONTRIBUTOR };
     expect(toolAccess(tool('run_goal'), cred, user)).toBe('allowed');
-    expect(toolAccess(tool('task_create'), cred, user)).toBe('allowed');
+    // task_create is opt-in since E64.20 (tasks:write): a step-up from the default consent.
+    expect(toolAccess(tool('task_create'), cred, user)).toBe('needs_scope');
+    expect(toolAccess(tool('task_create'), oauth([...DEFAULT_SCOPES, 'tasks:write']), user)).toBe('allowed');
     expect(toolAccess(tool('browser_open'), cred, user)).toBe('needs_scope');
     expect(toolAccess(tool('policy_create'), cred, user)).toBe('needs_scope');
     expect(toolAccess(tool('task_create'), cred, { permissions: VIEWER })).toBe('forbidden');
@@ -69,13 +71,14 @@ describe('toolAccess (#460)', () => {
 describe('tools/list for an OAuth app (#460)', () => {
   const names = (list: ReturnType<typeof listedTools>, access?: string) => list.filter((t) => !access || t.access === access).map((t) => t.tool.name);
 
-  it('default consent: the delegate, task, inbox and read tools callable; browser, JavaScript, desktop and policy writes as step-up', () => {
+  it('default consent (E64.20): exactly the twelve delegation tools, question_status and the card helpers; with advertising on, the rest as step-up', () => {
+    const lean = listedTools(rctx(oauth(DEFAULT_SCOPES)), { permissions: CONTRIBUTOR }, false);
+    expect(names(lean)).toEqual(['run_goal', 'run_status', 'run_wait', 'runs_list', 'run_cancel', 'run_pause', 'run_resume', 'tasks_list', 'task_run', 'inbox_list', 'inbox_answer', 'ask_human', 'question_status', 'run_card_poll', 'question_card_answer']);
     const list = listedTools(rctx(oauth(DEFAULT_SCOPES)), { permissions: CONTRIBUTOR }, true);
     const callable = names(list, 'allowed');
-    expect(callable).toEqual(expect.arrayContaining(['run_goal', 'run_wait', 'run_status', 'task_create', 'task_run', 'schedule_create', 'inbox_list', 'inbox_answer', 'ask_human', 'policies_list', 'hosts_list']));
-    expect(callable.filter((n) => n.startsWith('browser_'))).toEqual([]);
+    expect(callable).toEqual(names(lean));
     const stepUp = names(list, 'needs_scope');
-    expect(stepUp).toEqual(expect.arrayContaining(['browser_open', 'browser_click', 'browser_evaluate', 'browser_desktop_click', 'policy_create', 'policy_update', 'policy_set_default', 'policies_import']));
+    expect(stepUp).toEqual(expect.arrayContaining(['browser_open', 'browser_click', 'browser_evaluate', 'browser_desktop_click', 'policy_create', 'policy_update', 'policy_set_default', 'policies_import', 'task_create', 'task_run_batch', 'policies_list', 'hosts_list', 'run_export', 'schedules_list', 'usage_report']));
     // Definition order, whatever the access.
     const order = MCP_TOOLS.map((t) => t.name);
     expect(names(list)).toEqual(order.filter((n) => names(list).includes(n)));
@@ -203,9 +206,9 @@ describe('per-request availability: the learned-procedure tools (E46.22)', () =>
     expect(pat.slice(-5)).toEqual(KG);
     // Granted procedures:run (and :read): listed. Without them: not listed (no step-up advertised) or marked as a step-up.
     expect((await list(d, oauth([...DEFAULT_SCOPES, 'procedures:read', 'procedures:run']), KG_USER)).filter((n) => PROC.includes(n))).toEqual(PROC);
-    // With procedures:run only, the read tools are advertised as step-ups (the default setting), marked so.
+    // With procedures:run only, the read tools are not listed: step-up tools are not advertised by default (E64.20).
     const stepped = ((await d.dispatch({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, rctx(oauth(['runs:read', 'procedures:run'])), 'Bearer x', undefined, { userId: 'u1', userPermissions: KG_USER }))!.body.result as { tools: Array<{ name: string; description: string }> }).tools;
-    expect(stepped.filter((t) => PROC.includes(t.name)).map((t) => [t.name, t.description.includes(STEP_UP_NOTE)])).toEqual([['procedures_list', true], ['procedure_get', true], ['procedure_run', false]]);
+    expect(stepped.filter((t) => PROC.includes(t.name)).map((t) => [t.name, t.description.includes(STEP_UP_NOTE)])).toEqual([['procedure_run', false]]);
     const out = await d.dispatch(call('procedures_list', {}), rctx({ kind: 'pat', tokenId: 'p' }), 'Bearer x', undefined, { userId: 'u1' });
     expect((out!.body.result as { isError?: boolean }).isError).toBeFalsy();
     expect(inject).toHaveBeenCalledTimes(1);
@@ -282,9 +285,26 @@ describe('instructions per caller (#460)', () => {
     const text = forScopes(DEFAULT_SCOPES);
     expect(text).not.toMatch(/browser_|Drive:|full authority/);
     expect(text).toMatch(/1\. Delegate: run_goal/);
-    expect(text).toMatch(/2\. Policies:/);
-    expect(text).toMatch(/3\. Ask: ask_human/);
+    // The policies paragraph names policies_list: only with policies:read (E64.20); the schedules line only with tasks:write as well.
+    expect(text).not.toMatch(/Policies:|policies_list|Schedules:/);
+    expect(text).toMatch(/2\. Ask: ask_human/);
     expect(text).toMatch(/untrusted/);
+    const withPolicies = forScopes([...DEFAULT_SCOPES, 'policies:read']);
+    expect(withPolicies).toMatch(/2\. Policies:/);
+    expect(withPolicies).not.toMatch(/Schedules:/);
+    expect(forScopes([...DEFAULT_SCOPES, 'policies:read', 'tasks:write'])).toMatch(/Schedules:/);
+  });
+
+  it('a hosted app (E64.20): delegation first, then the tool sets it could be allowed; none named once it holds every scope', () => {
+    const hosted = (scopes: readonly McpScope[]) => instructionsFor((s) => scopeUsable(s, oauth(scopes), { permissions: CONTRIBUTOR }), { hosted: true });
+    const lean = hosted(DEFAULT_SCOPES);
+    expect(lean.split('\n')[0]).toBe(INSTR_HOSTED_INTRO);
+    expect(lean).toMatch(/give it a goal, wait for it, and answer its questions/);
+    expect(lean).toMatch(/Tools for run analysis, schedules, agent policies, machines, AI usage, creating and changing tasks and driving a browser step by step are not part of this connection/);
+    expect(hosted([...DEFAULT_SCOPES, 'runs:analyze', 'schedules:read', 'policies:read', 'fleet:read', 'usage:read', 'tasks:write'])).toMatch(/Tools for driving a browser step by step are not part/);
+    expect(hosted(MCP_SCOPE_IDS)).not.toMatch(/not part of this connection/);
+    // Never for a personal access token.
+    expect(MCP_INSTRUCTIONS).not.toMatch(/not part of this connection|give it a goal/);
   });
 
   it('with browser:drive: the Drive paragraph and the authority sentence, naming JavaScript and the desktop only when allowed', () => {

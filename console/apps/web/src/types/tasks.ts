@@ -44,6 +44,12 @@ export interface Task {
   needsBrowser?: NeedsBrowser;
   /** Record a video of each run's browser tab (epic #755); absent from an older console: off. The video is not masked. */
   recordVideo?: boolean;
+  /** Record the audio of the task's phone calls (E64.16); absent from an older console: off. */
+  recordCalls?: boolean;
+  /** The owner's instructions for this task's phone calls (E64.16); null or absent: the owner's default. */
+  phoneInstructions?: string | null;
+  /** The only numbers the task's calls may dial, in E.164 (E64.16); empty or absent: any number the owner gave. */
+  allowedNumbers?: string[];
   /** The run plan (E60.2): `always` asks for a plan before the run acts; absent or `auto`: the agent decides. */
   planning?: TaskPlanning;
   createdAt?: string;

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AiService } from '@marinoscar/platform-api/ai';
 import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
@@ -45,6 +45,14 @@ import { WebFetchService } from '../web-search/fetch/web-fetch.service';
 import { WebSearchService } from '../web-search/web-search.service';
 import { RunAgentModeService } from '../decision-model/run-agent-mode.service';
 import { DecisionGateService } from '../decision-model/decision-gate.service';
+import { bindPhoneCallsCheck } from '../mcp/mcp.capabilities.service';
+import { CallsService } from '../voice/calls/calls.service';
+import { LiveCalls } from '../voice/calls/live-calls';
+import { VoiceCredentials } from '../voice/voice.auth';
+import { VoiceProviderRegistry } from '../voice/voice.registry';
+import { VoiceSettingsService } from '../voice/voice-settings.service';
+import type { RunVoiceDeps } from './host/deps';
+import { phoneCallsCheck, voiceDepsOf } from './host/voice-availability';
 
 export { GUIDANCE_PREFIX } from '@marinoscar/hexactra-agent/engine';
 export { describeScript } from '@marinoscar/hexactra-browser-agent/page';
@@ -62,7 +70,7 @@ export const INSTRUCTIONS = browserInstructions(ASK_TOPICS, { families: browserF
  * See `console/docs/runner.md`.
  */
 @Injectable()
-export class GoalRunnerService {
+export class GoalRunnerService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(GoalRunnerService.name);
 
   constructor(
@@ -109,7 +117,25 @@ export class GoalRunnerService {
     @Optional() public agentModes?: RunAgentModeService,
     /** The decision gate (E62.9): bound only for a run whose snapshot says decision_model or compare. Absent: no run asks one. */
     @Optional() public decisionGate?: DecisionGateService,
-  ) {}
+    /** The phone (E64.10): absent without the voice module, and then no run is offered `phone_call`. */
+    @Optional() voiceSettings?: VoiceSettingsService, @Optional() voiceRegistry?: VoiceProviderRegistry, @Optional() voiceCredentials?: VoiceCredentials, @Optional() calls?: CallsService,
+    /** The calls under way, for the run page's Join (E64.12). */
+    @Optional() liveCalls?: LiveCalls,
+  ) {
+    this.voice = voiceDepsOf(voiceSettings, voiceRegistry, voiceCredentials, calls);
+    if (this.voice && liveCalls) this.voice.live = liveCalls;
+  }
+
+  /** The phone's collaborators (a test sets its own fakes). */
+  voice?: RunVoiceDeps;
+
+  /** The MCP capability sentence names calls when the owner can place them (E64.20's port). */
+  onModuleInit(): void {
+    if (this.voice) bindPhoneCallsCheck(phoneCallsCheck(this.deps()));
+  }
+  onModuleDestroy(): void {
+    if (this.voice) bindPhoneCallsCheck(null);
+  }
 
   /** The wall clock; tests replace it to pass time without waiting. */
   clock: () => number = Date.now;
@@ -148,6 +174,7 @@ export class GoalRunnerService {
       agentFiles: this.agentFiles,
       agentModes: this.agentModes,
       decisionGate: this.decisionGate,
+      voice: this.voice,
       clock: () => this.clock(),
       ...(this.busySleep ? { busySleep: this.busySleep } : {}),
       log: this.log,

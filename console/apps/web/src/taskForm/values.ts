@@ -6,6 +6,7 @@
 // The form never sends `maxSteps`, `maxMinutes` or `model` (deprecated by
 // agent policies, #401): they are not part of these shapes.
 import { isPlatformApiError } from '@marinoscar/platform-web/core';
+import { US_PHONE_PROBLEMS, normalizeUsPhone } from '@app/shared/task-params';
 
 import { draftFromSchedule, draftToItem, newScheduleDraft, type ScheduleDraft, type ScheduleItemInput } from '../schedule/draft';
 import type { NeedsBrowser } from '../taskConnections/model';
@@ -20,6 +21,9 @@ export const GOAL_MAX = 4000;
 export const MAX_ALLOWED_DOMAINS = 50;
 export const MAX_SCHEDULES = 10;
 export const DEFAULT_PROFILE = 'default';
+/** The server's limits on a task's phone fields (E64.16, apps/api/src/tasks/task-phone.ts). */
+export const MAX_ALLOWED_NUMBERS = 20;
+export const PHONE_INSTRUCTIONS_MAX = 2000;
 
 /** The server's `profileNameSchema` (apps/api/src/fleet/fleet.schemas.ts), mirrored exactly. */
 export const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -61,6 +65,15 @@ export interface TaskFormValues {
   recordVideo: boolean;
   /** The run plan (E60.2): `always` asks for a plan before the run acts; `auto` (the default) lets the agent decide. */
   planning: TaskPlanning;
+  /**
+   * The phone fields (E64.16). Kept and sent unchanged while the Phone calls section is hidden (the owner's phone switched off): an edit never
+   * clears what the API stored.
+   */
+  recordCalls: boolean;
+  /** Empty: the owner's default instructions. */
+  phoneInstructions: string;
+  /** As saved (E.164) or as typed in the form; the server stores them in E.164. Empty: any number the owner gave. */
+  allowedNumbers: string[];
   /** Each carries an optional `policyId` override. */
   schedules: ScheduleDraft[];
 }
@@ -76,7 +89,7 @@ export interface TaskWithSchedules extends Task {
 }
 
 export function emptyValues(): TaskFormValues {
-  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, planning: 'auto', schedules: [] };
+  return { name: '', goal: '', profile: DEFAULT_PROFILE, hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, unattendedPayments: 'ask', parameters: [], outputs: [], needsBrowser: 'auto', recordVideo: false, planning: 'auto', recordCalls: false, phoneInstructions: '', allowedNumbers: [], schedules: [] };
 }
 
 /** The form values of a saved task. */
@@ -97,6 +110,9 @@ export function valuesFromTask(task: TaskWithSchedules): TaskFormValues {
     needsBrowser: task.needsBrowser ?? 'auto',
     recordVideo: task.recordVideo === true,
     planning: task.planning === 'always' ? 'always' : 'auto',
+    recordCalls: task.recordCalls === true,
+    phoneInstructions: task.phoneInstructions ?? '',
+    allowedNumbers: [...(task.allowedNumbers ?? [])],
     schedules: (task.summary?.schedules ?? []).map(draftFromSchedule),
   };
 }
@@ -175,7 +191,43 @@ export function validateValues(values: TaskFormValues, options: { checkProfile: 
   else if (values.allowedDomains.length > MAX_ALLOWED_DOMAINS) errors.allowedDomains = `At most ${MAX_ALLOWED_DOMAINS} sites`;
   // The outputs (E39.5): a row's message is `output:<row>`, the section's is `outputs`.
   for (const [row, message] of Object.entries(outputProblems(values.outputs))) errors[Number(row) === -1 ? 'outputs' : `output:${row}`] = message;
+  // The phone fields (E64.16): the gate's number rule, the server's limits.
+  const numbers = allowedNumberProblem(values.allowedNumbers);
+  if (numbers) errors.allowedNumbers = numbers;
+  if (values.phoneInstructions.trim().length > PHONE_INSTRUCTIONS_MAX) errors.phoneInstructions = `At most ${PHONE_INSTRUCTIONS_MAX} characters`;
   return errors;
+}
+
+// ---- Phone numbers (E64.16) ----
+
+/** Text with several numbers (typed or pasted, separated by commas, semicolons or new lines) as its entries. */
+export function splitNumbers(text: string): string[] {
+  return text
+    .split(/[,;\n]+/)
+    .map((n) => n.trim())
+    .filter(Boolean);
+}
+
+/** `current` plus `entries` in E.164, without duplicates, at most 20. An entry that cannot be called is returned in `refused` with its reason. */
+export function addNumbers(current: readonly string[], entries: readonly string[]): { numbers: string[]; refused: { entry: string; message: string }[] } {
+  const numbers = [...current];
+  const refused: { entry: string; message: string }[] = [];
+  for (const entry of entries) {
+    const n = normalizeUsPhone(entry);
+    if (!n.ok) refused.push({ entry, message: US_PHONE_PROBLEMS[n.problem] });
+    else if (!numbers.includes(n.e164) && numbers.length < MAX_ALLOWED_NUMBERS) numbers.push(n.e164);
+  }
+  return { numbers, refused };
+}
+
+/** Why the allowed numbers cannot be saved, or null. */
+export function allowedNumberProblem(numbers: readonly string[]): string | null {
+  const bad = numbers.find((n) => !normalizeUsPhone(n).ok);
+  if (bad !== undefined) {
+    const n = normalizeUsPhone(bad);
+    return `“${bad}”: ${n.ok ? '' : US_PHONE_PROBLEMS[n.problem]}`;
+  }
+  return numbers.length > MAX_ALLOWED_NUMBERS ? `At most ${MAX_ALLOWED_NUMBERS} numbers` : null;
 }
 
 // ---- Request bodies ----
@@ -203,6 +255,10 @@ export interface CreateTaskBody {
   recordVideo?: boolean;
   /** Present only when `always` (or changed). */
   planning?: TaskPlanning;
+  /** The phone fields (E64.16): present only when set (or changed). */
+  recordCalls?: boolean;
+  phoneInstructions?: string | null;
+  allowedNumbers?: string[];
   /** Present only when the form has schedules. */
   schedules?: ScheduleItemInput[];
 }
@@ -212,7 +268,17 @@ export function savedParameters(values: Pick<TaskFieldValues, 'goal' | 'paramete
   return cleanParameters(syncParameters(values.goal.trim(), values.parameters).parameters);
 }
 
-function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | 'schedules' | 'parameters' | 'outputs' | 'needsBrowser' | 'recordVideo' | 'planning'> & { parameters: TaskParameter[]; outputs: TaskOutput[]; recordVideo: boolean; planning: TaskPlanning } {
+function fieldBody(
+  values: TaskFieldValues,
+): Omit<CreateTaskBody, 'policyId' | 'schedules' | 'parameters' | 'outputs' | 'needsBrowser' | 'recordVideo' | 'planning' | 'recordCalls' | 'phoneInstructions' | 'allowedNumbers'> & {
+  parameters: TaskParameter[];
+  outputs: TaskOutput[];
+  recordVideo: boolean;
+  planning: TaskPlanning;
+  recordCalls: boolean;
+  phoneInstructions: string | null;
+  allowedNumbers: string[];
+} {
   return {
     name: values.name.trim(),
     goal: values.goal.trim(),
@@ -227,6 +293,9 @@ function fieldBody(values: TaskFieldValues): Omit<CreateTaskBody, 'policyId' | '
     outputs: cleanOutputs(values.outputs),
     recordVideo: values.recordVideo === true,
     planning: values.planning === 'always' ? 'always' : 'auto',
+    recordCalls: values.recordCalls === true,
+    phoneInstructions: values.phoneInstructions.trim() || null,
+    allowedNumbers: [...values.allowedNumbers],
   };
 }
 
@@ -236,9 +305,12 @@ export function scheduleItems(schedules: readonly ScheduleDraft[]): ScheduleItem
 
 /** The body of `POST /tasks`: the task and its schedules in one request. */
 export function createBody(values: TaskFormValues, options: { sendPolicy: boolean }): CreateTaskBody {
-  const { parameters, outputs, recordVideo, planning, ...fields } = fieldBody(values);
+  const { parameters, outputs, recordVideo, planning, recordCalls, phoneInstructions, allowedNumbers, ...fields } = fieldBody(values);
   return {
     ...fields,
+    ...(recordCalls ? { recordCalls } : {}),
+    ...(phoneInstructions ? { phoneInstructions } : {}),
+    ...(allowedNumbers.length > 0 ? { allowedNumbers } : {}),
     ...(parameters.length > 0 ? { parameters } : {}),
     ...(outputs.length > 0 ? { outputs } : {}),
     ...(recordVideo ? { recordVideo } : {}),
@@ -282,7 +354,7 @@ export interface MappedError {
   banner: string | null;
 }
 
-const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo', 'planning'];
+const TASK_FIELDS = ['name', 'goal', 'profile', 'hostId', 'hostFallback', 'policyId', 'allowedDomains', 'confirmRiskyActions', 'useSavedCards', 'unattendedPayments', 'parameters', 'outputs', 'needsBrowser', 'recordVideo', 'planning', 'recordCalls', 'phoneInstructions', 'allowedNumbers'];
 
 /** `allowedDomains.2` (zod) and `schedules[1].cron` (the schedule checks) in one spelling: `a[2]`, `schedules[1].cron`. */
 export function normalizePath(path: unknown): string {

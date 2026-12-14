@@ -32,6 +32,8 @@ export interface ParametersSectionProps {
   /** Messages by parameter key (the server's `details.issues`). */
   errors?: Record<string, string>;
   disabled?: boolean;
+  /** Offer "Number to call" (E64.16) only while the owner's phone is switched on; a parameter that already has the type keeps it. */
+  phoneEnabled?: boolean;
 }
 
 const TAP = { minHeight: { xs: 44, sm: 'auto' } } as const;
@@ -43,7 +45,7 @@ function numberOrUndefined(text: string): number | undefined {
 }
 
 /** One parameter's row: label, type, required, options, how it gets its value, help and limits. */
-function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParameter; onChange: (next: TaskParameter) => void; memories: readonly MemoryOption[] | null; error?: string; disabled?: boolean }) {
+function ParameterRow({ p, onChange, memories, error, disabled, phoneEnabled }: { p: TaskParameter; onChange: (next: TaskParameter) => void; memories: readonly MemoryOption[] | null; error?: string; disabled?: boolean; phoneEnabled?: boolean }) {
   const uid = useId();
   const [more, setMore] = useState(Boolean(p.constraints && Object.keys(p.constraints).length));
   const mode = defaultMode(p);
@@ -63,7 +65,12 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
     const next: TaskParameter = { ...p, type };
     if (type !== 'choice') delete next.options;
     else if (!next.options) next.options = [];
-    // A file is given each time the task runs: no saved value, no limits, never sensitive.
+    // A file is given each time the task runs: no saved value, no limits, never sensitive. A number to call (E64.16): no limits, never sensitive.
+    if (type === 'file' || type === 'call_number') {
+      if (type === 'file') delete next.default;
+      delete next.constraints;
+      delete next.sensitive;
+    }
     if (type === 'file') {
       delete next.default;
       delete next.constraints;
@@ -98,6 +105,9 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
   const picked = memory ? memories?.find((m) => m.id === memory.id) : undefined;
   const numeric = p.type === 'number' || p.type === 'money';
   const isFile = p.type === 'file';
+  // A number to call (E64.16): the agent reads it to call it, so it is never sensitive and has no limits.
+  const isCall = p.type === 'call_number';
+  const types = TYPE_ORDER.filter((t) => t !== 'call_number' || phoneEnabled || p.type === 'call_number');
 
   return (
     <Paper variant="outlined" role="group" aria-label={`Parameter ${p.label}`} data-field={`param:${p.key}`} tabIndex={-1} sx={{ p: { xs: 1.5, sm: 2 }, borderColor: error ? 'error.main' : undefined, outline: 'none' }}>
@@ -114,7 +124,7 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField label="Label" value={p.label} onChange={(e) => set({ label: e.target.value })} disabled={disabled} fullWidth slotProps={{ htmlInput: { maxLength: 80 } }} />
           <TextField select label="Type" value={p.type} onChange={(e) => setType(e.target.value as TaskParameterType)} disabled={disabled} sx={{ minWidth: { sm: 200 } }} fullWidth>
-            {TYPE_ORDER.map((t) => (
+            {types.map((t) => (
               <MenuItem key={t} value={t} sx={{ minHeight: 44 }}>
                 {TYPE_LABEL[t]}
               </MenuItem>
@@ -144,7 +154,12 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
             A file is asked for each time the task runs, and the agent is given it. Files are deleted after a day, so a file has no saved value{p.required !== false ? ', and a task that requires one cannot run on a schedule' : ''}.
           </FormHelperText>
         )}
-        {!isFile && (
+        {isCall && (
+          <FormHelperText sx={{ mt: -1.5 }} data-testid="call-param-note">
+            A United States number the agent may call. It counts as a number you gave; emergency, premium-rate and other countries&apos; numbers are refused.
+          </FormHelperText>
+        )}
+        {!isFile && !isCall && (
           <FormControlLabel
             control={<Switch checked={p.sensitive === true} disabled={disabled} onChange={(e) => setSensitive(e.target.checked)} />}
             label="Sensitive"
@@ -213,7 +228,7 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
           </FormControl>
         )}
         <TextField label="Help text" value={p.help ?? ''} onChange={(e) => set({ help: e.target.value || undefined })} disabled={disabled} fullWidth helperText="One line under the field when it is asked for." slotProps={{ htmlInput: { maxLength: 200 } }} />
-        <Box sx={isFile ? { display: 'none' } : undefined}>
+        <Box sx={isFile || isCall ? { display: 'none' } : undefined}>
           <Button size="small" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-controls={`${uid}-more`} sx={TAP}>
             More
           </Button>
@@ -240,14 +255,14 @@ function ParameterRow({ p, onChange, memories, error, disabled }: { p: TaskParam
  * (the form keeps them in step with the shared parser); this component only
  * edits each definition.
  */
-export function ParametersSection({ parameters, onChange, memories, errors = {}, disabled }: ParametersSectionProps) {
+export function ParametersSection({ parameters, onChange, memories, errors = {}, disabled, phoneEnabled = false }: ParametersSectionProps) {
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
         Each <Box component="code">{'{{Name}}'}</Box> in the goal is a blank. Say what it is, and whether the task asks for it each time or uses a saved value.
       </Typography>
       {parameters.map((p) => (
-        <ParameterRow key={p.key} p={p} onChange={(next) => onChange(p.key, next)} memories={memories} error={errors[p.key]} disabled={disabled} />
+        <ParameterRow key={p.key} p={p} onChange={(next) => onChange(p.key, next)} memories={memories} error={errors[p.key]} disabled={disabled} phoneEnabled={phoneEnabled} />
       ))}
     </Stack>
   );

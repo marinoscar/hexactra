@@ -20,8 +20,9 @@ export const TYPE_LABEL: Record<TaskParameterType, string> = {
   phone: 'Phone',
   email: 'Email',
   file: 'File',
+  call_number: 'Number to call (US)',
 };
-export const TYPE_ORDER: readonly TaskParameterType[] = ['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'];
+export const TYPE_ORDER: readonly TaskParameterType[] = ['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number'];
 
 /** How a parameter gets its value when the task runs. */
 export type DefaultMode = 'ask' | 'value' | 'memory' | 'identity';
@@ -151,7 +152,7 @@ export function scheduleFileMessage(files: readonly TaskParameter[]): string {
 export function inputModeOf(type: TaskParameterType): 'decimal' | 'numeric' | 'tel' | 'email' | 'text' {
   if (type === 'money') return 'decimal';
   if (type === 'number') return 'decimal';
-  if (type === 'phone') return 'tel';
+  if (type === 'phone' || type === 'call_number') return 'tel';
   if (type === 'email') return 'email';
   return 'text';
 }

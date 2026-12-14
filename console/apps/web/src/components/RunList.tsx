@@ -3,6 +3,7 @@ import ClearIcon from '@mui/icons-material/Clear';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ListAltOutlinedIcon from '@mui/icons-material/ListAltOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import {
@@ -224,6 +225,18 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
       />
     ) : null;
 
+  // A run that placed a phone call (E64.17): a small phone with its words, from the row's own `callCount` (no request per row).
+  const callMark = (r: RunListItem) =>
+    r.callCount && r.callCount > 0 ? (
+      <PhoneOutlinedIcon
+        fontSize="small"
+        color="action"
+        titleAccess={r.callCount === 1 ? 'Made a phone call' : `Made ${r.callCount} phone calls`}
+        data-testid="run-call-mark"
+        sx={{ flexShrink: 0 }}
+      />
+    ) : null;
+
   // ---- The phone's filter drawer ----
   const [drawer, setDrawer] = useState(false);
   const [draft, setDraft] = useState(filters);
@@ -428,6 +441,7 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
           <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
             <StatusChip status={r.status} stopReason={r.stopReason} />
             {batchChip(r)}
+            {callMark(r)}
           </Stack>
           {/* Without the Goal column, what a running run is doing sits under its status. */}
           {compact && scoped && <Box sx={{ maxWidth: 200 }}>{activityLine(r)}</Box>}
@@ -522,6 +536,7 @@ export function RunList({ scope, showTaskColumn = false, compact = false, onNewR
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
               <StatusChip status={r.status} stopReason={r.stopReason} />
               {batchChip(r)}
+              {callMark(r)}
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
               <RelativeTime iso={r.startedAt ?? r.createdAt} />

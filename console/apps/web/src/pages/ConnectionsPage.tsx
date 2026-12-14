@@ -20,6 +20,7 @@ import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
 import { ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
 import { AdminSetupHint } from '../ui/AdminSetupHint';
+import { PhoneSection, useVoiceSettings } from '../voice/PhoneSection';
 import { WebSearchSection } from '../webSearch/WebSearchSection';
 
 const RETURN_TO = '/settings/connections';
@@ -68,6 +69,8 @@ export function ConnectionsPage() {
   const [testing, setTesting] = useState<Connection | null>(null);
   const [banner, setBanner] = useState<{ outcome: string; id: string | null; missing: string[] } | null>(null);
   const { setError } = action;
+  // The Phone card (E64.15, #1518): only when the administrator set phone calls up.
+  const voice = useVoiceSettings();
 
   const loadHealth = useCallback(async () => {
     const list = await getDiagnosticSummary(api).catch(() => [] as DiagnosticSummary[]);
@@ -258,6 +261,7 @@ export function ConnectionsPage() {
           >
             {servers.map(rowFor)}
           </ConnectionsSection>
+          {voice.view?.available && <ConnectionsSection id="phone" title="Phone" explanation={SECTION_WORDS.phone} body={<PhoneSection view={voice.view} />} />}
           {viewer.hasPermission('web_search:read') && <ConnectionsSection id="web-search" title="Web search" explanation={SECTION_WORDS.webSearch} body={<WebSearchSection />} />}
         </>
       )}

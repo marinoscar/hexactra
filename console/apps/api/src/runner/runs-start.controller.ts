@@ -45,6 +45,7 @@ const startRunSchema = z.object({
   hostFallback: z.boolean().default(true),
   policyId: policyRefSchema.optional().describe("Run under this agent policy instead of the task's or the user's default."),
   record: z.boolean().default(false).describe('Record a video of the run\'s browser tab (epic #755). The video is not masked and is owner-only.'),
+  recordCalls: z.boolean().default(false).describe("Record the audio of this run's phone calls (E64.16). Off by default; the call announces the recording."),
   fileIds: fileIdsField.optional(),
   agentMode: agentModeField.optional(),
 });
@@ -59,6 +60,7 @@ const runTaskSchema = z.object({
         'A required value still missing after the defaults: the run is created `waiting_human` with one `form` question for every missing value, and starts once it is answered.',
     ),
   record: z.boolean().optional().describe("Record a video of this run's browser tab (epic #755), or not, instead of the task's `recordVideo`. The video is not masked and is owner-only."),
+  recordCalls: z.boolean().optional().describe("Record the audio of this run's phone calls (E64.16), or not, instead of the task's `recordCalls`."),
   fileIds: fileIdsField.optional().describe(`${fileIdsField.description} A \`file\` parameter's value goes in \`inputs\`, not here.`),
   agentMode: agentModeField.optional(),
 });
@@ -113,6 +115,7 @@ export class RunsStartController {
       ...(files.length ? { files } : {}),
       reason: 'run_started',
       ...(parsed.data.record !== undefined ? { record: parsed.data.record } : {}),
+      ...(parsed.data.recordCalls !== undefined ? { recordCalls: parsed.data.recordCalls } : {}),
       data: {
         trigger: 'manual',
         ...clientColumns(client),
@@ -149,6 +152,7 @@ export class RunsStartController {
         hostId: body.hostId ?? null,
         hostFallback: body.hostFallback,
         recordVideo: body.record,
+        recordCalls: body.recordCalls,
         trigger: 'api',
         ...(context !== undefined ? { context } : {}),
         ...clientColumns(client),

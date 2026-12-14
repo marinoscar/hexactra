@@ -15,6 +15,7 @@ import { agentPolicySpecSchema } from '../policies/agent-policy.schema';
 import { POLICY_SOURCES } from '../policies/policy-snapshot';
 import { runFindingSchema } from '../openapi/run-insights.responses';
 import { RUN_STOP_REASONS } from '../runner/budget';
+import { CALL_OUTCOMES, CALL_SPEAKERS, CALL_STATUSES } from '../voice/calls/calls.types';
 
 /** The `type` of every run trace file. */
 export const RUN_TRACE_TYPE = 'hexactra.run-trace';
@@ -31,6 +32,8 @@ export const RUN_EXPORT_MAX_BYTES = 50 * 1024 * 1024;
 export const RUN_EXPORT_RATE_LIMIT = 10;
 /** The most chat messages a file carries (the newest of the run's conversation). */
 export const RUN_TRACE_MAX_CHAT = 1_000;
+/** The most call transcript turns a file carries per call (the first ones); `turnsOmitted` counts the rest (E64.17). */
+export const RUN_TRACE_MAX_CALL_TURNS = 2_000;
 
 export const RUN_EXPORT_FORMATS = ['json', 'pdf'] as const;
 export type RunExportFormat = (typeof RUN_EXPORT_FORMATS)[number];
@@ -175,6 +178,34 @@ export const runTraceSchema = z
       .array(runFindingSchema)
       .optional()
       .describe("Version 2: the run's findings (E52.6), computed from its steps with no model and masked, as `GET /runs/{id}/diagnostics` answers them; absent in a version 1 file"),
+    calls: z
+      .array(
+        z.object({
+          id: z.string(),
+          stepSeq: z.number().int().describe('The run step that placed the call'),
+          toMasked: z.string().describe('The number called, only its last 4 digits'),
+          language: z.string(),
+          status: z.enum(CALL_STATUSES),
+          outcome: z.enum(CALL_OUTCOMES).nullable().describe('Null until the call ended. `unknown`: the call may or may not have gone through'),
+          startedAt: iso,
+          answeredAt: iso.nullable(),
+          endedAt: iso.nullable(),
+          talkSeconds: z.number().int(),
+          holdSeconds: z.number().int(),
+          costUsd: z.number().describe("Also counted in the run's cost; a lower bound while costKnown is false"),
+          costKnown: z.boolean(),
+          summary: z.string().nullable(),
+          reported: z.record(z.string(), z.string()),
+          joinedByOwner: z.boolean().describe('The owner joined the call; nothing the people said after that point is in the transcript'),
+          recorded: z.boolean().describe('The owner switched recording on for the call. The audio is never in this file'),
+          turns: z
+            .array(z.object({ seq: z.number().int(), speaker: z.enum(CALL_SPEAKERS), text: z.string(), at: iso }))
+            .describe('The call transcript, in order, masked before it was stored (and again here)'),
+          turnsOmitted: z.number().int().describe(`Turns left out after the first ${RUN_TRACE_MAX_CALL_TURNS}`),
+        }),
+      )
+      .optional()
+      .describe('The phone calls the run placed (E64.17), oldest first, with their masked call transcripts; never audio or a link to it, never the full number. Absent for a run without a call'),
     chat: z
       .array(z.object({ seq: z.number().int(), role: z.enum(['user', 'assistant', 'system']), kind: z.string(), text: z.string(), at: iso }))
       .describe("The messages of the run's conversation (a chat run); empty for any other run"),

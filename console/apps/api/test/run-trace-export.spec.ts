@@ -83,6 +83,55 @@ describe('the JSON Schema of the file', () => {
   });
 });
 
+/** A finished call (E64.17), as the file holds it: masked number and turns, no audio. Fake 555 numbers only. */
+function call(turns: number, textChars = 80): NonNullable<RunTrace['calls']>[number] {
+  return {
+    id: '7c1d2e3f-0000-4000-8000-000000000001',
+    stepSeq: 2,
+    toMasked: '(•••) •••-0199',
+    language: 'en',
+    status: 'ended',
+    outcome: 'completed',
+    startedAt: '2026-11-18T18:01:00.000Z',
+    answeredAt: '2026-11-18T18:01:05.000Z',
+    endedAt: '2026-11-18T18:04:00.000Z',
+    talkSeconds: 150,
+    holdSeconds: 25,
+    costUsd: 0.42,
+    costKnown: true,
+    summary: 'Booked the appointment for Tuesday at 10.',
+    reported: { confirmation: 'A-1234' },
+    joinedByOwner: false,
+    recorded: true,
+    turns: Array.from({ length: turns }, (_, i) => ({ seq: i + 1, speaker: i % 2 ? ('other' as const) : ('agent' as const), text: 't'.repeat(textChars), at: '2026-11-18T18:02:00.000Z' })),
+    turnsOmitted: 0,
+  };
+}
+
+describe('the calls of the file (E64.17)', () => {
+  it('validates a file with a call and its masked turns, and refuses a call with an audio link or an unknown outcome', () => {
+    const validate = runTraceValidator();
+    expect(validate({ ...trace(3), formatVersion: 2, calls: [call(3)] })).toBe(true);
+    expect(validate({ ...trace(3), formatVersion: 2, calls: [{ ...call(1), outcome: 'made_up' }] })).toBe(false);
+    // No property of a call carries audio or a link to it; the schema names none.
+    const callProps = Object.keys((runTraceJsonSchema() as { properties: { calls: { items: { properties: Record<string, unknown> } } } }).properties.calls.items.properties);
+    expect(callProps.some((k) => /audio|url|link|recording|hash/i.test(k))).toBe(false);
+  });
+
+  it('run_export keeps a call as it is when it fits, and drops its turns with the reasoning when it does not', () => {
+    const small = fitRunTrace({ ...trace(3), calls: [call(4)] }, 100_000);
+    expect(small.truncated).toBe(false);
+    expect(small.calls![0]!.turns).toHaveLength(4);
+    expect(small.truncation).toEqual({ reasoningDropped: false, stepsOmitted: 0, chatOmitted: 0 });
+
+    const long = fitRunTrace({ ...trace(3), calls: [call(300, 600)] }, 100_000);
+    expect(long.truncated).toBe(true);
+    expect(long.truncation).toMatchObject({ reasoningDropped: true, callTurnsDropped: true, stepsOmitted: 0 });
+    expect(long.calls![0]).toMatchObject({ turns: [], turnsOmitted: 300, summary: 'Booked the appointment for Tuesday at 10.', reported: { confirmation: 'A-1234' } });
+    expect(JSON.stringify(long, null, 2).length).toBeLessThanOrEqual(100_000);
+  });
+});
+
 describe('the file name and the models', () => {
   it('is hexactra-run-<first 8 of id>-<yyyymmdd>.json in UTC', () => {
     expect(runExportFilename(RUN, new Date('2026-11-18T23:59:00Z'))).toBe('hexactra-run-3f1c2b7a-20261118.json');
@@ -145,7 +194,7 @@ describe('run_export: fitting the trace into a tool result', () => {
 describe('the run_export tool', () => {
   it('reads the file without images through the export route and marks the result untrusted', async () => {
     const tool = MCP_TOOLS.find((t) => t.name === 'run_export')!;
-    expect([tool.title, tool.scope, tool.effect, tool.openWorld]).toEqual(["Export a run's trace", 'runs:read', 'read', false]);
+    expect([tool.title, tool.scope, tool.effect, tool.openWorld]).toEqual(["Export a run's trace", 'runs:analyze', 'read', false]);
     const paths: string[] = [];
     const result = await tool.call({ run_id: RUN }, {
       api: async <T>(_m: string, path: string) => {

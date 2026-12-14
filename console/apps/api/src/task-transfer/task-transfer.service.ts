@@ -9,7 +9,7 @@ import { readOutputs } from '../tasks/task-outputs.schemas';
 import { readParameters, type TaskParameter } from '../tasks/task-params.schemas';
 import { createTaskSchema } from '../tasks/tasks.schemas';
 import { TasksService } from '../tasks/tasks.service';
-import { importedName, TASK_FILE_FORMAT, TASK_FILE_FORMAT_VERSION, taskFileSchema, type FileConnection, type FilePolicy, type TaskFile, type TaskFileTask } from './task-file';
+import { importedName, TASK_FILE_FORMAT, TASK_FILE_FORMAT_VERSION, taskFileSchema, type FileConnection, type FilePolicy, type TaskFile, type TaskFileTask, type WrittenTaskFile } from './task-file';
 
 registerErrorCode({ code: 'TASK_FILE_INVALID', status: 400, description: 'The file is not a task file this console can read: `details.path` names the field that is wrong. Nothing was created.' });
 registerErrorCode({ code: 'TASK_FILE_VERSION', status: 400, description: 'The task file was written by a newer console (its `formatVersion` is higher than this one reads). Nothing was created.' });
@@ -63,7 +63,7 @@ export class TaskTransferService {
 
   // ---- Export ----
 
-  async exportTask(userId: string, taskId: string): Promise<TaskFile> {
+  async exportTask(userId: string, taskId: string): Promise<WrittenTaskFile> {
     const db = this.db(userId);
     const task = await db.task.findFirst({ where: { id: taskId } });
     if (!task) throw new NotFoundException({ code: 'TASK_NOT_FOUND', message: 'Task not found' });
@@ -100,6 +100,9 @@ export class TaskTransferService {
         needsBrowser: task.needsBrowser as TaskFileTask['needsBrowser'],
         planning: task.planning as TaskFileTask['planning'],
         recordVideo: task.recordVideo,
+        // E64.16: only when set (an older console still reads the file); `phoneInstructions` is never exported.
+        ...(task.recordCalls ? { recordCalls: true } : {}),
+        ...(task.allowedNumbers.length ? { allowedNumbers: [...task.allowedNumbers] } : {}),
         policy: policy(task.policyRef),
         parameters: readParameters(task.parameters).map((p) => exportParameter(p, memoryLabel)),
         outputs: readOutputs(task.outputs).map((o) => ({ ...o })) as TaskFileTask['outputs'],
@@ -181,6 +184,8 @@ export class TaskTransferService {
       needsBrowser: t.needsBrowser,
       planning: t.planning,
       recordVideo: t.recordVideo,
+      recordCalls: t.recordCalls,
+      allowedNumbers: t.allowedNumbers,
       policyId: policyRef(t.policy, 'The task'),
       parameters,
       outputs: t.outputs,

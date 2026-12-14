@@ -128,6 +128,11 @@ function needsBrowser(spec: BrokerSpec): boolean {
   return spec.input === 'secret' || spec.input === 'credentials' || spec.input === 'takeover' || spec.input === 'scan' || spec.kind === 'captcha' || spec.kind === 'passkey' || spec.kind === 'login';
 }
 
+/** The question of the phone number gate (E64.10): a call whose outcome is unknown, asked again. Answered in the inbox, with no handoff. */
+function isPhoneCallGate(gate: unknown): boolean {
+  return Boolean(gate) && (gate as { category?: unknown }).category === 'phone_call';
+}
+
 /** What the model reads instead of a desktop scan on a machine with no Bluetooth (#924): Chrome's "use a phone" code cannot reach the phone there. */
 export const NO_BLUETOOTH_SCAN =
   'This computer has no Bluetooth, so a phone cannot answer Chrome\'s "use a phone or tablet" passkey code here. Do not ask for a scan of it: ask for a takeover (kind passkey) instead.';
@@ -155,7 +160,8 @@ export function questionPort(c: QuestionContext): QuestionPort {
       if (hint) spec = { ...spec, hint };
       // A question that needs no browser is asked in the owner's inbox with no handoff (E39.7): a call through a connection they are asked to
       // approve, or any question of a run that has no browser yet. The run waits on it, and its answer resumes the run through its own id.
-      if (!needsBrowser(spec) && (spec.action || !c.sessionId())) {
+      // A phone call the owner is asked to place again (E64.10, an unknown outcome) needs no browser either.
+      if (!needsBrowser(spec) && (spec.action || isPhoneCallGate(spec.gate) || !c.sessionId())) {
         if (!c.d.questions) throw new Error('questions are not available here');
         const q = await c.d.questions.create({ id: c.userId }, spec.action ? { ...spec, timeoutMs: QUESTION_TIMEOUT.maxMs, timeoutDefaulted: false } : spec, { askedBy: `run:${c.runId}`, runId: c.runId });
         return { handoffId: null, expiresAt: new Date(q.expiresAt), questionId: q.id };

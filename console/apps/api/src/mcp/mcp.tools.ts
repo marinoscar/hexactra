@@ -21,6 +21,7 @@ import { importPoliciesResponseSchema } from '../policies/policy-transfer.schema
 import { RUN_STATUSES, STOP_REASON_FILTERS } from '../tasks/runs.schemas';
 
 import { McpApiError, errorOutcome } from './mcp.errors';
+import { maskRunCallNumbers } from './run-calls';
 import { appUrlOf, followRun, progressOf, readRunState, relayChannel, runScreenshot, viaOf, type Followed } from './mcp.run-follow';
 import { MAX_TOOL_WAIT_S, UNTRUSTED_NOTICE, limitsOf, textResult, toolOutput, type McpContext, type McpToolResult } from './mcp.results';
 import { answerableHere, howToAnswer, progressHasPageText, progressQuestionSchema, progressSummary, questionBlock, runProgressSchema, type ProgressQuestion, type RunProgress } from './run-progress';
@@ -28,6 +29,7 @@ import { browserActionScope } from '../browser/browser-action-scopes';
 import { fitRunTrace, runExportOutputSchema, traceHasPageText } from './run-export';
 import type { RunTrace } from '../tasks/run-trace.schemas';
 import { MCP_CARD_SCOPE_IDS, grantedScopes, type McpCardScope, type McpEffect, type McpScope } from './mcp.scopes';
+import { capabilitySentence, type OwnerCapabilities } from './mcp.capabilities';
 import { QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, type McpToolVisibility } from './mcp.apps';
 
 export type { McpContent, McpContext, McpToolResult } from './mcp.results';
@@ -65,6 +67,12 @@ export interface McpTool {
    * direct call answers `featureOffText`. Absent: always available (every tool before E46.22).
    */
   feature?: McpToolFeature;
+  /**
+   * The description an app signed in with OAuth reads instead of `description` (E64.20, #1523): it says what the agent can do for this
+   * owner, from what is switched on at `tools/list` time (`McpCapabilitiesService`). Deterministic text, at most 1,024 characters with every
+   * capability. Personal access tokens and sessions always read `description`, byte for byte.
+   */
+  hostedDescription?: (caps: OwnerCapabilities) => string;
   call(args: Record<string, unknown>, ctx: McpContext): Promise<McpToolResult>;
 }
 
@@ -347,7 +355,8 @@ async function awaitQuestion(ctx: McpContext, qid: string, waitS: number, first?
 function stripRun<T extends Record<string, unknown>>(r: T): Omit<T, 'transcript' | 'policySnapshot' | 'policy_snapshot' | 'warnings'> {
   // `warnings` (a run start's, E48.5) is for the console and the REST API: the tools' run shape is unchanged.
   const { transcript: _t, policySnapshot: _p, policy_snapshot: _s, warnings: _w, ...rest } = r;
-  return rest;
+  // A phone call's number is cut to its last 4 digits (E64.21): no result holds the full number. A run without a call is unchanged.
+  return maskRunCallNumbers(rest);
 }
 
 function runSummary(r: Record<string, unknown>): string {
@@ -411,11 +420,16 @@ export const TASKS_LIST_DEFAULT = 50;
 /** The longest goal tasks_list returns (#467: the payload stays small). */
 export const TASKS_LIST_GOAL_CHARS = 200;
 
+/** A task's phone fields (E64.16, #1519), as task_create and task_update take them. The server checks the numbers (`INVALID_PHONE_NUMBER`). */
+const recordCallsParam = z.boolean().describe("Record the audio of this task's phone calls (the call announces it). Off by default.");
+const phoneInstructionsParam = z.string().max(2000).nullable().describe("How the phone agent should speak on this task's calls (tone, introduction); empty or null uses the user's default. Never a password, code or account number.");
+const allowedNumbersParam = z.array(z.string().max(40)).max(20).describe('The only United States numbers this task may call, any usual format (stored as +1XXXXXXXXXX); empty = any number the user gave.');
+
 /** A task parameter as a tool shows it (#552): never a default's value, only whether one exists. */
 const mcpTaskParameterSchema = z.object({
   key: z.string().describe('Pass values by this key (or the label) in task_run inputs'),
   label: z.string(),
-  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']).describe('file: a file of the owner\'s agent storage, passed as its handle or id from files_list'),
+  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number']).describe('file: a file of the owner\'s agent storage, passed as its handle or id from files_list. call_number: a United States number to call'),
   required: z.boolean(),
   options: z.array(z.string()).optional().describe('choice: the allowed values'),
   help: z.string().optional(),
@@ -428,13 +442,22 @@ function mcpParameters(raw: unknown): z.infer<typeof mcpTaskParameterSchema>[] {
   return (Array.isArray(raw) ? raw : []).map((p: Record<string, unknown>) => ({
     key: String(p.key),
     label: String(p.label ?? p.key),
-    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
+    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
     required: p.required !== false,
     ...(Array.isArray(p.options) ? { options: p.options as string[] } : {}),
     ...(typeof p.help === 'string' ? { help: p.help } : {}),
     has_default: Boolean(p.default),
     ...(p.sensitive ? { sensitive: true } : {}),
   }));
+}
+
+/** The REST body of a tool's phone fields: only the ones passed. */
+function phoneBody(a: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(a.record_calls !== undefined ? { recordCalls: a.record_calls } : {}),
+    ...(a.phone_instructions !== undefined ? { phoneInstructions: a.phone_instructions } : {}),
+    ...(a.allowed_numbers !== undefined ? { allowedNumbers: a.allowed_numbers } : {}),
+  };
 }
 
 /** A task as a tool returns it: its parameters without their defaults' values (#552). */
@@ -709,9 +732,41 @@ function authoritySentence(can: InstructionScopes): string {
  */
 export function instructionsFor(can: InstructionScopes, opts: { hosted?: boolean } = {}): string {
   const drive = can('browser:drive');
-  const ways = drive ? [INSTR_DELEGATE, INSTR_DRIVE, INSTR_POLICIES, INSTR_ASK] : [INSTR_DELEGATE, INSTR_POLICIES, INSTR_ASK];
-  const numbered = ways.flatMap((w, i) => [`${i + 1}. ${w}`, ...(w === INSTR_POLICIES ? [INSTR_SCHEDULES] : [])]);
-  return [INSTR_INTRO, drive ? 'Two ways to work:' : 'How to work:', ...numbered, ...(drive ? [authoritySentence(can), INSTR_HELP] : []), INSTR_UNTRUSTED, ...(opts.hosted ? [INSTR_HOSTED] : [])].join('\n');
+  // The policies and schedules paragraphs name tools of opt-in scopes (E64.20): only a caller that can use them reads about them.
+  const policies = can('policies:read');
+  const schedules = can('tasks:write');
+  const ask = can('inbox:write');
+  const ways = [INSTR_DELEGATE, ...(drive ? [INSTR_DRIVE] : []), ...(policies ? [INSTR_POLICIES] : []), ...(ask ? [INSTR_ASK] : [])];
+  const numbered = ways.flatMap((w, i) => [`${i + 1}. ${w}`, ...(w === INSTR_POLICIES && schedules ? [INSTR_SCHEDULES] : [])]);
+  const intro = opts.hosted ? [INSTR_HOSTED_INTRO] : [INSTR_INTRO];
+  const more = opts.hosted ? moreToolsSentence(can) : '';
+  return [...intro, drive ? 'Two ways to work:' : 'How to work:', ...numbered, ...(drive ? [authoritySentence(can), INSTR_HELP] : []), INSTR_UNTRUSTED, ...(more ? [more] : []), ...(opts.hosted ? [INSTR_HOSTED] : [])].join('\n');
+}
+
+/**
+ * The first line an app signed in with OAuth reads (E64.20, #1523): delegation first. A hosted assistant sees about a dozen tools by
+ * default, so it is told plainly that the job is Hexactra's: give it the goal, wait, answer its questions.
+ */
+export const INSTR_HOSTED_INTRO =
+  "Hexactra is the user's own agent: give it a goal, wait for it, and answer its questions. It does the job itself, as the user, in real browsers on the user's machines and with the accounts and tools they switched on (run_goal says which).";
+
+/** The opt-in tool sets an OAuth app does not hold, by the scope that offers them, in consent order. */
+const OPT_IN_SETS: ReadonlyArray<{ scope: McpScope; what: string }> = [
+  { scope: 'runs:analyze', what: 'run analysis' },
+  { scope: 'schedules:read', what: 'schedules' },
+  { scope: 'policies:read', what: 'agent policies' },
+  { scope: 'fleet:read', what: 'machines' },
+  { scope: 'usage:read', what: 'AI usage' },
+  { scope: 'tasks:write', what: 'creating and changing tasks' },
+  { scope: 'browser:drive', what: 'driving a browser step by step' },
+];
+
+/** One sentence naming the tool sets the app could be allowed, so the model can tell the user; empty when it holds them all. */
+function moreToolsSentence(can: InstructionScopes): string {
+  const missing = OPT_IN_SETS.filter((x) => !can(x.scope)).map((x) => x.what);
+  if (missing.length === 0) return '';
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
+  return `Tools for ${list} are not part of this connection; the user can allow them by reconnecting Hexactra in this app.`;
 }
 
 export const MCP_INSTRUCTIONS = instructionsFor(() => true);
@@ -823,6 +878,15 @@ export const MCP_TOOLS: McpTool[] = [
       "Hand a goal to Hexactra's own browser agent, which plans and acts by itself on the user's machine. " +
       'Use it for a task the agent can finish on its own; follow the run with run_wait. ' +
       "Returns the run with a progress block (`progress`: what it is doing, whether it needs the user, its result). With wait_s it first waits like run_wait. Without policy_id the run uses the user's default agent policy (see policies_list).",
+    hostedDescription: (caps) =>
+      [
+        "Give Hexactra a goal in plain words and its own agent does the whole job by itself, as the user, on the user's own accounts and machines: booking, buying, filling in forms, finding and downloading documents, checking an account, writing to someone.",
+        capabilitySentence(caps),
+        "Use it for any task the user asks to have done, instead of saying you cannot. Then follow the run with run_wait until it ends; when it needs the user (needs_human and answerable_here), ask them in the chat and pass the answer on with inbox_answer.",
+        'Returns the run with a progress block (`progress`: what it is doing, whether it needs the user, its result). With wait_s it first waits like run_wait. Without policy_id the run uses the user\'s default agent policy.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     input: z.object({ goal: z.string().min(1).max(4000).describe('What the agent should do, in plain words.'), profile, policy_id: policyIdParam.optional(), wait_s: startWaitS }),
     output: runWithProgressOutput,
     scope: 'runs:write',
@@ -942,7 +1006,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'run_cancel',
     title: 'Stop a run',
-    description: 'Stop a run after its current step. Use it when the user asks to stop, or a run is going wrong. Stopping a run that already ended changes nothing. Returns the run with its progress block; follow it with run_wait until it says cancelled.',
+    description: 'Stop a run after its current step; a phone call it has on the line is hung up at once. Use it when the user asks to stop, or a run is going wrong. Stopping a run that already ended changes nothing. Returns the run with its progress block; follow it with run_wait until it says cancelled.',
     input: z.object({ run_id: runId }),
     output: runWithProgressOutput,
     scope: 'runs:write',
@@ -996,7 +1060,7 @@ export const MCP_TOOLS: McpTool[] = [
       '`truncated` says when it was cut to fit: reasoning first, then the oldest steps. A live run has `partial: true`.',
     input: z.object({ run_id: runId }),
     output: runExportOutputSchema,
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1018,7 +1082,7 @@ export const MCP_TOOLS: McpTool[] = [
       'Each finding has a severity (warn or info), a title, a detail and the steps it is about. Texts are masked like the trace.',
     input: z.object({ run_id: runId }),
     output: z.object({ runId: z.string(), truncated: z.boolean(), findings: z.array(z.object({ code: z.string(), severity: z.string(), title: z.string(), detail: z.string(), seqFrom: z.number().nullable(), seqTo: z.number().nullable() }).passthrough()) }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1036,7 +1100,7 @@ export const MCP_TOOLS: McpTool[] = [
       'last is 3 to 50 (default 20). Use it to see whether a task needs a better goal (task_improvement_request).',
     input: z.object({ task_id: taskId, last: z.number().int().min(3).max(50).optional().describe('How many of the newest finished runs to count (default 20).') }),
     output: z.object({ taskId: z.string(), runs: z.number(), label: z.string() }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1065,7 +1129,7 @@ export const MCP_TOOLS: McpTool[] = [
       tz: z.string().max(64).optional().describe("IANA time zone for day and week; default the owner's setting."),
     }),
     output: z.object({ groupBy: z.string(), total: z.object({ runs: z.number() }).passthrough(), groups: z.array(z.object({ key: z.string(), label: z.string(), runs: z.number() }).passthrough()) }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1103,7 +1167,7 @@ export const MCP_TOOLS: McpTool[] = [
       'To use a ready proposal, the owner saves the goal in the task form in the console; this tool cannot apply it.',
     input: z.object({ improvement_id: id.describe('The proposal id (from task_improvement_request).') }),
     output: z.object({ id: z.string(), status: z.string(), proposedGoal: z.string().nullable() }).passthrough(),
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1161,6 +1225,9 @@ export const MCP_TOOLS: McpTool[] = [
       allowed_domains: allowedDomains.default([]),
       policy_id: policyIdParam.optional(),
       schedules: z.array(scheduleItem).max(10).optional().describe('Schedules created with the task, each { cron, timezone?, enabled?, policy_id? }.'),
+      record_calls: recordCallsParam.optional(),
+      phone_instructions: phoneInstructionsParam.optional(),
+      allowed_numbers: allowedNumbersParam.optional(),
     }),
     output: mcpTaskOutput.extend({ parameters: z.array(mcpTaskParameterSchema).nullable().optional() }),
     scope: 'tasks:write',
@@ -1174,6 +1241,7 @@ export const MCP_TOOLS: McpTool[] = [
         allowedDomains: a.allowed_domains,
         // A task has no connection list (E50.17): its runs use what the owner switched on; an AI app's own runs follow the app's `allowConnections`.
         ...(a.policy_id !== undefined ? { policyId: a.policy_id } : {}),
+        ...phoneBody(a),
         ...(a.schedules !== undefined
           ? {
               schedules: (a.schedules as z.infer<typeof scheduleItem>[]).map((sc) => ({
@@ -1200,6 +1268,9 @@ export const MCP_TOOLS: McpTool[] = [
       profile: profile.optional(),
       allowed_domains: allowedDomains.optional(),
       policy_id: policyIdParam.nullable().optional().describe("The task's agent policy; null makes it follow the user's default policy."),
+      record_calls: recordCallsParam.optional(),
+      phone_instructions: phoneInstructionsParam.optional(),
+      allowed_numbers: allowedNumbersParam.optional(),
     }),
     output: taskResponseSchema.omit({ connections: true, connectionsMode: true, needsBrowser: true, recordVideo: true, planning: true }).extend({ parameters: z.array(mcpTaskParameterSchema).nullable().optional() }),
     scope: 'tasks:write',
@@ -1212,6 +1283,7 @@ export const MCP_TOOLS: McpTool[] = [
         ...(a.profile !== undefined ? { profile: a.profile } : {}),
         ...(a.allowed_domains !== undefined ? { allowedDomains: a.allowed_domains } : {}),
         ...(a.policy_id !== undefined ? { policyId: a.policy_id } : {}),
+        ...phoneBody(a),
       });
       const v = mcpTask(t);
       return toolOutput({ text: v, structured: v, summary: `Task ${String(t.id)} updated.` });
@@ -1230,6 +1302,15 @@ export const MCP_TOOLS: McpTool[] = [
       wait_s: startWaitS,
       inputs: z.record(z.string().min(1).max(80), z.union([z.string().max(500), z.number()])).optional().describe("Values for the task's parameters, by key or label, e.g. { \"amount\": \"25\" }."),
     }),
+    hostedDescription: (caps) =>
+      [
+        "Start one of the user's saved tasks now (find it with tasks_list); Hexactra's own agent does the whole job by itself, as the user.",
+        capabilitySentence(caps),
+        'Follow the run with run_wait until it ends; when it needs the user (needs_human and answerable_here), ask them in the chat and pass the answer on with inbox_answer.',
+        "Returns the run with its progress block; with wait_s it first waits like run_wait. policy_id runs it under another agent policy for this run only. inputs gives values for the task's {{parameters}} (tasks_list lists them), by key or label; a required value still missing is asked of the user in one form before the run starts. Never pass a sensitive parameter.",
+      ]
+        .filter(Boolean)
+        .join(' '),
     output: runWithProgressOutput,
     scope: 'runs:write',
     effect: 'write',
@@ -1255,7 +1336,7 @@ export const MCP_TOOLS: McpTool[] = [
       policy_id: policyIdParam.optional(),
     }),
     output: batchResponseSchema,
-    scope: 'runs:write',
+    scope: 'tasks:write',
     effect: 'write',
     openWorld: true,
     async call(a, ctx) {
@@ -1270,7 +1351,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Read a batch of runs: its status, each row's values (masked), run id and status, and the start of each run's result. Use it to follow task_run_batch.",
     input: z.object({ batch_id: z.uuid().describe('The batch id task_run_batch returned.') }),
     output: batchResponseSchema,
-    scope: 'runs:read',
+    scope: 'runs:analyze',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1316,7 +1397,7 @@ export const MCP_TOOLS: McpTool[] = [
       'Use it before task_create or schedule_create.',
     input: z.object({ cron: cronParam, timezone: timezoneParam, count: z.number().int().min(1).max(10).optional().describe('How many next firings to list (default 5).') }),
     output: schedulePreviewSchema,
-    scope: 'runs:read',
+    scope: 'schedules:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1363,7 +1444,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "List the schedules of the user's tasks, each with its cron expression in words, time zone and next firing. Use it to see when tasks run by themselves.",
     input: z.object({}),
     output: z.object({ items: z.array(scheduleResponseSchema) }),
-    scope: 'runs:read',
+    scope: 'schedules:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1524,7 +1605,7 @@ export const MCP_TOOLS: McpTool[] = [
       POLICY_NOTE,
     input: z.object({}),
     output: z.object({ items: z.array(policyListItemSchema) }),
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1553,7 +1634,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: 'Read one agent policy with its full spec (models, budget, stall detection, context). Use it before policy_update, or to copy a spec into policy_create. ' + POLICY_NOTE,
     input: z.object({ policy_id: policyIdParam }),
     output: agentPolicyResponseSchema,
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1635,7 +1716,7 @@ export const MCP_TOOLS: McpTool[] = [
       ids: z.string().max(8000).default('all').describe('"all", or a comma-separated list of policy ids.'),
       include_pins: z.boolean().default(true).describe('false strips model pins.'),
     }),
-    scope: 'runs:read',
+    scope: 'policies:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,
@@ -1666,7 +1747,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "List the user's browser machines with their mode (unattended, attended or container), whether they are online, can share a desktop, and their profiles and running browsers. Use it to see where a run or session can go.",
     input: z.object({}),
     output: z.object({ items: z.array(fleetHostResponseSchema) }),
-    scope: 'runs:read',
+    scope: 'fleet:read',
     effect: 'read',
     openWorld: false,
     idempotent: true,

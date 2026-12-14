@@ -254,6 +254,10 @@ model User {
   agentCardGrants        AgentCardGrant[]        @relation("UserAgentCardGrants")
   agentCardGrantRequests AgentCardGrantRequest[] @relation("UserAgentCardGrantRequests")
 
+  // composed from app:voice.prisma
+  runCalls          RunCall[]
+  runCallRecordings RunCallRecording[]
+
   // composed from app:web-search.prisma
   webSearchUsage WebSearchUsage[]
 

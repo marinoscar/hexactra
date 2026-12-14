@@ -127,6 +127,15 @@ model Task {
   /// Record a video of the run's browser tab (epic #755, docs/recordings.md): an opt-in, off by default. The video is NOT masked,
   /// owner-only and never exported. A run copies it to `runs.record_video` when it is created.
   recordVideo    Boolean  @default(false) @map("record_video")
+  /// Record the audio of the task's phone calls (E64.16 #1519, epic E64 #1503): an opt-in, off by default, announced on the call. A run copies
+  /// it to `runs.record_calls` when it is created.
+  recordCalls    Boolean  @default(false) @map("record_calls")
+  /// The owner's instructions for this task's phone calls (E64.16): tone, introduction, disclosure. Null: the owner's own default. Guidance,
+  /// like a skill: never in a step, the trace, a span, a log, a run export or a task file (its presence is), and it widens nothing.
+  phoneInstructions String? @map("phone_instructions") @db.VarChar(2000)
+  /// The only numbers the task's calls may dial (E64.16), in E.164, United States only (the phone number gate's rules,
+  /// `@marinoscar/hexactra-voice-agent/numbers`). Empty: any number the owner gave.
+  allowedNumbers String[] @default([]) @map("allowed_numbers") @db.VarChar(16)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -325,6 +334,9 @@ model Run {
   /// Whether this run records a video of its browser tab (epic #755): the task's `record_video`, or the start request's `record`, fixed
   /// when the run is created. Nothing the run reads (a page, the model, a task parameter, a policy) can change it.
   recordVideo      Boolean       @default(false) @map("record_video")
+  /// Whether this run's phone calls record their audio (E64.16 #1519): the task's `record_calls`, or the start request's `recordCalls`, fixed
+  /// when the run is created. Nothing the run reads (a page, the model, a task parameter, a policy, a call) can change it.
+  recordCalls      Boolean       @default(false) @map("record_calls")
   /// The batch this run is one row of (E51.1, #1006); null for a run outside a batch.
   batchId          String?       @map("batch_id") @db.Uuid
   /// The row of the batch (1..n); null outside a batch.
@@ -365,6 +377,9 @@ model Run {
 
   // composed from app:questions.prisma
   questions Question[]
+
+  // composed from app:voice.prisma
+  calls RunCall[]
 
   @@index([userId, createdAt])
   /// The runs list filtered by status, newest first (#420).

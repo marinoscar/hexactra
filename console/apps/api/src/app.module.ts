@@ -24,6 +24,7 @@ import { RunTitlesModule } from './run-titles/run-titles.module';
 import { ConnectedAppsModule } from './connected-apps/connected-apps.module';
 import { QuestionsModule } from './questions/questions.module';
 import { RecordingsModule } from './recordings/recordings.module';
+import { CallsModule } from './voice/calls/calls.module';
 import { AgentFilesModule } from './agent-files/agent-files.module';
 import { RunnerModule } from './runner/runner.module';
 import { SchedulesModule } from './schedules/schedules.module';
@@ -34,6 +35,7 @@ import { ConnectionsModule } from './connections/connections.module';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module';
 import { ServiceCredentialsModule } from './service-credentials/service-credentials.module';
 import { WebSearchModule } from './web-search/web-search.module';
+import { VoiceModule } from './voice/voice.module';
 import { GoogleConnectionsModule } from './connections/google/google.module';
 import { DeliveriesModule } from './deliveries/deliveries.module';
 import { TaskTransferModule } from './task-transfer/task-transfer.module';
@@ -92,6 +94,8 @@ import { DecisionModelModule } from './decision-model/decision-model.module';
     ...(isSliceEnabled('credentials') ? [ServiceCredentialsModule] : []),
     // Web search (E50.5): the search providers, their tiered keys (service credentials), the limits and the usage.
     ...(isSliceEnabled('credentials') ? [WebSearchModule] : []),
+    // Voice (E64.4): the phone call providers (telephony, voice model, call engine), their keys (service credentials), the capability table.
+    ...(isSliceEnabled('credentials') ? [VoiceModule] : []),
     // The built-in secrets store (E37.5): the Vault packages embedded. Mounted when the deployment has a store key (the
     // installer generates SECRETS_STORE_KEY, #711); OFFERED only while the administrator's switch is on (Administration →
     // Secrets, `secrets.store.enabled`). A malformed key stops the API at boot with one clear error.
@@ -103,6 +107,7 @@ import { DecisionModelModule } from './decision-model/decision-model.module';
     UsageModule,
     QuestionsModule,
     RecordingsModule,
+    CallsModule,
     AgentFilesModule,
     BrowserModule,
     McpSecurityModule,

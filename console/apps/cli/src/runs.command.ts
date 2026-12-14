@@ -19,6 +19,7 @@ import { healthLine, healthLines, type CliTaskHealth, type CliTaskHealthList } f
 import { deliveryLines, findDelivery, runDeliveryLines, type CliDelivery, type CliRunDelivery } from './deliveries.js';
 import { parseAgentMode } from './settings.command.js';
 import { comparisonReportLines, taskModesLines, type CliComparisonReport, type CliTaskModes } from './comparison-report.js';
+import { phoneBody, phoneLine, phoneOptions, type PhoneOptions } from './task-phone.js';
 
 let targetFactory: (() => ReportTarget) | null = null;
 
@@ -52,6 +53,10 @@ interface Task {
   /** The goal's `{{parameters}}` (#552). */
   parameters?: CliTaskParameter[] | null;
   policyId?: string | null;
+  /** The phone fields (E64.16). */
+  recordCalls?: boolean;
+  phoneInstructions?: string | null;
+  allowedNumbers?: string[];
 }
 interface Step {
   seq: number;
@@ -234,9 +239,11 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       out(`goal: ${t.goal}`);
       out(`profile: ${t.profile}; sites: ${t.allowedDomains.join(', ') || 'any site'}`);
       if (t.parameters?.length) out(`parameters: ${t.parameters.map((p) => p.label).join(', ')}`);
+      const phone = phoneLine(t);
+      if (phone) out(phone);
       out(agentToolsLine(connections, web));
     });
-  tasks
+  phoneOptions(tasks
     .command('create <name> <goal>')
     .option('--profile <profile>', 'browser profile', 'default')
     .option('--allow <domains>', 'comma-separated allowed sites')
@@ -245,8 +252,8 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--policy <policy>', 'agent policy (id, name or builtin key such as balanced); default: yours')
     .option('--host <host>', 'machine that runs it (name, id or id prefix); default: any available')
     .option('--no-host-fallback', 'fail instead of using another machine when it is unavailable')
-    .option('--json', 'print JSON')
-    .action(async (name: string, goal: string, o: { profile: string; allow?: string; maxSteps?: number; confirm: boolean; policy?: string; host?: string; hostFallback: boolean; json?: boolean }) => {
+    .option('--json', 'print JSON'))
+    .action(async (name: string, goal: string, o: { profile: string; allow?: string; maxSteps?: number; confirm: boolean; policy?: string; host?: string; hostFallback: boolean; json?: boolean } & PhoneOptions) => {
       const t = await consoleApi().post<Task>('/tasks', {
         ...(o.policy ? { policyId: await resolvePolicyId(o.policy) } : {}),
         name,
@@ -257,11 +264,12 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
         allowedDomains: o.allow ? o.allow.split(',').map((d) => d.trim()).filter(Boolean) : [],
         confirmRiskyActions: o.confirm,
         ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}),
+        ...phoneBody(o),
       });
       if (o.json) return json(t);
       out(`created ${t.id}`);
     });
-  tasks
+  phoneOptions(tasks
     .command('update <id>')
     .description('Change a task; only the options you pass change')
     .option('--name <name>')
@@ -275,8 +283,8 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
     .option('--host <host>', 'machine that runs it (name, id or id prefix; "any" for any available)')
     .option('--host-fallback', 'use another available machine when it is unavailable')
     .option('--no-host-fallback', 'fail instead of using another machine when it is unavailable')
-    .option('--json', 'print JSON')
-    .action(async (id: string, o: { name?: string; goal?: string; profile?: string; allow?: string; maxSteps?: number; confirm?: boolean; policy?: string; host?: string; hostFallback?: boolean; json?: boolean }) => {
+    .option('--json', 'print JSON'))
+    .action(async (id: string, o: { name?: string; goal?: string; profile?: string; allow?: string; maxSteps?: number; confirm?: boolean; policy?: string; host?: string; hostFallback?: boolean; json?: boolean } & PhoneOptions) => {
       const body = {
         ...(o.policy !== undefined ? { policyId: o.policy === 'default' ? null : await resolvePolicyId(o.policy) } : {}),
         ...(o.name !== undefined ? { name: o.name } : {}),
@@ -287,8 +295,9 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
         ...(o.confirm !== undefined ? { confirmRiskyActions: o.confirm } : {}),
         ...(o.host !== undefined ? { hostId: await hostRef(o.host) } : {}),
         ...(o.hostFallback !== undefined ? { hostFallback: o.hostFallback } : {}),
+        ...phoneBody(o),
       };
-      if (!Object.keys(body).length) throw new Error('Nothing to change: pass --goal, --name, --profile, --allow, --max-steps, --policy, --host, --[no-]host-fallback or --[no-]confirm.');
+      if (!Object.keys(body).length) throw new Error('Nothing to change: pass --goal, --name, --profile, --allow, --max-steps, --policy, --host, --[no-]host-fallback, --[no-]confirm, --[no-]record-calls, --phone-instructions or --allowed-numbers.');
       const t = await consoleApi().patch<Task>(`/tasks/${id}`, body);
       if (o.json) return json(t);
       out(`updated ${t.id}`);

@@ -8,6 +8,7 @@ import { TASK_DEFAULTS } from './task-defaults';
 import { taskSchedulesField } from './task-list.schemas';
 import { taskOutputsField } from './task-outputs.schemas';
 import { taskParametersField } from './task-params.schemas';
+import { MAX_ALLOWED_NUMBERS, PHONE_INSTRUCTIONS_MAX } from './task-phone';
 
 /** A site an agent may visit: a hostname, or `*.` and a hostname. */
 export const domainSchema = z
@@ -92,6 +93,23 @@ const taskFields = {
     .describe(
       "Record a video of each run's browser tab (epic #755). Off by default. The video is NOT masked (a card number or an address on the page is visible), is played only by the owner on the run page, is never exported or delivered, and is deleted after the admin's retention period (30 days by default).",
     ),
+  // Phone calls (E64.16, #1519): per-task opt-ins, accepted and stored whether or not the owner's phone is switched on.
+  recordCalls: z
+    .boolean()
+    .describe("Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."),
+  phoneInstructions: z
+    .string()
+    .max(PHONE_INSTRUCTIONS_MAX)
+    .nullable()
+    .describe(
+      "Instructions for this task's phone calls (E64.16): tone, how to introduce yourself, what to say about the AI. At most 2000 characters; empty or null uses the owner's default. Guidance, like a skill: it widens nothing, never holds Secret Material (a 400 `PHONE_INSTRUCTIONS_SECRET`), and never appears in a step, the trace, a log, a run export or a task file.",
+    ),
+  allowedNumbers: z
+    .array(z.string().max(40))
+    .max(MAX_ALLOWED_NUMBERS)
+    .describe(
+      "The only numbers this task's calls may dial (E64.16), at most 20. United States numbers, written any usual way and stored in E.164 (`+15550100199`); an emergency, service or premium-rate number or a number of another country is a 400 `INVALID_PHONE_NUMBER`. Empty (the default): any number the owner gave.",
+    ),
 };
 
 export const createTaskSchema = z.object({
@@ -119,6 +137,9 @@ export const createTaskSchema = z.object({
   connectionsMode: taskFields.connectionsMode.optional(),
   connections: taskFields.connections.optional(),
   recordVideo: taskFields.recordVideo.default(false),
+  recordCalls: taskFields.recordCalls.default(false),
+  phoneInstructions: taskFields.phoneInstructions.optional(),
+  allowedNumbers: taskFields.allowedNumbers.default([]),
   schedules: taskSchedulesField.optional(),
 });
 export class CreateTaskDto extends createZodDto(createTaskSchema) {}

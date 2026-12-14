@@ -38,6 +38,8 @@ import {
   type RpcId,
   type RpcResponse,
 } from './mcp.results';
+import { BROWSER_ONLY, type OwnerCapabilities } from './mcp.capabilities';
+import { McpCapabilitiesService } from './mcp.capabilities.service';
 import { MCP_TOOLS, MCP_TOOL_FEATURES, featureOffText, instructionsFor, toolAnnotations, type McpTool, type McpToolFeature } from './mcp.tools';
 import { KgraphEnabledService } from '../kgraph/kgraph-enabled.service';
 import { challengeScopes, isScopeGated, missingScopes, scopeUsable, toolAccess, toolScopes, type GatePrincipal, type ToolAccess } from './mcp.access';
@@ -130,6 +132,14 @@ export function securitySchemes(t: Pick<McpTool, 'scope'>): Array<{ type: 'oauth
 }
 
 /**
+ * A tool's description for a caller: with `capabilities` (an app signed in with OAuth, E64.20) the tool's `hostedDescription` when it has
+ * one, naming what the agent can do for this owner; otherwise `description`, byte for byte.
+ */
+export function describe(t: McpTool, capabilities?: OwnerCapabilities): string {
+  return capabilities && t.hostedDescription ? t.hostedDescription(capabilities) : t.description;
+}
+
+/**
  * One tool entry of `tools/list` for a revision: title and outputSchema only
  * where the revision has them; `_meta.ui` (MCP Apps, #466) when the tool
  * links a resource that can be served, or has a visibility; `securitySchemes`
@@ -138,7 +148,7 @@ export function securitySchemes(t: Pick<McpTool, 'scope'>): Array<{ type: 'oauth
 export function toolListEntry(
   t: McpTool,
   flags: { toolTitle: boolean; structuredContent: boolean },
-  opts: { uiAvailable?: (uri: string) => boolean; stepUp?: boolean } = {},
+  opts: { uiAvailable?: (uri: string) => boolean; stepUp?: boolean; capabilities?: OwnerCapabilities } = {},
 ): Record<string, unknown> {
   const resourceUri = t.ui && (opts.uiAvailable?.(t.ui.resourceUri) ?? true) ? t.ui.resourceUri : undefined;
   // ChatGPT's widgetAccessible only means something while a card can be served (#1543).
@@ -147,7 +157,7 @@ export function toolListEntry(
   return {
     name: t.name,
     ...(flags.toolTitle ? { title: t.title } : {}),
-    description: opts.stepUp ? `${t.description} ${STEP_UP_NOTE}` : t.description,
+    description: opts.stepUp ? `${describe(t, opts.capabilities)} ${STEP_UP_NOTE}` : describe(t, opts.capabilities),
     inputSchema: z.toJSONSchema(t.input, { io: 'input' }),
     // `io: 'input'` keeps extra properties allowed: the REST shapes grow, and a client must not reject a newer field.
     ...(flags.structuredContent && t.output ? { outputSchema: z.toJSONSchema(t.output, { io: 'input' }) } : {}),
@@ -291,7 +301,18 @@ export class McpDispatcher {
     @Optional() private readonly clients?: RequestClientService,
     @Optional() private readonly fabric?: FabricClient,
     @Optional() private readonly kgraph?: KgraphEnabledService,
+    @Optional() private readonly ownerCapabilities?: McpCapabilitiesService,
   ) {}
+
+  /**
+   * What the agent can do for an OAuth app's owner, for `run_goal`'s and `task_run`'s descriptions (E64.20); undefined for every other
+   * caller, whose descriptions stay byte-identical. Without the service: the browser only.
+   */
+  private async capabilitiesFor(rctx: McpRequestContext, extra: DispatchExtra): Promise<OwnerCapabilities | undefined> {
+    if (!isScopeGated(rctx.credential)) return undefined;
+    const clientId = (rctx.credential as { clientId?: string }).clientId ?? null;
+    return this.ownerCapabilities ? this.ownerCapabilities.of(extra.userId, extra.orgId ?? null, clientId) : { ...BROWSER_ONLY };
+  }
 
   /**
    * The switches that are off for this caller (E46.22, `McpTool.feature`): `kgraph` unless the Knowledge Graph is on for the deployment and
@@ -371,11 +392,11 @@ export class McpDispatcher {
     }
   }
 
-  /** `mcp.advertiseStepUpTools` (system settings): on unless an administrator turned it off. */
+  /** `mcp.advertiseStepUpTools` (system settings): off unless an administrator turned it on (E64.20). */
   private async advertiseStepUpTools(): Promise<boolean> {
     try {
       const v = await this.settings?.getNamespace('mcp');
-      return (v ?? MCP_DEFAULT_SETTINGS).advertiseStepUpTools !== false;
+      return (v ?? MCP_DEFAULT_SETTINGS).advertiseStepUpTools === true;
     } catch {
       return MCP_DEFAULT_SETTINGS.advertiseStepUpTools;
     }
@@ -520,8 +541,9 @@ export class McpDispatcher {
         const version = serverInfo().version;
         const advertise = isScopeGated(rctx.credential) ? await this.advertiseStepUpTools() : false;
         const off = await this.unavailableFeatures(extra.userId);
+        const capabilities = await this.capabilitiesFor(rctx, extra);
         const tools = listedTools(rctx, principal, advertise, off).map(({ tool, access }) =>
-          toolListEntry(tool, flags, { uiAvailable: (uri) => uiResourceAvailable(uri, version), stepUp: access === 'needs_scope' }),
+          toolListEntry(tool, flags, { uiAvailable: (uri) => uiResourceAvailable(uri, version), stepUp: access === 'needs_scope', capabilities }),
         );
         return ok({ tools }, true);
       }
