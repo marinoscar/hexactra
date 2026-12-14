@@ -63,9 +63,10 @@ export const aiWebSlice: WebSlice = {
     { path: 'admin/settings/ai/organization-keys', permission: 'org_ai_config:read', element: <RequireAiEnabled><OrgAiKeysPage /></RequireAiEnabled> },
     { path: 'settings/ai', permission: 'ai:use', element: <RequireAiEnabled><UserAiKeysPage /></RequireAiEnabled> },
   ],
+  // Administration groups by intent (E63.6, #1499): the AI pages are Setup, the platform's usage report is a Report.
   adminCards: [
     {
-      group: 'AI',
+      group: 'Setup',
       cards: [
         {
           title: 'AI',
@@ -83,19 +84,24 @@ export const aiWebSlice: WebSlice = {
           feature: 'ai',
         },
         {
-          title: 'AI Usage',
-          description: "See who is calling AI, which models they use, and how much of it the organization's key pays for.",
-          Icon: DataUsageOutlinedIcon,
-          path: '/admin/settings/ai/usage',
-          permission: 'ai_config:read',
-          feature: 'ai',
-        },
-        {
           title: 'Organization AI keys',
           description: "Set your organization's own AI provider keys and see its effective AI policy.",
           Icon: VpnKeyOutlinedIcon,
           path: '/admin/settings/ai/organization-keys',
           permission: 'org_ai_config:read',
+          feature: 'ai',
+        },
+      ],
+    },
+    {
+      group: 'Reports',
+      cards: [
+        {
+          title: 'AI Usage',
+          description: "See who is calling AI, which models they use, and how much of it the organization's key pays for.",
+          Icon: DataUsageOutlinedIcon,
+          path: '/admin/settings/ai/usage',
+          permission: 'ai_config:read',
           feature: 'ai',
         },
       ],

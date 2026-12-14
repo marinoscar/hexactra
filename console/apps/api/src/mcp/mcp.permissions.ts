@@ -1,5 +1,5 @@
 /**
- * External AI apps (#465). `mcp_activity:read` is the exact string
+ * AI app limits (#465). `mcp_activity:read` is the exact string
  * `GET /api/admin/mcp/activity` enforces: every user's audit trail of the MCP
  * endpoint, for an administrator. A user reads their own with `runs:read`
  * (`GET /api/mcp/activity`).

@@ -40,7 +40,7 @@ import type { ReactElement } from 'react';
 
 import { api, platformApi } from './api';
 import { ADMIN_SECTIONS } from './config/adminSections';
-import { NAVIGATION, PHONE_NAVIGATION } from './config/navigation';
+import { NAVIGATION, PHONE_NAVIGATION, USER_MENU_NAVIGATION } from './config/navigation';
 import { USER_SETTINGS_SECTIONS } from './config/userSettingsSections';
 import { WebhooksPage } from '@marinoscar/platform-web/webhooks/ui';
 import { AlertsPage } from '@marinoscar/platform-web/alerts/ui';
@@ -53,7 +53,6 @@ import { FabricConnectionPage } from './pages/FabricConnectionPage';
 import { DesktopPage } from './pages/DesktopPage';
 import { FleetPage } from './pages/FleetPage';
 import { SigninQueuePage } from './pages/SigninQueuePage';
-import { OverviewPage } from './pages/OverviewPage';
 import { ChatPage } from './pages/ChatPage';
 import { InboxPage } from './pages/InboxPage';
 import { QuestionPage } from './pages/QuestionPage';
@@ -66,12 +65,10 @@ import { TaskDetailPage } from './pages/TaskDetailPage';
 import { TaskEditPage } from './pages/TaskEditPage';
 import { TaskImprovementPage } from './pages/TaskImprovementPage';
 import { TasksPage } from './pages/TasksPage';
-import { NotesPage } from './pages/NotesPage';
 import { AgentPoliciesPage } from './pages/AgentPoliciesPage';
 import { MemoriesPage } from './pages/MemoriesPage';
 import { SkillsAdminPage, SkillsPage } from './pages/SkillsPage';
 import { FilesPage } from './pages/FilesPage';
-import { MemoriesMenuItem } from './memories/MemoriesMenuItem';
 import { AgentPolicyEditorPage } from './pages/AgentPolicyEditorPage';
 import { ModelTiersPage } from './pages/ModelTiersPage';
 import { HelperModelsPage } from './pages/HelperModelsPage';
@@ -87,10 +84,8 @@ import { BenchmarksPage } from './pages/BenchmarksPage';
 import { SavedApprovalsPage } from './pages/SavedApprovalsPage';
 import { AdminSecretsPage } from './pages/AdminSecretsPage';
 import { SecretsSettingsPage } from './pages/SecretsSettingsPage';
-import { SecretsMenuItem } from './secrets/SecretsMenuItem';
 import { ConnectionsPage } from './pages/ConnectionsPage';
 import { AdminConnectionsPage } from './pages/AdminConnectionsPage';
-import { ConnectionsMenuItem } from './connections/ConnectionsMenuItem';
 import { AiAppCeilingsPage } from './pages/AiAppCeilingsPage';
 import { AiAppDetailPage } from './pages/AiAppDetailPage';
 import { AiAppsPage } from './pages/AiAppsPage';
@@ -158,10 +153,10 @@ function Gate({ permission, children }: { permission: string; children: ReactEle
   );
 }
 
-/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the overview of runs. */
+/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the runs (E63.2, #1495: the Overview page is gone). */
 function HomeRoute() {
   return (
-    <RequirePermission permission="chat:read" fallback={<OverviewPage />}>
+    <RequirePermission permission="chat:read" fallback={<Navigate to="/runs" replace />}>
       <ChatPage />
     </RequirePermission>
   );
@@ -209,9 +204,10 @@ function AppShell() {
           brand={<BrandLogo label={APP_NAME} />}
           actions={<Slot components={sliceAppBarActions} />}
           userMenu={
+            // The user menu (E63.3, #1496): only what is not reachable another way. No bottom-bar tab, and no row for a Settings card.
             <ShellUserMenu
-              navigation={NAVIGATION}
-              items={(close) => [<MemoriesMenuItem key="memories" onDone={close} />, <SecretsMenuItem key="secrets" onDone={close} />, <ConnectionsMenuItem key="connections" onDone={close} />, ...sliceUserMenuItems.map((item, index) => <Fragment key={index}>{item(close)}</Fragment>)]}
+              navigation={USER_MENU_NAVIGATION}
+              items={(close) => sliceUserMenuItems.map((item, index) => <Fragment key={index}>{item(close)}</Fragment>)}
             />
           }
         />
@@ -277,8 +273,10 @@ export function AppRoutes() {
         <Route path="oauth/consent" element={<OAuthConsentPage slots={CONSENT_SLOTS} />} />
         <Route element={shell}>
           <Route index element={<HomeRoute />} />
-          <Route path="overview" element={<OverviewPage />} />
-          <Route path="notes" element={<Gate permission="notes:read"><NotesPage /></Gate>} />
+          {/* The Overview page was removed (E63.2, #1495): Runs, Inbox and Chat show what it showed. Old links land on Runs. */}
+          <Route path="overview" element={<Navigate to="/runs" replace />} />
+          {/* My notes was removed (E63.1, #1494): old links land on Settings, where its card was. */}
+          <Route path="notes" element={<Navigate to="/settings" replace />} />
           <Route path="tasks" element={<Gate permission="tasks:read"><TasksPage /></Gate>} />
           <Route path="tasks/new" element={<Gate permission="tasks:write"><TaskCreatePage /></Gate>} />
           {TASK_BUILDER_ENABLED && <Route path="tasks/builder/:id" element={<Gate permission="tasks:write"><TaskBuilderPage /></Gate>} />}
@@ -302,7 +300,9 @@ export function AppRoutes() {
           <Route path="fleet/signin-queue" element={<Gate permission="fleet:desktop"><SigninQueuePage /></Gate>} />
           <Route path="settings" element={<Hub sections={USER_SETTINGS_SECTIONS} hubKey="user-settings-hub" title="Settings" subtitle="Manage your account preferences." />} />
           <Route path="settings/tokens" element={<UserTokensPage />} />
-          <Route path="settings/connected-apps" element={<ConnectedAppsPage />} />
+          {/* E63.7 (#1500): AI apps is the one place for the apps that hold an OAuth grant; the platform's
+              Connected apps path sends a viewer who may open AI apps there, and still renders for anyone else. */}
+          <Route path="settings/connected-apps" element={<RequirePermission permission="connected_apps:read" fallback={<ConnectedAppsPage />}><Navigate to="/settings/ai-apps" replace /></RequirePermission>} />
           <Route path="admin/settings" element={<Hub sections={ADMIN_SECTIONS} hubKey="admin-settings-hub" title="Administration" subtitle="Users, background jobs and the health of this deployment." />} />
           <Route path="admin/settings/users" element={<Gate permission="users:read"><UsersPage /></Gate>} />
           <Route path="admin/settings/oauth-clients" element={<Gate permission="oauth_clients:read"><OAuthClientsPage /></Gate>} />
@@ -362,7 +362,7 @@ export function AppRoutes() {
           {/* Connections (E39.2): `connections:read` is what /api/connections enforces; writes are gated in the page. The admin page reads the deployment's apps only. */}
           <Route path="settings/connections" element={<Gate permission="connections:read"><ConnectionsPage /></Gate>} />
           <Route path="admin/settings/connections" element={<Gate permission="system_settings:read"><AdminConnectionsPage /></Gate>} />
-          {/* E50.14: web search is a section of Connections and tools; the old address still lands there. */}
+          {/* E50.14: web search is a section of Accounts and tools; the old address still lands there. */}
           <Route path="settings/web-search" element={<Navigate to="/settings/connections#web-search" replace />} />
           <Route path="admin/settings/web-search" element={<Gate permission="system_settings:read"><AdminWebSearchPage /></Gate>} />
           <Route path="settings/ai-apps/connect" element={<Gate permission="connected_apps:read"><ConnectAiAppPage /></Gate>} />

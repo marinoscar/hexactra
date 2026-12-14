@@ -1,6 +1,6 @@
 # Skills
 
-A **skill** is a short playbook you write to say how you want a kind of job done: "Google Messages: how I send text messages from Google Messages on the web. Open messages.google.com. Start chat is top left. Write short messages, first name only, no emojis for work contacts. Check the recipient chip shows the right number before sending." A run or a chat whose job fits is shown the skill's name and when to use it; the agent reads its text with one tool, `skill_read`, and follows it inside the run's limits. You keep them on **Settings → Browser agent → Skills** (`/settings/skills`). Issue #1008 (E51.3, epic #1005).
+A **skill** is a short playbook you write to say how you want a kind of job done: "Google Messages: how I send text messages from Google Messages on the web. Open messages.google.com. Start chat is top left. Write short messages, first name only, no emojis for work contacts. Check the recipient chip shows the right number before sending." A run or a chat whose job fits is shown the skill's name and when to use it; the agent reads its text with one tool, `skill_read`, and follows it inside the run's limits. You keep them on **Settings → What the agent knows → Skills** (`/settings/skills`). Issue #1008 (E51.3, epic #1005).
 
 **What was checked, and what was not.** Everything on this page is covered by automated tests with scripted models and an in-memory fabric (`apps/api/test/skills.db.spec.ts`, `skill-context.spec.ts`, the scenario kit) and by page tests of the web app. It has not been run on a real node with a real model.
 
@@ -99,7 +99,7 @@ The chat has no `skill_read` and no tool that writes a skill. For an owner with 
 
 ## The switches
 
-- **Deployment:** `skills.enabled` in the system settings, on by default (Administration → Browser agent → Skills, `/admin/settings/skills`; `system_settings:write`).
+- **Deployment:** `skills.enabled` in the system settings, on by default (Administration → Features → Skills for everyone, `/admin/settings/skills`; `system_settings:write`).
 - **Yours:** `skills.enabled` in your user settings, on by default (**Use my skills** on the Skills page).
 - **Each skill's own** `enabled`, and archiving.
 

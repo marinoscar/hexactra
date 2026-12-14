@@ -229,7 +229,7 @@ describe('the AI target resolver', () => {
       const reference = new DefaultAiTargetResolver(prisma(c.ai) as never, { ids: () => c.sole } as never, { perUserDefaultModel: true } as never);
       // The sole registered provider is the one provider the user can use in this fake.
       const mine = new BrowserAgentTargetResolver(prisma(c.ai) as never, modules(c.sole.map((p) => ({ provider: p, modelId: 'm' }))) as never);
-      const ask = ctx('notes-summary', c.requested);
+      const ask = ctx('run_title', c.requested);
       const [want, got] = await Promise.allSettled([reference.resolve(ask), mine.resolve(ask)]);
       if (want.status === 'fulfilled') expect(got).toEqual({ status: 'fulfilled', value: want.value });
       else expect(got).toMatchObject({ status: 'rejected', reason: { message: (want.reason as Error).message } });

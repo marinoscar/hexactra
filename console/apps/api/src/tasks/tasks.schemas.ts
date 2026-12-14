@@ -84,7 +84,7 @@ const taskFields = {
     .enum(CONNECTIONS_MODE)
     .meta({ deprecated: true })
     .describe(
-      'Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.',
+      'Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.',
     ),
   connections: connectionSelectionsField,
   recordVideo: z

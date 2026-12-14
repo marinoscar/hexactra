@@ -47,12 +47,12 @@ const MANIFESTS = [join(API_ROOT, 'package.json'), join(API_ROOT, '..', 'web', '
 /** The suites of the optional slices that are on. */
 function sliceSuites() {
   return {
-    ...(isSliceEnabled('credentials') ? { credentials: { appOwners: ['notes', 'fabric', 'secrets', 'connections', 'service_credentials'] } } : {}),
+    ...(isSliceEnabled('credentials') ? { credentials: { appOwners: ['fabric', 'secrets', 'connections', 'service_credentials'] } } : {}),
     ...(isSliceEnabled('storage')
       ? { storage: { requiredPrefixIds: isSliceEnabled('db-backup') ? ['database-backups'] : [] } }
       : {}),
     ...(isSliceEnabled('email')
-      ? { email: { samples: { 'org-invitation': { recipientEmail: 'guest@example.test', orgName: 'Org Kappa', roleName: 'viewer' }, 'notes-archived': { count: 2 } } } }
+      ? { email: { samples: { 'org-invitation': { recipientEmail: 'guest@example.test', orgName: 'Org Kappa', roleName: 'viewer' } } } }
       : {}),
     ...(isSliceEnabled('notifications') ? { notifications: { afterCommitAllowlist: [] } } : {}),
     ...(isSliceEnabled('sharing')
@@ -210,7 +210,7 @@ runPlatformConformance({
           why: 'The Home summary (#430) reads each block in one statement: a window count beside the limited rows, a task name joined on the same user, three named fields out of `runs.policy_snapshot` (the snapshot never leaves the database), and the week bucketed by day in a time zone. Every statement binds the caller\'s `user_id` (`owner_user_id` for questions) and joins only rows of that user.',
         },
       ],
-      registerIn: 'src/notes/notes.ownership.ts (or your module\'s own *.ownership.ts)',
+      registerIn: 'src/memories/memories.ownership.ts (or your module\'s own *.ownership.ts)',
     },
     // Every route reachable from AppModule declares @Auth() or @Public(), and
     // every permission it names is one the seed writes.

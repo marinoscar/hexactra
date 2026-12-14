@@ -1,5 +1,5 @@
 // Payment cards (E37.7, #596) in the web app: the approval card with its required amount limit, the sub-switch of saved logins on
-// the task form, the Secrets page (the consent, "Check a shop", the shops Hexactra remembers), the run page's payment lines and the
+// the task form, the Saved logins page (the consent, "Check a shop", the shops Hexactra remembers), the run page's payment lines and the
 // card rule on the Saved approvals words. No value of a card is ever on a page: only a brand, the last four digits and amounts.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -102,7 +102,7 @@ describe('the words', () => {
     expect(hasCardsScope(CARD_SCOPES)).toBe(true);
     expect(hasCardsScope(['vault:cards_read'])).toBe(false);
     expect(hasCardScopes(CARD_SCOPES)).toBe(true);
-    expect(cardsReason(status())).toMatch(/Allow .Let the agent pay with a saved card. on the Secrets page first/);
+    expect(cardsReason(status())).toMatch(/Allow .Let the agent pay with a saved card. on the Saved logins page first/);
     expect(cardsReason(status(CARD_SCOPES))).toBeNull();
     expect(permissionWords(CARD_SCOPES)).toEqual(['Find your logins', 'Type them for you', 'See which cards you allowed at a shop', 'Pay with them for you, within your limits']);
     expect(whatWords({ event: 'release', field: 'number', matches: null, outcome: 'typed', amount: '42.50', currency: 'USD' })).toBe('Typed the card number for 42.50 USD');
@@ -175,7 +175,7 @@ describe('the task form', () => {
     mountTaskForm(['vault:items_read', 'vault:items_fill']);
     await screen.findByRole('form', { name: 'New task' });
     const cards = () => screen.getByRole('switch', { name: 'Also pay with my saved cards' });
-    await waitFor(() => expect(screen.getByTestId('saved-cards-help')).toHaveTextContent(/Allow .Let the agent pay with a saved card. on the Secrets page first/));
+    await waitFor(() => expect(screen.getByTestId('saved-cards-help')).toHaveTextContent(/Allow .Let the agent pay with a saved card. on the Saved logins page first/));
     expect(cards()).toBeDisabled();
     expect(cards()).not.toBeChecked();
     expect(screen.queryByRole('switch', { name: /saved logins/ })).not.toBeInTheDocument();
@@ -241,7 +241,7 @@ function mountSecrets(scopes: string[], extra: Record<string, unknown> = {}) {
   return host;
 }
 
-describe('the Secrets page', () => {
+describe('the Saved logins page', () => {
   it('says the safest path first, what protects the owner, and lists the cards granted for a shop, read-only, linking to the provider', async () => {
     const host = mountSecrets(CARD_SCOPES);
     const section = await screen.findByTestId('cards-section');

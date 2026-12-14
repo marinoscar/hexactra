@@ -228,7 +228,7 @@ export const runsCommand: CliCommandRegistration = (program: Command) => {
       const api = consoleApi();
       const t = await api.get<Task>(`/tasks/${found.id}`);
       if (o.json) return json(t);
-      // What a run can use is not chosen per task: the Connections page and `search on|off` are the switches.
+      // What a run can use is not chosen per task: the Accounts and tools page and `search on|off` are the switches.
       const [connections, web] = await Promise.all([api.get<ConnectionView[]>('/connections').catch(() => null), api.get<WebSearchStatusView>('/web-search/status').catch(() => null)]);
       out(`${t.name}  (${t.id})`);
       out(`goal: ${t.goal}`);

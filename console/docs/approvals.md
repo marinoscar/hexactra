@@ -99,7 +99,7 @@ A looser rule is made by answering a new request with "Don't ask again" ticked.
 
 ## The page
 
-**Settings → Browser agent → Saved approvals** (`/settings/approvals`, `approvals:read`): rules grouped by site, each with its summary, a category chip (payment, purchase, send and delete in the warning colour), its limits in words ("up to $50.00 · only in the task Weekly groceries · until Dec 31, 2026"), how often it was used with a link to the last run, and a switch. The row menu has **Add a limit** (amount, end date, task; it refuses to loosen and says why) and **Delete** (asks first). **Pause all** in the header turns every rule off and shows a banner while it is on. Without `approvals:write` the page is read-only. A run step that a saved approval allowed (#555) links to its rule (`/settings/approvals#rule-<id>`).
+**Settings → What the agent can use → Saved approvals** (`/settings/approvals`, `approvals:read`): rules grouped by site, each with its summary, a category chip (payment, purchase, send and delete in the warning colour), its limits in words ("up to $50.00 · only in the task Weekly groceries · until Dec 31, 2026"), how often it was used with a link to the last run, and a switch. The row menu has **Add a limit** (amount, end date, task; it refuses to loosen and says why) and **Delete** (asks first). **Pause all** in the header turns every rule off and shows a banner while it is on. Without `approvals:write` the page is read-only. A run step that a saved approval allowed (#555) links to its rule (`/settings/approvals#rule-<id>`).
 
 ## API
 
@@ -140,4 +140,4 @@ How it matches (`approval-match.ts`, `saved-cards.spec.ts`): the same site, cate
 
 In a run (`saved-card-tools.ts`): a matching rule lets `pay_with_saved_card` type the card without a question, **but only for an attended run** (a chat), or a run of a task with `unattendedPayments: allow`, and never for an AI app run whose "confirm purchases" limit is on. The use is recorded (`approval_rule_uses`, audit `approval_rule.used`, the run's confirmed actions "by saved approval: Pay with Visa ending 4242 on shop.example.com"). The approval for a card, from the owner's answer or from a rule, also covers **the one pay click** of that charge; it does not apply after a payment that may already have happened.
 
-The Saved approvals page shows such a rule with the chip **Card payment**, its limit with the currency ("up to 100.00 USD"), and the Secrets page lists them under **Shops Hexactra remembers**.
+The Saved approvals page shows such a rule with the chip **Card payment**, its limit with the currency ("up to 100.00 USD"), and the Saved logins page lists them under **Shops Hexactra remembers**.

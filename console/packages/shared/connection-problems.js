@@ -65,7 +65,7 @@ const CONNECTION_PROBLEMS = {
   CLOCK_SKEW: { chip: 'Clock off', headline: "The console's clock differs from {provider}'s by more than two minutes, so sign-ins may fail.", fix: 'Set the server to synchronise its clock (NTP).', action: 'none', who: 'admin' },
   // The account.
   CONNECTION_PAUSED: { chip: 'Paused', headline: 'This connection is paused, so nothing uses it.', fix: 'Switch it on to use it again.', action: 'resume' },
-  CONNECTION_NOT_FOUND: { chip: 'Not found', headline: 'This connection no longer exists.', fix: 'Connect the account again on the Connections page.', action: 'none' },
+  CONNECTION_NOT_FOUND: { chip: 'Not found', headline: 'This connection no longer exists.', fix: 'Connect the account again on the Accounts and tools page.', action: 'none' },
   NO_MAILBOX: { chip: 'No mailbox', headline: 'This account has no mailbox {provider} can read.', fix: 'Switch Mail off for it, or connect another account.', action: 'change_capabilities' },
   MAILBOX_NOT_FOUND: { chip: 'No mailbox', headline: 'This Microsoft account has no Exchange Online mailbox.', fix: 'Switch Mail off for it, or connect an account that has a mailbox.', action: 'change_capabilities' },
   LICENSE_MISSING: { chip: 'No licence', headline: "The account's organization has not given it a licence for this service.", fix: "Ask the organization's administrator to assign one, or switch the capability off.", action: 'change_capabilities' },

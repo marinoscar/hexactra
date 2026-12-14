@@ -47,7 +47,7 @@ export const IDS = {
 };
 
 const PERMISSIONS = [
-  'chat:read', 'chat:write', 'tasks:read', 'tasks:write', 'runs:read', 'runs:write', 'runs:delete', 'fleet:read', 'fleet:write', 'fleet:desktop', 'notes:read', 'notes:write',
+  'chat:read', 'chat:write', 'tasks:read', 'tasks:write', 'runs:read', 'runs:write', 'runs:delete', 'fleet:read', 'fleet:write', 'fleet:desktop',
   'agent_policies:read', 'agent_policies:write', 'approvals:read', 'approvals:write', 'system_settings:read', 'system_settings:write', 'fabric_config:read', 'fabric_config:write',
   'run_stats:read_all', 'users:read', 'allowlist:read', 'jobs:read', 'webhooks:read', 'system_webhooks:read', 'alerts:read', 'ai:use', 'ai_config:read', 'storage_config:read',
   'usage:read', 'user_settings:read', 'user_settings:write', 'db_backup:read', 'telemetry:read', 'push:read', 'broadcasts:read', 'groups:read', 'organizations:read',
@@ -1495,7 +1495,7 @@ Object.assign(RESPONSES, {
 });
 
 /**
- * Connections and tools (E50.14, #984): the health chips, a failing test of the Work account (the Google Drive API switched off), the
+ * Accounts and tools (E50.14, #984): the health chips, a failing test of the Work account (the Google Drive API switched off), the
  * provider app's test, and web search for the user and the administrator (two providers, a key saved, usage, page reading).
  */
 const diagReport = (target, overall, stages, id = 'd0000000-0000-4000-8000-000000000001') => ({ id, target, trigger: 'owner', overall, startedAt: iso(-62_000), finishedAt: iso(-60_000), stages });

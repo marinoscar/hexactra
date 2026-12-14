@@ -17,7 +17,7 @@ Four rules hold whatever you turn on:
 
 | Level | Where | Default | Off means |
 |---|---|---|---|
-| Deployment | Administration → Knowledge Graph (`/admin/settings/kgraph`; the system setting `kgraph.enabled`; `kgraph:admin`) | off | No capture, replay, job, agent tool or MCP tool for anyone. |
+| Deployment | Administration → Knowledge Graph for everyone (`/admin/settings/kgraph`; the system setting `kgraph.enabled`; `kgraph:admin`) | off | No capture, replay, job, agent tool or MCP tool for anyone. |
 | You | Settings → Knowledge Graph (`/settings/kgraph`; your user setting `kgraph.enabled`; `hexactra kgraph on` / `off`) | off | The same, for you. Your administrator must allow it too. |
 | Task | The Knowledge Graph card, right after the goal on the task page and first on the edit page, with a chip saying what the next run does (`PUT /api/tasks/{id}/kgraph`) | Learn only (`learn`) while the two switches above are on (#1031); a task you set keeps your choice | **AI only** (`off`): that task runs with AI only and nothing is learned. |
 | Chats and one-off runs | Settings → Knowledge Graph, **Use in chats and one-off runs** (your user setting `kgraph.everyday`; `hexactra kgraph everyday on` / `off`); disabled, with the reason, while the switch above or the deployment's is off | off | A chat or one-off run is exactly as before: no saved procedures, no site facts, no procedure or site fact tools. When on, a run whose goal fits a procedure is offered it, and reads your active facts of its sites; you still approve anything sensitive. The run page names the procedure an everyday run used, and the procedure page and the Map count those runs (E46.28, E46.29). See [Chats and one-off runs](#chats-and-one-off-runs-everyday). |

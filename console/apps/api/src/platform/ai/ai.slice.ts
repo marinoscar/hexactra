@@ -27,8 +27,6 @@ export const aiSlice: ApiSlice = {
   },
   register: () => {
     const { registerAiFeature } = require('@marinoscar/platform-api/ai') as typeof import('@marinoscar/platform-api/ai');
-    const { NOTES_SUMMARY_FEATURE } = require('./notes-summary.feature') as typeof import('./notes-summary.feature');
-    registerAiFeature(NOTES_SUMMARY_FEATURE);
     const { BROWSER_AGENT_FEATURE } = require('../../runner/browser-agent.feature') as typeof import('../../runner/browser-agent.feature');
     registerAiFeature(BROWSER_AGENT_FEATURE);
     const { CHAT_ORCHESTRATOR_FEATURE } = require('../../chat/chat-orchestrator.feature') as typeof import('../../chat/chat-orchestrator.feature');
@@ -51,14 +49,10 @@ export const aiSlice: ApiSlice = {
   },
   modules: () => {
     const { AiModule } = require('./ai.config') as typeof import('./ai.config');
-    const { NotesSummaryService } = require('./notes-summary.feature') as typeof import('./notes-summary.feature');
-    /** Where the example feature's service is provided; delete with the example. */
-    @Module({ imports: [AiModule], providers: [NotesSummaryService], exports: [NotesSummaryService] })
-    class NotesSummaryModule {}
     const { AiUsageLedgerDoctorCheck } = require('./ai-usage-ledger.doctor-check') as typeof import('./ai-usage-ledger.doctor-check');
     /** `ai.usage_ledger` in the admin Doctor (#731): whether model calls reach the AI usage ledger. */
     @Module({ providers: [AiUsageLedgerDoctorCheck] })
     class AiUsageHealthModule {}
-    return [AiModule, NotesSummaryModule, AiUsageHealthModule];
+    return [AiModule, AiUsageHealthModule];
   },
 };

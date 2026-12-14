@@ -74,7 +74,7 @@ describe('the fabric connection', () => {
     for (const check of Object.values(c)) {
       const out = await check.run();
       expect(out.status).toBe('fail');
-      expect(out.remedy).toMatch(/Administration → Fabric connection/);
+      expect(out.remedy).toMatch(/Administration → Browser fabric/);
       expect(check.settingsPath).toBe('/admin/settings/fabric');
     }
   });

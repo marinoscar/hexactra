@@ -36,6 +36,7 @@ import {
   type SkillInput,
 } from '../skills/api';
 import { CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, toast, useApiAction, useBreakpoint, useConfirm, type Column } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 /** The explanation line (exact text, #1008). */
 export const SKILLS_EXPLANATION = 'A skill tells the agent how you want a kind of job done. It cannot allow a site, a payment or a recipient: those stay with your settings and approvals.';
@@ -227,6 +228,23 @@ export function SkillsPage() {
   const [skills, setSkills] = useState<Skill[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Skill | null | 'new'>(null);
+  // The deployment's switch (E63.8, #1501). Only a viewer who may read the system settings can tell it is off, and only that viewer
+  // can turn it on; nobody else is told (no route of their own says it).
+  const canAdmin = viewer.hasPermission('system_settings:read');
+  const [deploymentOff, setDeploymentOff] = useState(false);
+  useEffect(() => {
+    if (!canAdmin) return;
+    let stale = false;
+    api
+      .get<SystemSettingsDoc>('/system-settings')
+      .then((doc) => {
+        if (!stale) setDeploymentOff(doc?.skills?.enabled === false);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [api, canAdmin]);
 
   const load = useCallback(async () => {
     try {
@@ -330,6 +348,12 @@ export function SkillsPage() {
       <Typography variant="body2" sx={{ mb: 2 }} data-testid="skills-explanation">
         {SKILLS_EXPLANATION}
       </Typography>
+      {deploymentOff && (
+        <Alert severity="info" sx={{ mb: 2 }} data-testid="skills-deployment-off">
+          Skills are switched off for this console: no run or chat is offered one. Every skill is kept.
+          <AdminSetupHint permission="system_settings:read" to="/admin/settings/skills" page="Skills for everyone" action="Switch them on" />
+        </Alert>
+      )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2, alignItems: { sm: 'flex-start' } }}>
         <Box sx={{ flex: 1 }}>
           <SkillsSwitch disabled={!canWrite} />
@@ -402,7 +426,7 @@ export function SkillsAdminPage() {
   };
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Skills" subtitle="Your users' written guidance for kinds of jobs, offered to their runs and chats when a job fits." back={{ to: '/admin/settings', label: 'Settings' }} />
+      <PageHeader title="Skills for everyone" subtitle="Your users' written guidance for kinds of jobs, offered to their runs and chats when a job fits." back={{ to: '/admin/settings', label: 'Settings' }} />
       <ErrorBanner error={action.error} />
       {!doc && !action.error && <CardSkeleton />}
       {doc && (

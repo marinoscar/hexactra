@@ -115,7 +115,7 @@ export function adminText(s: DecisionModelAdminView): string {
   const backend = s.backends.find((b) => b.id === s.backend);
   const model = backend?.models.find((m) => m.id === s.model);
   // A Jev-format backend's key is a service credential set on the console's Decision model page (E62.6).
-  const noKey = backend?.keySource === 'service_credential' ? `none: add the ${backend.label} key in Administration → Settings → Decision model` : `none: add an organization ${backend?.keyProvider ?? ''} key in Administration → AI → Organization keys`;
+  const noKey = backend?.keySource === 'service_credential' ? `none: add the ${backend.label} key in Administration → Settings → Decision model` : `none: add an organization ${backend?.keyProvider ?? ''} key in Administration → Setup → Organization AI keys`;
   const lines = [`enabled  ${onOff(s.enabled)}`, `backend  ${backend?.label ?? s.backend} (${s.backend})`, `model    ${model?.label ?? s.model} (${s.model})`, `key      ${s.keyPresent ? 'set' : noKey}`];
   if (s.configured === false) lines.push('settings missing: add the Cloudflare account id or the service address in Administration → Settings → Decision model');
   return lines.join('\n');

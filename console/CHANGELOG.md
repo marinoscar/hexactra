@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The live run card in ChatGPT, and following a run that waits for you** (#1543, console 1.267.3). In ChatGPT the run card never showed ("Couldn't open Wait for a run", 2 of 2 calls on the owner's console, #513), and a run waiting for a sign-in ended ChatGPT's turn without the result.
+- **The live run card in ChatGPT, and following a run that waits for you** (#1543, console 1.268.1). In ChatGPT the run card never showed ("Couldn't open Wait for a run", 2 of 2 calls on the owner's console, #513), and a run waiting for a sign-in ended ChatGPT's turn without the result.
   - **The run card uses the small bridge.** It talked to its host through the MCP Apps SDK, which made it 286 KB; it now uses the same postMessage bridge as the question and tasks cards (58 KB, budget 250 KB). The bridge is tested against the SDK's own host side.
   - **ChatGPT's `window.openai` is the fallback.** If the MCP Apps handshake stays silent for 1.5 s inside ChatGPT, every card reads its data and calls its allowed tools through `window.openai`. Outside ChatGPT nothing changes.
   - **ChatGPT's compatibility metadata is sent.** The cards' resources carry `openai/widgetCSP` (no origin, as before), `openai/widgetPrefersBorder` and `openai/widgetDescription`; the tools a card calls carry `openai/widgetAccessible`, an app-only tool `openai/visibility: "private"`. Claude's MCP Apps fields are unchanged.

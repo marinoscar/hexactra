@@ -166,11 +166,11 @@ export class McpKillSwitchGuard implements CanActivate {
     const id = rpcIdOf(req.body);
     if (credential.kind === 'oauth' && !s.externalAppsEnabled) {
       await this.activity?.refusal(req, 'kill_switch');
-      throw new McpRefusal(503, rpcError(id, RPC.DISABLED, 'External AI apps are turned off on this Hexactra. An administrator can turn them back on in Administration → External AI apps.'), { 'retry-after': '300' });
+      throw new McpRefusal(503, rpcError(id, RPC.DISABLED, 'AI app limits are turned off on this Hexactra. An administrator can turn them back on in Administration → AI app limits.'), { 'retry-after': '300' });
     }
     if (credential.kind === 'pat' && !s.patMcpEnabled) {
       await this.activity?.refusal(req, 'kill_switch');
-      throw new McpRefusal(503, rpcError(id, RPC.DISABLED, 'Personal access tokens are turned off for MCP on this Hexactra. An administrator can turn them back on in Administration → External AI apps.'), { 'retry-after': '300' });
+      throw new McpRefusal(503, rpcError(id, RPC.DISABLED, 'Personal access tokens are turned off for MCP on this Hexactra. An administrator can turn them back on in Administration → AI app limits.'), { 'retry-after': '300' });
     }
     return true;
   }

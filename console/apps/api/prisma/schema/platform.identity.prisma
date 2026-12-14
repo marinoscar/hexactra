@@ -199,9 +199,6 @@ model User {
   // composed from app:memories.prisma
   memories Memory[]
 
-  // composed from app:notes.prisma
-  notes Note[]
-
   // composed from app:policies.prisma
   agentPolicies AgentPolicy[]
   agentPolicyPrefs AgentPolicyPref[]
