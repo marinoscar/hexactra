@@ -122,7 +122,7 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
       }
       const p = secretSchema.safeParse(json);
       if (!p.success) return send(res, 400, { code: 'bad_request' });
-      const ok = call.answerSecret(p.data.requestId, 'digits' in p.data ? p.data.digits : null);
+      const ok = 'digits' in p.data ? call.answerSecret(p.data.requestId, p.data.digits) : call.answerSecret(p.data.requestId, null, p.data.reason);
       return ok ? send(res, 200, { ok: true }) : send(res, 404, { code: 'not_found' });
     }
     return send(res, 404, { code: 'not_found' });

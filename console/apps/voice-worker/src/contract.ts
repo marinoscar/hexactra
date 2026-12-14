@@ -5,7 +5,7 @@
 //   console -> worker   POST /calls                  StartCallRequest, signed with the shared worker key       -> 202 { callId }
 //                       POST /calls/{id}/hangup      { reason }                                                 -> 200
 //                       POST /calls/{id}/join        { number }  (the brief's transfer number only)             -> 200 | 409
-//                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true }       -> 200 | 404 | 409
+//                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true, reason? } -> 200 | 404 | 409
 //                       GET  /status                 signed                                                     -> 200 { ready, calls }
 //                       GET  /health                 not signed, liveness only                                  -> 200 { status: 'ok' }
 //   worker -> console   POST <console.eventsUrl>     Envelope, `Authorization: Bearer <the per-call token>`     -> 200 { ack, hangup? }
@@ -122,7 +122,7 @@ export type WorkerBrief = StartCallRequest['brief'];
 
 export const hangupSchema = z.object({ reason: z.enum(HANG_UP_REASONS) }).strict();
 export const joinSchema = z.object({ number: z.string().regex(E164) }).strict();
-export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max(64), digits: z.string().regex(DTMF_DIGITS) }).strict(), z.object({ requestId: z.string().min(1).max(64), refused: z.literal(true) }).strict()]);
+export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max(64), digits: z.string().regex(DTMF_DIGITS) }).strict(), z.object({ requestId: z.string().min(1).max(64), refused: z.literal(true), reason: z.enum(['not_keypad', 'unavailable']).optional() }).strict()]);
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Worker -> console
