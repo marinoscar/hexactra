@@ -101054,6 +101054,7 @@
                         "form",
                         "purchase",
                         "save_login",
+                        "phone_call",
                         "service_call"
                       ]
                     },
@@ -101061,7 +101062,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), or `service_call` (a key read for a call to its service). Null for a lookup."
+                  "description": "Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), `service_call` (a key read for a call to its service), or `phone_call` (a saved value entered on the keypad of a phone call, E64.11). Null for a lookup."
                 },
                 "outcome": {
                   "type": "string",

@@ -115,6 +115,24 @@ Each call engine declares, in `voice.capabilities.ts`, what it supports (E64.4, 
 
 > I, the owner, accept that during a phone call the voice model acts on the line (keypad tones, a transfer to me, ending the call, reporting facts) without each act passing through `executeTool`. The call as a whole passes through `executeTool`, is recorded as an intent before the dial, ends when I press Stop, and is held to the fixed in-call tool list and the seven hard rules. Decided 2026-12-14.
 
+### Secrets on calls (E64.11, #1514)
+
+**Keypad entry without the model.** The run lists the labels of the saved logins and identity details its opt-ins allow (`flags.savedLogins`, `flags.savedIdentity`, the same switches as the browser tools; none in a benchmark trial) in the brief's `secretLabels`: labels only. The in-call model's `send_dtmf_secret(label)` makes the worker ask the console (`secret_request` on the call's event route, authenticated by the per-call token); the console's `releaseSecret` hook (`apps/api/src/runner/host/voice-secrets.ts`, rules in `apps/api/src/voice/call-secrets.ts`):
+
+1. refuses a label the brief does not list;
+2. writes a `secrets_activity` row (event `release`, purpose `phone_call`, the item, the field kind, the run; never the value) at outcome `intent` **before** the provider is asked, and releases nothing when the row cannot be written. A row left at `intent` means the console stopped in between: whether the value was entered is not known;
+3. asks the source for the value **bound to the number called**. The browser binds a value to the page's origin read from the browser at the moment of typing; a call has no origin, so its binding is the number the call dialled: the brief's `to`, which passed the number gate before dialling and comes from the owner's own text only, never from model or call text. Only an exact E.164 match with a number the owner bound the item to is released (`origin_mismatch` otherwise);
+4. checks the value is keypad digits only (`0-9`, `*`, `#`, at most 32; the bytes are read, no string is made). Anything else is wiped and refused as `not_keypad`: the worker tells the model "cannot be entered by keypad" and to transfer or call back;
+5. hands the value to the engine, which sends it to the worker in the one `/secret` answer and wipes it; the worker sends the tones and wipes it. The row's outcome becomes `ok`.
+
+A provider that is unreachable makes the hook answer "not available": the model transfers to the owner or says the customer will call back. It never fails the run.
+
+**No source in production yet.** No provider can bind a saved value to a phone number today: Vault's agent API and the built-in store accept only https origins (`normalizeOrigin` of `@marinoscar/vault-contract`). The console binds no `CallSecretsSource`, so a call lists no label and every keypad entry by label goes to the owner. The upstream request: a saved item's allowed origins accept `tel:+<E.164>`, and a release names that origin with purpose `phone_call`. The fake source (`apps/api/src/voice/testing/fake-call-secrets.ts`) drives the tests.
+
+**Spoken secrets.** The fixed rules say never to say a saved value aloud, that the model never knows one and has no tool that says one, and never to give a card number. Asked for one by voice, the model calls `transfer_to_owner("asked for <label> by voice")`, or, with `onOutOfBrief: 'call_back'` (or no transfer number), says the call-back line and ends the call.
+
+**The second masking pass.** Turns are masked by pattern (E64.6). On a call that released a value, the worker scrubs every later turn, report and transfer reason, and the console masks every turn and reported fact again before the write: the value written as one string, digit by digit with spaces, dashes or dots between, or in English or Spanish digit words (`apps/voice-worker/src/digits.ts`, the console's copy `apps/api/src/voice/keypad-digits.ts`, kept in step by a test). The console keeps no value for this: a keyed digest per released value under a random key that lives as long as the call and is zeroed when it ends.
+
 ## 5. The call brief
 
 The runner sends the worker a **brief**: everything the call may use, fixed before the dial. The schema is `CallBrief` in `console/packages/hexactra-voice-agent/src/brief.ts` (zod; E64.5, #1508). [decided]
@@ -217,7 +235,7 @@ A call's cost is added to the run's cost and to usage the way a model call is, s
 | Question | Current position | Answered by |
 |---|---|---|
 | **Worker language: Node or Python?** | Node/TypeScript, provisional (section 11: chosen on features from the documentation; confirmed by the owner's real calls and sign-off). "Node fits the console" is not a reason; the worker is a separate service. Chosen on features: outgoing SIP call, keypad tones, transfer to a second number, voicemail detection, a third party listening. | E64.3 (#1506) |
-| **Spoken secrets.** A person asks the agent to say a date of birth or card digits. | First version: the agent never says a saved value aloud; it transfers to the owner (or, with `call_back`, says it will call back). An assumption the owner can change. | E64.11 (#1514) |
+| **Spoken secrets.** A person asks the agent to say a date of birth or card digits. | First version (built, E64.11): the agent never says a saved value aloud; it transfers to the owner (or, with `call_back`, says it will call back). An assumption the owner can change. | E64.11 (#1514) |
 | **The TCPA question.** The FCC treats an AI voice as an "artificial voice", which needs consent for calls to mobile phones; how that applies to a personal assistant's one-off, non-sales calls is unsettled. A federal AI-disclosure rule is still a proposal; some states have their own. Recording needs every party's consent in some states. | Open. Low volume and no sales pitch reduce the risk; the shipped instructions disclose the AI; recording is opt-in and announced. A lawyer's opinion is advised before regular use. Not legal advice. | Legal notes in the owner guide, E64.22 (#1525) |
 | **Call-backs** (a business calls the bought number back) and **answering incoming calls**. | Deferred: a larger threat model. The owner guide documents forwarding the number in the provider's portal. | E64.22 (#1525) documents forwarding; handling is a later epic |
 | Phone menus and long holds with a speech-to-speech model. | Unproven. | E64.3 (#1506) measures it |

@@ -39,8 +39,8 @@ export const ACTIVITY_FIELDS = [
   'holder_name',
   'security_code',
 ] as const;
-/** The purposes the fabric sends (Vault's `purpose` for fill, totp and create). */
-export const ACTIVITY_PURPOSES = ['login', 'signup', 'password_change', 'mfa', 'form', 'purchase', 'save_login'] as const;
+/** The purposes the fabric sends (Vault's `purpose` for fill, totp and create), and `phone_call`: a value entered on a call's keypad (E64.11). */
+export const ACTIVITY_PURPOSES = ['login', 'signup', 'password_change', 'mfa', 'form', 'purchase', 'save_login', 'phone_call'] as const;
 /**
  * The closed outcome codes of the fabric (`typed` and `ok` for success, the rest are `Fail` codes of
  * runtime/secrets.rs). Anything else is stored as `other`.
@@ -78,6 +78,10 @@ export const ACTIVITY_OUTCOMES = [
   'secret_unavailable',
   'unsupported',
   'timed_out',
+  // A saved value on a phone call's keypad (E64.11, #1514): recorded before the provider is asked (`intent`; left so when the console
+  // stopped in between), refused because it is not only digits (`not_keypad`).
+  'intent',
+  'not_keypad',
   'internal',
   'other',
 ] as const;
