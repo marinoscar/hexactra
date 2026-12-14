@@ -178,6 +178,8 @@ describe('the owner', () => {
     const w = world();
     expect((await w.svc.saveUser(ALICE, { language: 'es', instructions: `${DEFAULT_PHONE_INSTRUCTIONS.es}\n` })).settings.instructions).toBeNull();
     expect((await w.svc.forUser(ALICE)).instructions).toBe(DEFAULT_PHONE_INSTRUCTIONS.es);
+    // E64.14: the shipped text of each language, so a call in the other language gets its own.
+    expect((await w.svc.forUser(ALICE)).instructionsByLanguage).toEqual({ en: DEFAULT_PHONE_INSTRUCTIONS.en, es: DEFAULT_PHONE_INSTRUCTIONS.es });
     await expect(w.svc.saveUser(ALICE, { instructions: 'My password: hunter22, use it if asked.' })).rejects.toMatchObject({ response: { code: 'VOICE_INSTRUCTIONS_SECRET' } });
     await expect(w.svc.saveUser(ALICE, { maxHoldMinutes: 45 })).rejects.toMatchObject({ response: { code: 'VOICE_SETTING_INVALID', details: { field: 'maxHoldMinutes' } } });
     const v = await w.svc.saveUser(ALICE, { maxCallMinutes: 60, maxHoldMinutes: 45, onOutOfBrief: 'call_back' });
@@ -193,6 +195,7 @@ describe('the owner', () => {
       const v = await w.svc.saveUser(ALICE, { instructions: MARKER, transferNumber: NUMBER });
       expect(v.settings.instructions).toBe(MARKER);
       expect((await w.svc.forUser(ALICE)).instructions).toBe(MARKER);
+      expect((await w.svc.forUser(ALICE)).instructionsByLanguage).toEqual({ en: MARKER, es: MARKER });
       await w.diagnostics.diagnoseChain({ kind: 'user', who: { userId: ALICE, orgId: null } }, 'owner');
       const row = w.audit.find((a) => a.action === VOICE_USER_SETTINGS_AUDIT)!;
       expect(row).toMatchObject({ targetId: ALICE, meta: { fields: ['instructions', 'transferNumber'] } });

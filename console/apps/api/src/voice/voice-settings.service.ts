@@ -80,6 +80,11 @@ export interface VoiceForUser {
   phoneOn: boolean;
   combination: VoiceCombinationChoice | null;
   instructions: string;
+  /**
+   * The instructions per call language (E64.14): the owner's own text for both when they wrote one, else the shipped text of each
+   * language. A call in Spanish for an owner whose default is English gets the Spanish shipped text (`VoiceExt.instructionsByLanguage`).
+   */
+  instructionsByLanguage: Record<'en' | 'es', string>;
   transferNumber: string | null;
   language: 'en' | 'es';
   limits: { maxMinutes: number; maxHoldMinutes: number };
@@ -151,6 +156,7 @@ export class VoiceSettingsService {
       phoneOn: set && u.enabled,
       combination: set ? s.combination : null,
       instructions: u.instructions ?? defaultPhoneInstructions(u.language),
+      instructionsByLanguage: { en: u.instructions ?? defaultPhoneInstructions('en'), es: u.instructions ?? defaultPhoneInstructions('es') },
       transferNumber: u.transferNumber,
       language: u.language,
       limits: { maxMinutes: u.maxCallMinutes, maxHoldMinutes: u.maxHoldMinutes },

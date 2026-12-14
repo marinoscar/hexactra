@@ -4,6 +4,7 @@
 import { z } from 'zod';
 
 import type { VoiceExt } from './context';
+import { chooseCallLanguage } from './language';
 import { E164_US } from './numbers';
 
 /** The caps of a brief, in characters or entries. */
@@ -38,19 +39,24 @@ export interface CallRequest {
   goal: string;
   facts: readonly string[];
   language: CallLanguage | null;
+  /** The owner's goal of the run (the task's goal for a task run): its language decides when `language` is null (E64.14). */
+  ownerGoal?: string | null;
 }
 
 /**
  * The brief of one call: the model's goal and facts, the rest from the host (`ctx.ext.voice`: the owner's instructions, the limits, the
- * defaults, the secret labels). Null when the result is not a valid brief (nothing is dialled then).
+ * defaults, the secret labels). Null when the result is not a valid brief (nothing is dialled then). The language is the argument, else
+ * the owner's goal's when it is clearly English or Spanish, else the owner's default (`chooseCallLanguage`, E64.14); the instructions are
+ * the owner's, else the shipped text for that language.
  */
 export function buildBrief(voice: VoiceExt, req: CallRequest): CallBrief | null {
+  const language = chooseCallLanguage(req.language, req.ownerGoal, voice.defaults.language);
   const parsed = callBriefSchema.safeParse({
     to: req.to,
-    language: req.language ?? voice.defaults.language,
+    language,
     goal: req.goal.trim(),
     facts: req.facts.map((f) => f.trim()).filter((f) => f.length > 0),
-    instructions: voice.instructions.slice(0, BRIEF_CAPS.instructions),
+    instructions: (voice.instructionsByLanguage?.[language] ?? voice.instructions).slice(0, BRIEF_CAPS.instructions),
     limits: { maxMinutes: voice.limits.maxMinutes, maxHoldMinutes: voice.limits.maxHoldMinutes },
     onOutOfBrief: voice.defaults.onOutOfBrief,
     voicemail: voice.defaults.voicemail,

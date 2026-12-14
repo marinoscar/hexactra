@@ -28,6 +28,11 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
 - **Recording:** off unless the brief's `record` is true (the bytes and their upload are E64.19, #1522).
 - **The console unreachable for 30 seconds** during a call: a closing line and a hang-up; the `ended` event is delivered once the
   console is back. The worker never redials.
+- **English and Spanish** (E64.14, #1517; `test/languages.spec.ts`): the fixed rules and every fixed line exist in both (`src/lines.ts`:
+  the answer to "are you a machine?", the transfer, call-back and recording lines, the voicemail frame, the closing lines). The model
+  switches when the other party speaks the other language (a fixed rule); the worker follows them with a word count
+  (`spokenLanguage` in `src/detect.ts`, never a model), so its own closing line is in the language the call is in by then. Hold,
+  voicemail and keypad menus ("Para español, oprima 2") are recognised in both.
 
 ## The contract with the console
 

@@ -19,7 +19,7 @@ const parameters = z.object({
   to: z.string().min(3).max(40).describe('The number to call, as the owner gave it (a United States number)'),
   goal: z.string().min(1).max(BRIEF_CAPS.goal).describe('What the call must achieve, what you may accept and the limits (amounts, dates, what to refuse)'),
   facts: z.array(z.string().min(1).max(BRIEF_CAPS.fact)).max(BRIEF_CAPS.facts).nullable().describe('Facts the call may need (an account name, a reference, a date), one per entry; never a password, a code or a card number'),
-  language: z.enum(CALL_LANGUAGES).nullable().describe("The call's language: en or es. Null: the owner's default"),
+  language: z.enum(CALL_LANGUAGES).nullable().describe("The call's language: en or es. Null: the language of the owner's goal, else the owner's default"),
 });
 
 /** Calls in progress, by run context: one at a time. */
@@ -65,7 +65,7 @@ export const phoneCall = defineRunnerTool({
       await ctx.record('action', 'phone_call', args, false, 'refused: the goal or a fact looks like it holds secret material', started);
       return CALL_SENTENCES.sensitive;
     }
-    const brief = buildBrief(voice, { to: e164, goal, facts: facts ?? [], language });
+    const brief = buildBrief(voice, { to: e164, goal, facts: facts ?? [], language, ownerGoal: ctx.run.goal });
     if (!brief) {
       await ctx.record('action', 'phone_call', args, false, 'refused: the call brief is not valid', started);
       return CALL_SENTENCES.badBrief;
