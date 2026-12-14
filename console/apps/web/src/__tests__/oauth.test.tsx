@@ -130,20 +130,17 @@ describe('OAuth settings cards (#459)', () => {
     expect(access.cards.at(-1)?.path).toBe('/admin/settings/oauth-clients');
   });
 
-  it('"Connected apps" is in the user hub, appended to Security after the identity cards, behind the oauthServer feature and no permission', () => {
+  it('"Connected apps" is not a card: AI apps is the one place for those grants (E63.7, #1500)', () => {
+    expect(user.find((c) => c.path === '/settings/connected-apps')).toBeUndefined();
     const security = USER_SETTINGS_SECTIONS.find((s) => s.label === 'Security')!;
-    const card = user.find((c) => c.path === '/settings/connected-apps');
-    expect(card).toMatchObject({ feature: 'oauthServer' });
-    expect(card?.permission).toBeUndefined();
-    // The core's Security cards end with it; the enabled slices append theirs after (the AI keys card).
-    const paths = security.cards.map((c) => c.path);
-    expect(paths.indexOf('/settings/connected-apps')).toBeGreaterThan(paths.indexOf('/settings/tokens'));
+    expect(security.cards.map((c) => c.path)).toContain('/settings/tokens');
   });
 
   it('routes both pages: the OAuth clients page behind the permission its API enforces', () => {
     const app = read('../App.tsx');
     expect(app).toMatch(/path="admin\/settings\/oauth-clients" element=\{<Gate permission="oauth_clients:read"><OAuthClientsPage \/><\/Gate>\}/);
-    expect(app).toMatch(/path="settings\/connected-apps" element=\{<ConnectedAppsPage \/>\}/);
+    // E63.7 (#1500): the platform page stays routed, for a viewer without connected_apps:read; anyone else lands on AI apps.
+    expect(app).toMatch(/path="settings\/connected-apps" element=\{<RequirePermission permission="connected_apps:read" fallback=\{<ConnectedAppsPage \/>\}>/);
     expect(app).toMatch(/registerSettingsFeature\('oauthServer', useOAuthServerFeature\)/);
   });
 });

@@ -293,7 +293,7 @@ export function cardLookupText(lookup: SavedCardLookup, requestable: boolean): s
   if (lookup.cards.length === 0) {
     return requestable
       ? 'none: the owner has not allowed any saved card at this shop. A request for permission was sent to the owner, who approves it in their provider. Do not enter a card yourself; tell the owner and finish, or wait for their answer.'
-      : 'none: the owner has not allowed any saved card at this shop. They can allow one in their provider (Settings → Secrets links to it). Do not enter a card yourself: tell the owner what is missing.';
+      : 'none: the owner has not allowed any saved card at this shop. They can allow one in their provider (Settings → Saved logins links to it). Do not enter a card yourself: tell the owner what is missing.';
   }
   return (
     `${JSON.stringify(lookup.cards.map(cardForModel))}\n` +

@@ -368,7 +368,7 @@ describe('"this could have used your account" (E41.5)', () => {
     const marin = await prisma.connection.create({ data: { userId: carol.userId, provider: 'google', accountId: `acct-s-${stamp}`, accountEmail: 'marin@example.test', label: 'Marin', capabilities: ['mail_read', 'mail_send'], grantedScopes: [], status: 'paused' } });
     await prisma.runStep.create({ data: { runId: run.id, seq: 1, kind: 'action', action: 'navigate', args: { url: 'https://mail.google.com/mail/u/0/' }, ok: true } });
     const got = await suggestedConnections(prisma, carol.userId, { id: run.id, taskId: null, conversationId: chat.id, policySnapshot: null });
-    expect(got).toEqual([{ connectionId: marin.id, label: 'Marin', provider: 'google', site: 'Google Mail', scope: 'chat', fix: 'resume', text: 'This used the browser for Google Mail. "Marin" is paused: resume it in Connections and tools to do this without the browser.' }]);
+    expect(got).toEqual([{ connectionId: marin.id, label: 'Marin', provider: 'google', site: 'Google Mail', scope: 'chat', fix: 'resume', text: 'This used the browser for Google Mail. "Marin" is paused: resume it in Accounts and tools to do this without the browser.' }]);
     // The chat's result card carries it (never the model).
     await prisma.chatMessage.deleteMany({ where: { conversationId: chat.id, kind: 'result' } });
     await app.get(ChatResults, { strict: false }).recordRunEnd(carol.userId, run.id);
@@ -381,7 +381,7 @@ describe('"this could have used your account" (E41.5)', () => {
     await prisma.connection.update({ where: { id: marin.id }, data: { status: 'active', capabilities: ['calendar_read'] } });
     const off = { connections: [{ connectionId: marin.id, access: 'read', label: 'Marin', provider: 'google', capabilities: ['calendar_read'] }] };
     expect((await suggestedConnections(prisma, carol.userId, { id: run.id, taskId: null, conversationId: chat.id, policySnapshot: off })).map((x) => [x.fix, x.text])).toEqual([
-      ['capability', 'This used the browser for Google Mail. "Marin" has Mail switched off: switch it on in Connections and tools to do this without the browser.'],
+      ['capability', 'This used the browser for Google Mail. "Marin" has Mail switched off: switch it on in Accounts and tools to do this without the browser.'],
     ]);
     // A run that had a Google mail account: nothing to suggest.
     await prisma.connection.update({ where: { id: marin.id }, data: { capabilities: ['mail_read'] } });

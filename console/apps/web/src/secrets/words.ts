@@ -1,4 +1,4 @@
-// Plain words for the Secrets pages (E37.4, #593): what a granted scope lets the agent do, what a field kind is, and
+// Plain words for the Saved logins pages (E37.4, #593): what a granted scope lets the agent do, what a field kind is, and
 // what an outcome code of the fabric means to an owner.
 import type { ActivityField, ActivityItem } from './api';
 

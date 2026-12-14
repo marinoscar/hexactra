@@ -1,4 +1,4 @@
-// "Keys of outside services" on the Secrets page (E50.3, #973): where each of the owner's keys is kept, Move here and Move to the
+// "Keys of outside services" on the Saved logins page (E50.3, #973): where each of the owner's keys is kept, Move here and Move to the
 // console, Remove, the link to the service's own screen, the notes for a switched-off deployment and a Vault without the scope, and
 // the Vault permission kept on a new consent. No value of a key is ever on the page.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

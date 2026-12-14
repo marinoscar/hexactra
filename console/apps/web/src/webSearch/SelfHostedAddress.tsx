@@ -2,7 +2,7 @@
 // the address the administrator sets here. "This instance is on my private network" (allowPrivate, off by default) lets the console
 // reach that one host on a private address or over http; the warning says what that opens.
 import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 export interface SelfHostedAddressProps {
   label: string;
@@ -28,7 +28,14 @@ export function addressProblem(v: string): string | null {
 
 export function SelfHostedAddress({ label, baseUrl, allowPrivate, canWrite, busy, onSave }: SelfHostedAddressProps) {
   const [value, setValue] = useState(baseUrl ?? '');
-  useEffect(() => setValue(baseUrl ?? ''), [baseUrl]);
+  // Follow a saved address that changes (after Save, or another administrator's change) without an effect: an
+  // effect also runs once just after mount and could wipe what was typed in that instant (React's
+  // "adjusting state when a prop changes" pattern).
+  const [shown, setShown] = useState(baseUrl);
+  if (shown !== baseUrl) {
+    setShown(baseUrl);
+    setValue(baseUrl ?? '');
+  }
   const problem = addressProblem(value);
   const next = value.trim() === '' ? null : value.trim();
   return (

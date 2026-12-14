@@ -1,5 +1,6 @@
-// "Needs you" on Home for an account (E39.10, #607): an account that must be connected again can't be used by anything, and a task that
-// relies on it fails quietly. Shown only while there is one; nothing for a viewer who may not read connections.
+// An account that must be connected again (E39.10, #607): it can't be used by anything, and a task that relies on it fails quietly.
+// Shown on Runs and Inbox (E63.2, #1495; it was on the removed Overview page) only while there is one; nothing for a viewer who may not
+// read connections.
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 

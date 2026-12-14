@@ -70,7 +70,7 @@ describe('the reason codes', () => {
       "No saved login matches signin.att.com. You have 'AT&T' saved for www.att.com: saved logins are used only on the exact address.",
     );
     expect(whyText({ code: 'no_logins_open_to_agents', site: null, provider: 'builtin' })).toBe('None of your logins in your built-in store is open to the agent.');
-    expect(whyFix('provider_not_connected', 'vault', null)).toEqual({ label: 'Connect in Settings → Secrets', href: '/settings/secrets' });
+    expect(whyFix('provider_not_connected', 'vault', null)).toEqual({ label: 'Connect in Settings → Saved logins', href: '/settings/secrets' });
     expect(whyFix('no_match_for_origin', 'vault', 'https://vault.example.test')).toEqual({ label: 'Open Vault', href: 'https://vault.example.test' });
     expect(whyFix('no_match_for_origin', 'builtin', null)).toEqual({ label: 'My saved logins', href: '/settings/secrets' });
     expect(whyFix('provider_unavailable', 'vault', null)).toBeNull();

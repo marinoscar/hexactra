@@ -5,7 +5,7 @@ import { describeNodeVersion, toNodeVersion } from '../fleet/node-version';
 import { FabricClient, FabricError } from './fabric.client';
 
 export const FABRIC_SETTINGS_PATH = '/admin/settings/fabric';
-const CONFIGURE = 'Set the fabric URL and an hxs_ service token at Administration → Fabric connection.';
+const CONFIGURE = 'Set the fabric URL and an hxs_ service token at Administration → Browser fabric.';
 
 function message(e: unknown): string {
   return e instanceof FabricError ? e.message : e instanceof Error ? e.message : String(e);
@@ -81,7 +81,7 @@ export class FabricTokenCheck extends FabricCheck {
           status: 'fail',
           detail: 'The fabric refuses the service token.',
           error: e.message,
-          remedy: 'Create a service token on the fabric (POST /v1/admin/service-tokens with the operator token) and save it at Administration → Fabric connection.',
+          remedy: 'Create a service token on the fabric (POST /v1/admin/service-tokens with the operator token) and save it at Administration → Browser fabric.',
         };
       }
       return { status: 'skip', detail: 'Not evaluated: the fabric is unreachable (see fabric.reachable).', error: message(e) };

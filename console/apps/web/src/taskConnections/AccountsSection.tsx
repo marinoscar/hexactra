@@ -1,5 +1,5 @@
 // What the agent can use (E50.17, #987): one read-only line, the same on the task form and in the chat settings. A tool that is set up and
-// switched on is always available, so there is nothing to choose here: the owner's switch on the Connections page is the only one. Hidden
+// switched on is always available, so there is nothing to choose here: the owner's switch on the Accounts and tools page is the only one. Hidden
 // without `connections:read` (the caller decides).
 import { Alert, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
@@ -15,7 +15,7 @@ export interface SwitchedOnToolsProps {
 
 const connectionsLink = (
   <Link component={RouterLink} to="/settings/connections">
-    Connections and tools
+    Accounts and tools
   </Link>
 );
 

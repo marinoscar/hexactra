@@ -66,7 +66,7 @@ export interface CallOptions {
 
 const FAILURE_TEXT: Record<string, string> = {
   url_refused: 'The address of this connection is no longer allowed. Tell the owner.',
-  auth: 'The server no longer accepts this connection\'s sign-in. Tell the owner: they can sign in again in Settings → Connections.',
+  auth: 'The server no longer accepts this connection\'s sign-in. Tell the owner: they can sign in again in Settings → Accounts and tools.',
   forbidden: 'The server refused this call.',
   unavailable: 'The server could not be reached.',
   timeout: 'The server did not answer in time.',

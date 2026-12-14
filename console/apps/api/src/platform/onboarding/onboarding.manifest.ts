@@ -10,7 +10,7 @@
 //
 // The platform ships nine steps; this app keeps the ones whose page exists in
 // the slices it mounts (a step that links to `/admin/settings/storage` makes no
-// sense without the storage slice), then adds its own.
+// sense without the storage slice), then adds its own (none today).
 // =============================================================================
 
 import {
@@ -23,7 +23,6 @@ import {
   type OnboardingStepDef,
 } from '@marinoscar/platform-api/onboarding';
 
-import { PrismaService } from '../../prisma/prisma.service';
 import type { EnabledSlices, SliceId } from '../slices/slice';
 
 /** The slice whose page a platform step links to; a step not listed is always kept. */
@@ -38,33 +37,11 @@ const STEP_OWNER: Readonly<Record<string, SliceId>> = {
   [ONBOARDING_STEP_IDS.NOTIFICATIONS]: 'notifications',
 };
 
-/** The minimal example of an app fact: how many notes the caller has. */
-export const NOTE_COUNT_FACT = 'notes.noteCount';
+/** The app's own facts (none: the platform's steps cover what a new owner sets up). */
+export const APP_ONBOARDING_FACTS: readonly OnboardingFactDef[] = [];
 
-export const APP_ONBOARDING_FACTS: readonly OnboardingFactDef[] = [
-  {
-    id: NOTE_COUNT_FACT,
-    resolve: (ctx) => ctx.get(PrismaService).note.count({ where: { userId: ctx.caller.id } }),
-  },
-];
-
-/** The minimal example of an app step: write the first note. */
-export const APP_ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
-  {
-    id: 'notes.first-note',
-    audience: 'user',
-    tier: 'recommended',
-    order: 5,
-    title: 'Write your first note',
-    description: 'Notes are private to you: start one and it shows up here as done.',
-    actionLabel: 'Open notes',
-    href: '/notes',
-    permission: 'notes:read',
-    skippable: true,
-    facts: [NOTE_COUNT_FACT],
-    evaluate: (facts) => ({ status: (facts[NOTE_COUNT_FACT] as number) > 0 ? 'done' : 'todo' }),
-  },
-];
+/** The app's own steps, after the platform's. A step id is permanent once a user has skipped it. */
+export const APP_ONBOARDING_STEPS: readonly OnboardingStepDef[] = [];
 
 /** Registers the platform's facts and the steps that fit `enabled`, then the app's. */
 export function registerOnboardingManifest(enabled: EnabledSlices): void {

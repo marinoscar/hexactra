@@ -8,6 +8,8 @@ import { usePlatformHost } from '@marinoscar/platform-web/core';
 
 import { NewRunDialog } from '../components/NewRunDialog';
 import { RunList } from '../components/RunList';
+import { ScheduledNext } from '../components/ScheduledNext';
+import { NeedsReconnectBlock } from '../connections/NeedsReconnectBlock';
 import { TaskSpendLine } from '../components/RunBudgetMeter';
 import type { TaskSpend } from '../components/runBudget';
 import { PageContainer, PageHeader, aboveBottomBar } from '../ui';
@@ -18,7 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `/runs`: every run, filtered, searched and paged by the API (`GET /runs`,
  * `GET /runs/counts`), with select and bulk delete (`POST /runs/delete`). The
  * list itself is `RunList`; this page adds the header, "New run" (`POST /runs`)
- * and, on a task's view (`?taskId=`), that task's spend.
+ * and, on a task's view (`?taskId=`), that task's spend. Above the list (E63.2, #1495, what the removed Overview page showed):
+ * an account that must be connected again, and the next scheduled runs.
  */
 export function RunsPage() {
   const { api, viewer } = usePlatformHost();
@@ -68,6 +71,14 @@ export function RunsPage() {
           { key: 'analytics', label: 'Analytics', Icon: InsightsOutlinedIcon, to: '/runs/analytics' },
         ]}
       />
+      {!taskId && (
+        <>
+          <Box sx={{ mb: 2, '&:empty': { display: 'none' } }}>
+            <NeedsReconnectBlock />
+          </Box>
+          <ScheduledNext />
+        </>
+      )}
       {spend && taskId && (
         <Box sx={{ mb: 2 }}>
           <Typography variant="subtitle1" component="h2">

@@ -163,7 +163,7 @@ export function AdminSecretsPage() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Secrets" subtitle="Whether the agent may use saved logins on this deployment, whether Hexactra's own store is offered, and which Vault your users connect to." back={{ to: '/admin/settings', label: 'Settings' }} />
+      <PageHeader title="Saved logins for everyone" subtitle="Whether the agent may use saved logins on this deployment, whether Hexactra's own store is offered, and which Vault your users connect to." back={{ to: '/admin/settings', label: 'Settings' }} />
       <ErrorBanner error={action.error} onClose={action.clearError} />
       {enabled === null && !action.error && <CardSkeleton />}
       {enabled !== null && (

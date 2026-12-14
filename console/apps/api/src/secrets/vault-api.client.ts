@@ -1,6 +1,6 @@
 // The console's calls to Vault's agent API: `GET /whoami` (E37.2, #591), made right after the owner consents
 // to prove the token works, learn which scopes it holds and whether Vault's own agent access switch is on; the
-// listings of the Secrets page; and `GET /service-keys/{service}/{name}` (E50.3), the key of an outside service the
+// listings of the Saved logins page; and `GET /service-keys/{service}/{name}` (E50.3), the key of an outside service the
 // console's own server calls. Everything else (lookup, fill, one-time code) is the fabric's. No body or header is logged; the token is
 // sent only in `Authorization` and never appears in an error.
 import { Injectable } from '@nestjs/common';
@@ -64,7 +64,7 @@ export class VaultApiClient {
 
   /**
    * `GET /identity?origin=` (contract 1.1, scope `vault:identity_read`): the owner's opened identity items with their field
-   * labels and flags, to LIST on the Secrets page. `origin` is the Vault's own origin: `originAllowed` and `fillable` are then
+   * labels and flags, to LIST on the Saved logins page. `origin` is the Vault's own origin: `originAllowed` and `fillable` are then
    * not about a page and are not used. Never a value (the lookup has none); nothing is logged.
    */
   async identity(baseUrl: string, accessToken: string, allowedHosts: readonly string[] = []): Promise<IdentityListResult> {
@@ -100,7 +100,7 @@ export class VaultApiClient {
 
   /**
    * `GET /cards?origin=` (contract 1.1, scope `vault:cards_read`): the owner's opened cards that hold a live merchant grant for
-   * `merchantOrigin` (matched by registrable domain on Vault's side), to LIST on the Secrets page. Vault's agent API lists a card
+   * `merchantOrigin` (matched by registrable domain on Vault's side), to LIST on the Saved logins page. Vault's agent API lists a card
    * only for a merchant it is granted for, so there is no call that lists every card. Never a number or a code; nothing is logged.
    */
   async cards(baseUrl: string, accessToken: string, merchantOrigin: string, allowedHosts: readonly string[] = []): Promise<CardListResult> {

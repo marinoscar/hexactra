@@ -9,7 +9,7 @@
 // offboarding and the data export pick the entries up with no code change.
 // The `userData` conformance suite (test/conformance.spec.ts) and the Doctor's
 // `user-data.registries` check fail until every user-owned model (see
-// `src/notes/notes.ownership.ts`) has an entry here.
+// `src/memories/memories.ownership.ts`) has an entry here.
 // =============================================================================
 
 import {
@@ -29,7 +29,6 @@ import type { Prisma } from '@prisma/client';
 
 /** The app's categories: the Danger Zone rows, and what a scope selects. */
 export const APP_USER_DATA_CATEGORIES: readonly UserDataCategoryDef[] = [
-  { id: 'notes', label: 'Notes', description: 'Every note you wrote.', content: true },
   { id: 'documents', label: 'Documents', description: 'Every document you wrote.', content: true },
   { id: 'memories', label: 'Memories', description: 'Every fact you let the agent use (people, accounts, preferences), with their earlier versions.', content: true },
   { id: 'skills', label: 'Skills', description: 'Every skill you wrote: how you want the agent to do a kind of job.', content: true },
@@ -40,7 +39,6 @@ export const APP_USER_DATA_CATEGORIES: readonly UserDataCategoryDef[] = [
 
 /** One keep-or-delete decision per user-owned model. */
 export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[] = [
-  { model: 'Note', category: 'notes' },
   { model: 'Document', category: 'documents' },
   { model: 'Task', category: 'browser-tasks' },
   { model: 'Run', category: 'browser-tasks' },
@@ -124,7 +122,7 @@ export const APP_USER_DATA_MODELS: readonly UserDataModelHint<Prisma.ModelName>[
   { model: 'DmRunUsage', category: 'ai' },
 ];
 
-/** Narrow scopes, such as "delete my notes" (none by default: the built-in scopes cover every category). */
+/** Narrow scopes, such as "delete my memories" (none by default: the built-in scopes cover every category). */
 export const APP_USER_DATA_SCOPES: readonly UserDataScopeDef[] = [];
 
 /** Extra factory reset steps, for data the model registry cannot describe. */

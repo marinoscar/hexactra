@@ -25,7 +25,6 @@ import { SKILLS_PERMISSIONS } from '../skills/skills.permissions';
 import { MCP_PERMISSIONS } from '../mcp/mcp.permissions';
 import { FABRIC_PERMISSIONS } from '../fabric/fabric.permissions';
 import { FLEET_PERMISSIONS } from '../fleet/fleet.permissions';
-import { NOTES_PERMISSIONS } from '../notes/notes.permissions';
 import { POLICIES_PERMISSIONS } from '../policies/policies.permissions';
 import { APPROVALS_PERMISSIONS } from '../approvals/approvals.permissions';
 import { SECRETS_PERMISSIONS } from '../secrets/secrets.permissions';
@@ -47,7 +46,7 @@ export const PERMISSION_OPTIONS = {
     ...(isSliceEnabled('credentials') && isSliceEnabled('notifications') ? (['webhooks'] as const) : []),
     ...(alertsMounted() ? (['alerts'] as const) : []),
   ],
-  app: { permissions: [NOTES_PERMISSIONS, FABRIC_PERMISSIONS, FLEET_PERMISSIONS, TASKS_PERMISSIONS, POLICIES_PERMISSIONS, CHAT_PERMISSIONS, CONNECTED_APPS_PERMISSIONS, MCP_PERMISSIONS, MEMORIES_PERMISSIONS, SKILLS_PERMISSIONS, APPROVALS_PERMISSIONS, SECRETS_PERMISSIONS, CONNECTIONS_PERMISSIONS, BENCHMARKS_PERMISSIONS, USAGE_PERMISSIONS, RUN_INSIGHTS_PERMISSIONS, KGRAPH_PERMISSIONS, WEB_SEARCH_PERMISSIONS, AGENT_FILES_PERMISSIONS] },
+  app: { permissions: [FABRIC_PERMISSIONS, FLEET_PERMISSIONS, TASKS_PERMISSIONS, POLICIES_PERMISSIONS, CHAT_PERMISSIONS, CONNECTED_APPS_PERMISSIONS, MCP_PERMISSIONS, MEMORIES_PERMISSIONS, SKILLS_PERMISSIONS, APPROVALS_PERMISSIONS, SECRETS_PERMISSIONS, CONNECTIONS_PERMISSIONS, BENCHMARKS_PERMISSIONS, USAGE_PERMISSIONS, RUN_INSIGHTS_PERMISSIONS, KGRAPH_PERMISSIONS, WEB_SEARCH_PERMISSIONS, AGENT_FILES_PERMISSIONS] },
 } satisfies PlatformPermissionOptions;
 
 // The permission id type. `@marinoscar/vault-api` (the built-in secrets store, E37.5) augments the platform's
@@ -55,7 +54,6 @@ export const PERMISSION_OPTIONS = {
 // every id the console itself enforces must be added here or `@Auth({ permissions })` stops compiling for it. The
 // ids are derived from the app's own permission sets, so adding one needs no change here.
 type AppPermissionSet =
-  | typeof NOTES_PERMISSIONS
   | typeof FABRIC_PERMISSIONS
   | typeof FLEET_PERMISSIONS
   | typeof TASKS_PERMISSIONS

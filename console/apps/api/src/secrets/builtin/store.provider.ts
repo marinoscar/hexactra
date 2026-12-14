@@ -21,7 +21,7 @@
 // Keys of outside services (E50.3, #973): a `Service Key` item of the Vault domain (kind `api_key`: a service, a key name, one value,
 // no origin). The console's own server reads one through Vault's in-process `ServiceKeyReleasePort` (its rules: the kill switch,
 // the per-item opt-in, 120 a minute per owner and service, an audit row `agent.service_key.read` with the label
-// `hexactra-console`), and writes one only when the owner moves their key here (Settings → Secrets). `lookup` lists logins only, so a
+// `hexactra-console`), and writes one only when the owner moves their key here (Settings → Saved logins). `lookup` lists logins only, so a
 // service key is never offered to the agent as a login, and the fabric's routes cannot name one.
 import { HttpException, Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { AGENT_RELEASE_PORT, AgentCredentialsService, SERVICE_KEY_RELEASE_PORT, type AgentReleasePort, type ServiceKeyReleasePort } from '@marinoscar/vault-api/agent';

@@ -16,21 +16,22 @@ import '../src/platform/platform';
 import { browserAgentSettingsSchema } from '../src/policies/policies.settings';
 
 describe('system settings namespaces', () => {
-  it('registers notes, then jobs (from JobsModule.forRoot())', () => {
+  it('registers the app\'s namespaces, then jobs (from JobsModule.forRoot())', () => {
     const ids = systemSettingsNamespaceRegistry.ids();
-    expect(ids).toEqual(expect.arrayContaining(['notes', 'jobs']));
-    expect(ids.indexOf('notes')).toBeLessThan(ids.indexOf('jobs'));
+    expect(ids).toEqual(expect.arrayContaining(['taskImprover', 'jobs']));
+    expect(ids.indexOf('taskImprover')).toBeLessThan(ids.indexOf('jobs'));
+    // My notes, the starter's sample feature, is gone (#1494).
+    expect(ids).not.toContain('notes');
   });
 
   it('defaults jobs to the shipped policy, so the job-history purge has one', () => {
     expect(composeDefaultSystemSettings()).toMatchObject({
-      notes: { archiveAfterDays: 0 },
       jobs: DEFAULT_JOBS_POLICY,
     });
   });
 
   it('accepts both namespaces in a PATCH /api/system-settings body', () => {
-    const body = { notes: { archiveAfterDays: 30 }, jobs: { history: { purgeEnabled: false } } };
+    const body = { skills: { enabled: false }, jobs: { history: { purgeEnabled: false } } };
     expect(composePatchSystemSettingsSchema().parse(body)).toEqual(body);
   });
 

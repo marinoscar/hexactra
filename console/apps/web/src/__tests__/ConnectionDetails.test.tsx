@@ -1,4 +1,4 @@
-// "What it is used for" on the Connections page (E39.10, #607): what uses an account, what it was used for lately (the operation, the time and
+// "What it is used for" on the Accounts and tools page (E39.10, #607): what uses an account, what it was used for lately (the operation, the time and
 // the run, never content), and the approvals remembered for it with a link to Saved approvals.
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -85,7 +85,7 @@ describe('the details of a connection', () => {
   });
 });
 
-describe('on the Connections page', () => {
+describe('on the Accounts and tools page', () => {
   it('each account has the details button', async () => {
     const host = createTestPlatformHost({ permissions: ['connections:read', 'connections:write', 'runs:read'], responses: { 'GET /connections': [WORK], 'GET /connections/providers': [], ...responses } });
     render(
@@ -122,7 +122,7 @@ describe('Saved approvals for an account', () => {
   });
 });
 
-describe('Home needs you', () => {
+describe('An account that needs reconnecting (Runs and Inbox)', () => {
   it('says so when an account must be connected again, and is silent otherwise', async () => {
     const { NeedsReconnectBlock } = await import('../connections/NeedsReconnectBlock');
     const run = (list: Connection[], permissions = ['connections:read']) => {

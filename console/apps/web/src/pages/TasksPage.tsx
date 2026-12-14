@@ -35,6 +35,7 @@ import type { TaskListSort, TaskScheduleState, TaskWithSummary } from '../types/
 import { TaskChips } from '../taskConnections/TaskChips';
 import { useTaskImport } from '../taskTransfer/TaskImport';
 import { TASK_BUILDER_ENABLED, useStartTaskBuilder } from '../components/useStartTaskBuilder';
+import { HealthBlock } from '../taskHealth/HealthBlock';
 import { HealthCell } from '../taskHealth/HealthChip';
 import { useTaskHealth } from '../taskHealth/useTaskHealth';
 import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, ResponsiveList, aboveBottomBar, useBreakpoint, type Column } from '../ui';
@@ -231,6 +232,12 @@ export function TasksPage() {
       {importer.element}
       <ErrorBanner error={error} onClose={() => setError(null)} />
       <ErrorBanner error={list.error} onRetry={list.reload} />
+      {/* A health check that failed, with what broke and the one thing to do (E63.2, #1495: it was on the removed Overview page). */}
+      {health.health?.items.some((i) => i.on && i.status === 'failed') && (
+        <Box sx={{ mb: 2 }}>
+          <HealthBlock health={health.health} />
+        </Box>
+      )}
 
       {/* The toolbar; hidden only when there is nothing to search (no task at all). */}
       {!(noTasks && !filtered) && (

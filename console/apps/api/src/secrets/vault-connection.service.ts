@@ -33,7 +33,7 @@ import './secrets.errors';
 
 /** How long a Connect may take between the redirect and the callback. */
 export const CONNECT_TTL_MS = 10 * 60_000;
-/** The page the browser returns to when `connect` names none (the Secrets page, E37.4). */
+/** The page the browser returns to when `connect` names none (the Saved logins page, E37.4). */
 export const DEFAULT_RETURN_TO = '/settings/secrets';
 /** The binding cookie. */
 export const BINDING_COOKIE = 'hx_secrets_vault';
