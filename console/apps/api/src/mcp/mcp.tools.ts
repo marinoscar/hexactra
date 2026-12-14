@@ -411,11 +411,16 @@ export const TASKS_LIST_DEFAULT = 50;
 /** The longest goal tasks_list returns (#467: the payload stays small). */
 export const TASKS_LIST_GOAL_CHARS = 200;
 
+/** A task's phone fields (E64.16, #1519), as task_create and task_update take them. The server checks the numbers (`INVALID_PHONE_NUMBER`). */
+const recordCallsParam = z.boolean().describe("Record the audio of this task's phone calls (the call announces it). Off by default.");
+const phoneInstructionsParam = z.string().max(2000).nullable().describe("How the phone agent should speak on this task's calls (tone, introduction); empty or null uses the user's default. Never a password, code or account number.");
+const allowedNumbersParam = z.array(z.string().max(40)).max(20).describe('The only United States numbers this task may call, any usual format (stored as +1XXXXXXXXXX); empty = any number the user gave.');
+
 /** A task parameter as a tool shows it (#552): never a default's value, only whether one exists. */
 const mcpTaskParameterSchema = z.object({
   key: z.string().describe('Pass values by this key (or the label) in task_run inputs'),
   label: z.string(),
-  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']).describe('file: a file of the owner\'s agent storage, passed as its handle or id from files_list'),
+  type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number']).describe('file: a file of the owner\'s agent storage, passed as its handle or id from files_list. call_number: a United States number to call'),
   required: z.boolean(),
   options: z.array(z.string()).optional().describe('choice: the allowed values'),
   help: z.string().optional(),
@@ -428,13 +433,22 @@ function mcpParameters(raw: unknown): z.infer<typeof mcpTaskParameterSchema>[] {
   return (Array.isArray(raw) ? raw : []).map((p: Record<string, unknown>) => ({
     key: String(p.key),
     label: String(p.label ?? p.key),
-    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
+    type: (['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number'].includes(String(p.type)) ? p.type : 'text') as z.infer<typeof mcpTaskParameterSchema>['type'],
     required: p.required !== false,
     ...(Array.isArray(p.options) ? { options: p.options as string[] } : {}),
     ...(typeof p.help === 'string' ? { help: p.help } : {}),
     has_default: Boolean(p.default),
     ...(p.sensitive ? { sensitive: true } : {}),
   }));
+}
+
+/** The REST body of a tool's phone fields: only the ones passed. */
+function phoneBody(a: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(a.record_calls !== undefined ? { recordCalls: a.record_calls } : {}),
+    ...(a.phone_instructions !== undefined ? { phoneInstructions: a.phone_instructions } : {}),
+    ...(a.allowed_numbers !== undefined ? { allowedNumbers: a.allowed_numbers } : {}),
+  };
 }
 
 /** A task as a tool returns it: its parameters without their defaults' values (#552). */
@@ -1161,6 +1175,9 @@ export const MCP_TOOLS: McpTool[] = [
       allowed_domains: allowedDomains.default([]),
       policy_id: policyIdParam.optional(),
       schedules: z.array(scheduleItem).max(10).optional().describe('Schedules created with the task, each { cron, timezone?, enabled?, policy_id? }.'),
+      record_calls: recordCallsParam.optional(),
+      phone_instructions: phoneInstructionsParam.optional(),
+      allowed_numbers: allowedNumbersParam.optional(),
     }),
     output: mcpTaskOutput.extend({ parameters: z.array(mcpTaskParameterSchema).nullable().optional() }),
     scope: 'tasks:write',
@@ -1174,6 +1191,7 @@ export const MCP_TOOLS: McpTool[] = [
         allowedDomains: a.allowed_domains,
         // A task has no connection list (E50.17): its runs use what the owner switched on; an AI app's own runs follow the app's `allowConnections`.
         ...(a.policy_id !== undefined ? { policyId: a.policy_id } : {}),
+        ...phoneBody(a),
         ...(a.schedules !== undefined
           ? {
               schedules: (a.schedules as z.infer<typeof scheduleItem>[]).map((sc) => ({
@@ -1200,6 +1218,9 @@ export const MCP_TOOLS: McpTool[] = [
       profile: profile.optional(),
       allowed_domains: allowedDomains.optional(),
       policy_id: policyIdParam.nullable().optional().describe("The task's agent policy; null makes it follow the user's default policy."),
+      record_calls: recordCallsParam.optional(),
+      phone_instructions: phoneInstructionsParam.optional(),
+      allowed_numbers: allowedNumbersParam.optional(),
     }),
     output: taskResponseSchema.omit({ connections: true, connectionsMode: true, needsBrowser: true, recordVideo: true, planning: true }).extend({ parameters: z.array(mcpTaskParameterSchema).nullable().optional() }),
     scope: 'tasks:write',
@@ -1212,6 +1233,7 @@ export const MCP_TOOLS: McpTool[] = [
         ...(a.profile !== undefined ? { profile: a.profile } : {}),
         ...(a.allowed_domains !== undefined ? { allowedDomains: a.allowed_domains } : {}),
         ...(a.policy_id !== undefined ? { policyId: a.policy_id } : {}),
+        ...phoneBody(a),
       });
       const v = mcpTask(t);
       return toolOutput({ text: v, structured: v, summary: `Task ${String(t.id)} updated.` });

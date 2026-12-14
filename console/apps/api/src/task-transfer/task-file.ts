@@ -34,7 +34,7 @@ const fileParameterSchema = z
   .object({
     key: z.string().trim().min(1).max(60),
     label: z.string().trim().min(1).max(80).optional(),
-    type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file']).default('text'),
+    type: z.enum(['text', 'number', 'money', 'date', 'choice', 'phone', 'email', 'file', 'call_number']).default('text'),
     required: z.boolean().default(true),
     options: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
     help: z.string().trim().max(200).optional(),
@@ -81,6 +81,10 @@ export const taskFileSchema = z
         needsBrowser: z.enum(NEEDS_BROWSER).default('auto'),
         planning: z.enum(PLANNING).default('auto'),
         recordVideo: z.boolean().default(false),
+        // Phone calls (E64.16): written only when set, so a file of a task without them reads on a console from before them. The phone
+        // instructions are never in a file: guidance like a skill's text, they stay on the console they were written on.
+        recordCalls: z.boolean().default(false),
+        allowedNumbers: z.array(z.string().max(40)).max(20).default([]),
         policy: filePolicySchema.nullable().default(null),
         parameters: z.array(fileParameterSchema).max(MAX_PARAMETERS).default([]),
         outputs: taskOutputsField.default([]),
@@ -92,6 +96,8 @@ export const taskFileSchema = z
   .strict();
 export type TaskFile = z.infer<typeof taskFileSchema>;
 export type TaskFileTask = TaskFile['task'];
+/** A file as this build writes it: the call fields (E64.16) only when set. */
+export type WrittenTaskFile = Omit<TaskFile, 'task'> & { task: Omit<TaskFileTask, 'recordCalls' | 'allowedNumbers'> & Partial<Pick<TaskFileTask, 'recordCalls' | 'allowedNumbers'>> };
 
 /** The name an imported task gets when its name is taken: " (imported)", then " (imported 2)" and up, within 200 characters. */
 export function importedName(name: string, taken: ReadonlySet<string>): string {

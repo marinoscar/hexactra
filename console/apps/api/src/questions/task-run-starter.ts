@@ -39,9 +39,11 @@ export interface StartTaskRunOptions {
   /** Where the presets came from, as the run records it (default `schedule`). */
   presetSource?: InputSource;
   /** The run's columns besides the task's (trigger, origin, client, policy, conversation). */
-  data: Omit<Prisma.RunUncheckedCreateInput, 'userId' | 'taskId' | 'goal' | 'profile' | 'hostId' | 'hostFallback' | 'inputs' | 'status' | 'recordVideo'>;
+  data: Omit<Prisma.RunUncheckedCreateInput, 'userId' | 'taskId' | 'goal' | 'profile' | 'hostId' | 'hostFallback' | 'inputs' | 'status' | 'recordVideo' | 'recordCalls'>;
   /** The owner's own choice for this run (`POST /tasks/:id/runs` `record`): record a video or not, instead of the task's `recordVideo` (#755). */
   record?: boolean;
+  /** The owner's own choice for this run (`POST /tasks/:id/runs` `recordCalls`): record call audio or not, instead of the task's `recordCalls` (E64.16). */
+  recordCalls?: boolean;
   /**
    * Files of the owner's agent storage to give the run (E57.6): ids or handles, each the owner's own, `ready` and not expired, or the
    * start is refused and nothing is written. A `file` parameter's value needs no entry here: it is given by being the value.
@@ -169,6 +171,8 @@ export class TaskRunStarter {
       hostFallback: opts.pin ? opts.pin.hostFallback : task.hostFallback,
       // Fixed here, from the task or the owner's request: nothing the run reads can change it (#755).
       recordVideo: opts.record ?? task.recordVideo,
+      // The same for call audio (E64.16): a task parameter value, a page or a call never changes it.
+      recordCalls: opts.recordCalls ?? task.recordCalls,
       ...(inputs ? { inputs: inputs as unknown as Prisma.InputJsonValue } : {}),
       ...(outputsSpec ? { outputsSpec: outputsSpec as unknown as Prisma.InputJsonValue } : {}),
       // What the run was given (E57.6), next to whatever its context already holds. No file: the context is written as before.
