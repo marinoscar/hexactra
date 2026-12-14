@@ -1,6 +1,6 @@
 // The data resets are wired with manifest entries only (issue #880): the
 // composed app resolves the user-data slice, plans the delete order from this
-// app's schema, includes `Note` (the one decision in
+// app's schema, includes `Memory` (one decision in
 // src/platform/user-data/user-data.manifest.ts) and the Doctor check passes.
 
 import { Test } from '@nestjs/testing';
@@ -10,11 +10,12 @@ import { UserDataPlanService, UserDataRegistriesDoctorCheck } from '@marinoscar/
 import { AppModule } from '../src/app.module';
 
 describe('the user-data slice in this app', () => {
-  it('plans the purge of a user from the app\'s own schema, Note included', async () => {
+  it('plans the purge of a user from the app\'s own schema, Memory included', async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const plan = moduleRef.get(UserDataPlanService).user();
 
-    expect(plan.steps.map((step) => step.model)).toContain('Note');
+    expect(plan.steps.map((step) => step.model)).toContain('Memory');
+    expect(plan.steps.map((step) => step.model)).not.toContain('Note');
     await moduleRef.close();
   });
 

@@ -40,7 +40,7 @@ import type { ReactElement } from 'react';
 
 import { api, platformApi } from './api';
 import { ADMIN_SECTIONS } from './config/adminSections';
-import { NAVIGATION, PHONE_NAVIGATION } from './config/navigation';
+import { NAVIGATION, PHONE_NAVIGATION, USER_MENU_NAVIGATION } from './config/navigation';
 import { USER_SETTINGS_SECTIONS } from './config/userSettingsSections';
 import { WebhooksPage } from '@marinoscar/platform-web/webhooks/ui';
 import { AlertsPage } from '@marinoscar/platform-web/alerts/ui';
@@ -65,12 +65,10 @@ import { TaskDetailPage } from './pages/TaskDetailPage';
 import { TaskEditPage } from './pages/TaskEditPage';
 import { TaskImprovementPage } from './pages/TaskImprovementPage';
 import { TasksPage } from './pages/TasksPage';
-import { NotesPage } from './pages/NotesPage';
 import { AgentPoliciesPage } from './pages/AgentPoliciesPage';
 import { MemoriesPage } from './pages/MemoriesPage';
 import { SkillsAdminPage, SkillsPage } from './pages/SkillsPage';
 import { FilesPage } from './pages/FilesPage';
-import { MemoriesMenuItem } from './memories/MemoriesMenuItem';
 import { AgentPolicyEditorPage } from './pages/AgentPolicyEditorPage';
 import { ModelTiersPage } from './pages/ModelTiersPage';
 import { HelperModelsPage } from './pages/HelperModelsPage';
@@ -86,10 +84,8 @@ import { BenchmarksPage } from './pages/BenchmarksPage';
 import { SavedApprovalsPage } from './pages/SavedApprovalsPage';
 import { AdminSecretsPage } from './pages/AdminSecretsPage';
 import { SecretsSettingsPage } from './pages/SecretsSettingsPage';
-import { SecretsMenuItem } from './secrets/SecretsMenuItem';
 import { ConnectionsPage } from './pages/ConnectionsPage';
 import { AdminConnectionsPage } from './pages/AdminConnectionsPage';
-import { ConnectionsMenuItem } from './connections/ConnectionsMenuItem';
 import { AiAppCeilingsPage } from './pages/AiAppCeilingsPage';
 import { AiAppDetailPage } from './pages/AiAppDetailPage';
 import { AiAppsPage } from './pages/AiAppsPage';
@@ -208,9 +204,10 @@ function AppShell() {
           brand={<BrandLogo label={APP_NAME} />}
           actions={<Slot components={sliceAppBarActions} />}
           userMenu={
+            // The user menu (E63.3, #1496): only what is not reachable another way. No bottom-bar tab, and no row for a Settings card.
             <ShellUserMenu
-              navigation={NAVIGATION}
-              items={(close) => [<MemoriesMenuItem key="memories" onDone={close} />, <SecretsMenuItem key="secrets" onDone={close} />, <ConnectionsMenuItem key="connections" onDone={close} />, ...sliceUserMenuItems.map((item, index) => <Fragment key={index}>{item(close)}</Fragment>)]}
+              navigation={USER_MENU_NAVIGATION}
+              items={(close) => sliceUserMenuItems.map((item, index) => <Fragment key={index}>{item(close)}</Fragment>)}
             />
           }
         />
@@ -278,7 +275,8 @@ export function AppRoutes() {
           <Route index element={<HomeRoute />} />
           {/* The Overview page was removed (E63.2, #1495): Runs, Inbox and Chat show what it showed. Old links land on Runs. */}
           <Route path="overview" element={<Navigate to="/runs" replace />} />
-          <Route path="notes" element={<Gate permission="notes:read"><NotesPage /></Gate>} />
+          {/* My notes was removed (E63.1, #1494): old links land on Settings, where its card was. */}
+          <Route path="notes" element={<Navigate to="/settings" replace />} />
           <Route path="tasks" element={<Gate permission="tasks:read"><TasksPage /></Gate>} />
           <Route path="tasks/new" element={<Gate permission="tasks:write"><TaskCreatePage /></Gate>} />
           {TASK_BUILDER_ENABLED && <Route path="tasks/builder/:id" element={<Gate permission="tasks:write"><TaskBuilderPage /></Gate>} />}

@@ -69,7 +69,7 @@ export const notificationsWebSlice: WebSlice = {
   ],
   adminCards: [
     {
-      group: 'General',
+      group: 'Setup',
       cards: [
         {
           // "Browser notifications" (E63.4, #1497): apart from each user's own Settings → Notifications.

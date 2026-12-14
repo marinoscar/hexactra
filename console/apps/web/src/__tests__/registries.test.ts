@@ -44,12 +44,12 @@ describe('settings registries', () => {
     expect(read('../../../api/src/platform/about.config.ts')).not.toMatch(/permission\s*:/);
   });
 
-  it('gate the notes card with the permission GET /api/notes enforces', () => {
-    const controller = read('../../../api/src/notes/notes.controller.ts');
-    const listRoute = /@Get\(\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(controller);
-    const card = cards.find((c) => c.path === '/notes');
-    expect(listRoute?.[1]).toBe('notes:read');
-    expect(card?.permission).toBe(listRoute?.[1]);
+  it('have no My notes card or route: the starter\'s sample feature is gone (#1494)', () => {
+    expect(cards.find((c) => c.path === '/notes')).toBeUndefined();
+    expect(cards.some((c) => [c.permission ?? []].flat().some((p) => p.startsWith('notes:')))).toBe(false);
+    // `/notes` only redirects to Settings, where the card was (no route breaks, epic E63).
+    expect(appSource).toMatch(/<Route path="notes" element=\{<Navigate to="\/settings" replace \/>\} \/>/);
+    expect(appSource).not.toMatch(/NotesPage/);
   });
 });
 
@@ -97,6 +97,8 @@ describe('shell navigation', () => {
 // so no existing card moves.
 describe('browser agent cards', () => {
   const group = (sections: typeof ADMIN_SECTIONS) => sections.find((s) => s.label === 'Browser agent');
+  // Administration has no Browser agent group since E63.6 (#1499): its cards are found by path, in the order listed.
+  const adminCards = (paths: readonly string[]) => paths.map((path) => ADMIN_SECTIONS.flatMap((s) => s.cards).find((c) => c.path === path));
   // E63.5 (#1498): the Settings hub's agent cards, across its five agent groups (webhooks are the platform's card, not an agent card).
   const userAgentCards = () =>
     USER_SETTINGS_SECTIONS.filter((s) => (AGENT_GROUPS as readonly string[]).includes(s.label))
@@ -154,7 +156,7 @@ describe('browser agent cards', () => {
 
   it('the admin cards: model tiers (AI), ceilings and prices, behind what GET /api/system-settings enforces', () => {
     expect(settingsPermissions).toMatch(/SYSTEM_SETTINGS_READ: \{\s*id: 'system_settings:read'/);
-    expect(group(ADMIN_SECTIONS)?.cards.map((c) => [c.title, c.path, c.permission, c.feature])).toEqual([
+    const expected = [
       ['Agent model tiers', '/admin/settings/agent-model-tiers', 'system_settings:read', 'ai'],
       ['Agent budget ceilings', '/admin/settings/agent-ceilings', 'system_settings:read', undefined],
       ['Model prices', '/admin/settings/agent-pricing', 'system_settings:read', undefined],
@@ -186,7 +188,8 @@ describe('browser agent cards', () => {
       ['Agent files', '/admin/settings/agent-files', 'system_settings:read', undefined],
       // E62.15 (#1412), appended: what GET /api/admin/decision-model enforces.
       ['Decision model for everyone', '/admin/settings/decision-model', 'system_settings:read', undefined],
-    ]);
+    ] as const;
+    expect(adminCards(expected.map((c) => c[1])).map((c) => c && [c.title, c.path, c.permission, c.feature])).toEqual(expected);
     expect(/@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\)?\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(connectionsAdminController)?.[1]).toBe('system_settings:read');
     // E57.3 (#1136): the Agent files card's permission is the one GET /api/admin/files/settings enforces.
     expect(/@Get\('settings'\)\s*\n\s*@ApiDataResponse\([^)]*\)\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(read('../../../api/src/agent-files/agent-files-admin.controller.ts'))?.[1]).toBe('system_settings:read');
@@ -196,15 +199,15 @@ describe('browser agent cards', () => {
   });
 
   it('are appended: the existing groups keep their order and cards, the new group comes after them', () => {
-    const adminLabels = ADMIN_SECTIONS.map((s) => s.label);
-    expect(adminLabels.slice(0, 4)).toEqual(['General', 'Access', 'Operations', 'Browser agent']);
+    // Administration is grouped by intent since E63.6 (#1499, `admin-groups.test.ts`); the Browser fabric card still opens it.
     expect(ADMIN_SECTIONS[0]!.cards[0]!.path).toBe('/admin/settings/fabric');
     // E63.5 (#1498): the Settings hub's five agent groups come first, then Account and Security.
     const userLabels = USER_SETTINGS_SECTIONS.map((s) => s.label);
     expect(userLabels.slice(0, 7)).toEqual([...AGENT_GROUPS, 'Account', 'Security']);
+    expect(userLabels).not.toContain('Notes');
     // No existing group gained one of the new cards.
-    const newPaths = new Set(['/settings/agent-policies', '/settings/agent-model-tiers', '/settings/run-history', '/settings/ai-apps', '/admin/settings/agent-model-tiers', '/admin/settings/agent-ceilings', '/admin/settings/agent-pricing', '/admin/settings/run-history', '/admin/settings/ai-app-limits', '/settings/secrets', '/admin/settings/secrets']);
-    for (const s of [...ADMIN_SECTIONS, ...USER_SETTINGS_SECTIONS].filter((x) => x.label !== 'Browser agent' && !(AGENT_GROUPS as readonly string[]).includes(x.label))) {
+    const newPaths = new Set(['/settings/agent-policies', '/settings/agent-model-tiers', '/settings/run-history', '/settings/ai-apps', '/settings/secrets']);
+    for (const s of USER_SETTINGS_SECTIONS.filter((x) => !(AGENT_GROUPS as readonly string[]).includes(x.label))) {
       for (const c of s.cards) expect(newPaths.has(c.path!), `${s.label}: ${c.path}`).toBe(false);
     }
   });

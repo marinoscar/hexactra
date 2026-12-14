@@ -57,13 +57,25 @@ export const NAVIGATION: ShellNavigation<'chat' | 'inbox' | 'tasks' | 'runs' | '
 export const PHONE_BAR_KEYS = ['chat', 'tasks', 'runs', 'inbox'] as const;
 
 /**
+ * What the user menu (the avatar) lists (E63.3, #1496): every destination but
+ * the bottom bar's four (Chat, Tasks, Runs, Inbox), which are always one tap
+ * away on a phone and on the rail from a tablet up. On a phone that leaves
+ * Files, Fleet, the Knowledge Graph (while on), Settings and Administration,
+ * then Sign out. Memories, Saved logins, Accounts and tools, Getting started
+ * and the Android app are Settings cards, not menu rows.
+ */
+export const USER_MENU_NAVIGATION: typeof NAVIGATION = {
+  ...NAVIGATION,
+  destinations: NAVIGATION.destinations.filter((destination) => !(PHONE_BAR_KEYS as readonly string[]).includes(destination.key)),
+};
+
+/**
  * What the phone bottom bar draws: Chat, Tasks, Runs and Inbox (#486, #713,
  * #1353). The shell's bar shows `maxItems` (4) destinations, so all four are
  * tabs and there is no "More". Chat comes first because it is the home; Tasks
  * and Runs are the console's main things; Inbox carries the badge of what the
  * agent is waiting for. Files, Fleet, Settings and Administration stay
- * reachable on a phone from the user menu, which lists every destination of
- * `NAVIGATION`. The routes table is the full one, so on `/files` no tab is
+ * reachable on a phone from the user menu (`USER_MENU_NAVIGATION`). The routes table is the full one, so on `/files` no tab is
  * marked active. (The Overview page was removed in E63.2, #1495.)
  */
 export const PHONE_NAVIGATION: typeof NAVIGATION = {

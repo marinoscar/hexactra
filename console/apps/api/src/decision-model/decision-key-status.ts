@@ -14,7 +14,7 @@ export const DECISION_CREDENTIAL_TIERS: readonly CredentialTier[] = ['organizati
 
 /**
  * Whether a decision backend has a key to pay with (E62.15, #1412): the organisation's own key for the backend's provider, or the
- * deployment's, as Administration → AI → Organization keys and the AI settings hold them. Answered by the AI service's own rule
+ * deployment's, as Administration → Setup → Organization AI keys and the AI settings hold them. Answered by the AI service's own rule
  * (`AiKeyResolver.sourceForSystem`) WITHOUT decrypting anything: no key, nor any part of one, is read, kept or returned here. The
  * decision backend has no key field of its own (decision record "Platform rule"). The AI slice may not be mounted: then there is no key.
  */

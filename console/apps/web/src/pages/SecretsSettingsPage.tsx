@@ -32,6 +32,7 @@ import { ServiceKeysSection } from '../secrets/ServiceKeysSection';
 import { limitsText, type ApprovalRule, type ApprovalRulesList } from '../approvals/types';
 import { PasskeysSection } from '../secrets/PasskeysSection';
 import { CardSkeleton, EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader, RelativeTime, ResponsiveList, useApiAction, useConfirm, type Column } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 const TOUCH = { minHeight: { xs: 44, sm: 'auto' } } as const;
 
@@ -788,6 +789,7 @@ export function SecretsSettingsPage() {
       {deploymentOff && (
         <Alert severity="info" sx={{ mb: 2 }} data-testid="deployment-off">
           An administrator has turned off saved secrets for this deployment. The agent will not use your saved logins, whatever you choose here.
+          <AdminSetupHint permission="system_settings:read" to="/admin/settings/secrets" page="Saved logins for everyone" action="Turn them on" />
         </Alert>
       )}
       {!status && !loadError && (

@@ -2,7 +2,6 @@ import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
-import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
 import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
@@ -25,8 +24,6 @@ import { isSliceEnabled, sliceUserCards } from '../slices/manifest';
 export const WEBHOOKS_ENABLED = isSliceEnabled('credentials') && isSliceEnabled('notifications');
 /** Alerts are mounted with the notifications and email slices (apps/api/src/platform/alerts/alerts.enabled.ts). */
 export const ALERTS_ENABLED = isSliceEnabled('notifications') && isSliceEnabled('email');
-/** The settings group of the browser agent's cards in the Administration hub (E63.6 regroups it). */
-export const BROWSER_AGENT_GROUP = 'Browser agent';
 /** The Settings hub's agent groups, in order (E63.5, #1498). */
 export const AGENT_CAN_USE_GROUP = 'What the agent can use';
 export const AGENT_KNOWS_GROUP = 'What the agent knows';
@@ -206,26 +203,14 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
   // The platform's `Connected apps` card (#459) is not offered: AI apps (Apps that control Hexactra) lists the same
   // OAuth grants with their scopes, revokes them and adds the app's limits (E63.7, #1500). Its path redirects there.
   { label: 'Security', cards: [...identityUserSettingsSections.security] },
-  {
-    label: 'Notes',
-    cards: [
-      {
-        title: 'My notes',
-        description: 'Write, archive and delete your own notes.',
-        Icon: StickyNote2OutlinedIcon,
-        path: '/notes',
-        permission: 'notes:read',
-      },
-    ],
-  },
   // `Danger Zone` stays LAST (docs/specs/settings-ui.md): add new groups above it.
   { label: DANGER_ZONE_GROUP_LABEL, cards: [{ ...dangerZoneSettingsPage.card, Icon: dangerZoneSettingsPage.Icon }] },
 ];
 
 /**
- * The per-user settings hub (`/settings`). The sample card is the app's own:
- * `notes:read` is the permission `GET /api/notes` enforces
- * (apps/api/src/notes/notes.controller.ts). APPEND new cards; an optional
- * slice's card is declared in `src/slices/<id>.tsx`.
+ * The per-user settings hub (`/settings`). A card's `permission` is the exact
+ * string its page's API route enforces (`agent_policies:read` is what
+ * `GET /api/agent-policies` enforces). APPEND new cards; an optional slice's
+ * card is declared in `src/slices/<id>.tsx`.
  */
 export const USER_SETTINGS_SECTIONS: SettingsSectionDef[] = composeSections(CORE_USER_SECTIONS, sliceUserCards);
