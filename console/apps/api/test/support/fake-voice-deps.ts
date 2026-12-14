@@ -39,7 +39,7 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
       system: async () => ({ enabled: true, combination, telephony: {}, voice_model: {}, engine: {} }),
       combinationValid: () => true,
       userSettings: async () => ({ enabled: phone, instructions: OWNER_PHONE_INSTRUCTIONS, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' }) as never,
-      forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, transferNumber: null, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' }) as never,
+      forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, instructionsByLanguage: { en: OWNER_PHONE_INSTRUCTIONS, es: OWNER_PHONE_INSTRUCTIONS }, transferNumber: null, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' }) as never,
       costPerMinuteOf: async () => null,
     },
     registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },

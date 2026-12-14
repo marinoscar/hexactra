@@ -16,7 +16,6 @@
 //     result, `unknown` when the engine cannot tell. The call is never placed twice by this file.
 //   - keys are wiped after the call; no key, number, instruction or provider text reaches a log line (codes and error names only).
 import { extractGivenNumbers, VoiceToolError, type CallBrief, type CallOutcome, type CallResult, type VoiceExt, type VoicePort } from '@marinoscar/hexactra-voice-agent';
-import { defaultPhoneInstructions } from '@app/shared/phone-instructions';
 import type { BudgetTracker } from '@marinoscar/hexactra-agent';
 
 import type { CallBrief as EngineBrief, CallHandle } from '../../voice/engine/call-engine-provider';
@@ -94,16 +93,16 @@ export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log'>, s
   const v = d.voice;
   if (!s.voice || !v) return null;
   try {
-    const [u, own, messages] = await Promise.all([v.settings.forUser(s.userId), v.settings.userSettings(s.userId), chatMessagesOf(d, s.userId, s.run.conversationId)]);
+    const [u, messages] = await Promise.all([v.settings.forUser(s.userId), chatMessagesOf(d, s.userId, s.run.conversationId)]);
     const taskText = s.run.task?.phoneInstructions?.trim() || null;
-    // The instructions: the task's text, else the owner's, else the shipped text, which follows the call's language (`port`).
-    const shipped = !taskText && !own.instructions;
     return {
       enabled: true,
-      port: voicePort(v, { userId: s.userId, orgId: s.orgId, runId: s.runId, live: s.live, shipped, log: d.log }),
+      port: voicePort(v, { userId: s.userId, orgId: s.orgId, runId: s.runId, live: s.live, log: d.log }),
       givenNumbers: new Set(extractGivenNumbers(ownerTexts(s.run, messages))),
       allowedNumbers: [...(s.run.task?.allowedNumbers ?? [])],
+      // The instructions: the task's text for both languages, else the owner's (their own text, or the shipped text of each language, E64.14).
       instructions: taskText ?? u.instructions,
+      instructionsByLanguage: taskText ? { en: taskText, es: taskText } : { ...u.instructionsByLanguage },
       limits: { ...u.limits },
       defaults: { language: u.language, onOutOfBrief: u.onOutOfBrief, voicemail: 'hang_up', record: s.run.recordCalls === true },
       // E64.11 (#1514) lists the labels of the saved values a call may send as keypad tones.
@@ -131,8 +130,6 @@ interface PortContext {
   orgId: string | null;
   runId: string;
   live: VoiceLive;
-  /** The owner has no instructions of their own: the shipped text of the call's language is used. */
-  shipped: boolean;
   log: HostDeps['log'];
 }
 
@@ -208,7 +205,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
       language: brief.language,
       goal: brief.goal,
       facts: Object.fromEntries(brief.facts.map((f, i) => [`Fact ${i + 1}`, f])),
-      instructions: c.shipped ? defaultPhoneInstructions(brief.language) : brief.instructions,
+      instructions: brief.instructions,
       limits: { ...brief.limits },
       transferNumber: u.transferNumber,
       record: brief.record,

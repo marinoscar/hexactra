@@ -101,7 +101,7 @@ function setup(opts: { phoneOn?: boolean; keys?: boolean; maxCostUsd?: number | 
   const keys: SecretBytes[] = [];
   const store = fakeCalls();
   const combination = { telephony: telephony.id, voiceModel: model.id, engine: engine.id };
-  const forUser = { phoneOn: opts.phoneOn ?? true, combination, instructions: 'Say you are an AI assistant.', transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const };
+  const forUser = { phoneOn: opts.phoneOn ?? true, combination, instructions: 'Say you are an AI assistant.', instructionsByLanguage: { en: defaultPhoneInstructions('en'), es: defaultPhoneInstructions('es') }, transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const };
   const v: RunVoiceDeps = {
     settings: { system: async () => ({ enabled: true, combination }) as never, combinationValid: () => true, userSettings: async () => ({ enabled: opts.phoneOn ?? true, instructions: null }) as never, forUser: async () => forUser, costPerMinuteOf: async () => null },
     registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },
@@ -117,7 +117,7 @@ function setup(opts: { phoneOn?: boolean; keys?: boolean; maxCostUsd?: number | 
   };
   const budget = computeEffectiveBudget({ maxActions: null, maxModelCalls: null, maxMinutes: null, maxInputTokens: null, maxOutputTokens: null, maxCostUsd: opts.maxCostUsd ?? null } as never, {}, 'hard');
   const tracker = new BudgetTracker(budget);
-  const port = voicePort(v, { userId: 'u', orgId: null, runId: 'r', live: { stepSeq: () => 7, tracker }, shipped: false, log });
+  const port = voicePort(v, { userId: 'u', orgId: null, runId: 'r', live: { stepSeq: () => 7, tracker }, log });
   return { engine, telephony, model, keys, store, port, v, tracker };
 }
 
@@ -211,12 +211,11 @@ describe('the VoicePort over the fake providers', () => {
     expect(s.engine.calls).toHaveLength(1);
   });
 
-  it('the shipped instructions follow the call language', async () => {
+  it('the engine gets the brief\'s instructions', async () => {
     const s = setup();
-    const port = voicePort(s.v, { userId: 'u', orgId: null, runId: 'r', live: { stepSeq: () => 1, tracker: null }, shipped: true, log });
     s.engine.script([ended('busy')]);
-    await port.placeCall(brief({ language: 'es' }), new AbortController().signal);
-    expect(s.engine.calls[0]!.brief.instructions).toBe(defaultPhoneInstructions('es'));
+    await s.port.placeCall(brief({ instructions: 'Text of the call language.' }), new AbortController().signal);
+    expect(s.engine.calls[0]!.brief.instructions).toBe('Text of the call language.');
   });
 });
 
@@ -229,6 +228,18 @@ describe('binding', () => {
     const bound = await bindVoice({ voice: s.v, prisma: {} as never, log }, { userId: 'u', orgId: null, runId: 'r', voice: { on: true }, run: { ...run, recordCalls: true, task: null }, live: { stepSeq: () => 1, tracker: null } });
     expect(bound).toMatchObject({ enabled: true, allowedNumbers: [], defaults: { language: 'en', record: true, voicemail: 'hang_up' }, secretLabels: [] });
     expect([...bound!.givenNumbers]).toEqual([NUMBER]);
+  });
+
+  it('instructions per language: the owner\'s (shipped text of each language), or the task\'s text for both (E64.14)', async () => {
+    const s = setup();
+    const run = { goal: 'Call 555-555-0199', trigger: 'manual', taskId: null, conversationId: null, inputs: null, task: null };
+    const at = { userId: 'u', orgId: null, runId: 'r', voice: { on: true as const }, live: { stepSeq: () => 1, tracker: null } };
+    const owner = await bindVoice({ voice: s.v, prisma: {} as never, log }, { ...at, run });
+    expect(owner!.instructionsByLanguage).toEqual({ en: defaultPhoneInstructions('en'), es: defaultPhoneInstructions('es') });
+    const task = { goal: 'Call {{Number}}', allowedNumbers: [], phoneInstructions: 'Ask for the billing desk.' };
+    const own = await bindVoice({ voice: s.v, prisma: {} as never, log }, { ...at, run: { ...run, taskId: 't', task } as never });
+    expect(own!.instructionsByLanguage).toEqual({ en: 'Ask for the billing desk.', es: 'Ask for the billing desk.' });
+    expect(own!.instructions).toBe('Ask for the billing desk.');
   });
 
   it('a benchmark trial is never offered the phone; the MCP check is off through an app (until E64.21)', async () => {
