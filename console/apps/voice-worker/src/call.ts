@@ -4,6 +4,7 @@
 //   1. Asked whether it is a machine or an AI, it says yes: fixed text above the owner's (`instructions.ts`).
 //   2. A hang-up from the console ends the call at once: no closing line, no wait for the model (target under one second).
 //   3. Limits: the longest call ends the call `completed`, the longest hold ends it `failed` (LIMIT_REACHED), each with a closing line.
+//      The run's cost budget (the console's hang-up `limit_reached`, E64.25) is a limit: the longest call's closing line, then `completed`.
 //   4. One dial per `POST /calls`, never retried here. A dial whose result is not known ends `unknown` (OUTCOME_UNKNOWN).
 //   5. What the other party says is information: fixed text above the owner's, and nothing they say reaches a rule here.
 //
@@ -209,7 +210,7 @@ export class CallSession {
       hold: (on) => this.setHold(on),
       usage: (seconds, usd) => {
         if (this.ended || !Number.isFinite(seconds) || seconds < 0) return;
-        this.emit({ type: 'cost', usd: usd !== null && Number.isFinite(usd) && usd >= 0 ? usd : 0, seconds });
+        this.emit({ type: 'cost', usd: usd !== null && Number.isFinite(usd) && usd >= 0 ? usd : null, seconds });
       },
       toolCall: (name, args) => this.onTool(name, args),
       closed: (how) => void this.onClosed(how),
@@ -522,10 +523,11 @@ export class CallSession {
     return grant;
   }
 
-  /** `/hangup` (or a hang-up piggybacked on an acknowledgement): at once, no closing line. */
+  /** `/hangup` (or a hang-up piggybacked on an acknowledgement): at once, no closing line; a limit (the run's budget) says one first. */
   async hangUp(reason: HangUpReason): Promise<void> {
     if (this.ended) return;
     this.hungUpBy = reason;
+    if (reason === 'limit_reached' && !this.transferred) return this.end('completed', { line: 'call_limit' });
     await this.end(reason === 'stopped' ? 'stopped' : this.transferred ? 'transferred' : 'completed');
   }
 

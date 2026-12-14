@@ -51,7 +51,8 @@ export const TURN_TEXT_MAX = 2000;
 export type CallEvent =
   | { type: 'status'; status: CallStatus; at: string }
   | { type: 'turn'; speaker: CallSpeaker; text: string; at: string }
-  | { type: 'cost'; usd: number; seconds: number }
+  /** Usage so far (cumulative). `usd` null: the adapter has no price, and the console prices the seconds (E64.25); never sent as 0. */
+  | { type: 'cost'; usd: number | null; seconds: number }
   | { type: 'ended'; outcome: CallOutcome; at: string; error?: EndError };
 
 // ---------------------------------------------------------------------------------------------------------------------------------
