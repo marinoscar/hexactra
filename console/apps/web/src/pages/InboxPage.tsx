@@ -9,6 +9,7 @@ import { QuestionCard, inboxItemToCard, type AnswerResult } from '../components/
 import { answerRequest, isSettledError, type AnswerBody, type InboxItem } from '../components/questions';
 import { useNow } from '../components/RunActivity';
 import { useOpenViewer } from '../components/useOpenViewer';
+import { NeedsReconnectBlock } from '../connections/NeedsReconnectBlock';
 import { KgReviewCard, usePendingKgReviews } from '../kgraph/ReviewCard';
 import { CardSkeleton, EmptyState, ErrorBanner, PageContainer, PageHeader } from '../ui';
 
@@ -129,6 +130,10 @@ export function InboxPage() {
   return (
     <PageContainer width="narrow">
       <PageHeader title="Inbox" subtitle={waiting > 0 ? `${waiting} waiting for you` : undefined} />
+      {/* An account that must be connected again needs the owner too (E63.2, #1495: it was on the removed Overview page). */}
+      <Box sx={{ mb: 2, '&:empty': { display: 'none' } }}>
+        <NeedsReconnectBlock />
+      </Box>
       <Tabs value={tab} onChange={(_, v: 'waiting' | 'history') => setTab(v)} aria-label="Inbox views" sx={{ mb: 2, minHeight: 0 }}>
         <Tab value="waiting" label={waiting > 0 ? `Waiting (${waiting})` : 'Waiting'} sx={{ minHeight: 44 }} />
         <Tab value="history" label="History" sx={{ minHeight: 44 }} />

@@ -53,7 +53,6 @@ import { FabricConnectionPage } from './pages/FabricConnectionPage';
 import { DesktopPage } from './pages/DesktopPage';
 import { FleetPage } from './pages/FleetPage';
 import { SigninQueuePage } from './pages/SigninQueuePage';
-import { OverviewPage } from './pages/OverviewPage';
 import { ChatPage } from './pages/ChatPage';
 import { InboxPage } from './pages/InboxPage';
 import { QuestionPage } from './pages/QuestionPage';
@@ -158,10 +157,10 @@ function Gate({ permission, children }: { permission: string; children: ReactEle
   );
 }
 
-/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the overview of runs. */
+/** `/` (#713): chat is the home, for a person who may read chats; without `chat:read` the runs (E63.2, #1495: the Overview page is gone). */
 function HomeRoute() {
   return (
-    <RequirePermission permission="chat:read" fallback={<OverviewPage />}>
+    <RequirePermission permission="chat:read" fallback={<Navigate to="/runs" replace />}>
       <ChatPage />
     </RequirePermission>
   );
@@ -277,7 +276,8 @@ export function AppRoutes() {
         <Route path="oauth/consent" element={<OAuthConsentPage slots={CONSENT_SLOTS} />} />
         <Route element={shell}>
           <Route index element={<HomeRoute />} />
-          <Route path="overview" element={<OverviewPage />} />
+          {/* The Overview page was removed (E63.2, #1495): Runs, Inbox and Chat show what it showed. Old links land on Runs. */}
+          <Route path="overview" element={<Navigate to="/runs" replace />} />
           <Route path="notes" element={<Gate permission="notes:read"><NotesPage /></Gate>} />
           <Route path="tasks" element={<Gate permission="tasks:read"><TasksPage /></Gate>} />
           <Route path="tasks/new" element={<Gate permission="tasks:write"><TaskCreatePage /></Gate>} />

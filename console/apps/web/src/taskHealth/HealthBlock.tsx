@@ -1,4 +1,4 @@
-// Home's "Health checks" block (E59.2, #1293): each checked task's last check, with what broke and the one thing to do, and per site
+// The "Health checks" block on Tasks (E59.2, #1293; on the Overview page until E63.2, #1495): each checked task's last check, with what broke and the one thing to do, and per site
 // "signed in as of". Shown only while the owner has a task that is a health check.
 import { Alert, Card, CardContent, Divider, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';

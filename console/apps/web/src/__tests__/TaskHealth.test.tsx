@@ -65,13 +65,15 @@ function mountTasks(permissions = ALL): TestPlatformHost {
 describe('the Tasks page Health column', () => {
   it('shows the last check of a checked task (Failed, why, a link to the run) and a dash for the others', async () => {
     mountTasks();
-    const keep = (await screen.findByText('Marriott keep-alive')).closest('tr')!;
+    const keep = (await screen.findByRole('row', { name: /Marriott keep-alive/ }));
     await waitFor(() => expect(within(keep).getByTestId('health-chip')).toHaveAttribute('data-health', 'failed'));
     expect(within(keep).getByText('Failed')).toBeInTheDocument();
     expect(within(keep).getByRole('link', { name: FAILED.reason! })).toHaveAttribute('href', `/runs/${RUN_ID}`);
     const other = screen.getByText('Weekly order').closest('tr')!;
     expect(within(other).getByTestId('health-cell-off')).toHaveTextContent('—');
     expect(screen.getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
+    // A failed check also shows the Health checks block above the list (E63.2, #1495: it was on the removed Overview page).
+    expect(within(screen.getByTestId('home-health')).getByTestId('home-health-failed')).toHaveTextContent('Marriott keep-alive needs attention');
   });
 
   it('shows it on the phone card of a checked task only', async () => {

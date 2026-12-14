@@ -112,12 +112,11 @@ function addFiles(files) {
 
 /** Every route the audit opens: `[name, path, options?]`. Append to add a page. */
 export const ROUTES = [
-  // Chat is the home (#713); the dashboard of runs is the overview.
+  // Chat is the home (#713). The Overview page was removed (E63.2, #1495); Runs shows its reconnect warning and Scheduled next.
   ['home', '/', { fillsWindow: true }],
   // A short window, as with the on-screen keyboard open (#1098): the greeting is whole and the window does not scroll.
   ['home-short', '/', { height: 500, viewport: true, fillsWindow: true }],
   ['home-options', '/', { action: pressButton('Chat options'), viewport: true }],
-  ['overview', '/overview'],
   ['chat', '/chat'],
   ['chat-new', '/chat/new', { fillsWindow: true }],
   ['chat-thread', '/chat/{chat}', { fillsWindow: true }],

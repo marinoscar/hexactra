@@ -5,7 +5,6 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined
 import DnsOutlinedIcon from '@mui/icons-material/DnsOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlined';
-import DashboardIcon from '@mui/icons-material/DashboardOutlined';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import SettingsIcon from '@mui/icons-material/Settings';
 import type { ShellNavigation } from '@marinoscar/platform-web/shell/headless';
@@ -22,7 +21,7 @@ import { USER_SETTINGS_SECTIONS } from './userSettingsSections';
  * `/admin/*` (Console mode). Every `permission` is the exact string the API
  * enforces; the Console shows for anyone who can open one of its cards.
  */
-export const NAVIGATION: ShellNavigation<'chat' | 'overview' | 'inbox' | 'tasks' | 'runs' | 'files' | 'kgraph' | 'fleet' | 'settings' | 'console'> = {
+export const NAVIGATION: ShellNavigation<'chat' | 'inbox' | 'tasks' | 'runs' | 'files' | 'kgraph' | 'fleet' | 'settings' | 'console'> = {
   destinations: [
     // Chat is the home (#713): `/` is a new chat, and every chat is under `/chat`.
     { key: 'chat', label: 'Chat', compactLabel: 'Chat', Icon: ChatBubbleOutlineIcon, path: '/', permission: 'chat:read' },
@@ -30,8 +29,6 @@ export const NAVIGATION: ShellNavigation<'chat' | 'overview' | 'inbox' | 'tasks'
     { key: 'tasks', label: 'Tasks', compactLabel: 'Tasks', Icon: AssignmentOutlinedIcon, path: '/tasks', permission: 'tasks:read' },
     { key: 'runs', label: 'Runs', compactLabel: 'Runs', Icon: PlayCircleOutlineIcon, path: '/runs', permission: 'runs:read' },
     { key: 'inbox', label: 'Inbox', compactLabel: 'Inbox', Icon: InboxOutlinedIcon, path: '/inbox', permission: 'runs:read', badge: useInboxBadge },
-    // The dashboard of runs that was the home page until #713.
-    { key: 'overview', label: 'Overview', compactLabel: 'Overview', Icon: DashboardIcon, path: '/overview' },
     // Agent files (E57.5, #1138): `files:read` is what GET /api/files enforces. On a phone it is in the user menu, as Fleet is.
     { key: 'files', label: 'Files', compactLabel: 'Files', Icon: FolderOutlinedIcon, path: '/files', permission: 'files:read' },
     // The Knowledge Graph (E46.20): only while the deployment's and the viewer's own switch are on (the `kgraph` feature, App.tsx).
@@ -48,7 +45,7 @@ export const NAVIGATION: ShellNavigation<'chat' | 'overview' | 'inbox' | 'tasks'
       pinned: true,
     },
   ],
-  destinationRoutes: { chat: ['/', '/chat'], overview: ['/overview'], inbox: ['/inbox'], tasks: ['/tasks'], runs: ['/runs'], files: ['/files'], kgraph: ['/kgraph'], fleet: ['/fleet'], settings: ['/settings'], console: ['/admin'] },
+  destinationRoutes: { chat: ['/', '/chat'], inbox: ['/inbox'], tasks: ['/tasks'], runs: ['/runs'], files: ['/files'], kgraph: ['/kgraph'], fleet: ['/fleet'], settings: ['/settings'], console: ['/admin'] },
   settingsSurfaces: [
     { sections: ADMIN_SECTIONS, hubPath: '/admin/settings', hubTitle: 'Administration' },
     { sections: USER_SETTINGS_SECTIONS, hubPath: '/settings', hubTitle: 'Settings' },
@@ -64,10 +61,10 @@ export const PHONE_BAR_KEYS = ['chat', 'tasks', 'runs', 'inbox'] as const;
  * #1353). The shell's bar shows `maxItems` (4) destinations, so all four are
  * tabs and there is no "More". Chat comes first because it is the home; Tasks
  * and Runs are the console's main things; Inbox carries the badge of what the
- * agent is waiting for. Overview, Files, Fleet, Settings and Administration
- * stay reachable on a phone from the user menu, which lists every destination
- * of `NAVIGATION`. The routes table is the full one, so on `/overview` no tab
- * is marked active.
+ * agent is waiting for. Files, Fleet, Settings and Administration stay
+ * reachable on a phone from the user menu, which lists every destination of
+ * `NAVIGATION`. The routes table is the full one, so on `/files` no tab is
+ * marked active. (The Overview page was removed in E63.2, #1495.)
  */
 export const PHONE_NAVIGATION: typeof NAVIGATION = {
   ...NAVIGATION,
