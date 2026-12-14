@@ -92,7 +92,8 @@ export const androidAppWebSlice: WebSlice = {
     // No permission: the latest-release and download-link routes are `@Auth()` for every signed-in user.
     { path: 'settings/android-app', element: <AndroidAppDownloadPage appName={ANDROID_IDENTITY.label} storagePrefix={ANDROID_IDENTITY.storagePrefix} /> },
   ],
-  adminCards: [{ group: 'General', cards: [{ ...androidAppSettingsPage.card, Icon: androidAppSettingsPage.Icon }] }],
+  // Operations (E63.6, #1499): publishing the APK's releases sits with Software update, and keeps Setup at 11 cards.
+  adminCards: [{ group: 'Operations', cards: [{ ...androidAppSettingsPage.card, Icon: androidAppSettingsPage.Icon }] }],
   userCards: [{ group: 'Account', cards: [{ title: DOWNLOAD_TITLE, description: DOWNLOAD_DESCRIPTION, Icon: PhoneAndroidIcon, path: DOWNLOAD_PATH }] }],
   // Get the Android app is a Settings → Account card, not a user menu row (E63.3, #1496).
 };

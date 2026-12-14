@@ -24,8 +24,6 @@ import { isSliceEnabled, sliceUserCards } from '../slices/manifest';
 export const WEBHOOKS_ENABLED = isSliceEnabled('credentials') && isSliceEnabled('notifications');
 /** Alerts are mounted with the notifications and email slices (apps/api/src/platform/alerts/alerts.enabled.ts). */
 export const ALERTS_ENABLED = isSliceEnabled('notifications') && isSliceEnabled('email');
-/** The settings group of the browser agent's cards in the Administration hub (E63.6 regroups it). */
-export const BROWSER_AGENT_GROUP = 'Browser agent';
 /** The Settings hub's agent groups, in order (E63.5, #1498). */
 export const AGENT_CAN_USE_GROUP = 'What the agent can use';
 export const AGENT_KNOWS_GROUP = 'What the agent knows';

@@ -20,7 +20,7 @@ export const storageWebSlice: WebSlice = {
   ],
   adminCards: [
     {
-      group: 'General',
+      group: 'Setup',
       cards: [
         {
           title: 'Storage',

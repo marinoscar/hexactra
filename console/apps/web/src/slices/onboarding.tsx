@@ -34,6 +34,6 @@ export const onboardingWebSlice: WebSlice = {
     // `system_settings:read` is the permission under which the admin block and the metrics are served.
     { path: 'admin/settings/setup', permission: 'system_settings:read', element: <SetupGuidePage /> },
   ],
-  adminCards: [{ group: 'General', cards: [{ ...setupGuideSettingsPage.card, Icon: setupGuideSettingsPage.Icon }] }],
+  adminCards: [{ group: 'Setup', cards: [{ ...setupGuideSettingsPage.card, Icon: setupGuideSettingsPage.Icon }] }],
   userCards: [{ group: 'Account', cards: [{ ...gettingStartedSettingsPage.card, Icon: gettingStartedSettingsPage.Icon }] }],
 };

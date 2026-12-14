@@ -82,7 +82,7 @@ Details: [Automations at the same time](#automations-at-the-same-time).
 
 ## For the administrator
 
-Administration → Browser agent → **Agent files** (`/admin/settings/agent-files`) shows what is stored now (files, bytes, owners) and sets:
+Administration → Retention → **Agent files** (`/admin/settings/agent-files`) shows what is stored now (files, bytes, owners) and sets:
 
 - **The on/off switch** (`files.enabled`, on by default). Off: no file tool is offered to any run or chat, the Files page says "Files are switched off by the administrator.", the API answers `FILES_OFF`, and a run is byte-identical to one before agent files existed. Files already stored stay until they expire.
 - **Hours a file is kept** (`files.keepHours`, 24; 1 to 720). Lowering it also shortens the files already held, at the next hourly pass.
@@ -119,7 +119,7 @@ What a run's step, the Files page or the API says, and what to do. Every message
 
 | Code or outcome | Means | Do |
 |---|---|---|
-| `FILES_OFF` | Agent files are switched off | An administrator switches them on (Administration → Browser agent → Agent files) |
+| `FILES_OFF` | Agent files are switched off | An administrator switches them on (Administration → Retention → Agent files) |
 | `STORAGE_UNAVAILABLE` | The deployment has no object storage, or it failed | Check the storage slice (Administration → Doctor) |
 | `FILE_EXPIRED` | The file is past its keep time | Download or add it again |
 | `FILE_NOT_FOUND` | Deleted, not yours, or never existed | Check the handle on the Files page |
@@ -162,7 +162,7 @@ The model and the owner name a file by its **handle**: `file_` and ten hex digit
 
 ## Settings
 
-System settings, namespace `files`. An administrator sets them under Administration → Browser agent → **Agent files** (`/admin/settings/agent-files`), which also shows what is stored now:
+System settings, namespace `files`. An administrator sets them under Administration → Retention → **Agent files** (`/admin/settings/agent-files`), which also shows what is stored now:
 
 | Key | Default | Range | Meaning |
 |---|---|---|---|

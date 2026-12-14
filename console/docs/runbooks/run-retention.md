@@ -55,7 +55,7 @@ One user failing every night does not fail the job. Look for that user's line in
 
 - **Nothing was deleted for a new rule.** A user who never saved a rule is on the default (90 days). The first night there is something to delete, the job deletes nothing: it sends that user one notification ("Old runs will be removed") and starts deleting the next night. `noticed` in the log line counts them.
 - **A run is older than the limit and still there.** Retention never deletes a live run, a run with an unanswered question, or a run that finished less than 24 hours ago. That floor is longer when an enabled alert rule (Administration → Alerts) of the kinds *Run budget exceeded*, *Runs stalling* or *Expensive run* looks further back: the longest `windowHours` among them. `GET /api/runs/retention` returns the floor in use as `floorHours`.
-- **Runs were deleted although the user keeps them forever.** The deployment limit applies: Administration → Browser agent → **Run history limit**. It cuts every user's rule to that many days and does not rewrite their setting.
+- **Runs were deleted although the user keeps them forever.** The deployment limit applies: Administration → Retention → **Run history limit**. It cuts every user's rule to that many days and does not rewrite their setting.
 
 ## Run it by hand
 
@@ -82,4 +82,4 @@ The same holds for runs deleted by hand (the Runs page, `hexactra runs delete`, 
 
 ## Set or lift the deployment limit
 
-Administration → Browser agent → **Run history limit** (`system_settings:write`): a number of days, or **No limit**. It takes effect at the next nightly pass and at the next **Apply now**. Users see "Capped at N days by your administrator" on their Run history page. Through the API: `PATCH /api/system-settings` with `{ "runs": { "maxKeepDays": 180 } }` (`null` lifts it).
+Administration → Retention → **Run history limit** (`system_settings:write`): a number of days, or **No limit**. It takes effect at the next nightly pass and at the next **Apply now**. Users see "Capped at N days by your administrator" on their Run history page. Through the API: `PATCH /api/system-settings` with `{ "runs": { "maxKeepDays": 180 } }` (`null` lifts it).
