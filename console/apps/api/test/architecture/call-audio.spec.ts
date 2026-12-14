@@ -24,6 +24,9 @@ const ALLOWED = new Set([
   'apps/api/src/voice/calls/calls.ownership.ts', // deleted with the user, never exported
   'apps/api/src/platform/storage/storage-prefixes.ts',
   'apps/api/src/platform/user-data/user-data.manifest.ts', // its category for the user's data (export: exclude, in calls.ownership.ts)
+  // The SDK's generated contract (from the served OpenAPI document; packages/sdk/openapi.json is JSON, so not walked here) describes
+  // the owner's own REST routes: status and playback link, and Delete. It is a description of those routes, not a reader of the audio.
+  'packages/sdk/src/schema.d.ts',
 ]);
 
 export function violations(rel: string, source: string): string[] {
@@ -54,6 +57,10 @@ describe('call audio is named only by its store, playback, delete and retention 
     expect(violations('apps/api/src/mcp/mcp.tools.ts', 'this.recordings = moduleRef.get(CallRecordingsService);')).toHaveLength(1);
     expect(violations('apps/api/src/mcp/mcp.tools.ts', '// call audio is never returned (call-recordings/ prefix)')).toEqual([]);
     expect(violations('apps/api/src/recordings/call-recordings.service.ts', 'this.prisma.runCallRecording.findMany({})')).toEqual([]);
+    // Only the generated contract of the SDK is allowed: its hand-written code and examples are not.
+    expect(violations('packages/sdk/src/schema.d.ts', '"/api/runs/{id}/calls/{callId}/recording": { get: operations["RunCallRecordingController_get"] };')).toEqual([]);
+    expect(violations('packages/sdk/src/client.ts', 'const r = await this.get(`/api/call-recordings/${token}`);')).toHaveLength(1);
+    expect(violations('packages/sdk/src/examples/run-stats.ts', 'const view: RunCallRecording = await client.recording(id);')).toHaveLength(1);
   });
 
   it('the MCP manifest offers no tool that returns call audio or its link', () => {
