@@ -149,6 +149,7 @@ Once per deployment, in this order. Each step links to its reference.
 | [docs/decisions/knowledge-graph.md](docs/decisions/knowledge-graph.md) | Decision record: the Knowledge Graph (epic E46), its no-impact contract, data model, switches, promotion rule and security rules |
 | [docs/benchmark.md](docs/benchmark.md) | Benchmarks: the web pages and `hexactra benchmarks`, how one runs (trials as ordinary runs, the scripted owner, grading, the spend cap and the timeout), the `/api/benchmarks` routes, how the challenge site is served at `/benchmark/`, the challenges of the suite, and how to add a challenge |
 | [docs/decisions/benchmark.md](docs/decisions/benchmark.md) | Decision record: benchmarks that compare agent policies on a real node, graded from the challenge site's state; the suite contract; how this differs from the replay suite |
+| [docs/decisions/voice-calls.md](docs/decisions/voice-calls.md), [docs/security-voice.md](docs/security-voice.md) | Phone calls (epic E64): the decision record (one tool call per call, four kinds of provider, the call brief, numbers, the seven hard rules and the settings) and the threat model skeleton |
 | [docs/agent-frameworks.md](docs/agent-frameworks.md) | Hermes Agent, OpenClaw and Pi with a personal access token |
 | [docs/parity.md](docs/parity.md), [docs/directory-readiness.md](docs/directory-readiness.md) | Which client does what; what a ChatGPT or Claude directory listing would still need |
 

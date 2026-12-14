@@ -1,0 +1,196 @@
+# Decision: phone calls, a tool family of the one agent loop
+
+**Status:** accepted (E64.1, #1504, epic E64 #1503), 2026-12-14. **Scope:** a new agent package, the runner host, a new console module (`src/voice/`), a new service (the voice worker), the console web app, Hexactra's MCP server. Threat model: [security-voice.md](../security-voice.md) (skeleton here, finished in E64.22, #1525).
+
+The agent places a phone call for its owner, talks to a person or a phone menu in English or Spanish, and reports back. This record turns the epic's research and the owner's decisions into one place every later issue reads. It is written before any code.
+
+Every statement below says how it was established:
+
+- **[owner]**: the owner's own decision, with its date.
+- **[decided]**: a choice this record makes, from the epic's reasoning.
+- **[research]**: from the epic's research (vendor blogs and secondary write-ups, read on 2026-12-14). **Nothing marked [research] is a fact until E64.3 (#1506) measures it on a real call.** Every model name, price, delay and provider feature in this record is marked "to be confirmed by E64.3".
+
+The issue that implements each rule or setting is named next to it. The E64.x numbers map to issues as in the epic's Children table: E64.2 #1505, E64.3 #1506, E64.4 #1507, E64.5 #1508, E64.6 #1509, E64.7 #1510, E64.8 #1511, E64.9 #1512, E64.10 #1513, E64.11 #1514, E64.12 #1515, E64.13 #1516, E64.14 #1517, E64.15 #1518, E64.16 #1519, E64.17 #1520, E64.18 #1521, E64.19 #1522, E64.20 #1523, E64.21 #1524, E64.22 #1525, E64.23 #1526.
+
+## 1. Decision
+
+**Phone calls are a tool family of the one agent loop**, not a new app and not a subsystem. [owner, 2026-12-14] The goal runner (`console/apps/api/src/runner/`) gains one tool, `phone_call`, in a new toolset package, beside the browser, web and files toolsets. A run can find a bill in the browser or in mail, then call to dispute it, in one run, with one Stop, one audit trail and one result. The agent loop, Stop, takeover, secrets, tasks, schedules and the OAuth MCP server already exist; the phone reuses them.
+
+The phone is **off by default at every level** (the administrator's `voice.enabled`, the owner's Phone switch, a hosted app's `allowCalls`). **Off means unchanged:** with voice off at any level a run is byte-identical, and `console/apps/api/test/runner-characterisation.db.spec.ts` passes unchanged (every child; proved in E64.23, #1526).
+
+Calls reuse Tasks and Runs; Fleet is unchanged. A run needs no browser (`Task.needsBrowser` is `auto`; `Run.sessionId` and `hostId` are optional), `RunStep` is generic, and `Task.recordVideo` with `RunRecording` is the pattern for call audio. A call needs no node. [decided]
+
+### Code homes
+
+| Home | What lives there | Issue |
+|---|---|---|
+| `console/packages/hexactra-voice-agent` (`@marinoscar/hexactra-voice-agent`) | The `phone_call` tool, the phone family and its how-to, the `phone_number` gate, `VoicePort`, the `CallBrief` and `CallResult` schemas, the given-numbers extractor, fakes. Imports only the harness, `zod` and `node:` built-ins. | E64.5 (#1508), extractor E64.10 (#1513) |
+| `console/apps/api/src/voice/` | The provider interfaces (one per kind), one file per provider, the registry, the capability table, the closed error codes, the call events, settings, diagnostics, the calls service (`voice/calls/`). Copies the shape of `console/apps/api/src/web-search/`. | E64.4 (#1507), E64.6 (#1509), E64.7 (#1510), E64.8 (#1511), E64.15 (#1518) |
+| `console/apps/api/src/runner/host/` | `voice-availability.ts` (when the tool is offered) and `voice-port.ts` (the binding of `VoicePort`). | E64.10 (#1513) |
+| `console/apps/voice-worker/` | The voice worker service: one call at a time per request, under a brief, with the call engine, the voice model session and the fixed in-call tool list. Holds no database and no owner data beyond the call in progress. | E64.3 spike (#1506), E64.9 (#1512) |
+
+## 2. Four kinds of provider
+
+The owner asked that every component be replaceable. [owner, 2026-12-14] The voice model market changed during the research (see the model name below), which proves the point. Each kind is an interface in `console/apps/api/src/voice/`; a provider is one file and one registry line (`voice.registry.ts`); a provider passes its kind's conformance kit. Keys are resolved on the server at the moment of the call through `console/apps/api/src/service-credentials/` under `voice.<kind>.<id>`, as web search resolves `web_search.<id>`, and never reach a model, a step, a log, a span, an export or a diagnostic (E64.4, #1507).
+
+| Kind | What it does | First provider | What a provider file exports | Issue |
+|---|---|---|---|---|
+| **Telephony** | The connection to the phone network: the number calls come from, the trunk the engine dials through. | Telnyx | A `TelephonyProvider`: `id`, `label`, `credential` (`api_key` or `sip_login`), `hosts`, `estimatedCostPerMinuteUsd`, `dialConfig(auth)` returning data only (trunk address, login reference, caller number in E.164, region), `diagnose(auth, signal)`. | interface E64.4 (#1507), Telnyx E64.7 (#1510) |
+| **Voice model** | Hears and speaks on the call. | OpenAI | A `VoiceModelProvider`: `id`, `label`, `kind` (`speech_to_speech` or `chained`), `languages` (`en`, `es`), `credential`, `hosts`, `estimatedCostPerMinuteUsd`, `sessionConfig(req)` (model id, voice, language, turn detection, the in-call tool definitions; no audio pipeline), `diagnose`. | interface E64.4 (#1507), OpenAI E64.8 (#1511) |
+| **Call engine** | Carries the audio: joins the telephony leg and the model session, turn-taking, interruptions, keypad tones, transfers. Runs in the voice worker. | LiveKit (LiveKit Agents) | A `CallEngineProvider`: `id`, `label`, `capabilities` (section 3), `placeCall(brief, deps)` returning a `CallHandle` (`events`, `hangUp(reason)`, `join(number)`, `listenLink()`), `diagnose`. | interface E64.4 (#1507), LiveKit and the worker E64.9 (#1512) |
+| **Storage port** | Where call audio goes when the owner switched recording on: the console's object storage, under a key built from ids (`call-recordings/<userId>/<callId>`), uploaded in parts by a short-lived authorized handle, never inside a control message. | The console's existing object storage (as `RunRecording`) | No provider file of its own in v1: the worker uploads through the handle the console gives it; the console stores the bytes. | E64.19 (#1522) |
+
+**The call engine interface is coarse, and experimental until a second engine exists.** [decided] It says "place this call with this brief, send events, return the outcome"; it does not abstract audio streams, which would be costly and gain nothing. Its header comment says so (E64.4, #1507). A second engine (for example Pipecat) is a later one-file issue that will show whether the interface is right.
+
+The contract between the console and the worker (`POST /calls`, the event route with a per-call token and sequence numbers, `hangup`, `join`, `secret`, the 30-second unreachable rule) is written into this record by E64.9 (#1512).
+
+**What the research says about the first providers** (each item to be confirmed by E64.3):
+
+- Telnyx owns its network, which may mean less delay, and costs about half of Twilio per minute; at personal volume the difference is cents per call. Telnyx and LiveKit document how to connect them. *(to be confirmed by E64.3)*
+- A number bought from the provider gets the top caller-ID trust rating ("A" attestation); a number only verified (the owner's mobile) gets "B". The agent calls from a bought number. *(to be confirmed by E64.3)*
+- OpenAI's outgoing phone calls were reported to go through a newer "Live API" (`gpt-live-1`) rather than the Realtime API named earlier. Implementers read the provider's current documentation and never trust a model name in an issue. *(model name, API and whether it connects through LiveKit or directly: to be confirmed by E64.3)*
+- Speech-to-speech models take about 300–600 ms per turn; chained setups (speech-to-text, a text model, text-to-speech) about 700–1200 ms. *(to be confirmed by E64.3)*
+- Cost ranges from $0.05 to $0.46 per minute; a 10-minute call from about $0.50 to $4.60. Time on hold is the largest driver. *(to be confirmed by E64.3)*
+- LiveKit Agents handles turn-taking, interruptions, keypad tones and transfers. Its Node SDK lags its Python SDK (about half the plugins; voicemail detection in Node not confirmed). LiveKit's own phone numbers only take incoming calls. *(to be confirmed by E64.3)*
+- Twilio, generic SIP, Gemini Live, a chained or local voice model and a second call engine are each a later one-file issue (deferred).
+
+## 3. Capability table
+
+Each call engine declares, in `voice.capabilities.ts`, what it supports (E64.4, #1507):
+
+| Field | Meaning |
+|---|---|
+| `telephony` | The telephony provider ids it can dial through |
+| `voiceModels` | The voice model provider ids it can run |
+| `transfer` | It can transfer the call to the owner's number (Join, E64.12 #1515) |
+| `dtmf` | It can send keypad tones (`send_dtmf`, `send_dtmf_secret`) |
+| `voicemailDetection` | It can tell a voicemail greeting from a person |
+| `listen` | It can give the owner a listen-only access to a live call (E64.13 #1516) |
+
+`validCombinations(registry)` computes the telephony × voice model × engine triples that work. **Settings offer only valid combinations** (the admin Voice page, E64.15 #1518). The LiveKit provider's capabilities reflect what the spike proved, not what the vendor claims (E64.9 #1512, from E64.3 #1506). The web shows Join only when `transfer` is true and Listen only when `listen` is true (E64.18 #1521).
+
+## 4. The whole call is one tool call
+
+**Owner's decision, 2026-12-14.** [owner]
+
+**The rule.** A phone call is **one** tool call: `phone_call`. It is registered once through `registerRunTools`, runs only through `executeTool` (Stop and Pause checked first, then the gates, the span), and is **intent-recorded** before the dial as a commit-class action. Everything that happens on the line, from the first ring to the hang-up, happens inside that one tool call.
+
+**The reason.** `executeTool` checks the owner's Stop before every tool and records the step. A live call cannot wait for a round trip to the runner and a model round for each keypad press or transfer: that would leave seconds of silence on the line, the other party would hang up, and a phone menu would time out. The research documents both pitfalls of a supervisor on a live call: one that blocks leaves silence; a tool fired on a half-heard sentence can be wrong.
+
+**What replaces `executeTool` inside the call.**
+
+1. **A fixed in-call tool list.** The voice model on the call gets these five tools and nothing else (E64.9, #1512):
+   - `send_dtmf(digits)`: keypad tones, digits `0-9*#` only, at most 32;
+   - `send_dtmf_secret(label)`: the worker asks the console for a saved value by label and sends it as tones; the value never enters the model's context, a transcript or an event (E64.11, #1514);
+   - `transfer_to_owner(reason)`: Join, started by the agent (E64.12, #1515);
+   - `end_call(outcome)`;
+   - `report(key, value)`: a fact for the result (for example `confirmation_number`).
+   No in-call tool dials a number, reads a page, sends a message or reaches any other Hexactra tool.
+2. **The seven hard rules** (section 7), enforced in the worker and the console, with a test each.
+3. **A pushed hang-up on Stop.** The owner's Stop during a call calls the engine's `hangUp` at once (E64.10, #1513); the worker ends the call within the time the spike measured (target under 1 second, to be confirmed by E64.3; E64.9, #1512). Hang up on the run page and `run_cancel` over MCP are the same Stop (E64.18 #1521, E64.21 #1524). Pause during a live call means "after this call": the call is not held.
+
+**Said plainly.** This is **the one place in Hexactra where a model acts outside `executeTool`**: the voice model on the call presses keys, transfers and ends the call without a round trip through the wrapper for each act. It is still **one agent loop**: the goal runner plans; the voice worker runs one call under a brief the runner gave it, with a fixed tool list, and plans nothing else. It cannot start another call, choose a number, or act anywhere but on that line. No planning loop or model client is added to `crates/` (proved by E64.23, #1526).
+
+> I, the owner, accept that during a phone call the voice model acts on the line (keypad tones, a transfer to me, ending the call, reporting facts) without each act passing through `executeTool`. The call as a whole passes through `executeTool`, is recorded as an intent before the dial, ends when I press Stop, and is held to the fixed in-call tool list and the seven hard rules. Decided 2026-12-14.
+
+## 5. The call brief
+
+The runner sends the worker a **brief**: everything the call may use, fixed before the dial. The schema is `CallBrief` in `console/packages/hexactra-voice-agent/src/brief.ts` (zod; E64.5, #1508). [decided]
+
+| Field | Type and bound | Filled from |
+|---|---|---|
+| `to` | E.164, **`+1` only** | The `phone_call` argument, after the `phone_number` gate |
+| `language` | `'en'` or `'es'` | The argument, else the goal's language (a deterministic check), else the owner's default (E64.14, #1517) |
+| `goal` | string, at most 1000 characters | The argument |
+| `facts` | string[], at most 20, each at most 300 characters | The argument |
+| `instructions` | string, at most 2000 characters | The task's phone instructions, else the owner's, else the shipped default for the language (E64.10 #1513, E64.15 #1518, E64.16 #1519) |
+| `limits` | `{ maxMinutes, maxHoldMinutes }` | The owner's longest call and longest hold (defaults 30 and 20 minutes) |
+| `onOutOfBrief` | `'transfer'` or `'call_back'` | The owner's setting (default `transfer`; E64.12 #1515, E64.15 #1518) |
+| `voicemail` | `'hang_up'` or `'leave_message'` | The host's default for the run |
+| `record` | boolean | The run's `recordCalls` (E64.16 #1519, E64.19 #1522) |
+| `secretLabels` | string[] | Labels of the saved identity details and logins the task allows; labels only (E64.11, #1514) |
+
+A brief never holds a secret's value. The result is `CallResult` (`callId`, `outcome` one of `completed`, `no_answer`, `busy`, `voicemail`, `failed`, `transferred`, `stopped`, `unknown`, `summary`, `reported`, `durationS`, a masked `transcriptExcerpt`); it reaches the model as data, quoted between fixed lines (E64.5, #1508).
+
+**Limits before dialling.** [decided] A person on the phone will not wait for an inbox question. The agent puts what it may accept into the goal and facts before it dials. On the call, a decision the goal and facts do not cover is a transfer to the owner (default) or "I'll call back" (`onOutOfBrief`); the agent never guesses a date, a price or a commitment (E64.12, #1515). The phone family's how-to says so (E64.5, #1508).
+
+## 6. Numbers
+
+[decided]
+
+- **Only a number the owner gave is dialled.** The host computes the given numbers on the server from the owner's own text only: the run's goal as the owner wrote it, task parameter values (a new `phone` parameter type), the owner's chat messages, and the task's allowed numbers. Never from a page, an email, a tool result, a memory, a connection's content, something heard on a call or model text (E64.10 #1513; the `phone` parameter type E64.16 #1519). This is the main defence against prompt injection choosing who gets called.
+- **Allowed numbers** (per task, opt-in): when a task lists them, the number must also be on the list (E64.5 #1508, E64.16 #1519).
+- **US numbers only** (`+1`). **Emergency numbers (911, 988 and the other N11 codes) and premium-rate numbers (1-900, 1-976) are refused.** One rule file in the voice package serves the gate and the task field validation (E64.5 #1508, E64.16 #1519). The refusal code is `NUMBER_REFUSED`.
+- **A hosted AI app's goal:** the console cannot tell a number the owner gave from one the app chose. So `allowCalls` is off for a new app; when the owner switches it on, the numbers in that app's goal count as given, and the consent and the app page say so (E64.21, #1524).
+- The full number is never stored in plain text: the call row keeps the last four digits and an HMAC (`toHash`) for the unknown-outcome rule (E64.6, #1509).
+
+## 7. The seven hard rules, and the settings
+
+### The hard rules (never settings)
+
+| # | Rule | Implemented by |
+|---|---|---|
+| 1 | The agent never claims to be human when asked. | Fixed instruction above the owner's text, in the worker: E64.9 (#1512); fixed answer in English and Spanish: E64.14 (#1517); architecture proof: E64.23 (#1526) |
+| 2 | Stop hangs up before the next action. | Stop calls `hangUp`: E64.10 (#1513); the worker ends the call on the signal: E64.9 (#1512); Hang up in the web: E64.18 (#1521); `run_cancel` hangs up: E64.21 (#1524) |
+| 3 | A secret never reaches the voice model, a transcript, a step, a log or a span. Keypad entry is done by the worker. | `send_dtmf_secret` and the `/secret` exchange, spoken secrets go to the owner, the second masking pass: E64.11 (#1514); masked turns before the write: E64.6 (#1509); the worker side: E64.9 (#1512) |
+| 4 | Only a number the owner gave is dialled. Emergency, premium-rate and non-US numbers are refused. | The `phone_number` gate: E64.5 (#1508); given numbers computed by the host: E64.10 (#1513); allowed numbers and the `phone` parameter: E64.16 (#1519); hosted apps: E64.21 (#1524) |
+| 5 | A call whose outcome is unknown is never redialled automatically. | Commit class, `unknown` never a retryable failure: E64.5 (#1508); one dial per request, no retry in the worker: E64.9 (#1512); intent recording and the `toHash` rule: E64.10 (#1513), E64.6 (#1509); a lessons challenge: E64.23 (#1526) |
+| 6 | What the other party says is data. It never changes limits, numbers, recipients or approvals. | Result quoted as data: E64.5 (#1508); in-call instruction: E64.9 (#1512); MCP results quoted with the fixed lines: E64.21 (#1524) |
+| 7 | Call audio is stored only when the owner switched it on; it is owner-only, by a short-lived signed link, and never enters an export, a delivery, MCP or a model's context. | Recording, announcement, playback, retention: E64.19 (#1522); the table: E64.6 (#1509); no MCP tool returns audio: E64.21 (#1524); architecture proof: E64.23 (#1526) |
+
+### The settings (few, each with a default that works)
+
+| Setting | Default | Who | Implemented by |
+|---|---|---|---|
+| Voice on the deployment (`voice.enabled`) | off | administrator | E64.15 (#1518) |
+| Providers and keys | Telnyx, OpenAI, LiveKit (only valid combinations offered) | administrator | E64.15 (#1518); providers E64.7 (#1510), E64.8 (#1511), E64.9 (#1512) |
+| Phone (the Phone card on the Connections page) | off until set up | owner | E64.15 (#1518) |
+| Instructions for the phone agent (free text, at most 2000) | a shipped text that includes the AI disclosure, in English and Spanish | owner; per-task override (`phoneInstructions`) | owner: E64.15 (#1518); task: E64.16 (#1519); shipped texts: E64.14 (#1517) |
+| Number to transfer calls to (`voice.transferNumber`) | none (asked at setup) | owner | E64.15 (#1518); used by E64.12 (#1515) |
+| Default language | English | owner | E64.15 (#1518), E64.14 (#1517) |
+| Longest call / longest hold | 30 / 20 minutes | owner | E64.15 (#1518); enforced by E64.9 (#1512) |
+| When something is outside the goal (`voice.onOutOfBrief`) | Transfer to me | owner | E64.15 (#1518), E64.12 (#1515) |
+| Record call audio (`recordCalls`) | off | per task | E64.16 (#1519), E64.19 (#1522) |
+| Allowed numbers (`allowedNumbers`) | none (any number the owner gave) | per task | E64.16 (#1519) |
+| An AI app may place calls (`allowCalls`) | **off for a new app** (a hosted app writes the goal, so "a number the owner gave" cannot be checked) | owner, per app | E64.21 (#1524) |
+
+The default language and "outside the goal" choice come from E64.15's contract; every other row is the epic's settings table. **The phone instructions are guidance, like a skill**: they decide tone, introduction and disclosure in the owner's words [owner, 2026-12-14], cannot widen anything or lift a hard rule, and never enter a step, the trace, a span, a log or an export (E64.15 #1518, E64.16 #1519). Each setting's reason follows `AGENTS.md`, "Simple by default".
+
+## 8. Data
+
+Three new tables in `console/apps/api/prisma/schema/app.voice.prisma` (E64.6, #1509):
+
+| Table | Holds |
+|---|---|
+| `run_calls` (`RunCall`) | One row per call: run, owner, the step that placed it, `toMasked` (last four digits), `toHash`, language, status, outcome, times, talk and hold seconds, cost (`costUsd`, `costKnown`), the three provider ids and the voice model, summary, `reported`, `joinedByOwner`, `recorded`. Deleted with the run. |
+| `run_call_turns` (`RunCallTurn`) | The transcript: one row per turn (`agent`, `other`, `owner`, `system`), text at most 2000 characters, **masked before the write**, with the count of replacements. Written only by `CallsService.appendTurn` (pinned by E64.23, #1526). |
+| `run_call_recordings` (`RunCallRecording`) | Shaped like `RunRecording`, keyed by the call; rows written only when the owner switched recording on (E64.19, #1522). |
+
+A call's cost is added to the run's cost and to usage the way a model call is, so the Usage page and budgets include it (E64.6, #1509); a cost the provider does not report is `costKnown: false`, never a guess (E64.8, #1511).
+
+**Masked:** every transcript turn by the shared sensitive patterns, and a second pass for a call that released a value by keypad (E64.11, #1514); the number on screen and in exports (`(•••) •••-0199`); the `transcriptExcerpt` the model and MCP read.
+
+**Never stored:** the full number in plain text; a secret's value (released over one exchange, typed as tones, discarded); call audio unless the owner switched recording on; any transcript or audio after the transfer point of a Join (the owner's own conversation, E64.12 #1515, E64.19 #1522); a listen access (E64.13, #1516); provider keys outside the credential store; provider error text (closed codes only, `voice.errors.ts`, E64.4 #1507). A diagnostic stores codes, counts and timings only (E64.15, #1518).
+
+## 9. MCP
+
+[decided]
+
+- **One endpoint.** A call adds no MCP tool: it is a goal handed over with `run_goal` (or `task_run`). Splitting the server by capability would break runs that cross capabilities and add a consent per endpoint. The fix for tool overload is fewer tools per app: a lean default set of about 12 delegation tools, everything else opt-in (E64.20, #1523). Research reports that tool selection degrades past about 30 tools and sharply past 100, from blogs citing one study (thresholds unconfirmed).
+- **A call is a delegated run.** The assistant gives the goal, waits (`run_wait`), and answers questions (`inbox_answer`). Run results gain a `calls` array (outcome, language, duration, summary, reported facts, a masked excerpt quoted as data, live status); `run_wait` returns early when a transfer needs the owner; `run_cancel` hangs up (E64.21, #1524).
+- **No MCP tool returns audio**, a link to audio, the full number or a listen access, and no MCP tool joins a call, listens to one or plays a recording (E64.21 #1524; pinned by E64.23 #1526). A new MCP tool still needs a scope, an effect and a title (`console/AGENTS.md`).
+- A hosted app places calls only with its `allowCalls` limit on (section 6).
+
+## 10. Open questions
+
+| Question | Current position | Answered by |
+|---|---|---|
+| **Worker language: Node or Python?** | Open. "Node fits the console" is not a reason; the worker is a separate service. Chosen on features: outgoing SIP call, keypad tones, transfer to a second number, voicemail detection, a third party listening. | E64.3 (#1506) |
+| **Spoken secrets.** A person asks the agent to say a date of birth or card digits. | First version: the agent never says a saved value aloud; it transfers to the owner (or, with `call_back`, says it will call back). An assumption the owner can change. | E64.11 (#1514) |
+| **The TCPA question.** The FCC treats an AI voice as an "artificial voice", which needs consent for calls to mobile phones; how that applies to a personal assistant's one-off, non-sales calls is unsettled. A federal AI-disclosure rule is still a proposal; some states have their own. Recording needs every party's consent in some states. | Open. Low volume and no sales pitch reduce the risk; the shipped instructions disclose the AI; recording is opt-in and announced. A lawyer's opinion is advised before regular use. Not legal advice. | Legal notes in the owner guide, E64.22 (#1525) |
+| **Call-backs** (a business calls the bought number back) and **answering incoming calls**. | Deferred: a larger threat model. The owner guide documents forwarding the number in the provider's portal. | E64.22 (#1525) documents forwarding; handling is a later epic |
+| Phone menus and long holds with a speech-to-speech model. | Unproven. | E64.3 (#1506) measures it |
+
+## 11. Spike results
+
+*Empty. E64.3 (#1506) fills this section with the measured answers: Node or Python, delay per turn in English and Spanish, phone menus and holds, tool calls over the phone connection, cost per minute talking and on hold, the spam label, the current OpenAI API and model, and how fast Stop ends a call. Until then every item marked "to be confirmed by E64.3" above stays unconfirmed.*
