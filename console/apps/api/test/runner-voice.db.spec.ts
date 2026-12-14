@@ -1,0 +1,162 @@
+// The runner places a call (E64.10, #1513) against a real database, with the fake telephony, voice model and call engine: a run whose goal
+// names a number places one call through `executeTool`, intent-recorded, and its row and turns are what `/api/runs/{id}/calls` shows; a
+// number the owner did not give is refused and nothing is dialled; the owner's Stop hangs the call up; a step left in `intent` by a job that
+// died is `unknown`, the run does not redial, and the next call to that number asks the owner. The owner's phone instructions reach no step,
+// no run row and no trace export.
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+
+import { createApp } from '../src/main';
+import { RunStopSignal } from '../src/runner/stop-signal';
+import type { CallEvent } from '../src/voice/voice.events';
+import { connectionKit, fakeFabric, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
+import { fakeVoiceDeps, OWNER_PHONE_INSTRUCTIONS, type FakeVoice } from './support/fake-voice-deps';
+
+let app: NestFastifyApplication;
+let kit: Kit;
+const stamp = `${Date.now()}`;
+const stopSignals: RunStopSignal[] = [];
+const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
+const NUMBER = '+15555550142';
+const at = () => new Date().toISOString();
+
+beforeAll(async () => {
+  const start = RunStopSignal.start.bind(RunStopSignal);
+  jest.spyOn(RunStopSignal, 'start').mockImplementation((source) => {
+    const signal = start(source);
+    stopSignals.push(signal);
+    return signal;
+  });
+  app = await createApp();
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  kit = connectionKit(app);
+});
+afterAll(async () => {
+  await kit?.cleanup();
+  await Promise.all(stopSignals.map((x) => x.dispose()));
+  await app?.close();
+});
+
+async function session(name: string) {
+  const res = await app.inject({ method: 'POST', url: '/api/auth/test/login', payload: { email: `rv-${name}-${stamp}@example.test`, role: 'contributor' } });
+  const token = new URL(String(res.headers.location)).searchParams.get('token')!;
+  const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
+  return { token, userId: me.json<{ data: { id: string } }>().data.id };
+}
+
+const callArgs = (to: string) => ({ to, goal: 'Ask whether the order is ready for pickup today.', facts: ['Order for Pat Doe'], language: null });
+
+async function advance(owner: { userId: string }, voice: FakeVoice, goal: string, calls: Call[][], before?: (runId: string) => Promise<void>) {
+  const run = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal, trigger: 'manual' } });
+  if (before) await before(run.id);
+  const model = scriptedModel(calls);
+  const runner = kit.runner(model, fakeFabric());
+  runner.voice = voice.deps;
+  const outcome = await runner.advance(run.id, owner.userId, null);
+  const row = await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } });
+  const steps = await kit.prisma.runStep.findMany({ where: { runId: run.id }, orderBy: { seq: 'asc' } });
+  return { run: row, outcome, model, steps };
+}
+
+describe('the runner places a call (E64.10)', () => {
+  let owner: { token: string; userId: string };
+  beforeAll(async () => {
+    owner = await session('owner');
+  });
+
+  it('a goal that names a number: one call, intent-recorded, its row and turns on the run page data, the cost on the run', async () => {
+    const voice = fakeVoiceDeps(app);
+    const events: CallEvent[] = [
+      { type: 'status', status: 'dialing', at: at() },
+      { type: 'status', status: 'answered', at: at() },
+      { type: 'turn', speaker: 'other', text: 'Store, how can I help you?', at: at() },
+      { type: 'turn', speaker: 'agent', text: 'Is the order for Pat Doe ready?', at: at() },
+      { type: 'turn', speaker: 'other', text: 'Yes, it is ready. Confirmation 4471.', at: at() },
+      { type: 'cost', usd: 0.04, seconds: 45 },
+      { type: 'ended', outcome: 'completed', at: at() },
+    ];
+    voice.engine.script(events, 'drop');
+    const r = await advance(owner, voice, 'Call the store at (555) 555-0142 and ask whether my order is ready.', [[['phone_call', callArgs('(555) 555-0142')]], [FINISH]]);
+    expect(r.model.offered[0]).toContain('phone_call');
+    expect(r.outcome).toBe('succeeded');
+    expect(voice.engine.calls).toHaveLength(1);
+    expect(voice.engine.calls[0]!.brief).toMatchObject({ to: NUMBER, goal: 'Ask whether the order is ready for pickup today.', instructions: OWNER_PHONE_INSTRUCTIONS });
+    const step = r.steps.find((s) => s.action === 'phone_call')!;
+    expect(step).toMatchObject({ phase: 'done', ok: true });
+    expect(step.summary).toContain('completed');
+    expect((r.run.policySnapshot as { voice?: unknown }).voice).toEqual({ on: true });
+    const res = await app.inject({ method: 'GET', url: `/api/runs/${r.run.id}/calls`, headers: { authorization: `Bearer ${owner.token}` } });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{ data: { items?: unknown[] } | unknown[] }>().data;
+    const items = (Array.isArray(body) ? body : (body.items ?? [])) as { id: string; outcome: string; stepSeq: number; toMasked: string; turnCount: number; costUsd: number }[];
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ outcome: 'completed', stepSeq: step.seq, toMasked: '(•••) •••-0142', turnCount: 3, costUsd: 0.04 });
+    expect(Number(r.run.costUsd)).toBeGreaterThanOrEqual(0.04);
+    // What the model read: the other party's words between the fixed lines.
+    expect(r.model.outputs.join('\n')).toContain('Yes, it is ready.');
+    // The owner's instructions reach no step, no run row and no trace export.
+    expect(JSON.stringify(r.steps) + JSON.stringify(r.run)).not.toContain('marigold-lantern-41');
+    const trace = await app.inject({ method: 'GET', url: `/api/runs/${r.run.id}/export?format=json&screenshots=none`, headers: { authorization: `Bearer ${owner.token}` } });
+    expect(trace.body).not.toContain('marigold-lantern-41');
+  });
+
+  it('a number the owner did not give (read on a page or in an email) is refused; nothing is dialled', async () => {
+    const voice = fakeVoiceDeps(app);
+    const r = await advance(owner, voice, 'Open the store page and find out whether my order is ready.', [[['phone_call', callArgs('555-555-0177')]], [FINISH]]);
+    expect(voice.engine.calls).toHaveLength(0);
+    const step = r.steps.find((s) => s.action === 'phone_call')!;
+    expect(step).toMatchObject({ ok: false });
+    expect(step.summary).toContain('not_given');
+    expect(await kit.prisma.runCall.count({ where: { runId: r.run.id } })).toBe(0);
+  });
+
+  it("the owner's Stop during a call: the engine is told to hang up before any later event is handled; outcome stopped", async () => {
+    let stopped = false;
+    const voice = fakeVoiceDeps(app, (calls) => ({
+      ...calls,
+      appendTurn: async (id, t) => {
+        const out = await calls.appendTurn(id, t);
+        // The owner presses Stop while the first turn is being written.
+        if (!stopped) {
+          stopped = true;
+          stopSignals[stopSignals.length - 1]!.request();
+        }
+        return out;
+      },
+    }));
+    const turns: CallEvent[] = Array.from({ length: 4 }, (_, i) => ({ type: 'turn', speaker: 'other', text: `Please hold, turn ${i}.`, at: at() }));
+    voice.engine.script([{ type: 'status', status: 'answered', at: at() }, ...turns], 'open');
+    const r = await advance(owner, voice, 'Call 555-555-0142 and ask about my order.', [[['phone_call', callArgs('555-555-0142')]], [FINISH]]);
+    expect(voice.engine.calls[0]!.hungUp).toBe('stopped');
+    const call = await kit.prisma.runCall.findFirstOrThrow({ where: { runId: r.run.id }, include: { turns: true } });
+    expect(call.outcome).toBe('stopped');
+    expect(call.turns).toHaveLength(1);
+    expect(r.run.status).toBe('cancelled');
+  });
+
+  it('a job that died between the intent and the result: the step is unknown, the run does not redial, the next call to that number asks the owner, and their approval lets exactly that call through', async () => {
+    const voice = fakeVoiceDeps(app);
+    const run = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: 'Call 555-555-0142 and ask about my order.', trigger: 'manual' } });
+    await kit.prisma.runStep.create({
+      data: { runId: run.id, seq: 1, kind: 'action', action: 'phone_call', phase: 'intent', ok: true, summary: `about to call ${NUMBER}`, args: { to: NUMBER, gate: { category: 'phone_call', label: 'phone_call', host: NUMBER }, what: `call ${NUMBER}` } },
+    });
+    const call: Call = ['phone_call', callArgs('555-555-0142')];
+    const model = scriptedModel([[call], [call, FINISH]]);
+    const runner = kit.runner(model, fakeFabric());
+    runner.voice = voice.deps;
+    expect(await runner.advance(run.id, owner.userId, null)).toBe('waiting_human');
+    expect(voice.engine.calls).toHaveLength(0);
+    expect((await kit.prisma.runStep.findFirstOrThrow({ where: { runId: run.id, seq: 1 } })).phase).toBe('unknown');
+    expect(model.outputs[0]).toMatch(/^Asked the owner whether to call this number again/);
+    const q = await kit.prisma.question.findFirstOrThrow({ where: { runId: run.id } });
+    expect(q.gate).toEqual({ category: 'phone_call', label: 'phone_call', host: NUMBER });
+    expect(q.handoffId).toBeNull();
+    expect(q.prompt).toContain('unknown outcome');
+    // The owner approves: exactly the next call to that number goes ahead, once.
+    voice.engine.script([{ type: 'status', status: 'answered', at: at() }, { type: 'ended', outcome: 'completed', at: at() }], 'drop');
+    await kit.answer(owner.userId, run.id, { outcome: 'completed', value: 'approve' });
+    expect(await runner.advance(run.id, owner.userId, null)).toBe('succeeded');
+    expect(voice.engine.calls).toHaveLength(1);
+    expect(await kit.prisma.runCall.count({ where: { runId: run.id } })).toBe(1);
+  });
+});
