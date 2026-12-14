@@ -12043,6 +12043,8 @@ export interface components {
              * @example SAVE_UNAVAILABLE
              * @example SAVE_REFUSED
              * @example CONNECTION_SELECTION_INVALID
+             * @example INVALID_PHONE_NUMBER
+             * @example PHONE_INSTRUCTIONS_SECRET
              * @example INVALID_CRON
              * @example INVALID_TIMEZONE
              * @example CRON_TOO_FREQUENT
@@ -21968,6 +21970,12 @@ export interface components {
             planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
+            /** @description Whether the task's phone calls record their audio (E64.16); off by default */
+            recordCalls: boolean;
+            /** @description The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file */
+            phoneInstructions: string | null;
+            /** @description The only numbers the task's calls may dial, in E.164 (E64.16); empty: any number the owner gave */
+            allowedNumbers: string[];
             /**
              * @deprecated
              * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
@@ -22008,7 +22016,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
@@ -22188,6 +22196,12 @@ export interface components {
                 planning: "auto" | "always";
                 /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
                 recordVideo: boolean;
+                /** @description Whether the task's phone calls record their audio (E64.16); off by default */
+                recordCalls: boolean;
+                /** @description The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file */
+                phoneInstructions: string | null;
+                /** @description The only numbers the task's calls may dial, in E.164 (E64.16); empty: any number the owner gave */
+                allowedNumbers: string[];
                 /**
                  * @deprecated
                  * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
@@ -22228,7 +22242,7 @@ export interface components {
                     key: string;
                     label: string;
                     /** @enum {string} */
-                    type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                    type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                     required: boolean;
                     /** @description choice: the options */
                     options?: string[];
@@ -22463,6 +22477,12 @@ export interface components {
             planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
+            /** @description Whether the task's phone calls record their audio (E64.16); off by default */
+            recordCalls: boolean;
+            /** @description The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file */
+            phoneInstructions: string | null;
+            /** @description The only numbers the task's calls may dial, in E.164 (E64.16); empty: any number the owner gave */
+            allowedNumbers: string[];
             /**
              * @deprecated
              * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
@@ -22503,7 +22523,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
@@ -22668,11 +22688,11 @@ export interface components {
                 /** @description What a form shows; defaults to the placeholder's name. */
                 label?: string;
                 /**
-                 * @description `file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.
+                 * @description `file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule. `call_number` (E64.16): a United States number the agent may call, stored in E.164 (`+15550100199`); emergency, service and premium-rate numbers and numbers of other countries are refused. It counts as a number you gave. `phone` is any phone number (a form field).
                  * @default text
                  * @enum {string}
                  */
-                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 /** @default true */
                 required?: boolean;
                 /** @description choice: 2 to 50 options. */
@@ -22784,6 +22804,18 @@ export interface components {
              * @default false
              */
             recordVideo?: boolean;
+            /**
+             * @description Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run).
+             * @default false
+             */
+            recordCalls?: boolean;
+            /** @description Instructions for this task's phone calls (E64.16): tone, how to introduce yourself, what to say about the AI. At most 2000 characters; empty or null uses the owner's default. Guidance, like a skill: it widens nothing, never holds Secret Material (a 400 `PHONE_INSTRUCTIONS_SECRET`), and never appears in a step, the trace, a log, a run export or a task file. */
+            phoneInstructions?: string | null;
+            /**
+             * @description The only numbers this task's calls may dial (E64.16), at most 20. United States numbers, written any usual way and stored in E.164 (`+15550100199`); an emergency, service or premium-rate number or a number of another country is a 400 `INVALID_PHONE_NUMBER`. Empty (the default): any number the owner gave.
+             * @default []
+             */
+            allowedNumbers?: string[];
             /** @description Schedules created with the task, in the same transaction: one invalid schedule and nothing is created. */
             schedules?: {
                 /** @description A 5-field cron expression that fires at most every 5 minutes, e.g. `0 9 * * 1-5`. */
@@ -22857,6 +22889,12 @@ export interface components {
             planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
+            /** @description Whether the task's phone calls record their audio (E64.16); off by default */
+            recordCalls: boolean;
+            /** @description The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file */
+            phoneInstructions: string | null;
+            /** @description The only numbers the task's calls may dial, in E.164 (E64.16); empty: any number the owner gave */
+            allowedNumbers: string[];
             /**
              * @deprecated
              * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
@@ -22897,7 +22935,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
@@ -22988,11 +23026,11 @@ export interface components {
                 /** @description What a form shows; defaults to the placeholder's name. */
                 label?: string;
                 /**
-                 * @description `file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule.
+                 * @description `file` (E57.6): a file of your agent storage, given when the task runs as its id or handle (`POST /files` first). It has no saved value and no limits, and a task with a required one cannot run on a schedule. `call_number` (E64.16): a United States number the agent may call, stored in E.164 (`+15550100199`); emergency, service and premium-rate numbers and numbers of other countries are refused. It counts as a number you gave. `phone` is any phone number (a form field).
                  * @default text
                  * @enum {string}
                  */
-                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 /** @default true */
                 required?: boolean;
                 /** @description choice: 2 to 50 options. */
@@ -23098,6 +23136,12 @@ export interface components {
             }[];
             /** @description Record a video of each run's browser tab (epic #755). Off by default. The video is NOT masked (a card number or an address on the page is visible), is played only by the owner on the run page, is never exported or delivered, and is deleted after the admin's retention period (30 days by default). */
             recordVideo?: boolean;
+            /** @description Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run). */
+            recordCalls?: boolean;
+            /** @description Instructions for this task's phone calls (E64.16): tone, how to introduce yourself, what to say about the AI. At most 2000 characters; empty or null uses the owner's default. Guidance, like a skill: it widens nothing, never holds Secret Material (a 400 `PHONE_INSTRUCTIONS_SECRET`), and never appears in a step, the trace, a log, a run export or a task file. */
+            phoneInstructions?: string | null;
+            /** @description The only numbers this task's calls may dial (E64.16), at most 20. United States numbers, written any usual way and stored in E.164 (`+15550100199`); an emergency, service or premium-rate number or a number of another country is a 400 `INVALID_PHONE_NUMBER`. Empty (the default): any number the owner gave. */
+            allowedNumbers?: string[];
         };
         ReplaceTaskSchedulesDto: {
             schedules: {
@@ -23177,6 +23221,12 @@ export interface components {
             planning: "auto" | "always";
             /** @description Whether the task's runs record a video of their browser tab (epic #755). The video is not masked and is owner-only */
             recordVideo: boolean;
+            /** @description Whether the task's phone calls record their audio (E64.16); off by default */
+            recordCalls: boolean;
+            /** @description The owner's instructions for this task's phone calls (E64.16); null uses the owner's default. Never in a step, the trace, a run export or a task file */
+            phoneInstructions: string | null;
+            /** @description The only numbers the task's calls may dial, in E.164 (E64.16); empty: any number the owner gave */
+            allowedNumbers: string[];
             /**
              * @deprecated
              * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
@@ -23217,7 +23267,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
@@ -25370,7 +25420,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 options?: string[];
                 help?: string;
@@ -27316,7 +27366,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 options?: string[];
                 help?: string;
@@ -28117,6 +28167,8 @@ export interface components {
             };
             /** @description Record a video of this run's browser tab (epic #755), or not, instead of the task's `recordVideo`. The video is not masked and is owner-only. */
             record?: boolean;
+            /** @description Record the audio of this run's phone calls (E64.16), or not, instead of the task's `recordCalls`. */
+            recordCalls?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. A `file` parameter's value goes in `inputs`, not here. */
             fileIds?: string[];
             /**
@@ -28139,6 +28191,11 @@ export interface components {
              * @default false
              */
             record?: boolean;
+            /**
+             * @description Record the audio of this run's phone calls (E64.16). Off by default; the call announces the recording.
+             * @default false
+             */
+            recordCalls?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
             /**
@@ -28881,7 +28938,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
@@ -28977,7 +29034,7 @@ export interface components {
                      * @default text
                      * @enum {string}
                      */
-                    type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                    type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                     /** @description A fixed default value. Never a secret. */
                     default?: string;
                     /** @description The label of the owner's memory that holds the default. */
@@ -29076,7 +29133,7 @@ export interface components {
                      * @default text
                      * @enum {string}
                      */
-                    type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                    type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                     /** @description A fixed default value. Never a secret. */
                     default?: string;
                     /** @description The label of the owner's memory that holds the default. */
@@ -29200,7 +29257,7 @@ export interface components {
                  * @default text
                  * @enum {string}
                  */
-                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 /** @description A fixed default value. Never a secret. */
                 default?: string;
                 /** @description The label of the owner's memory that holds the default. */
@@ -29273,7 +29330,7 @@ export interface components {
                  * @default text
                  * @enum {string}
                  */
-                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type?: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 /** @description A fixed default value. Never a secret. */
                 default?: string;
                 /** @description The label of the owner's memory that holds the default. */
@@ -29353,7 +29410,7 @@ export interface components {
                 key: string;
                 label: string;
                 /** @enum {string} */
-                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file";
+                type: "text" | "number" | "money" | "date" | "choice" | "phone" | "email" | "file" | "call_number";
                 required: boolean;
                 /** @description choice: the options */
                 options?: string[];
