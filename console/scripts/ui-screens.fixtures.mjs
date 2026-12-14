@@ -420,6 +420,38 @@ const schedulePreview = (_url, body) => {
   return { valid: true, cron, timezone: body?.timezone ?? 'Etc/UTC', description, next: Array.from({ length: body?.count ?? 5 }, (_, i) => `${iso((i + 1) * 86_400_000).slice(0, 10)}T09:00:00.000Z`), intervalSeconds: 86_400 };
 };
 
+// The OAuth consent page (#459; the lean default of E64.20, #1523): what `GET /api/oauth/requests/:id` returns for a client that asked for
+// no scope (the default four) and for one that asked for every scope the deployment offers (the Knowledge Graph's are off by default, so
+// not shown). The titles and sentences are those of `apps/api/src/mcp/mcp.scopes.ts`, in its consent order: keep them in step with it.
+const CONSENT_SCOPES = [
+  ['runs:read', 'See your runs and tasks', 'See your runs, how they are going and what they found, and the tasks you saved.', 'low', true],
+  ['runs:write', 'Give goals to your Hexactra agent, start and stop runs', 'Give goals to your Hexactra agent, run your tasks, and stop runs. It can follow the runs it starts.', 'low', true],
+  ['inbox:read', 'See questions your agent is waiting on', 'See the questions your agent is waiting on and whether they were answered.', 'low', true],
+  ['inbox:write', 'Ask you questions and pass on answers you give in the chat', 'Ask you questions on behalf of an agent, and pass on the answers you give in the chat. Secrets are only ever answered on the console.', 'low', true],
+  ['runs:analyze', 'Analyse your runs and tasks', "Export a run's trace, read its diagnostics and your run statistics, check a task's consistency, read improvement proposals and follow batches.", 'low', false],
+  ['schedules:read', 'See your schedules', 'See the schedules of your tasks and check when a schedule would run.', 'low', false],
+  ['policies:read', 'See your agent policies', 'See the agent policies you can use (spending limits and model choices) and export them.', 'low', false],
+  ['fleet:read', 'See your machines', 'See the machines your agent runs browsers on, and whether they are online.', 'low', false],
+  ['usage:read', 'See your AI usage and cost', 'See how many AI tokens your account used and what they cost, by day, month and model.', 'low', false],
+  ['tasks:write', 'Create and change tasks and schedules', 'Create and change your tasks, add, pause and resume their schedules, and run a task over a list of values.', 'low', false],
+  ['files:manage', 'See and delete the files your agent holds', 'See the names, sizes and sources of the files your Hexactra agent holds, and delete them. It can never read, download or add a file.', 'elevated', false],
+  ['browser:drive', 'Control a browser on your machines directly, step by step', 'Open a browser on your machines and click, type, scroll, read pages and take screenshots, step by step.', 'elevated', false],
+  ['browser:evaluate', 'Run JavaScript in pages you are signed in to', 'Run any JavaScript in the pages of your browsers, with your sign-ins. Needs browser control as well.', 'high', false],
+  ['desktop:control', 'Control the whole desktop of your machines (mouse, keyboard, screen)', 'See the whole screen of your machines and use their mouse and keyboard, outside the browser too. Needs browser control as well.', 'high', false],
+  ['policies:write', 'Change spending limits and model choices for your agent', 'Create, change and import agent policies (spending limits and model choices) and choose your default policy.', 'high', false],
+];
+const consentRequest = (id, all) => ({
+  id,
+  client: { name: 'Assistant X', host: 'client.example.test', logoUri: null, kind: 'cimd', firstSeenAt: iso(-60_000), isNewToDeployment: true },
+  redirectHost: 'client.example.test',
+  isLoopbackRedirect: false,
+  resource: { id: 'mcp', name: 'Hexactra agent tools' },
+  scopes: CONSENT_SCOPES.filter(([, , , , required]) => all || required).map(([scope, title, description, risk, required]) => ({ id: scope, title, description, risk, grantable: true, required, alreadyGranted: false })),
+  offlineAccess: all,
+  organizations: [],
+  expiresAt: iso(10 * 60_000),
+});
+
 // Connected AI apps (#464).
 const appLimits = { policyId: null, allowedPolicyIds: [], allowedDomains: ['shop.example.test'], maxConcurrentRuns: 2, dailyRunLimit: 50, dailyCostLimitUsd: 5, confirmPurchases: true, paused: false };
 const connectedApps = [
@@ -427,7 +459,7 @@ const connectedApps = [
     clientId: IDS.app, grantId: '99999998-9999-4999-8999-999999999999', name: 'chatgpt.com', displayName: 'ChatGPT', selfName: 'ChatGPT', host: 'chatgpt.com', logoUri: null, verified: true, removed: false,
     connectedAt: iso(-12 * 86_400_000), lastUsedAt: iso(-3_600_000),
     scopes: [
-      { id: 'runs:read', label: 'See runs', consent: 'See your runs, tasks, schedules and machines', risk: 'low' },
+      { id: 'runs:read', label: 'See runs', consent: 'See your runs and tasks', risk: 'low' },
       { id: 'runs:write', label: 'Delegate', consent: 'Give goals to your Hexactra agent, start and stop runs', risk: 'low' },
       { id: 'inbox:read', label: 'Inbox', consent: 'See questions your agent is waiting on', risk: 'low' },
       { id: 'browser:drive', label: 'Drive browser', consent: 'Control a browser on your machines directly, step by step', risk: 'elevated' },
@@ -851,6 +883,8 @@ export const RESPONSES = {
   'GET /agent-policies/model-tiers/effective': { policy: null, tiers: { fast: effectiveTier('provider-a:model-small'), standard: effectiveTier('provider-a:model-mid'), frontier: effectiveTier('provider-a:model-large-2026') } },
   'GET /fabric/connection': { url: 'http://fabric-control:8787', tokenSet: true, source: 'settings', updatedAt: iso(-86_400_000) },
   'GET /connected-apps': connectedApps,
+  'GET /oauth/requests/ui-consent-default': consentRequest('ui-consent-default', false),
+  'GET /oauth/requests/ui-consent-all': consentRequest('ui-consent-all', true),
   // Memories (#551): a person, an account suggested by the agent, a preference and an archived fact.
   'GET /memories': (url) => (url.searchParams.get('status') === 'all' ? memories : memories.filter((m) => m.status === 'active')),
   // Skills (#1008).

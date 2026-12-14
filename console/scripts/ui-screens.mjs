@@ -365,6 +365,9 @@ export const ROUTES = [
   ['admin-ai-app-limits', '/admin/settings/ai-app-limits'],
   // Outside the shell.
   ['activate', '/activate'],
+  // The consent page (#459): a client that asked for no scope (the default four, E64.20) and one that asked for every scope (mock only: the request ids are the fixtures').
+  ['oauth-consent-default', '/oauth/consent?request=ui-consent-default', { action: consentReady, mockOnly: true }],
+  ['oauth-consent-all', '/oauth/consent?request=ui-consent-all', { action: consentReady, mockOnly: true }],
   ['oauth-error', '/oauth/error?code=client_not_allowed&host=client.example.test', { signedOut: true }],
   ['login', '/login', { signedOut: true }],
   // Task parameters (#556): the form with three, a schedule's values, the run dialog, the form card, a run's Inputs.
@@ -528,6 +531,16 @@ async function openConnectionDetails(page) {
   await page.getByRole('button', { name: 'What it is used for' }).first().click({ timeout: 5_000 });
   await page.getByText('Recent activity').first().waitFor({ timeout: 5_000 });
   await page.waitForTimeout(500);
+}
+
+/**
+ * The consent page: wait until `Allow` is armed (it stays disabled for the first second), then scroll to the end, so that on a phone the
+ * sticky action bar is drawn where it rests below the scopes rather than over them in the full-page picture.
+ */
+async function consentReady(page) {
+  await page.getByRole('button', { name: 'Allow' }).and(page.locator(':enabled')).waitFor({ timeout: 5_000 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
 }
 
 /** `run-trace`: scroll through the page so every lazy picture loads, then back to the top. */
