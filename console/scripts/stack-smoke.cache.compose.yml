@@ -31,3 +31,9 @@ services:
         - "type=gha,scope=console-stack-fabric-host"
       cache_to:
         - "type=gha,scope=console-stack-fabric-host,mode=max"
+  voice-worker:
+    build:
+      cache_from:
+        - "type=gha,scope=console-stack-voice-worker"
+      cache_to:
+        - "type=gha,scope=console-stack-voice-worker,mode=max"

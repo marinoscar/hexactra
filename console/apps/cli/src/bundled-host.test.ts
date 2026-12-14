@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { needsAutoGenerate } from '@marinoscar/platform-cli/core';
 import { describe, expect, it } from 'vitest';
 
-import { bundledHostOff, bundledHostOn, bundledHostStatus, deploymentRoot, type Exec } from './bundled-host.js';
+import { bundledHostOff, bundledHostOn, bundledHostStatus, deploymentRoot, withBundledHost, type Exec } from './bundled-host.js';
 
 function deployment(env: string) {
   const apps = mkdtempSync(join(tmpdir(), 'bundled-host-'));
@@ -76,6 +76,18 @@ describe('hexactra deploy bundled-host', () => {
     const { root, dir, env } = deployment('POSTGRES_DB=hexactra');
     bundledHostOff({ exec: fakeDocker(dir, { fabricHost: false }).exec, log: () => undefined }, root);
     expect(env()).toBe('POSTGRES_DB=hexactra\nCOMPOSE_PROFILES=none\n');
+  });
+
+  it('keeps the other profiles: the voice worker stays on when the bundled host goes off or on (epic E64)', () => {
+    const { root, dir, env } = deployment('COMPOSE_PROFILES=bundled-host,voice-worker\n');
+    bundledHostOff({ exec: fakeDocker(dir, { fabricHost: false }).exec, log: () => undefined }, root);
+    expect(env()).toBe('COMPOSE_PROFILES=voice-worker\n');
+    expect(bundledHostStatus({ exec: fakeDocker(dir, { fabricHost: false }).exec, log: () => undefined }, root).setting).toBe('off');
+    bundledHostOn({ exec: fakeDocker(dir, { fabricHost: false }).exec, log: () => undefined }, root);
+    expect(env()).toBe('COMPOSE_PROFILES=bundled-host,voice-worker\n');
+    expect(withBundledHost('none', true)).toBe('bundled-host');
+    expect(withBundledHost(' voice-worker , none ', true)).toBe('bundled-host,voice-worker');
+    expect(withBundledHost('bundled-host', false)).toBe('none');
   });
 
   it('the choice survives deploy update: the generator only fills an empty value', () => {

@@ -65,6 +65,11 @@ never crosses the wire.
 | `PORT` (8080), `HOST` (0.0.0.0) | Where it listens. Reach it only from the console's network. |
 | `VOICE_WORKER_MAX_CALLS` (4) | Calls at once. |
 
+In the bundled stack the worker is the service `voice-worker` of `infra/compose/app.voice.compose.yml`, off until
+`voice-worker` is in `COMPOSE_PROFILES` (in `infra/compose/.env`, for example `bundled-host,voice-worker`); its variables are
+in `infra/compose/.env` (`hexactra deploy` generates `HEXACTRA_VOICE_WORKER_KEY`), and `hexactra deploy update` builds and
+starts it. It publishes no port.
+
 The console's side: Administration → Voice, LiveKit: `Worker address` (for example `http://voice-worker:8080`) and, when the worker
 cannot reach the console at its default address, `Console address for the worker` (default `http://api:3000`); the events route is
 `/api/internal/voice-calls/v1/<call>/events`, which nginx keeps off the public side (`/api/internal/`).

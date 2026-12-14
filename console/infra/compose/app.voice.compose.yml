@@ -1,0 +1,52 @@
+# =============================================================================
+# App overlay: the voice worker inside the console's stack (APP-OWNED)
+# =============================================================================
+# The voice worker (apps/voice-worker, epic E64) carries the agent's phone calls
+# through LiveKit for the LiveKit call engine. It is OFF unless you ask for it:
+# it runs, and its image is built, only with the profile `voice-worker` in
+# COMPOSE_PROFILES in infra/compose/.env (a comma-separated list: for example
+# `voice-worker`, or `bundled-host,voice-worker` with the bundled browser host).
+#
+# It publishes no port. The console API reaches it at http://voice-worker:8080
+# on app-network (Administration → Voice, LiveKit, "Worker address"), and it
+# calls the console back at http://api:3000, the default of "Console address
+# for the worker". Its events route is under /api/internal/, which nginx keeps
+# off the public side. It reaches LiveKit over the Internet (outbound only).
+#
+# Its key is HEXACTRA_VOICE_WORKER_KEY in .env: the same value goes into
+# Administration → Voice as LiveKit's key (the service credential
+# `voice.engine_livekit`). Without LIVEKIT_URL, LIVEKIT_API_KEY and
+# LIVEKIT_API_SECRET it starts, answers /health, reports `ready: false` and
+# refuses calls. Without a key it stops at start (`worker_key_missing`).
+# Configuration: apps/voice-worker/README.md, "Configuration".
+# =============================================================================
+
+services:
+  voice-worker:
+    profiles: ["voice-worker"]
+    build:
+      context: ../..
+      dockerfile: apps/voice-worker/Dockerfile
+      target: production
+    image: hexactra-voice-worker:local
+    restart: unless-stopped
+    # Time for the calls in progress to hang up cleanly on stop or update.
+    stop_grace_period: 30s
+    # No `:?` here: Compose interpolates a service even when its profile is off,
+    # so a required key would break every stack that does not run the worker.
+    environment:
+      HEXACTRA_VOICE_WORKER_KEY: ${HEXACTRA_VOICE_WORKER_KEY:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      VOICE_WORKER_MAX_CALLS: ${VOICE_WORKER_MAX_CALLS:-4}
+      PORT: "8080"
+      HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - app-network
