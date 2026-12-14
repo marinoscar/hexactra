@@ -8,9 +8,22 @@
 //
 // It records everything the worker gave the model (`modelMessages`: the instructions, every tool answer, every reply instruction) and
 // every act on the line, so a test can grep it.
+import { randomBytes } from 'node:crypto';
+
 import type { CallEvent } from '../contract';
-import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
+import { DialError, type DialRequest, type ListenGrant, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 import type { RecordingSink } from '../recording';
+
+/** One listener the fake let in (E64.13): the grant as the LiveKit adapter mints it (`listenVideoGrant`), and whether it was dropped. */
+export interface FakeListener {
+  grant: ListenGrant;
+  ttlSeconds: number;
+  canSubscribe: true;
+  canPublish: false;
+  canPublishData: false;
+  hidden: true;
+  dropped: boolean;
+}
 
 export interface FakeCall {
   request: DialRequest;
@@ -31,6 +44,8 @@ export interface FakeCall {
   recordingActs: ('start' | 'stop')[];
   /** Plays audio on the line: written to the recording sink when one is set (what a real adapter does with both parties). */
   audio(pcm: Buffer): void;
+  /** The listeners let in (E64.13). */
+  listeners: FakeListener[];
   hungUp: boolean;
   hungUpAt: number | null;
   /** Calls a tool as the model would, and records the answer the model reads. */
@@ -107,6 +122,7 @@ export class FakeMedia implements MediaAdapter {
       recordingSink: null,
       recordingActs: [],
       audio: (pcm) => fake.recordingSink?.write(pcm),
+      listeners: [],
       hungUp: false,
       hungUpAt: null,
       callTool: async (name, args) => {
@@ -151,6 +167,16 @@ export class FakeMedia implements MediaAdapter {
       setIdle: (idle) => {
         fake.idle.push(idle);
       },
+      listen: async (ttlSeconds) => {
+        // Shaped like a room token (three base64url parts); INVENTED, it opens nothing.
+        const part = () => randomBytes(18).toString('base64url');
+        const grant: ListenGrant = { url: 'wss://media.voice.example.test', token: `${part()}.${part()}.${part()}`, expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString() };
+        fake.listeners.push({ grant, ttlSeconds, canSubscribe: true, canPublish: false, canPublishData: false, hidden: true, dropped: false });
+        return grant;
+      },
+      dropListeners: async () => {
+        for (const l of fake.listeners) l.dropped = true;
+      },
       startRecording: async (sink) => {
         fake.recordingActs.push('start');
         if (this.recordingFails > 0) {
@@ -168,6 +194,8 @@ export class FakeMedia implements MediaAdapter {
       hangUp: async () => {
         if (!fake.hungUp) fake.hungUpAt = Date.now();
         fake.hungUp = true;
+        // Hanging up deletes the room: every listener goes with it.
+        for (const l of fake.listeners) l.dropped = true;
       },
     };
     return media;

@@ -107,6 +107,22 @@ describe('with record on', () => {
     expect(h.recordings.bytes().length).toBe(2000);
   });
 
+  it('a listener changes nothing in the recording; at the transfer point both the listeners and the recording stop', async () => {
+    const call = await answered({ record: true });
+    await until(() => call.recordingStarted);
+    call.audio(pcm(1200, 3));
+    expect((await h.post('/calls/call-1/listen', {})).status).toBe(200);
+    expect(call.listeners).toHaveLength(1);
+    expect(call.recordingActs).toEqual(['start']);
+    call.audio(pcm(800, 4));
+    expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(200);
+    await until(() => call.left);
+    expect(call.listeners.every((l) => l.dropped)).toBe(true);
+    expect(call.recordingActs).toEqual(['start', 'stop']);
+    expect(await h.recordings.waitForComplete()).toEqual({ note: 'joined' });
+    expect(h.recordings.bytes().length).toBe(2000);
+  });
+
   it('stops while the owner\'s phone rings, and records again when he does not answer, until the call ends', async () => {
     const call = await answered({ record: true });
     await until(() => call.recordingStarted);

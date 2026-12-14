@@ -96,3 +96,16 @@ export function extractGivenNumbers(texts: readonly string[]): string[] {
   }
   return out;
 }
+
+/** The mask character of the console's sensitive patterns (`MASK_CHAR`, packages/shared): the api pins the two equal. */
+const MASK = '•';
+
+/**
+ * A number as a step, a summary, a question or a log stores it (E64.24, #1576): `(•••) •••-0199`, the last 4 digits only. The same text as
+ * the call row's `toMasked` (`maskCallNumber`, apps/api/src/voice/calls/call-number.ts; a spec there pins the two equal). The full number
+ * is used only in memory for the call itself and never leaves the server in a step.
+ */
+export function maskNumber(e164: string): string {
+  const digits = String(e164).replace(/\D/g, '');
+  return `(${MASK}${MASK}${MASK}) ${MASK}${MASK}${MASK}-${digits.slice(-4).padStart(4, MASK)}`;
+}

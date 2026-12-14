@@ -7,6 +7,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createApp } from '../src/main';
 import { RunStopSignal } from '../src/runner/stop-signal';
+import { callNumberHash } from '../src/voice/calls/call-number';
 import type { CallEvent } from '../src/voice/voice.events';
 import { connectionKit, fakeFabric, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 import { fakeVoiceDeps, OWNER_PHONE_INSTRUCTIONS, type FakeVoice } from './support/fake-voice-deps';
@@ -17,6 +18,7 @@ const stamp = `${Date.now()}`;
 const stopSignals: RunStopSignal[] = [];
 const FINISH: Call = ['finish', { success: true, result: 'Done.' }];
 const NUMBER = '+15555550142';
+const MASKED = '(•••) •••-0142';
 const at = () => new Date().toISOString();
 
 beforeAll(async () => {
@@ -138,7 +140,8 @@ describe('the runner places a call (E64.10)', () => {
     const voice = fakeVoiceDeps(app);
     const run = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal: 'Call 555-555-0142 and ask about my order.', trigger: 'manual' } });
     await kit.prisma.runStep.create({
-      data: { runId: run.id, seq: 1, kind: 'action', action: 'phone_call', phase: 'intent', ok: true, summary: `about to call ${NUMBER}`, args: { to: NUMBER, gate: { category: 'phone_call', label: 'phone_call', host: NUMBER }, what: `call ${NUMBER}` } },
+      // As the tool writes it (E64.24): the number masked, the gate target its keyed hash.
+      data: { runId: run.id, seq: 1, kind: 'action', action: 'phone_call', phase: 'intent', ok: true, summary: `about to call ${MASKED}`, args: { to: MASKED, gate: { category: 'phone_call', label: 'phone_call', host: callNumberHash(NUMBER) }, what: `call ${MASKED}` } },
     });
     const call: Call = ['phone_call', callArgs('555-555-0142')];
     const model = scriptedModel([[call], [call, FINISH]]);
@@ -149,7 +152,7 @@ describe('the runner places a call (E64.10)', () => {
     expect((await kit.prisma.runStep.findFirstOrThrow({ where: { runId: run.id, seq: 1 } })).phase).toBe('unknown');
     expect(model.outputs[0]).toMatch(/^Asked the owner whether to call this number again/);
     const q = await kit.prisma.question.findFirstOrThrow({ where: { runId: run.id } });
-    expect(q.gate).toEqual({ category: 'phone_call', label: 'phone_call', host: NUMBER });
+    expect(q.gate).toEqual({ category: 'phone_call', label: 'phone_call', host: callNumberHash(NUMBER) });
     expect(q.handoffId).toBeNull();
     expect(q.prompt).toContain('unknown outcome');
     // The owner approves: exactly the next call to that number goes ahead, once.

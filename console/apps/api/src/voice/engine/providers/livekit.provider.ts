@@ -10,7 +10,9 @@
 //   hangUp      `POST /calls/<id>/hangup`, and the same hang-up piggybacked on every acknowledgement (in case that POST is lost).
 //   join        `POST /calls/<id>/join` with the owner's transfer number (the worker accepts only the brief's): 200 once the transfer
 //               started; the worker rings the owner 30 s and reports `owner_joined` (to `deps.inCall.ownerJoined`) or closes the call.
-//   listenLink  none yet (E64.13).
+//   listenLink  `POST /calls/<id>/listen` (E64.13): the worker, which alone holds the LiveKit project's key, mints a room token that
+//               can subscribe and cannot publish, hidden from the other participants, to connect within 2 minutes; the worker drops
+//               every listener at the transfer point of a Join and the room goes when the call ends. Returned once, kept nowhere.
 //   recording   when the brief says `record` (E64.19, #1522), the console's call recordings service decides (the run's `record_calls`)
 //               and gives a short-lived upload handle for that call's audio; the worker uploads the audio by it, never on the event line.
 //
@@ -25,7 +27,8 @@
 //   voice.engine.livekit.callbackUrl   the console's address as the worker reaches it; default `http://api:3000`            (optional)
 //
 // CAPABILITIES are PROVISIONAL: what the worker implements against the documented LiveKit API, not yet what a real call proved
-// (the spike E64.3, #1506, and the owner's first calls confirm or lower them). Listen is off until E64.13.
+// (the spike E64.3, #1506, and the owner's first calls confirm or lower them). Listen (E64.13) is on: a subscribe-only room token is the
+// documented way (the decision record's §11), not yet heard on a real call.
 import { randomBytes } from 'node:crypto';
 import { Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -41,7 +44,7 @@ import { VoiceError } from '../../voice.errors';
 import { guardCallEvents, type CallEvent, type HangUpReason } from '../../voice.events';
 import type { DiagnosticStage, VoiceSettingField } from '../../voice.provider';
 import { VoiceSettingsReader } from '../../voice-settings';
-import type { CallBrief, CallEngineDeps, CallEngineProvider, CallHandle } from '../call-engine-provider';
+import { LISTEN_CONNECT_SECONDS, type CallBrief, type CallEngineDeps, type CallEngineProvider, type CallHandle, type ListenAccess } from '../call-engine-provider';
 import { signWorkerRequest, VOICE_WORKER_EVENTS_PATH, VoiceWorkerLink, type WorkerCallChannel, type WorkerItem } from '../voice-worker-link';
 
 export const LIVEKIT_ENGINE_ID = 'livekit';
@@ -64,7 +67,7 @@ export const LIVEKIT_SETTING_FIELDS: readonly VoiceSettingField[] = [
 ];
 
 /** PROVISIONAL until the spike and the owner's first calls (see the header). */
-export const LIVEKIT_CAPABILITIES: EngineCapabilities = { telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: false };
+export const LIVEKIT_CAPABILITIES: EngineCapabilities = { telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: true };
 
 export const LIVEKIT_DIAGNOSTIC_CODES = ['NOT_CONFIGURED', 'WORKER_URL_MISSING', 'WORKER_UNREACHABLE', 'AUTH_REFUSED', 'LIVEKIT_NOT_CONFIGURED'] as const;
 type DiagnosticCode = (typeof LIVEKIT_DIAGNOSTIC_CODES)[number];
@@ -72,6 +75,24 @@ type DiagnosticCode = (typeof LIVEKIT_DIAGNOSTIC_CODES)[number];
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 16 * 1024;
 const DTMF = /^[0-9*#]{1,32}$/;
+/** A LiveKit server address the browser connects to. */
+const MEDIA_URL = /^wss?:\/\/[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:\d{1,5})?\/?$/;
+/** A room token: a JWT. */
+const JWT = /^[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,1024}$/;
+
+/** The worker's answer to `/listen`, checked: a media server address, a JWT and a time at most 2 minutes ahead; otherwise null. */
+export function parseListenAccess(body: string, now = Date.now()): ListenAccess | null {
+  let v: { url?: unknown; token?: unknown; expiresAt?: unknown };
+  try {
+    v = JSON.parse(body) as typeof v;
+  } catch {
+    return null;
+  }
+  if (typeof v?.url !== 'string' || !MEDIA_URL.test(v.url) || typeof v.token !== 'string' || !JWT.test(v.token) || typeof v.expiresAt !== 'string') return null;
+  const exp = Date.parse(v.expiresAt);
+  if (Number.isNaN(exp) || exp <= now || exp - now > (LISTEN_CONNECT_SECONDS + 5) * 1000) return null;
+  return { url: v.url, token: v.token, expiresAt: new Date(exp).toISOString() };
+}
 
 export interface LiveKitSettings {
   workerUrl: string | null;
@@ -369,7 +390,11 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         const res = await post('join', { number });
         if (res?.status !== 200) throw new VoiceError('CALL_FAILED', { reason: 'transfer_refused' });
       },
-      listenLink: () => null,
+      listenLink: async () => {
+        if (!this.capabilities.listen || hungUp) return null;
+        const res = await post('listen', {});
+        return res?.status === 200 ? parseListenAccess(res.body) : null;
+      },
       reported: () => ({ ...reported }),
     };
   }

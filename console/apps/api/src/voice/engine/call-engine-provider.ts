@@ -83,6 +83,19 @@ export interface CallEngineDeps {
   inCall?: InCallHooks;
 }
 
+/** How long a listen access may be used to connect (E64.13: 2 minutes). */
+export const LISTEN_CONNECT_SECONDS = 120;
+
+/** A listen-only access to one live call (E64.13). Secret-like: it is handed to the owner's browser once and kept nowhere. */
+export interface ListenAccess {
+  /** The engine's media server, as the browser connects to it (`wss://…`). */
+  url: string;
+  /** The access itself (for LiveKit, a room token: subscribe only, no publish, no data, hidden from the other participants). */
+  token: string;
+  /** Connect before this (ISO 8601). */
+  expiresAt: string;
+}
+
 /** One placed call. */
 export interface CallHandle {
   /** The call's events, ending with exactly one `ended` (`voice.events.ts`). Iterate once. */
@@ -95,8 +108,12 @@ export interface CallHandle {
    * a `follow_up` report and `ended(completed)`. Throws `VoiceError` when the engine cannot.
    */
   join(number: string): Promise<void>;
-  /** A short-lived link to listen in, or null when the engine offers none (E64.13). Never stored, never given to a model. */
-  listenLink(): string | null;
+  /**
+   * Listen in (E64.13, #1516): a short-lived, listen-only access to the call's audio, or null when the engine offers none, the call is
+   * not live or the owner took it (Join). For LiveKit, a room token that can subscribe and cannot publish, to connect within
+   * `LISTEN_CONNECT_SECONDS`. Never stored, never logged, never given to a model, a step, an export or MCP.
+   */
+  listenLink(): Promise<ListenAccess | null>;
   /** The facts `report` recorded so far (key → value as heard), when the engine collects them. */
   reported?(): Readonly<Record<string, string>>;
 }

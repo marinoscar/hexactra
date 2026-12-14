@@ -40,6 +40,18 @@ export interface MediaEvents {
   closed(how: MediaClose): void;
 }
 
+/**
+ * A listen-only access to one call's audio (Listen in, E64.13, #1516), for the owner's browser: it can hear, it cannot speak or send
+ * data, and the other participants do not see it. Valid `ttlSeconds` to connect. Handed to the console once; never logged, never kept.
+ */
+export interface ListenGrant {
+  /** The media server as the browser connects to it (`wss://…`). */
+  url: string;
+  token: string;
+  /** Connect before this (ISO 8601). */
+  expiresAt: string;
+}
+
 /** One live call's media. */
 export interface MediaCall {
   /** Says a fixed line (a closing line). Resolves when it was spoken, or rejects. */
@@ -59,6 +71,10 @@ export interface MediaCall {
   leave(): Promise<void>;
   /** On hold: the model is idle (no replies, lowest cost) but the line is still heard, to notice the end of the hold. */
   setIdle(idle: boolean): void;
+  /** Mints a listen-only access to the call (E64.13). Nothing is recorded by a listener. */
+  listen(ttlSeconds: number): Promise<ListenGrant>;
+  /** Drops every listener (the transfer point of a Join: the call is the owner's). Later listeners are the core's to refuse. */
+  dropListeners(): Promise<void>;
   /**
    * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true, and only after the announcement was
    * said): both parties mixed, as `CALL_AUDIO` says. Rejects when the adapter cannot record; the call goes on either way.

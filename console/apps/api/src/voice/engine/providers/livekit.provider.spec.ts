@@ -33,6 +33,7 @@ interface FakeCallLike {
   transfers: string[];
   left: boolean;
   hungUp: boolean;
+  listeners: { grant: { url: string; token: string; expiresAt: string }; canPublish: boolean; canSubscribe: boolean; hidden: boolean; dropped: boolean }[];
   callTool(name: string, args: unknown): Promise<string>;
   events: { answered(): void; turn(speaker: 'agent' | 'other', text: string): void; closed(how: string): void };
 }
@@ -199,13 +200,13 @@ describe('LiveKitCallEngineProvider: the conformance kit against the voice worke
   it('declares its id, credential, hosts, provisional capabilities and settings, and makes a valid combination with Telnyx and OpenAI', () => {
     const p = new LiveKitCallEngineProvider();
     expect({ id: p.id, label: p.label, credential: p.credential, hosts: [...p.hosts] }).toEqual({ id: 'livekit', label: 'LiveKit', credential: 'api_key', hosts: ['livekit.cloud'] });
-    expect(p.capabilities).toEqual({ telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: false });
+    expect(p.capabilities).toEqual({ telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: true });
     expect(p.settingFields.map((f) => [f.name, f.required])).toEqual([
       ['workerUrl', true],
       ['callbackUrl', false],
     ]);
     const lists = { telephony: () => [{ id: 'telnyx' }], voiceModels: () => [{ id: 'openai', languages: ['en', 'es'] }], engines: () => [p] } as never;
-    expect(validCombinations(lists)).toEqual([{ telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: true, listen: false }]);
+    expect(validCombinations(lists)).toEqual([{ telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: true, listen: true }]);
   });
 
   it('the worker\'s tool list and outcomes are the console\'s', () => {
@@ -309,6 +310,30 @@ describe('LiveKitCallEngineProvider: a call through the worker', () => {
     await all;
     expect(events[events.length - 1]).toMatchObject({ type: 'ended', outcome: 'transferred' });
     expect(JSON.stringify(events)).not.toContain('lilac-otter');
+  });
+
+  it('Listen in (E64.13): the worker mints a listen-only access; none after the owner joined; none after the end; nothing in a log or an event', async () => {
+    r = await rig();
+    const handle = await r.provider().placeCall(brief(), deps());
+    const events: CallEvent[] = [];
+    const all = (async () => {
+      for await (const e of handle.events) events.push(e);
+    })();
+    await until(() => r.media.dials === 1);
+    const call = r.media.lastCall;
+    call.events.answered();
+    const a = await handle.listenLink();
+    expect(a).toEqual(call.listeners[0]!.grant);
+    expect(call.listeners[0]).toMatchObject({ canSubscribe: true, canPublish: false, hidden: true, dropped: false });
+    await handle.join('+15555550199');
+    await until(() => call.left);
+    expect(call.listeners[0]!.dropped).toBe(true);
+    expect(await handle.listenLink()).toBeNull();
+    await handle.hangUp('owner');
+    await all;
+    expect(await handle.listenLink()).toBeNull();
+    expect(call.listeners).toHaveLength(1);
+    expect(r.logger.lines.join('\n') + JSON.stringify(events)).not.toContain(a!.token);
   });
 
   it('the run\'s Stop hangs the worker\'s call up', async () => {

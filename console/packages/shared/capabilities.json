@@ -790,6 +790,25 @@
       }
     },
     {
+      "id": "runs.calls.listen",
+      "description": "Listen in to a call under way (epic E64, E64.13 #1516): a listen-only access to the call's audio, valid 2 minutes to connect, for the owner's browser; it cannot speak, nothing is recorded, it stops when the call ends or the owner joins it, and each start is audited. Owner-only",
+      "rest": [
+        "POST /api/runs/{id}/calls/{callId}/listen"
+      ],
+      "cli": {
+        "none": "Listening is a person hearing a call in a browser: a terminal plays no audio"
+      },
+      "mcp": {
+        "none": "Deliberate: no MCP tool returns a listen access or listens to a call (epic E64, \"One MCP endpoint\")"
+      },
+      "tui": {
+        "none": "A terminal plays no audio"
+      },
+      "web": {
+        "none": "The ListenIn player (apps/web/src/components/ListenIn.tsx) is placed by the live call controls on the run page (E64.18, #1521)"
+      }
+    },
+    {
       "id": "runs.viewer",
       "description": "Watch or take over a run's browser",
       "rest": [
