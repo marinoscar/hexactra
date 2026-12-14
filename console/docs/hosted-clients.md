@@ -194,6 +194,7 @@ Every run the app starts shows **Started by** with the app's name in your consol
 | "Tool timed out" or the chat stops waiting | A call waited longer than the client allows. OAuth calls wait at most 200 s and answer by 220 s; the run keeps going. | Ask "How is my Hexactra run doing?": the app calls `run_wait` again. |
 | A refusal saying the app is paused, a limit, or "AI app limits are turned off" | The app is paused, reached a per-app limit, or a kill switch is on. | Settings → AI apps → the app; Administration → AI app limits. |
 | The run card does not render | The client or the plan does not support MCP Apps (Claude Code never does), or it cached an older card. | The text answer is the same information. Remove and re-add the connector to refresh a cached card. |
+| ChatGPT shows "Couldn't open <tool name>" next to a Hexactra call | ChatGPT could not show the run card. Consoles before the #1543 fix sent a card ChatGPT never opened; ChatGPT also caches the card and the tools' metadata from when you connected. | Update the console, then ChatGPT → **Plugins** → Hexactra → **Settings** → **Refresh tools**. The tool call itself worked: ask "How is my Hexactra run doing?" for the result. |
 | A code or password is requested | Secrets are never answered in a chat. | Open the link the app gives you (your console's Inbox) and type it there. |
 
 ## What CI checks
