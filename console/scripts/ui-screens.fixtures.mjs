@@ -1619,13 +1619,22 @@ const voiceTelnyx = {
     { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: '^\\d{1,30}$', maxLength: 30, required: false, placeholder: null, value: null },
   ],
 };
-const voiceOpenAi = { kind: 'voice_model', id: 'openai', label: 'OpenAI', credential: 'ai_service', hosts: ['api.openai.com'], keyRef: null, defaultEstimatedCostPerMinuteUsd: 0.05, costPerMinuteUsd: null, fields: [] };
+const voiceOpenAi = {
+  kind: 'voice_model', id: 'openai', label: 'OpenAI', credential: 'ai_service', hosts: ['api.openai.com'], keyRef: { service: 'voice', name: 'voice_model_openai' },
+  defaultEstimatedCostPerMinuteUsd: 0.05, costPerMinuteUsd: null,
+  fields: [
+    { name: 'model', label: 'Model', help: 'The OpenAI live voice model. Empty: the default.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: 'gpt-live-1.1', value: null },
+    { name: 'voice', label: 'Voice', help: 'The voice the agent speaks with. Empty: the default.', pattern: '^[a-z][a-z0-9_-]{0,39}$', maxLength: 40, required: false, placeholder: 'marin', value: null },
+    { name: 'responsesModel', label: 'Tools model', help: 'The model the in-call tools run under. Empty: the call engine decides.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: null, value: null },
+    { name: 'standbyCostPerMinuteUsd', label: 'Standby price per minute (USD)', help: 'Your price per standby minute, for the cost estimate. Empty: unknown.', pattern: '^\\d{1,6}(\\.\\d{1,8})?$', maxLength: 15, required: false, placeholder: null, value: null },
+  ],
+};
 const voiceLiveKit = { kind: 'engine', id: 'livekit', label: 'LiveKit', credential: 'api_key', hosts: ['livekit.example.test'], keyRef: { service: 'voice', name: 'engine_livekit' }, defaultEstimatedCostPerMinuteUsd: null, costPerMinuteUsd: null, fields: [] };
 const voiceCombo = { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: false, listen: true };
 const voiceAdmin = (_url, _body, referer) =>
   /state=ready/.test(referer ?? '')
     ? { enabled: true, available: true, combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' }, combinationValid: true, combinations: [voiceCombo], providers: [voiceTelnyx, voiceOpenAi, voiceLiveKit] }
-    : { enabled: false, available: false, combination: null, combinationValid: false, combinations: [], providers: [voiceTelnyx] };
+    : { enabled: false, available: false, combination: null, combinationValid: false, combinations: [], providers: [voiceTelnyx, voiceOpenAi] };
 const voiceReport = diagReport({ kind: 'voice', id: 'chain' }, 'warn', [
   { id: 'voice_on', status: 'pass', code: null, remedy: null, ms: 1 },
   { id: 'phone', status: 'pass', code: null, remedy: null, ms: 0 },
