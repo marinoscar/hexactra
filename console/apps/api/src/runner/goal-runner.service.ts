@@ -47,6 +47,7 @@ import { RunAgentModeService } from '../decision-model/run-agent-mode.service';
 import { DecisionGateService } from '../decision-model/decision-gate.service';
 import { bindPhoneCallsCheck } from '../mcp/mcp.capabilities.service';
 import { CallsService } from '../voice/calls/calls.service';
+import { LiveCalls } from '../voice/calls/live-calls';
 import { VoiceCredentials } from '../voice/voice.auth';
 import { VoiceProviderRegistry } from '../voice/voice.registry';
 import { VoiceSettingsService } from '../voice/voice-settings.service';
@@ -118,8 +119,11 @@ export class GoalRunnerService implements OnModuleInit, OnModuleDestroy {
     @Optional() public decisionGate?: DecisionGateService,
     /** The phone (E64.10): absent without the voice module, and then no run is offered `phone_call`. */
     @Optional() voiceSettings?: VoiceSettingsService, @Optional() voiceRegistry?: VoiceProviderRegistry, @Optional() voiceCredentials?: VoiceCredentials, @Optional() calls?: CallsService,
+    /** The calls under way, for the run page's Join (E64.12). */
+    @Optional() liveCalls?: LiveCalls,
   ) {
     this.voice = voiceDepsOf(voiceSettings, voiceRegistry, voiceCredentials, calls);
+    if (this.voice && liveCalls) this.voice.live = liveCalls;
   }
 
   /** The phone's collaborators (a test sets its own fakes). */

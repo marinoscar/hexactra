@@ -6,6 +6,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { RunVoiceDeps } from '../../src/runner/host/deps';
 import { SecretBytes } from '../../src/secrets/secrets-provider.port';
 import { CallsService } from '../../src/voice/calls/calls.service';
+import { LiveCalls } from '../../src/voice/calls/live-calls';
 import { FakeCallEngine } from '../../src/voice/testing/fake-call-engine';
 import { FakeTelephony } from '../../src/voice/testing/fake-telephony';
 import { FakeVoiceModel } from '../../src/voice/testing/fake-voice-model';
@@ -18,6 +19,8 @@ export interface FakeVoice {
   engine: FakeCallEngine;
   /** The owner's Phone switch (on by default). */
   setPhone(on: boolean): void;
+  /** The owner's transfer number (Settings → Phone; none by default) and out-of-brief setting (E64.12). */
+  setTransfer(number: string | null, onOutOfBrief?: 'transfer' | 'call_back'): void;
 }
 
 export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: RunVoiceDeps['calls']) => RunVoiceDeps['calls']): FakeVoice {
@@ -26,6 +29,8 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
   const model = new FakeVoiceModel();
   const combination = { telephony: telephony.id, voiceModel: model.id, engine: engine.id };
   let phone = true;
+  let transferNumber: string | null = null;
+  let onOutOfBrief: 'transfer' | 'call_back' = 'transfer';
   const real = app.get(CallsService);
   const calls: RunVoiceDeps['calls'] = {
     start: (i) => real.start(i),
@@ -38,13 +43,23 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
     settings: {
       system: async () => ({ enabled: true, combination, telephony: {}, voice_model: {}, engine: {} }),
       combinationValid: () => true,
-      userSettings: async () => ({ enabled: phone, instructions: OWNER_PHONE_INSTRUCTIONS, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' }) as never,
-      forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, instructionsByLanguage: { en: OWNER_PHONE_INSTRUCTIONS, es: OWNER_PHONE_INSTRUCTIONS }, transferNumber: null, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' }) as never,
+      userSettings: async () => ({ enabled: phone, instructions: OWNER_PHONE_INSTRUCTIONS, transferNumber, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief }) as never,
+      forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, instructionsByLanguage: { en: OWNER_PHONE_INSTRUCTIONS, es: OWNER_PHONE_INSTRUCTIONS }, transferNumber, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief }) as never,
       costPerMinuteOf: async () => null,
     },
     registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },
     credentials: { resolve: async () => SecretBytes.from('fake-voice-key') },
     calls: wrapCalls ? wrapCalls(calls) : calls,
+    // The app's own registry, so the run's calls routes (Join, E64.12) reach the calls this runner places.
+    live: app.get(LiveCalls),
   };
-  return { deps, engine, setPhone: (on) => void (phone = on) };
+  return {
+    deps,
+    engine,
+    setPhone: (on) => void (phone = on),
+    setTransfer: (n, o = 'transfer') => {
+      transferNumber = n;
+      onOutOfBrief = o;
+    },
+  };
 }

@@ -2,6 +2,10 @@
 // either the line stays open until `hangUp` or Stop (`'open'`, the default) or the connection drops (`'drop'`). Calls without a
 // script ring and stay open. Its events pass through `guardCallEvents`, like a real engine's. INVENTED data. It passes
 // `runCallEngineConformance`.
+//
+// Join (E64.12) plays what the worker does: `transferring`, then, as `ownerAnswers` says, the owner answers (`inCall.ownerJoined`, then the
+// call ends `transferred`: the owner's own conversation is not modelled) or does not (`inCall.reported('follow_up', 'owner to call back')`,
+// then the call ends `completed`). `ownerAnswers = 'hold'` leaves the owner's phone ringing until `answerJoin(true|false)`.
 import type { CallBrief, CallEngineDeps, CallEngineProvider, CallHandle } from '../engine/call-engine-provider';
 import type { VoiceAuth } from '../voice.auth';
 import type { EngineCapabilities } from '../voice.capabilities';
@@ -22,6 +26,8 @@ export interface FakePlacedCall {
   voiceModel: string;
   hungUp: HangUpReason | null;
   joined: string[];
+  /** The console's in-call hooks, as the engine was given them (a test plays the model's `transfer_to_owner`). */
+  inCall: CallEngineDeps['inCall'];
 }
 
 const at = () => new Date().toISOString();
@@ -32,6 +38,20 @@ export class FakeCallEngine implements CallEngineProvider {
   readonly calls: FakePlacedCall[] = [];
   private scripts: FakeCallScript[] = [];
   private failures: VoiceErrorCode[] = [];
+  /** How the owner's phone answers a Join: at once, never (`no_answer`), or when a test says (`hold`, then `answerJoin`). */
+  ownerAnswers: 'answer' | 'no_answer' | 'hold' = 'answer';
+  /** Events a careless engine sends after the owner joined (a test proves the console keeps none of them). */
+  afterJoin: CallEvent[] = [];
+  /** The next `join` throws this (the engine refused the transfer). */
+  joinFailure: VoiceErrorCode | null = null;
+  private ringing: ((answered: boolean) => void) | null = null;
+
+  /** A held Join: the owner answers (`true`) or the ring times out (`false`). */
+  answerJoin(answered: boolean): void {
+    const r = this.ringing;
+    this.ringing = null;
+    r?.(answered);
+  }
 
   constructor(
     readonly id = 'fake_engine',
@@ -62,10 +82,18 @@ export class FakeCallEngine implements CallEngineProvider {
     const fail = this.failures.shift();
     if (fail) throw new VoiceError(fail);
     const script = this.scripts.shift() ?? { events: [{ type: 'status', status: 'dialing', at: at() }, { type: 'status', status: 'ringing', at: at() }], end: 'open' };
-    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [] };
+    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [], inCall: deps.inCall };
     this.calls.push(call);
 
     let wake: (() => void) | null = null;
+    /** Events of a Join, played after the script; `end` closes the call with that outcome. */
+    const injected: CallEvent[] = [];
+    let endWith: 'transferred' | 'completed' | null = null;
+    const inject = (evs: CallEvent[], end: 'transferred' | 'completed' | null = null) => {
+      injected.push(...evs);
+      endWith ??= end;
+      wake?.();
+    };
     const hangUp = async (reason: HangUpReason) => {
       if (call.hungUp) return;
       call.hungUp = reason;
@@ -81,10 +109,19 @@ export class FakeCallEngine implements CallEngineProvider {
           await Promise.resolve();
           yield ev;
         }
-        if (script.end === 'drop' && !call.hungUp) return;
-        if (!call.hungUp) await new Promise<void>((resolve) => (wake = resolve));
+        if (script.end === 'drop' && !call.hungUp && !injected.length) return;
+        for (;;) {
+          while (injected.length && !call.hungUp) {
+            await Promise.resolve();
+            yield injected.shift()!;
+          }
+          if (call.hungUp || endWith) break;
+          await new Promise<void>((resolve) => (wake = resolve));
+          wake = null;
+        }
         yield { type: 'status', status: 'ended', at: at() };
-        yield { type: 'ended', outcome: call.hungUp === 'stopped' ? 'stopped' : 'completed', at: at() };
+        const outcome = call.hungUp === 'stopped' ? 'stopped' : (endWith ?? 'completed');
+        yield { type: 'ended', outcome, at: at() };
       } finally {
         deps.signal.removeEventListener('abort', onStop);
       }
@@ -97,7 +134,28 @@ export class FakeCallEngine implements CallEngineProvider {
       join: async (number: string) => {
         if (!caps.transfer) throw new VoiceError('CALL_FAILED', { reason: 'no_transfer' });
         if (!E164_PATTERN.test(number)) throw new VoiceError('NUMBER_REFUSED');
+        const refused = this.joinFailure;
+        this.joinFailure = null;
+        if (refused) throw new VoiceError(refused);
         call.joined.push(number);
+        inject([{ type: 'status', status: 'transferring', at: at() }]);
+        const settle = (answered: boolean) => {
+          if (call.hungUp) return;
+          // In order with the events: the owner joins once `transferring` was yielded.
+          void (async () => {
+            while (injected.length) await new Promise((r) => setImmediate(r));
+            if (answered) {
+              deps.inCall?.ownerJoined?.();
+              inject([...this.afterJoin], 'transferred');
+            } else {
+              deps.inCall?.reported?.('follow_up', 'owner to call back');
+              inject([], 'completed');
+            }
+          })();
+        };
+        if (this.ownerAnswers === 'answer') settle(true);
+        else if (this.ownerAnswers === 'no_answer') settle(false);
+        else this.ringing = settle;
       },
       listenLink: () => (caps.listen ? `https://${this.hosts[0]!}/listen/${encodeURIComponent(brief.callId)}` : null),
     };
