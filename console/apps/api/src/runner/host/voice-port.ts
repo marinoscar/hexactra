@@ -232,7 +232,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
     } catch (e) {
       return refusedByEngine(v, c, callId, e);
     }
-    join.attach(handle);
+    join.attach(handle, engine.capabilities.listen);
     try {
       return await follow(v, c, handle, callId, signal, reported, join);
     } finally {

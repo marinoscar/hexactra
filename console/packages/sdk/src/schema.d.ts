@@ -9374,6 +9374,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/calls/{callId}/listen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Listen in: hear a call under way without joining it
+         * @description Owner only (E64.13). A listen-only access to the call's audio: it can hear, it cannot speak, and the other party is not told anything changed. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Nothing is recorded by listening. Each start is audited (`runs.call_listened`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE` or `CALL_LISTEN_UNAVAILABLE` (the call engine offers no Listen in, or the owner joined the call).
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        post: operations["runCalls_listen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}/calls/{callId}/join": {
         parameters: {
             query?: never;
@@ -12421,6 +12443,7 @@ export interface components {
              * @example CALL_NO_TRANSFER_NUMBER
              * @example CALL_TRANSFER_UNAVAILABLE
              * @example CALL_ALREADY_JOINED
+             * @example CALL_LISTEN_UNAVAILABLE
              * @example VOICE_PROVIDER_UNKNOWN
              * @example VOICE_COMBINATION_INVALID
              * @example VOICE_SETTING_INVALID
@@ -27777,8 +27800,16 @@ export interface components {
                 /** @description The owner answered: the call is his */
                 joined: boolean;
             } | null;
-            /** @description Listen in is offered (E64.13) */
+            /** @description Listen in is offered (E64.13): the engine can, the call is live and the owner has not joined it */
             listen: boolean;
+        };
+        ListenAccessDto: {
+            /** @description The call engine's media server, as the browser connects to it (`wss://…`) */
+            url: string;
+            /** @description A listen-only access to this call: it can hear, it cannot speak. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Keep it nowhere */
+            token: string;
+            /** @description Connect before this */
+            expiresAt: string;
         };
         JoinStartedDto: {
             /**
@@ -62993,6 +63024,57 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["LiveCallDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCalls_listen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ListenAccessDto"];
                     };
                 };
             };
