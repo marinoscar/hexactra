@@ -8,6 +8,7 @@ import { fetchTransport, type Transport } from './console-link';
 import { CALL_ID, hangupSchema, joinSchema, listenSchema, secretSchema, startCallSchema } from './contract';
 import { JsonLogger, type Logger } from './log';
 import type { MediaAdapter } from './media';
+import { fetchRecordingTransport, type RecordingTransport } from './recording';
 import { verifySignature } from './signing';
 
 export interface WorkerOptions {
@@ -16,6 +17,8 @@ export interface WorkerOptions {
   key: Buffer;
   logger?: Logger;
   transport?: Transport;
+  /** How call audio is uploaded (E64.19); `fetch` by default. */
+  recordingTransport?: RecordingTransport;
   timings?: Partial<CallTimings>;
   /** The most calls at once; more is 503 `busy`. */
   maxCalls?: number;
@@ -94,7 +97,7 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
       if (!opts.media.ready()) return send(res, 503, { code: 'not_configured' });
       seen.add(r.callId);
       if (seen.size > rememberIds) seen.delete(seen.values().next().value!);
-      const call = new CallSession(r, opts.media, transport, logger, timings);
+      const call = new CallSession(r, opts.media, transport, logger, timings, opts.recordingTransport ?? fetchRecordingTransport);
       calls.set(r.callId, call);
       send(res, 202, { callId: r.callId });
       logger.log('info', 'call_accepted', { record: r.brief.record, language: r.brief.language });

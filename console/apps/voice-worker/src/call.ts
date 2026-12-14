@@ -24,6 +24,11 @@
 // The model gets the five fixed in-call tools and nothing else (`IN_CALL_TOOL_NAMES`). `send_dtmf_secret` asks the console for the
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
+//
+// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. The fixed recording
+// line (`FIXED_LINES[language].recording`, `lines.ts`) is the call's first agent turn and is said before anything is recorded; if it
+// cannot be said, nothing is. The recording stops at the transfer point of a Join and at the end. A recorder error never changes the
+// call (`recording.ts`).
 import { randomUUID } from 'node:crypto';
 
 import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
@@ -50,9 +55,10 @@ import {
 import { maskKeypadRuns } from './digits';
 import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
-import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import { CLOSING_LINES, FIXED_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
 import { DialError, type ListenGrant, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
+import { CallRecorder, fetchRecordingTransport, type RecorderOptions, type RecordingTransport } from './recording';
 
 export interface CallTimings {
   /** One "minute" of the brief's limits, in ms (tests shrink it). */
@@ -65,6 +71,7 @@ export interface CallTimings {
   /** How long the owner's phone rings on a transfer before the agent says the owner will call back (E64.12: 30 s). */
   transferTimeoutMs: number;
   link: Partial<ConsoleLinkOptions>;
+  recorder?: Partial<RecorderOptions>;
 }
 
 export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, link: {} };
@@ -113,6 +120,10 @@ export class CallSession {
   private secretWaits = new Map<string, { resolve: (digits: Buffer | 'not_keypad' | null) => void; timer: NodeJS.Timeout }>();
   private endedPromise: Promise<void>;
   private resolveEnded!: () => void;
+  private recorder: CallRecorder | null = null;
+  /** While the recording line is said, the media's own echo of it is not a turn (the core sent the fixed text). */
+  private announcing = false;
+  private recordingDone: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly req: StartCallRequest,
@@ -120,6 +131,7 @@ export class CallSession {
     transport: Transport,
     private readonly logger: Logger,
     private readonly timings: CallTimings = DEFAULT_TIMINGS,
+    private readonly recordingTransport: RecordingTransport = fetchRecordingTransport,
   ) {
     this.callId = req.callId;
     this.language = req.brief.language;
@@ -156,6 +168,7 @@ export class CallSession {
   async whenDelivered(): Promise<void> {
     await this.endedPromise;
     await this.link.drained();
+    await this.recordingDone;
   }
 
   /** The tools given to the model: the console's definitions, kept only when on the fixed list, once each. */
@@ -255,9 +268,52 @@ export class CallSession {
     this.clear('ring');
     this.setStatus('answered');
     this.timer('call', this.req.brief.limits.maxMinutes * this.timings.minuteMs, () => void this.end('completed', { line: 'call_limit' }));
-    // Recording is off unless the owner switched it on for this call (the bytes are E64.19's).
-    if (this.req.brief.record && this.media) await this.safe(() => this.media!.startRecording());
+    // Recording is off unless the owner switched it on for this call: then the announcement comes first.
+    if (this.req.brief.record && this.media) await this.beginRecording(this.media);
     if (this.pendingJoin) void this.doJoin(this.pendingJoin);
+  }
+
+  /** Resolves true when `fn` resolved within `ms`. Never rejects. */
+  private async within(fn: () => Promise<void>, ms: number): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([fn().then(() => true), new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), ms)))]);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The announcement, then the recording. Nothing here can change the call. */
+  private async beginRecording(media: MediaCall): Promise<void> {
+    const handle = this.req.console.recording;
+    if (!handle) {
+      this.logger.log('warn', 'recording_no_handle', {});
+      return;
+    }
+    const recorder = new CallRecorder(handle, this.recordingTransport, this.logger, this.timings.recorder);
+    this.recorder = recorder;
+    const line = FIXED_LINES[this.language].recording;
+    this.announcing = true;
+    this.emit({ type: 'turn', speaker: 'agent', text: line, at: at() });
+    const said = await this.within(() => media.say(line), this.timings.sayTimeoutMs);
+    this.announcing = false;
+    // The call ended, or a Join began, while the line was said: `end` or the transfer takes the recorder from here.
+    if (this.ended || this.joining || this.transferred) return;
+    if (!said) {
+      this.logger.log('warn', 'recording_not_announced', {});
+      this.recordingDone = recorder.stop('announcement_failed');
+      this.recorder = null;
+      return;
+    }
+    if (!(await this.within(() => media.startRecording(recorder), 5_000))) {
+      this.logger.log('warn', 'recording_not_available', {});
+      this.recordingDone = recorder.stop('not_available');
+      this.recorder = null;
+      return;
+    }
+    this.logger.log('info', 'recording_started', {});
   }
 
   /**
@@ -272,6 +328,7 @@ export class CallSession {
 
   private onTurn(speaker: 'agent' | 'other', raw: string): void {
     if (this.ended || this.transferred || typeof raw !== 'string') return;
+    if (speaker === 'agent' && this.announcing) return;
     const text = cap(this.scrub(raw).trim(), TURN_TEXT_MAX);
     if (!text) return;
     // While the owner's phone rings the call stays `transferring`: the turns are kept, the status is not changed by them.
@@ -466,6 +523,9 @@ export class CallSession {
     await this.safe(() => media.say(transferLine(this.language, this.req.brief.ownerName)), this.timings.sayTimeoutMs);
     if (this.ended) return;
     media.setIdle(true);
+    // The recording stops at the transfer point: the owner's part of the call is never recorded.
+    const recorder = this.recorder;
+    if (recorder) await this.safe(() => media.stopRecording());
     let answered = false;
     try {
       // The ring timer is one of the call's timers: the end of the call clears it.
@@ -484,6 +544,11 @@ export class CallSession {
       this.joining = false;
       this.logger.log('info', 'transfer_not_answered', {});
       media.setIdle(false);
+      // The agent is back on the line: so is the recording, until the call ends.
+      if (recorder && !(await this.within(() => media.startRecording(recorder), 5_000))) {
+        this.recordingDone = recorder.stop('recorder_error');
+        this.recorder = null;
+      }
       if (this.reports < REPORTS_MAX) {
         this.reports += 1;
         this.link.send({ kind: 'report', key: FOLLOW_UP_REPORT.key, value: FOLLOW_UP_REPORT.value });
@@ -491,7 +556,11 @@ export class CallSession {
       await this.end('completed', { line: 'owner_no_answer' });
       return;
     }
-    // From here the call is the owner's: no listener, no transcript, no model, no limit of ours (the owner hangs up when he is done).
+    if (recorder) {
+      this.recordingDone = recorder.stop('joined');
+      this.recorder = null;
+    }
+    // From here the call is the owner's: no listener, no recording, no transcript, no model, no limit of ours (the owner hangs up when he is done).
     this.transferred = true;
     await this.safe(() => media.dropListeners());
     this.joining = false;
@@ -544,7 +613,13 @@ export class CallSession {
     const media = this.media;
     if (media) {
       if (opts.line && this.answered && !this.transferred) await this.safe(() => media.say(CLOSING_LINES[this.language][opts.line!]), this.timings.sayTimeoutMs);
+      if (this.recorder) await this.safe(() => media.stopRecording());
       await this.safe(() => media.hangUp());
+    }
+    if (this.recorder) {
+      // The upload finishes after the call: it never holds up `ended`.
+      this.recordingDone = this.recorder.stop(null);
+      this.recorder = null;
     }
     this.status = 'ended';
     this.emit({ type: 'status', status: 'ended', at: at() });

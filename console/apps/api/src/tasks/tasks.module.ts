@@ -65,6 +65,11 @@ function runArtifactStore(): { imports: DynamicModule['imports']; providers: Pro
             return { bytes: Buffer.concat(chunks), contentType: key.endsWith('.png') ? 'image/png' : 'image/jpeg' };
           },
           delete: (key) => provider.delete(key),
+          // Streamed both ways (call audio, E64.19): the upload sends the body as it arrives, the download is the provider's stream.
+          putStream: async (key, body, contentType, contentLength) => {
+            await provider.upload(key, body, { mimeType: contentType, ...(contentLength !== undefined ? { contentLength } : {}) });
+          },
+          getStream: async (key) => ((await provider.exists(key)) ? provider.download(key) : null),
         }),
         inject: [storage.STORAGE_PROVIDER],
       },

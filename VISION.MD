@@ -1,6 +1,6 @@
 # Hexactra — Product Vision and Technical Architecture
 
-> **Status:** Foundational vision and proposed architecture (not a statement of shipped capabilities). Section 28 (phone calls) is a proposal: nothing in it is built yet. Sections 26 and 27, and the status notes in Sections 6.1, 11, 12.2, 14, 15.3, 17 and 18, record what is implemented in this repository; implemented does not mean proven on a deployed stack.  
+> **Status:** Foundational vision and proposed architecture (not a statement of shipped capabilities). Section 28 (phone calls) is built and tested against fakes; no real call has been placed yet. Sections 26 and 27, and the status notes in Sections 6.1, 11, 12.2, 14, 15.3, 17 and 18, record what is implemented in this repository; implemented does not mean proven on a deployed stack.  
 > **Repository:** https://github.com/marinoscar/hexactra  
 > **Document version:** 1.3  
 > **Date:** December 14, 2026  
@@ -11,7 +11,7 @@
 
 ## 1. Executive summary
 
-**Hexactra acts as you.** It uses your browser, your accounts, your files and, once epic E64 (#1503) lands, your phone, the way you would, under your control, from any AI assistant. It is the owner's **digital self**: one agent with the owner's tools and the owner's powers (Section 27), which the owner reaches in three ways: from an outside AI assistant over MCP (the main way in), from the console (the control room, where the owner watches, takes over, answers and sets things up), and from the API, SDK and CLI. Its capabilities are, in this order: the browser; the owner's accounts (mail, calendar, Drive and the MCP tools the owner adds); files; web search; and the phone (planned, epic E64, Section 28).
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone (epic E64, #1503; not yet proven on a real call), the way you would, under your control, from any AI assistant. It is the owner's **digital self**: one agent with the owner's tools and the owner's powers (Section 27), which the owner reaches in three ways: from an outside AI assistant over MCP (the main way in), from the console (the control room, where the owner watches, takes over, answers and sets things up), and from the API, SDK and CLI. Its capabilities are, in this order: the browser; the owner's accounts (mail, calendar, Drive and the MCP tools the owner adds); files; web search; and the phone (epic E64, Section 28).
 
 Underneath, **Hexactra is a portable, self-hostable computer-use runtime that allows authorized AI agents to operate real applications through the same graphical interfaces that humans use.** It exposes a consistent control surface through an HTTP API, an SDK, a CLI, and Model Context Protocol (MCP). It runs persistent graphical browser sessions on remote hosts, even when nobody is logged into the host operating system, while keeping human operators in control of access, authentication, and high-impact actions.
 
@@ -25,7 +25,7 @@ Hexactra includes **OpenTelemetry** instrumentation from the beginning for distr
 
 ### One-sentence promise
 
-> Hexactra acts as you: it does your work with your browser, your accounts, your files and (planned) your phone, the way you would, handed over from any AI assistant, with you in control of every point where you need to be.
+> Hexactra acts as you: it does your work with your browser, your accounts, your files and your phone, the way you would, handed over from any AI assistant, with you in control of every point where you need to be.
 
 ## 2. The problem
 
@@ -65,7 +65,7 @@ The product goal leads: **Hexactra acts as its owner** (goals 18 to 20 below). G
 15. **Standalone extension:** native Side Panel chat, model/provider configuration, and real browser-control tools without a daemon for ordinary browser interactions.
 16. **OpenAI-compatible models:** custom API base URL, API key, model ID, optional inference parameters, and capability-based interoperability with cloud or self-hosted providers.
 17. **Remote session startup:** a remote API/MCP/CLI caller can cause a boot-time Linux daemon to launch visible Chrome using a specified persistent profile even when nobody is logged into the host.
-18. **Acts as the owner:** one agent that uses the owner's browser, accounts (mail, calendar, Drive, added MCP tools), files, web search and, planned in epic E64 (Section 28), phone, choosing the capability the job needs (Section 27).
+18. **Acts as the owner:** one agent that uses the owner's browser, accounts (mail, calendar, Drive, added MCP tools), files, web search and phone (epic E64, Section 28), choosing the capability the job needs (Section 27).
 19. **MCP is a first-class way in:** handing a goal to Hexactra from an outside AI assistant (ChatGPT, Claude, any MCP client) works as well as starting it in the console, and the console shows and controls that run.
 20. **The console is the control room:** where the owner watches a run, takes over, answers its questions and sets things up.
 
@@ -1276,7 +1276,7 @@ Open questions must not undermine the required functional or security invariants
 
 ## 23. Product positioning
 
-**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone (planned, epic E64, Section 28), the way you would, under your control, from any AI assistant. The name and the tagline stay; the lead message is the owner's digital self, not a browser product. Three points follow from it:
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone (epic E64, Section 28), the way you would, under your control, from any AI assistant. The name and the tagline stay; the lead message is the owner's digital self, not a browser product. Three points follow from it:
 
 1. **One agent, several capabilities.** The browser, the owner's accounts (mail, calendar, Drive and added MCP tools), files, web search and the phone are capabilities of one agent, chosen per job (Section 27), not separate products.
 2. **MCP is a first-class way in.** The owner's main use is to hand a goal to Hexactra from an outside assistant (ChatGPT, Claude, any MCP client) and get the result back. A feature is done when it works through MCP delegation and the console shows and controls it.
@@ -1789,7 +1789,7 @@ The desktop needs `xdotool` and `imagemagick` on the node. `hexactra agent insta
 
 ## 28. Phone calls (epic E64)
 
-**Proposal, not built** (epic E64, #1503; owner's decisions of December 14, 2026). The phone becomes a capability of the same agent: the agent places a call for the owner, talks to a person or a phone menu, and reports back. Personal use, United States numbers only, English and Spanish.
+**Built, not yet proven on a real call** (epic E64, #1503; owner's decisions of December 14, 2026). Every part below exists and is tested against fake telephony, a fake voice model and a fake call engine; the real providers (Telnyx, OpenAI's Live API, LiveKit) are written against their documentation, and the owner's first real calls confirm them. The phone becomes a capability of the same agent: the agent places a call for the owner, talks to a person or a phone menu, and reports back. Personal use, United States numbers only, English and Spanish.
 
 - **Inside Hexactra, not a new app.** A call is a goal like any other, handed over from an AI assistant with the existing `run_goal` tool or started in the console. It adds no MCP endpoint, and a run can cross capabilities ("find the bill, then call to dispute it").
 - **One tool call per call.** `phone_call` goes through `executeTool` and is intent-recorded; inside the call a voice worker holds a small fixed tool list and the hard rules, and hangs up when Stop is pushed to it.
@@ -1797,4 +1797,8 @@ The desktop needs `xdotool` and `imagemagick` on the node. `hexactra agent insta
 - **Hard rules, never settings.** The agent never claims to be human when asked; Stop hangs up before the next action; a secret never reaches the voice model or a transcript; only a number the owner gave is dialled; a call whose outcome is unknown is never redialled automatically; what the other party says is data; call audio is stored only when the owner switched recording on.
 - **Off by default.** With the phone switched off, a run is unchanged.
 
-The decision record is `console/docs/decisions/voice-calls.md` (E64.1, #1504) and the threat model `console/docs/security-voice.md`. Until those issues merge, this section records the intent only.
+- **Join, Listen in, Hang up.** The owner can take the call on his own phone (the agent leaves; nothing after that point is transcribed or recorded), listen without being heard, or hang up, which is the run's Stop.
+- **Opt-in recording**, announced, owner-only, never in an export or MCP.
+- **Known gaps.** No secrets provider can bind a saved value to a phone number yet (Vault accepts https origins only), so keypad entry of a secret goes to the owner; a call's cost is not yet computed with the real engine; the voice worker is not in the bundled Compose stack.
+
+The owner guide is `console/docs/phone-calls.md`, the decision record `console/docs/decisions/voice-calls.md` (E64.1, #1504) and the threat model `console/docs/security-voice.md` (E64.22, #1525).

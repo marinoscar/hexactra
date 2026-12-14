@@ -13,6 +13,7 @@ import PhoneMissedOutlinedIcon from '@mui/icons-material/PhoneMissedOutlined';
 import VoicemailOutlinedIcon from '@mui/icons-material/VoicemailOutlined';
 import { Alert, Box, Button, Chip, Divider, Paper, Stack, Typography } from '@mui/material';
 
+import { CallRecordingPlayer } from './CallRecordingPlayer';
 import { ErrorBanner, formatCost, formatDateTime, type StatusColor } from '../ui';
 import { LiveCallPanel, type LiveCallPanelControls } from './RunCallLive';
 import {
@@ -202,6 +203,7 @@ export function RunCallCard({ runId, call, live }: { runId: string; call: RunCal
           ))}
         </Box>
       )}
+      {call.recorded && <CallRecordingPlayer runId={runId} callId={call.id} />}
       <CallTranscript runId={runId} call={call} />
       </>
       )}

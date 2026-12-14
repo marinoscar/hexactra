@@ -21,12 +21,18 @@
 //   6. hang-up deletes the room, which ends every leg at once;
 //   7. Listen in (E64.13): a hidden, subscribe-only room token per listener (`listen-token.ts`), 2 minutes to connect; at the transfer
 //      point of a Join every listener is removed from the room (`dropListeners`), and deleting the room at the end removes the rest.
-import { Room, RoomEvent, type RemoteParticipant } from '@livekit/rtc-node';
+//   8. recording (E64.19, only when the core asks, after the announcement): the agent's own published audio track and the callee's
+//      track, each read as 16 kHz mono PCM (`AudioStream`), mixed by rtc-node's `AudioMixer` in 100 ms blocks and written to the core's
+//      sink. The worker records itself, NOT through LiveKit Egress: Egress uploads to a cloud bucket with its own storage credentials,
+//      and call audio must reach the console only by the call's short-lived recording handle. The owner's leg (Join) and
+//      a listener (subscribe-only, publishes nothing) are never mixed in: only the callee's track and the agent's own.
+import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
 import { AccessToken, RoomServiceClient, SipCallError, SipClient } from 'livekit-server-sdk';
 
 import type { Logger } from '../log';
+import { CALL_AUDIO } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
 
@@ -170,6 +176,17 @@ export class LiveKitMedia implements MediaAdapter {
       if (answeredAt.t) events.usage(Math.round((Date.now() - answeredAt.t) / 1000), null);
     }, 10_000);
 
+    let mixer: AudioMixer | null = null;
+    const stopRecording = async () => {
+      const m = mixer;
+      mixer = null;
+      await m?.aclose().catch(() => undefined);
+    };
+    const audioTrack = (pubs: Map<string, { kind?: TrackKind; track?: Track }> | undefined): Track | null => {
+      for (const p of pubs?.values() ?? []) if (p.kind === TrackKind.KIND_AUDIO && p.track) return p.track;
+      return null;
+    };
+
     let hungUp = false;
     // Every listener identity minted, with the time its token stops being accepted at connect.
     const listeners = new Map<string, number>();
@@ -200,6 +217,8 @@ export class LiveKitMedia implements MediaAdapter {
       leave: async () => {
         if (left) return;
         left = true;
+        // Nothing is recorded once the agent leaves (the core stopped it at the transfer already; this is the backstop).
+        await stopRecording();
         // The model leaves: no more transcript, no more model cost. The room (and both phone legs) stays.
         await session.close().catch(() => undefined);
         try {
@@ -239,16 +258,35 @@ export class LiveKitMedia implements MediaAdapter {
         }, 3_000);
         listenSweep.unref();
       },
-      startRecording: async () => {
-        // The recording's bytes and their upload are E64.19 (#1522): until then nothing is recorded, and the log says so.
-        this.logger.log('warn', 'recording_not_available', {});
+      startRecording: async (sink) => {
+        if (mixer) return;
+        const callee = [...room.remoteParticipants.values()].find((p) => p.identity === CALLEE);
+        const theirs = audioTrack(callee?.trackPublications);
+        const ours = audioTrack(room.localParticipant?.trackPublications);
+        if (!theirs || !ours) throw new Error('no audio track to record');
+        const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10 });
+        m.addStream(new AudioStream(theirs, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        m.addStream(new AudioStream(ours, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
+        mixer = m;
+        void (async () => {
+          try {
+            for await (const frame of m) {
+              if (mixer !== m) break;
+              sink.write(Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength));
+            }
+          } catch {
+            this.logger.log('warn', 'recording_stream_failed', {});
+          }
+        })();
       },
+      stopRecording,
       hangUp: async () => {
         if (hungUp) return;
         hungUp = true;
         left = true;
         closed = true;
         clearInterval(usage);
+        await stopRecording();
         if (listenSweep) clearInterval(listenSweep);
         await rooms.deleteRoom(roomName).catch(() => undefined);
         await session.close().catch(() => undefined);

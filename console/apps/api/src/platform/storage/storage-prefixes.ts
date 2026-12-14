@@ -37,5 +37,18 @@ export const AGENT_FILES_KEY_PREFIX: StorageKeyPrefixDef = {
   description: 'Files the agent holds for its owner (downloads, the owner\'s own files, files from connected accounts), under agent-files/<userId>/',
 };
 
+/**
+ * The audio of phone calls the owner chose to record (E64.19, #1522), `call-recordings/<userId>/<callId>/part-NNNNN.pcm` while the call
+ * records, then `call-recordings/<userId>/<callId>/audio.wav`. NOT masked. Removed with the run, the call, the user and by the recordings
+ * retention job.
+ */
+export const CALL_RECORDING_KEY_PREFIX: StorageKeyPrefixDef = {
+  id: 'call-recordings',
+  prefix: 'call-recordings/',
+  owner: 'recordings',
+  scope: 'user',
+  description: 'Audio of phone calls the owner chose to record (not masked), under call-recordings/<userId>/<callId>/',
+};
+
 /** Every prefix this app adds. Append here. */
-export const APP_STORAGE_KEY_PREFIXES: readonly StorageKeyPrefixDef[] = [RUN_TRACE_KEY_PREFIX, RUN_RECORDING_KEY_PREFIX, AGENT_FILES_KEY_PREFIX];
+export const APP_STORAGE_KEY_PREFIXES: readonly StorageKeyPrefixDef[] = [RUN_TRACE_KEY_PREFIX, RUN_RECORDING_KEY_PREFIX, AGENT_FILES_KEY_PREFIX, CALL_RECORDING_KEY_PREFIX];
