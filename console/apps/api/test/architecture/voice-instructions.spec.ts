@@ -18,6 +18,10 @@ const READERS = new Set([
   'src/voice/voice-admin.controller.ts',
   'src/voice/voice-settings.service.ts',
   'src/voice/voice-diagnostics.service.ts',
+  // E64.10 (#1513): the runner builds the call brief from `VoiceSettingsService.forUser`; `test/runner-voice.db.spec.ts` proves the
+  // instructions reach no step, run row or trace export of the run.
+  'src/runner/goal-runner.service.ts',
+  'src/runner/host/deps.ts',
 ]);
 
 const IMPORTS_SETTINGS = /from\s+['"][^'"]*\/voice(\/voice)?(\.settings|-settings\.service)['"]|from\s+['"]\.\/(voice\.settings|voice-settings\.service)['"]/;

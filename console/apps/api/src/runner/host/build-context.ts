@@ -78,6 +78,9 @@ import { filesFamily, filesGates, filesTools } from '@marinoscar/hexactra-files-
 import { fileOwnerOf, readSnapshotFiles } from './files-availability';
 import { bindFiles, downloadsStartedHook } from './files-port';
 import { givenFilesLines } from './files/given';
+import { phoneFamily, phoneNumberGate, voiceTools } from '@marinoscar/hexactra-voice-agent';
+import { readSnapshotVoice } from './voice-availability';
+import { bindVoice } from './voice-port';
 
 export interface BuiltRun {
   /** The harness's loop for this run: `loop.run(profile)` drives it. */
@@ -131,6 +134,9 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     earlierCalls: () => earlierWebCalls(d.prisma, run.id),
     save: bindWebSave(d, { runId: run.id, chatId: run.conversationId ?? null, files: snapshotFiles, owner: fileOwner }),
   });
+  // The phone (E64.10): bound only when the snapshot says it is on. The port reads the intent step and the budget of the live context.
+  const live: { ctx: HostContext | null } = { ctx: null };
+  const voice = await bindVoice(d, { userId, orgId, runId: run.id, voice: readSnapshotVoice(snapshot), run, live: { stepSeq: () => live.ctx?.state.seq ?? run.stepCount, tracker } });
   const used = { logins: readUsedSavedLogins(run.usedSavedLogins), identity: readUsedSavedIdentity(run.usedSavedIdentity), cards: readUsedSavedCards(run.usedSavedCards) };
 
   // A run with connections opens its browser at the first call that needs one (E39.7); a run without any opened it at its start.
@@ -222,6 +228,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     flags,
     ...(web ? { web } : {}),
     ...(files ? { files } : {}),
+    ...(voice ? { voice } : {}),
     ...(d.busySleep ? { busySleep: d.busySleep } : {}),
   };
   // Routing steps (#405) take a `seq` but are not actions: the sequence runs ahead of `stepCount` by their number.
@@ -245,6 +252,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ext,
   });
   const ctx: HostContext = loop.context;
+  live.ctx = ctx;
 
   // The saved cards' own context: the rules of a card are in saved-card-tools; this hands them the run's helpers.
   const cardCtx: SavedCardToolsContext = buildSavedCardContext(ctx);
@@ -296,6 +304,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ...(s.connections.list.length > 0 ? await mcpToolset(d, userId, s.connections.list, { files: files !== null }).then((m) => ({ mcp: m.tools, mcpFamilies: m.families })) : { mcp: [] }),
     web: web ? { tools: webTools as never, family: webFamily as never } : null,
     files: files ? { tools: filesTools as never, family: filesFamily as never } : null,
+    voice: voice ? { tools: voiceTools as never, family: phoneFamily as never } : null,
     procedures,
     siteFacts,
     skills,
@@ -311,7 +320,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     // The shared instructions, then (for a task with outputs) the list of what to return: the same text every round (the stable prefix, #406).
     instructions: instructionsWithOutputs(runInstructions(registry, ctx, ASK_TOPICS), readOutputs(run.outputsSpec)),
     registry,
-    pipeline: new GatePipeline<HostContext>([siteGate as never, riskGate as never, connectionGate as never, ...(web ? [webSiteGate as never] : []), ...(files ? (filesGates as never as never[]) : [])]),
+    pipeline: new GatePipeline<HostContext>([siteGate as never, riskGate as never, connectionGate as never, ...(web ? [webSiteGate as never] : []), ...(files ? (filesGates as never as never[]) : []), ...(voice ? [phoneNumberGate as never] : [])]),
     visionNotes: VISION_NOTES,
     // The screen, and the file pages file_view asked to see (E58.18): one function shared with the scenario kit.
     observe: (c) => observeRunRound(c),
