@@ -770,6 +770,26 @@
       "web": "/runs/:id"
     },
     {
+      "id": "runs.calls.join",
+      "description": "Join a call under way (epic E64, E64.12 #1515): the call is transferred to the owner's own transfer number (Settings → Phone); when he answers the agent leaves and nothing more is captured, otherwise the agent says he will call back. Also whether Join (and Listen in) is offered now. Owner-only",
+      "rest": [
+        "GET /api/runs/{id}/calls/{callId}/live",
+        "POST /api/runs/{id}/calls/{callId}/join"
+      ],
+      "cli": {
+        "none": "Joining a call is the owner at the run page while it rings: a terminal adds nothing"
+      },
+      "mcp": {
+        "none": "Deliberate: Join rings the owner's own phone, his act at the run page; an AI app has no tool that transfers a call (epic E64, \"One MCP endpoint\")"
+      },
+      "tui": {
+        "none": "Joining a call is the owner at the run page while it rings"
+      },
+      "web": {
+        "none": "Arrives with the live call controls on the run page (E64.18, #1521)"
+      }
+    },
+    {
       "id": "runs.viewer",
       "description": "Watch or take over a run's browser",
       "rest": [

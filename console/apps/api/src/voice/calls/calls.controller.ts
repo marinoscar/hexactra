@@ -1,7 +1,7 @@
 // A run's calls on the run page (E64.6, #1509; the panel is E64.17): the calls and their masked call transcript. Owner only: every route
 // reads the run through `forUser`, so another user's run, a missing run and a call of another run are all 404. The number is only its last
 // 4 digits; the number's hash is never returned. No call audio here (E64.19).
-import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { ConflictException, Controller, Get, HttpCode, NotFoundException, Optional, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
@@ -13,6 +13,7 @@ import './calls.errors';
 import { CALLS_PERMISSIONS } from './calls.permissions';
 import { CallsService, TURNS_PAGE_MAX } from './calls.service';
 import { CALL_OUTCOMES, CALL_SPEAKERS, CALL_STATUSES } from './calls.types';
+import { JOIN_REFUSALS, LiveCalls, type JoinRefusal, type LiveCall } from './live-calls';
 
 export const callViewSchema = z.object({
   id: z.string().uuid(),
@@ -56,13 +57,76 @@ const turnsQuerySchema = z.object({
 });
 class TurnsQueryDto extends createZodDto(turnsQuerySchema) {}
 
+export const joinStateSchema = z.object({
+  available: z.boolean().describe('Join is offered now'),
+  reason: z.enum(JOIN_REFUSALS).nullable().describe('Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, …'),
+  joining: z.boolean().describe("The owner's phone is ringing"),
+  joined: z.boolean().describe('The owner answered: the call is his'),
+});
+export const liveCallSchema = z.object({
+  live: z.boolean().describe('The call is under way (in this server)'),
+  join: joinStateSchema.nullable().describe('Null when the call is not live'),
+  listen: z.boolean().describe('Listen in is offered (E64.13)'),
+});
+class LiveCallDto extends createZodDto(liveCallSchema) {}
+class JoinStartedDto extends createZodDto(z.object({ status: z.literal('transferring').describe("The owner's phone rings; the call's events say how it went") })) {}
+
+const JOIN_MESSAGES: Record<JoinRefusal, string> = {
+  CALL_NOT_LIVE: 'The call is not under way.',
+  CALL_NO_TRANSFER_NUMBER: 'No number to transfer calls to is set. Add one in Settings → Phone.',
+  CALL_TRANSFER_UNAVAILABLE: 'The call could not be transferred. It goes on with the agent.',
+  CALL_ALREADY_JOINED: 'You already joined this call.',
+};
+
 const runNotFound = () => new NotFoundException({ code: 'RUN_NOT_FOUND', message: 'Run not found' });
 const callNotFound = () => new NotFoundException({ code: 'CALL_NOT_FOUND', message: 'Call not found' });
 
 @ApiTags('Runs')
 @Controller('runs')
 export class RunCallsController {
-  constructor(private readonly calls: CallsService) {}
+  constructor(
+    private readonly calls: CallsService,
+    @Optional() private readonly live?: LiveCalls,
+  ) {}
+
+  /** The call when it is the caller's run's and under way here; 404 for another user's run or call, null when it is not live. */
+  private async liveCall(userId: string, runId: string, callId: string): Promise<LiveCall | null> {
+    const items = await this.calls.list(userId, runId);
+    if (!items) throw runNotFound();
+    const call = items.find((c) => c.id === callId);
+    if (!call) throw callNotFound();
+    if (call.endedAt) return null;
+    return this.live?.get(userId, runId, callId) ?? null;
+  }
+
+  @Get(':id/calls/:callId/live')
+  @Auth({ permissions: [CALLS_PERMISSIONS.CALLS_READ] })
+  @ApiOperation({
+    summary: 'What can be done with a call under way',
+    description: "Owner only. Whether the call is live, whether Join is offered (and why not), and whether Listen in is. 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`. Never a number or a link.",
+  })
+  @ApiDataResponse(LiveCallDto)
+  async liveState(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string): Promise<z.infer<typeof liveCallSchema>> {
+    const call = await this.liveCall(userId, id, callId);
+    if (!call) return { live: false, join: null, listen: false };
+    return { live: true, join: call.joinState(), listen: call.listenLink() !== null };
+  }
+
+  @Post(':id/calls/:callId/join')
+  @HttpCode(200)
+  @Auth({ permissions: [CALLS_PERMISSIONS.CALLS_CONTROL] })
+  @ApiOperation({
+    summary: "Join a call: transfer it to the owner's phone",
+    description:
+      "Owner only (E64.12). The agent tells the other party it is connecting them, the owner's transfer number (Settings → Phone) rings, and when the owner answers the agent leaves: nothing after that point is kept (a `system` turn marks it) and the call ends `transferred`. No answer in 30 seconds: the agent says the owner will call back and ends the call (`completed`, reported `follow_up`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE`, `CALL_NO_TRANSFER_NUMBER`, `CALL_TRANSFER_UNAVAILABLE` or `CALL_ALREADY_JOINED`.",
+  })
+  @ApiDataResponse(JoinStartedDto)
+  async join(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string): Promise<{ status: 'transferring' }> {
+    const call = await this.liveCall(userId, id, callId);
+    const r = call ? await call.join() : ({ ok: false, code: 'CALL_NOT_LIVE' } as const);
+    if (!r.ok) throw new ConflictException({ code: r.code, message: JOIN_MESSAGES[r.code] });
+    return { status: 'transferring' };
+  }
 
   @Get(':id/calls')
   @Auth({ permissions: [CALLS_PERMISSIONS.CALLS_READ] })

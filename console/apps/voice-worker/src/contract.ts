@@ -5,6 +5,8 @@
 //   console -> worker   POST /calls                  StartCallRequest, signed with the shared worker key       -> 202 { callId }
 //                       POST /calls/{id}/hangup      { reason }                                                 -> 200
 //                       POST /calls/{id}/join        { number }  (the brief's transfer number only)             -> 200 | 409
+//                                                    200: the transfer started (the outcome follows as events: `owner_joined`, or the
+//                                                    call closed with the call-back line when the owner did not answer in 30 s)
 //                       POST /calls/{id}/secret      { requestId, digits } | { requestId, refused: true }       -> 200 | 404 | 409
 //                       GET  /status                 signed                                                     -> 200 { ready, calls }
 //                       GET  /health                 not signed, liveness only                                  -> 200 { status: 'ok' }
@@ -22,6 +24,8 @@ import { z } from 'zod';
 
 /** E.164: `+` and 8 to 15 digits, the first not 0. */
 export const E164 = /^\+[1-9]\d{7,14}$/;
+/** A first name the transfer line may say: letters (any script), a space, an apostrophe or a hyphen, at most 40. */
+export const OWNER_NAME = /^[\p{L}][\p{L}' -]{0,39}$/u;
 /** Keypad digits one `send_dtmf` (or one released secret) may hold. */
 export const DTMF_DIGITS = /^[0-9*#]{1,32}$/;
 /** A call id on the wire: the console's `run_calls` id with a suffix of its own (one POST, one id). */
@@ -92,6 +96,8 @@ export const startCallSchema = z
         onOutOfBrief: z.enum(['transfer', 'call_back']).default('transfer'),
         secretLabels: z.array(z.string().min(1).max(100)).max(20).default([]),
         openingLine: text(500).nullable().default(null),
+        /** The owner's first name, for the transfer line ("I am connecting you with Pat"), or null: the line then names nobody (E64.12). */
+        ownerName: z.string().regex(OWNER_NAME).nullable().default(null),
       })
       .strict(),
     telephony: z
@@ -143,12 +149,16 @@ export const secretSchema = z.union([z.object({ requestId: z.string().min(1).max
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Worker -> console
 
-/** What one envelope carries besides a call event: the three in-call asks of the console. Never a secret's value. */
+/**
+ * What one envelope carries besides a call event: the three in-call asks of the console, and `owner_joined` (E64.12): the owner answered
+ * the transfer, the agent left, and from here nothing of the call is captured. Never a secret's value.
+ */
 export type EnvelopeItem =
   | { kind: 'event'; event: CallEvent }
   | { kind: 'secret_request'; requestId: string; label: string }
   | { kind: 'transfer_request'; reason: string }
-  | { kind: 'report'; key: string; value: string };
+  | { kind: 'report'; key: string; value: string }
+  | { kind: 'owner_joined' };
 
 /** One delivery: a numbered item (in order, from 1), or a ping that carries only the last number sent. */
 export type Envelope = { callId: string; seq: number; item: EnvelopeItem } | { callId: string; ping: true; lastSeq: number };

@@ -6,4 +6,6 @@ import { TASKS_PERMISSIONS } from '../../tasks/tasks.permissions';
  */
 export const CALLS_PERMISSIONS = {
   CALLS_READ: TASKS_PERMISSIONS.RUNS_READ.id,
+  /** Join (E64.12), Hang up and the other controls of a call under way: what controlling the run needs (`runs:write`). */
+  CALLS_CONTROL: TASKS_PERMISSIONS.RUNS_WRITE.id,
 } as const;

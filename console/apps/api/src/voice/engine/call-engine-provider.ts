@@ -45,6 +45,8 @@ export interface CallBrief {
   secretLabels?: readonly string[];
   /** The opening line, when the brief has one; otherwise the model opens from the goal and the owner's instructions. */
   openingLine?: string | null;
+  /** The owner's first name, for the transfer line ("I am connecting you with Pat", E64.12), or null: the line names nobody. */
+  ownerName?: string | null;
 }
 
 /**
@@ -60,6 +62,11 @@ export interface InCallHooks {
   releaseSecret?(label: string, signal: AbortSignal): Promise<SecretBytes | null>;
   /** `transfer_to_owner(reason)`: the model asks for the owner. The console decides and calls `CallHandle.join`. */
   transferRequested?(reason: string): void;
+  /**
+   * The owner answered a transfer and the agent left the call (E64.12): from here nothing of the call is captured (no turn, no
+   * recording). Called once, in order with the events (every event before it was yielded first). Then the call ends `transferred`.
+   */
+  ownerJoined?(): void;
   /** `report(key, value)`: a fact for the result (`confirmation_number`). The value is what was heard: data, masked before storage. */
   reported?(key: string, value: string): void;
 }
@@ -82,7 +89,11 @@ export interface CallHandle {
   events: AsyncIterable<CallEvent>;
   /** Hangs up. Idempotent; resolves once the engine has been told. The events then end with `ended`. */
   hangUp(reason: HangUpReason): Promise<void>;
-  /** Transfers the call to `number` (E.164, the owner's transfer number). Throws `VoiceError` when the engine cannot. */
+  /**
+   * Starts the transfer of the call to `number` (E.164, the owner's transfer number; E64.12) and resolves once the engine accepted it.
+   * The rest is events: `transferring`, then `ownerJoined` and `ended(transferred)`, or, when the owner does not answer in 30 seconds,
+   * a `follow_up` report and `ended(completed)`. Throws `VoiceError` when the engine cannot.
+   */
   join(number: string): Promise<void>;
   /** A short-lived link to listen in, or null when the engine offers none (E64.13). Never stored, never given to a model. */
   listenLink(): string | null;

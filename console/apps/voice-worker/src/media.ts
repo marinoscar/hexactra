@@ -47,8 +47,16 @@ export interface MediaCall {
   /** Asks the model for one reply under an instruction of the worker (leave a voicemail message). */
   reply(instruction: string): Promise<void>;
   sendDtmf(digits: string): Promise<void>;
-  /** Brings the owner's number into the call (Join). The agent goes quiet; the call continues between the two parties. */
-  transfer(number: string): Promise<void>;
+  /**
+   * Dials the owner's number into the call (Join, E64.12) and resolves once the owner answered; rejects when they did not answer within
+   * `timeoutMs`, declined, or the dial failed. A warm transfer: the agent stays on the line until the owner answers.
+   */
+  transfer(number: string, timeoutMs: number): Promise<void>;
+  /**
+   * After a transfer the owner answered: the agent leaves the call (the voice model's session ends: no transcript, no model cost) and the
+   * other party and the owner stay connected. The adapter still reports `closed` when the call ends.
+   */
+  leave(): Promise<void>;
   /** On hold: the model is idle (no replies, lowest cost) but the line is still heard, to notice the end of the hold. */
   setIdle(idle: boolean): void;
   /**

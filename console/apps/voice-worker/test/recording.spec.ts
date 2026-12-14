@@ -13,8 +13,8 @@ afterEach(async () => {
   await h?.close();
 });
 
-async function answered(brief: Record<string, unknown> = {}, over: { recording?: null } = {}) {
-  h = await startWorker(FAST);
+async function answered(brief: Record<string, unknown> = {}, over: { recording?: null } = {}, transferTimeoutMs = 200) {
+  h = await startWorker({ ...FAST, transferTimeoutMs });
   expect((await h.post('/calls', request({ brief, ...over }))).status).toBe(202);
   await until(() => h.media.dials === 1);
   const call = h.media.lastCall;
@@ -96,10 +96,31 @@ describe('with record on', () => {
     await until(() => call.recordingStarted);
     call.audio(pcm(2000));
     expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(200);
+    await until(() => call.left);
     expect(call.recordingActs).toEqual(['start', 'stop']);
+    // The owner and the other party talk after the agent left: nothing of it reaches the recording.
     call.audio(pcm(RECORDING_PART_BYTES * 2, 9));
     expect(await h.recordings.waitForComplete()).toEqual({ note: 'joined' });
+    call.events.closed('remote_hangup');
+    expect((await h.console.waitForEnd()).outcome).toBe('transferred');
+    expect(call.recordingActs).toEqual(['start', 'stop']);
     expect(h.recordings.bytes().length).toBe(2000);
+  });
+
+  it('stops while the owner\'s phone rings, and records again when he does not answer, until the call ends', async () => {
+    const call = await answered({ record: true });
+    await until(() => call.recordingStarted);
+    call.audio(pcm(1000, 1));
+    h.media.ownerAnswers = 'no_answer';
+    expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(200);
+    await until(() => call.recordingActs.length === 2);
+    // While the owner's phone rings nothing is recorded.
+    call.audio(pcm(500, 2));
+    expect((await h.console.waitForEnd()).outcome).toBe('completed');
+    expect(call.recordingActs).toEqual(['start', 'stop', 'start', 'stop']);
+    expect(await h.recordings.waitForComplete()).toEqual({ note: null });
+    expect([...h.recordings.bytes()].includes(2)).toBe(false);
+    expect(call.left).toBe(false);
   });
 });
 

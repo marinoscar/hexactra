@@ -19,6 +19,10 @@ export interface FakeCall {
   replies: string[];
   dtmf: string[];
   transfers: string[];
+  /** The ring time each transfer was given (ms). */
+  transferTimeouts: number[];
+  /** The agent left the call after a transfer the owner answered (E64.12). */
+  left: boolean;
   idle: boolean[];
   recordingStarted: boolean;
   /** Where the worker asked the line's audio to go while it records (null while it does not). */
@@ -42,6 +46,8 @@ export class FakeMedia implements MediaAdapter {
   private transferFails = 0;
   private sayFails = 0;
   private recordingFails = 0;
+  /** How the owner's phone answers a transfer: `answer` at once (default), `no_answer` (it rings until the worker gives up), `fail`. */
+  ownerAnswers: 'answer' | 'no_answer' | 'fail' = 'answer';
   configured = true;
 
   get dials(): number {
@@ -94,6 +100,8 @@ export class FakeMedia implements MediaAdapter {
       replies: [],
       dtmf: [],
       transfers: [],
+      transferTimeouts: [],
+      left: false,
       idle: [],
       recordingStarted: false,
       recordingSink: null,
@@ -127,12 +135,18 @@ export class FakeMedia implements MediaAdapter {
       sendDtmf: async (digits) => {
         fake.dtmf.push(digits);
       },
-      transfer: async (number) => {
-        if (this.transferFails > 0) {
-          this.transferFails -= 1;
+      transfer: async (number, timeoutMs) => {
+        fake.transferTimeouts.push(timeoutMs);
+        if (this.transferFails > 0 || this.ownerAnswers === 'fail') {
+          this.transferFails = Math.max(0, this.transferFails - 1);
           throw new Error('transfer failed');
         }
         fake.transfers.push(number);
+        // The owner's phone rings and nobody answers: the worker's own timer decides.
+        if (this.ownerAnswers === 'no_answer') await new Promise<never>(() => undefined);
+      },
+      leave: async () => {
+        fake.left = true;
       },
       setIdle: (idle) => {
         fake.idle.push(idle);

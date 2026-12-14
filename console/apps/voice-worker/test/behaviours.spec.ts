@@ -116,35 +116,7 @@ describe('voicemail', () => {
   });
 });
 
-describe('Join', () => {
-  it('takes only the brief\'s transfer number; after it, no transcript; the end is `transferred`', async () => {
-    const call = await answered();
-    expect((await h.post('/calls/call-1/join', { number: '+15555550777' })).status).toBe(409);
-    expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(200);
-    expect(call.transfers).toEqual(['+15555550199']);
-    expect(h.console.statuses()).toContain('transferring');
-    call.events.turn('other', 'Hi, this is the owner speaking with you now.');
-    call.events.closed('remote_hangup');
-    expect((await h.console.waitForEnd()).outcome).toBe('transferred');
-    expect(h.console.events().some((e) => e.type === 'turn')).toBe(false);
-  });
-
-  it('before the answer it waits for it', async () => {
-    const call = await placed();
-    expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(200);
-    expect(call.transfers).toEqual([]);
-    call.events.answered();
-    await until(() => call.transfers.length === 1);
-  });
-
-  it('a failed transfer leaves the call with the agent', async () => {
-    const call = await answered();
-    h.media.failNextTransfer();
-    expect((await h.post('/calls/call-1/join', { number: '+15555550199' })).status).toBe(409);
-    await until(() => h.console.statuses().slice(-1)[0] === 'talking');
-    expect(call.idle).toEqual([]);
-  });
-});
+// Join (E64.12) is `join.spec.ts`.
 
 describe('recording', () => {
   it('is off unless the brief says `record` (the rest is in recording.spec.ts)', async () => {

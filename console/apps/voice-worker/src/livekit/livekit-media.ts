@@ -10,8 +10,13 @@
 //      in-call tools registered from the console's definitions, each calling back into the core); no LiveKit Cloud recording;
 //   3. ONE `createSipParticipant` to the number, through the console's trunk (address, caller number, SIP login if any) given as a
 //      per-call outbound configuration; never retried. A SIP status ends it as busy / no answer / failed; anything else is `lost`;
-//   4. keypad tones with `publishDtmf`; Join dials the owner's number into the same room and the agent goes quiet (a warm Join:
-//      the spike lists `transferSipParticipant`, a cold SIP REFER, as the other documented way; the owner's calls decide);
+//   4. keypad tones with `publishDtmf`; Join (E64.12) dials the owner's number into the same room (`createSipParticipant`, waiting until
+//      answered, ringing at most the worker's 30 seconds) while the agent stays on the line: a WARM transfer. Once the owner answered,
+//      the agent leaves (`leave`: the AgentSession closes, so no transcript and no model cost; the agent's room connection stays,
+//      subscribed to nothing, only to see a party leave, and then deletes the room, which ends the other leg). The spike lists
+//      `SipClient.transferSipParticipant` (a cold SIP REFER of the callee to the owner's number) as the other documented way; it is not
+//      used: a REFER drops the call from LiveKit before the owner answers, so a no-answer could not come back to the agent, and it depends
+//      on the trunk accepting REFER. The owner's real calls confirm the warm way;
 //   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
 //   6. hang-up deletes the room, which ends every leg at once;
 //   7. recording (E64.19, only when the core asks, after the announcement): the agent's own published audio track and the callee's
@@ -74,6 +79,7 @@ export class LiveKitMedia implements MediaAdapter {
       events.closed(how);
     };
 
+    let left = false;
     // Nothing has reached the phone network until createSipParticipant below: any failure up to there is known.
     let room: Room;
     let session: voice.AgentSession;
@@ -112,7 +118,10 @@ export class LiveKitMedia implements MediaAdapter {
         const item = ev.item as { type?: string; role?: string; textContent?: string };
         if (item.type === 'message' && item.role === 'assistant' && item.textContent) events.turn('agent', item.textContent);
       });
-      session.on(voice.AgentSessionEventTypes.Close, () => close('lost'));
+      // The session closing by itself is a lost call; closing it ourselves after a transfer (`leave`) is not.
+      session.on(voice.AgentSessionEventTypes.Close, () => {
+        if (!left) close('lost');
+      });
       // Recording is the worker's own (E64.19), never LiveKit Cloud's session recording.
       // `room` is the CommonJS build of rtc-node; the agents package names the ES module build of the same class.
       await session.start({ agent, room: room as never, record: false });
@@ -124,19 +133,21 @@ export class LiveKitMedia implements MediaAdapter {
 
     room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
       if (p.identity === CALLEE) close('remote_hangup');
+      // After the agent left, the owner hanging up ends the call for the other party too.
+      else if (p.identity === OWNER && left) close('remote_hangup');
     });
 
     const trunk = {
       hostname: req.telephony.trunkAddress,
       ...(req.telephony.auth.kind === 'sip_login' ? { authUsername: req.telephony.auth.username, authPassword: req.telephony.auth.password } : {}),
     };
-    const dialOne = (number: string, identity: string) =>
-      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(req.ringTimeoutMs / 1000), playDialtone: false }, trunk as never);
+    const dialOne = (number: string, identity: string, ringMs: number) =>
+      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false }, trunk as never);
 
     // THE dial. Never retried.
     events.ringing();
     const answeredAt = { t: 0 };
-    void dialOne(req.to, CALLEE).then(
+    void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
       () => {
         answeredAt.t = Date.now();
         events.answered();
@@ -185,8 +196,27 @@ export class LiveKitMedia implements MediaAdapter {
           await new Promise((r) => setTimeout(r, 120));
         }
       },
-      transfer: async (number) => {
-        await dialOne(number, OWNER);
+      transfer: async (number, timeoutMs) => {
+        try {
+          await dialOne(number, OWNER, timeoutMs);
+        } catch (e) {
+          // Not answered, declined or failed: the owner's leg is removed if it is still ringing; the agent comes back.
+          await rooms.removeParticipant(roomName, OWNER).catch(() => undefined);
+          throw e;
+        }
+      },
+      leave: async () => {
+        if (left) return;
+        left = true;
+        // Nothing is recorded once the agent leaves (the core stopped it at the transfer already; this is the backstop).
+        await stopRecording();
+        // The model leaves: no more transcript, no more model cost. The room (and both phone legs) stays.
+        await session.close().catch(() => undefined);
+        try {
+          for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) pub.setSubscribed(false);
+        } catch {
+          // Nothing to unsubscribe from.
+        }
       },
       setIdle: (idle) => {
         try {
@@ -223,6 +253,7 @@ export class LiveKitMedia implements MediaAdapter {
       hangUp: async () => {
         if (hungUp) return;
         hungUp = true;
+        left = true;
         closed = true;
         clearInterval(usage);
         await stopRecording();

@@ -31,9 +31,10 @@ interface FakeCallLike {
   audio(pcm: Buffer): void;
   dtmf: string[];
   transfers: string[];
+  left: boolean;
   hungUp: boolean;
   callTool(name: string, args: unknown): Promise<string>;
-  events: { answered(): void; turn(speaker: 'agent' | 'other', text: string): void };
+  events: { answered(): void; turn(speaker: 'agent' | 'other', text: string): void; closed(how: string): void };
 }
 interface FakeMediaLike {
   configured: boolean;
@@ -282,6 +283,32 @@ describe('LiveKitCallEngineProvider: a call through the worker', () => {
     expect(await closedCode(handle.join('+15555550777'))).toBe('CALL_FAILED:transfer_refused');
     expect(await closedCode(handle.join('911'))).toBe('NUMBER_REFUSED');
     await handle.hangUp('stopped');
+  });
+
+  it('Join (E64.12): the owner answers, `ownerJoined` reaches the console\'s hook in order, nothing after it is sent, the end is `transferred`', async () => {
+    r = await rig();
+    const order: string[] = [];
+    const handle = await r.provider().placeCall(brief({ ownerName: 'Pat' }), deps({ inCall: { ownerJoined: () => order.push('owner_joined') } }));
+    const events: CallEvent[] = [];
+    const all = (async () => {
+      for await (const e of handle.events) {
+        events.push(e);
+        if (e.type === 'status') order.push(e.status);
+      }
+    })();
+    await until(() => r.media.dials === 1);
+    const call = r.media.lastCall;
+    call.events.answered();
+    await handle.join('+15555550199');
+    await until(() => order.includes('owner_joined'));
+    expect(call.said).toEqual(['One moment, please. I am connecting you with Pat.']);
+    expect(call.left).toBe(true);
+    expect(order.indexOf('transferring')).toBeLessThan(order.indexOf('owner_joined'));
+    call.events.turn('other', 'The owner talks now: marker lilac-otter.');
+    call.events.closed('remote_hangup');
+    await all;
+    expect(events[events.length - 1]).toMatchObject({ type: 'ended', outcome: 'transferred' });
+    expect(JSON.stringify(events)).not.toContain('lilac-otter');
   });
 
   it('the run\'s Stop hangs the worker\'s call up', async () => {

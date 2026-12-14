@@ -8,7 +8,8 @@
 //   events      the worker's deliveries to `POST /api/internal/voice-calls/v1/<id>/events` (`VoiceWorkerLink`), through
 //               `guardCallEvents`. The in-call asks go to `deps.inCall` (a secret by label, a transfer request, a reported fact).
 //   hangUp      `POST /calls/<id>/hangup`, and the same hang-up piggybacked on every acknowledgement (in case that POST is lost).
-//   join        `POST /calls/<id>/join` with the owner's transfer number (the worker accepts only the brief's).
+//   join        `POST /calls/<id>/join` with the owner's transfer number (the worker accepts only the brief's): 200 once the transfer
+//               started; the worker rings the owner 30 s and reports `owner_joined` (to `deps.inCall.ownerJoined`) or closes the call.
 //   listenLink  none yet (E64.13).
 //   recording   when the brief says `record` (E64.19, #1522), the console's call recordings service decides (the run's `record_calls`)
 //               and gives a short-lived upload handle for that call's audio; the worker uploads the audio by it, never on the event line.
@@ -257,6 +258,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         onOutOfBrief: brief.onOutOfBrief ?? 'transfer',
         secretLabels: [...(brief.secretLabels ?? [])],
         openingLine: brief.openingLine ?? null,
+        ownerName: brief.ownerName ?? null,
       },
       telephony: {
         provider: tel.provider,
@@ -344,6 +346,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
               reported[item.key] = item.value;
               deps.inCall?.reported?.(item.key, item.value);
             } else if (item.kind === 'transfer_request') deps.inCall?.transferRequested?.(item.reason);
+            else if (item.kind === 'owner_joined') deps.inCall?.ownerJoined?.();
             else void answerSecret(item);
           } catch {
             // A hook's error never ends the call.
