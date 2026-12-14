@@ -1,13 +1,12 @@
 // The onboarding slice, on the web: one `GET /api/onboarding` for the shell, the
 // welcome dialog (mounted once), the user's Get started page, the
-// administrator's Setup guide and the user menu entry. Feature notices tell a
+// administrator's Setup guide. Feature notices tell a
 // user a control needs something an administrator has not set up yet; the
 // platform ships three (ai, storage, push), and an app adds its own with
 // `registerFeatureNotice({ feature, label, adminPermission, setupHref })` in
 // `setup` below.
 import { OnboardingProvider } from '@marinoscar/platform-web/onboarding/headless';
 import {
-  GettingStartedMenuItem,
   WelcomeDialog,
   gettingStartedSettingsPage,
   setupGuideSettingsPage,
@@ -29,7 +28,7 @@ export const onboardingWebSlice: WebSlice = {
   // INSIDE the platform host: the onboarding fetch goes through the host's transport.
   hostedProviders: [AppOnboardingProvider],
   overlays: [WelcomeDialog],
-  userMenuItems: [(close) => <GettingStartedMenuItem onDone={close} />],
+  // Getting started is a Settings → Account card, not a user menu row (E63.3, #1496).
   routes: [
     { path: 'settings/getting-started', element: <GettingStartedPage /> },
     // `system_settings:read` is the permission under which the admin block and the metrics are served.

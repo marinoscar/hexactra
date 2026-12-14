@@ -2,7 +2,6 @@ import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
-import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
 import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
@@ -205,26 +204,14 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
   { label: 'Account', cards: [] },
   // `Connected apps` (#459: the OAuth grants of ChatGPT, Claude and other AI apps) shows only while the server is on (`feature: 'oauthServer'`).
   { label: 'Security', cards: [...identityUserSettingsSections.security, ...identityUserSettingsSections.connectedApps] },
-  {
-    label: 'Notes',
-    cards: [
-      {
-        title: 'My notes',
-        description: 'Write, archive and delete your own notes.',
-        Icon: StickyNote2OutlinedIcon,
-        path: '/notes',
-        permission: 'notes:read',
-      },
-    ],
-  },
   // `Danger Zone` stays LAST (docs/specs/settings-ui.md): add new groups above it.
   { label: DANGER_ZONE_GROUP_LABEL, cards: [{ ...dangerZoneSettingsPage.card, Icon: dangerZoneSettingsPage.Icon }] },
 ];
 
 /**
- * The per-user settings hub (`/settings`). The sample card is the app's own:
- * `notes:read` is the permission `GET /api/notes` enforces
- * (apps/api/src/notes/notes.controller.ts). APPEND new cards; an optional
- * slice's card is declared in `src/slices/<id>.tsx`.
+ * The per-user settings hub (`/settings`). A card's `permission` is the exact
+ * string its page's API route enforces (`agent_policies:read` is what
+ * `GET /api/agent-policies` enforces). APPEND new cards; an optional slice's
+ * card is declared in `src/slices/<id>.tsx`.
  */
 export const USER_SETTINGS_SECTIONS: SettingsSectionDef[] = composeSections(CORE_USER_SECTIONS, sliceUserCards);
