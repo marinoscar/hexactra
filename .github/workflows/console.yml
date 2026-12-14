@@ -4,10 +4,10 @@ name: Console CI
 on:
   push:
     branches: [main, 'epic/**']
-    paths: ['console/**', 'deploy/container/**', 'crates/**', 'apps/chrome-extension/**', 'scripts/package-agent-bundle.mjs', 'scripts/pack-crx3.mjs', 'scripts/crx3.mjs', 'scripts/runs/**', '.github/workflows/console.yml']
+    paths: ['console/**', 'deploy/**', 'crates/**', 'apps/chrome-extension/**', 'scripts/package-agent-bundle.mjs', 'scripts/pack-crx3.mjs', 'scripts/crx3.mjs', 'scripts/runs/**', '.github/workflows/console.yml']
   pull_request:
     branches: [main, 'epic/**']
-    paths: ['console/**', 'deploy/container/**', 'crates/**', 'apps/chrome-extension/**', 'scripts/package-agent-bundle.mjs', 'scripts/pack-crx3.mjs', 'scripts/crx3.mjs', 'scripts/runs/**', '.github/workflows/console.yml']
+    paths: ['console/**', 'deploy/**', 'crates/**', 'apps/chrome-extension/**', 'scripts/package-agent-bundle.mjs', 'scripts/pack-crx3.mjs', 'scripts/crx3.mjs', 'scripts/runs/**', '.github/workflows/console.yml']
   workflow_dispatch:
 
 concurrency:
@@ -15,8 +15,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On a pull request, each job below runs only when the PR touches what it tests (#1539). A push to main or an epic branch, and a
+  # manual run, still run everything. A job skipped by its `if:` reports "skipped", which a required check accepts.
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      console: ${{ steps.areas.outputs.console }}
+      signin: ${{ steps.areas.outputs.signin }}
+      stack: ${{ steps.areas.outputs.stack }}
+      node: ${{ steps.areas.outputs.node }}
+    steps:
+      - name: List the PR's files and match them to areas
+        id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          areas=(console signin stack node)
+          if [ "$EVENT" != pull_request ]; then
+            for a in "${areas[@]}"; do echo "$a=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          printf '%s\n' "$files"
+          # A change to this workflow runs all of it.
+          all=false
+          if grep -qxF '.github/workflows/console.yml' <<<"$files"; then all=true; fi
+          match() { if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          echo "console=$(match '^(console/|scripts/runs/)')" | tee -a "$GITHUB_OUTPUT"
+          # The real-Chrome specs (test/real-browser): the web app, the sign-in, question and secrets code they drive, page_extract.
+          echo "signin=$(match '^(console/apps/web/|console/apps/api/test/real-browser/|console/apps/api/src/(secrets|questions|approvals|platform)/|console/apps/api/src/(main|app\.module|create-app-options)\.ts$|console/apps/api/prisma/|console/packages/hexactra-browser-agent/|console/package(-lock)?\.json$|apps/chrome-extension/src/cdp\.ts$)')" | tee -a "$GITHUB_OUTPUT"
+          # The deploy: compose files, nginx, Dockerfiles, the CLI that starts it, the fabric image (deploy/container, crates, extension).
+          echo "stack=$(match '^(console/infra/|console/scripts/stack-smoke|console/apps/[^/]+/Dockerfile$|console/apps/cli/|console/apps/api/prisma/|console/package(-lock)?\.json$|\.dockerignore$|deploy/|crates/|Cargo\.(toml|lock)$|apps/chrome-extension/)')" | tee -a "$GITHUB_OUTPUT"
+          # The node install: the fabric binaries, the extension, the CLI, systemd and Chrome units, the node-facing api code.
+          echo "node=$(match '^(crates/|Cargo\.(toml|lock)$|apps/chrome-extension/|deploy/(systemd|chrome)/|console/scripts/node-e2e|console/apps/cli/|console/apps/api/src/(fabric|fleet)/|scripts/(package-agent-bundle|pack-crx3|crx3|node-e2e)|scripts/benchmark-node-trial)')" | tee -a "$GITHUB_OUTPUT"
+
   ci:
     name: Console typecheck, test, build, platform checks
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -124,19 +169,12 @@ jobs:
   # shards. `test:packages` runs in the job above. A shard that finds no test file fails (Vitest's default). Each entry is
   # its own check: there is no gate job (#1066), so require every entry's check on `main`.
   unit:
-    name: Console unit tests (${{ matrix.name }})
+    name: Console unit tests
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: api, cli, mcp-ui
-            run: npm test --workspace=api && npm run test:run --workspace=cli && npm run test:run --workspace=mcp-ui
-          - name: web 1 of 2
-            run: npm run test:run --workspace=web -- --shard=1/2
-          - name: web 2 of 2
-            run: npm run test:run --workspace=web -- --shard=2/2
+    timeout-minutes: 25
+    # One job (#1539): the suites take minutes, and each extra shard repeated npm ci, the package build and Prisma generate.
     defaults:
       run:
         working-directory: console
@@ -166,8 +204,10 @@ jobs:
       # What `npm test` builds first: the agent packages the apps import, and the Prisma client the api imports.
       - run: npm run build:packages
       - run: npm run prisma:generate --workspace=api
-      - name: Test
-        run: ${{ matrix.run }}
+      - run: npm test --workspace=api
+      - run: npm run test:run --workspace=cli
+      - run: npm run test:run --workspace=mcp-ui
+      - run: npm run test:run --workspace=web
 
   # The db tier: the whole app against a migrated, seeded database, as parallel shards (#1043). Each shard is its own job with its own
   # PostgreSQL, so two shards never share a database; inside a shard the files still run one after another, in one worker process
@@ -177,6 +217,8 @@ jobs:
   # check: there is no gate job (#1066), so require every shard's check on `main`.
   db:
     name: Console db tier (shard ${{ matrix.shard }} of 4)
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -251,6 +293,8 @@ jobs:
   # built-in store for the exact origin. Chrome runs on a virtual display (xvfb-run).
   sign-in-e2e:
     name: Console sign-in save e2e (real Chrome)
+    needs: changes
+    if: needs.changes.outputs.signin == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -327,6 +371,8 @@ jobs:
 
   stack:
     name: Console VPS stack (console + fabric + browser host)
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -353,6 +399,8 @@ jobs:
 
   node-e2e:
     name: Unattended node end to end (real sudo and systemd)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
     # A VM runner, like a mini PC: systemd, passwordless sudo, no GPU (the
     # node falls back to software rendering and doctor warns).
     runs-on: ubuntu-24.04

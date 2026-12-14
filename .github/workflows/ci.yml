@@ -10,30 +10,63 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  rust-fmt:
-    name: Rust format
+  # On a pull request, each job below runs only when the PR touches what it tests (#1539). A push to main or an epic branch, and a
+  # manual run, still run everything. A job skipped by its `if:` reports "skipped", which a required check accepts.
+  changes:
+    name: Changed areas
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      typescript: ${{ steps.areas.outputs.typescript }}
+      e2e: ${{ steps.areas.outputs.e2e }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-      - run: cargo fmt --all --check
+      - name: List the PR's files and match them to areas
+        id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          areas=(rust typescript e2e)
+          if [ "$EVENT" != pull_request ]; then
+            for a in "${areas[@]}"; do echo "$a=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          printf '%s\n' "$files"
+          # A change to this workflow runs all of it.
+          all=false
+          if grep -qxF '.github/workflows/ci.yml' <<<"$files"; then all=true; fi
+          match() { if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          echo "rust=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/)')" | tee -a "$GITHUB_OUTPUT"
+          echo "typescript=$(match '^(apps/|packages/|package\.json$|pnpm-|tsconfig)')" | tee -a "$GITHUB_OUTPUT"
+          echo "e2e=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|apps/chrome-extension/|packages/|pnpm-|tests/e2e/|console/packages/|console/package(-lock)?\.json$|scripts/(crx3|pack-crx3|extension-id|package-agent-bundle))')" | tee -a "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust clippy + tests
+    name: Rust format, clippy + tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: actions/cache@v4
         with:
           path: |
@@ -45,6 +78,8 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
       # Deny-by-default clippy lints (correctness) fail the build. Existing
       # style warnings are tracked debt; see the E15 epic.
+      - name: cargo fmt
+        run: cargo fmt --all --check
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets
       - name: cargo test
@@ -52,6 +87,8 @@ jobs:
 
   typescript:
     name: TypeScript build + tests
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,10 +104,11 @@ jobs:
       # Only packages that contain tests; contracts and dashboard have none yet.
       - run: pnpm --filter @hexactra/sdk --filter @hexactra/chrome-extension test
 
-  contracts:
-    name: API contracts parse
+  # Fast, repo-wide checks on every PR (#1539: the contracts and agent-sync jobs, merged).
+  repo-checks:
+    name: Repo checks (contracts, agent instructions, no headless)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: pip install pyyaml
@@ -89,16 +127,6 @@ jobs:
       - run: node scripts/gen-file-name-rules.mjs --check
       # The agent-files e2e harness's own checks (#1151): the directory walk that a node's cleanup can race, the upload site's parsers.
       - run: node --test tests/e2e/lib/files-harness.test.mjs
-
-  agent-sync:
-    name: Agent instructions sync
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - run: node scripts/check-agent-sync.mjs
       - run: node scripts/ci/check-no-tracked-node-modules.mjs
       # Never a headless browser (AGENTS.md, #1091): fails when tracked code launches one.
@@ -110,6 +138,8 @@ jobs:
 
   e2e-remote-control:
     name: Remote control e2e (real Chromium)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -283,13 +313,3 @@ jobs:
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a -s '-screen 0 1920x1200x24' node tests/e2e/os-click.e2e.mjs
-
-  container:
-    name: Container stack e2e (Docker)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build images, start the stack and drive Chromium in the container
-        run: bash tests/e2e/container.e2e.sh
