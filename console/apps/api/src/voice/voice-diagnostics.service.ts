@@ -5,7 +5,7 @@
 //
 // Stages of a provider's report: the provider's own (`credential`, `network`, `number` for Telnyx; see its file).
 // Stages of the chain:
-//   switch          voice is on for the deployment                         VOICE_OFF (a warning in the administrator's report)
+//   voice_on        voice is on for the deployment                         VOICE_OFF (a warning in the administrator's report)
 //   phone           (an owner's report) the owner's Phone switch           PHONE_OFF
 //   call_engine     a call engine is installed on this console             NO_CALL_ENGINE
 //   combination     a combination is chosen and still valid                COMBINATION_NOT_CHOSEN, COMBINATION_INVALID
@@ -98,7 +98,7 @@ export class VoiceDiagnostics {
       const off = scope.kind === 'deployment' ? 'warn' : 'fail';
       const head = await runStages(
         [
-          { id: 'switch', run: (): StageOutcome => (s.enabled ? { status: 'pass' } : { status: off, code: 'VOICE_OFF' }) },
+          { id: 'voice_on', run: (): StageOutcome => (s.enabled ? { status: 'pass' } : { status: off, code: 'VOICE_OFF' }) },
           ...(user ? [{ id: 'phone', run: (): StageOutcome => (user.enabled ? { status: 'pass' } : { status: 'fail', code: 'PHONE_OFF' }) }] : []),
           { id: 'call_engine', run: (): StageOutcome => (this.settings.providersOf('engine').length > 0 ? { status: 'pass', data: { engines: this.settings.providersOf('engine').length } } : { status: 'fail', code: 'NO_CALL_ENGINE' }) },
           {

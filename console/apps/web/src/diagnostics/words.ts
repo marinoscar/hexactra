@@ -41,13 +41,26 @@ const STAGE_TITLES: Record<string, string> = {
   live_query: 'One real search',
   limits: 'Limits',
   fetch: 'Page reading',
+  // Voice (E64.15): the chain, and a provider's own stages (prefixed with its kind in the chain's report).
+  voice_on: 'Phone calls are on here',
+  phone: 'Your Phone switch',
+  call_engine: 'A call engine is installed',
+  combination: 'The chosen providers work together',
+  transfer_number: 'Number to transfer calls to',
+  number: 'The caller number',
+  model: 'The voice model',
 };
+
+/** The kinds of voice provider, as a chain report's stage prefix (`telephony:network`). */
+const VOICE_KIND_WORDS: Record<string, string> = { telephony: 'Telephony', voice_model: 'Voice model', engine: 'Call engine' };
 
 export function stageTitle(id: string): string {
   if (id.startsWith('capability:')) {
     const cap = id.slice('capability:'.length) as Capability;
     return CAPABILITY_WORDS[cap] ?? words(cap);
   }
+  const [prefix, rest] = id.split(':');
+  if (rest && prefix && VOICE_KIND_WORDS[prefix]) return `${VOICE_KIND_WORDS[prefix]}: ${(STAGE_TITLES[rest] ?? words(rest)).toLowerCase()}`;
   return STAGE_TITLES[id] ?? words(id);
 }
 
@@ -162,6 +175,9 @@ export function expectedStages(t: DiagnosticTarget): string[] {
       return t.provider === 'google' ? ['app_config', 'redirect_uri', 'discovery', 'client_check', 'picker_key'] : ['app_config', 'redirect_uri', 'discovery', 'client_check'];
     case 'search_provider':
       return ['switches', 'credential', 'network', 'live_query', 'limits', 'fetch'];
+    case 'voice':
+      if (t.provider) return ['credential', 'network'];
+      return t.scope === 'user' ? ['voice_on', 'phone', 'call_engine', 'combination', 'transfer_number'] : ['voice_on', 'call_engine', 'combination'];
   }
 }
 
@@ -187,7 +203,7 @@ export type ReportProblem = ConnectionProblem & Pick<StagesProblem, 'sameCause' 
  * remedy table's words).
  */
 export function reportProblem(r: Pick<DiagnosticReport, 'stages'>, t: DiagnosticTarget, admin: boolean): ReportProblem | null {
-  if (t.kind === 'search_provider') return null;
+  if (t.kind === 'search_provider' || t.kind === 'voice') return null;
   const p = problemOfStages(r.stages);
   if (!p || !Object.prototype.hasOwnProperty.call(CONNECTION_PROBLEMS, p.code)) return null;
   return { ...connectionProblem(p.code, { provider: t.provider, api: p.api, admin }), sameCause: p.sameCause, capabilityFailures: p.capabilityFailures, stageId: p.stageId, api: p.api };

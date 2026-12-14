@@ -17,6 +17,7 @@ import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import LeaderboardOutlinedIcon from '@mui/icons-material/LeaderboardOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
+import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import TravelExploreOutlinedIcon from '@mui/icons-material/TravelExploreOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
@@ -68,6 +69,14 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         description: "The search providers the agent uses instead of a browser, whether everyone may use the deployment's key, users' own keys, the limits and the usage.",
         Icon: TravelExploreOutlinedIcon,
         path: '/admin/settings/web-search',
+        permission: 'system_settings:read',
+      },
+      // Voice (E64.15, #1518): `system_settings:read` is what GET /api/voice/admin enforces; saving, the keys and Test need `:write`.
+      {
+        title: 'Voice',
+        description: 'Phone calls the agent places: the switch, the telephony, voice model and call engine providers, their keys, settings and Test.',
+        Icon: PhoneInTalkOutlinedIcon,
+        path: '/admin/settings/voice',
         permission: 'system_settings:read',
       },
     ],

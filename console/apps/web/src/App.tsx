@@ -93,6 +93,7 @@ import { ConnectAiAppPage } from './pages/ConnectAiAppPage';
 import { RunRetentionCeilingPage } from './pages/RunRetentionCeilingPage';
 import { RecordingRetentionPage } from './pages/RecordingRetentionPage';
 import { AgentFilesSettingsPage } from './pages/AgentFilesSettingsPage';
+import { AdminVoicePage } from './pages/AdminVoicePage';
 import { AdminWebSearchPage } from './pages/AdminWebSearchPage';
 import { RequestHistorySettingsPage } from './pages/RequestHistorySettingsPage';
 import { AgentPricingPage } from './pages/AgentPricingPage';
@@ -365,6 +366,7 @@ export function AppRoutes() {
           {/* E50.14: web search is a section of Accounts and tools; the old address still lands there. */}
           <Route path="settings/web-search" element={<Navigate to="/settings/connections#web-search" replace />} />
           <Route path="admin/settings/web-search" element={<Gate permission="system_settings:read"><AdminWebSearchPage /></Gate>} />
+          <Route path="admin/settings/voice" element={<Gate permission="system_settings:read"><AdminVoicePage /></Gate>} />
           <Route path="settings/ai-apps/connect" element={<Gate permission="connected_apps:read"><ConnectAiAppPage /></Gate>} />
           <Route path="settings/ai-apps/:clientId" element={<Gate permission="connected_apps:read"><AiAppDetailPage /></Gate>} />
           <Route path="admin/settings/ai-app-limits" element={<Gate permission="system_settings:read"><AiAppCeilingsPage /></Gate>} />

@@ -18,7 +18,7 @@ export interface DiagnosticStage {
 
 export interface DiagnosticReport {
   id: string;
-  target: { kind: 'connection' | 'provider_app' | 'search_provider'; id: string };
+  target: { kind: 'connection' | 'provider_app' | 'search_provider' | 'voice'; id: string };
   trigger: 'owner' | 'admin' | 'cli' | 'health_job';
   overall: StageStatus;
   startedAt: string;
@@ -41,10 +41,13 @@ export interface DiagnosticSummary {
 export type DiagnosticTarget =
   | { kind: 'connection'; id: string; provider: 'google' | 'microsoft' | 'mcp'; capabilities: readonly string[]; name: string; host?: string | null }
   | { kind: 'provider_app'; provider: 'google' | 'microsoft'; name: string; host?: string | null }
-  | { kind: 'search_provider'; id: string; scope: 'user' | 'deployment'; name: string };
+  | { kind: 'search_provider'; id: string; scope: 'user' | 'deployment'; name: string }
+  /** Voice (E64.15, #1518): one provider (`kind`/`id`, the deployment's key) or the whole chain (`provider` null; yours or the deployment's). */
+  | { kind: 'voice'; provider: { kind: 'telephony' | 'voice_model' | 'engine'; id: string } | null; scope: 'user' | 'deployment'; name: string };
 
 /** The provider a report is about, for the copied report: `google`, `mcp`, `brave`. */
 export function providerOf(t: DiagnosticTarget): string {
+  if (t.kind === 'voice') return t.provider?.id ?? 'voice';
   return t.kind === 'search_provider' ? t.id : t.provider;
 }
 
@@ -61,6 +64,9 @@ export function diagnose(api: PlatformApiClient, t: DiagnosticTarget): Promise<D
       return t.scope === 'deployment'
         ? api.post<DiagnosticReport>(`/web-search/admin/providers/${t.id}/diagnose`, {})
         : api.post<DiagnosticReport>(`/web-search/diagnose?provider=${encodeURIComponent(t.id)}`, {});
+    case 'voice':
+      if (t.scope === 'user') return api.post<DiagnosticReport>('/voice/diagnose', {});
+      return t.provider ? api.post<DiagnosticReport>(`/voice/admin/providers/${t.provider.kind}/${t.provider.id}/diagnose`, {}) : api.post<DiagnosticReport>('/voice/admin/diagnose', {});
   }
 }
 
@@ -77,6 +83,9 @@ export async function historyOf(api: PlatformApiClient, t: DiagnosticTarget): Pr
       const all = await api.get<DiagnosticReport[]>(`/web-search/diagnostics?limit=20`);
       return all.filter((r) => r.target.id === t.id || r.target.id.endsWith(`:${t.id}`)).slice(0, HISTORY);
     }
+    case 'voice':
+      if (t.scope === 'user') return api.get<DiagnosticReport[]>(`/voice/diagnostics?limit=${HISTORY}`);
+      return t.provider ? api.get<DiagnosticReport[]>(`/voice/admin/providers/${t.provider.kind}/${t.provider.id}/diagnostics?limit=${HISTORY}`) : api.get<DiagnosticReport[]>(`/voice/admin/diagnostics?limit=${HISTORY}`);
   }
 }
 

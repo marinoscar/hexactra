@@ -18,7 +18,7 @@ import { voiceProviderUnknown } from './voice-settings.errors';
 import { VoiceSettingsService } from './voice-settings.service';
 
 const STAGES =
-  "A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `switch`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.";
+  "A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `voice_on`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.";
 
 /** Stop is the request's abort: a client that goes away ends the remaining stages. */
 export async function withStop<T>(reply: FastifyReply, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {

@@ -56,7 +56,7 @@ export class VoiceController {
   @ApiOperation({
     summary: 'Test phone calls for you',
     description:
-      'The chain with your effective keys, stored with you as its owner (target `voice`, id `chain`; the last 20 are kept): `switch`, `phone` (your switch), `call_engine`, `combination`, each chosen provider\'s own stages, `transfer_number`. READ CALLS ONLY: no call is placed. Codes, remedy keys, counts and timings only.',
+      'The chain with your effective keys, stored with you as its owner (target `voice`, id `chain`; the last 20 are kept): `voice_on`, `phone` (your switch), `call_engine`, `combination`, each chosen provider\'s own stages, `transfer_number`. READ CALLS ONLY: no call is placed. Codes, remedy keys, counts and timings only.',
   })
   async diagnose(@CurrentUser('id') userId: string, @CurrentOrg() orgId: string | undefined, @Res({ passthrough: true }) reply: FastifyReply) {
     await diagnoseLimit(this.limiter, `diagnose:voice:${userId}`);

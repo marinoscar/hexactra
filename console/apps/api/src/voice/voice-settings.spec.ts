@@ -199,7 +199,7 @@ describe('voice diagnostics', () => {
     const r = await w.diagnostics.diagnoseChain({ kind: 'deployment', adminId: ADMIN }, 'admin');
     expect(r.target).toEqual({ kind: 'voice', id: VOICE_CHAIN_TARGET });
     expect(r.stages.map((s) => [s.id, s.status, s.code])).toEqual([
-      ['switch', 'warn', 'VOICE_OFF'],
+      ['voice_on', 'warn', 'VOICE_OFF'],
       ['call_engine', 'fail', 'NO_CALL_ENGINE'],
       ['combination', 'skipped', null],
     ]);
@@ -214,7 +214,7 @@ describe('voice diagnostics', () => {
     await w.svc.saveUser(ALICE, { enabled: true });
     const r = await w.diagnostics.diagnoseChain({ kind: 'user', who: { userId: ALICE, orgId: null } }, 'owner');
     expect(r.stages.map((s) => [s.id, s.status])).toEqual([
-      ['switch', 'pass'],
+      ['voice_on', 'pass'],
       ['phone', 'pass'],
       ['call_engine', 'pass'],
       ['combination', 'pass'],

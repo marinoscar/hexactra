@@ -101,7 +101,7 @@ export function DiagnosticsPanel({ target, onClose, runOnOpen = true, note, acti
   );
 
   // A new target: start fresh (and run, for Test).
-  const key = target ? `${target.kind}:${'id' in target ? target.id : target.provider}` : null;
+  const key = target ? `${target.kind}:${'id' in target ? target.id : target.kind === 'voice' ? `${target.scope}:${target.provider ? `${target.provider.kind}_${target.provider.id}` : 'chain'}` : target.provider}` : null;
   useEffect(() => {
     if (!target) {
       seq.current += 1;
@@ -283,7 +283,7 @@ const TOUCH = { minHeight: 44 } as const;
 
 /** The one button that fixes the headline's problem (E58.17), where one exists for this viewer. */
 function FixButton({ problem, target, actions, onTest }: { problem: ReportProblem; target: DiagnosticTarget; actions: StageActions; onTest: () => void }) {
-  const provider = 'provider' in target ? target.provider : undefined;
+  const provider = 'provider' in target && typeof target.provider === 'string' ? target.provider : undefined;
   switch (problem.action) {
     case 'reconnect':
       return actions.onReconnect ? (
