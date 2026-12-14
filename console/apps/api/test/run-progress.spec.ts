@@ -47,6 +47,18 @@ describe('the progress block', () => {
     const secret = runProgress({ ...base, status: 'waiting_human' }, question('secret'), { appUrl: APP, via: 'pat', changed: true, cursor: 'c', now });
     expect(secret.question).toMatchObject({ answerable_here: false, how_to_answer: `Open your Hexactra inbox to answer this: ${APP}/inbox/q/${QID}` });
     expect(progressSummary(secret)).toContain(`${APP}/inbox/q/${QID}`);
+    // #1543: a question the chat cannot answer tells the client to follow the run again.
+    expect(progressSummary(secret)).toMatch(new RegExp(`/inbox/q/${QID} When the owner has done that in Hexactra, call run_wait again with run_id ${RID} to follow the run to its end\\.$`));
+    expect(progressSummary(choice)).not.toContain('When the owner has done that');
+  });
+
+  it('waiting with no question and paused: tell the client to call run_wait again with the run id (#1543)', () => {
+    const waiting = runProgress({ ...base, status: 'waiting_human' }, null, { appUrl: APP, via: 'oauth', changed: true, cursor: 'c', now });
+    expect(progressSummary(waiting)).toBe(`Waiting for you (1 min 40 s, 12 steps). Follow it: ${APP}/runs/${RID} When the owner has done that in Hexactra, call run_wait again with run_id ${RID} to follow the run to its end.`);
+    const paused = runProgress({ ...base, status: 'paused' }, null, { appUrl: APP, via: 'oauth', changed: true, cursor: 'c', now });
+    expect(progressSummary(paused)).toMatch(new RegExp(`call run_wait again with run_id ${RID} to follow the run to its end\\.$`));
+    const done = runProgress({ ...base, status: 'succeeded', result: 'ok' }, null, { appUrl: APP, via: 'oauth', changed: true, cursor: 'c', now });
+    expect(progressSummary(done)).not.toContain('call run_wait again');
   });
 
   it('answerable_here follows the table: public answers always, a high-risk confirm only through a signed-in channel, never a secret or a takeover', () => {
