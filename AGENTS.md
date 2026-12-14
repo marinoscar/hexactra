@@ -35,7 +35,7 @@ cd console && npm run docs:hosted-clients   # regenerate the client steps in con
 GITHUB_TOKEN=... node scripts/link-github-subissues.mjs --check   # dry run of sub-issue linking
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of the above. A workflow step must never report success for a test that does not exist.
+CI (`.github/workflows/ci.yml`, `console.yml`) runs all of the above on a push to `main`; on a pull request each job runs only when the PR touches its area (the `changes` job in each workflow, #1539). A workflow step must never report success for a test that does not exist.
 
 ## Work tracking
 

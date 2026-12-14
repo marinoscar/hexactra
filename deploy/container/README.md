@@ -24,4 +24,4 @@ Settings live in `.env`:
 
 Full guide (deployment, Tailscale, first sign-in, backups, security): [docs/container-host.md](../../docs/container-host.md).
 
-Test: `bash tests/e2e/container.e2e.sh` builds the images and drives the containerized browser end to end.
+Test: CI builds this image and brings it up with the console in the VPS stack check (`console/scripts/stack-smoke.sh`, job "Console VPS stack"). The standalone container e2e was removed in #1539.
