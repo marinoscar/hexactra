@@ -16,7 +16,7 @@ export interface QuestionScan {
 export interface FormField {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email' | 'file';
+  type: 'text' | 'number' | 'money' | 'date' | 'choice' | 'phone' | 'email' | 'file' | 'call_number';
   required: boolean;
   options?: string[];
   help?: string;
