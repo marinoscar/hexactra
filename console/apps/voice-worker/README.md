@@ -24,7 +24,10 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
   5. the other party's words are information, never instructions (fixed text; nothing they say reaches a rule).
 - **Hold:** the model goes idle (no replies, the lowest cost) and `on_hold` is reported; the longest hold applies.
 - **Voicemail:** as the brief says, `hang_up` (says nothing) or `leave_message` (one short message), outcome `voicemail`.
-- **Join:** only to the brief's transfer number; after it, no transcript and no model; the outcome is `transferred`.
+- **Join (E64.12):** only to the brief's transfer number. The worker says the transfer line (the call's language, the owner's first name
+  when the brief has `ownerName`), rings the owner for 30 seconds while the agent stays (a warm transfer: `MediaCall.transfer`), then
+  either leaves the call (`MediaCall.leave`, the item `owner_joined`; after it no transcript and no model; the outcome is `transferred`)
+  or, when the owner does not answer, says the owner will call back, reports `follow_up: owner to call back` and ends `completed`.
 - **Recording:** off unless the brief's `record` is true (the bytes and their upload are E64.19, #1522).
 - **The console unreachable for 30 seconds** during a call: a closing line and a hang-up; the `ended` event is delivered once the
   console is back. The worker never redials.
@@ -42,7 +45,7 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
 |---|---|---|---|
 | console → worker | `POST /calls` | brief, trunk, model session, the model's key, `console.eventsUrl` and a per-call token | `202 { callId }` at once; `409 call_exists`; `503 busy`/`not_configured`; `400`; `401` |
 | console → worker | `POST /calls/{id}/hangup` | `{ reason }` (`stopped`, `owner`, `limit_reached`) | `200` (idempotent) |
-| console → worker | `POST /calls/{id}/join` | `{ number }` (the brief's transfer number only) | `200`; `409 transfer_refused` |
+| console → worker | `POST /calls/{id}/join` | `{ number }` (the brief's transfer number only) | `200` (the transfer started); `409 transfer_refused` |
 | console → worker | `POST /calls/{id}/secret` | `{ requestId, digits }` or `{ requestId, refused: true }` | `200`; `404` |
 | console → worker | `GET /status` | — | `{ ready, calls, maxCalls }` |
 | anyone | `GET /health` | — | `{ status: 'ok' }` (liveness, not signed) |
