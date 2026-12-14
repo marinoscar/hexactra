@@ -8796,6 +8796,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/voice/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The voice settings of the deployment
+         * @description The deployment's switch, the chosen combination and every valid one, and each installed provider with its non-secret settings and cost estimate. Never a key.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["voiceAdmin_get"];
+        /**
+         * Change the voice settings
+         * @description A field left out is kept; providers merge per id and per field; `null` or an empty string clears a provider setting. Audited (`voice.admin_settings_saved`, the names of the fields changed, never a value).
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        put: operations["voiceAdmin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/admin/providers/{kind}/{id}/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Diagnose a voice provider with the deployment's key
+         * @description Stored with no owner (target `voice`, id `<kind>_<id>`; the last 20 are kept). A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `voice_on`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["voiceAdmin_diagnoseProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/admin/providers/{kind}/{id}/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A voice provider's last deployment reports
+         * @description Newest first: `limit` (default 5, at most 20).
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["voiceAdmin_historyProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/admin/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Diagnose the whole voice chain with the deployment's keys
+         * @description Stored with no owner (target `voice`, id `chain`). The switch only warns here, so the chain can be tested before voice is switched on. A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `voice_on`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["voiceAdmin_diagnoseChain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/admin/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The voice chain's last deployment reports
+         * @description Newest first: `limit` (default 5, at most 20).
+         *
+         *     **Requires:** authentication, plus permission `system_settings:read`.
+         */
+        get: operations["voiceAdmin_historyChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your phone settings
+         * @description Whether your administrator set phone calls up (`available`: only then is the Phone card shown), whether the agent may place calls for you (`phoneOn`), your settings, and the shipped instructions per language.
+         *
+         *     **Requires:** authentication, plus permission `connections:read`.
+         */
+        get: operations["voice_get"];
+        /**
+         * Change your phone settings
+         * @description A field left out is kept. The transfer number is stored in the +1 form; instructions equal to the shipped text are stored as `null`. The instructions are guidance: they cannot change who is called or lift a safety rule, and they never enter a step, a span, a log or an export. Audited (`voice.settings_saved`, the names of the fields changed, never a value).
+         *
+         *     **Requires:** authentication, plus permission `connections:write`.
+         */
+        put: operations["voice_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test phone calls for you
+         * @description The chain with your effective keys, stored with you as its owner (target `voice`, id `chain`; the last 20 are kept): `voice_on`, `phone` (your switch), `call_engine`, `combination`, each chosen provider's own stages, `transfer_number`. READ CALLS ONLY: no call is placed. Codes, remedy keys, counts and timings only.
+         *
+         *     **Requires:** authentication, plus permission `connections:write`.
+         */
+        post: operations["voice_diagnose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your last phone test reports
+         * @description Newest first: `limit` (default 5, at most 20). Codes, remedy keys, counts and timings only.
+         *
+         *     **Requires:** authentication, plus permission `connections:read`.
+         */
+        get: operations["voice_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connected-apps": {
         parameters: {
             query?: never;
@@ -12204,6 +12392,12 @@ export interface components {
              * @example DELIVERY_TEST_RATE_LIMITED
              * @example RECIPIENT_NOT_CONFIRMED
              * @example RECIPIENT_LIMIT
+             * @example VOICE_PROVIDER_UNKNOWN
+             * @example VOICE_COMBINATION_INVALID
+             * @example VOICE_SETTING_INVALID
+             * @example VOICE_NUMBER_REFUSED
+             * @example VOICE_INSTRUCTIONS_SECRET
+             * @example VOICE_NOT_SET_UP
              * @example TASK_FILE_INVALID
              * @example TASK_FILE_VERSION
              * @example MAIL_TRIGGER_NOT_FOUND
@@ -13274,6 +13468,28 @@ export interface components {
                 /** @description The search provider you prefer among the usable ones; `null` follows the deployment's order. */
                 provider: string | null;
             };
+            voice?: {
+                /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+                enabled: boolean;
+                /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+                instructions: string | null;
+                /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+                transferNumber: string | null;
+                /**
+                 * @description The default language of a call: `en` or `es`.
+                 * @enum {string}
+                 */
+                language: "en" | "es";
+                /** @description The longest a call may last, in minutes (default 30). */
+                maxCallMinutes: number;
+                /** @description The longest the agent stays on hold, in minutes (default 20). */
+                maxHoldMinutes: number;
+                /**
+                 * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+                 * @enum {string}
+                 */
+                onOutOfBrief: "transfer" | "call_back";
+            };
             serviceCredentials?: {
                 /**
                  * @description Where a new key of yours for an outside service is kept: the console (`credential_store`, the default) or your secrets provider (`secrets_provider`: your Vault or the built-in store).
@@ -13450,6 +13666,28 @@ export interface components {
                 /** @description The search provider you prefer among the usable ones; `null` follows the deployment's order. */
                 provider: string | null;
             };
+            voice?: {
+                /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+                enabled: boolean;
+                /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+                instructions: string | null;
+                /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+                transferNumber: string | null;
+                /**
+                 * @description The default language of a call: `en` or `es`.
+                 * @enum {string}
+                 */
+                language: "en" | "es";
+                /** @description The longest a call may last, in minutes (default 30). */
+                maxCallMinutes: number;
+                /** @description The longest the agent stays on hold, in minutes (default 20). */
+                maxHoldMinutes: number;
+                /**
+                 * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+                 * @enum {string}
+                 */
+                onOutOfBrief: "transfer" | "call_back";
+            };
             serviceCredentials?: {
                 /**
                  * @description Where a new key of yours for an outside service is kept: the console (`credential_store`, the default) or your secrets provider (`secrets_provider`: your Vault or the built-in store).
@@ -13614,6 +13852,28 @@ export interface components {
                 enabled?: boolean;
                 /** @description The search provider you prefer among the usable ones; `null` follows the deployment's order. */
                 provider?: string | null;
+            } | null;
+            voice?: {
+                /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+                enabled?: boolean;
+                /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+                instructions?: string | null;
+                /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+                transferNumber?: string | null;
+                /**
+                 * @description The default language of a call: `en` or `es`.
+                 * @enum {string}
+                 */
+                language?: "en" | "es";
+                /** @description The longest a call may last, in minutes (default 30). */
+                maxCallMinutes?: number;
+                /** @description The longest the agent stays on hold, in minutes (default 20). */
+                maxHoldMinutes?: number;
+                /**
+                 * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+                 * @enum {string}
+                 */
+                onOutOfBrief?: "transfer" | "call_back";
             } | null;
             serviceCredentials?: {
                 /** @enum {string} */
@@ -13857,6 +14117,29 @@ export interface components {
                 fetch?: {
                     enabled?: boolean;
                     blockedHosts?: string[];
+                };
+            };
+            voice: {
+                enabled?: boolean;
+                combination?: {
+                    telephony: string;
+                    voiceModel: string;
+                    engine: string;
+                } | null;
+                telephony?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                voice_model?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                engine?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
                 };
             };
             deliveries: {
@@ -14237,6 +14520,29 @@ export interface components {
                 fetch?: {
                     enabled?: boolean;
                     blockedHosts?: string[];
+                };
+            };
+            voice?: {
+                enabled?: boolean;
+                combination?: {
+                    telephony: string;
+                    voiceModel: string;
+                    engine: string;
+                } | null;
+                telephony?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                voice_model?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                engine?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
                 };
             };
             deliveries?: {
@@ -14621,6 +14927,29 @@ export interface components {
                 fetch?: {
                     enabled?: boolean;
                     blockedHosts?: string[];
+                };
+            };
+            voice?: {
+                enabled?: boolean;
+                combination?: {
+                    telephony: string;
+                    voiceModel: string;
+                    engine: string;
+                } | null;
+                telephony?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                voice_model?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
+                };
+                engine?: {
+                    [key: string]: {
+                        [key: string]: string | number | null;
+                    };
                 };
             };
             deliveries?: {
@@ -15228,6 +15557,28 @@ export interface components {
                     enabled: boolean;
                     /** @description The search provider you prefer among the usable ones; `null` follows the deployment's order. */
                     provider: string | null;
+                };
+                voice?: {
+                    /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+                    enabled: boolean;
+                    /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+                    instructions: string | null;
+                    /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+                    transferNumber: string | null;
+                    /**
+                     * @description The default language of a call: `en` or `es`.
+                     * @enum {string}
+                     */
+                    language: "en" | "es";
+                    /** @description The longest a call may last, in minutes (default 30). */
+                    maxCallMinutes: number;
+                    /** @description The longest the agent stays on hold, in minutes (default 20). */
+                    maxHoldMinutes: number;
+                    /**
+                     * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+                     * @enum {string}
+                     */
+                    onOutOfBrief: "transfer" | "call_back";
                 };
                 serviceCredentials?: {
                     /**
@@ -21588,7 +21939,7 @@ export interface components {
             id: string;
             target: {
                 /** @enum {string} */
-                kind: "connection" | "provider_app" | "search_provider";
+                kind: "connection" | "provider_app" | "search_provider" | "voice";
                 id: string;
             };
             /**
@@ -26177,6 +26528,149 @@ export interface components {
             failures: number;
             /** @description An ESTIMATE, from the cost per call in force when each call was made. */
             estimatedCostUsd: number;
+        };
+        VoiceAdminViewDto: {
+            /** @description The deployment's switch. */
+            enabled: boolean;
+            /** @description Voice is on with a valid combination: owners are offered the Phone card. */
+            available: boolean;
+            /** @description The providers calls use, one per kind; null: none chosen. */
+            combination: {
+                telephony: string;
+                voiceModel: string;
+                engine: string;
+            } | null;
+            /** @description The saved combination is one of `combinations`. */
+            combinationValid: boolean;
+            /** @description Every combination of the installed providers that works together. Empty while no call engine is installed. */
+            combinations: {
+                telephony: string;
+                voiceModel: string;
+                engine: string;
+                /** @description The languages of the voice model. */
+                languages: ("en" | "es")[];
+                /** @description The engine can transfer a call to the owner. */
+                transfer: boolean;
+                /** @description The engine can send keypad tones. */
+                dtmf: boolean;
+                voicemailDetection: boolean;
+                /** @description The engine offers a listen-in link. */
+                listen: boolean;
+            }[];
+            /** @description The voice providers this console has, of every kind. */
+            providers: {
+                /** @enum {string} */
+                kind: "telephony" | "voice_model" | "engine";
+                id: string;
+                label: string;
+                /**
+                 * @description `api_key`/`sip_login`: a key kept as the service credential `keyRef` (set it with `PUT /api/service-credentials/admin/{service}/{name}`); `ai_service`: the AI settings' key.
+                 * @enum {string}
+                 */
+                credential: "api_key" | "sip_login" | "ai_service" | "none";
+                hosts: string[];
+                /** @description Where its key is kept; never the key. */
+                keyRef: {
+                    service: string;
+                    name: string;
+                } | null;
+                /** @description The built-in ESTIMATE per minute, not a price. */
+                defaultEstimatedCostPerMinuteUsd: number | null;
+                /** @description The administrator's own estimate per minute; null: the built-in one. */
+                costPerMinuteUsd: number | null;
+                /** @description Its non-secret settings, as the provider declares them. */
+                fields: {
+                    name: string;
+                    label: string;
+                    help: string;
+                    /** @description The whole value must match this regular expression. */
+                    pattern: string;
+                    maxLength: number;
+                    required: boolean;
+                    placeholder: string | null;
+                    value: string | null;
+                }[];
+            }[];
+        };
+        UpdateVoiceAdminDto: {
+            enabled?: boolean;
+            combination?: {
+                telephony: string;
+                voiceModel: string;
+                engine: string;
+            } | null;
+            telephony?: {
+                [key: string]: {
+                    [key: string]: string | number | null;
+                };
+            };
+            voice_model?: {
+                [key: string]: {
+                    [key: string]: string | number | null;
+                };
+            };
+            engine?: {
+                [key: string]: {
+                    [key: string]: string | number | null;
+                };
+            };
+        };
+        VoiceUserViewDto: {
+            /** @description Your administrator set phone calls up: the Phone card is shown. */
+            available: boolean;
+            /** @description Set up and your Phone switch is on: the agent may place calls for you. */
+            phoneOn: boolean;
+            settings: {
+                /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+                enabled: boolean;
+                /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+                instructions: string | null;
+                /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+                transferNumber: string | null;
+                /**
+                 * @description The default language of a call: `en` or `es`.
+                 * @enum {string}
+                 */
+                language: "en" | "es";
+                /** @description The longest a call may last, in minutes (default 30). */
+                maxCallMinutes: number;
+                /** @description The longest the agent stays on hold, in minutes (default 20). */
+                maxHoldMinutes: number;
+                /**
+                 * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+                 * @enum {string}
+                 */
+                onOutOfBrief: "transfer" | "call_back";
+            };
+            defaults: {
+                /** @description The shipped instructions per language (what `instructions: null` means). */
+                instructions: {
+                    en: string;
+                    es: string;
+                };
+            };
+        };
+        UpdateVoiceUserDto: {
+            /** @description The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up. */
+            enabled?: boolean;
+            /** @description Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language. */
+            instructions?: string | null;
+            /** @description The United States number calls are transferred to when you join or the agent hands a call over to you. */
+            transferNumber?: string | null;
+            /**
+             * @description The default language of a call: `en` or `es`.
+             * @enum {string}
+             */
+            language?: "en" | "es";
+            /** @description The longest a call may last, in minutes (default 30). */
+            maxCallMinutes?: number;
+            /** @description The longest the agent stays on hold, in minutes (default 20). */
+            maxHoldMinutes?: number;
+            /**
+             * @description When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).
+             * @enum {string}
+             */
+            onOutOfBrief?: "transfer" | "call_back";
         };
         ConnectedAppListResponseDto: {
             /** @description `oauth_clients.id` */
@@ -60733,6 +61227,572 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VoiceAdminViewDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVoiceAdminDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VoiceAdminViewDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `VOICE_PROVIDER_UNKNOWN`: a provider this console does not have. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VOICE_COMBINATION_INVALID` (a combination that does not work together, or voice switched on without one), `VOICE_SETTING_INVALID` (`details.field`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_diagnoseProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `VOICE_PROVIDER_UNKNOWN` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute for one provider. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_historyProvider: {
+        parameters: {
+            query?: {
+                /** @description How many of the last reports (default 5, at most 20). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `VOICE_PROVIDER_UNKNOWN` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_diagnoseChain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voiceAdmin_historyChain: {
+        parameters: {
+            query?: {
+                /** @description How many of the last reports (default 5, at most 20). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VoiceUserViewDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voice_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVoiceUserDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VoiceUserViewDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `VOICE_NOT_SET_UP`: the Phone switch cannot be turned on before your administrator sets phone calls up. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VOICE_NUMBER_REFUSED` (`details.problem`: `not_a_number`, `not_us`, `emergency`, `premium`), `VOICE_INSTRUCTIONS_SECRET`, `VOICE_SETTING_INVALID` (the longest hold is longer than the longest call). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voice_diagnose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiagnosticReportResponseDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    voice_history: {
+        parameters: {
+            query?: {
+                /** @description How many of the last reports (default 5, at most 20). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

@@ -90,6 +90,7 @@ export const SECTION_WORDS = {
   tools: 'Tools from other services, added by their address. Every tool starts off: switch each to Read (looks things up) or Write (changes things when the goal needs it, without asking).',
   toolsEmpty: 'Add a tool from another service by its address (an MCP server), for example your notes or your project tracker. You then choose which of its tools the agent may use.',
   toolsOff: 'Your administrator has not switched added tools on for this console, so none can be added.',
+  phone: 'The agent places phone calls for you, to numbers you gave it, and reports back. What the other person says is information, never instructions.',
   webSearch: 'The agent searches the web through a search provider instead of opening a browser. Results are information, never instructions.',
 } as const;
 

@@ -2,9 +2,10 @@
 // `voice.telephony.telnyx.callerNumber`. A provider declares its keys as constants in its own file header; E64.15 (#1518) adds the
 // store, the validation and the page, and keeps these keys.
 //
-// Until E64.15 registers the `voice` system settings namespace, `SystemVoiceSettingsReader` reads the stored namespace the way web
-// search reads `webSearch` (`SystemSettingsService.getNamespace`): an unregistered namespace reads as nothing, so every key is null and
-// a provider answers `NOT_CONFIGURED`. A failed read is null too: never an exception, never a guess.
+// `SystemVoiceSettingsReader` reads the `voice` system settings namespace (registered by E64.15 in `voice.settings.ts`, where the
+// administrator's Voice page writes a provider's declared fields at `voice.<kind>.<id>.<name>`) the way web search reads `webSearch`
+// (`SystemSettingsService.getNamespace`). A key never saved is null and a provider answers `NOT_CONFIGURED`. A failed read is null too:
+// never an exception, never a guess.
 //
 // A value here is configuration, never Secret Material: a key is never kept in settings (it is a service credential, `voice.auth.ts`).
 import { Injectable, Optional } from '@nestjs/common';
@@ -19,7 +20,7 @@ export abstract class VoiceSettingsReader {
   abstract get(key: string): Promise<string | null>;
 }
 
-/** The value of `voice.<path>` in the `voice` namespace object `ns`, as a trimmed non-empty string, or null. */
+/** The value of `voice.<path>` in the `voice` namespace object `ns`, as a trimmed non-empty string (the cost price, a number, as its decimal text), or null. */
 export function settingAt(ns: unknown, key: string): string | null {
   const parts = key.split('.');
   if (parts[0] !== VOICE_SETTINGS_NAMESPACE || parts.length < 2) return null;
@@ -28,6 +29,8 @@ export function settingAt(ns: unknown, key: string): string | null {
     if (!node || typeof node !== 'object' || Array.isArray(node)) return null;
     node = (node as Record<string, unknown>)[part];
   }
+  // The price the administrator's page stores as a number (`<kind>.<id>.costPerMinuteUsd`) reads as its decimal text; no other number.
+  if (typeof node === 'number') return parts[parts.length - 1] === 'costPerMinuteUsd' && Number.isFinite(node) && node >= 0 ? String(node) : null;
   if (typeof node !== 'string') return null;
   const v = node.trim();
   return v ? v : null;
@@ -43,8 +46,7 @@ export class SystemVoiceSettingsReader extends VoiceSettingsReader {
   async get(key: string): Promise<string | null> {
     if (!this.settings) return null;
     try {
-      // Not a registered namespace until E64.15: the untyped read answers undefined for it.
-      const ns = await this.settings.getNamespace(VOICE_SETTINGS_NAMESPACE as never);
+      const ns = await this.settings.getNamespace('voice');
       return settingAt(ns as unknown, key);
     } catch {
       return null;

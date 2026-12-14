@@ -156,6 +156,14 @@ A brief never holds a secret's value. The result is `CallResult` (`callId`, `out
 
 The default language and "outside the goal" choice come from E64.15's contract; every other row is the epic's settings table. **The phone instructions are guidance, like a skill**: they decide tone, introduction and disclosure in the owner's words [owner, 2026-12-14], cannot widen anything or lift a hard rule, and never enter a step, the trace, a span, a log or an export (E64.15 #1518, E64.16 #1519). Each setting's reason follows `AGENTS.md`, "Simple by default".
 
+**Where they are** (E64.15, #1518). The administrator's settings are Administration → Voice (`/admin/settings/voice`, `GET|PUT /api/voice/admin`, the system settings namespace `voice`): the switch, the combination (only `validCombinations` are offered and saved; voice cannot be switched on without one), each provider's non-secret settings as the provider declares them (`settingFields`, stored at `voice.<kind>.<id>.<name>`), its cost estimate override, its key (write-only, `/api/service-credentials/admin/voice/<kind>_<id>`) and Test. The owner's are the Phone card of Accounts and tools (`GET|PUT /api/voice/settings`, the user settings namespace `voice`), shown only while voice is set up. Test runs read calls only (`POST /api/voice/diagnose`, `/api/voice/admin/diagnose`, `/api/voice/admin/providers/{kind}/{id}/diagnose`). Every save is audited with the names of the fields changed, never a value.
+
+![The administrator's Voice page while no call engine is installed](../images/voice-admin-desktop.png)
+
+![The owner's Phone card](../images/voice-phone-card-desktop.png)
+
+On a phone (390 px): [the Voice page](../images/voice-admin-phone.png), [the Phone card, dark](../images/voice-phone-card-phone-dark.png).
+
 ## 8. Data
 
 Three new tables in `console/apps/api/prisma/schema/app.voice.prisma` (E64.6, #1509):

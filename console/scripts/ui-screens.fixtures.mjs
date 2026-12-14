@@ -1605,4 +1605,62 @@ Object.assign(RESPONSES, {
   'POST /web-search/search': { provider: 'brave', hits: [{ title: 'Opening hours of the city library', url: 'https://library.example.test/hours', snippet: '' }, { title: '', url: 'https://a-very-long-host-name-for-narrow-screens.example.test/a/long/path/to/a/page?with=a&query=string', snippet: '' }], answer: null },
 });
 
+// Voice (E64.15, #1518): the owner's Phone card (shown: the administrator set voice up) and the administrator's Voice page. Without
+// `?state=ready` the page is what this console has today: no call engine, so no valid combination ("No call engine is available yet").
+const PHONE_DEFAULTS = {
+  en: 'You are an AI assistant making this call on my behalf.\nAt the start of the call, say that you are an AI assistant calling for me, then say why you are calling.\nBe polite, brief and clear. Speak naturally and let the other person finish.\nStay on the goal of the call. If you are asked whether you are a person or a recording, say that you are an AI assistant.\nBefore you hang up, repeat back anything that was agreed, such as a date, an amount or a confirmation number.',
+  es: 'Eres un asistente de inteligencia artificial (IA) que hace esta llamada en mi nombre.',
+};
+const voiceTelnyx = {
+  kind: 'telephony', id: 'telnyx', label: 'Telnyx', credential: 'api_key', hosts: ['api.telnyx.com', 'sip.telnyx.com'], keyRef: { service: 'voice', name: 'telephony_telnyx' },
+  defaultEstimatedCostPerMinuteUsd: 0.007, costPerMinuteUsd: null,
+  fields: [
+    { name: 'callerNumber', label: 'Caller number', help: 'The number calls come from: a number on your Telnyx account, in the +1 form.', pattern: '^\\+[1-9]\\d{7,14}$', maxLength: 16, required: true, placeholder: '+15550100199', value: '+15550100199' },
+    { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: '^\\d{1,30}$', maxLength: 30, required: false, placeholder: null, value: null },
+  ],
+};
+const voiceOpenAi = {
+  kind: 'voice_model', id: 'openai', label: 'OpenAI', credential: 'ai_service', hosts: ['api.openai.com'], keyRef: { service: 'voice', name: 'voice_model_openai' },
+  defaultEstimatedCostPerMinuteUsd: 0.05, costPerMinuteUsd: null,
+  fields: [
+    { name: 'model', label: 'Model', help: 'The OpenAI live voice model. Empty: the default.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: 'gpt-live-1.1', value: null },
+    { name: 'voice', label: 'Voice', help: 'The voice the agent speaks with. Empty: the default.', pattern: '^[a-z][a-z0-9_-]{0,39}$', maxLength: 40, required: false, placeholder: 'marin', value: null },
+    { name: 'responsesModel', label: 'Tools model', help: 'The model the in-call tools run under. Empty: the call engine decides.', pattern: '^(openai:)?[A-Za-z0-9][\\w.-]{0,79}$', maxLength: 87, required: false, placeholder: null, value: null },
+    { name: 'standbyCostPerMinuteUsd', label: 'Standby price per minute (USD)', help: 'Your price per standby minute, for the cost estimate. Empty: unknown.', pattern: '^\\d{1,6}(\\.\\d{1,8})?$', maxLength: 15, required: false, placeholder: null, value: null },
+  ],
+};
+const voiceLiveKit = { kind: 'engine', id: 'livekit', label: 'LiveKit', credential: 'api_key', hosts: ['livekit.example.test'], keyRef: { service: 'voice', name: 'engine_livekit' }, defaultEstimatedCostPerMinuteUsd: null, costPerMinuteUsd: null, fields: [] };
+const voiceCombo = { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: false, listen: true };
+const voiceAdmin = (_url, _body, referer) =>
+  /state=ready/.test(referer ?? '')
+    ? { enabled: true, available: true, combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' }, combinationValid: true, combinations: [voiceCombo], providers: [voiceTelnyx, voiceOpenAi, voiceLiveKit] }
+    : { enabled: false, available: false, combination: null, combinationValid: false, combinations: [], providers: [voiceTelnyx, voiceOpenAi] };
+const voiceReport = diagReport({ kind: 'voice', id: 'chain' }, 'warn', [
+  { id: 'voice_on', status: 'pass', code: null, remedy: null, ms: 1 },
+  { id: 'phone', status: 'pass', code: null, remedy: null, ms: 0 },
+  { id: 'call_engine', status: 'pass', code: null, remedy: null, ms: 0, data: { engines: 1 } },
+  { id: 'combination', status: 'pass', code: null, remedy: null, ms: 0, data: { telephony: 'telnyx', voice_model: 'openai', engine: 'livekit' } },
+  { id: 'telephony:credential', status: 'pass', code: null, remedy: null, ms: 2 },
+  { id: 'telephony:network', status: 'pass', code: null, remedy: null, ms: 80, data: { host: 'api.telnyx.com' } },
+  { id: 'telephony:number', status: 'pass', code: null, remedy: null, ms: 210, data: { http: 200 } },
+  { id: 'transfer_number', status: 'warn', code: 'TRANSFER_NUMBER_MISSING', remedy: 'TRANSFER_NUMBER_MISSING', ms: 0 },
+]);
+Object.assign(RESPONSES, {
+  'GET /voice/settings': {
+    available: true,
+    phoneOn: true,
+    settings: { enabled: true, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' },
+    defaults: { instructions: PHONE_DEFAULTS },
+  },
+  'POST /voice/diagnose': voiceReport,
+  'GET /voice/diagnostics': [voiceReport],
+  'GET /voice/admin': voiceAdmin,
+  'POST /voice/admin/diagnose': { ...voiceReport, trigger: 'admin' },
+  'GET /voice/admin/diagnostics': [voiceReport],
+  'GET /service-credentials': [
+    ...RESPONSES['GET /service-credentials'],
+    { service: 'voice', name: 'telephony_telnyx', label: 'Telnyx key', binding: 'credential_store', tier: 'system', tiers: credTiers(false, true) },
+  ],
+});
+
 export const MOCK_IDS = { builder: IDS.builder, liveRun: IDS.liveRun, finishedRun: IDS.finishedRun, chatRun: IDS.chatRun, traceRun: IDS.traceRun, pausedRun: IDS.pausedRun, pausedChat: IDS.pausedChat, task: IDS.task, host: IDS.host, question: IDS.question, policy: IDS.policy, group: IDS.group, chat: IDS.chat, app: IDS.app, paramTask: IDS.paramTask, fileTask: IDS.fileTask, formQuestion: IDS.formQuestion, paramRun: IDS.paramRun, outputsTask: IDS.outputsTask, outputsRun: IDS.outputsRun, carTask: IDS.carTask, carRun: IDS.carRun, saveLoginQuestion: saveLogin.id, scanQuestion: scanQuestion.id, saveSignInQuestion: saveSignInQuestion.id, benchmark: IDS.benchmark, liveBenchmark: IDS.liveBenchmark, baselineBenchmark: IDS.baselineBenchmark, signinWaiting: IDS.signinWaiting, signinDone: IDS.signinDone, improvement: IDS.improvement };

@@ -30,7 +30,7 @@ import { OutboundHttp, OutboundHttpError, type OutboundResponse } from '../../..
 import type { VoiceAuth } from '../../voice.auth';
 import { voiceCredentialRef } from '../../voice.auth';
 import { VoiceError } from '../../voice.errors';
-import type { DiagnosticStage } from '../../voice.provider';
+import type { DiagnosticStage, VoiceSettingField } from '../../voice.provider';
 import { VoiceSettingsReader } from '../../voice-settings';
 import { E164_PATTERN, type TelephonyDialConfig, type TelephonyProvider } from '../telephony-provider';
 
@@ -67,6 +67,15 @@ export const TELNYX_DIAGNOSTIC_CODES = [
   'ABORTED',
 ] as const;
 export type TelnyxDiagnosticCode = (typeof TELNYX_DIAGNOSTIC_CODES)[number];
+
+/**
+ * The settings the administrator's Voice page offers (E64.15, #1518): the caller number and the connection. The SIP address and the
+ * region keep their defaults (`sip.telnyx.com`, none) unless set through the system settings route.
+ */
+export const TELNYX_SETTING_FIELDS: readonly VoiceSettingField[] = [
+  { name: 'callerNumber', label: 'Caller number', help: 'The number calls come from: a number on your Telnyx account, in the +1 form.', pattern: E164_PATTERN, maxLength: 16, required: true, placeholder: '+15550100199' },
+  { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: /^\d{1,30}$/, maxLength: 30, required: false },
+];
 
 const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const CONNECTION_ID = /^\d{1,30}$/;
@@ -122,6 +131,8 @@ export class TelnyxTelephonyProvider implements TelephonyProvider {
   readonly credential = 'api_key' as const;
   readonly hosts = [TELNYX_API_HOST, TELNYX_SIP_HOST] as const;
   readonly estimatedCostPerMinuteUsd = TELNYX_ESTIMATED_COST_PER_MINUTE_USD;
+  readonly diagnosticCodes = TELNYX_DIAGNOSTIC_CODES;
+  readonly settingFields = TELNYX_SETTING_FIELDS;
 
   constructor(
     private readonly http: OutboundHttp,

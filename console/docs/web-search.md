@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-101 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+115 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -234,6 +234,20 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `BLOCKED` | The page is blocked | The console's rules refused to read the test page (a blocked host or a private address). Check the blocked hosts in Administration → Web search. | Your administrator | Administration |
 | `FETCH_UNAVAILABLE` | The test page could not be read | The console could not read a well-known public page from the server. The server may have no internet access, or a proxy blocks it. | Your administrator | Administration |
 | `UNKNOWN` | Failed | Something failed that the console has no words for. Try again; if it keeps failing, tell your administrator. | You (the owner) |  |
+| `NOT_CONFIGURED` | Not set up | A key or a setting this voice provider needs is missing. Your administrator sets it in Administration → Voice. | Your administrator | Administration |
+| `PROVIDER_UNREACHABLE` | The voice provider could not be reached | The provider did not answer, or answered with something it does not document. Nothing was changed; try again in a few minutes. | You (the owner) |  |
+| `CALLER_NUMBER_MISSING` | No caller number | Calls need a number to come from. Your administrator enters a number from the telephony account (in the +1 form) in Administration → Voice. | Your administrator | Administration |
+| `NUMBER_NOT_FOUND` | The caller number is not on the account | The telephony account has no such number. Your administrator checks the caller number in Administration → Voice against the numbers bought on the account. | Your administrator | Administration |
+| `NUMBER_INACTIVE` | The caller number is not active | The number is on the telephony account but not active yet (or suspended). Your administrator finishes setting it up in the provider's portal. | Your administrator | Administration |
+| `NUMBER_NOT_ON_CONNECTION` | The caller number is on another connection | The number is not assigned to the SIP connection set in Administration → Voice. Your administrator assigns it in the provider's portal, or corrects the connection id. | Your administrator | Administration |
+| `VOICE_OFF` | Phone calls are switched off | Phone calls are off for this console. Your administrator switches them on in Administration → Voice once a valid set of providers is chosen. | Your administrator | Administration |
+| `PHONE_OFF` | Your Phone switch is off | The agent places no calls for you while your Phone switch is off. Switch it on in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
+| `NO_CALL_ENGINE` | No call engine yet | This console has no call engine installed, so no combination of providers can place a call yet. Nothing to fix here: it comes with a later release. | Your administrator |  |
+| `COMBINATION_NOT_CHOSEN` | No providers chosen | Your administrator chooses the telephony, voice model and call engine providers in Administration → Voice. | Your administrator | Administration |
+| `COMBINATION_INVALID` | The chosen providers do not work together | The saved combination of providers is no longer valid (a provider was removed or changed). Your administrator chooses one of the valid combinations in Administration → Voice. | Your administrator | Administration |
+| `TRANSFER_NUMBER_MISSING` | No number to transfer calls to | Without it the agent cannot hand a call over to you. Add your US number in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
+| `VOICE_KEY_REFUSED` | The key was refused | The provider refused the key it was given. Your administrator sets a valid key for it in Administration → Voice. | Your administrator | Administration |
+| `VOICE_MODEL_NOT_REACHABLE` | The voice model cannot be used | The voice model set for calls is not enabled, cannot be reached with the key that would pay, or does not exist. Your administrator picks another one in Administration → Voice. | Your administrator | Administration |
 
 <!-- diagnostics-codes:end -->
 

@@ -41,7 +41,7 @@ import { apiKeyShape, ServiceCredentialRegistry } from '../../../service-credent
 import { voiceCredentialRef, type VoiceAuth } from '../../voice.auth';
 import { VoiceError } from '../../voice.errors';
 import { VoiceSettingsReader } from '../../voice-settings';
-import type { DiagnosticStage } from '../../voice.provider';
+import type { DiagnosticStage, VoiceSettingField } from '../../voice.provider';
 import { IN_CALL_TOOLS, isInCallToolName, type InCallToolDefinition } from '../in-call-tools';
 import type { VoiceLanguage, VoiceModelProvider, VoiceSessionConfig, VoiceSessionRequest, VoiceTurnDetection } from '../voice-model-provider';
 
@@ -83,6 +83,17 @@ export const OPENAI_VOICE_SETTING_KEYS = {
   costPerMinuteUsd: 'voice.voice_model.openai.costPerMinuteUsd',
   standbyCostPerMinuteUsd: 'voice.voice_model.openai.standbyCostPerMinuteUsd',
 } as const;
+
+/**
+ * The fields the administrator's Voice page shows for this provider (E64.15, #1518), stored under the keys above. The per-minute price
+ * is the page's cost field (`costPerMinuteUsd`, a number), so it is not listed here.
+ */
+export const OPENAI_VOICE_SETTING_FIELDS: readonly VoiceSettingField[] = [
+  { name: 'model', label: 'Model', help: 'The OpenAI live voice model. Empty: the default.', pattern: /^(openai:)?[A-Za-z0-9][\w.-]{0,79}$/, maxLength: 87, required: false, placeholder: 'gpt-live-1.1' },
+  { name: 'voice', label: 'Voice', help: 'The voice the agent speaks with. Empty: the default.', pattern: VOICE_NAME, maxLength: 40, required: false, placeholder: 'marin' },
+  { name: 'responsesModel', label: 'Tools model', help: 'The model the in-call tools run under. Empty: the call engine decides.', pattern: /^(openai:)?[A-Za-z0-9][\w.-]{0,79}$/, maxLength: 87, required: false },
+  { name: 'standbyCostPerMinuteUsd', label: 'Standby price per minute (USD)', help: 'Your price per standby minute, for the cost estimate. Empty: unknown.', pattern: /^\d{1,6}(\.\d{1,8})?$/, maxLength: 15, required: false },
+];
 
 /** The administrator's settings for this provider, as read; null is not set (or malformed). */
 export interface OpenAiVoiceSettings {
@@ -214,6 +225,7 @@ export class OpenAiVoiceModelProvider implements VoiceModelProvider, OnModuleIni
   readonly hosts: readonly string[] = [OPENAI_VOICE_HOST];
   readonly estimatedCostPerMinuteUsd = OPENAI_VOICE_ESTIMATED_COST_PER_MINUTE_USD;
   readonly diagnosticCodes = OPENAI_VOICE_DIAGNOSTIC_CODES;
+  readonly settingFields = OPENAI_VOICE_SETTING_FIELDS;
 
   /** Set by a test; otherwise the AI slice's resolver, looked up when first needed. */
   keys: OpenAiVoiceKeyResolver | null = null;
