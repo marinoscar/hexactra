@@ -294,7 +294,7 @@ Its `network` stage is skipped (the AI service holds the connection; the live qu
 A search through a result-type provider costs its fee per call. An answer-type provider costs two parts, each counted once:
 
 - **The search fee**, per search: in `web_search_usage` with the other providers (Administration → Web search, Usage). An answer that reports several searches (OpenAI's `hosted_tool_call` items of type `web_search`) counts each one: for the fee, for the per-day limit and for the run's limit. `estimatedCostPerCallUsd` is the fee only.
-- **The tokens** of the pages the model read and of its answer: only in the AI usage ledger, under the feature **Web search** (Administration → AI → Usage), priced like every other AI call. The web search usage never adds them.
+- **The tokens** of the pages the model read and of its answer: only in the AI usage ledger, under the feature **Web search** (Administration → Reports → AI Usage), priced like every other AI call. The web search usage never adds them.
 
 ### A second answer-type provider (finding, E50.9)
 

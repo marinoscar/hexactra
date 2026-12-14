@@ -99,7 +99,7 @@ The chat has no `skill_read` and no tool that writes a skill. For an owner with 
 
 ## The switches
 
-- **Deployment:** `skills.enabled` in the system settings, on by default (Administration → Browser agent → Skills, `/admin/settings/skills`; `system_settings:write`).
+- **Deployment:** `skills.enabled` in the system settings, on by default (Administration → Features → Skills for everyone, `/admin/settings/skills`; `system_settings:write`).
 - **Yours:** `skills.enabled` in your user settings, on by default (**Use my skills** on the Skills page).
 - **Each skill's own** `enabled`, and archiving.
 
