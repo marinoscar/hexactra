@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { OAuthClientModule } from '../oauth-client/oauth-client.module';
 import { ServiceCredentialsModule } from '../service-credentials/service-credentials.module';
 import { VoiceCredentials } from './voice.auth';
+import { SystemVoiceSettingsReader, VoiceSettingsReader } from './voice-settings';
 import { CALL_ENGINE_PROVIDERS, TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, VoiceProviderRegistry } from './voice.registry';
 
 /**
@@ -19,7 +20,7 @@ import { CALL_ENGINE_PROVIDERS, TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, Voic
  */
 @Module({
   imports: [ServiceCredentialsModule, OAuthClientModule],
-  providers: [VoiceProviderRegistry, VoiceCredentials, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
+  providers: [VoiceProviderRegistry, VoiceCredentials, { provide: VoiceSettingsReader, useClass: SystemVoiceSettingsReader }, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
   exports: [VoiceProviderRegistry, VoiceCredentials],
 })
 export class VoiceModule {}
