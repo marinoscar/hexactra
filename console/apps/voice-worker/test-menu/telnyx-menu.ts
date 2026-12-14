@@ -47,6 +47,8 @@ export interface TelnyxMenuOptions {
   holdAudioUrl?: string | null;
   /** How long the person waits for the caller's question before answering (no speech recognition: a pause). */
   personPauseMs?: number;
+  /** After the test owner answered a transfer, the person and the owner talk this long, then the menu hangs up (default 15 s). */
+  ownerTalkMs?: number;
   /** The menu hangs up on its own after this long (a stuck test never bills for long). */
   maxCallMs?: number;
   fetch?: typeof fetch;
@@ -214,10 +216,21 @@ export class TelnyxMenu {
         return;
       }
       if (this.o.ownerNumber && p.to === this.o.ownerNumber) {
-        // The test owner answers a transfer and says one line.
-        this.active?.menu?.ownerAnswered(this.o.ownerNumber);
+        // The test owner answers a transfer and says one line; a while later the menu hangs up (both legs).
+        const s = this.active;
+        s?.menu?.ownerAnswered(this.o.ownerNumber);
         await this.action(ccid, 'answer');
         await this.action(ccid, 'speak', { payload: 'This is the test owner. I have the call now.', ...VOICE.en });
+        const menuLeg = s?.callControlId;
+        if (s && menuLeg) {
+          s.timers.push(
+            setTimeout(() => {
+              s.menu?.hungUp('menu');
+              void this.action(menuLeg, 'hangup');
+              void this.action(ccid, 'hangup');
+            }, this.o.ownerTalkMs ?? 15_000),
+          );
+        }
         return;
       }
       await this.action(ccid, 'reject', { cause: 'CALL_REJECTED' });

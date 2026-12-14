@@ -137,7 +137,7 @@ describe('the live driver (Telnyx Call Control), against a fake Telnyx', () => {
       actions.push({ name: m![2]!, payload: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> });
       return new Response('{}', { status: 200 });
     }) as typeof fetch;
-    const menu = new TelnyxMenu({ apiKey: 'telnyx-key-invented', publicKey: rawPublic, menuNumber: MENU, ownerNumber: OWNER, controlToken: TOKEN, holdAudioUrl: 'https://media.example.test/hold.mp3', personPauseMs: 5, fetch: fakeFetch, log: (l) => lines.push(l) });
+    const menu = new TelnyxMenu({ apiKey: 'telnyx-key-invented', publicKey: rawPublic, menuNumber: MENU, ownerNumber: OWNER, controlToken: TOKEN, holdAudioUrl: 'https://media.example.test/hold.mp3', personPauseMs: 5, ownerTalkMs: 5, fetch: fakeFetch, log: (l) => lines.push(l) });
     await new Promise<void>((resolve) => menu.server.listen(0, '127.0.0.1', () => resolve()));
     const base = `http://127.0.0.1:${(menu.server.address() as AddressInfo).port}`;
     const webhook = async (event_type: string, payload: Record<string, unknown>, opts: { badSig?: boolean; ts?: number } = {}) => {
@@ -187,12 +187,14 @@ describe('the live driver (Telnyx Call Control), against a fake Telnyx', () => {
       await until(() => t.actions.filter((a) => a.name === 'speak').length >= 3);
       // The owner leg of a transfer.
       await t.webhook('call.initiated', { call_control_id: 'cc-2', direction: 'incoming', to: OWNER });
+      // The person and the owner talk, then the menu hangs up both legs.
+      await until(() => t.actions.filter((a) => a.name === 'hangup').length === 2);
       await t.webhook('call.hangup', cc);
       const got = await t.control('GET', `/sessions/${id}`);
       const rec = got.body.record as ServedRecord;
-      expect(rec).toMatchObject({ choice: '2', accountLength: ACCOUNT.length, accountSha256: createHash('sha256').update(ACCOUNT).digest('hex'), ownerNumber: OWNER, hangupBy: 'caller', callerNumber: '•••0100' });
+      expect(rec).toMatchObject({ choice: '2', accountLength: ACCOUNT.length, accountSha256: createHash('sha256').update(ACCOUNT).digest('hex'), ownerNumber: OWNER, hangupBy: 'menu', callerNumber: '•••0100' });
       expect(rec.stages.map((x) => x.stage)).toEqual(['choice', 'account', 'hold', 'person', 'answered', 'ended']);
-      expect(t.actions.map((a) => a.name)).toEqual(['reject', 'answer', 'gather_using_speak', 'gather_using_speak', 'speak', 'playback_start', 'playback_stop', 'speak', 'speak', 'answer', 'speak']);
+      expect(t.actions.map((a) => a.name)).toEqual(['reject', 'answer', 'gather_using_speak', 'gather_using_speak', 'speak', 'playback_start', 'playback_stop', 'speak', 'speak', 'answer', 'speak', 'hangup', 'hangup']);
       expect(JSON.stringify(got.body) + t.lines.join('\n')).not.toContain(ACCOUNT);
     } finally {
       await t.close();
