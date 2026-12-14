@@ -294,6 +294,15 @@ export function AiAppDetailPage() {
           </Box>
           <Box>
             <FormControlLabel
+              control={<Switch checked={draft.allowCalls} disabled={disabled} onChange={(e) => set({ allowCalls: e.target.checked })} />}
+              label="Let its runs make phone calls"
+            />
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ ml: { xs: 0, sm: 6 } }} data-testid="app-calls-help">
+              Off by default: this app writes the goal, so Hexactra cannot tell a number you gave from one the app chose. When on, the numbers in the app&apos;s goal count as numbers you gave, and its runs can call them when you set up the phone and switched it on. The app only reads how each call went; it can never join, listen to or play a call.
+            </Typography>
+          </Box>
+          <Box>
+            <FormControlLabel
               control={<Switch checked={draft.allowSavedCards} disabled={disabled || !draft.allowSavedLogins} onChange={(e) => set({ allowSavedCards: e.target.checked })} />}
               label="Let it pay with my saved cards"
             />

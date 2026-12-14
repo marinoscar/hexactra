@@ -4,6 +4,8 @@
 // every rule here is unit tested (test/run-progress.spec.ts).
 import { z } from 'zod';
 
+import { CALL_TRANSFER_REASON, progressCallSchema, transferringCall, type ProgressCall } from './run-calls';
+
 /** The fields of a run (`GET /runs/:id`) the block reads. */
 export interface ProgressRun {
   id: string;
@@ -18,7 +20,7 @@ export interface ProgressRun {
   startedAt?: string | null;
   finishedAt?: string | null;
   sessionId?: string | null;
-  steps?: { seq?: number; summary?: string | null }[];
+  steps?: { seq?: number; summary?: string | null; action?: string | null }[];
   /** What the run returned (E39.5), as `GET /runs/:id` shows it: masked, a sensitive value is `[hidden]`. */
   outputs?: ProgressOutput[] | null;
   outputsComplete?: boolean | null;
@@ -105,6 +107,16 @@ export const runProgressSchema = z.object({
   outputs_complete: z.boolean().optional().describe('With outputs: every one was returned and valid'),
   stop_reason: z.string().optional().describe('Why it stopped, in words'),
   budget: z.record(z.string(), z.number().nullable()).optional().describe('Percent of each budget limit used; null is unlimited'),
+  needs_human_reason: z
+    .string()
+    .optional()
+    .describe("Why the run needs the user when no question says it (E64.21): a phone call is being transferred to the user's phone, which is ringing now"),
+  calls: z
+    .array(progressCallSchema)
+    .optional()
+    .describe(
+      "The run's phone calls, oldest first (E64.21): where each is, how it ended, what it found out and a masked transcript excerpt. Never audio, a link or the full number. Absent for a run without a call",
+    ),
   console_url: z.string().describe('The run in the Hexactra console: give it to the user'),
   screenshot: z.enum(['included', 'unavailable', 'hidden']).optional().describe('With screenshot: true: whether an image follows'),
   screenshot_note: z.string().optional(),
@@ -117,6 +129,8 @@ export interface ProgressCursor {
   n: number;
   q: string | null;
   t: number;
+  /** A live call being transferred to the user (E64.21): its id. Absent otherwise, so a cursor of a run without a call is unchanged. */
+  x?: string;
 }
 
 /** An opaque cursor (`since`): base64url JSON of {@link ProgressCursor}. */
@@ -130,15 +144,16 @@ export function decodeCursor(v: string | null | undefined): ProgressCursor | nul
   try {
     const c = JSON.parse(Buffer.from(v, 'base64url').toString('utf8')) as Record<string, unknown>;
     if (typeof c.s !== 'string' || typeof c.n !== 'number' || typeof c.t !== 'number' || (c.q !== null && typeof c.q !== 'string')) return null;
-    return { s: c.s, n: c.n, q: c.q, t: c.t };
+    return { s: c.s, n: c.n, q: c.q, t: c.t, ...(typeof c.x === 'string' ? { x: c.x } : {}) };
   } catch {
     return null;
   }
 }
 
-/** The state of a run as a cursor sees it. */
-export function stateOf(run: ProgressRun, question: ProgressQuestion | null, t: number): ProgressCursor {
-  return { s: run.status, n: Number(run.stepCount ?? 0), q: question?.id ?? null, t };
+/** The state of a run as a cursor sees it; with its calls, the call being transferred to the user, if any. */
+export function stateOf(run: ProgressRun, question: ProgressQuestion | null, t: number, calls?: readonly ProgressCall[]): ProgressCursor {
+  const transfer = transferringCall(calls);
+  return { s: run.status, n: Number(run.stepCount ?? 0), q: question?.id ?? null, t, ...(transfer ? { x: transfer.id } : {}) };
 }
 
 /**
@@ -152,7 +167,9 @@ export function stateOf(run: ProgressRun, question: ProgressQuestion | null, t: 
  */
 export function wakeVerdict(base: ProgressCursor | null, cur: ProgressCursor, now: number): { report: boolean; settled: boolean; stepsDueAt: number | null } {
   const terminal = TERMINAL_STATUSES.has(cur.s);
-  if (!base) return { report: terminal || cur.s === 'waiting_human' || cur.s === 'paused' || cur.q !== null, settled: false, stepsDueAt: null };
+  if (!base) return { report: terminal || cur.s === 'waiting_human' || cur.s === 'paused' || cur.q !== null || cur.x !== undefined, settled: false, stepsDueAt: null };
+  // A call being transferred to the user (E64.21) needs them now: reported once per call.
+  if (cur.x !== undefined && cur.x !== base.x) return { report: true, settled: false, stepsDueAt: null };
   // Starting or resuming (into `running`) is not news by itself: its steps are.
   if (cur.s !== base.s && cur.s !== 'running') return { report: true, settled: false, stepsDueAt: null };
   if (cur.q !== null && cur.q !== base.q) return { report: true, settled: false, stepsDueAt: null };
@@ -306,6 +323,8 @@ export interface ProgressOptions {
   changed: boolean;
   cursor: string;
   now?: number;
+  /** The run's phone calls (E64.21, `readRunCalls`); absent or empty for a run without a call. */
+  calls?: readonly ProgressCall[];
 }
 
 /**
@@ -314,7 +333,8 @@ export interface ProgressOptions {
  */
 export function runProgress(run: ProgressRun, question: ProgressQuestion | null, opts: ProgressOptions): RunProgress {
   const now = opts.now ?? Date.now();
-  const needsHuman = run.status === 'waiting_human' || question !== null;
+  const transfer = transferringCall(opts.calls);
+  const needsHuman = run.status === 'waiting_human' || question !== null || transfer !== null;
   const stop = TERMINAL_STATUSES.has(run.status) ? stopReasonText(run.stopReason, run.error) : null;
   const percent = run.budget?.percent;
   return {
@@ -332,6 +352,8 @@ export function runProgress(run: ProgressRun, question: ProgressQuestion | null,
     ...(TERMINAL_STATUSES.has(run.status) && run.outputs && run.outputs.length ? { outputs: run.outputs, outputs_complete: run.outputsComplete ?? false } : {}),
     ...(stop ? { stop_reason: stop } : {}),
     ...(percent && Object.keys(percent).length ? { budget: percent } : {}),
+    ...(transfer && question === null ? { needs_human_reason: CALL_TRANSFER_REASON } : {}),
+    ...(opts.calls && opts.calls.length ? { calls: [...opts.calls] } : {}),
     console_url: runUrl(opts.appUrl, run.id),
   };
 }
@@ -356,7 +378,7 @@ export function questionBlock(q: ProgressQuestion, opts: Pick<ProgressOptions, '
 
 /** Whether the block holds text from the web or the agent (marked untrusted). */
 export function progressHasPageText(p: RunProgress): boolean {
-  return p.status === 'running' || p.needs_human || p.result !== undefined || p.outputs !== undefined || (p.stop_reason?.startsWith('Stopped by an error') ?? false) || p.activity.startsWith('Last step');
+  return p.status === 'running' || p.needs_human || p.result !== undefined || (p.calls?.length ?? 0) > 0 || p.outputs !== undefined || (p.stop_reason?.startsWith('Stopped by an error') ?? false) || p.activity.startsWith('Last step');
 }
 
 /** " Outputs: Label: value; …" for a run that returned some (at most five, each cut short), or an empty string. */
@@ -378,8 +400,28 @@ function followAgain(p: RunProgress): string {
   return ` When the owner has done that in Hexactra, call run_wait again with run_id ${p.run_id} to follow the run to its end.`;
 }
 
+/** " Calls: 2 (1 live: talking; last ended: completed)." for a run with calls (E64.21), or an empty string. */
+function callsLine(p: RunProgress): string {
+  const calls = p.calls ?? [];
+  if (!calls.length) return '';
+  const live = calls.filter((c) => c.live);
+  const ended = calls.filter((c) => !c.live);
+  const parts = [
+    ...(live.length ? [`${live.length} live: ${live.map((c) => c.status.replace('_', ' ')).join(', ')}`] : []),
+    ...(ended.length ? [`last ended: ${(ended.at(-1)!.outcome ?? 'unknown').replace('_', ' ')}`] : []),
+  ];
+  return ` Calls: ${calls.length} (${parts.join('; ')}).`;
+}
+
 /** The sentence first in `content`, written for a person. */
 export function progressSummary(p: RunProgress): string {
+  const base = progressSentence(p);
+  if (!p.calls?.length) return base;
+  const transfer = p.needs_human_reason ? ` ${p.needs_human_reason}${followAgain(p)}` : '';
+  return `${base}${callsLine(p)}${transfer}`;
+}
+
+function progressSentence(p: RunProgress): string {
   const took = `${formatDuration(p.elapsed_s)}, ${p.steps_done} step${p.steps_done === 1 ? '' : 's'}`;
   const link = ` Follow it: ${p.console_url}`;
   switch (p.status) {
