@@ -41,6 +41,7 @@ import { ConnectedAppsService } from '../connected-apps/connected-apps.service';
 import { RequestClientService, clientColumns } from '../connected-apps/request-client';
 import { FabricClient, FabricError } from '../fabric/fabric.client';
 import { assertBrowserScopes, browserActionScope } from './browser-action-scopes';
+import './browser.errors';
 import { profileNameSchema } from '../fleet/fleet.schemas';
 import { enqueueRunTitle } from '../run-titles/run-title.enqueue';
 import { PrismaService } from '../prisma/prisma.service';

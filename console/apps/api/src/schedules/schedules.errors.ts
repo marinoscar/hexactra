@@ -11,3 +11,4 @@ registerErrorCode({ code: 'SCHEDULE_NOT_IN_TASK', status: 400, description: "A s
 registerErrorCode({ code: 'INVALID_TASK_CURSOR', status: 400, description: 'The task list cursor is not one this server issued for the same `sort`.' });
 registerErrorCode({ code: 'SCHEDULE_LIMIT', status: 409, description: 'A task has at most 10 schedules.' });
 registerErrorCode({ code: 'NO_SCHEDULES', status: 409, description: 'The task has no schedule to pause or resume.' });
+registerErrorCode({ code: 'SCHEDULE_NOT_FOUND', status: 404, description: "The schedule does not exist or is not the caller's." });

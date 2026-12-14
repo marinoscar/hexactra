@@ -29,3 +29,8 @@ registerErrorCode({ code: 'BATCH_UNKNOWN_ROW', status: 400, description: 'A row 
 registerErrorCode({ code: 'BATCH_NOT_FOUND', status: 404, description: "The batch does not exist or is not the caller's." });
 registerErrorCode({ code: 'BATCH_LIVE', status: 409, description: 'A batch of this task is still live, or (in a chat) a run or batch of the chat is. Wait for it to end or cancel it.' });
 registerErrorCode({ code: 'BATCH_NOT_IN_REVIEW', status: 409, description: 'Only a batch waiting for review can be started.' });
+// Codes the run routes threw without registering them (#1502).
+registerErrorCode({ code: 'RUN_BUSY', status: 409, description: 'The run changed while it was being updated: try again.' });
+registerErrorCode({ code: 'INVALID_RUN_TRANSITION', status: 409, description: 'A run cannot go from its current status to the one asked for.' });
+registerErrorCode({ code: 'RUN_NOT_LIVE', status: 409, description: 'The run has no live browser: it is queued or finished, or its machine is offline.' });
+registerErrorCode({ code: 'TASK_NOT_FOUND', status: 404, description: "The task does not exist or is not the caller's." });

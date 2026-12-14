@@ -386,6 +386,8 @@ A tool error is a result with `isError: true` (never a JSON-RPC error), a senten
 | 429 | `Too many requests. Wait N seconds.` |
 | 5xx, `FABRIC_UNREACHABLE`, `FABRIC_NOT_CONFIGURED`, `NO_BROWSER` | `Hexactra could not reach a browser machine: <reason>. The user can check Machines in the console.` |
 
+A code reaches this table only when the route registered it (`registerErrorCode`): an unregistered code arrives as the status default and its next step is never found. `apps/api/test/error-codes-registered.spec.ts` checks that every code this table reads is registered (#1502).
+
 Invalid tool arguments (the tool's own schema) answer `Invalid arguments: <field>: <message>` with code `INVALID_ARGUMENTS`; a browser action that ran but did not succeed answers `<tool> <state>: <reason>` (`failed`, `timed_out`, `cancelled`) with code `ACTION_FAILED`.
 
 ## Agent policies
