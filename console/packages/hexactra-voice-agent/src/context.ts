@@ -27,6 +27,12 @@ export interface VoiceExt {
   defaults: { language: CallLanguage; onOutOfBrief: 'transfer' | 'call_back'; voicemail: 'hang_up' | 'leave_message'; record: boolean };
   /** The labels of saved secrets the worker may send as keypad tones (E64.11). Labels only: never a value. */
   secretLabels: readonly string[];
+  /**
+   * The keyed hash a run remembers a number by (E64.24, #1576): the unknown-outcome rule compares numbers by it, and it is what an intent
+   * step's gate target and a redial question hold, never the number. The host binds the call row's own hash (`callNumberHash`). Absent: the
+   * masked number, stricter (two numbers with the same last 4 digits count as one).
+   */
+  numberKey?: (e164: string) => string;
 }
 
 export interface VoiceHostExt {

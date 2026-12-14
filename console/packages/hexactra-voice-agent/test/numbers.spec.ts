@@ -1,5 +1,5 @@
 // United States numbers (E64.5): the normalisation the gate decides with, and the extractor the host computes the given numbers with (E64.10).
-import { E164_US, extractGivenNumbers, normalizeUsNumber, toE164 } from '../src/numbers';
+import { E164_US, extractGivenNumbers, normalizeUsNumber, toE164, maskNumber } from '../src/numbers';
 
 describe('normalizeUsNumber', () => {
   it('accepts the usual ways a United States number is written', () => {
@@ -56,5 +56,12 @@ describe('extractGivenNumbers', () => {
     expect(extractGivenNumbers(['ref 155501001990', 'id 05550100199x'])).toEqual([]);
     expect(extractGivenNumbers([null as unknown as string, 'ok 5550100199'])).toEqual(['+15550100199']);
     expect(extractGivenNumbers([])).toEqual([]);
+  });
+});
+
+describe('maskNumber (E64.24)', () => {
+  it('keeps the last 4 digits only, as the call row does', () => {
+    expect(maskNumber('+15550100199')).toBe('(•••) •••-0199');
+    expect(maskNumber('+15550100199')).not.toMatch(/555/);
   });
 });

@@ -42,7 +42,7 @@ describe('checkPhoneNumber', () => {
   });
 
   it('refuses a number whose earlier call in this run has an unknown outcome', () => {
-    const memory = { unknownSteps: [{ seq: 3, what: 'call +15550100199', category: 'phone_call', label: 'phone_call', host: '+15550100199' }] };
+    const memory = { unknownSteps: [{ seq: 3, what: 'call (•••) •••-0199', category: 'phone_call', label: 'phone_call', host: '(•••) •••-0199' }] };
     expect(checkPhoneNumber(voice, '555-010-0199', memory)).toMatchObject({ ok: false, reason: 'unknown_outcome' });
     expect(checkPhoneNumber(voice, '555-010-0200', memory)).toEqual({ ok: true, e164: '+15550100200' });
   });
