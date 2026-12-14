@@ -10,6 +10,7 @@ import { ModuleRef } from '@nestjs/core';
 import { CREDENTIAL_TIERS } from '../service-credentials/service-credential.port';
 import { apiKeyShape, ServiceCredentialRegistry } from '../service-credentials/service-credential.registry';
 import type { CallEngineProvider } from './engine/call-engine-provider';
+import { TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
 import type { TelephonyProvider } from './telephony/telephony-provider';
 import type { VoiceModelProvider } from './voice-model/voice-model-provider';
 import { VOICE_PROVIDER_ID_PATTERN, voiceCredentialRef, type VoiceProviderKind } from './voice.auth';
@@ -18,7 +19,7 @@ import type { VoiceProviderCommon } from './voice.provider';
 
 /** Telephony providers: one line each. */
 export const TELEPHONY_PROVIDERS: readonly Type<TelephonyProvider>[] = [
-  // TelnyxTelephonyProvider, — E64.7 (#1510)
+  TelnyxTelephonyProvider, // E64.7 (#1510)
 ];
 
 /** Voice model providers: one line each. */

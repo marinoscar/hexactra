@@ -203,8 +203,9 @@ describe('VoiceError', () => {
 });
 
 describe('VoiceProviderRegistry and the capability table', () => {
-  it('ships with no provider (each real one is a later one-line issue)', () => {
-    expect([TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, CALL_ENGINE_PROVIDERS].map((l) => l.length)).toEqual([0, 0, 0]);
+  it('ships with Telnyx as its one telephony provider (each real one is a one-line issue)', () => {
+    expect(TELEPHONY_PROVIDERS.map((c) => c.name)).toEqual(['TelnyxTelephonyProvider']);
+    expect([VOICE_MODEL_PROVIDERS, CALL_ENGINE_PROVIDERS].map((l) => l.length)).toEqual([0, 0]);
     const empty = new VoiceProviderRegistry();
     expect(validCombinations(empty)).toEqual([]);
   });
