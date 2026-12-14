@@ -52,9 +52,13 @@ jobs:
           all=false
           if grep -qxF '.github/workflows/ci.yml' <<<"$files"; then all=true; fi
           match() { if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          # The heavy e2e jobs ignore the release bookkeeping every PR carries (version fields, lockfiles, CHANGELOG), so a version
+          # bump alone never starts them; a push to main still runs everything (#1549).
+          code=$(grep -vE '(^|/)(package\.json|package-lock\.json|CHANGELOG\.md)$' <<<"$files" || true)
+          matchcode() { if [ "$all" = true ] || grep -qE "$1" <<<"$code"; then echo true; else echo false; fi; }
           echo "rust=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/)')" | tee -a "$GITHUB_OUTPUT"
           echo "typescript=$(match '^(apps/|packages/|package\.json$|pnpm-|tsconfig)')" | tee -a "$GITHUB_OUTPUT"
-          echo "e2e=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|apps/chrome-extension/|packages/|pnpm-|tests/e2e/|console/packages/|console/package(-lock)?\.json$|scripts/(crx3|pack-crx3|extension-id|package-agent-bundle))')" | tee -a "$GITHUB_OUTPUT"
+          echo "e2e=$(matchcode '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|apps/chrome-extension/|packages/|pnpm-|tests/e2e/|console/packages/|scripts/(crx3|pack-crx3|extension-id|package-agent-bundle))')" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust format, clippy + tests
@@ -137,11 +141,17 @@ jobs:
       - run: node --test scripts/ci/check-fabric-agent-routes.test.mjs
 
   e2e-remote-control:
-    name: Remote control e2e (real Chromium)
+    name: Remote control e2e (${{ matrix.group }}, real Chromium)
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Three groups in parallel (#1553): each repeats the setup (cached Rust build, extension, Chromium) and runs only its own tests.
+    # Every test runs in exactly one group; a test step's `if:` names its group.
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, clicks, files]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -172,12 +182,14 @@ jobs:
           # Chromium sandbox needs; allow them instead of disabling the sandbox.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run e2e
+        if: matrix.group == 'core'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           echo "Chromium: $CHROMIUM_PATH"
           CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/remote-control.e2e.mjs
       # A banner over a sign-in button (E58.9, #1223): the extension's click closes it and clicks with the mouse, in real, headful Chromium.
       - name: Run the banner click test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -186,6 +198,7 @@ jobs:
       # Ordinary controls att.com-like pages have (a checkbox styled through its label, a display: contents button, zoom, an iframe banner,
       # a card sliding in) get a real, trusted click; a covered one says what covered it (E58.14, #1236). Real, headful Chromium.
       - name: Run the trusted click hit-test test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -195,6 +208,7 @@ jobs:
       # waits for it or presses its own dismissal control with a real click, then clicks the button with a real, trusted click; never a
       # commit or "Cancel" control. Real, headful Chromium.
       - name: Run the invisible dialog click test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -203,6 +217,7 @@ jobs:
       # A page that draws frames slowly (E59.14, #1323, AT&T's sign-in): a trusted click after the pointer path costs a few frames, not one
       # frame per move of the path (it took 6.8-8.8 s on the owner's run). Real, headful Chromium.
       - name: Run the slow page click test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -213,6 +228,7 @@ jobs:
       # (flags only) before any submit. E59.10 (#1315): every field is typed with real, trusted keystrokes (a trusted click, select-all +
       # Backspace, one key per character at a person's pace), so a bot sensor that counts only trusted keys lets the sign-in through. Headful.
       - name: Run the sign-in typing test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -221,6 +237,7 @@ jobs:
       # "Keep me signed in" and the "Heads up... Cancel / Got it" dialog it opens (E58.22, #1264): the console's own page scripts find the box
       # and the dialog's confirming button, and the extension clicks each with the real, trusted mouse; "Cancel" is never pressed. Headful.
       - name: Run the stay-signed-in dialog test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -229,6 +246,7 @@ jobs:
       # AT&T's "Heads up" ngb-modal over Sign in (E58.28, #1287): the run's own sequence replayed on an AT&T-like page. A tick by the
       # model's click gets "Got it" (never "Cancel"), nothing is submitted under a dialog, another dialog is closed by its close control. Headful.
       - name: Run the Heads up dialog over Sign in test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -237,6 +255,7 @@ jobs:
       # Site sign-in routines (E59.1, #1292): a routine learned from the owner's AT&T and Marriott run steps, replayed against AT&T-like and
       # Marriott-like pages with the toolset's page script and the extension's real click and type; a page that does not match. Headful.
       - name: Run the sign-in routine test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -248,6 +267,7 @@ jobs:
       # (SIGTRAP) in this scenario in 5 to 7 runs of 20, after the dialog and the upload's Page.enable/Page.disable; Google Chrome passed
       # 20 of 20. The test loads no extension (it carries chrome.* over DevTools), so branded Chrome is the browser the owner runs.
       - name: Run the recording timeline test (real Google Chrome)
+        if: matrix.group == 'clicks'
         run: |
           CHROME_PATH=$(command -v google-chrome)
           test -x "$CHROME_PATH" && "$CHROME_PATH" --version
@@ -256,6 +276,7 @@ jobs:
       # The live view (#1300): the extension's live_frame on a spinner and a still page, ≥5 fps while it moves, ≥0.9 fps still, a change
       # shown in under a second, and the screencast stops when nobody asks. Headful.
       - name: Run the live view test (real Chromium)
+        if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
@@ -263,6 +284,7 @@ jobs:
           grep -q "1 passed" /tmp/live-view-real.log
       # upload_file on real, headful Chromium (E57.15, #1149): every mechanism, and the native file dialog with xdotool.
       - name: Run the upload e2e
+        if: matrix.group == 'files'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload.e2e.mjs
@@ -272,6 +294,7 @@ jobs:
       # that cannot be produced on this runner is printed as "not verified here" and is not counted as passed; a failing
       # row fails the step.
       - name: Run the download matrix e2e
+        if: matrix.group == 'files'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-download.e2e.mjs
@@ -279,6 +302,7 @@ jobs:
       # text is the page's; a page's showSaveFilePicker dialog and a download's own Save dialog are answered by the node agent
       # with xdotool (an argument vector); with no dialog nothing is typed. A failing row fails the step.
       - name: Run the save e2e (PDF and the native Save dialog)
+        if: matrix.group == 'files'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-save.e2e.mjs
@@ -288,14 +312,17 @@ jobs:
       # and its packages built here (Node 24). A row that cannot be produced on this runner is "not verified here" and is
       # not counted as passed; a failing row fails the step; in CI no row may be skipped.
       - uses: actions/setup-node@v4
+        if: matrix.group == 'files'
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: console/package-lock.json
       - name: Install the console and build its packages
+        if: matrix.group == 'files'
         working-directory: console
         run: npm ci && npm run build:packages
       - name: Run the upload matrix e2e
+        if: matrix.group == 'files'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           HEXACTRA_E2E_CONSOLE=1 LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-upload-matrix.e2e.mjs
@@ -303,6 +330,7 @@ jobs:
       # each other's files. Every file is checked by sha256 against what the site served to THAT session; a file given to
       # the wrong session fails its row. A row that cannot be produced here is printed as "not verified here".
       - name: Run the concurrency e2e
+        if: matrix.group == 'files'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a node tests/e2e/files-concurrency.e2e.mjs
@@ -310,6 +338,7 @@ jobs:
       # button clicked with the X pointer, with the window moved, page zoom, a bar shown above the page, a layout shift while the
       # pointer travels, a busy page, a shadow-root button and a 1.5 screen scale. A screen as big as a node's.
       - name: Run the OS click e2e
+        if: matrix.group == 'core'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           LC_ALL=C.UTF-8 CHROMIUM_PATH="$CHROMIUM_PATH" xvfb-run -a -s '-screen 0 1920x1200x24' node tests/e2e/os-click.e2e.mjs

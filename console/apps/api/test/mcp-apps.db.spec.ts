@@ -12,7 +12,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import Ajv2020 from 'ajv/dist/2020';
 
 import { createApp } from '../src/main';
-import { MCP_APP_MIME, MCP_APPS_EXTENSION_ID, MCP_UI_RESOURCES, QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, mcpUiDistDir, setMcpUiDistDir } from '../src/mcp/mcp.apps';
+import { MCP_APP_MIME, MCP_APPS_EXTENSION_ID, MCP_UI_RESOURCES, QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, WIDGET_CALLABLE_TOOLS, mcpUiDistDir, setMcpUiDistDir } from '../src/mcp/mcp.apps';
 import { McpDispatcher, toolListEntry } from '../src/mcp/mcp.dispatcher';
 import { MCP_VERSIONS, META, type McpRequestContext } from '../src/mcp/mcp.protocol';
 import { MCP_TOOLS } from '../src/mcp/mcp.tools';
@@ -28,6 +28,10 @@ const APP_URL = 'https://console.example.test';
 const workerMode = process.env.JOBS_WORKER_MODE;
 const appUrl = process.env.APP_URL;
 const UI_TOOLS = ['run_goal', 'run_status', 'run_wait', 'task_run'];
+/** ChatGPT's aliases next to the MCP Apps fields on a card's resource (#1543). */
+const OPENAI_RESOURCE_META = { 'openai/widgetCSP': { connect_domains: [], resource_domains: [] }, 'openai/widgetPrefersBorder': true, 'openai/widgetDescription': expect.any(String) };
+/** A tool's `_meta` linking `uri`: the MCP Apps fields, and `openai/widgetAccessible` when a card calls it (#1543). */
+const linkedMeta = (name: string, uri: string) => ({ ui: { resourceUri: uri }, 'ui/resourceUri': uri, 'openai/outputTemplate': uri, ...(WIDGET_CALLABLE_TOOLS.has(name) ? { 'openai/widgetAccessible': true } : {}) });
 /** The tools linked to the question and tasks cards (#467). */
 const CARD_TOOLS: Record<string, string> = { inbox_list: QUESTION_CARD_URI, question_status: QUESTION_CARD_URI, ask_human: QUESTION_CARD_URI, tasks_list: TASKS_CARD_URI, schedules_list: TASKS_CARD_URI };
 /** Claude's documented rule, computed here from the formula: first 32 hex of SHA-256 of the server URL + `.claudemcpcontent.com`. */
@@ -128,12 +132,12 @@ describe('resources', () => {
         title: 'Hexactra run',
         description: expect.any(String),
         mimeType: 'text/html;profile=mcp-app',
-        _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } },
+        _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true }, ...OPENAI_RESOURCE_META },
       },
       ...[
         [QUESTION_CARD_URI, 'question_card', 'Hexactra question'],
         [TASKS_CARD_URI, 'tasks_card', 'Hexactra tasks'],
-      ].map(([uri, name, title]) => ({ uri, name, title, description: expect.any(String), mimeType: 'text/html;profile=mcp-app', _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } } })),
+      ].map(([uri, name, title]) => ({ uri, name, title, description: expect.any(String), mimeType: 'text/html;profile=mcp-app', _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true }, ...OPENAI_RESOURCE_META } })),
     ]);
     const modernList = await modern(who.t, 'resources/list');
     expect(modernList.result).toMatchObject({ resources: [{ uri: RUN_CARD_URI }, { uri: QUESTION_CARD_URI }, { uri: TASKS_CARD_URI }], ttlMs: 300000, cacheScope: 'private', resultType: 'complete' });
@@ -159,6 +163,8 @@ describe('resources', () => {
     const c = r.result.contents[0];
     expect(c).toMatchObject({ uri: RUN_CARD_URI, mimeType: 'text/html;profile=mcp-app', _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } } });
     expect(c._meta.ui.domain).toBeUndefined();
+    expect(c._meta).toMatchObject(OPENAI_RESOURCE_META);
+    expect(c._meta).not.toHaveProperty(['openai/widgetDomain']);
     expect(c.text).toMatch(/^<!doctype html>\n<!-- hexactra-mcp-ui run_card sha256:[0-9a-f]{16} console:\d+\.\d+\.\d+ -->/i);
     if (built) {
       // The real build: one self-contained file, nothing loaded from anywhere.
@@ -194,12 +200,17 @@ describe('tools', () => {
     const who = await login(`mcp-apps-tools-${stamp}@example.test`);
     const tools = (await legacy(who.t, 'tools/list')).json.result.tools as Json[];
     for (const name of UI_TOOLS) {
-      expect([name, tools.find((x) => x.name === name)._meta]).toEqual([name, { ui: { resourceUri: RUN_CARD_URI }, 'ui/resourceUri': RUN_CARD_URI, 'openai/outputTemplate': RUN_CARD_URI }]);
+      expect([name, tools.find((x) => x.name === name)._meta]).toEqual([name, linkedMeta(name, RUN_CARD_URI)]);
     }
     for (const [name, uri] of Object.entries(CARD_TOOLS)) {
-      expect([name, tools.find((x) => x.name === name)._meta]).toEqual([name, { ui: { resourceUri: uri }, 'ui/resourceUri': uri, 'openai/outputTemplate': uri }]);
+      expect([name, tools.find((x) => x.name === name)._meta]).toEqual([name, linkedMeta(name, uri)]);
     }
-    expect(tools.filter((x) => x._meta).map((x) => x.name).sort()).toEqual([...UI_TOOLS, ...Object.keys(CARD_TOOLS)].sort());
+    // A model-visible tool a card calls but does not open carries only ChatGPT's widgetAccessible (#1543).
+    const linked = new Set([...UI_TOOLS, ...Object.keys(CARD_TOOLS)]);
+    const callableOnly = tools.filter((x) => !linked.has(x.name) && WIDGET_CALLABLE_TOOLS.has(x.name));
+    expect(callableOnly.length).toBeGreaterThan(0);
+    for (const t of callableOnly) expect([t.name, t._meta]).toEqual([t.name, { 'openai/widgetAccessible': true }]);
+    expect(tools.filter((x) => x._meta).map((x) => x.name).sort()).toEqual([...linked, ...callableOnly.map((x) => x.name)].sort());
   });
 
   it('personal access token clients: tools/list gains only additive _meta (same tools, same entries otherwise)', async () => {

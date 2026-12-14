@@ -5,10 +5,12 @@
 // src/__tests__/hostedClientsDoc.test.ts fails when the two differ.
 //
 // The menu paths are the vendors', read from their published documentation
-// on GUIDE_CHECKED's date, not yet from the live clients (the acceptance
-// runbook, console/docs/hosted-clients-acceptance.md, records that). OpenAI's
-// documentation could not be read when this was written: the ChatGPT labels
-// are marked "verify on screen". `{url}` in a step is the console's MCP URL.
+// on GUIDE_CHECKED's date, unless a guide carries its own `checked` line from
+// the live acceptance run (console/docs/hosted-clients-acceptance.md, #513).
+// ChatGPT's labels were read on the live client on 2026-12-14 (#513); it is
+// told to use Dynamic Client Registration because its client metadata
+// document is a confidential client the platform does not accept yet (#1542).
+// `{url}` in a step is the console's MCP URL.
 //
 // No imports but a type: scripts/hosted-clients-doc.mjs loads this file
 // directly with Node's type stripping.
@@ -34,6 +36,8 @@ export interface ConnectGuide {
   firstPrompts: { prompt: string; good: string }[];
   /** Where it signs in from: a host the administrator allows, or the user's own computer. */
   signsInFrom: string;
+  /** When this guide's steps were last checked, if not GUIDE_CHECKED (a live acceptance run). */
+  checked?: string;
 }
 
 /** When the steps were last checked, and against what. */
@@ -54,21 +58,25 @@ export const CONNECT_GUIDES: readonly ConnectGuide[] = [
   {
     id: 'chatgpt',
     label: 'ChatGPT',
-    intro: 'ChatGPT on the web, desktop and phone, through a custom MCP connector (developer mode).',
-    whoCanAdd: 'A plan and role that may use developer mode and create custom connectors; in a workspace, an administrator may have to allow it first. See OpenAI\'s help pages for the current list.',
+    intro: 'ChatGPT on the web, desktop and phone, through a custom MCP server added in developer mode.',
+    whoCanAdd: 'A plan and role that may use developer mode and add custom MCP servers; in a workspace, an administrator may have to allow it first. See OpenAI\'s help pages for the current list.',
     steps: [
       'Open ChatGPT in a browser and sign in.',
-      'Open Settings → Apps & Connectors → Advanced settings and turn on Developer mode (labels: verify on screen; an administrator may have to allow it for a workspace).',
-      'Go back to Apps & Connectors and choose Create (or "Add custom connector"; verify on screen).',
-      'Name it "Hexactra", paste {url} as the MCP server URL and choose OAuth as the authentication.',
-      'Save, then choose Connect: ChatGPT opens your console to sign in.',
-      'Sign in to your console if asked, check what ChatGPT asks to do, and choose Allow.',
-      'In a new chat, open the + menu (or Developer mode tools) and switch Hexactra on (verify on screen).',
+      'Open Settings → Apps & Connectors → Advanced settings and turn on Developer mode (an administrator may have to allow it for a workspace).',
+      'Open Plugins and choose "Add custom MCP server".',
+      'Name it "Hexactra". Under Connection keep Server URL and paste {url}. Set Authentication to OAuth.',
+      'Open Advanced OAuth settings and set Registration method to Dynamic Client Registration (DCR). Keep the endpoints ChatGPT discovered. ChatGPT\'s default, Client Identifier Metadata Document (CIMD), is refused by your console with "Could not read the app\'s details".',
+      'In the same panel, type offline_access under Base scopes so ChatGPT stays signed in.',
+      'Tick "I understand and want to continue", then choose "Create as a plugin".',
+      'Choose "Continue to Hexactra": ChatGPT opens your console to sign in.',
+      'Sign in to your console if asked, check what ChatGPT asks to do, and choose Allow. ChatGPT shows the connector as connected.',
+      'In a new chat, choose Hexactra from the + menu (or mention it), then ask.',
     ],
     consent: CONSENT_TEXT,
     tryFirst: TRY_FIRST,
     firstPrompts: PROMPTS,
     signsInFrom: 'chatgpt.com',
+    checked: 'live on ChatGPT web, 2026-12-14 (#513)',
   },
   {
     id: 'claude',
@@ -150,7 +158,7 @@ export function renderGuidesMarkdown(): string {
   const md = guideTextMarkdown;
   const out: string[] = [];
   for (const g of CONNECT_GUIDES) {
-    out.push(`### ${g.label}`, '', md(g.intro), '', `Version checked: ${GUIDE_CHECKED}.`, '', `**Who can add it:** ${md(g.whoCanAdd)}`, '', `**Signs in from:** ${md(g.signsInFrom)}`, '');
+    out.push(`### ${g.label}`, '', md(g.intro), '', `Version checked: ${g.checked ?? GUIDE_CHECKED}.`, '', `**Who can add it:** ${md(g.whoCanAdd)}`, '', `**Signs in from:** ${md(g.signsInFrom)}`, '');
     if (g.command) out.push('```bash', g.command.replaceAll('{url}', DOC_MCP_URL), '```', '');
     g.steps.forEach((s, i) => out.push(`${i + 1}. ${md(s)}`));
     out.push('', `**What your console will ask.** ${md(g.consent)}`, '', '**First prompts to try:**', '');

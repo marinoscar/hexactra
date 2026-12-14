@@ -343,6 +343,8 @@ describe('the AI apps routes (#464)', () => {
     expect(on.admin).toBe(false);
     expect(on.checks.find((c: { id: string }) => c.id === 'oauth_enabled').status).toBe('pass');
     expect(on.clients.find((c: { id: string }) => c.id === 'chatgpt')).toMatchObject({ allowed: false, hosts: ['chatgpt.com'] });
+    // ChatGPT's own client metadata document is refused (#1542): the line says to choose DCR.
+    expect(on.clients.find((c: { id: string }) => c.id === 'chatgpt').detail).toContain('Dynamic Client Registration (DCR)');
 
     await setOAuth({ enabled: false });
     try {

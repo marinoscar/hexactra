@@ -369,6 +369,15 @@ function outputsLine(p: RunProgress): string {
   return ` Outputs: ${shown.join('; ')}${p.outputs.length > 5 ? ` and ${p.outputs.length - 5} more` : ''}${p.outputs_complete === false ? ' (not all were found)' : ''}.`;
 }
 
+/**
+ * The sentence that keeps a client following a run the owner must act on
+ * outside the chat (#1543): without it, a hosted client (ChatGPT) ends its
+ * turn on "open your inbox" and never learns how the run ended.
+ */
+function followAgain(p: RunProgress): string {
+  return ` When the owner has done that in Hexactra, call run_wait again with run_id ${p.run_id} to follow the run to its end.`;
+}
+
 /** The sentence first in `content`, written for a person. */
 export function progressSummary(p: RunProgress): string {
   const took = `${formatDuration(p.elapsed_s)}, ${p.steps_done} step${p.steps_done === 1 ? '' : 's'}`;
@@ -380,12 +389,12 @@ export function progressSummary(p: RunProgress): string {
       return `Running (${took}). Now: ${p.activity}.${link}`;
     case 'waiting_human': {
       const q = p.question;
-      if (!q) return `Waiting for you (${took}).${link}`;
-      const next = q.answerable_here ? ' Ask the user and pass their answer on with inbox_answer, then call run_wait.' : ` ${q.how_to_answer}`;
+      if (!q) return `Waiting for you (${took}).${link}${followAgain(p)}`;
+      const next = q.answerable_here ? ' Ask the user and pass their answer on with inbox_answer, then call run_wait.' : ` ${q.how_to_answer}${followAgain(p)}`;
       return `Waiting for you (${took}): ${trim(q.prompt, 300)}${next}`;
     }
     case 'paused':
-      return `Paused (${took}). Nothing happens until the owner resumes it (run_resume) or stops it.${link}`;
+      return `Paused (${took}). Nothing happens until the owner resumes it (run_resume) or stops it.${link}${followAgain(p)}`;
     case 'succeeded':
       return `Finished (${took}): ${p.result ? trim(p.result, 500) : 'done'}.${outputsLine(p)}${link}`;
     case 'failed':
