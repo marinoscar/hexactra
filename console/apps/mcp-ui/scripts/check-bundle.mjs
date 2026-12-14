@@ -2,8 +2,8 @@
 // CI's `npm run build`), for each widget in WIDGETS:
 // 1. one self-contained HTML file: no <script src>, no <link href>, no
 //    import of another file;
-// 2. within its budget (uncompressed): the run card 300 KB (it carries the
-//    MCP Apps SDK), the question and tasks cards 250 KB each;
+// 2. within its budget (uncompressed): 250 KB each (the run card carried the
+//    MCP Apps SDK and had 300 KB until it moved to the small bridge, #1543);
 // 3. no external URL beyond the allowlist below (each with its reason);
 // 4. no MCP tool name except the ones that widget may call (its `tools`,
 //    the same list as its source's): every tool name the console has comes
@@ -17,11 +17,11 @@ const ROOT = join(HERE, '..');
 const DIST = join(ROOT, 'dist');
 /** Each widget: its file, its budget and the only tools it may name (src/model.ts, src/question-model.ts, src/tasks-model.ts). */
 export const WIDGETS = {
-  'run-card.html': { budget: 300 * 1024, tools: ['run_card_poll', 'run_wait', 'run_status', 'run_cancel', 'task_run', 'question_card_answer'] },
+  'run-card.html': { budget: 250 * 1024, tools: ['run_card_poll', 'run_wait', 'run_status', 'run_cancel', 'task_run', 'question_card_answer'] },
   'question-card.html': { budget: 250 * 1024, tools: ['inbox_list', 'question_card_answer', 'question_status'] },
   'tasks-card.html': { budget: 250 * 1024, tools: ['tasks_list', 'task_run', 'task_pause', 'task_resume'] },
 };
-/** The run card's budget (the largest). */
+/** The run card's budget (all three are the same since #1543). */
 export const BUDGET_BYTES = WIDGETS['run-card.html'].budget;
 
 /** Strings that look like URLs but are never fetched (the CSP allows no origin anyway). */

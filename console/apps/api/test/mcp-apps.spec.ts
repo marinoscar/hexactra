@@ -1,7 +1,10 @@
 // MCP Apps (#466), the pure rules: Claude's domain formula (checked against
 // the example on Claude's page), the tool and resource `_meta`, which tools a
 // caller is offered, and the supersession key.
-import { MCP_APP_MIME, MCP_APPS_EXTENSION_ID, MCP_UI_RESOURCES, QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, cardKey, claudeUiDomain, clientSupportsApps, mcpServerUrl, stampHtml, toolUiMeta, uiDomainFor, uiResourceMeta } from '../src/mcp/mcp.apps';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { MCP_APP_MIME, MCP_APPS_EXTENSION_ID, MCP_UI_RESOURCES, QUESTION_CARD_URI, RUN_CARD_URI, TASKS_CARD_URI, cardKey, claudeUiDomain, clientSupportsApps, mcpServerUrl, stampHtml, toolUiMeta, uiDomainFor, uiResourceMeta, WIDGET_CALLABLE_TOOLS } from '../src/mcp/mcp.apps';
 import { offeredTools, toolCredential, withCardKey } from '../src/mcp/mcp.dispatcher';
 import { MCP_CARD_SCOPE_IDS, grantedScopes } from '../src/mcp/mcp.scopes';
 import { MCP_TOOLS } from '../src/mcp/mcp.tools';
@@ -24,8 +27,23 @@ describe('Claude ui.domain', () => {
 describe('metadata', () => {
   it('a tool links its resource as _meta.ui.resourceUri, the legacy key and the ChatGPT alias; visibility when set', () => {
     expect(toolUiMeta(RUN_CARD_URI, undefined)).toEqual({ ui: { resourceUri: RUN_CARD_URI }, 'ui/resourceUri': RUN_CARD_URI, 'openai/outputTemplate': RUN_CARD_URI });
-    expect(toolUiMeta(undefined, ['app'])).toEqual({ ui: { visibility: ['app'] } });
+    expect(toolUiMeta(undefined, ['app'])).toEqual({ ui: { visibility: ['app'] }, 'openai/visibility': 'private' });
     expect(toolUiMeta(undefined, undefined)).toBeUndefined();
+  });
+
+  it("ChatGPT's compatibility fields (#1543): a tool a card calls is widgetAccessible, an app-only tool is private, the rest add nothing", () => {
+    expect(toolUiMeta(RUN_CARD_URI, undefined, true)).toEqual({ ui: { resourceUri: RUN_CARD_URI }, 'ui/resourceUri': RUN_CARD_URI, 'openai/outputTemplate': RUN_CARD_URI, 'openai/widgetAccessible': true });
+    expect(toolUiMeta(undefined, ['app'], true)).toEqual({ ui: { visibility: ['app'] }, 'openai/widgetAccessible': true, 'openai/visibility': 'private' });
+    expect(toolUiMeta(undefined, undefined, true)).toEqual({ 'openai/widgetAccessible': true });
+    expect(toolUiMeta(undefined, ['model', 'app'])).toEqual({ ui: { visibility: ['model', 'app'] } });
+  });
+
+  it('the tools a card may call are exactly the union of the widgets\' allowed tools (apps/mcp-ui/scripts/check-bundle.mjs)', () => {
+    const src = readFileSync(join(__dirname, '..', '..', 'mcp-ui', 'scripts', 'check-bundle.mjs'), 'utf8');
+    const block = /export const WIDGETS = \{([\s\S]*?)\n\};/.exec(src)?.[1] ?? '';
+    const names = new Set([...block.matchAll(/tools: \[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1])));
+    expect(names.size).toBeGreaterThan(5);
+    expect([...WIDGET_CALLABLE_TOOLS].sort()).toEqual([...names].sort());
   });
 
   it('every card (run, question, tasks) declares no origin at all and asks for a border', () => {
@@ -34,7 +52,16 @@ describe('metadata', () => {
       [QUESTION_CARD_URI, 'question-card.html'],
       [TASKS_CARD_URI, 'tasks-card.html'],
     ]);
-    for (const r of MCP_UI_RESOURCES) expect(uiResourceMeta(r, undefined)).toEqual({ ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } });
+    for (const r of MCP_UI_RESOURCES) {
+      // The MCP Apps fields Claude reads are unchanged; ChatGPT's aliases sit next to them (#1543).
+      expect(uiResourceMeta(r, undefined)).toEqual({
+        ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true },
+        'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
+        'openai/widgetPrefersBorder': true,
+        'openai/widgetDescription': r.description,
+      });
+      expect(uiResourceMeta(r, undefined)).not.toHaveProperty(['openai/widgetDomain']);
+    }
     const card = MCP_UI_RESOURCES.find((r) => r.uri === RUN_CARD_URI)!;
     expect(uiResourceMeta(card, 'x.claudemcpcontent.com').ui.domain).toBe('x.claudemcpcontent.com');
   });

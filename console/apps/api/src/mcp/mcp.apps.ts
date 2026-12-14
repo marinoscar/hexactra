@@ -182,9 +182,42 @@ export function uiDomainFor(_client: ClientBucket | string | undefined, _appUrl:
   return undefined;
 }
 
-/** The resource's `_meta` (`McpUiResourceMeta`). */
-export function uiResourceMeta(r: McpUiResource, domain: string | undefined): { ui: Record<string, unknown> } {
-  return { ui: { csp: { connectDomains: [...r.csp.connectDomains], resourceDomains: [...r.csp.resourceDomains] }, ...(domain ? { domain } : {}), prefersBorder: r.prefersBorder } };
+/**
+ * The tools a card calls from inside the host (#1543): the union of the
+ * widgets' allowed tools (`apps/mcp-ui/scripts/check-bundle.mjs`, `WIDGETS`;
+ * `test/mcp-apps.spec.ts` keeps the two equal). ChatGPT's compatibility
+ * metadata marks them `openai/widgetAccessible`, so a card that talks to
+ * ChatGPT through `window.openai` may call them.
+ */
+export const WIDGET_CALLABLE_TOOLS: ReadonlySet<string> = new Set([
+  'run_card_poll',
+  'run_wait',
+  'run_status',
+  'run_cancel',
+  'task_run',
+  'question_card_answer',
+  'inbox_list',
+  'question_status',
+  'tasks_list',
+  'task_pause',
+  'task_resume',
+]);
+
+/**
+ * The resource's `_meta`: the MCP Apps fields (`McpUiResourceMeta`) and,
+ * next to them, ChatGPT's compatibility aliases (#1543; OpenAI Apps SDK
+ * reference, read 2026-12-14): `openai/widgetCSP` (snake_case),
+ * `openai/widgetPrefersBorder` and `openai/widgetDescription`. Hosts ignore
+ * keys they do not know, so Claude's `ui` object is unchanged. No
+ * `openai/widgetDomain` is sent, as no `ui.domain` is (above).
+ */
+export function uiResourceMeta(r: McpUiResource, domain: string | undefined): { ui: Record<string, unknown> } & Record<string, unknown> {
+  return {
+    ui: { csp: { connectDomains: [...r.csp.connectDomains], resourceDomains: [...r.csp.resourceDomains] }, ...(domain ? { domain } : {}), prefersBorder: r.prefersBorder },
+    'openai/widgetCSP': { connect_domains: [...r.csp.connectDomains], resource_domains: [...r.csp.resourceDomains] },
+    'openai/widgetPrefersBorder': r.prefersBorder,
+    'openai/widgetDescription': r.description,
+  };
 }
 
 /** One entry of `resources/list`. */
@@ -192,12 +225,20 @@ export function uiResourceListEntry(r: McpUiResource, domain: string | undefined
   return { uri: r.uri, name: r.name, title: r.title, description: r.description, mimeType: MCP_APP_MIME, _meta: uiResourceMeta(r, domain) };
 }
 
-/** A tool's `_meta`: the linked resource (with the legacy key and the ChatGPT alias) and its visibility. */
-export function toolUiMeta(resourceUri: string | undefined, visibility: readonly McpToolVisibility[] | undefined): Record<string, unknown> | undefined {
-  if (!resourceUri && !visibility) return undefined;
+/**
+ * A tool's `_meta`: the linked resource (with the legacy key and the ChatGPT
+ * alias) and its visibility. For ChatGPT's compatibility fields (#1543): a
+ * tool only a card calls (`visibility: ["app"]`) is `openai/visibility:
+ * "private"`, and a tool a card calls is `openai/widgetAccessible: true`.
+ */
+export function toolUiMeta(resourceUri: string | undefined, visibility: readonly McpToolVisibility[] | undefined, widgetCallable = false): Record<string, unknown> | undefined {
+  if (!resourceUri && !visibility && !widgetCallable) return undefined;
+  const appOnly = visibility !== undefined && !visibility.includes('model');
   return {
-    ui: { ...(resourceUri ? { resourceUri } : {}), ...(visibility ? { visibility: [...visibility] } : {}) },
+    ...(resourceUri || visibility ? { ui: { ...(resourceUri ? { resourceUri } : {}), ...(visibility ? { visibility: [...visibility] } : {}) } } : {}),
     ...(resourceUri ? { [LEGACY_RESOURCE_URI_KEY]: resourceUri, [OPENAI_OUTPUT_TEMPLATE_KEY]: resourceUri } : {}),
+    ...(widgetCallable ? { 'openai/widgetAccessible': true } : {}),
+    ...(appOnly ? { 'openai/visibility': 'private' } : {}),
   };
 }
 
