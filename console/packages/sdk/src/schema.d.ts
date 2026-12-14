@@ -12059,6 +12059,7 @@ export interface components {
              * @example CONFIRMATION_REQUIRED
              * @example CONFIRMATION_PENDING
              * @example CONFIRMATION_DENIED
+             * @example SCAN_NO_BLUETOOTH
              * @example KGRAPH_TASK_NOT_FOUND
              * @example KGRAPH_OFF
              * @example KGRAPH_PROCEDURE_NOT_FOUND
