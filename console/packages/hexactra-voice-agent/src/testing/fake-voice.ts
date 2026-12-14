@@ -1,6 +1,6 @@
 // A fake VoicePort and a voice context over the harness fakes (E64.5): what the voice tool's unit tests, and a host's, run on. The port answers
 // from a script the test fills, keeps every brief, and never touches a network or a phone.
-import type { ControlPort } from '@marinoscar/hexactra-agent';
+import type { ControlPort, RunInfo } from '@marinoscar/hexactra-agent';
 import { fakePolicy, fakeRun, type FakeRun, type FakeRunOptions } from '@marinoscar/hexactra-agent/testing';
 import type { CallBrief } from '../brief';
 import { DEFAULT_VOICE_DEFAULTS, DEFAULT_VOICE_LIMITS, type VoiceContext, type VoiceExt, type VoiceHostExt } from '../context';
@@ -101,6 +101,9 @@ export interface FakeVoiceRunOptions extends FakeRunOptions<VoiceHostExt> {
   givenNumbers?: readonly string[];
   allowedNumbers?: readonly string[];
   instructions?: string;
+  instructionsByLanguage?: VoiceExt['instructionsByLanguage'];
+  /** The run's goal (the owner's text). Default: the harness fake's. */
+  goal?: string;
   limits?: Partial<VoiceExt['limits']>;
   defaults?: Partial<VoiceExt['defaults']>;
   secretLabels?: readonly string[];
@@ -117,6 +120,7 @@ export function fakeVoiceRun(options: FakeVoiceRunOptions = {}): FakeRun<VoiceHo
     givenNumbers: new Set(options.givenNumbers ?? ['+15550100199']),
     allowedNumbers: options.allowedNumbers ?? [],
     instructions: options.instructions ?? 'Introduce yourself as an AI assistant calling for the owner.',
+    ...(options.instructionsByLanguage ? { instructionsByLanguage: options.instructionsByLanguage } : {}),
     limits: { ...DEFAULT_VOICE_LIMITS, ...options.limits },
     defaults: { ...DEFAULT_VOICE_DEFAULTS, ...options.defaults },
     secretLabels: options.secretLabels ?? [],
@@ -124,5 +128,6 @@ export function fakeVoiceRun(options: FakeVoiceRunOptions = {}): FakeRun<VoiceHo
   const stop = new AbortableControl();
   const policy = { ...fakePolicy(options.policy), mask: options.mask ?? FAKE_MASK };
   const run = fakeRun<VoiceHostExt>({ ...options, ext: { voice }, ports: { control: stop, policy, ...options.ports } });
+  if (options.goal !== undefined) (run.ctx as { run: RunInfo }).run = { ...run.ctx.run, goal: options.goal };
   return { ...run, ctx: run.ctx as VoiceContext, port: port ?? new FakeVoicePort(), stop, gates: [phoneNumberGate] };
 }

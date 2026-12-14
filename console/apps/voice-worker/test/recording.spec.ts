@@ -1,9 +1,11 @@
 // Call audio recording in the worker (E64.19, #1522): off unless the brief says `record`, announced first, uploaded in parts by the
 // recording handle only (never on an event envelope), stopped at the transfer point of a Join, and a recorder error never changes the
 // call.
-import { CallRecorder, FakeRecordingStore, MemoryLogger, RECORDING_LINE } from '../src/testing';
+import { CallRecorder, FakeRecordingStore, FIXED_LINES, MemoryLogger } from '../src/testing';
 import { RECORDING_PART_BYTES } from '../src/contract';
 import { RECORDING_TOKEN, RECORDING_URL, request, startWorker, TOKEN, tick, until, type Harness } from './support';
+
+const RECORDING_LINE = { en: FIXED_LINES.en.recording, es: FIXED_LINES.es.recording };
 
 let h: Harness;
 const FAST = { recorder: { retryMs: 1, attempts: 2 } };

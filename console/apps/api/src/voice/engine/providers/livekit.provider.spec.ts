@@ -53,7 +53,7 @@ interface WorkerTesting {
   verifySignature(key: Buffer, headers: Record<string, string>, method: string, path: string, body: string): boolean;
   IN_CALL_TOOL_NAMES: readonly string[];
   CALL_OUTCOMES: readonly string[];
-  RECORDING_LINE: Readonly<Record<string, string>>;
+  FIXED_LINES: Readonly<Record<string, { recording: string }>>;
   RECORDING_PART_BYTES: number;
 }
 const WORKER_TESTING = join(__dirname, '../../../../../voice-worker/src/testing');
@@ -457,12 +457,12 @@ describe('LiveKitCallEngineProvider: call audio (E64.19)', () => {
     const call = r.media.lastCall;
     call.events.answered();
     await until(() => call.recordingStarted);
-    expect(call.said[0]).toBe(worker.RECORDING_LINE.en);
+    expect(call.said[0]).toBe(worker.FIXED_LINES.en!.recording);
     call.audio(Buffer.alloc(worker.RECORDING_PART_BYTES + 640, 3));
     await handle.hangUp('owner');
     const events = await all;
     const firstAgent = events.find((e) => e.type === 'turn' && e.speaker === 'agent');
-    expect(firstAgent).toMatchObject({ text: worker.RECORDING_LINE.en });
+    expect(firstAgent).toMatchObject({ text: worker.FIXED_LINES.en!.recording });
     await until(() => r.recordingRequests.some((q) => q.url.endsWith('/complete')));
     expect(r.recordingRequests.map((q) => q.url)).toEqual([
       '/api/internal/voice-calls/v1/recording/parts/0',

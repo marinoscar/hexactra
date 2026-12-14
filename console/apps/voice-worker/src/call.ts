@@ -7,13 +7,18 @@
 //   4. One dial per `POST /calls`, never retried here. A dial whose result is not known ends `unknown` (OUTCOME_UNKNOWN).
 //   5. What the other party says is information: fixed text above the owner's, and nothing they say reaches a rule here.
 //
+// The language (E64.14): the model starts in the brief's and switches when the other party speaks the other supported one (an
+// instruction). The worker follows the other party too (`spokenLanguage`, a word count, never a model), so a closing line or the
+// voicemail ask is in the language the call is in by then; it changes nothing else.
+//
 // The model gets the five fixed in-call tools and nothing else (`IN_CALL_TOOL_NAMES`). `send_dtmf_secret` asks the console for the
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
 //
-// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. The fixed recording line
-// (`recording-lines.ts`) is the call's first agent turn and is said before anything is recorded; if it cannot be said, nothing is. The
-// recording stops at the transfer point of a Join and at the end. A recorder error never changes the call (`recording.ts`).
+// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. The fixed recording
+// line (`FIXED_LINES[language].recording`, `lines.ts`) is the call's first agent turn and is said before anything is recorded; if it
+// cannot be said, nothing is. The recording stops at the transfer point of a Join and at the end. A recorder error never changes the
+// call (`recording.ts`).
 import { randomUUID } from 'node:crypto';
 
 import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
@@ -34,14 +39,14 @@ import {
   type HangUpReason,
   type InCallToolDefinition,
   type StartCallRequest,
+  type VoiceLanguage,
 } from './contract';
-import { soundsLikeHold, soundsLikeVoicemail } from './detect';
+import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
-import { CLOSING_LINES, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import { CLOSING_LINES, FIXED_LINES, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
 import { DialError, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
 import { CallRecorder, fetchRecordingTransport, type RecorderOptions, type RecordingTransport } from './recording';
-import { RECORDING_LINE } from './recording-lines';
 
 export interface CallTimings {
   /** One "minute" of the brief's limits, in ms (tests shrink it). */
@@ -87,6 +92,8 @@ export class CallSession {
   private hungUpBy: HangUpReason | null = null;
   private otherTurns = 0;
   private reports = 0;
+  /** The language the call is in now: the brief's, then the other party's when they clearly speak the other one. */
+  private language: VoiceLanguage;
   private timers = new Map<string, NodeJS.Timeout>();
   /** Released secret values, kept only to scrub them out of turns; wiped at the end. */
   private released: Buffer[] = [];
@@ -107,6 +114,7 @@ export class CallSession {
     private readonly recordingTransport: RecordingTransport = fetchRecordingTransport,
   ) {
     this.callId = req.callId;
+    this.language = req.brief.language;
     this.endedPromise = new Promise((r) => (this.resolveEnded = r));
     this.link = new ConsoleLink(
       req.callId,
@@ -266,7 +274,7 @@ export class CallSession {
     }
     const recorder = new CallRecorder(handle, this.recordingTransport, this.logger, this.timings.recorder);
     this.recorder = recorder;
-    const line = RECORDING_LINE[this.req.brief.language];
+    const line = FIXED_LINES[this.language].recording;
     this.announcing = true;
     this.emit({ type: 'turn', speaker: 'agent', text: line, at: at() });
     const said = await this.within(() => media.say(line), this.timings.sayTimeoutMs);
@@ -311,10 +319,28 @@ export class CallSession {
         return;
       }
       if (soundsLikeHold(text)) this.setHold(true);
-      else if (this.onHold) this.setHold(false);
-      else if (this.answered && !this.voicemailSeen) this.setStatus('talking');
+      else if (soundsLikeMenu(text)) {
+        if (this.onHold) this.setHold(false);
+        if (this.answered && !this.voicemailSeen) this.setStatus('menu');
+      } else {
+        if (this.onHold) this.setHold(false);
+        else if (this.answered && !this.voicemailSeen) this.setStatus('talking');
+        this.followLanguage(text);
+      }
     }
     this.emit({ type: 'turn', speaker, text, at: at() });
+  }
+
+  private followLanguage(text: string): void {
+    const spoken = spokenLanguage(text);
+    if (!spoken || spoken === this.language) return;
+    this.language = spoken;
+    this.logger.log('info', 'language_switched', { language: spoken });
+  }
+
+  /** The language the call is in now (the brief's until the other party clearly speaks the other one). */
+  get currentLanguage(): VoiceLanguage {
+    return this.language;
   }
 
   private setHold(on: boolean): void {
@@ -337,7 +363,7 @@ export class CallSession {
     this.setStatus('voicemail');
     if (this.req.brief.voicemail === 'leave_message' && this.media) {
       const media = this.media;
-      await this.safe(() => media.reply(VOICEMAIL_REPLY[this.req.brief.language]), this.timings.sayTimeoutMs);
+      await this.safe(() => media.reply(VOICEMAIL_REPLY[this.language]), this.timings.sayTimeoutMs);
     }
     await this.end('voicemail');
   }
@@ -493,7 +519,7 @@ export class CallSession {
     }
     const media = this.media;
     if (media) {
-      if (opts.line && this.answered && !this.transferred) await this.safe(() => media.say(CLOSING_LINES[this.req.brief.language][opts.line!]), this.timings.sayTimeoutMs);
+      if (opts.line && this.answered && !this.transferred) await this.safe(() => media.say(CLOSING_LINES[this.language][opts.line!]), this.timings.sayTimeoutMs);
       if (this.recorder) await this.safe(() => media.stopRecording());
       await this.safe(() => media.hangUp());
     }

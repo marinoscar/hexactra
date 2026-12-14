@@ -8,5 +8,5 @@ export { signature, verifySignature, SIGNATURE_HEADER, TIME_HEADER } from '../si
 export { IN_CALL_TOOL_NAMES, CALL_OUTCOMES, CALL_STATUSES, HANG_UP_REASONS, CONSOLE_UNREACHABLE_MS } from '../contract';
 export { FakeRecordingStore } from './fake-recording-store';
 export { CallRecorder, type RecordingTransport } from '../recording';
-export { RECORDING_LINE } from '../recording-lines';
+export { FIXED_LINES } from '../lines';
 export { CALL_AUDIO, RECORDING_PART_BYTES, RECORDING_NOTES } from '../contract';
