@@ -25,7 +25,9 @@ RUN npm ci --workspace=@hexactra/voice-worker --include-workspace-root
 FROM base AS build
 COPY --from=deps /app ./
 COPY tsconfig.base.json ./
-COPY apps/voice-worker ./apps/voice-worker
+# The worker's sources only: spike/ (E64.3) is never part of the image.
+COPY apps/voice-worker/package.json apps/voice-worker/tsconfig.json apps/voice-worker/tsconfig.build.json ./apps/voice-worker/
+COPY apps/voice-worker/src ./apps/voice-worker/src
 RUN npm run build --workspace=@hexactra/voice-worker
 
 FROM base AS production

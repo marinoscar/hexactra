@@ -10,8 +10,10 @@
 //      in-call tools registered from the console's definitions, each calling back into the core); no LiveKit Cloud recording;
 //   3. ONE `createSipParticipant` to the number, through the console's trunk (address, caller number, SIP login if any) given as a
 //      per-call outbound configuration; never retried. A SIP status ends it as busy / no answer / failed; anything else is `lost`;
-//   4. keypad tones with `publishDtmf`; Join dials the owner's number into the same room and the agent goes quiet;
-//   5. hang-up deletes the room, which ends every leg at once.
+//   4. keypad tones with `publishDtmf`; Join dials the owner's number into the same room and the agent goes quiet (a warm Join:
+//      the spike lists `transferSipParticipant`, a cold SIP REFER, as the other documented way; the owner's calls decide);
+//   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
+//   6. hang-up deletes the room, which ends every leg at once.
 import { Room, RoomEvent, type RemoteParticipant } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
@@ -133,6 +135,19 @@ export class LiveKitMedia implements MediaAdapter {
       () => {
         answeredAt.t = Date.now();
         events.answered();
+        // LiveKit's answering-machine detection (`voice.AMD`, documented for Node): a voicemail greeting or a menu. Its failure
+        // changes nothing: the core's phrase lists (`detect.ts`) still apply.
+        void (async () => {
+          try {
+            const amd = new voice.AMD(session, { participantIdentity: CALLEE });
+            const done = await amd.execute();
+            const c = String(done.category);
+            if (c === 'machine-vm' || c === 'machine-unavailable') events.voicemail();
+            else if (c === 'machine-ivr') events.menu();
+          } catch {
+            this.logger.log('warn', 'amd_unavailable', {});
+          }
+        })();
       },
       (e: unknown) => close(dialEnd(e)),
     );
