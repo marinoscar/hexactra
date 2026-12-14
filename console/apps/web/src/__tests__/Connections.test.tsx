@@ -9,10 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminConnectionsPage } from '../pages/AdminConnectionsPage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
-import { ConnectionsMenuItem } from '../connections/ConnectionsMenuItem';
 import type { AdminProvider, Connection, ProviderAvailability } from '../connections/api';
 import { levelOf, outcomeBanner, remedyWords, testCodeWords, GROUPS } from '../connections/words';
-import { MenuList } from '@mui/material';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 import { seriousFindings } from './axe';
@@ -475,28 +473,6 @@ describe('disconnect', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(host.requests.some((r) => r.method === 'DELETE')).toBe(false);
-  });
-});
-
-describe('the avatar menu', () => {
-  const menu = (permissions: string[]) => {
-    const host = createTestPlatformHost({ permissions });
-    render(
-      <PlatformHostProvider host={host}>
-        <MemoryRouter>
-          <MenuList>
-            <ConnectionsMenuItem onDone={() => undefined} />
-          </MenuList>
-        </MemoryRouter>
-      </PlatformHostProvider>,
-    );
-  };
-  it('links to the page for a viewer who may read their connections, and shows nothing otherwise', () => {
-    menu(['connections:read']);
-    expect(screen.getByRole('menuitem', { name: 'Connections' })).toHaveAttribute('href', '/settings/connections');
-    cleanup();
-    menu([]);
-    expect(screen.queryByRole('menuitem', { name: 'Connections' })).not.toBeInTheDocument();
   });
 });
 

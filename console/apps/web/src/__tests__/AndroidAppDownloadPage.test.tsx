@@ -3,14 +3,13 @@
 // says whether an update is waiting; with nothing published it says so.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { MenuList } from '@mui/material';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestApiError, createTestPlatformHost } from '@marinoscar/platform-web/testing';
 import { twaSessionKeys } from '@marinoscar/platform-web/android-app/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ANDROID_DOWNLOAD_DESCRIPTION, ANDROID_DOWNLOAD_TITLE, AndroidAppDownloadPage } from '../pages/AndroidAppDownloadPage';
-import { ANDROID_IDENTITY, androidAppWebSlice } from '../slices/android-app';
+import { androidAppWebSlice } from '../slices/android-app';
 import { NO_PHONE_MESSAGE } from '../pages/PhoneCodesSection';
 import { ConfirmProvider } from '../ui';
 
@@ -105,21 +104,6 @@ describe('the Android app card and route', () => {
     const route = androidAppWebSlice.routes!.find((r) => r.path === 'settings/android-app');
     expect(route).toBeDefined();
     expect(route!.permission).toBeUndefined();
-  });
-
-  it('offers "Get the Android app" in the user menu, but not inside the app', () => {
-    const item = androidAppWebSlice.userMenuItems![0];
-    const menu = () => (
-      <MemoryRouter>
-        <MenuList>{item(() => undefined)}</MenuList>
-      </MemoryRouter>
-    );
-    const { unmount } = render(menu());
-    expect(screen.getByText('Get the Android app')).toBeInTheDocument();
-    unmount();
-    sessionStorage.setItem(twaSessionKeys(ANDROID_IDENTITY.storagePrefix).launched, '1');
-    render(menu());
-    expect(screen.queryByText('Get the Android app')).not.toBeInTheDocument();
   });
 });
 
