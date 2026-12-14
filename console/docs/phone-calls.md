@@ -60,7 +60,7 @@ voice worker's environment only (step 3), never into the console.
 
 The worker is `console/apps/voice-worker/` ([its README](../apps/voice-worker/README.md)). **On the bundled stack**, add `voice-worker`
 to `COMPOSE_PROFILES` in `infra/compose/.env` (for example `COMPOSE_PROFILES=voice-worker`, or `bundled-host,voice-worker` with the
-bundled browser host), set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` there (uncomment them if they are commented out), and run `hexactra deploy update`, which
+bundled browser host), add `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` there (the installer does not ask for them; a deploy keeps them), and run `hexactra deploy update`, which
 builds and starts it on the console's network, reachable from the API and not from the internet. `HEXACTRA_VOICE_WORKER_KEY` is already
 in `.env` (the deploy generates it). Its address is then `http://voice-worker:8080` (step 5). **Elsewhere**, build its image from
 `console/` (`docker build -f apps/voice-worker/Dockerfile .`) and run it with the same variables. Its environment:
