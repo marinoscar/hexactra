@@ -44,7 +44,7 @@ export interface ConnectGuide {
 export const GUIDE_CHECKED = 'docs as of 2026-11-18; not yet verified on the live client';
 
 export const CONSENT_TEXT =
-  'Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later.';
+  'Your console opens a page that names the app and lists what it asks to do. "See your runs and tasks", "Give goals to your Hexactra agent" and the two question boxes are ticked by default: the app hands Hexactra a goal, follows the run and passes on your answers. Run analysis, schedules, agent policies, machines, AI usage, changing tasks, driving a browser yourself, running JavaScript and controlling the desktop are separate boxes: leave them unticked unless you need them; the app can ask again later. Phone calls stay off for the app until you switch them on on its page under AI apps: then the numbers in its goals count as numbers you gave.';
 
 export const TRY_FIRST = 'Ask it: "Use Hexactra to find the opening hours of the public library near me." It hands the goal to your agent, shows its progress and relays any question the agent asks you.';
 

@@ -12,7 +12,7 @@
       "openWorldHint": true
     },
     "inputSchema": "598c2026b404ec09",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_status",
@@ -27,7 +27,7 @@
       "openWorldHint": false
     },
     "inputSchema": "ccc45f61684b506f",
-    "outputSchema": "6e3165a649661e73"
+    "outputSchema": "473138ec86f55f1a"
   },
   {
     "name": "run_wait",
@@ -42,7 +42,7 @@
       "openWorldHint": false
     },
     "inputSchema": "a15cb892c5955d1e",
-    "outputSchema": "825c0c258972a2ba"
+    "outputSchema": "574016fa413365f8"
   },
   {
     "name": "runs_list",
@@ -72,7 +72,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_pause",
@@ -87,7 +87,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_resume",
@@ -102,7 +102,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "run_export",
@@ -252,7 +252,7 @@
       "openWorldHint": true
     },
     "inputSchema": "c1aba3cd46e48851",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "task_run_batch",
@@ -387,7 +387,7 @@
       "openWorldHint": false
     },
     "inputSchema": "c5cb75215b11476a",
-    "outputSchema": "09dcfc640edb2146"
+    "outputSchema": "92d53e19336a6622"
   },
   {
     "name": "ask_human",
@@ -1122,7 +1122,7 @@
       "openWorldHint": false
     },
     "inputSchema": "5b0d5bd2f2456d07",
-    "outputSchema": "2d9227e7fbc528c0"
+    "outputSchema": "804166d7a3b9f4a9"
   },
   {
     "name": "question_card_answer",
@@ -1137,6 +1137,6 @@
       "openWorldHint": false
     },
     "inputSchema": "58d3555a5ec2c48e",
-    "outputSchema": "09dcfc640edb2146"
+    "outputSchema": "92d53e19336a6622"
   }
 ]

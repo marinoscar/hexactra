@@ -1,7 +1,7 @@
 // What Hexactra can do, said in run_goal's and task_run's descriptions for an app signed in with OAuth (E64.20, #1523), without a database:
 // the sentence, the reads behind it (each fails closed, each follows the app's own limits), and tools/list per caller (a personal access
 // token and a session read the registry's description, byte for byte).
-import { BROWSER_ONLY, EVERY_CAPABILITY, capabilitySentence, type OwnerCapabilities } from '../src/mcp/mcp.capabilities';
+import { BROWSER_ONLY, EVERY_CAPABILITY, PHONE_OFF_FOR_APP_SENTENCE, capabilitySentence, type OwnerCapabilities } from '../src/mcp/mcp.capabilities';
 import { McpCapabilitiesService, bindPhoneCallsCheck } from '../src/mcp/mcp.capabilities.service';
 import { McpDispatcher } from '../src/mcp/mcp.dispatcher';
 import { MCP_VERSIONS, type McpRequestContext } from '../src/mcp/mcp.protocol';
@@ -73,13 +73,34 @@ describe('McpCapabilitiesService', () => {
 
   it('phone calls only once the voice feature binds its check, and only on a clear yes', async () => {
     const { svc } = make();
-    expect((await svc.of('u1', null, 'client-1')).phone).toBe(false);
+    expect((await svc.of('u1', null, null)).phone).toBe(false);
     const check = jest.fn(async () => true);
     bindPhoneCallsCheck(check);
-    expect((await svc.of('u1', 'o1', 'client-1')).phone).toBe(true);
-    expect(check).toHaveBeenCalledWith('u1', 'o1', 'client-1');
+    expect((await svc.of('u1', 'o1', null)).phone).toBe(true);
+    expect(check).toHaveBeenCalledWith('u1', 'o1', null);
     bindPhoneCallsCheck(async () => Promise.reject(new Error('x')));
     expect((await svc.of('u1', null, null)).phone).toBe(false);
+  });
+
+  it("through an app, phone calls need its allowCalls (E64.21): off by default, and the description names the switch", async () => {
+    bindPhoneCallsCheck(async () => true);
+    // A new app: allowCalls is off.
+    const off = await make({ limits: { allowCalls: false } }).svc.of('u1', null, 'client-1');
+    expect(off.phone).toBe(false);
+    expect(off.phoneOffForApp).toBe(true);
+    expect(capabilitySentence(off)).toBe(`For this user Hexactra can use a real browser on the user's machines, signed in to their sites. ${PHONE_OFF_FOR_APP_SENTENCE}`);
+    const on = await make({ limits: { allowCalls: true } }).svc.of('u1', null, 'client-1');
+    expect(on.phone).toBe(true);
+    expect(on.phoneOffForApp).toBeUndefined();
+    // The owner's phone off: nothing is said about the app's switch.
+    bindPhoneCallsCheck(async () => false);
+    const ownerOff = await make({ limits: { allowCalls: false } }).svc.of('u1', null, 'client-1');
+    expect(ownerOff).toEqual({ ...BROWSER_ONLY, phone: false });
+    // Limits that cannot be read: no phone, and the check is not asked.
+    const check = jest.fn(async () => true);
+    bindPhoneCallsCheck(check);
+    expect((await make({ limits: 'throws' }).svc.of('u1', null, 'client-1')).phone).toBe(false);
+    expect(check).not.toHaveBeenCalled();
   });
 });
 

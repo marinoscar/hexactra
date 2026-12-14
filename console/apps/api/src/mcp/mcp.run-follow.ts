@@ -5,6 +5,7 @@
 // optional screenshot, or an `input_required` request for the question.
 import { McpApiError } from './mcp.errors';
 import { ELICIT_KEY, REQUEST_STATE_TTL_MS, answerFromForm, elicitationRequest, mayElicit } from './mcp.elicitation';
+import { maskRunCallNumbers, readRunCalls, type ProgressCall } from './run-calls';
 import { limitsOf, type McpContent, type McpContext, type McpInputRequired, type RunWatch } from './mcp.results';
 import {
   decodeCursor,
@@ -44,16 +45,23 @@ export interface RunState {
   run: ProgressRun & Record<string, unknown>;
   question: (ProgressQuestion & { runId?: string | null; handoffId?: string | null }) | null;
   secretOpen: boolean;
+  /** The run's phone calls (E64.21): absent for a run without a call. */
+  calls?: ProgressCall[];
 }
+
+/** While a call is live, how often a waiter reads the run again (a call's status is not a run event): a transfer is reported within this. */
+export const LIVE_CALL_POLL_MS = 5_000;
 
 /** One read of a run: `GET /runs/:id` (404 for another user's run) and its pending questions. */
 export async function readRunState(ctx: McpContext, runId: string): Promise<RunState> {
-  const run = await ctx.api<ProgressRun & Record<string, unknown>>('GET', `/runs/${runId}`);
+  // A phone call's number is cut to its last 4 digits (E64.21); a run without a call is unchanged.
+  const run = maskRunCallNumbers(await ctx.api<ProgressRun & Record<string, unknown>>('GET', `/runs/${runId}`));
   const raw = await ctx.api<unknown>('GET', `/questions?runId=${runId}&status=pending&limit=20`);
   const pending = (Array.isArray(raw) ? raw : []).filter((q): q is NonNullable<RunState['question']> => q !== null && typeof q === 'object' && (q as { status?: unknown }).status === 'pending');
   // The question the run waits on (its handoff's) first, else the newest.
   const handoff = typeof run.handoffId === 'string' ? pending.find((q) => q.handoffId === run.handoffId) : undefined;
-  return { run, question: handoff ?? pending[0] ?? null, secretOpen: pending.some((q) => q.input === 'secret' || q.input === 'credentials') };
+  const calls = await readRunCalls(ctx, run);
+  return { run, question: handoff ?? pending[0] ?? null, secretOpen: pending.some((q) => q.input === 'secret' || q.input === 'credentials'), ...(calls ? { calls } : {}) };
 }
 
 /** What a wait observed. */
@@ -86,13 +94,15 @@ export async function waitForProgress(ctx: McpContext, runId: string, opts: { wa
     let st = await readRunState(ctx, runId);
     for (;;) {
       const now = Date.now();
-      const cur = stateOf(st.run, st.question, now);
+      const cur = stateOf(st.run, st.question, now, st.calls);
       const v = wakeVerdict(base, cur, now);
       if (v.report) return { ...st, changed: true, cursor: encodeCursor(cur) };
       // A first call measures step progress from its own start.
       if (!base) base = cur;
       if (v.settled || !watch || now >= deadline) return { ...st, changed: false, cursor: encodeCursor(base) };
-      const until = Math.min(deadline, v.stepsDueAt ?? deadline);
+      // A live call's transfer is no run event: read the run again every few seconds while one is on the line (E64.21).
+      const callLive = st.calls?.some((c) => c.live) === true;
+      const until = Math.min(deadline, v.stepsDueAt ?? deadline, callLive ? now + LIVE_CALL_POLL_MS : deadline);
       const woke = await watch.next(until - now, { ignoreSteps: v.stepsDueAt !== null });
       if (woke === 'aborted') return { ...st, changed: false, cursor: encodeCursor(base) };
       st = await readRunState(ctx, runId);
@@ -104,7 +114,7 @@ export async function waitForProgress(ctx: McpContext, runId: string, opts: { wa
 
 /** The progress block of an observed run. */
 export function progressOf(ctx: McpContext, st: RunState, changed: boolean, cursor?: string): RunProgress {
-  return runProgress(st.run, st.question, { appUrl: appUrlOf(ctx), via: viaOf(ctx), changed, cursor: cursor ?? encodeCursor(stateOf(st.run, st.question, Date.now())) });
+  return runProgress(maskRunCallNumbers(st.run), st.question, { appUrl: appUrlOf(ctx), via: viaOf(ctx), changed, cursor: cursor ?? encodeCursor(stateOf(st.run, st.question, Date.now(), st.calls)), ...(st.calls ? { calls: st.calls } : {}) });
 }
 
 /**
@@ -186,7 +196,7 @@ export async function followRun(ctx: McpContext, runId: string, opts: { waitS: n
       images: [],
       inputRequired: {
         inputRequests: { [ELICIT_KEY]: elicitationRequest(q, resumed.note) },
-        state: { runId, questionId: q.id, cursor: encodeCursor(stateOf(st.run, q, Date.now())), expiresAt: Math.min(Date.now() + REQUEST_STATE_TTL_MS, Number.isNaN(expires) ? Infinity : expires) },
+        state: { runId, questionId: q.id, cursor: encodeCursor(stateOf(st.run, q, Date.now(), st.calls)), expiresAt: Math.min(Date.now() + REQUEST_STATE_TTL_MS, Number.isNaN(expires) ? Infinity : expires) },
       },
     };
   }
