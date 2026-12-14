@@ -27,7 +27,7 @@ export const BRAND_TUI_THEME: TuiThemeOverrides = {
 };
 
 export const WORDMARK = 'hexactra';
-export const TAGLINE = ['AI agents that operate real browsers,', 'the way a person does.'] as const;
+export const TAGLINE = ['Acts as you: your browser,', 'your accounts, your files.'] as const;
 
 /** Terminal widths (columns) at which the banner changes form. */
 export const BANNER_BREAKPOINTS = { full: 60, compact: 26 } as const;

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/hexactra-banner-dark.png">
-    <img src="docs/brand/hexactra-banner.png" alt="hexactra: AI agents that operate real browsers, the way a person does." width="100%">
+    <img src="docs/brand/hexactra-banner.png" alt="hexactra: Hexactra acts as you. It uses your browser, your accounts and your files, under your control, from any AI assistant." width="100%">
   </picture>
 </p>
 
@@ -19,7 +19,23 @@
   <a href="docs/promo/hexactra-teaser-vertical.mp4">vertical teaser</a>
 </p>
 
-**hexactra** is a self-hosted personal agent that works with its owner's powers. It operates real, visible Chrome browsers with your sign-ins, your Google and Microsoft accounts, your files and the tools you connect, and picks the right one for each job. It learns a task once so the next run is faster and cheaper. You give it work from a chat, a saved task, a schedule, your phone, a terminal or another AI app, and you can watch and stop every step.
+**Hexactra acts as you.** It uses your browser, your accounts, your files and (planned) your phone, the way you would, under your control, from any AI assistant. It is a self-hosted personal agent with its owner's powers: your digital self. It picks the right capability for each job, learns a task once so the next run is faster and cheaper, and lets you watch and stop every step.
+
+**What it can do:**
+
+1. **Browser:** real, visible Chrome with your sign-ins, on a machine you own.
+2. **Accounts:** your Google and Microsoft mail, calendar, documents, sheets and Drive, and the MCP tools you add.
+3. **Files:** download, read, write and upload files, kept for a day.
+4. **Web search:** search and read public pages without opening the browser.
+5. **Phone:** place a call for you and report back (planned, epic E64 [#1503](https://github.com/marinoscar/hexactra/issues/1503)).
+
+**Three ways to use it:**
+
+1. **From an AI assistant over MCP** (ChatGPT, Claude or any MCP client): hand Hexactra a goal and get the result back. This is the main way in ([hosted clients](console/docs/hosted-clients.md), [MCP](console/docs/mcp.md)).
+2. **The console**, the control room: chat, saved tasks and schedules, and the place where you watch a run, take over, answer its questions and set things up (web app, installable PWA, and the Android app).
+3. **The API, SDK and CLI:** REST with a TypeScript SDK, and the `hexactra` CLI and TUI for scripts and terminals.
+
+**How it works:**
 
 - **Your powers, on your machines.** Real Google Chrome, never headless, with persistent profiles that keep their sign-ins. It runs on **nodes** you own, such as a mini PC on your home network, because many sites block datacenter IPs. A node connects out over HTTPS with no inbound ports, runs **unattended** (its own desktop) or **attended** (your desktop and Chrome), and updates itself between runs. See [docs/nodes.md](docs/nodes.md).
 - **Chat, tasks and runs.** Ask in chat. Save what works as a task with parameters and a schedule. Every run is a durable, stoppable record with a live plan of what the agent is doing.

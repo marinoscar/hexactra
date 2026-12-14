@@ -1,9 +1,9 @@
 # Hexactra — Product Vision and Technical Architecture
 
-> **Status:** Foundational vision and proposed architecture (not a statement of shipped capabilities). Sections 26 and 27, and the status notes in Sections 6.1, 11, 12.2, 14, 15.3, 17 and 18, record what is implemented in this repository; implemented does not mean proven on a deployed stack.  
+> **Status:** Foundational vision and proposed architecture (not a statement of shipped capabilities). Section 28 (phone calls) is a proposal: nothing in it is built yet. Sections 26 and 27, and the status notes in Sections 6.1, 11, 12.2, 14, 15.3, 17 and 18, record what is implemented in this repository; implemented does not mean proven on a deployed stack.  
 > **Repository:** https://github.com/marinoscar/hexactra  
-> **Document version:** 1.2  
-> **Date:** November 16, 2026  
+> **Document version:** 1.3  
+> **Date:** December 14, 2026  
 > **Product:** Hexactra  
 > **Tagline:** Human-like interaction. Agent-powered execution.
 
@@ -11,7 +11,9 @@
 
 ## 1. Executive summary
 
-**Hexactra is a portable, self-hostable computer-use runtime that allows authorized AI agents to operate real applications through the same graphical interfaces that humans use.** It exposes a consistent control surface through an HTTP API, an SDK, a CLI, and Model Context Protocol (MCP). It runs persistent graphical browser sessions on remote hosts, even when nobody is logged into the host operating system, while keeping human operators in control of access, authentication, and high-impact actions.
+**Hexactra acts as you.** It uses your browser, your accounts, your files and, once epic E64 (#1503) lands, your phone, the way you would, under your control, from any AI assistant. It is the owner's **digital self**: one agent with the owner's tools and the owner's powers (Section 27), which the owner reaches in three ways: from an outside AI assistant over MCP (the main way in), from the console (the control room, where the owner watches, takes over, answers and sets things up), and from the API, SDK and CLI. Its capabilities are, in this order: the browser; the owner's accounts (mail, calendar, Drive and the MCP tools the owner adds); files; web search; and the phone (planned, epic E64, Section 28).
+
+Underneath, **Hexactra is a portable, self-hostable computer-use runtime that allows authorized AI agents to operate real applications through the same graphical interfaces that humans use.** It exposes a consistent control surface through an HTTP API, an SDK, a CLI, and Model Context Protocol (MCP). It runs persistent graphical browser sessions on remote hosts, even when nobody is logged into the host operating system, while keeping human operators in control of access, authentication, and high-impact actions.
 
 The initial focus is **real graphical Chrome on Linux**, with persistent browser profiles, retained website sessions, a Chrome Manifest V3 extension, a local native-messaging bridge, and a Rust session runtime. **The Chrome extension must also be a usable, standalone AI browser assistant** with built-in chat, AI provider/model settings, and direct control of permitted browser tabs; running a Hexactra server must not be mandatory for local browser automation. The architecture must not tie the public API to Chrome or Linux: future adapters can control other browsers and desktop applications, and host agents can eventually run on Windows and macOS where the operating system permits.
 
@@ -23,7 +25,7 @@ Hexactra includes **OpenTelemetry** instrumentation from the beginning for distr
 
 ### One-sentence promise
 
-> Give any authorized agent a secure, observable, resumable way to use real software as a person would, with explicit human control over the points where human participation is necessary.
+> Hexactra acts as you: it does your work with your browser, your accounts, your files and (planned) your phone, the way you would, handed over from any AI assistant, with you in control of every point where you need to be.
 
 ## 2. The problem
 
@@ -44,6 +46,8 @@ Hexactra addresses the **execution and control** part of this problem. A separat
 
 ### 3.1 Goals
 
+The product goal leads: **Hexactra acts as its owner** (goals 18 to 20 below). Goals 1 to 17 are what it takes to do that well and safely.
+
 1. **Real computer use:** operate genuine, visible browser sessions rather than substituting a mock browser or a headless representation. Hexactra never uses a headless browser, in any mode (AGENTS.md, "MANDATORY: Never a headless browser").
 2. **Unattended hosting on machines you own:** launch real, headful Chrome sessions on a Linux node with no interactive host-user login. The primary node is a machine on the owner's **residential network** (for example a mini PC at home), because many sites block or challenge datacenter IP addresses; the node connects outbound over HTTPS and needs no inbound port. See [docs/nodes.md](docs/nodes.md).
 3. **Persistent identity:** allow intentional reuse of isolated browser profiles and their signed-in sessions across jobs.
@@ -61,6 +65,9 @@ Hexactra addresses the **execution and control** part of this problem. A separat
 15. **Standalone extension:** native Side Panel chat, model/provider configuration, and real browser-control tools without a daemon for ordinary browser interactions.
 16. **OpenAI-compatible models:** custom API base URL, API key, model ID, optional inference parameters, and capability-based interoperability with cloud or self-hosted providers.
 17. **Remote session startup:** a remote API/MCP/CLI caller can cause a boot-time Linux daemon to launch visible Chrome using a specified persistent profile even when nobody is logged into the host.
+18. **Acts as the owner:** one agent that uses the owner's browser, accounts (mail, calendar, Drive, added MCP tools), files, web search and, planned in epic E64 (Section 28), phone, choosing the capability the job needs (Section 27).
+19. **MCP is a first-class way in:** handing a goal to Hexactra from an outside AI assistant (ChatGPT, Claude, any MCP client) works as well as starting it in the console, and the console shows and controls that run.
+20. **The console is the control room:** where the owner watches a run, takes over, answers its questions and sets things up.
 
 ### 3.2 Non-goals for version 1
 
@@ -1269,6 +1276,14 @@ Open questions must not undermine the required functional or security invariants
 
 ## 23. Product positioning
 
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone (planned, epic E64, Section 28), the way you would, under your control, from any AI assistant. The name and the tagline stay; the lead message is the owner's digital self, not a browser product. Three points follow from it:
+
+1. **One agent, several capabilities.** The browser, the owner's accounts (mail, calendar, Drive and added MCP tools), files, web search and the phone are capabilities of one agent, chosen per job (Section 27), not separate products.
+2. **MCP is a first-class way in.** The owner's main use is to hand a goal to Hexactra from an outside assistant (ChatGPT, Claude, any MCP client) and get the result back. A feature is done when it works through MCP delegation and the console shows and controls it.
+3. **The console is the control room.** It is where the owner watches a run, takes over, answers its questions and sets things up, with a great experience on the web, the phone and the terminal.
+
+The positioning below, written before this decision, still describes the execution plane the agent stands on.
+
 **Hexactra is both a built-in AI computer-use operator and an infrastructure layer for external agents—not a replacement for general-purpose agent frameworks.**
 
 It should make it straightforward for any authorized agent to request computer actions on a real, persistent, remotely hosted session. It should make the intervention of a human feel like a controlled part of execution, not a failure or a workaround. And it should make the resulting behavior understandable through tracing, audit evidence, and operator observation.
@@ -1771,3 +1786,15 @@ Epic E50 (#970) adds web search and page reading without the browser, keys of ou
 Epic E39 (#581) adds the owner's connected accounts and MCP servers, the agent's tools over them, deliveries after a run and email triggers, with a console UI to choose accounts and edit deliveries (Section 26.9); it is implemented and tested against fakes, and no real Google or Microsoft account has been used. Its acceptance run on the owner's deployed stack, with real accounts, is still to be recorded (#608, `console/docs/acceptance-connections.md`).
 
 The desktop needs `xdotool` and `imagemagick` on the node. `hexactra agent install` installs them in every mode that has an X11 desktop, and `hexactra agent update` adds them on older nodes (#373).
+
+## 28. Phone calls (epic E64)
+
+**Proposal, not built** (epic E64, #1503; owner's decisions of December 14, 2026). The phone becomes a capability of the same agent: the agent places a call for the owner, talks to a person or a phone menu, and reports back. Personal use, United States numbers only, English and Spanish.
+
+- **Inside Hexactra, not a new app.** A call is a goal like any other, handed over from an AI assistant with the existing `run_goal` tool or started in the console. It adds no MCP endpoint, and a run can cross capabilities ("find the bill, then call to dispute it").
+- **One tool call per call.** `phone_call` goes through `executeTool` and is intent-recorded; inside the call a voice worker holds a small fixed tool list and the hard rules, and hangs up when Stop is pushed to it.
+- **Replaceable providers.** Telephony, voice model and call engine each sit behind a provider interface, so one can be added or replaced with one file.
+- **Hard rules, never settings.** The agent never claims to be human when asked; Stop hangs up before the next action; a secret never reaches the voice model or a transcript; only a number the owner gave is dialled; a call whose outcome is unknown is never redialled automatically; what the other party says is data; call audio is stored only when the owner switched recording on.
+- **Off by default.** With the phone switched off, a run is unchanged.
+
+The decision record is `console/docs/decisions/voice-calls.md` (E64.1, #1504) and the threat model `console/docs/security-voice.md`. Until those issues merge, this section records the intent only.

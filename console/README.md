@@ -1,6 +1,10 @@
 # Hexactra Console
 
-Assign work to AI browser agents and watch them do it.
+Hexactra acts as you. Watch, take over, answer and set up from the control room.
+
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone (planned, epic E64 [#1503](https://github.com/marinoscar/hexactra/issues/1503)), the way you would, under your control, from any AI assistant. Hand it a goal from ChatGPT, Claude or any MCP client, or from here.
+
+**The console is the control room.** Whichever way a job started, from an AI assistant over MCP, a chat, a saved task or a schedule, this is where you **watch** it (the live view, the plan, the masked trace), **take over** the browser when you want it yourself, **answer** what the agent is waiting for in the Inbox, and **set up** what it may use: accounts and tools, secrets, nodes, policies and the AI apps you connected.
 
 [![CI](https://github.com/marinoscar/hexactra/actions/workflows/console.yml/badge.svg)](https://github.com/marinoscar/hexactra/actions/workflows/console.yml)
 

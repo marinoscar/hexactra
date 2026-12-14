@@ -124,6 +124,7 @@ Rules:
 - **Access granted is access used:** what the owner connected and switched on, the agent uses in full, as the task's instructions say. No pick lists, no per-folder or per-file setup, no narrower permission than the owner granted, and no question before a write the instructions call for. Don't add restrictions that only limit the agent.
 - **Every new setting, switch, confirmation or setup step needs a reason the owner would accept:** a hard platform requirement (for example Google's own consent rules), or a real safety stop: Stop, crash safety, secrets never reaching the model, and the per-task opt-ins the owner chooses (allowed sites, purchase confirmation). "It might be safer" is not enough.
 - **Prefer a default that works over a setting.** Prefer the agent figuring it out from the goal over configuration. Prefer one switch over several.
+- **The same job is as good from an AI assistant as from the console**: a feature is done when it works through MCP delegation and the console shows and controls it.
 - **When in doubt, remove friction.** Before adding UI or configuration, list the steps the owner must take for a real task (for example "download my last bill, save it to Drive, log it in a sheet") and cut every step that isn't required.
 
 ## Commits
@@ -143,7 +144,9 @@ Dev machine is Ubuntu 24.04 x86_64. Installed: Rust via rustup (stable, with cli
 
 ## Product in one paragraph
 
-A portable, self-hostable computer-use runtime letting authorized AI agents operate real graphical browsers (initially Chrome on Linux) through an HTTP API, TypeScript SDK, CLI and MCP, with persistent profiles, human-in-the-loop (HITL) control, and OpenTelemetry. It is a **personal human emulator with its owner's full powers** (VISION §27, epic #366). It chooses among the browser, web search, the owner's connected accounts and the tools they added by capability (tool families, epic #697; web search, epic E50 #970). The agent:
+**Hexactra acts as you.** It uses your browser, your accounts, your files and your phone, the way you would, under your control, from any AI assistant. Its capabilities, in this order: Browser, Accounts (mail, calendar, Drive), Files, Web search, Phone (planned, epic E64 #1503; VISION §28). The owner's main way in is an outside AI assistant over MCP; the console is the control room (watch, take over, answer, set up); the API, SDK and CLI are the third way.
+
+Underneath, it is a portable, self-hostable computer-use runtime letting authorized AI agents operate real graphical browsers (initially Chrome on Linux) through an HTTP API, TypeScript SDK, CLI and MCP, with persistent profiles, human-in-the-loop (HITL) control, and OpenTelemetry. It is a **personal human emulator with its owner's full powers** (VISION §27, epic #366). It chooses among the browser, web search, the owner's connected accounts and the tools they added by capability (tool families, epic #697; web search, epic E50 #970). The agent:
 - sees the screen (marked screenshots every model round);
 - acts by selector or by position with trusted mouse and keyboard;
 - runs any JavaScript in the page;

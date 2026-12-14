@@ -93,8 +93,8 @@ const markSvg = (s, size) =>
 const page = (body, w, h, s) =>
   `<html><head><style>${FONT_CSS}*{margin:0;box-sizing:border-box}body{width:${w}px;height:${h}px;background:${s ? s.bg : 'transparent'};font-family:'Inter',sans-serif}.wm{font-family:'Space Grotesk';font-weight:700;letter-spacing:-0.03em;line-height:1}</style></head><body>${body}</body></html>`;
 
-const TAGLINE = 'AI agents that operate real browsers, the way a person does.';
-const SUBLINE = 'Self-hosted · human in the loop · web, Android, CLI, MCP';
+const TAGLINE = 'Acts as you: your browser, your accounts, your files.';
+const SUBLINE = 'Self-hosted · under your control · from any AI assistant over MCP';
 
 const lockup = (s) =>
   `<div style="display:flex;align-items:center;gap:36px;padding:40px 56px">${markSvg(s, 160)}<div class="wm" style="font-size:136px;color:${s.text}">hexactra</div></div>`;

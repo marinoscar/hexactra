@@ -1,5 +1,7 @@
 # Hosted AI clients: ChatGPT, Claude and Claude Code
 
+**Handing a goal to Hexactra from an AI assistant is a main way to use it.** Hexactra acts as you: you ask ChatGPT or Claude for something, it hands the job to your Hexactra agent, and the agent does it with your browser, your accounts, your files and web search, under your control. You watch, take over and answer in the console, as for any run.
+
 How to use your Hexactra agent from ChatGPT, Claude (web, desktop and phone), Claude Code or any other OAuth MCP client. The client signs in to your console with OAuth: nobody copies a token. Your console asks you which things the app may do, and you can take any of them back later.
 
 > **Status.** The steps below were written from the vendors' published documentation (Anthropic's connector documentation, read on 2026-11-18; OpenAI's could not be read when this was written, so the ChatGPT labels are marked *verify on screen*). Every recipe says **Version checked: docs as of 2026-11-18; not yet verified on the live client**. The manual run that checks them against the real clients is [hosted-clients-acceptance.md](hosted-clients-acceptance.md); until it is recorded on [#468](https://github.com/marinoscar/hexactra/issues/468), expect a label or a menu to differ. What *is* checked on every change is the console's side: a scripted client that behaves the way these clients are documented to runs the whole journey in CI ([What CI checks](#what-ci-checks)).
