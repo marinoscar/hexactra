@@ -12004,6 +12004,10 @@ export interface components {
              * @example BATCH_NOT_FOUND
              * @example BATCH_LIVE
              * @example BATCH_NOT_IN_REVIEW
+             * @example RUN_BUSY
+             * @example INVALID_RUN_TRANSITION
+             * @example RUN_NOT_LIVE
+             * @example TASK_NOT_FOUND
              * @example FILE_NOT_FOUND
              * @example FILE_EXPIRED
              * @example FILE_TOO_LARGE
@@ -12038,6 +12042,7 @@ export interface components {
              * @example INVALID_TASK_CURSOR
              * @example SCHEDULE_LIMIT
              * @example NO_SCHEDULES
+             * @example SCHEDULE_NOT_FOUND
              * @example POLICY_PIN_INVALID
              * @example POLICY_REF_INVALID
              * @example POLICY_BUILTIN_READONLY
@@ -12050,6 +12055,9 @@ export interface components {
              * @example POLICY_IMPORT_INVALID
              * @example POLICY_IMPORT_UNSUPPORTED_VERSION
              * @example POLICY_IMPORT_TOO_LARGE
+             * @example QUESTION_NOT_FOUND
+             * @example ALREADY_ANSWERED
+             * @example NOT_WAITING
              * @example APP_PAUSED
              * @example APP_RUN_LIMIT
              * @example APP_COST_LIMIT
@@ -12059,6 +12067,18 @@ export interface components {
              * @example CONFIRMATION_REQUIRED
              * @example CONFIRMATION_PENDING
              * @example CONFIRMATION_DENIED
+             * @example SESSION_NOT_FOUND
+             * @example SESSION_ENDED
+             * @example SESSION_CANCELLED
+             * @example NO_BROWSER
+             * @example HANDOFF_PENDING
+             * @example TAKEOVER_ACTIVE
+             * @example ACTION_FAILED
+             * @example NO_SECRET
+             * @example INVALID_ACTION
+             * @example INVALID_QUESTION
+             * @example SITE_NOT_ALLOWED
+             * @example ARTIFACT_NOT_FOUND
              * @example SCAN_NO_BLUETOOTH
              * @example KGRAPH_TASK_NOT_FOUND
              * @example KGRAPH_OFF
@@ -12074,6 +12094,12 @@ export interface components {
              * @example KGRAPH_SITE_FACT_REFUSED
              * @example KGRAPH_SITE_FACT_EXISTS
              * @example KGRAPH_SITE_FACT_STATUS
+             * @example FABRIC_NOT_CONFIGURED
+             * @example FABRIC_UNREACHABLE
+             * @example FABRIC_UNAUTHORIZED
+             * @example FABRIC_ERROR
+             * @example HOST_COMMAND_FAILED
+             * @example HOST_NOT_FOUND
              * @example PROFILE_IN_USE
              * @example TAKEOVER_HELD
              * @example SIGNIN_UNAVAILABLE

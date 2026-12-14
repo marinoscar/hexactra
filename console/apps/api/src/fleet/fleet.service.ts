@@ -12,6 +12,7 @@ import {
 import { FabricClient, FabricError, type FabricHost } from '../fabric/fabric.client';
 import type { FleetCommandResult, FleetEnrollment, FleetHost, FleetProfile, FleetSigninReporting, FleetSigninState } from './fleet.schemas';
 import { toNodeVersion } from './node-version';
+import './fleet.errors';
 
 interface FabricCommandView {
   id: string;
