@@ -322,6 +322,7 @@ describe('Settings groups (E63.5)', () => {
       .filter((c) => c.path !== '/notes')
       .map((c) => `${c.path} ${c.permission ?? '-'} ${c.feature ?? '-'}`)
       .sort();
-    expect(now).toEqual([...BEFORE_REGROUP].sort());
+    // E63.7 (#1500) drops the platform's Connected apps card on purpose: AI apps is the one place for those grants.
+    expect(now).toEqual([...BEFORE_REGROUP].filter((c) => !c.startsWith('/settings/connected-apps ')).sort());
   });
 });

@@ -1,6 +1,9 @@
 // Connected AI apps (#464): the "AI apps" list, an app's page (limits,
 // pause, disconnect), the "Connect an AI app" guide and its preflight, and
 // "Started by" on the runs list.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -21,6 +24,7 @@ import { AiAppDetailPage } from '../pages/AiAppDetailPage';
 import { AiAppsPage } from '../pages/AiAppsPage';
 import { ConnectAiAppPage } from '../pages/ConnectAiAppPage';
 import type { RunListItem } from '../types/runs';
+import { USER_SETTINGS_SECTIONS } from '../config/userSettingsSections';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 import { BALANCED, ECONOMY } from './policyFixtures';
@@ -119,7 +123,8 @@ describe('AI apps list', () => {
     expect(within(scopes).getByLabelText('JavaScript (high risk)')).toHaveAttribute('data-risk', 'high');
     expect(screen.getByText('3 runs · $0.42')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Connect an AI app/ })[0]).toHaveAttribute('href', '/settings/ai-apps/connect');
-    expect(screen.getByRole('link', { name: 'Connected apps' })).toHaveAttribute('href', '/settings/connected-apps');
+    // E63.7 (#1500): AI apps is the one place; no link sends the owner to a second list of the same grants.
+    expect(screen.queryByRole('link', { name: 'Connected apps' })).toBeNull();
   });
 
   it('the Paused switch patches only `paused`', async () => {
@@ -539,3 +544,17 @@ describe('AI app limits (admin, #465)', () => {
   });
 });
 
+
+// E63.7 (#1500): one place for the apps that hold an OAuth grant.
+describe('one place for AI apps (E63.7)', () => {
+  it('Settings offers no Connected apps card; AI apps is the card', () => {
+    const cards = USER_SETTINGS_SECTIONS.flatMap((s) => s.cards);
+    expect(cards.find((c) => c.path === '/settings/connected-apps')).toBeUndefined();
+    expect(cards.filter((c) => c.path === '/settings/ai-apps')).toHaveLength(1);
+  });
+
+  it('the old Connected apps path redirects a viewer with connected_apps:read to AI apps', () => {
+    const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'App.tsx'), 'utf8');
+    expect(app).toMatch(/<Route path="settings\/connected-apps" element=\{<RequirePermission permission="connected_apps:read" fallback=\{<ConnectedAppsPage \/>\}><Navigate to="\/settings\/ai-apps" replace \/><\/RequirePermission>\} \/>/);
+  });
+});
