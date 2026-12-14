@@ -2,7 +2,7 @@
 import { GatePipeline, STOPPED_TEXT, ToolRegistry, LEASE_LOST_TEXT } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 import { callBriefSchema } from '../src/brief';
-import { numberRefusalText } from '../src/gates/phone-number';
+import { numberRefusalText, REDIAL_ASKED_TEXT, redialPrompt } from '../src/gates/phone-number';
 import { CALL_CLOSE, CALL_OPEN, CALL_OUTCOMES, CALL_SENTENCES, cleanResult, type CallOutcome } from '../src/results';
 import { callResult, fakeVoicePort, fakeVoiceRun } from '../src/testing';
 import { voiceTools } from '../src/tools';
@@ -133,14 +133,32 @@ describe('phone_call: each outcome from the port', () => {
     expect(text).not.toMatch(/try again|retry/i);
     expect(steps(run)[0]).toMatchObject({ ok: false, phase: 'done', summary: 'the outcome of the call to +15550100199 is not known' });
     expect(run.ctx.memory.unknownSteps).toEqual([{ seq: 1, what: 'call +15550100199', category: 'phone_call', label: 'phone_call', host: '+15550100199' }]);
-    expect(await call(run)).toBe(numberRefusalText('unknown_outcome'));
+    // The next call to that number asks the owner (E64.10): never dialled on its own.
+    expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
+    expect(run.questions.opened).toHaveLength(1);
+    expect(run.questions.opened[0]).toMatchObject({ kind: 'confirmation', input: 'confirm', prompt: redialPrompt('+15550100199'), gate: { category: 'phone_call', label: 'phone_call', host: '+15550100199' } });
     expect(run.port.calls).toHaveLength(1);
+    // Asked once: still unknown (declined, or no answer yet) is refused, never asked again.
+    expect(await call(run)).toBe(numberRefusalText('unknown_outcome'));
+    expect(run.questions.opened).toHaveLength(1);
+    expect(run.port.calls).toHaveLength(1);
+  });
+
+  it('unknown: once the owner approves (the host clears the unknown outcome of that number), exactly the next call goes ahead', async () => {
+    const run = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'unknown' }, {}]) });
+    await call(run);
+    expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
+    // What the host does with an approved question's gate target (start.ts: `clearUnknown`).
+    run.ctx.memory.unknownSteps = [];
+    expect((await call(run)).split('\n')[0]).toMatch(/^The call to \+15550100199 is over/);
+    expect(run.port.calls).toHaveLength(2);
   });
 
   it('unknown: a port that throws after it may have dialled is an unknown outcome, never a retry', async () => {
     const run = fakeVoiceRun({ port: fakeVoicePort([{ crash: true }]) });
     expect(await call(run)).toBe(CALL_SENTENCES.unknown);
     expect(run.ctx.memory.unknownSteps).toHaveLength(1);
+    expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
     expect(await call(run)).toBe(numberRefusalText('unknown_outcome'));
     expect(run.port.calls).toHaveLength(1);
   });

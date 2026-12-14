@@ -1,9 +1,12 @@
 // The phone number rule (E64.5, epic E64 hard rule 4): only a number the owner gave is dialled. A number read on a page, in an email, in a file
 // or heard on a call is never dialled: that is the main defence against prompt injection choosing who gets called. Decided from the number and
 // the host's facts alone (`ctx.ext.voice.givenNumbers`, `allowedNumbers`), never from the model's words; it also refuses a number of another
-// country, an emergency or service number (911, 988, any N11), a premium-rate number (1-900, 1-976), and a number whose earlier call in this
-// run has an unknown outcome (hard rule 5: never redialled automatically).
-import { targetUnknown, type Gate, type GateTarget, type HarnessMemory } from '@marinoscar/hexactra-agent';
+// country, an emergency or service number (911, 988, any N11) and a premium-rate number (1-900, 1-976). A number whose earlier call in this
+// run has an unknown outcome is never redialled automatically (hard rule 5): the owner is asked once, on a card the server builds from the
+// normalised number (E64.10, the unknown-outcome rule of the connection gate). Their approval clears the unknown outcome of that number
+// (the host folds a question's `gate` target: `clearUnknown`), so exactly the next call to it goes ahead; a number still unknown after it was
+// asked (declined, or unknown again) is refused for the rest of the run.
+import { clip, targetUnknown, type Gate, type GateTarget, type HarnessMemory } from '@marinoscar/hexactra-agent';
 import type { VoiceContext, VoiceExt } from '../context';
 import { normalizeUsNumber, toE164, type NumberProblem } from '../numbers';
 
@@ -60,6 +63,18 @@ export interface PhoneNumberDecision {
   to: string;
 }
 
+/** The numbers the gate asked the owner about after an unknown outcome (in the run's memory): each is asked once. */
+export interface PhoneGateMemory {
+  phoneAsked?: string[];
+}
+
+/** The card the owner reads before a number with an unknown outcome is called again. Fixed words and the normalised number only. */
+export function redialPrompt(e164: string): string {
+  return clip(`An earlier call to ${e164} in this run has an unknown outcome: it may have been placed, and the other party may have heard it. The agent asks to call ${e164} again.`, 2_000);
+}
+
+export const REDIAL_ASKED_TEXT = 'Asked the owner whether to call this number again. The run waits for their answer: do not call anything else this round.';
+
 export const phoneNumberGate: Gate<VoiceContext> = {
   name: PHONE_NUMBER_GATE,
   async check(ctx, request) {
@@ -70,6 +85,16 @@ export const phoneNumberGate: Gate<VoiceContext> = {
     const verdict = checkPhoneNumber(voice, r.to, ctx.memory);
     if (verdict.ok) return { kind: 'allow', data: { to: verdict.e164 } satisfies PhoneNumberDecision };
     const normalised = toE164(r.to);
+    // An unknown outcome: the owner decides, once per number. The card names the number the server normalised, never the model's words.
+    const mem = ctx.memory as PhoneGateMemory;
+    if (verdict.reason === 'unknown_outcome' && normalised && !(mem.phoneAsked ?? []).includes(normalised) && !ctx.state.stop) {
+      const prompt = redialPrompt(normalised);
+      const parsed = ctx.ports.questions.parse({ kind: 'confirmation', input: 'confirm', prompt, confirmLabel: 'Call again', denyLabel: 'Do not call', risk: 'high' });
+      if (parsed.ok) {
+        mem.phoneAsked = [...(mem.phoneAsked ?? []), normalised].slice(-20);
+        return { kind: 'ask', question: { ...parsed.spec, gate: callTarget(normalised) }, text: REDIAL_ASKED_TEXT };
+      }
+    }
     return { kind: 'refuse', text: verdict.text, step: { action: 'phone_call', args: normalised ? { to: normalised } : {}, summary: `refused by policy (${NUMBER_REFUSED}): ${verdict.reason}` } };
   },
 };
