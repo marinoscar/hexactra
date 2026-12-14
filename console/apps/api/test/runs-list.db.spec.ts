@@ -366,6 +366,20 @@ describe('GET /runs: filters, counts and row shape', () => {
     expect(detail).not.toHaveProperty('policySnapshot');
   });
 
+  it('counts the phone calls of each row in the same query (E64.17): 0 without a call', async () => {
+    const call = (n: number) => ({ runId: id.ok, userId: user.userId, stepSeq: n, toMasked: '(•••) •••-0199', toHash: `h${n}`.padEnd(64, '0'), language: 'en', telephonyProvider: 'fake', voiceModelProvider: 'fake', engineProvider: 'fake', voiceModel: 'fake' });
+    await prisma.runCall.createMany({ data: [call(1), call(2)] });
+    try {
+      for (const rows of [await get<Row[]>(user.token, '/runs'), (await get<Page>(user.token, '/runs?envelope=1')).items]) {
+        for (const r of rows) expect(r).not.toHaveProperty('_count');
+        expect(rows.find((r) => r.id === id.ok)!.callCount).toBe(2);
+        expect(rows.filter((r) => r.id !== id.ok).every((r) => r.callCount === 0)).toBe(true);
+      }
+    } finally {
+      await prisma.runCall.deleteMany({ where: { runId: id.ok } });
+    }
+  });
+
   it('keeps 50 rows with large policy snapshots under 100 KB', async () => {
     const big = await login('big');
     await prisma.run.createMany({

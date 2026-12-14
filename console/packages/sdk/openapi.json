@@ -110387,6 +110387,12 @@
               "string",
               "null"
             ]
+          },
+          "callCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`."
           }
         },
         "required": [
@@ -110436,7 +110442,8 @@
           "createdAt",
           "startedAt",
           "finishedAt",
-          "taskName"
+          "taskName",
+          "callCount"
         ]
       },
       "RunPageResponseDto": {
@@ -111772,6 +111779,12 @@
                     "string",
                     "null"
                   ]
+                },
+                "callCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`."
                 }
               },
               "required": [
@@ -111821,7 +111834,8 @@
                 "createdAt",
                 "startedAt",
                 "finishedAt",
-                "taskName"
+                "taskName",
+                "callCount"
               ]
             }
           },
@@ -113796,6 +113810,195 @@
                 "seqTo",
                 "stepsSpent",
                 "evidence"
+              ]
+            }
+          },
+          "calls": {
+            "description": "The phone calls the run placed (E64.17), oldest first, with their masked call transcripts; never audio or a link to it, never the full number. Absent for a run without a call",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "stepSeq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "The run step that placed the call"
+                },
+                "toMasked": {
+                  "type": "string",
+                  "description": "The number called, only its last 4 digits"
+                },
+                "language": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "dialing",
+                    "ringing",
+                    "answered",
+                    "menu",
+                    "on_hold",
+                    "talking",
+                    "voicemail",
+                    "transferring",
+                    "ended"
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "completed",
+                        "no_answer",
+                        "busy",
+                        "voicemail",
+                        "failed",
+                        "transferred",
+                        "stopped",
+                        "unknown"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null until the call ended. `unknown`: the call may or may not have gone through"
+                },
+                "startedAt": {
+                  "type": "string",
+                  "description": "ISO 8601 timestamp"
+                },
+                "answeredAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601 timestamp"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "endedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "ISO 8601 timestamp"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "talkSeconds": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "holdSeconds": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "costUsd": {
+                  "type": "number",
+                  "description": "Also counted in the run's cost; a lower bound while costKnown is false"
+                },
+                "costKnown": {
+                  "type": "boolean"
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reported": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "joinedByOwner": {
+                  "type": "boolean",
+                  "description": "The owner joined the call; nothing the people said after that point is in the transcript"
+                },
+                "recorded": {
+                  "type": "boolean",
+                  "description": "The owner switched recording on for the call. The audio is never in this file"
+                },
+                "turns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "speaker": {
+                        "type": "string",
+                        "enum": [
+                          "agent",
+                          "other",
+                          "owner",
+                          "system"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "at": {
+                        "type": "string",
+                        "description": "ISO 8601 timestamp"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "speaker",
+                      "text",
+                      "at"
+                    ]
+                  },
+                  "description": "The call transcript, in order, masked before it was stored (and again here)"
+                },
+                "turnsOmitted": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Turns left out after the first 2000"
+                }
+              },
+              "required": [
+                "id",
+                "stepSeq",
+                "toMasked",
+                "language",
+                "status",
+                "outcome",
+                "startedAt",
+                "answeredAt",
+                "endedAt",
+                "talkSeconds",
+                "holdSeconds",
+                "costUsd",
+                "costKnown",
+                "summary",
+                "reported",
+                "joinedByOwner",
+                "recorded",
+                "turns",
+                "turnsOmitted"
               ]
             }
           },

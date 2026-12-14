@@ -172,16 +172,17 @@ export class RunsQueryService {
       orderBy: [{ createdAt: q.order }, { id: q.order }],
       take: q.limit + 1,
       omit: { transcript: true, policySnapshot: true, spanId: true, traceIds: true, outputs: true, outputsSpec: true },
-      include: { task: { select: { name: true } } },
+      // `_count.calls`: the run's phone calls (E64.17), counted in the same query, so the list marks a run that made one without a request per row.
+      include: { task: { select: { name: true } }, _count: { select: { calls: true } } },
     });
     const page = rows.slice(0, q.limit);
     const extras = await this.extras(userId, page.map((r) => r.id));
     const now = Date.now();
     const items = page.map((row) => {
-      const { task, policyRef: _ref, policyVersion: _version, policySource: _source, ...run } = withCost(row);
+      const { task, _count: counted, policyRef: _ref, policyVersion: _version, policySource: _source, ...run } = withCost(row);
       const x = extras.get(row.id);
       // The goal and the task parameter values as a person reads them: masked (#552, #538).
-      return { ...run, goal: maskRunGoal(run.goal), inputs: runInputsView(run.inputs), confirmedActions: readConfirmedActions(row.confirmedActions).length, taskName: task?.name ?? null, policy: policySummary(x), budget: budgetView(x, row, now) };
+      return { ...run, goal: maskRunGoal(run.goal), inputs: runInputsView(run.inputs), confirmedActions: readConfirmedActions(row.confirmedActions).length, taskName: task?.name ?? null, callCount: counted.calls, policy: policySummary(x), budget: budgetView(x, row, now) };
     });
     const last = page.at(-1);
     const lastTime = last ? extras.get(last.id)?.c : undefined;

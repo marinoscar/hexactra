@@ -13,6 +13,7 @@ import { createApp } from '../src/main';
 import { builtinPolicy } from '../src/policies/builtin-policies';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RunTraceService } from '../src/tasks/run-trace.service';
+import { CallsService } from '../src/voice/calls/calls.service';
 import { imageObjects, readPdf } from './helpers/pdf-read';
 import { runTraceValidator } from './helpers/run-trace-schema';
 
@@ -243,6 +244,33 @@ describe('GET /runs/{id}/export', () => {
     expect((await get(user, `/runs/${id}/export`)).statusCode).toBe(403);
     expect((await get(user, `/runs/${id}`)).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: `/api/runs/${id}/export` })).statusCode).toBe(401);
+  });
+
+  it('holds the run\'s calls with their masked turns (E64.17): never the full number, its hash, the audio or a link to it', async () => {
+    const user = await login('calls');
+    const id = await seed(user.userId);
+    const calls = app.get(CallsService, { strict: false });
+    // A fake 555 number: the full number must not reach the file, only its last 4 digits.
+    const started = await calls.start({ userId: user.userId, runId: id, stepSeq: 1, to: '+12025550199', language: 'en', telephonyProvider: 'fake', voiceModelProvider: 'fake', engineProvider: 'fake', voiceModel: 'fake-voice', recorded: true });
+    await calls.setStatus(started.id, 'talking');
+    await calls.appendTurn(started.id, { speaker: 'agent', text: 'Hello, I am calling to book an appointment.' });
+    await calls.appendTurn(started.id, { speaker: 'other', text: 'Sure. Your verification code is 4 8 2 9 1 3.' });
+    await calls.appendTurn(started.id, { speaker: 'system', text: 'The owner joined the call' });
+    await calls.end(started.id, { outcome: 'transferred', summary: `Booked; receipt to ${EMAIL}`, reported: { confirmation: 'A-1234' }, totalCostUsd: 0.25, joinedByOwner: true, holdSeconds: 10 });
+    const text = (await get(user, `/runs/${id}/export?screenshots=none`)).body;
+    for (const value of ['2025550199', '+12025550199', started.toHash, '482913', '4 8 2 9 1 3', EMAIL]) expect(text).not.toContain(value);
+    const file = JSON.parse(text) as Record<string, unknown> & { calls: Record<string, unknown>[] };
+    const validate = runTraceValidator();
+    expect(validate(file) ? [] : validate.errors).toEqual([]);
+    expect(file.calls).toHaveLength(1);
+    const [call] = file.calls as [Record<string, unknown> & { turns: { speaker: string; text: string }[] }];
+    expect(call).toMatchObject({ id: started.id, stepSeq: 1, toMasked: started.toMasked, outcome: 'transferred', costUsd: 0.25, joinedByOwner: true, recorded: true, reported: { confirmation: 'A-1234' }, turnsOmitted: 0 });
+    expect(call.turns.map((t) => t.speaker)).toEqual(['agent', 'other', 'system']);
+    expect(call.turns[1]!.text).toContain('code is');
+    expect(Object.keys(call).filter((k) => /audio|url|link|hash|recording/i.test(k))).toEqual([]);
+    // A run without a call has no `calls` key: its file is the one it always was.
+    const other = await seed(user.userId);
+    expect(JSON.parse((await get(user, `/runs/${other}/export?screenshots=none`)).body)).not.toHaveProperty('calls');
   });
 
   it('exports a live run with partial: true', async () => {

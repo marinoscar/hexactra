@@ -337,6 +337,7 @@ export const runListItemResponseSchema = runResponseSchema.extend({
   taskName: z.string().nullable().describe("The run's task name; null for a run without a task (ad-hoc, external) or whose task was deleted"),
   budget: runBudgetSchema.nullable().describe('The run budget while the run is live (queued, running, waiting_human, paused); null on a finished run in a list (read it from `GET /runs/{id}`).'),
   confirmedActions: z.number().int().describe('How many steps the owner confirmed that the run carried out (#540); the steps themselves are on `GET /runs/{id}`.'),
+  callCount: z.number().int().describe('How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`.'),
 });
 export class RunListItemResponseDto extends createZodDto(runListItemResponseSchema) {}
 
