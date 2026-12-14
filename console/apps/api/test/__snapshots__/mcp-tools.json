@@ -956,7 +956,7 @@
       "idempotentHint": false,
       "openWorldHint": true
     },
-    "inputSchema": "337b0847fd7eb41e",
+    "inputSchema": "d7ab54de3d99993e",
     "outputSchema": null
   },
   {
@@ -972,7 +972,7 @@
       "openWorldHint": true
     },
     "inputSchema": "cddd06ff111cbd40",
-    "outputSchema": "32feebba5a6f03e1"
+    "outputSchema": "aeeead0e8220accc"
   },
   {
     "name": "browser_type_secret",
