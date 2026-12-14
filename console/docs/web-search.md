@@ -245,7 +245,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `NO_CALL_ENGINE` | No call engine yet | This console has no call engine installed, so no combination of providers can place a call yet. Nothing to fix here: it comes with a later release. | Your administrator |  |
 | `COMBINATION_NOT_CHOSEN` | No providers chosen | Your administrator chooses the telephony, voice model and call engine providers in Administration → Voice. | Your administrator | Administration |
 | `COMBINATION_INVALID` | The chosen providers do not work together | The saved combination of providers is no longer valid (a provider was removed or changed). Your administrator chooses one of the valid combinations in Administration → Voice. | Your administrator | Administration |
-| `TRANSFER_NUMBER_MISSING` | No number to transfer calls to | Without it the agent cannot hand a call over to you; it says you will call back instead. Add your number in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
+| `TRANSFER_NUMBER_MISSING` | No number to transfer calls to | Without it the agent cannot hand a call over to you. Add your US number in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
 | `VOICE_KEY_REFUSED` | The key was refused | The provider refused the key it was given. Your administrator sets a valid key for it in Administration → Voice. | Your administrator | Administration |
 | `VOICE_MODEL_NOT_REACHABLE` | The voice model cannot be used | The voice model set for calls is not enabled, cannot be reached with the key that would pay, or does not exist. Your administrator picks another one in Administration → Voice. | Your administrator | Administration |
 

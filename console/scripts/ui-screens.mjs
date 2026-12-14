@@ -303,6 +303,15 @@ export const ROUTES = [
     await page.waitForTimeout(300);
   } }],
   ['admin-web-search', '/admin/settings/web-search'],
+  // Voice (E64.15, #1518): the Phone card, its Test, and the administrator's Voice page today (no call engine) and set up (mock only).
+  ['settings-connections-phone', '/settings/connections#phone', { viewport: true }],
+  ['settings-connections-phone-test', '/settings/connections#phone', { viewport: true, action: async (page) => {
+    await page.getByRole('region', { name: 'Phone' }).getByRole('button', { name: 'Test' }).click({ timeout: 5_000 });
+    await page.getByTestId('diagnostics-summary').waitFor({ timeout: 8_000 });
+    await page.waitForTimeout(300);
+  } }],
+  ['admin-voice', '/admin/settings/voice'],
+  ['admin-voice-ready', '/admin/settings/voice?state=ready', { mockOnly: true }],
   ['admin-web-search-test', '/admin/settings/web-search', { viewport: true, action: async (page) => {
     await page.getByRole('button', { name: 'Test Brave Search' }).click({ timeout: 5_000 });
     await page.getByTestId('diagnostics-summary').waitFor({ timeout: 8_000 });
