@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { dangerZoneLastViolations } from '@marinoscar/platform-web/user-data/headless';
+import { DANGER_ZONE_GROUP_LABEL, dangerZoneLastViolations } from '@marinoscar/platform-web/user-data/headless';
 
 import { ADMIN_SECTIONS } from '../config/adminSections';
 import { NAVIGATION, PHONE_BAR_KEYS, PHONE_NAVIGATION } from '../config/navigation';
-import { USER_SETTINGS_SECTIONS } from '../config/userSettingsSections';
+import { AGENT_CAN_USE_GROUP, AGENT_KNOWS_GROUP, AGENT_RUNS_GROUP, CONTROL_APPS_GROUP, COST_HISTORY_GROUP, USER_SETTINGS_SECTIONS } from '../config/userSettingsSections';
+
+const AGENT_GROUPS = [AGENT_CAN_USE_GROUP, AGENT_KNOWS_GROUP, AGENT_RUNS_GROUP, COST_HISTORY_GROUP, CONTROL_APPS_GROUP] as const;
 import { sliceRoutes } from '../slices/manifest';
 
 // The Settings UI Pattern, as tests: every card is reachable (App.tsx has its
@@ -95,6 +97,11 @@ describe('shell navigation', () => {
 // so no existing card moves.
 describe('browser agent cards', () => {
   const group = (sections: typeof ADMIN_SECTIONS) => sections.find((s) => s.label === 'Browser agent');
+  // E63.5 (#1498): the Settings hub's agent cards, across its five agent groups (webhooks are the platform's card, not an agent card).
+  const userAgentCards = () =>
+    USER_SETTINGS_SECTIONS.filter((s) => (AGENT_GROUPS as readonly string[]).includes(s.label))
+      .flatMap((s) => s.cards)
+      .filter((c) => c.path !== '/settings/webhooks');
   const policiesController = read('../../../api/src/policies/policies.controller.ts');
   const approvalsController = read('../../../api/src/approvals/approval-rules.controller.ts');
   const secretsController = read('../../../api/src/secrets/secrets.controller.ts');
@@ -113,7 +120,8 @@ describe('browser agent cards', () => {
     expect(secretsStatus?.[1]).toBe('secrets:read');
     const connectionsList = /@Get\(\)\s*\n\s*@ApiDataResponse\([^)]*\)\)?\s*\n\s*@Auth\(\{ permissions: \['([^']+)'\] \}\)/.exec(connectionsController);
     expect(connectionsList?.[1]).toBe('connections:read');
-    expect(group(USER_SETTINGS_SECTIONS)?.cards.map((c) => [c.path, c.permission, c.feature])).toEqual([
+    const byPath = (a: readonly unknown[], b: readonly unknown[]) => String(a[0]).localeCompare(String(b[0]));
+    expect(userAgentCards().map((c) => [c.path, c.permission, c.feature]).sort(byPath)).toEqual([
       ['/settings/agent-policies', listRoute![1], undefined],
       ['/settings/agent-model-tiers', 'agent_policies:read', 'ai'],
       // #422, appended.
@@ -141,7 +149,7 @@ describe('browser agent cards', () => {
       ['/settings/skills', 'skills:read', undefined],
       // E62.15 (#1412), appended: what GET /api/me/decision-model enforces, shown only while the administrator's switch is on.
       ['/settings/decision-model', 'user_settings:read', 'decisionModel'],
-    ]);
+    ].sort(byPath));
   });
 
   it('the admin cards: model tiers (AI), ceilings and prices, behind what GET /api/system-settings enforces', () => {
@@ -191,15 +199,13 @@ describe('browser agent cards', () => {
     const adminLabels = ADMIN_SECTIONS.map((s) => s.label);
     expect(adminLabels.slice(0, 4)).toEqual(['General', 'Access', 'Operations', 'Browser agent']);
     expect(ADMIN_SECTIONS[0]!.cards[0]!.path).toBe('/admin/settings/fabric');
+    // E63.5 (#1498): the Settings hub's five agent groups come first, then Account and Security.
     const userLabels = USER_SETTINGS_SECTIONS.map((s) => s.label);
-    const at = userLabels.indexOf('Browser agent');
-    expect(userLabels.slice(0, 2)).toEqual(['Account', 'Security']);
+    expect(userLabels.slice(0, 7)).toEqual([...AGENT_GROUPS, 'Account', 'Security']);
     expect(userLabels).not.toContain('Notes');
-    expect(at).toBeGreaterThan(userLabels.indexOf('Security'));
-    if (userLabels.includes('Integrations')) expect(at).toBe(userLabels.indexOf('Integrations') + 1);
     // No existing group gained one of the new cards.
     const newPaths = new Set(['/settings/agent-policies', '/settings/agent-model-tiers', '/settings/run-history', '/settings/ai-apps', '/admin/settings/agent-model-tiers', '/admin/settings/agent-ceilings', '/admin/settings/agent-pricing', '/admin/settings/run-history', '/admin/settings/ai-app-limits', '/settings/secrets', '/admin/settings/secrets']);
-    for (const s of [...ADMIN_SECTIONS, ...USER_SETTINGS_SECTIONS].filter((x) => x.label !== 'Browser agent')) {
+    for (const s of [...ADMIN_SECTIONS, ...USER_SETTINGS_SECTIONS].filter((x) => x.label !== 'Browser agent' && !(AGENT_GROUPS as readonly string[]).includes(x.label))) {
       for (const c of s.cards) expect(newPaths.has(c.path!), `${s.label}: ${c.path}`).toBe(false);
     }
   });
@@ -208,7 +214,7 @@ describe('browser agent cards', () => {
     const controller = read('../../../api/src/tasks/run-retention.controller.ts');
     const enforced = [...controller.matchAll(/@Auth\(\{ permissions: \['([^']+)'\] \}\)/g)].map((m) => m[1]);
     expect(enforced).toEqual(['runs:delete', 'runs:delete', 'runs:delete']);
-    const card = group(USER_SETTINGS_SECTIONS)?.cards.find((c) => c.path === '/settings/run-history');
+    const card = userAgentCards().find((c) => c.path === '/settings/run-history');
     expect(card).toMatchObject({ title: 'Run history', description: 'How long finished runs are kept.', path: '/settings/run-history', permission: enforced[0] });
     expect(appSource).toMatch(/path="settings\/run-history" element=\{<Gate permission="runs:delete">/);
     expect(appSource).toMatch(/path="admin\/settings\/run-history" element=\{<Gate permission="system_settings:read">/);
@@ -256,5 +262,67 @@ describe('card names (E63.4)', () => {
     expect(description('/settings/secrets')).toMatch(/^The agent uses/);
     expect(description('/settings/ai-apps')).toMatch(/can use Hexactra/);
     expect(description('/admin/settings/ai-app-limits')).toMatch(/can use Hexactra/);
+  });
+});
+
+
+// The Settings hub's cards before E63.5 regrouped them (path, permission, feature), less My notes (E63.1 removes it).
+const BEFORE_REGROUP = [
+  '/settings/agent-model-tiers agent_policies:read ai',
+  '/settings/agent-policies agent_policies:read -',
+  '/settings/ai ai:use ai',
+  '/settings/ai-apps connected_apps:read -',
+  '/settings/android-app - -',
+  '/settings/approvals approvals:read -',
+  '/settings/connected-apps - oauthServer',
+  '/settings/connections connections:read -',
+  '/settings/danger-zone - -',
+  '/settings/data-export - -',
+  '/settings/decision-model user_settings:read decisionModel',
+  '/settings/getting-started - -',
+  '/settings/groups groups:read -',
+  '/settings/helper-models user_settings:read ai',
+  '/settings/kgraph kgraph:read -',
+  '/settings/memories memories:read -',
+  '/settings/model-prices user_settings:read -',
+  '/settings/notifications - -',
+  '/settings/profile - -',
+  '/settings/run-history runs:delete -',
+  '/settings/secrets secrets:read -',
+  '/settings/skills skills:read -',
+  '/settings/tokens - -',
+  '/settings/usage usage:read -',
+  '/settings/webhooks webhooks:read -',
+];
+
+// E63.5 (#1498): Settings is grouped by what the owner wants to do.
+describe('Settings groups (E63.5)', () => {
+  const cardsOf = (label: string) => USER_SETTINGS_SECTIONS.find((s) => s.label === label)?.cards.map((c) => c.title) ?? [];
+
+  it('no Settings group holds more than 5 cards', () => {
+    for (const s of USER_SETTINGS_SECTIONS) expect(s.cards.length, s.label).toBeLessThanOrEqual(5);
+  });
+
+  it('each agent group holds the cards the issue names, in order', () => {
+    expect(cardsOf(AGENT_CAN_USE_GROUP)).toEqual(['Accounts and tools', 'Saved logins', 'Saved approvals']);
+    expect(cardsOf(AGENT_KNOWS_GROUP)).toEqual(['Memories', 'Skills', 'Knowledge Graph']);
+    expect(cardsOf(AGENT_RUNS_GROUP)).toEqual(['Agent policies', 'Model tiers', 'Helper models', 'Decision model']);
+    expect(cardsOf(COST_HISTORY_GROUP)).toEqual(['My usage & cost', 'My model prices', 'Run history']);
+    expect(cardsOf(CONTROL_APPS_GROUP).slice(0, 1)).toEqual(['AI apps']);
+  });
+
+  it('no Browser agent or Integrations group is left in Settings, and Danger Zone stays last', () => {
+    const labels = USER_SETTINGS_SECTIONS.map((s) => s.label);
+    expect(labels).not.toContain('Browser agent');
+    expect(labels).not.toContain('Integrations');
+    expect(labels.at(-1)).toBe(DANGER_ZONE_GROUP_LABEL);
+  });
+
+  it('every card keeps its path, permission and feature (the set before the regroup)', () => {
+    const now = USER_SETTINGS_SECTIONS.flatMap((s) => s.cards)
+      .filter((c) => c.path !== '/notes')
+      .map((c) => `${c.path} ${c.permission ?? '-'} ${c.feature ?? '-'}`)
+      .sort();
+    expect(now).toEqual([...BEFORE_REGROUP].sort());
   });
 });
