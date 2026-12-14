@@ -46,6 +46,37 @@ export function windowPort(): Port | null {
   };
 }
 
+/**
+ * The part of ChatGPT's `window.openai` (OpenAI Apps SDK reference, read
+ * 2026-12-14) the bridge falls back to when the MCP Apps handshake gets no
+ * answer (#1543). ChatGPT documents the MCP Apps bridge as its primary path;
+ * this is the compatibility path, used only when that one is silent.
+ */
+export interface OpenAiGlobals {
+  toolOutput?: unknown;
+  theme?: unknown;
+  callTool?: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  sendFollowUpMessage?: (a: { prompt: string }) => Promise<unknown>;
+  openExternal?: (a: { href: string }) => unknown;
+}
+
+/** `window.openai` when the widget runs inside ChatGPT, or `null`. */
+export function openAiGlobals(): OpenAiGlobals | null {
+  if (typeof window === 'undefined') return null;
+  const oa = (window as unknown as { openai?: unknown }).openai;
+  return oa && typeof oa === 'object' ? (oa as OpenAiGlobals) : null;
+}
+
+/** A tool response from `window.openai.callTool` as a tool result (it may be the result itself, or only its structured content). */
+export function asToolResult(r: unknown): ToolResultLike {
+  if (r && typeof r === 'object' && !Array.isArray(r)) {
+    const o = r as Record<string, unknown>;
+    if ('structuredContent' in o || 'content' in o || 'isError' in o) return o as ToolResultLike;
+    return { structuredContent: o };
+  }
+  return { content: [] };
+}
+
 interface Pending {
   resolve(v: unknown): void;
   reject(e: Error): void;
@@ -82,6 +113,9 @@ export class LiteHost<T extends string> implements HostBridge<T> {
   private readonly contextCbs: ((c: HostContextLike) => void)[] = [];
   private stop: (() => void) | null = null;
   private resize: (() => void) | null = null;
+  private connected = false;
+  private oa: OpenAiGlobals | null = null;
+  private lastOutput: unknown = undefined;
 
   constructor(
     private readonly info: { name: string; version: string },
@@ -95,7 +129,46 @@ export class LiteHost<T extends string> implements HostBridge<T> {
     const r = (await this.request('ui/initialize', { appInfo: this.info, appCapabilities: {}, protocolVersion: APPS_PROTOCOL_VERSION })) as { hostContext?: HostContextLike } | undefined;
     this.ctx = r?.hostContext ?? this.ctx;
     this.notify('ui/notifications/initialized', {});
+    this.connected = true;
     if (this.opts.autoResize !== false) this.resize = this.observeSize();
+  }
+
+  /** Whether the MCP Apps handshake finished. */
+  isConnected(): boolean {
+    return this.connected;
+  }
+
+  /**
+   * Fall back to ChatGPT's `window.openai` (#1543): the tool output that
+   * opened the widget becomes its first tool result, a later output (the
+   * `openai:set_globals` event) the next one, and until the MCP Apps
+   * handshake answers, tool calls, links and messages go through it. The
+   * allowed-tools check is the same either way.
+   */
+  useOpenAi(oa: OpenAiGlobals, events: Pick<EventTarget, 'addEventListener'> | null = typeof window === 'undefined' ? null : window): void {
+    if (this.oa) return;
+    this.oa = oa;
+    const theme = oa.theme === 'light' || oa.theme === 'dark' ? oa.theme : undefined;
+    if (theme) {
+      this.ctx = { ...this.ctx, theme };
+      for (const cb of this.contextCbs) cb({ theme });
+    }
+    const deliver = (output: unknown) => {
+      if (output === null || output === undefined || output === this.lastOutput || typeof output !== 'object') return;
+      this.lastOutput = output;
+      const r: ToolResultLike = { structuredContent: output as Record<string, unknown> };
+      if (this.resultCb) this.resultCb(r);
+      else this.results.push(r);
+    };
+    deliver(oa.toolOutput);
+    events?.addEventListener('openai:set_globals', (ev: Event) => {
+      const g = (ev as CustomEvent<{ globals?: OpenAiGlobals }>).detail?.globals;
+      if (g && 'toolOutput' in g) deliver(g.toolOutput);
+      if (g && (g.theme === 'light' || g.theme === 'dark')) {
+        this.ctx = { ...this.ctx, theme: g.theme };
+        for (const cb of this.contextCbs) cb({ theme: g.theme });
+      }
+    });
   }
 
   close(): void {
@@ -110,17 +183,26 @@ export class LiteHost<T extends string> implements HostBridge<T> {
 
   async callTool(name: T, args: Record<string, unknown>): Promise<ToolResultLike> {
     if (!this.opts.allowed.includes(name)) throw new Error('not an allowed tool');
+    if (!this.connected && this.oa?.callTool) return asToolResult(await this.oa.callTool(name, args));
     // No time limit of its own: the server bounds every call (its deadline), and the host its own.
     return (await this.request('tools/call', { name, arguments: args }, null)) as ToolResultLike;
   }
 
   async openLink(url: string): Promise<void> {
+    if (!this.connected && this.oa?.openExternal) {
+      this.oa.openExternal({ href: url });
+      return;
+    }
     const r = (await this.request('ui/open-link', { url })) as { isError?: boolean } | undefined;
     if (r?.isError) throw new Error('the host did not open the link');
   }
 
   async sendMessage(text: string): Promise<void> {
     const t = text.length > MAX_MESSAGE_CHARS ? `${text.slice(0, MAX_MESSAGE_CHARS - 1)}…` : text;
+    if (!this.connected && this.oa?.sendFollowUpMessage) {
+      await this.oa.sendFollowUpMessage({ prompt: t });
+      return;
+    }
     const r = (await this.request('ui/message', { role: 'user', content: [{ type: 'text', text: t }] })) as { isError?: boolean } | undefined;
     if (r?.isError) throw new Error('the host did not send the message');
   }
