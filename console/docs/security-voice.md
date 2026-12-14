@@ -73,9 +73,9 @@ Epic E64 (#1503). The agent places a phone call for its owner with one tool, `ph
 
 ### 7. Cost run-away on hold
 
-**The control.** Limits before dialling: the brief carries `maxMinutes` and `maxHoldMinutes` (defaults 30 and 20), and the worker ends the call with a closing line when one is reached (E64.9 #1512, E64.15 #1518). On hold the model stays idle (E64.9, #1512). The call's cost counts toward the run's budget and usage; at the budget the worker closes and hangs up (E64.6 #1509, E64.10 #1513). Hang up is always shown during a call (E64.18, #1521). If the console is unreachable for 30 seconds, the worker hangs up (E64.9, #1512).
+**The control.** Limits before dialling: the brief carries `maxMinutes` and `maxHoldMinutes` (defaults 30 and 20), and the worker ends the call with a closing line when one is reached (E64.9 #1512, E64.15 #1518). On hold the model stays idle (E64.9, #1512). The call's cost counts toward the run's budget and usage; at the budget the worker closes and hangs up (E64.6 #1509, E64.10 #1513). The console prices the call, not the worker (E64.25, #1581): the seconds the engine reports without a price are priced from the per-minute prices of the call's telephony, voice model and engine (the administrator's price on the Voice page, else the provider's built-in estimate), as the call runs, so the budget fires during the call. Hang up is always shown during a call (E64.18, #1521). If the console is unreachable for 30 seconds, the worker hangs up (E64.9, #1512).
 
-**What does not stop it (expected).** A cost the provider does not report is shown as unknown, not guessed (E64.8, #1511).
+**What does not stop it (expected).** A provider with no price (LiveKit has no built-in estimate) makes the call's and the run's cost unknown (`costKnown: false`, shown as "at least"), never $0 and never guessed (E64.8 #1511, E64.25 #1581); only the priced parts count toward the cost budget, as for a model with no price. The longest call and the longest hold still end the call. Tested by `apps/api/test/voice-cost.spec.ts` and `apps/api/test/runner-voice-cost.db.spec.ts` ("a run cost budget smaller than the call's cost ends the call").
 
 ### 8. Stop, and the switches that must hold
 
