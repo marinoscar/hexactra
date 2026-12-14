@@ -52,9 +52,13 @@ jobs:
           all=false
           if grep -qxF '.github/workflows/ci.yml' <<<"$files"; then all=true; fi
           match() { if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          # The heavy e2e jobs ignore the release bookkeeping every PR carries (version fields, lockfiles, CHANGELOG), so a version
+          # bump alone never starts them; a push to main still runs everything (#1549).
+          code=$(grep -vE '(^|/)(package\.json|package-lock\.json|CHANGELOG\.md)$' <<<"$files" || true)
+          matchcode() { if [ "$all" = true ] || grep -qE "$1" <<<"$code"; then echo true; else echo false; fi; }
           echo "rust=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/)')" | tee -a "$GITHUB_OUTPUT"
           echo "typescript=$(match '^(apps/|packages/|package\.json$|pnpm-|tsconfig)')" | tee -a "$GITHUB_OUTPUT"
-          echo "e2e=$(match '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|apps/chrome-extension/|packages/|pnpm-|tests/e2e/|console/packages/|console/package(-lock)?\.json$|scripts/(crx3|pack-crx3|extension-id|package-agent-bundle))')" | tee -a "$GITHUB_OUTPUT"
+          echo "e2e=$(matchcode '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|apps/chrome-extension/|packages/|pnpm-|tests/e2e/|console/packages/|scripts/(crx3|pack-crx3|extension-id|package-agent-bundle))')" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust format, clippy + tests
