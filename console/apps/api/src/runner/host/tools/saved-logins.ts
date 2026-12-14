@@ -115,14 +115,17 @@ async function passwordRefusal(ctx: HostContext, attempt: NonNullable<ReturnType
  * How the fields were typed, for the step (E59.13, #1321): ` (input: os)` when the node typed them with its own keyboard (the browser's
  * debugger detached), ` (input: keys)` with trusted keys through the browser, ` (input: synthetic)` by script. '' when the fabric did not
  * say (an older node, the test fakes): the step reads as before. When the node fell back to the browser's keys, the reason's code follows
- * (#1369): ` (input: keys; not the node's keyboard and mouse: window_not_focused)`.
+ * (#1369): ` (input: keys; not the node's keyboard and mouse: window_not_focused)`. A field the node focused by script first (#1487):
+ * ` (input: os; focus by script)`.
  */
 export function inputNote(methods: readonly string[]): string {
   const known = [...new Set(methods.filter((m) => m === 'os' || m === 'keys' || m === 'synthetic'))];
   // #1369: why the node's own keyboard was not used (`fallback:<code>`), so a sign-in a site stalls on says what to fix.
   const why = [...new Set(methods.filter((m) => m.startsWith('fallback:')).map((m) => m.slice('fallback:'.length)).filter((c) => /^[a-z_]{1,40}$/.test(c)))];
   if (!known.length) return '';
-  return ` (input: ${known.join(', ')}${why.length ? `; not the node's keyboard and mouse: ${why.join(', ')}` : ''})`;
+  // #1487: a field the node focused by script (a focus trap) before typing it with its own keyboard.
+  const script = methods.includes('focus:script') ? '; focus by script' : '';
+  return ` (input: ${known.join(', ')}${script}${why.length ? `; not the node's keyboard and mouse: ${why.join(', ')}` : ''})`;
 }
 
 /** Types the fields of a saved login through the browser host, each with its crash-safe phase. The fields typed, or the failure text. */
@@ -151,6 +154,7 @@ async function typeLogin(
       const typed = await ctx.ext.fabric.session.typeFromProvider(ctx.ext.fabric.sessionId(), { itemId: login.itemId, field, selector: selector!, purpose: 'login', clear: true, submit: submit && i === todo.length - 1, ...loginOpts(ctx) });
       if (typed?.method && !methods.includes(typed.method)) methods.push(typed.method);
       if (typed?.osFallback && !methods.includes(`fallback:${typed.osFallback}`)) methods.push(`fallback:${typed.osFallback}`);
+      if (typed?.focusByScript && !methods.includes('focus:script')) methods.push('focus:script');
     } catch (e) {
       // A refusal is definitive: nothing was typed. A crash, a lost connection or a timeout is not: the field may be typed.
       if (definitiveRefusal(e)) attempt[field] = undefined;

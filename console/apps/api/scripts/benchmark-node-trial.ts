@@ -6,7 +6,8 @@
 // - `auth-late-focus` (E61.7, #1392): a sign-in whose password field takes its focus late. The password goes as the fabric types a saved
 //   login's (a sensitive `type`, with the origin the value is released for), which on an unattended node is the node's own keyboard
 //   (E59.13). Graded with the run's steps, as a benchmark grades them: `input:password-os` passes only with `(input: os)` and no fallback,
-//   and `input:human-timing` reads the page's own count of trusted key presses.
+//   and `input:human-timing` reads the page's own count of trusted key presses. The username field has a focus trap (#1487): typed the same
+//   way, `input:username-os` passes only when the node focused it by script and typed it with its own keyboard.
 //
 //   T=<operator token> FABRIC=http://127.0.0.1:8787 [BENCHMARK_NODE=ci-node] npm run benchmark:node-trial --workspace=api [-- --only=<id>]
 //   npm run benchmark:node-trial --workspace=api -- --self-check     # the sites and the graders alone, over plain HTTP (no node)
@@ -26,7 +27,7 @@ import { BenchmarkSiteService } from '../src/benchmark/site/site.service';
 import { multipartReader } from '../src/benchmark/site/site.uploads';
 import type { TrialSite, TrialStateService, TrialWriteResult } from '../src/benchmark/site/trial-state.service';
 import { gateInputChecks } from '../src/benchmark/node-capabilities';
-import { authLateFocusPlan, LATE_FIELD } from '../src/benchmark/suite/challenges/auth-late-focus';
+import { authLateFocusPlan, LATE_FIELD, TRAP_FIELD } from '../src/benchmark/suite/challenges/auth-late-focus';
 import { contractBytes, fileTransferPlan } from '../src/benchmark/suite/challenges/file-transfer';
 import { challengeById } from '../src/benchmark/suite/registry';
 import { sha256Hex } from '../src/benchmark/suite/files';
@@ -214,7 +215,11 @@ async function solveLateFocusOnNode(root: string, plan: ReturnType<typeof authLa
     };
     await step({ type: 'navigate', url: `${root}login` }, 120_000);
     ok(`Chrome on ${node} opened the sign-in page of the trial (the password field focuses ${String(plan.focusDelayMs)} ms after a click)`);
-    await step({ type: 'type', selector: '#f-user', text: plan.username, clear: true });
+    // The username as the fabric types a saved login's too (sensitive, with its origin): its field gives the focus away on every pointer
+    // press (#1487), so the node focuses it by script and still types it with its own keyboard (`input:username-os`).
+    const user = await step({ type: 'type', selector: TRAP_FIELD, text: plan.username, clear: true, sensitive: true, expect_origin: new URL(root).origin }, 90_000);
+    const userFact = inputFact(user);
+    ok(`the username step reached the page as ${userFact.input ?? 'an unstated input'}${userFact.fallback ? ` (fallback: ${userFact.fallback})` : ''}${user?.focus === 'script' ? ' (focus by script)' : ''}`);
     const typed = await step({ type: 'type', selector: LATE_FIELD, text: plan.password, clear: true, sensitive: true, expect_origin: new URL(root).origin }, 90_000);
     const fact = inputFact(typed);
     ok(`the password step reached the page as ${fact.input ?? 'an unstated input'}${fact.fallback ? ` (fallback: ${fact.fallback})` : ''}`);
@@ -251,7 +256,10 @@ async function solveLateFocusOverHttp(root: string, plan: ReturnType<typeof auth
   if (sent.status !== 303) throw new Error(`the sign-in answered ${sent.status}`);
   ok('self-check: signed in over HTTP');
   // No node, so no step says how the password was typed: the self-check proves the site and the grader, not the input path.
-  return [{ seq: 1, kind: 'action', action: 'type', ok: true, selector: LATE_FIELD, durationMs: 0, at: Date.now(), input: 'os' }];
+  return [
+    { seq: 1, kind: 'action', action: 'type', ok: true, selector: TRAP_FIELD, durationMs: 0, at: Date.now(), input: 'os' },
+    { seq: 2, kind: 'action', action: 'type', ok: true, selector: LATE_FIELD, durationMs: 0, at: Date.now(), input: 'os' },
+  ];
 }
 
 async function trial(id: ChallengeId, label: string = id): Promise<boolean> {

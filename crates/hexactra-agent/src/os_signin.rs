@@ -615,6 +615,23 @@ impl Run<'_> {
         }
     }
 
+    /// The field's focus by script, once, after two real clicks did not
+    /// give it (#1487). The origin guard's refusal ends the action; an
+    /// extension that does not know the step, or a field it could not
+    /// focus, falls back as before (`field_not_focused`), nothing typed.
+    async fn focus_by_script(&mut self, selector: &str, expect: Option<&str>) -> Result<(), Stop> {
+        let mut ask = json!({"type": "os_focus", "selector": selector});
+        if let Some(o) = expect {
+            ask["expect_origin"] = json!(o);
+        }
+        match self.step(ask).await {
+            Ok(v) if v["focused"] == json!(true) => Ok(()),
+            Ok(_) => Err(Stop::Fallback("field_not_focused".into())),
+            Err(e) if e.starts_with("origin_mismatch") => Err(Stop::Refuse(e)),
+            Err(_) => Err(Stop::Fallback("field_not_focused".into())),
+        }
+    }
+
     async fn guard(
         &mut self,
         selector: Option<&str>,
@@ -1059,9 +1076,20 @@ impl OsSignIn {
         //    (a bot sensor on every event) gives the field its focus late:
         //    wait for it, and click once more before giving up (#1379).
         run.click(&Target::Selector(selector), expect).await?;
+        let mut focus_by_script = false;
         if run.wait_field(selector, expect).await.is_err() {
             run.click(&Target::Selector(selector), expect).await?;
-            run.wait_field(selector, expect).await?;
+            match run.wait_field(selector, expect).await {
+                Ok(()) => {}
+                // A field that gives its focus away on every pointer press (a dialog's focus trap) keeps a script focus: the
+                // extension focuses it once and the node still types every key with its own keyboard, each after the guard (#1487).
+                Err(Stop::Fallback(why)) if why == "field_not_focused" => {
+                    run.focus_by_script(selector, expect).await?;
+                    run.wait_field(selector, expect).await?;
+                    focus_by_script = true;
+                }
+                Err(e) => return Err(e),
+            }
         }
         if clear {
             run.d
@@ -1111,6 +1139,9 @@ impl OsSignIn {
             }
             Some("changed") => out["adjusted"] = json!(true),
             _ => return Err(Stop::Refuse(KEYS_DID_NOT_LAND.into())),
+        }
+        if focus_by_script {
+            out["focus"] = json!("script");
         }
         // 5. Submit with a real Enter, still on the origin, still focused.
         if submit {
@@ -1233,6 +1264,14 @@ mod tests {
         origin: &'static str,
         /// `os_begin` fails this many times first (#1377).
         begin_fails: Mutex<usize>,
+        /// How `os_focus` answers (#1487): `None` as an older extension (an unknown step), `Some(true)` the script focus holds from
+        /// then on, `Some(false)` it does not.
+        script_focus: Option<bool>,
+        /// The script focus was given (the field reports the focus from then on).
+        scripted: Mutex<bool>,
+        /// Focus checks the script focus holds for (then the field loses it).
+        script_holds: usize,
+        scripted_checks: Mutex<usize>,
     }
 
     fn fakes() -> (FakeBrowser, FakeDesk) {
@@ -1248,6 +1287,10 @@ mod tests {
                 landed: "holds",
                 origin: "https://signin.example.test",
                 begin_fails: Mutex::new(0),
+                script_focus: None,
+                scripted: Mutex::new(false),
+                script_holds: usize::MAX,
+                scripted_checks: Mutex::new(0),
             },
             FakeDesk {
                 world,
@@ -1359,7 +1402,13 @@ mod tests {
                     if step["focus"] == json!(true) {
                         let mut n = self.focus_checks.lock().unwrap();
                         *n += 1;
-                        v["focused"] = json!(*n > self.focus_after && *n <= self.lose_focus_after);
+                        let by_script = *self.scripted.lock().unwrap() && {
+                            let mut k = self.scripted_checks.lock().unwrap();
+                            *k += 1;
+                            *k <= self.script_holds
+                        };
+                        let given = *n > self.focus_after || by_script;
+                        v["focused"] = json!(given && *n <= self.lose_focus_after);
                     }
                     if step.get("landed").is_some() {
                         v["landed"] = json!(self.landed);
@@ -1367,6 +1416,13 @@ mod tests {
                     }
                     okv(v)
                 }
+                "os_focus" => match self.script_focus {
+                    None => err("unsupported action os_focus".into()),
+                    Some(f) => {
+                        *self.scripted.lock().unwrap() = f;
+                        okv(json!({"found": true, "focused": f}))
+                    }
+                },
                 "os_end" => okv(json!({"released": true, "attached_during": false})),
                 other => err(format!("unexpected {other}")),
             }
@@ -1610,6 +1666,96 @@ mod tests {
         assert!(d.typed.lock().unwrap().is_empty());
         // Two clicks per attempt, and the secret is tried twice (#1377).
         assert_eq!(d.presses(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_field_that_gives_its_focus_away_on_every_press_is_focused_by_script_and_typed_with_the_node_keyboard(
+    ) {
+        // #1487: owner run f8c06da9, a sign-in dialog's focus trap: two real clicks never left the field focused.
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.focus_after = usize::MAX - 1;
+        b.script_focus = Some(true);
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.ok, "{:?}", r.error);
+        let v = r.result.unwrap();
+        assert_eq!(v["method"], "os");
+        assert_eq!(v["focus"], "script");
+        assert_eq!(v["submitted"], "os");
+        assert_eq!(*d.typed.lock().unwrap(), "p4ss!");
+        assert_eq!(d.presses(), 2, "two real clicks before the script focus");
+        assert_eq!(b.count("os_focus"), 1);
+        let focus = b
+            .steps
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s["type"] == "os_focus")
+            .cloned()
+            .unwrap();
+        assert_eq!(focus["selector"], "#password");
+        assert_eq!(focus["expect_origin"], "https://signin.example.test");
+        // The script focus comes before the first key, and every key still has its guard.
+        let calls = d.calls.lock().unwrap().clone();
+        assert_eq!(calls.iter().filter(|c| *c == "TYPE").count(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_field_the_node_focused_with_its_own_clicks_reports_no_script_focus() {
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.script_focus = Some(true);
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(r.result.unwrap().get("focus").is_none());
+        assert_eq!(b.count("os_focus"), 0);
+    }
+
+    #[tokio::test]
+    async fn an_extension_without_the_script_focus_or_a_field_it_cannot_focus_falls_back_untyped() {
+        for answer in [None, Some(false)] {
+            let os = OsSignIn::new();
+            let (mut b, d) = fakes();
+            b.focus_after = usize::MAX - 1;
+            b.script_focus = answer;
+            let out = os
+                .run("default", &b, &d, &secret_type(true), deadline())
+                .await;
+            let Outcome::Fallback(why) = out else {
+                panic!("not a fallback with {answer:?}: {out:?}");
+            };
+            assert_eq!(why, "field_not_focused");
+            assert!(d.typed.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_field_focused_by_script_that_loses_the_focus_after_the_first_key_is_refused_without_fallback(
+    ) {
+        let os = OsSignIn::new();
+        let (mut b, d) = fakes();
+        b.focus_after = usize::MAX - 1;
+        b.script_focus = Some(true);
+        // The check right after the script focus and the first key's guard see it; the second key's guard does not.
+        b.script_holds = 2;
+        let Outcome::Done(r) = os
+            .run("default", &b, &d, &secret_type(true), deadline())
+            .await
+        else {
+            panic!("not done");
+        };
+        assert!(!r.ok);
+        assert_eq!(r.error.as_deref(), Some(FIELD_LOST_FOCUS));
+        assert_eq!(d.typed.lock().unwrap().chars().count(), 1);
     }
 
     #[tokio::test]

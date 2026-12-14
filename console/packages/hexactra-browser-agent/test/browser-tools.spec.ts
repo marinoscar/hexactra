@@ -103,6 +103,9 @@ describe('the input method on a step (E59.13, #1321)', () => {
     expect(inputMethodNote('click', { method: 'synthetic' })).toBe('');
     expect(inputMethodNote('navigate', { method: 'os' })).toBe('');
     expect(inputMethodNote('click', {})).toBe('');
+    // #1487: a field the node focused by script before typing it with its own keyboard.
+    expect(inputMethodNote('type', { method: 'os', focus: 'script' })).toBe('(input: os; focus by script)');
+    expect(inputMethodNote('type', { method: 'keys', focus: 'script' })).toBe('(input: keys)');
   });
 });
 

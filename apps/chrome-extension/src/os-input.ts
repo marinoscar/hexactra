@@ -142,3 +142,19 @@ export function pageOsDisarm() {
   (globalThis as unknown as Record<string, unknown>).__hexactraOs = undefined;
   return { disarmed: true };
 }
+
+/**
+ * Give the field the keyboard focus by script, once (E61.20, #1487): only when two real clicks did not (a dialog's focus trap that takes
+ * the focus back on every pointer press). The node still types every key with its own keyboard, each after the focus check. No key, no
+ * value read: `{ found, focused }` only. A deep selector (`host >>> inner`) is resolved by the helper `installDeepQuery` put in the frame.
+ * Self-contained.
+ */
+export function pageOsFocus(selector: string) {
+  const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
+  const el = hxq(selector) as HTMLElement | null;
+  if (!el || typeof el.focus !== 'function') return { found: false, focused: false };
+  el.focus({ preventScroll: true });
+  let a: Element | null = document.activeElement;
+  for (let i = 0; i < 32 && a?.shadowRoot?.activeElement; i += 1) a = a.shadowRoot.activeElement;
+  return { found: true, focused: a === el };
+}

@@ -25,3 +25,14 @@ describe('inputNote: why the node keyboard was not used (#1369)', () => {
     expect(inputNote(['fallback:pointer_missed'])).toBe('');
   });
 });
+
+describe('inputNote: a field the node focused by script (#1487)', () => {
+  it('says so after the node keyboard, before any fallback reason', () => {
+    expect(inputNote(['os', 'focus:script'])).toBe(' (input: os; focus by script)');
+    expect(inputNote(['os', 'keys', 'focus:script', 'fallback:pointer_missed'])).toBe(" (input: os, keys; focus by script; not the node's keyboard and mouse: pointer_missed)");
+  });
+
+  it('says nothing of it on its own', () => {
+    expect(inputNote(['focus:script'])).toBe('');
+  });
+});

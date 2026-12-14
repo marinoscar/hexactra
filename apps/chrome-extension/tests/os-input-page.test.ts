@@ -4,7 +4,7 @@
 // runs in tests/e2e/os-click.e2e.mjs.
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { pageOsArm, pageOsCheck, pageOsDisarm } from '../src/os-input';
+import { pageOsArm, pageOsCheck, pageOsDisarm, pageOsFocus } from '../src/os-input';
 
 type State = { last: { t: EventTarget | null; cx: number; cy: number; sx: number; sy: number } | null };
 const state = () => (globalThis as unknown as { __hexactraOs: State }).__hexactraOs;
@@ -58,5 +58,34 @@ describe('the page check of the real pointer', () => {
     pageOsArm(null, 1, 1);
     pageOsDisarm();
     expect(pageOsCheck(null)).toEqual({ armed: false, hovered: false, last: null });
+  });
+});
+
+describe('the script focus of a field (#1487)', () => {
+  it('focuses the field once and reads no value', () => {
+    document.body.innerHTML = '<input id="user" value="kept"><button id="other">Other</button>';
+    const input = document.getElementById('user') as HTMLInputElement;
+    const r = pageOsFocus('#user');
+    expect(r).toEqual({ found: true, focused: true });
+    expect(document.activeElement).toBe(input);
+    // Only the two flags: nothing of what the field holds.
+    expect(JSON.stringify(r)).not.toContain('kept');
+    expect(input.value).toBe('kept');
+  });
+
+  it('focuses a field inside an open shadow root through a deep selector', () => {
+    document.body.innerHTML = '<x-login id="host"></x-login>';
+    const root = document.getElementById('host')!.attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="inner">';
+    (globalThis as unknown as { __hexactraDeep: (s: string) => Element | null }).__hexactraDeep = () => root.getElementById('inner');
+    expect(pageOsFocus('#host >>> #inner')).toEqual({ found: true, focused: true });
+    delete (globalThis as unknown as { __hexactraDeep?: unknown }).__hexactraDeep;
+  });
+
+  it('reports a missing field, and a field the page takes the focus back from', () => {
+    expect(pageOsFocus('#none')).toEqual({ found: false, focused: false });
+    document.body.innerHTML = '<input id="user"><button id="trap">Trap</button>';
+    document.getElementById('user')!.addEventListener('focus', () => document.getElementById('trap')!.focus());
+    expect(pageOsFocus('#user')).toEqual({ found: true, focused: false });
   });
 });
