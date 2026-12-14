@@ -8,7 +8,7 @@
 //    (agent policies, #403), so this validates and returns it. A call that names
 //    none (a snapshot that predates the tiers) falls to the user's default model
 //    like any feature; when there is none the error names the Model tiers page.
-//  - Every other feature (`notes-summary`, ...): exactly the platform's default
+//  - Every other feature (`run_title`, `task_builder`, ...): exactly the platform's default
 //    order, so other features are unchanged.
 //
 // The platform's `DefaultAiTargetResolver` is exported, but it needs the

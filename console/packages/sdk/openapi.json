@@ -26690,268 +26690,6 @@
         }
       }
     },
-    "/api/notes": {
-      "get": {
-        "operationId": "notes_list",
-        "parameters": [],
-        "responses": {
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "tags": [
-          "Notes"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "notes:read"
-          ]
-        },
-        "description": "**Requires:** authentication, plus permission `notes:read`."
-      },
-      "post": {
-        "operationId": "notes_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateNoteDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "tags": [
-          "Notes"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "notes:write"
-          ]
-        },
-        "description": "**Requires:** authentication, plus permission `notes:write`."
-      }
-    },
-    "/api/notes/{id}": {
-      "patch": {
-        "operationId": "notes_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateNoteDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "tags": [
-          "Notes"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "notes:write"
-          ]
-        },
-        "description": "**Requires:** authentication, plus permission `notes:write`."
-      },
-      "delete": {
-        "operationId": "notes_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Unauthorized - Invalid or missing token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden - Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          },
-          {
-            "PAT-auth": []
-          }
-        ],
-        "tags": [
-          "Notes"
-        ],
-        "x-rbac": {
-          "authenticated": true,
-          "roles": [],
-          "permissions": [
-            "notes:write"
-          ]
-        },
-        "description": "**Requires:** authentication, plus permission `notes:write`."
-      }
-    },
     "/api/fabric/connection": {
       "get": {
         "operationId": "fabricConnection_get",
@@ -65789,19 +65527,6 @@
               "models"
             ]
           },
-          "notes": {
-            "type": "object",
-            "properties": {
-              "archiveAfterDays": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3650
-              }
-            },
-            "required": [
-              "archiveAfterDays"
-            ]
-          },
           "taskImprover": {
             "type": "object",
             "properties": {
@@ -67158,7 +66883,6 @@
           "runs",
           "kgraph",
           "agentPricing",
-          "notes",
           "taskImprover",
           "browserAgentTiers",
           "browserAgentCeilings",
@@ -67511,19 +67235,6 @@
             "required": [
               "currency",
               "models"
-            ]
-          },
-          "notes": {
-            "type": "object",
-            "properties": {
-              "archiveAfterDays": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3650
-              }
-            },
-            "required": [
-              "archiveAfterDays"
             ]
           },
           "taskImprover": {
@@ -69265,16 +68976,6 @@
                     "outputPerMTok"
                   ]
                 }
-              }
-            }
-          },
-          "notes": {
-            "type": "object",
-            "properties": {
-              "archiveAfterDays": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3650
               }
             }
           },
@@ -91130,41 +90831,6 @@
           "result",
           "error"
         ]
-      },
-      "CreateNoteDto": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "body": {
-            "default": "",
-            "type": "string",
-            "maxLength": 20000
-          }
-        },
-        "required": [
-          "title"
-        ]
-      },
-      "UpdateNoteDto": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "body": {
-            "type": "string",
-            "maxLength": 20000
-          },
-          "archived": {
-            "type": "boolean"
-          }
-        }
       },
       "PutFabricConnectionDto": {
         "type": "object",

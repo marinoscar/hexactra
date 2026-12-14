@@ -65,7 +65,6 @@ import { TaskDetailPage } from './pages/TaskDetailPage';
 import { TaskEditPage } from './pages/TaskEditPage';
 import { TaskImprovementPage } from './pages/TaskImprovementPage';
 import { TasksPage } from './pages/TasksPage';
-import { NotesPage } from './pages/NotesPage';
 import { AgentPoliciesPage } from './pages/AgentPoliciesPage';
 import { MemoriesPage } from './pages/MemoriesPage';
 import { SkillsAdminPage, SkillsPage } from './pages/SkillsPage';
@@ -276,7 +275,8 @@ export function AppRoutes() {
           <Route index element={<HomeRoute />} />
           {/* The Overview page was removed (E63.2, #1495): Runs, Inbox and Chat show what it showed. Old links land on Runs. */}
           <Route path="overview" element={<Navigate to="/runs" replace />} />
-          <Route path="notes" element={<Gate permission="notes:read"><NotesPage /></Gate>} />
+          {/* My notes was removed (E63.1, #1494): old links land on Settings, where its card was. */}
+          <Route path="notes" element={<Navigate to="/settings" replace />} />
           <Route path="tasks" element={<Gate permission="tasks:read"><TasksPage /></Gate>} />
           <Route path="tasks/new" element={<Gate permission="tasks:write"><TaskCreatePage /></Gate>} />
           {TASK_BUILDER_ENABLED && <Route path="tasks/builder/:id" element={<Gate permission="tasks:write"><TaskBuilderPage /></Gate>} />}

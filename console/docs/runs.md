@@ -542,7 +542,7 @@ hx.runs.dataset(request, { format }) / hx.runs.datasetStatus(id)          (examp
 - **Your runs only, for every role.** The source is `scope: user` and every query filters on the requester. An administrator's cross-user view is the statistics of #1070 (aggregates), never another person's runs.
 - **Limits, audit and the link** are the exports slice's: at most 3 exports in progress per account (`429` beyond), the file kept 7 days, the download link valid 5 minutes, an audit event when the file is made (source, format, row counts and size; never a value), and an `export.ready` notification. The CLI fetches the signed link without your token; `runs dataset status` never prints the link.
 - **`round_states`** (with `includeSteps`, and only when one of the runs kept [the masked round record](#the-masked-round-record-e623-1398); without one the file is exactly as before): one row per model round (`run_id`, `round`, `seq`, `tier`, `url`, `plan_item_id`, `plan_item`, `shown`, `marks`, `created_at`), masked again on the way out.
-- **Code.** `apps/api/src/run-insights/run-dataset.source.ts` (registered in `apps/api/src/platform/exports/notes.export-source.ts`); tested through the platform's own JSON and CSV writers in `apps/api/test/run-dataset.db.spec.ts`.
+- **Code.** `apps/api/src/run-insights/run-dataset.source.ts` (registered in `apps/api/src/platform/exports/app.export-sources.ts`); tested through the platform's own JSON and CSV writers in `apps/api/test/run-dataset.db.spec.ts`.
 
 ## The masked round record (E62.3, #1398)
 
