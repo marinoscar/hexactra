@@ -43925,6 +43925,890 @@
         }
       }
     },
+    "/api/voice/admin": {
+      "get": {
+        "description": "The deployment's switch, the chosen combination and every valid one, and each installed provider with its non-secret settings and cost estimate. Never a key.\n\n**Requires:** authentication, plus permission `system_settings:read`.",
+        "operationId": "voiceAdmin_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VoiceAdminViewDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "The voice settings of the deployment",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "A field left out is kept; providers merge per id and per field; `null` or an empty string clears a provider setting. Audited (`voice.admin_settings_saved`, the names of the fields changed, never a value).\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "voiceAdmin_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVoiceAdminDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VoiceAdminViewDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`VOICE_PROVIDER_UNKNOWN`: a provider this console does not have."
+          },
+          "422": {
+            "description": "`VOICE_COMBINATION_INVALID` (a combination that does not work together, or voice switched on without one), `VOICE_SETTING_INVALID` (`details.field`)."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Change the voice settings",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
+    "/api/voice/admin/providers/{kind}/{id}/diagnose": {
+      "post": {
+        "description": "Stored with no owner (target `voice`, id `<kind>_<id>`; the last 20 are kept). A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `voice_on`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "voiceAdmin_diagnoseProvider",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`VOICE_PROVIDER_UNKNOWN`"
+          },
+          "429": {
+            "description": "`DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute for one provider."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Diagnose a voice provider with the deployment's key",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
+    "/api/voice/admin/providers/{kind}/{id}/diagnostics": {
+      "get": {
+        "description": "Newest first: `limit` (default 5, at most 20).\n\n**Requires:** authentication, plus permission `system_settings:read`.",
+        "operationId": "voiceAdmin_historyProvider",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many of the last reports (default 5, at most 20).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`VOICE_PROVIDER_UNKNOWN`"
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "A voice provider's last deployment reports",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:read"
+          ]
+        }
+      }
+    },
+    "/api/voice/admin/diagnose": {
+      "post": {
+        "description": "Stored with no owner (target `voice`, id `chain`). The switch only warns here, so the chain can be tested before voice is switched on. A provider's report runs its own stages with the deployment's key (Telnyx: `credential`, `network`, `number`). The chain's report runs `voice_on`, `call_engine`, `combination`, then each chosen provider's stages prefixed with its kind. READ CALLS ONLY: no call is placed and nothing changes at the provider. Codes, remedy keys, counts and timings only. At most 30 s; closing the request stops it.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "voiceAdmin_diagnoseChain",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Diagnose the whole voice chain with the deployment's keys",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
+    "/api/voice/admin/diagnostics": {
+      "get": {
+        "description": "Newest first: `limit` (default 5, at most 20).\n\n**Requires:** authentication, plus permission `system_settings:read`.",
+        "operationId": "voiceAdmin_historyChain",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many of the last reports (default 5, at most 20).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "The voice chain's last deployment reports",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:read"
+          ]
+        }
+      }
+    },
+    "/api/voice/settings": {
+      "get": {
+        "description": "Whether your administrator set phone calls up (`available`: only then is the Phone card shown), whether the agent may place calls for you (`phoneOn`), your settings, and the shipped instructions per language.\n\n**Requires:** authentication, plus permission `connections:read`.",
+        "operationId": "voice_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VoiceUserViewDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Your phone settings",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "connections:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "A field left out is kept. The transfer number is stored in the +1 form; instructions equal to the shipped text are stored as `null`. The instructions are guidance: they cannot change who is called or lift a safety rule, and they never enter a step, a span, a log or an export. Audited (`voice.settings_saved`, the names of the fields changed, never a value).\n\n**Requires:** authentication, plus permission `connections:write`.",
+        "operationId": "voice_put",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVoiceUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VoiceUserViewDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`VOICE_NOT_SET_UP`: the Phone switch cannot be turned on before your administrator sets phone calls up."
+          },
+          "422": {
+            "description": "`VOICE_NUMBER_REFUSED` (`details.problem`: `not_a_number`, `not_us`, `emergency`, `premium`), `VOICE_INSTRUCTIONS_SECRET`, `VOICE_SETTING_INVALID` (the longest hold is longer than the longest call)."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Change your phone settings",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "connections:write"
+          ]
+        }
+      }
+    },
+    "/api/voice/diagnose": {
+      "post": {
+        "description": "The chain with your effective keys, stored with you as its owner (target `voice`, id `chain`; the last 20 are kept): `voice_on`, `phone` (your switch), `call_engine`, `combination`, each chosen provider's own stages, `transfer_number`. READ CALLS ONLY: no call is placed. Codes, remedy keys, counts and timings only.\n\n**Requires:** authentication, plus permission `connections:write`.",
+        "operationId": "voice_diagnose",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`DIAGNOSTICS_RATE_LIMITED`: at most 6 a minute."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Test phone calls for you",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "connections:write"
+          ]
+        }
+      }
+    },
+    "/api/voice/diagnostics": {
+      "get": {
+        "description": "Newest first: `limit` (default 5, at most 20). Codes, remedy keys, counts and timings only.\n\n**Requires:** authentication, plus permission `connections:read`.",
+        "operationId": "voice_history",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many of the last reports (default 5, at most 20).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DiagnosticReportResponseDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Your last phone test reports",
+        "tags": [
+          "Voice"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "connections:read"
+          ]
+        }
+      }
+    },
     "/api/connected-apps": {
       "get": {
         "description": "Your active OAuth grants to the MCP endpoint, one per app, with the scopes in words, your limits for the app and its usage over 30 days (counted from runs).\n\n**Requires:** authentication, plus permission `connected_apps:read`.",
@@ -60559,6 +61443,12 @@
               "DELIVERY_TEST_RATE_LIMITED",
               "RECIPIENT_NOT_CONFIRMED",
               "RECIPIENT_LIMIT",
+              "VOICE_PROVIDER_UNKNOWN",
+              "VOICE_COMBINATION_INVALID",
+              "VOICE_SETTING_INVALID",
+              "VOICE_NUMBER_REFUSED",
+              "VOICE_INSTRUCTIONS_SECRET",
+              "VOICE_NOT_SET_UP",
               "TASK_FILE_INVALID",
               "TASK_FILE_VERSION",
               "MAIL_TRIGGER_NOT_FOUND",
@@ -63792,6 +64682,76 @@
               "provider"
             ]
           },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+              },
+              "instructions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+              },
+              "transferNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "es"
+                ],
+                "description": "The default language of a call: `en` or `es`."
+              },
+              "maxCallMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest a call may last, in minutes (default 30)."
+              },
+              "maxHoldMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest the agent stays on hold, in minutes (default 20)."
+              },
+              "onOutOfBrief": {
+                "type": "string",
+                "enum": [
+                  "transfer",
+                  "call_back"
+                ],
+                "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              }
+            },
+            "required": [
+              "enabled",
+              "instructions",
+              "transferNumber",
+              "language",
+              "maxCallMinutes",
+              "maxHoldMinutes",
+              "onOutOfBrief"
+            ]
+          },
           "serviceCredentials": {
             "type": "object",
             "properties": {
@@ -64476,6 +65436,76 @@
             "required": [
               "enabled",
               "provider"
+            ]
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+              },
+              "instructions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+              },
+              "transferNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "es"
+                ],
+                "description": "The default language of a call: `en` or `es`."
+              },
+              "maxCallMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest a call may last, in minutes (default 30)."
+              },
+              "maxHoldMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest the agent stays on hold, in minutes (default 20)."
+              },
+              "onOutOfBrief": {
+                "type": "string",
+                "enum": [
+                  "transfer",
+                  "call_back"
+                ],
+                "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              }
+            },
+            "required": [
+              "enabled",
+              "instructions",
+              "transferNumber",
+              "language",
+              "maxCallMinutes",
+              "maxHoldMinutes",
+              "onOutOfBrief"
             ]
           },
           "serviceCredentials": {
@@ -65230,6 +66260,74 @@
                       }
                     ],
                     "description": "The search provider you prefer among the usable ones; `null` follows the deployment's order."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+                  },
+                  "instructions": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+                  },
+                  "transferNumber": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ],
+                    "description": "The default language of a call: `en` or `es`."
+                  },
+                  "maxCallMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240,
+                    "description": "The longest a call may last, in minutes (default 30)."
+                  },
+                  "maxHoldMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240,
+                    "description": "The longest the agent stays on hold, in minutes (default 20)."
+                  },
+                  "onOutOfBrief": {
+                    "type": "string",
+                    "enum": [
+                      "transfer",
+                      "call_back"
+                    ],
+                    "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
                   }
                 }
               },
@@ -66437,6 +67535,134 @@
               }
             }
           },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "combination": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "telephony": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "voiceModel": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "engine": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      }
+                    },
+                    "required": [
+                      "telephony",
+                      "voiceModel",
+                      "engine"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "telephony": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "voice_model": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "engine": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
           "deliveries": {
             "type": "object",
             "properties": {
@@ -67122,6 +68348,7 @@
           "secrets",
           "connections",
           "webSearch",
+          "voice",
           "deliveries",
           "mailTriggers",
           "benchmark",
@@ -68142,6 +69369,134 @@
                       "maxLength": 253,
                       "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
                     }
+                  }
+                }
+              }
+            }
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "combination": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "telephony": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "voiceModel": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "engine": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      }
+                    },
+                    "required": [
+                      "telephony",
+                      "voiceModel",
+                      "engine"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "telephony": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "voice_model": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "engine": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -69830,6 +71185,134 @@
                       "maxLength": 253,
                       "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
                     }
+                  }
+                }
+              }
+            }
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "combination": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "telephony": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "voiceModel": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      },
+                      "engine": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                      }
+                    },
+                    "required": [
+                      "telephony",
+                      "voiceModel",
+                      "engine"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "telephony": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "voice_model": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "engine": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -72434,6 +73917,76 @@
                 "required": [
                   "enabled",
                   "provider"
+                ]
+              },
+              "voice": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+                  },
+                  "instructions": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+                  },
+                  "transferNumber": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ],
+                    "description": "The default language of a call: `en` or `es`."
+                  },
+                  "maxCallMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240,
+                    "description": "The longest a call may last, in minutes (default 30)."
+                  },
+                  "maxHoldMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240,
+                    "description": "The longest the agent stays on hold, in minutes (default 20)."
+                  },
+                  "onOutOfBrief": {
+                    "type": "string",
+                    "enum": [
+                      "transfer",
+                      "call_back"
+                    ],
+                    "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "instructions",
+                  "transferNumber",
+                  "language",
+                  "maxCallMinutes",
+                  "maxHoldMinutes",
+                  "onOutOfBrief"
                 ]
               },
               "serviceCredentials": {
@@ -100676,7 +102229,8 @@
                 "enum": [
                   "connection",
                   "provider_app",
-                  "search_provider"
+                  "search_provider",
+                  "voice"
                 ]
               },
               "id": {
@@ -118715,6 +120269,559 @@
           "failures",
           "estimatedCostUsd"
         ]
+      },
+      "VoiceAdminViewDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The deployment's switch."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Voice is on with a valid combination: owners are offered the Phone card."
+          },
+          "combination": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "telephony": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  },
+                  "voiceModel": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  },
+                  "engine": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  }
+                },
+                "required": [
+                  "telephony",
+                  "voiceModel",
+                  "engine"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The providers calls use, one per kind; null: none chosen."
+          },
+          "combinationValid": {
+            "type": "boolean",
+            "description": "The saved combination is one of `combinations`."
+          },
+          "combinations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "telephony": {
+                  "type": "string"
+                },
+                "voiceModel": {
+                  "type": "string"
+                },
+                "engine": {
+                  "type": "string"
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ]
+                  },
+                  "description": "The languages of the voice model."
+                },
+                "transfer": {
+                  "type": "boolean",
+                  "description": "The engine can transfer a call to the owner."
+                },
+                "dtmf": {
+                  "type": "boolean",
+                  "description": "The engine can send keypad tones."
+                },
+                "voicemailDetection": {
+                  "type": "boolean"
+                },
+                "listen": {
+                  "type": "boolean",
+                  "description": "The engine offers a listen-in link."
+                }
+              },
+              "required": [
+                "telephony",
+                "voiceModel",
+                "engine",
+                "languages",
+                "transfer",
+                "dtmf",
+                "voicemailDetection",
+                "listen"
+              ]
+            },
+            "description": "Every combination of the installed providers that works together. Empty while no call engine is installed."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "telephony",
+                    "voice_model",
+                    "engine"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "credential": {
+                  "type": "string",
+                  "enum": [
+                    "api_key",
+                    "sip_login",
+                    "ai_service",
+                    "none"
+                  ],
+                  "description": "`api_key`/`sip_login`: a key kept as the service credential `keyRef` (set it with `PUT /api/service-credentials/admin/{service}/{name}`); `ai_service`: the AI settings' key."
+                },
+                "hosts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "keyRef": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "service": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "service",
+                        "name"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where its key is kept; never the key."
+                },
+                "defaultEstimatedCostPerMinuteUsd": {
+                  "description": "The built-in ESTIMATE per minute, not a price.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "costPerMinuteUsd": {
+                  "description": "The administrator's own estimate per minute; null: the built-in one.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "help": {
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "type": "string",
+                        "description": "The whole value must match this regular expression."
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "placeholder": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "label",
+                      "help",
+                      "pattern",
+                      "maxLength",
+                      "required",
+                      "placeholder",
+                      "value"
+                    ]
+                  },
+                  "description": "Its non-secret settings, as the provider declares them."
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "label",
+                "credential",
+                "hosts",
+                "keyRef",
+                "defaultEstimatedCostPerMinuteUsd",
+                "costPerMinuteUsd",
+                "fields"
+              ]
+            },
+            "description": "The voice providers this console has, of every kind."
+          }
+        },
+        "required": [
+          "enabled",
+          "available",
+          "combination",
+          "combinationValid",
+          "combinations",
+          "providers"
+        ]
+      },
+      "UpdateVoiceAdminDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "combination": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "telephony": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  },
+                  "voiceModel": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  },
+                  "engine": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,27}$"
+                  }
+                },
+                "required": [
+                  "telephony",
+                  "voiceModel",
+                  "engine"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "telephony": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,27}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "voice_model": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,27}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "engine": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,27}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VoiceUserViewDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Your administrator set phone calls up: the Phone card is shown."
+          },
+          "phoneOn": {
+            "type": "boolean",
+            "description": "Set up and your Phone switch is on: the agent may place calls for you."
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+              },
+              "instructions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+              },
+              "transferNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "es"
+                ],
+                "description": "The default language of a call: `en` or `es`."
+              },
+              "maxCallMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest a call may last, in minutes (default 30)."
+              },
+              "maxHoldMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "The longest the agent stays on hold, in minutes (default 20)."
+              },
+              "onOutOfBrief": {
+                "type": "string",
+                "enum": [
+                  "transfer",
+                  "call_back"
+                ],
+                "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              }
+            },
+            "required": [
+              "enabled",
+              "instructions",
+              "transferNumber",
+              "language",
+              "maxCallMinutes",
+              "maxHoldMinutes",
+              "onOutOfBrief"
+            ]
+          },
+          "defaults": {
+            "type": "object",
+            "properties": {
+              "instructions": {
+                "type": "object",
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "es": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "en",
+                  "es"
+                ],
+                "description": "The shipped instructions per language (what `instructions: null` means)."
+              }
+            },
+            "required": [
+              "instructions"
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "phoneOn",
+          "settings",
+          "defaults"
+        ]
+      },
+      "UpdateVoiceUserDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The Phone switch: the agent may place phone calls for you (default off). Offered only when your administrator set voice up."
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instructions for the phone agent (at most 2000 characters): guidance on tone, introduction and disclosure. `null`: the shipped text for your language."
+          },
+          "transferNumber": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The United States number calls are transferred to when you join or the agent hands a call over to you."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "description": "The default language of a call: `en` or `es`."
+          },
+          "maxCallMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "The longest a call may last, in minutes (default 30)."
+          },
+          "maxHoldMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "The longest the agent stays on hold, in minutes (default 20)."
+          },
+          "onOutOfBrief": {
+            "type": "string",
+            "enum": [
+              "transfer",
+              "call_back"
+            ],
+            "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+          }
+        },
+        "additionalProperties": false
       },
       "ConnectedAppListResponseDto": {
         "type": "array",
