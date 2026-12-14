@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import type { DiagnosticTarget } from '../diagnostics/api';
-import { ErrorBanner, ListSkeleton, useApiAction } from '../ui';
+import { AdminSetupHint, ErrorBanner, ListSkeleton, useApiAction } from '../ui';
 import { getStatus, listCredentials, listProviders, removeOwnKey, saveOwnKey, search, SERVICE, type SearchResult, type ServiceCredential, type WebSearchProvider, type WebSearchStatus } from './api';
 import { KeyField } from './KeyField';
 import { AI_SERVICE_COST_TEXT, AI_SERVICE_KEY_TEXT, REASON_TEXT, SEARCH_TEST_NOTE, TIER_TEXT, estimate, keptWords, todayWords } from './webSearchWords';
@@ -88,7 +88,12 @@ export function WebSearchSection() {
                   : 'No provider answers yet.'}
             </Typography>
           </Stack>
-          {status.reason && <Alert severity="info">{REASON_TEXT[status.reason]}</Alert>}
+          {status.reason && (
+            <Alert severity="info">
+              {REASON_TEXT[status.reason]}
+              {status.reason !== 'disabled_by_you' && <AdminSetupHint permission="system_settings:read" to="/admin/settings/web-search" page="Web search" />}
+            </Alert>
+          )}
           <Typography variant="body2" color="text.secondary">
             {todayWords(status)}
           </Typography>

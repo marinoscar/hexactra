@@ -18,7 +18,7 @@ import { ToolsToReview } from '../connections/ToolsToReview';
 import { SECTION_WORDS, outcomeBanner, type Outcome } from '../connections/words';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
-import { ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { AdminSetupHint, ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
 import { WebSearchSection } from '../webSearch/WebSearchSection';
 
 const RETURN_TO = '/settings/connections';
@@ -40,6 +40,12 @@ const targetOf = (c: Connection): DiagnosticTarget => ({ kind: 'connection', id:
  * task and chat (E50.17); each row has one switch, a visible Test (the diagnostics panel) and its health from the last test. Writes need
  * `connections:write`. No token or scope string is ever shown: the API returns none.
  */
+/** "Google", "Google and Microsoft". */
+function providerNames(list: ProviderAvailability[]): string {
+  const names = list.map((p) => p.displayName);
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 export function ConnectionsPage() {
   const { api, viewer } = usePlatformHost();
   const confirm = useConfirm();
@@ -167,6 +173,8 @@ export function ConnectionsPage() {
   const all = connections ?? [];
   const needsAttention = all.filter((c) => c.status === 'needs_reconnect');
   const accounts = all.filter((c) => c.provider !== 'mcp' && c.status !== 'needs_reconnect');
+  // Google or Microsoft switched off or not set up by the administrator (not a provider this console does not ship).
+  const unready = providers.filter((p) => !p.ready && (p.reason === 'disabled' || p.reason === 'not_configured'));
   const servers = all.filter((c) => c.provider === 'mcp' && c.status !== 'needs_reconnect');
   const rowFor = (c: Connection) => (
     <ConnectionRow
@@ -210,6 +218,13 @@ export function ConnectionsPage() {
               {needsAttention.map(rowFor)}
             </ConnectionsSection>
           )}
+          {/* A provider the deployment has not set up (E63.8, #1501): say so, and link an administrator to where it is set up. */}
+          {unready.length > 0 && (
+            <Alert severity="info" sx={{ mb: 2 }} data-testid="providers-not-ready">
+              {providerNames(unready)} {unready.length === 1 ? 'is' : 'are'} not set up on this console yet, so {unready.length === 1 ? 'it' : 'they'} cannot be connected.
+              <AdminSetupHint permission="system_settings:read" to="/admin/settings/connections" page="Google and Microsoft apps" />
+            </Alert>
+          )}
           <ConnectionsSection
             title="Accounts"
             explanation={SECTION_WORDS.accounts}
@@ -232,12 +247,8 @@ export function ConnectionsPage() {
                   title="Added tools are switched off here"
                   body={
                     <>
-                      {SECTION_WORDS.toolsOff}{' '}
-                      {canAdmin && (
-                        <Link component={RouterLink} to="/admin/settings/connections">
-                          Open the administrator&apos;s Connections settings
-                        </Link>
-                      )}
+                      {SECTION_WORDS.toolsOff}
+                      <AdminSetupHint inline permission="system_settings:read" to="/admin/settings/connections" page="Google and Microsoft apps" action="Switch them on" />
                     </>
                   }
                 />

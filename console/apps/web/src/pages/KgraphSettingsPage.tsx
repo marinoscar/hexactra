@@ -6,7 +6,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { getKgStatus, purgeKgraph, setKgAutoApproveFacts, setKgEverydaySwitch, setKgUserSwitch, type KgStatus } from '../kgraph/api';
 import { useKgraphStatus } from '../kgraph/KgraphStatusProvider';
 import { everydayDisabledReason } from '../kgraph/labels';
-import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
+import { AdminSetupHint, CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
 
 /**
  * `/settings/kgraph` (E46.20): the owner's own Knowledge Graph switch (`kgraph.enabled` of the user settings, off by default), a link
@@ -90,6 +90,7 @@ export function KgraphSettingsPage() {
             {!status.deployment && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 Your administrator has not allowed the Knowledge Graph on this console, so it does nothing even when your switch is on. Nothing learned was deleted.
+                <AdminSetupHint permission="kgraph:admin" to="/admin/settings/kgraph" page="Knowledge Graph for everyone" action="Allow it" />
               </Alert>
             )}
             <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
