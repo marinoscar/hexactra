@@ -1,5 +1,6 @@
 // Owner pages link to the administrator setup they depend on (E63.8, #1501). A viewer who holds the admin page's permission gets
 // "… in Administration → <card>" with a link; anyone else reads only the page's plain reason, with no link. The hint grants nothing.
+import { KgraphSettingsPage } from '../pages/KgraphSettingsPage';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
 import { createTestPlatformHost } from '@marinoscar/platform-web/testing';
@@ -83,16 +84,19 @@ describe('Decision model: the administrator switch off', () => {
 
 describe('Knowledge Graph: not allowed on this console', () => {
   const base = { user: true, available: false, everyday: false, autoApproveFacts: false } as unknown as KgStatus;
-  it('links a viewer with kgraph:admin to Knowledge Graph for everyone', () => {
-    mount(<KgraphOffNotice status={{ ...base, deployment: false } as KgStatus} />, ['kgraph:read', 'kgraph:admin']);
+  const page = (status: unknown, permissions: string[]) => mount(<KgraphSettingsPage />, permissions, { 'GET /kgraph/status': status });
+  it('the settings page links a viewer with kgraph:admin to Knowledge Graph for everyone', async () => {
+    page({ ...base, deployment: false }, ['kgraph:read', 'kgraph:admin']);
+    await screen.findByTestId('admin-setup-hint');
     expect(hintLink()).toHaveAttribute('href', '/admin/settings/kgraph');
   });
-  it('no link without kgraph:admin, and no hint when only the viewer’s own switch is off', () => {
-    mount(<KgraphOffNotice status={{ ...base, deployment: false } as KgStatus} />, ['kgraph:read', ADMIN]);
+  it('no link without kgraph:admin', async () => {
+    page({ ...base, deployment: false }, ['kgraph:read', ADMIN]);
+    await screen.findByText(/has not allowed the Knowledge Graph/);
     expect(screen.queryByTestId('admin-setup-hint')).toBeNull();
   });
-  it('no hint when the deployment allows it', () => {
-    mount(<KgraphOffNotice status={{ ...base, deployment: true, user: false } as KgStatus} />, ['kgraph:read', 'kgraph:admin']);
+  it('the off notice the Map shares carries no hint (its chunks stay as the baseline, bundle:compare)', () => {
+    mount(<KgraphOffNotice status={{ ...base, deployment: false } as KgStatus} />, ['kgraph:read', 'kgraph:admin']);
     expect(screen.queryByTestId('admin-setup-hint')).toBeNull();
   });
 });
