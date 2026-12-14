@@ -1,7 +1,6 @@
 // The Saved logins pages (E37.4, #593): the provider card in each state (not connected, deployment default, connected,
 // needs reconnect, deployment off), connect and disconnect, the switches (the write switch starts a new consent),
 // what the agent can reach, the Activity list (uses and refusals, no value), permissions, and the administrator page.
-import { MenuList } from '@mui/material';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -10,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSecretsPage } from '../pages/AdminSecretsPage';
 import { SecretsSettingsPage } from '../pages/SecretsSettingsPage';
-import { SecretsMenuItem } from '../secrets/SecretsMenuItem';
 import type { ActivityItem, SecretsStatus, VaultStatus } from '../secrets/api';
 import { fieldsWords, outcomeWords, permissionWords, whatWords } from '../secrets/words';
 import { ConfirmProvider } from '../ui';
@@ -402,28 +400,6 @@ describe('saving a login the owner typed (E37.4b)', () => {
     expect(within(table).queryByText('Typed the password')).toBeNull();
     expect(within(table).getByText('Saved')).toBeInTheDocument();
     expect(within(table).getByText('Not saved: you already have a secret with that name')).toBeInTheDocument();
-  });
-});
-
-describe('the avatar menu entry', () => {
-  it('shows for secrets:read only', () => {
-    const view = (permissions: string[]) => {
-      const host = createTestPlatformHost({ permissions });
-      render(
-        <PlatformHostProvider host={host}>
-          <MemoryRouter>
-            <MenuList>
-              <SecretsMenuItem onDone={() => undefined} />
-            </MenuList>
-          </MemoryRouter>
-        </PlatformHostProvider>,
-      );
-    };
-    view([]);
-    expect(screen.queryByText('Secrets')).not.toBeInTheDocument();
-    cleanup();
-    view(['secrets:read']);
-    expect(screen.getByRole('menuitem', { name: 'Secrets' })).toHaveAttribute('href', '/settings/secrets');
   });
 });
 

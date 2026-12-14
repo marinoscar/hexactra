@@ -87,6 +87,12 @@ function pressButton(name) {
   };
 }
 
+/** A route action (E63.3, #1496): open the user menu (the avatar), so the screenshot shows its rows. */
+async function openUserMenu(page) {
+  await page.locator('button[aria-haspopup="true"]:has(.MuiAvatar-root)').first().click({ timeout: 5_000 });
+  await page.waitForTimeout(500);
+}
+
 /** A route action (#1283): tick the first item's checkbox of a list, so its selection bar shows. */
 async function tickFirst(page) {
   await page.getByRole('checkbox', { name: /^Select (?!all)/ }).first().check({ timeout: 5_000 });
@@ -135,6 +141,8 @@ export const ROUTES = [
   ['task-improvement', '/tasks/{task}/improvements/{improvement}'],
   ['task-edit-improvement', '/tasks/{task}/edit?improvement={improvement}&facts=0'],
   ['runs', '/runs'],
+  // The user menu, open (E63.3, #1496): Files, Fleet, Settings, Administration and sign-out; it fits 360 × 640 without scrolling.
+  ['user-menu', '/runs', { action: openUserMenu, viewport: true, height: 640 }],
   ['run-live', '/runs/{liveRun}'],
   ['run-finished', '/runs/{finishedRun}'],
   // The run page's Files block (#1232), scrolled into view: in the side pane of a live run on a desktop, and in one column.

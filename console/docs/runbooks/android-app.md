@@ -41,7 +41,7 @@ Publishing also adds the APK's signing key to the trusted apps that `/.well-know
 
 Any signed-in person can install the app; no administrator permission is needed.
 
-1. On the phone, open `https://<console>/settings/android-app` and sign in. The page is also reachable as **Settings → Get the Android app**, and as **Get the Android app** in the user menu (hidden inside the app itself).
+1. On the phone, open `https://<console>/settings/android-app` and sign in. The page is also reachable as **Settings → Get the Android app**.
 2. Tap **Download APK**. Allow installs from the browser when Android asks.
    - The button asks for a signed link that is valid for ten minutes, then opens it, so Android hands the file straight to the installer.
    - The page shows the version, release date, size, notes and the SHA-256 checksum, so you can check the file.
