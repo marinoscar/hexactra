@@ -30,7 +30,7 @@ function reason(e: unknown): string {
 export async function describeFabric(fabric: FabricClient | null = client): Promise<BoundedFacts> {
   if (!fabric) return { configured: false };
   const config = await fabric.config().catch(() => null);
-  if (!config) return { configured: false, fix: 'Administration → Fabric connection' };
+  if (!config) return { configured: false, fix: 'Administration → Browser fabric' };
 
   const facts: BoundedFacts = { configured: true, url: config.url };
   const [health, hosts] = await Promise.allSettled([

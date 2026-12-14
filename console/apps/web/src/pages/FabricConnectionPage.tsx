@@ -80,7 +80,7 @@ export function FabricConnectionPage() {
   return (
     <PageContainer width="narrow">
       <PageHeader
-        title="Fabric connection"
+        title="Browser fabric"
         subtitle="The Hexactra Fabric control plane that runs browsers for this console. Keep it on a private network; only the console needs to reach it."
       />
       <ErrorBanner error={error} />

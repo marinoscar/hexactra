@@ -72,7 +72,8 @@ export const notificationsWebSlice: WebSlice = {
       group: 'General',
       cards: [
         {
-          title: 'Notifications',
+          // "Browser notifications" (E63.4, #1497): apart from each user's own Settings → Notifications.
+          title: 'Browser notifications',
           description: 'Turn browser notifications on or off for everyone, and suppress individual events.',
           Icon: NotificationsActiveOutlinedIcon,
           path: '/admin/settings/notifications',

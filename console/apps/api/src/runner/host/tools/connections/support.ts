@@ -197,7 +197,7 @@ async function narrowDriveOf(ctx: HostContext, target: { id: string; provider?: 
 
 /** What the model reads when a narrow Google connection finds nothing, or cannot find a file or folder by its id (E58.1). */
 export function narrowDriveText(label: string): string {
-  return `Note: "${label}" lets Hexactra see only the Google Drive files it created or the owner picked, so folders and files the owner made in Drive are not visible here, even if they exist. Do not keep searching under other names. Tell the owner: to give Hexactra the whole Drive, reconnect "${label}" on the Connections page; then run this again.`;
+  return `Note: "${label}" lets Hexactra see only the Google Drive files it created or the owner picked, so folders and files the owner made in Drive are not visible here, even if they exist. Do not keep searching under other names. Tell the owner: to give Hexactra the whole Drive, reconnect "${label}" on the Accounts and tools page; then run this again.`;
 }
 
 const wait = (ms: number, signal: AbortSignal): Promise<void> =>

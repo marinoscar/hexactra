@@ -99,7 +99,7 @@ server {
 | API, per user | across all of a user's credentials, per minute | 600 |
 | API, unauthenticated | `401` answers per source address per minute, then `429` | 30 |
 
-The API limits are in Administration → **External AI apps** (`mcp` system settings; each with a deployment ceiling). A refusal is `429` with `Retry-After` and a JSON-RPC error naming the wait; the metric `app.mcp.rate_limited` counts refusals by key kind and client.
+The API limits are in Administration → **AI app limits** (`mcp` system settings; each with a deployment ceiling). A refusal is `429` with `Retry-After` and a JSON-RPC error naming the wait; the metric `app.mcp.rate_limited` counts refusals by key kind and client.
 
 **Several API replicas: one shared limit.** By default each API process counts the limits in its own memory, so with N replicas a caller gets N times every API limit above (and N times the platform OAuth server's limits). Set `MCP_RATE_LIMIT_STORE=postgres` in `infra/compose/.env` and restart the API: every replica then counts in the database table `rate_limit_windows` (a sliding window counter, one row per key and minute), the MCP limits and the OAuth server's limits alike, and the hourly job `mcp.rate_limit.purge` (Administration → Jobs) deletes old windows. Keep the replicas' clocks synchronised (NTP). Failure: if the database cannot count, authenticated MCP callers are let through and unauthenticated ones (the `401` probes, the OAuth endpoints) are refused with `429`, as with the in-memory store; the warning `the MCP rate limiter failed` (or `the OAuth rate limiter failed`) is logged at most once a minute per process. No Redis is needed. Details: [mcp.md, Rate limits](../mcp.md#rate-limits).
 
@@ -119,14 +119,14 @@ The API limits are in Administration → **External AI apps** (`mcp` system sett
 - [ ] `APP_URL` equals the public URL exactly (scheme, host, no path, no trailing slash). The OAuth `issuer` and every token's `resource` derive from it.
 - [ ] Administration → OAuth clients: only the client hosts you use are allowed (`chatgpt.com`, `claude.ai`), **Allow apps from any host** is off.
 - [ ] Users connect with the **default scopes** unless they need more; `browser:drive`, `browser:evaluate`, `desktop:control` and `policies:write` are opt-ins for a reason. Doctor `mcp.high_risk_grants` counts them.
-- [ ] Every user's AI apps keep **Ask me before its sensitive browser actions** on (Settings → AI apps → the app); add your banks and payment providers to Administration → External AI apps → **Sensitive sites**.
-- [ ] Review Settings → **AI apps** (each user) and Administration → External AI apps → **Connected apps** (every user) **monthly**; disconnect what is not used.
+- [ ] Every user's AI apps keep **Ask me before its sensitive browser actions** on (Settings → AI apps → the app); add your banks and payment providers to Administration → AI app limits → **Sensitive sites**.
+- [ ] Review Settings → **AI apps** (each user) and Administration → AI app limits → **Connected apps** (every user) **monthly**; disconnect what is not used.
 - [ ] More than one API replica: `MCP_RATE_LIMIT_STORE=postgres`, so the rate limits are one count, not one per replica ([section 4](#4-the-limits-that-apply)).
 - [ ] `TRUST_PROXY` is empty (the default) or lists the stack's nginx, not `false`, so the per-address limits count each caller apart ([section 4](#4-the-limits-that-apply)).
-- [ ] Know where the kill switch is: Administration → External AI apps, or `hexactra mcp disable` on the box ([operations runbook](operations.md#9-external-ai-apps)).
+- [ ] Know where the kill switch is: Administration → AI app limits, or `hexactra mcp disable` on the box ([operations runbook](operations.md#9-external-ai-apps)).
 - [ ] Doctor is green: `mcp.endpoint`, `mcp.public_reachability`, `mcp.exposure`, `mcp.trust_proxy`, `oauth.public_url`, `oauth.well_known`.
 
-**After an incident, rotate:** disconnect every app (Administration → External AI apps → Connected apps → Disconnect each, or delete the OAuth client in OAuth clients, which revokes all its grants and tokens), revoke personal access tokens that may have leaked (Settings → Personal access tokens), and rotate `JWT_SECRET` only if console sessions themselves are suspected (it signs everyone out).
+**After an incident, rotate:** disconnect every app (Administration → AI app limits → Connected apps → Disconnect each, or delete the OAuth client in OAuth clients, which revokes all its grants and tokens), revoke personal access tokens that may have leaked (Settings → Personal access tokens), and rotate `JWT_SECRET` only if console sessions themselves are suspected (it signs everyone out).
 
 ## 6. Incident: "an app is doing something I did not ask for"
 
@@ -134,20 +134,20 @@ The API limits are in Administration → **External AI apps** (`mcp` system sett
 2. **Pause the app.** Settings → AI apps → the app → **Paused** (or `hexactra apps pause <app>`): no new runs or sessions; it stays connected so you can look.
 3. **Disconnect it** if you did not start it, or it keeps going: Settings → AI apps → Disconnect (or `hexactra apps disconnect <app>`). Its next call is `401`.
 4. **Read its Activity**: Settings → AI apps → the app → **Activity** (or `hexactra apps activity <app>`): every tool call, its target, and what was refused, newest first. Never what was typed, a script or a result: for those, open the run's steps.
-5. If more than one user may be affected: `hexactra mcp disable` (or Administration → External AI apps → the switch) refuses **every** app signed in with OAuth within a few seconds; personal access tokens and the console keep working. `hexactra mcp disable --pat` does the same for tokens over MCP.
+5. If more than one user may be affected: `hexactra mcp disable` (or Administration → AI app limits → the switch) refuses **every** app signed in with OAuth within a few seconds; personal access tokens and the console keep working. `hexactra mcp disable --pat` does the same for tokens over MCP.
 
 ## 7. The built-in secrets store on a public console (E37.5)
 
 The threat model for everything the agent can use but never see, on the Vault path as well as the built-in store, is [../security-secrets.md](../security-secrets.md): for each threat (a look-alike site, a page that steers the agent, a hosted AI app, a compromised console or node, a stolen backup or token, a crash around a payment, logs) what stops it and what does not. Read it before turning a switch on for a console the internet can reach.
 
-If the built-in store is switched on (Administration → Secrets; docs/secrets.md, "The built-in store"), the console keeps owners' saved logins, encrypted, in its own database. What that changes for a public deployment:
+If the built-in store is switched on (Administration → Saved logins for everyone; docs/secrets.md, "The built-in store"), the console keeps owners' saved logins, encrypted, in its own database. What that changes for a public deployment:
 
 - **Nothing of the store is reachable by an AI app.** An OAuth app's `oat_` token is confined to `/api/mcp`; `/api/secrets/*` is not part of any protected resource, and no MCP tool reads or writes a saved login. The internal release route (`/api/internal/secrets-store/v1/*`) answers `401` to a session, a personal access token and an OAuth token alike, and the app's nginx answers `404` for `/api/internal/` on the public side (`infra/nginx/app.d/locations/secrets-store-internal.conf`). **Keep that file** if you replace the nginx overlays, and in shape (c) do not forward `/api/internal/` from the public proxy.
 - The fabric calls the API **directly** over the private network (`SECRETS_STORE_CALLBACK_URL`, default `http://api:3000`), never through the public proxy. A fabric on another machine needs an https address for that, not the public vhost.
 - **The key is a deployment secret.** `SECRETS_STORE_KEY` goes in `infra/compose/.env` (mode 600), is not in the image, a log or a ticket, and is backed up apart from the database backup. A public console that loses it loses every saved login; one that leaks it hands over every database dump it ever made. Doctor `secrets.store_key` shows the key id (not the key), whether a rotation is unfinished and whether any owner's key can no longer be read.
 - **Both switches stay off until you want them**: the deployment's `secrets.agentUse.enabled` and each owner's. Turning the deployment's off closes the store for everyone at once, and Vault's own kill switch is wired to it.
 - The decrypted value crosses the console's process (docs/secrets.md, "What the built-in store cannot do"). **For anyone storing more than logins, recommend the remote Vault**, where the console never sees a value; the two providers can be used by different owners of one console.
-- Incident: an owner who suspects a login was misused closes it in Settings → Secrets (**Allow agents to use this login** off, effective at once) and reads the use in the audit trail (`agent.credential.*`, label `hexactra-agent`). To close everything: switch the deployment's `secrets.agentUse.enabled` off.
+- Incident: an owner who suspects a login was misused closes it in Settings → Saved logins (**Allow agents to use this login** off, effective at once) and reads the use in the audit trail (`agent.credential.*`, label `hexactra-agent`). To close everything: switch the deployment's `secrets.agentUse.enabled` off.
 
 ## 8. Saved cards on a public console (E37.7)
 
@@ -185,7 +185,7 @@ Connections let the agent read and send the owner's mail, read and change their 
 - **Watch it.** The audit events `connection.*` and `delivery.*` carry ids, providers, kinds and counts, never content; `app.connections.events`, `app.deliveries`, `app.mail_triggers.*` are the counters; the alert rule **Delivery keeps failing** (`hexactra.delivery_failing`) and **Saved approval used a lot** (`hexactra.approval_busy`) are on by default.
 - **Incident: "something sent a mail I did not expect."**
   1. **Stop the run** (Runs, the run, Stop, or `hexactra runs cancel <id>`); its steps list the recipients and the subject of every send, never the body.
-  2. **Pause the connection**: Settings → Connections → Pause (or `hexactra connections pause <connection>`). Nothing uses it until it is resumed; the health job keeps its sign-in alive so you can look.
+  2. **Pause the connection**: Settings → Accounts and tools → Pause (or `hexactra connections pause <connection>`). Nothing uses it until it is resumed; the health job keeps its sign-in alive so you can look.
   3. **Turn off what remembered it**: Settings → Browser agent → Saved approvals, **Pause all**, then delete the `connection` rule that let the send through; switch off the task's mail triggers and deliveries if they are involved.
   4. **Disconnect** the account if you cannot tell what happened: Google is asked to revoke the grant; **Microsoft cannot be asked**, so remove the app at the account's own page (`account.live.com/consent/Manage`, or My Apps for a work or school account).
   5. If a client secret may have leaked, [rotate it](operations.md#rotate-the-providers-app-secret).

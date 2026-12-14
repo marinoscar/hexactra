@@ -143,7 +143,7 @@ const cardAmountMismatch: BrowserNotificationTemplate = (d) => ({
 });
 const secretsNeedsReconnect: BrowserNotificationTemplate = () => ({
   title: 'Reconnect your Vault',
-  body: 'Vault no longer accepts the connection, so agents cannot use your saved logins. Connect it again in Settings → Secrets.',
+  body: 'Vault no longer accepts the connection, so agents cannot use your saved logins. Connect it again in Settings → Saved logins.',
   link: '/settings/secrets',
 });
 const signInNotSaved: BrowserNotificationTemplate = (d) => ({
@@ -161,7 +161,7 @@ const connectionMcpToolsChanged: BrowserNotificationTemplate = (d) => {
   const n = Number((d as { count?: unknown }).count) || 1;
   return {
     title: 'An MCP server changed its tools',
-    body: trim(`The connection ${str(d, 'label') || 'to an MCP server'} changed ${n} tool${n === 1 ? '' : 's'}. ${n === 1 ? 'It is' : 'They are'} off until you review ${n === 1 ? 'it' : 'them'} in Settings → Connections.`, 180),
+    body: trim(`The connection ${str(d, 'label') || 'to an MCP server'} changed ${n} tool${n === 1 ? '' : 's'}. ${n === 1 ? 'It is' : 'They are'} off until you review ${n === 1 ? 'it' : 'them'} in Settings → Accounts and tools.`, 180),
     link: '/settings/connections',
   };
 };
@@ -181,7 +181,7 @@ const MAIL_TRIGGER_TEXT: Record<string, { title: string; body: (task: string) =>
   failing: { title: 'An email trigger keeps failing', body: (t) => `The email trigger on "${t}" could not read the mailbox several times in a row. It keeps trying.` },
   unverified: { title: 'An email failed the sender check', body: (t) => `A message that looked like it matched the email trigger on "${t}" did not pass the provider's sender check (or could not be checked), so nothing started. Open the trigger's history for which.` },
   limit: { title: 'An email trigger hit its daily limit', body: (t) => `The email trigger on "${t}" reached its limit for today. More matching mail will not start runs until tomorrow.` },
-  connection_paused: { title: 'An email trigger is waiting', body: (t) => `The account behind the email trigger on "${t}" is paused, so the trigger waits. Resume the account in Settings → Connections.` },
+  connection_paused: { title: 'An email trigger is waiting', body: (t) => `The account behind the email trigger on "${t}" is paused, so the trigger waits. Resume the account in Settings → Accounts and tools.` },
   connection_removed: { title: 'An email trigger was switched off', body: (t) => `The account behind the email trigger on "${t}" was disconnected, so the trigger is off.` },
 };
 const mailTriggerAttention: BrowserNotificationTemplate = (d) => {

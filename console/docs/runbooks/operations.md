@@ -246,11 +246,11 @@ The chat orchestrator is the same in small: `invoke_agent hexactra.chat_orchestr
 
 **Metrics alongside** (Administration → Telemetry): `app.runs.model_call_duration` and `app.runs.model_call_tokens` by model and tier, `app.runs.tool_duration` by tool name and outcome, `app.runs.tool_calls` by tool family (`browser`, `desktop`, `accounts`, `mcp`, `human`, `control`, ...; every MCP server is `mcp`) and outcome (`ok`, `error`, `refused` by a gate). Each `execute_tool` span carries `hexactra.tool.family`, and a job's root span `hexactra.run.families_offered` and `hexactra.run.families_used` (sorted, comma-joined; an MCP server is `mcp:<connection id>` there, never in a metric label). The platform's metric registry only accepts `app.` names, so the GenAI metric names themselves are not used. Attribute names follow the GenAI semantic conventions (version in `apps/api/src/runner/trace-attributes.ts`, the one file that spells them; the conventions are still marked "Development").
 
-## 9. External AI apps
+## 9. AI app limits
 
 ChatGPT, Claude and agent frameworks call the console's MCP endpoint (`/api/mcp`). Putting the console on the internet for them: [public-exposure.md](public-exposure.md); the threat model: [../security-hosted-clients.md](../security-hosted-clients.md).
 
-- **The kill switch.** Administration → **External AI apps** → "AI apps signed in with OAuth" off, or on the box:
+- **The kill switch.** Administration → **AI app limits** → "AI apps signed in with OAuth" off, or on the box:
 
   ```bash
   hexactra mcp status          # the switches, the public URL check, how many apps are connected
@@ -262,8 +262,8 @@ ChatGPT, Claude and agent frameworks call the console's MCP endpoint (`/api/mcp`
   It is the `mcp` system settings (`externalAppsEnabled`, `patMcpEnabled`), read through a cache of at most five seconds. The console and personal access tokens on REST are never affected; runs already working keep going (stop them from Runs). Doctor `mcp.kill_switch` reports both switches.
 - **Rate limits.** Same page: requests per minute per connection (120), write calls per app (30), per user (600) and unauthenticated per address (30); refusals are `429` with `Retry-After`, counted by `app.mcp.rate_limited` (Administration → Telemetry). nginx adds a coarse per-address fence (`infra/nginx/app.d/{http,server,locations}/mcp*.conf`). One API process counts in memory; several replicas set `MCP_RATE_LIMIT_STORE=postgres` to share one count in the database (table `rate_limit_windows`, cleaned hourly by the job `mcp.rate_limit.purge`; [public-exposure.md, section 4](public-exposure.md#4-the-limits-that-apply)). The per-address limits key on the caller's forwarded address from the proxies `TRUST_PROXY` trusts (default: loopback and private ranges, which covers the stack's nginx; `false` makes every caller share nginx's bucket; same section).
 - **Sensitive actions.** When an app signed in with OAuth drives a browser, a secret, a page with a password or payment field, a host on **Sensitive sites**, the desktop or network-reaching JavaScript waits for the owner's approval in their inbox (a high-risk confirm, `system:sensitive-action`). The owner can turn it off per app (Settings → AI apps → the app).
-- **The audit trail** is the table `mcp_activity`: one row per tool call from an OAuth app or a personal access token, and per refusal (kill switch, rate limit, step-up) and limit change. No typed text, script or result. Each user reads theirs on the app's page or `hexactra apps activity`; administrators read everyone's on External AI apps (`mcp_activity:read`, `GET /api/admin/mcp/activity`). The nightly job `mcp.activity.purge` (03:40, Administration → Jobs) deletes rows past the user's run retention (365 days at most); deleting a run keeps its activity rows and clears their run id.
-- **Every user's apps.** External AI apps → **Connected apps** lists every active grant with its user, scopes and last use; **Disconnect** revokes it (`oauth_clients:write`, recorded as `oauth:grant.revoke` by `admin` and in the user's activity). Doctor `mcp.high_risk_grants` counts grants holding `browser:evaluate`, `desktop:control` or `policies:write`.
+- **The audit trail** is the table `mcp_activity`: one row per tool call from an OAuth app or a personal access token, and per refusal (kill switch, rate limit, step-up) and limit change. No typed text, script or result. Each user reads theirs on the app's page or `hexactra apps activity`; administrators read everyone's on AI app limits (`mcp_activity:read`, `GET /api/admin/mcp/activity`). The nightly job `mcp.activity.purge` (03:40, Administration → Jobs) deletes rows past the user's run retention (365 days at most); deleting a run keeps its activity rows and clears their run id.
+- **Every user's apps.** AI app limits → **Connected apps** lists every active grant with its user, scopes and last use; **Disconnect** revokes it (`oauth_clients:write`, recorded as `oauth:grant.revoke` by `admin` and in the user's activity). Doctor `mcp.high_risk_grants` counts grants holding `browser:evaluate`, `desktop:control` or `policies:write`.
 - **Doctor.** `mcp.endpoint` (an anonymous call gets the `401` challenge and its metadata document answers), `mcp.public_reachability` (OAuth on but `APP_URL` not public HTTPS), `mcp.exposure` (admin routes answer `200` without a credential through the public URL), `mcp.trust_proxy` (`TRUST_PROXY=false` while `APP_URL` is public HTTPS, so every caller shares one per-address bucket).
 
 ## 10. Saved logins and the secrets providers
@@ -274,12 +274,12 @@ How it works and what it protects: [../secrets.md](../secrets.md); what stops ea
 
 A run that did not sign in from a saved login **has not failed**: by design it fell back to the sign-in card and waits for the owner. For a scheduled run that means it is waiting (Inbox, and the notification) until someone answers. Work down the list.
 
-1. **Read the Activity.** Settings → Secrets → **Activity** lists the newest 100 uses and refusals of the owner (admins see counts only: Administration → Secrets), each with the run, the site and the outcome in words. The run page says "Signed in with: …" when it worked. Find the row for the run and read the outcome:
+1. **Read the Activity.** Settings → Saved logins → **Activity** lists the newest 100 uses and refusals of the owner (admins see counts only: Administration → Saved logins for everyone), each with the run, the site and the outcome in words. The run page says "Signed in with: …" when it worked. Find the row for the run and read the outcome:
 
    | Outcome shown | What it means | What to do |
    |---|---|---|
-   | Refused: no provider was connected | The run had no provider registered for its owner | Settings → Secrets: connect (or choose the built-in store); check `GET /api/secrets/status` |
-   | Refused: saved logins are turned off | The deployment switch or an AI app's limit is off (owners, tasks and chats have no saved-logins switch since E58.10), or the other provider is the chosen one | Check, in this order: the deployment switch (Administration → Secrets), an AI app's limit `allowSavedLogins`, Vault's own Agent access, and which provider the owner chose |
+   | Refused: no provider was connected | The run had no provider registered for its owner | Settings → Saved logins: connect (or choose the built-in store); check `GET /api/secrets/status` |
+   | Refused: saved logins are turned off | The deployment switch or an AI app's limit is off (owners, tasks and chats have no saved-logins switch since E58.10), or the other provider is the chosen one | Check, in this order: the deployment switch (Administration → Saved logins for everyone), an AI app's limit `allowSavedLogins`, Vault's own Agent access, and which provider the owner chose |
    | Refused: no saved login for this page | The provider has no login **opened to agents** for this exact origin | In the provider, open the login to agents and check its site is the page's exact origin: `https://www.example.test` and `https://example.test` are different. A site that signs in on another domain (single sign-on) needs that domain listed too |
    | Refused: the page was not the saved site | The run was on another origin than the login's (a look-alike, or a redirect) | If it is the real site, add the origin to the login in the provider; if you do not know the address, treat it as a phishing attempt. The run asked the owner with a warning card and switched saved logins off for the rest of the run |
    | Refused: the field was in a frame of another site | The sign-in form is inside another site's frame | Not supported for logins: the owner signs in by hand |
@@ -302,12 +302,12 @@ An owner's connection becomes `needs_reconnect` when Vault answers `401`: they r
 
 1. The owner opens Settings → **Secrets** and presses **Reconnect** (the Vault's own consent screen opens; they must come back in the same browser within 10 minutes).
 2. A return to `/settings/secrets?vault=<reason>` says what went wrong: `denied` (they refused), `expired` (more than 10 minutes), `state_invalid` or `binding_invalid` (a different browser or a stale link: start again), `issuer_mismatch` (Vault answered as another issuer), `exchange_failed`, `no_refresh_token` (Vault issued no refresh token: ask its administrator to allow refresh tokens, `offline_access`, for the Hexactra client), `whoami_failed` (the connection was made but Vault did not identify the account; try again).
-3. If **many owners** need it at once, the cause is on the Vault side: the client secret was rotated, the redirect URI changed (`GET /api/secrets/status` shows the exact `redirectUri` to register), or Vault's host allowlist no longer lists the console. Fix it in Vault, then update the deployment default (Administration → Secrets) or each owner's client (**Disconnect** first: `PUT /api/secrets/vault/client` answers `409 SECRETS_VAULT_DISCONNECT_FIRST` while connected), and each owner reconnects.
+3. If **many owners** need it at once, the cause is on the Vault side: the client secret was rotated, the redirect URI changed (`GET /api/secrets/status` shows the exact `redirectUri` to register), or Vault's host allowlist no longer lists the console. Fix it in Vault, then update the deployment default (Administration → Saved logins for everyone) or each owner's client (**Disconnect** first: `PUT /api/secrets/vault/client` answers `409 SECRETS_VAULT_DISCONNECT_FIRST` while connected), and each owner reconnects.
 4. After it, the next run signs in again with no question. Reconnecting never needs the owner to retype anything.
 
 ### Rotate the store key
 
-Only for deployments with the built-in store (switched on in Administration → Secrets; its key `SECRETS_STORE_KEY` is in `infra/compose/.env`). The key wraps each owner's data key; rotation re-wraps the data keys and **does not re-encrypt the values**. Take a database backup first and keep the old key until you hold one made **after** step 5. The reference is [../secrets.md](../secrets.md#rotating-the-store-key).
+Only for deployments with the built-in store (switched on in Administration → Saved logins for everyone; its key `SECRETS_STORE_KEY` is in `infra/compose/.env`). The key wraps each owner's data key; rotation re-wraps the data keys and **does not re-encrypt the values**. Take a database backup first and keep the old key until you hold one made **after** step 5. The reference is [../secrets.md](../secrets.md#rotating-the-store-key).
 
 1. Generate the new key: `openssl rand -base64 32`. Keep the old one.
 2. In `infra/compose/.env` set `SECRETS_STORE_KEY=<new>` and add `SECRETS_STORE_KEY_PREVIOUS=<old>` (neither is in the env template). Recreate the API: `docker compose $F up -d api`. Everything keeps working: rows still wrapped under the old key are read with it.
@@ -324,7 +324,7 @@ How they work: [../connections.md](../connections.md) and [../deliveries.md](../
 
 ### A connection needs reconnecting
 
-What the owner sees: a bell and push notification **"Reconnect an account"**, the account listed at the top of Settings → Connections under **Needs reconnecting**, tasks and chats that fail with `CONNECTION_NEEDS_RECONNECT` (409, the label named), deliveries that fail with "the connection needs reconnecting", and mail triggers with the status `needs_reconnect`. Nothing falls back to another account. `hexactra connections list` shows the status of every connection of the signed-in owner.
+What the owner sees: a bell and push notification **"Reconnect an account"**, the account listed at the top of Settings → Accounts and tools under **Needs reconnecting**, tasks and chats that fail with `CONNECTION_NEEDS_RECONNECT` (409, the label named), deliveries that fail with "the connection needs reconnecting", and mail triggers with the status `needs_reconnect`. Nothing falls back to another account. `hexactra connections list` shows the status of every connection of the signed-in owner.
 
 1. **Read the reason** on the connection (`statusReason`, a code, never a provider message):
 
@@ -334,10 +334,10 @@ What the owner sees: a bell and push notification **"Reconnect an account"**, th
    | `NO_REFRESH_TOKEN` | The provider issued no refresh token | Reconnect; for Google tick every permission on the consent screen |
    | `TOKEN_STORE_FAILED` | A new refresh token could not be stored (the provider had retired the old one) | Check that `SECRETS_ENCRYPTION_KEY` is the key the credentials were written with and that the database accepts writes; then reconnect |
 
-2. **The owner reconnects**: Settings → Connections → **Reconnect** on the account. The provider's consent screen opens; they must come back **in the same browser within 10 minutes**. The return to `/settings/connections?connect=<outcome>` names a closed outcome: `connected`, `denied`, `expired`, `state_invalid` or `binding_invalid` (another browser or a stale link: start again), `exchange_failed`, `no_refresh_token`, `account_mismatch` (signed in as another account), `nothing_granted`, `provider_unavailable`, `limit` (25 connections per owner), and for Microsoft `admin_consent_required` (an administrator of the account's organization must approve the app once; the page shows the link to send).
+2. **The owner reconnects**: Settings → Accounts and tools → **Reconnect** on the account. The provider's consent screen opens; they must come back **in the same browser within 10 minutes**. The return to `/settings/connections?connect=<outcome>` names a closed outcome: `connected`, `denied`, `expired`, `state_invalid` or `binding_invalid` (another browser or a stale link: start again), `exchange_failed`, `no_refresh_token`, `account_mismatch` (signed in as another account), `nothing_granted`, `provider_unavailable`, `limit` (25 connections per owner), and for Microsoft `admin_consent_required` (an administrator of the account's organization must approve the app once; the page shows the link to send).
 3. **Many owners at once** is not a user problem. A refusal of the deployment's own app (`invalid_client`) does **not** make connections `needs_reconnect`: it answers `CONNECTION_UNAVAILABLE` (503) and changes no status, because it is the administrator's to fix. Look at the app: the Microsoft client secret expired (at most 24 months), the Google project went back to Testing, the redirect URI changed, or the provider is switched off or removed under Administration → Browser agent → Connections. Then [rotate the app's secret](#rotate-the-providers-app-secret).
 4. **After the reconnect.** Mail triggers start polling again by themselves (any good poll clears the status). A delivery that failed with the connection can be sent with **Retry** on the run. A delivery that was **switched off** because its connection was *removed* stays off: point it at a connection that exists and switch it on.
-5. A **paused** connection (Settings → Connections → Pause, or `hexactra connections pause`) is not an error: nothing uses it, mail triggers wait and say `connection_paused`, and the daily health job keeps its sign-in alive. Resume it.
+5. A **paused** connection (Settings → Accounts and tools → Pause, or `hexactra connections pause`) is not an error: nothing uses it, mail triggers wait and say `connection_paused`, and the daily health job keeps its sign-in alive. Resume it.
 
 The daily job `connections.health` (Administration → Jobs; 04:17 UTC, server-only) refreshes connections that were neither used nor refreshed in the last 20 hours and flags the ones that fail, so a token does not die of inactivity.
 
@@ -358,7 +358,7 @@ Start from the diagnostics, never from a guess: the report says at which stage i
 
 ### A connection will not complete (the owner approved everything and came back to an error)
 
-The owner passes the provider's consent screens, is returned to the console, and the Connections page shows a red banner. The banner names which way it failed (#670); the audit log says why. The callback is deliberately **not** in the nginx access log or the API request log, so the audit is the place to look.
+The owner passes the provider's consent screens, is returned to the console, and the Accounts and tools page shows a red banner. The banner names which way it failed (#670); the audit log says why. The callback is deliberately **not** in the nginx access log or the API request log, so the audit is the place to look.
 
 ```bash
 # The last ten connect events (closed values only: no code, state, token or provider text). Run on the host:
@@ -376,7 +376,7 @@ const { Client } = require("pg");
 docker logs --since 2h hexactra-api-1 2>&1 | grep -E 'connect failed|connection' | tail -20
 ```
 
-**A red banner but a `connection.created` row at the same moment** is not a failure: the provider's return was delivered twice at once (on a phone, the in-app browser and the app link), and the duplicate used to answer an error although the other had connected (#672). It no longer does (a repeat of a callback that claimed its flow answers the same outcome for two minutes, and the code is exchanged once). If you see it on an older build, reload the Connections page: the account is there.
+**A red banner but a `connection.created` row at the same moment** is not a failure: the provider's return was delivered twice at once (on a phone, the in-app browser and the app link), and the duplicate used to answer an error although the other had connected (#672). It no longer does (a repeat of a callback that claimed its flow answers the same outcome for two minutes, and the code is exchanged once). If you see it on an older build, reload the Accounts and tools page: the account is there.
 
 Read the `connection.connect_failed` row's `meta`:
 
@@ -426,7 +426,7 @@ A delivery's failure never changes the run's status. Where to look: the run page
    | Code | Meaning | What to do |
    |---|---|---|
    | `CONNECTION_NEEDS_RECONNECT`, `CONNECTION_PAUSED`, `CONNECTION_NOT_FOUND` | The account is the problem | [Reconnect](#a-connection-needs-reconnecting), resume, or point the delivery at another connection |
-   | `CAPABILITY_OFF`, `PERMISSION_MISSING` | The switch is off, or the account did not grant the permission | Switch the capability on (Settings → Connections); a missing permission starts an incremental consent |
+   | `CAPABILITY_OFF`, `PERMISSION_MISSING` | The switch is off, or the account did not grant the permission | Switch the capability on (Settings → Accounts and tools); a missing permission starts an incremental consent |
    | `NOT_FOUND` | The spreadsheet or folder is gone, or (Google) is not one the app created or the owner picked | Check the destination; with `drive.file` the app sees only files it made or the owner picked |
    | `NOT_SUPPORTED` | The provider cannot do it for this account type (for example an Excel row on a personal Microsoft account) | See the capability matrix in [../connections.md](../connections.md#what-each-kind-of-account-can-do) |
    | `RECIPIENT_NOT_CONFIRMED`, `RECIPIENT_UNSUBSCRIBED` | An address was not confirmed by the owner, or the recipient stopped the reports | The owner confirms the address again in the web app (that is the only thing that turns an unsubscribed recipient back on) |
@@ -463,7 +463,7 @@ The client id and secret of the Google and Microsoft apps are the **deployment's
 
 1. **At the provider**, create a new secret next to the old one: Microsoft Entra admin center, the app, Certificates and secrets, **New client secret** (copy the *value* at once: it is shown once). Google Cloud console, Google Auth Platform, Clients, the client, add a new secret. Keep the old one until step 4.
 2. **In the console**: Administration → Browser agent → Connections, the provider, paste the new secret and save (`PUT /api/connections/admin/apps/{provider}` with `clientSecret`; leaving it out keeps the stored one; it is write-only and never returned). It is the same credential-store row, so the next refresh uses it.
-3. **Check.** Settings → Connections and tools → **Test** on one account of that provider (one cheap read per switched-on capability); a deliveries test send or a mail trigger's **Test** also exercises it. The audit event `connection.app_saved` records the change with `secretSet` and no value.
+3. **Check.** Settings → Accounts and tools → **Test** on one account of that provider (one cheap read per switched-on capability); a deliveries test send or a mail trigger's **Test** also exercises it. The audit event `connection.app_saved` records the change with `secretSet` and no value.
 4. **Remove the old secret at the provider** once a connection has refreshed with the new one.
 5. **If the secret leaked**, rotate as above and then treat it like a stolen token ([security-connections.md, threat 7](../security-connections.md#7-a-stolen-refresh-token)): a refresh token is expected to need the secret to be used, which makes the old one worthless once it is deleted at the provider. That is the provider's behaviour as documented and is not verified here.
 6. **A changed client id, or a deleted app**, orphans every grant: every connection of that provider must be connected again by its owner. **Removing the app in the console** (`DELETE /api/connections/admin/apps/{provider}`) deletes the id and secret and switches the provider off; connected accounts stay but cannot refresh until an app is set again.
@@ -477,7 +477,7 @@ Administration → Doctor groups six lines under **Connections** and **Web searc
 | Line | Pass | Warn | Fail |
 |---|---|---|---|
 | `connections.google_app`, `connections.microsoft_app` | The provider is switched on and its app has a client id and secret (and its last app test passed); or it is off or not installed, and says so | The last app test warned or is older than 30 days; or, once app tests are installed (E50.11), the app was never tested | On and not configured, or the last app test failed: open the provider's card and read the failed stage |
-| `connections.accounts` | Active accounts, by provider | Accounts that need reconnecting, by provider. Each owner was notified once and reconnects on their Connections page | The check could not run (the API log says why) |
+| `connections.accounts` | Active accounts, by provider | Accounts that need reconnecting, by provider. Each owner was notified once and reconnects on their Accounts and tools page | The check could not run (the API log says why) |
 | `connections.health_job` | `connections.health` succeeded in the last 26 hours, or no connection was idle (the daily task enqueues it only when one is) | It has not run in 26 hours while idle connections wait: check the scheduler and Administration → Jobs; idle tokens may expire | Its last run failed: open it under Administration → Jobs |
 | `connections.mcp` | The deployment switch and the number of active servers | Servers whose status reason is `UNAVAILABLE` or `AUTH_REFUSED` or whose last stored diagnosis failed, and tools that changed and wait for the owner's review (switched off until then): each owner tests the server or reviews its tools | The check could not run |
 | `web_search.provider` | A provider answers with the deployment's key (or address, or AI) and its last deployment test passed; or search is off | No deployment key (users need their own; if user keys are not allowed, nobody can search), the last deployment test warned, is older than 30 days or missing, or more than 20% of yesterday's searches failed | A deployment key is set and its last deployment test failed |
@@ -486,7 +486,7 @@ The web search **Test** (`POST /api/web-search/admin/providers/{id}/diagnose`) u
 
 ### Web search stopped working
 
-What people see: the agent opens a search engine in the browser instead of searching; a chat says web search is not available; the Web search section of Connections and tools says why it is off; Doctor's `web_search.provider` line warns or fails. A run never fails because of it: the agent falls back to the browser. How it works: [../web-search.md](../web-search.md); what protects it: [../security-web-search.md](../security-web-search.md).
+What people see: the agent opens a search engine in the browser instead of searching; a chat says web search is not available; the Web search section of Accounts and tools says why it is off; Doctor's `web_search.provider` line warns or fails. A run never fails because of it: the agent falls back to the browser. How it works: [../web-search.md](../web-search.md); what protects it: [../security-web-search.md](../security-web-search.md).
 
 1. **Run the diagnostics first.** The owner presses **Test** on their Web search section (`POST /api/web-search/diagnose`, or `hexactra search test`); the administrator presses **Test** on a provider in Administration → Web search (`POST /api/web-search/admin/providers/{id}/diagnose`, or `hexactra search test --deployment --provider <id>`), which uses the deployment's key only. Each Test sends one real search of a fixed word and counts it. An administrator cannot read a user's report: ask the owner for the codes (they hold no key, query or content).
 2. **Read the first stage that is not `pass`** (every code and its remedy: [../web-search.md, Every code and its remedy](../web-search.md#every-code-and-its-remedy)):

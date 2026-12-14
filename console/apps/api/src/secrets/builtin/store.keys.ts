@@ -27,7 +27,7 @@ export class SecretsStoreConfigError extends Error {
 type Env = Record<string, string | undefined>;
 
 /**
- * DEPRECATED (#711): the old deployment switch. The store is switched on and off in Administration → Secrets (system
+ * DEPRECATED (#711): the old deployment switch. The store is switched on and off in Administration → Saved logins for everyone (system
  * setting `secrets.store.enabled`); this variable is read only as that setting's value while an administrator has never
  * set it, so a deployment that switched the store on this way keeps it on.
  */

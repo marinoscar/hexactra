@@ -92,7 +92,7 @@ describe('fabric-connect deploy step', () => {
   it('warns instead of failing the deploy when the connection cannot be made', async () => {
     const { ctx, lines } = fakeContext({ before: status({ state: 'missing' }), set: { exitCode: 1, stdout: status({ state: 'broken', error: 'refused' }) } });
     expect(await connectFabric(ctx)).toBe('failed');
-    expect(lines.join('\n')).toMatch(/Administration → Fabric connection/);
+    expect(lines.join('\n')).toMatch(/Administration → Browser fabric/);
   });
 
   it('skips a stack without the bundled fabric', async () => {

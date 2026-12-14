@@ -67,7 +67,7 @@ Details: the platform's [deploy-to-vps runbook, section 2.1](https://github.com/
 **The fabric connection is automatic.** The last step of `install` and `update` (`fabric-connect`) connects the console to the bundled fabric:
 - **Not connected yet** (or the bundled connection broke, e.g. after a volume restore): it mints an `hxs_` service token inside `fabric-control` and pipes it straight into the API, which stores it encrypted. The token appears in no command line, log or journal.
 - **Already connected**: it does nothing.
-- **Pointed at another fabric** in Administration → Fabric connection: it leaves that connection alone, even if that fabric is down.
+- **Pointed at another fabric** in Administration → Browser fabric: it leaves that connection alone, even if that fabric is down.
 
 If the step cannot connect, the deploy still succeeds and the journal shows a warning. Set the connection by hand (section 3), or run `deploy update` again. Check the result at **Administration → Doctor**: the `fabric.*` checks pass.
 
@@ -113,7 +113,7 @@ Edit `infra/compose/.env`:
 | `INITIAL_ADMIN_EMAIL` | Your email (first admin) |
 | `POSTGRES_HOST` | `db` with the bundled database (below) |
 | `HEXACTRA_FABRIC_OPERATOR_TOKEN` | `openssl rand -hex 32` |
-| `SECRETS_STORE_KEY` | `openssl rand -base64 32`, set once and backed up apart from the database: the built-in secrets store's key. The store itself is switched on in Administration → Secrets ([docs/secrets.md](../secrets.md)) |
+| `SECRETS_STORE_KEY` | `openssl rand -base64 32`, set once and backed up apart from the database: the built-in secrets store's key. The store itself is switched on in Administration → Saved logins for everyone ([docs/secrets.md](../secrets.md)) |
 | `COMPOSE_PROFILES` | `bundled-host` to run the bundled browser host, `none` to leave it off |
 | `HEXACTRA_MAX_BROWSERS` | Profiles open at once; about 600 MB each |
 
@@ -150,7 +150,7 @@ docker compose $F exec fabric-control hexactra-fabric --url http://127.0.0.1:878
 ```
 
 Then, signed in as admin:
-1. Open **Administration → Fabric connection**.
+1. Open **Administration → Browser fabric**.
 2. Set the URL to `http://fabric-control:8787` and paste the `hxs_…` token.
 3. Click **Test connection**.
 4. Open **Administration → Doctor**: the `fabric.*` checks must pass.

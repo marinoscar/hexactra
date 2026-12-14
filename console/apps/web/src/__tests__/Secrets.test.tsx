@@ -1,4 +1,4 @@
-// The Secrets pages (E37.4, #593): the provider card in each state (not connected, deployment default, connected,
+// The Saved logins pages (E37.4, #593): the provider card in each state (not connected, deployment default, connected,
 // needs reconnect, deployment off), connect and disconnect, the switches (the write switch starts a new consent),
 // what the agent can reach, the Activity list (uses and refusals, no value), permissions, and the administrator page.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

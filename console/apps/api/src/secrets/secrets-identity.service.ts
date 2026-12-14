@@ -1,4 +1,4 @@
-// What the owner saved as identity details, for the Secrets page (E37.6, #595): item names and field LABELS, read-only.
+// What the owner saved as identity details, for the Saved logins page (E37.6, #595): item names and field LABELS, read-only.
 //
 // The console asks the provider's identity lookup (`GET /identity`, labels and flags, never a value) with the owner's own access
 // token, only to show the list. Which sites each sensitive field is allowed on is the provider's: Vault's agent API does not

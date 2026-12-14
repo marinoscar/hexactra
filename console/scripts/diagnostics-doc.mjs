@@ -19,10 +19,10 @@ const END = '<!-- diagnostics-codes:end -->';
 
 const WHO = { owner: 'You (the owner)', admin: 'Your administrator' };
 const WHERE = {
-  settings: 'Connections and tools',
+  settings: 'Accounts and tools',
   admin: 'Administration',
   provider_console: "The provider's own console",
-  web_search: 'Connections and tools, Web search',
+  web_search: 'Accounts and tools, Web search',
 };
 
 /** One table cell: no line break, and a `|` escaped so it cannot end the cell. */

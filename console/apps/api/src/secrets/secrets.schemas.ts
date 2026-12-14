@@ -110,7 +110,7 @@ export class DefaultVaultClientViewResponseDto extends createZodDto(defaultVault
 export const storeStateSchema = z.object({
   keyConfigured: z.boolean().describe('Whether the deployment has a store key (SECRETS_STORE_KEY). The installer generates one; without it the store cannot be switched on.'),
   mounted: z.boolean().describe('Whether the store is loaded (a key, and the credential store and notifications slices).'),
-  enabled: z.boolean().describe('Whether the store is offered to owners now: mounted and switched on in Administration → Secrets (`secrets.store.enabled`).'),
+  enabled: z.boolean().describe('Whether the store is offered to owners now: mounted and switched on in Administration → Saved logins for everyone (`secrets.store.enabled`).'),
   keyId: z.string().nullable().describe("The key's public id (first 8 hex characters of a hash), or null when there is no usable key. Never the key."),
   legacyEnv: z.boolean().describe('The deprecated SECRETS_STORE_ENABLED=true is set: it decides while the switch was never set.'),
 });

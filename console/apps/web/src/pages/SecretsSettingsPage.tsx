@@ -775,7 +775,7 @@ export function SecretsSettingsPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Secrets" subtitle="Let the agent sign in with the logins in your own provider, without it ever seeing them." back={{ to: '/settings', label: 'Settings' }} />
+      <PageHeader title="Saved logins" subtitle="Let the agent sign in with the logins in your own provider, without it ever seeing them." back={{ to: '/settings', label: 'Settings' }} />
       <ErrorBanner error={loadError ?? action.error} onRetry={loadError ? () => void load() : undefined} onClose={loadError ? undefined : action.clearError} />
       {/* One polite live region: every outcome of a switch, connect or disconnect is announced here. */}
       <Box role="status" aria-live="polite" sx={{ mb: message ? 2 : 0 }}>

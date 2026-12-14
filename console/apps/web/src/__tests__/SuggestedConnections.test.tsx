@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import { SuggestedConnections } from '../components/SuggestedConnections';
 
-const item = (scope: 'task' | 'chat') => ({ connectionId: 'c1', label: 'Marin', provider: 'google', site: 'Google Mail', scope, fix: 'resume' as const, text: 'This used the browser for Google Mail. "Marin" is paused: resume it in Connections and tools to do this without the browser.' });
+const item = (scope: 'task' | 'chat') => ({ connectionId: 'c1', label: 'Marin', provider: 'google', site: 'Google Mail', scope, fix: 'resume' as const, text: 'This used the browser for Google Mail. "Marin" is paused: resume it in Accounts and tools to do this without the browser.' });
 
 describe('SuggestedConnections', () => {
-  it('says which switch to turn on and links to the Connections page, for a task or a chat', () => {
+  it('says which switch to turn on and links to the Accounts and tools page, for a task or a chat', () => {
     for (const scope of ['task', 'chat'] as const) {
       const { unmount } = render(<MemoryRouter><SuggestedConnections items={[item(scope)]} taskId="t-1" /></MemoryRouter>);
-      expect(screen.getByText(/"Marin" is paused: resume it in Connections and tools/)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Open Connections and tools' })).toHaveAttribute('href', '/settings/connections');
+      expect(screen.getByText(/"Marin" is paused: resume it in Accounts and tools/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open Accounts and tools' })).toHaveAttribute('href', '/settings/connections');
       unmount();
     }
   });

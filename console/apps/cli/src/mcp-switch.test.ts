@@ -61,7 +61,7 @@ describe('hexactra mcp status|enable|disable (#465)', () => {
     const calls = fakeApi({ 'GET /admin/mcp/status': STATUS });
     const out = await run('mcp', 'status');
     expect(calls).toEqual([{ method: 'GET', path: '/admin/mcp/status', body: undefined }]);
-    expect(out).toContain('External AI apps (OAuth): on');
+    expect(out).toContain('AI app limits (OAuth): on');
     expect(out).toContain('Personal access tokens over MCP: OFF');
     expect(out).toContain('Public HTTPS address: yes');
     expect(out).toContain('Connected apps: 3 (2 users); high-risk grants: 1');
@@ -77,7 +77,7 @@ describe('hexactra mcp status|enable|disable (#465)', () => {
 
   it('disable and enable patch the mcp namespace: OAuth apps by default, --pat, --all', async () => {
     const calls = fakeApi({ 'PATCH /system-settings': { version: 2 } });
-    expect(await run('mcp', 'disable')).toMatch(/External AI apps \(OAuth\): off\. It takes effect within a few seconds/);
+    expect(await run('mcp', 'disable')).toMatch(/AI app limits \(OAuth\): off\. It takes effect within a few seconds/);
     expect(await run('mcp', 'enable', '--pat')).toMatch(/Personal access tokens over MCP: on/);
     await run('mcp', 'disable', '--all');
     expect(calls.map((c) => c.body)).toEqual([{ mcp: { externalAppsEnabled: false } }, { mcp: { patMcpEnabled: true } }, { mcp: { externalAppsEnabled: false, patMcpEnabled: false } }]);

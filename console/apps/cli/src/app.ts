@@ -62,7 +62,7 @@ export const FABRIC_ENV_FRAGMENT = {
     // Whether the bundled browser host runs (#343): see bundledHostProfile.
     COMPOSE_PROFILES: { generate: 'bundled-host-profile', autoGenerate: true },
     HEXACTRA_FABRIC_OTLP_ENDPOINT: { allowBlank: true },
-    // The built-in secrets store (E37.5) is switched on in Administration → Secrets (#711), never in .env. Its key is the
+    // The built-in secrets store (E37.5) is switched on in Administration → Saved logins for everyone (#711), never in .env. Its key is the
     // one deployment secret it needs: generated without a question, like the operator token, and never replaced once set.
     // SECRETS_STORE_KEY_PREVIOUS (a rotation) stays a variable you add by hand. The callback address may stay blank.
     SECRETS_STORE_KEY: { secret: true, generate: 'base64-32', autoGenerate: true },

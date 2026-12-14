@@ -1,4 +1,4 @@
-// Web search settings (E50.5, #975; E50.14 #984 made the user's page a section of Connections and tools): the user's block (status and reason, own key write-only, the switch, a test search) and the
+// Web search settings (E50.5, #975; E50.14 #984 made the user's page a section of Accounts and tools): the user's block (status and reason, own key write-only, the switch, a test search) and the
 // administrator's page (switches, limits, the deployment key, usage).
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vitest';

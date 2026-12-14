@@ -27,7 +27,7 @@ export function runNotificationsOutcome(f: RunNotificationsFacts): DoctorCheckOu
     return {
       status: 'warn',
       detail: `"An agent needs you" over push in the last 24 h: ${counts}.`,
-      remedy: 'Each handoff step of a run export shows its notification per channel (`notified`). Re-enable notifications on the device (Settings → Notifications) and check Web Push in Administration → Notifications.',
+      remedy: 'Each handoff step of a run export shows its notification per channel (`notified`). Re-enable notifications on the device (Settings → Notifications) and check Web Push in Administration → Browser notifications.',
       data,
     };
   }

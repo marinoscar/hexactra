@@ -1,4 +1,4 @@
-// Settings → Android app (#301): any signed-in person downloads the app the
+// Settings → Get the Android app (#301): any signed-in person downloads the app the
 // console hosts, sees how to install it and its checksum; inside the app it
 // says whether an update is waiting; with nothing published it says so.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -107,7 +107,7 @@ describe('the Android app card and route', () => {
   });
 });
 
-describe('Text-message codes on Settings → Android app (#1458)', () => {
+describe('Text-message codes on Settings → Get the Android app (#1458)', () => {
   const PHONE = { id: '22222222-2222-4222-8222-222222222222', label: 'Samsung SM-F966U1 · Text-message codes', createdAt: '2026-12-06T09:53:00.000Z', lastUsedAt: null };
 
   it('is not shown without runs:read, and asks for nothing', async () => {

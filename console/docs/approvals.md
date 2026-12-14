@@ -140,4 +140,4 @@ How it matches (`approval-match.ts`, `saved-cards.spec.ts`): the same site, cate
 
 In a run (`saved-card-tools.ts`): a matching rule lets `pay_with_saved_card` type the card without a question, **but only for an attended run** (a chat), or a run of a task with `unattendedPayments: allow`, and never for an AI app run whose "confirm purchases" limit is on. The use is recorded (`approval_rule_uses`, audit `approval_rule.used`, the run's confirmed actions "by saved approval: Pay with Visa ending 4242 on shop.example.com"). The approval for a card, from the owner's answer or from a rule, also covers **the one pay click** of that charge; it does not apply after a payment that may already have happened.
 
-The Saved approvals page shows such a rule with the chip **Card payment**, its limit with the currency ("up to 100.00 USD"), and the Secrets page lists them under **Shops Hexactra remembers**.
+The Saved approvals page shows such a rule with the chip **Card payment**, its limit with the currency ("up to 100.00 USD"), and the Saved logins page lists them under **Shops Hexactra remembers**.

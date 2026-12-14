@@ -1,5 +1,5 @@
 // Identity details (E37.6, #595) in the web app: the sub-switch of saved logins on the task form and the reasons it is disabled,
-// the Secrets page's read-only list and its consent switch, the run page's "Filled from your saved details" line, a task parameter
+// the Saved logins page's read-only list and its consent switch, the run page's "Filled from your saved details" line, a task parameter
 // taken from a saved detail, and an AI app's limit.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';
@@ -43,7 +43,7 @@ describe('the words', () => {
   it('reads the grant, the fields and the outcomes of identity details in plain words', () => {
     expect(hasIdentityScopes(IDENTITY_SCOPES)).toBe(true);
     expect(hasIdentityScopes(['vault:identity_read'])).toBe(false);
-    expect(identityReason(status())).toMatch(/Allow .Let the agent fill identity details. on the Secrets page first/);
+    expect(identityReason(status())).toMatch(/Allow .Let the agent fill identity details. on the Saved logins page first/);
     expect(identityReason(status(IDENTITY_SCOPES))).toBeNull();
     expect(identityReason(null)).toMatch(/could not be checked/);
     expect(permissionWords(IDENTITY_SCOPES)).toEqual(['Find your logins', 'Type them for you', 'See which identity details you saved', 'Fill them into forms for you']);
@@ -145,7 +145,7 @@ function mountSecrets(scopes: string[], identity: IdentityListing, extra: Record
   return host;
 }
 
-describe('the Secrets page', () => {
+describe('the Saved logins page', () => {
   it('lists identity items by name with field labels and which are sensitive, read-only, linking to the provider; never a value', async () => {
     mountSecrets(IDENTITY_SCOPES, LISTING);
     const section = await screen.findByTestId('identity-section');
