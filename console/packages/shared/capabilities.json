@@ -187,7 +187,6 @@
         "none": "The TUI is for watching and answering; this is a table to read and a switch to set, so use the CLI or the web app"
       },
       "web": [
-        "/overview",
         "/tasks",
         "/tasks/:id"
       ]
@@ -1314,7 +1313,7 @@
     },
     {
       "id": "home.summary",
-      "description": "The Home page in one read: questions waiting, live runs, next firings, recent runs, the week and the machines",
+      "description": "One read of questions waiting, live runs, next firings, recent runs, the week and the machines; the web app reads its next firings for the Runs page's Scheduled next (the Overview page that showed all of it was removed, E63.2)",
       "rest": [
         "GET /api/home/summary"
       ],
@@ -1325,9 +1324,9 @@
         "none": "An agent reads each part with its own tool (runs_list, inbox_list, schedules_list, hosts_list); the summary is a page for a person"
       },
       "tui": {
-        "none": "The TUI opens on its own runs and inbox screens; the summary is the web app's first page"
+        "none": "The TUI opens on its own runs and inbox screens; the summary is a read for a page"
       },
-      "web": "/"
+      "web": "/runs"
     },
     {
       "id": "chats.manage",

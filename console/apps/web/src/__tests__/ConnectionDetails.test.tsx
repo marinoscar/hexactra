@@ -122,7 +122,7 @@ describe('Saved approvals for an account', () => {
   });
 });
 
-describe('Home needs you', () => {
+describe('An account that needs reconnecting (Runs and Inbox)', () => {
   it('says so when an account must be connected again, and is silent otherwise', async () => {
     const { NeedsReconnectBlock } = await import('../connections/NeedsReconnectBlock');
     const run = (list: Connection[], permissions = ['connections:read']) => {

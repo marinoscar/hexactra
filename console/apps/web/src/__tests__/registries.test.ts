@@ -76,8 +76,8 @@ describe('shell navigation', () => {
 
   it('keeps Fleet, Settings and Administration in the full table the user menu and the rail draw', () => {
     // The Knowledge Graph (E46.20) shows only while the `kgraph` feature is on (both switches), behind what GET /api/kgraph/procedures enforces.
-    // Files (E57.5, #1138) comes after the daily five (the phone's four and Overview), behind what GET /api/files enforces.
-    expect(NAVIGATION.destinations.slice(5).map((d) => d.key)).toEqual(['files', 'kgraph', 'fleet', 'settings', 'console']);
+    // Files (E57.5, #1138) comes after the daily four (the phone's bar; Overview was removed in E63.2), behind what GET /api/files enforces.
+    expect(NAVIGATION.destinations.slice(4).map((d) => d.key)).toEqual(['files', 'kgraph', 'fleet', 'settings', 'console']);
     const files = NAVIGATION.destinations.find((d) => d.key === 'files');
     expect([files?.path, files?.permission]).toEqual(['/files', 'files:read']);
     const kgraph = NAVIGATION.destinations.find((d) => d.key === 'kgraph');

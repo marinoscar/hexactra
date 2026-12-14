@@ -15,7 +15,7 @@ The console drives the **Hexactra Fabric**: the Rust control plane and its brows
 | Capability | Web | API | CLI / TUI | Permission |
 |---|---|---|---|---|
 | Fabric connection (URL and `hxs_` service token, stored encrypted; Doctor checks `fabric.*`) | Administration → Fabric connection | `GET/PUT/DELETE /api/fabric/connection`, `POST …/test` | `hexactra fabric show\|set URL --token-stdin\|test\|clear --yes` | `fabric_config:read` / `:write` |
-| Overview: what needs you, what is running, what runs next, what just happened, the week and the machines, in one request ([Overview](#overview)) | `/overview` | `GET /api/home/summary` | none: the CLI and TUI list each part on their own | any signed-in user; each block needs its own (`runs:read`, `tasks:read`, `fleet:read`) |
+| Scheduled next on Runs (the next firings; the Overview page was removed, [Where the Overview went](#where-the-overview-went)) | `/runs` | `GET /api/home/summary` | none: the CLI and TUI list each part on their own | any signed-in user; each block needs its own (`runs:read`, `tasks:read`, `fleet:read`) |
 | Tasks: saved goals with a profile, an agent policy (budgets and models), optional allowed sites, opt-in confirm-before-purchase ([Create a task](#create-a-task), [A task's page](#a-tasks-page)) | `/tasks`, `/tasks/new`, `/tasks/:id`, `/tasks/:id/edit` | `/api/tasks` | `hexactra tasks list\|create\|update\|run [--watch]\|pause\|resume\|delete` | `tasks:read` / `tasks:write` |
 | Agent policies: named, versioned bundles of model tiers, budgets (any of them unlimited), stall detection and context settings; four built-ins, a default per user, one per task, schedule or run ([Agent policies](#agent-policies)) | Settings → Browser agent → Agent policies; Administration → Browser agent | `/api/agent-policies` | `hexactra policies`; MCP `policies_*` and `policy_*` tools; SDK `hx.policies` | `agent_policies:read` / `:write` |
 | Runs: the AI goal runner (`browser.goal.run` job): steps, handoffs, Stop (the agent stops before its next action, within about two seconds: [docs/runs.md](docs/runs.md#stop-e381)), Pause and Resume (a held run keeps its browser and its budget: [docs/runs.md](docs/runs.md#pause-and-resume-e382)), crash safety (a restart continues the run and never repeats a step you confirmed: [docs/runs.md](docs/runs.md#crash-safety-e383)) and one OpenTelemetry trace per job ([operations runbook](docs/runbooks/operations.md#find-a-runs-trace-and-read-it)); the list is paged, filtered and searched on the server, with counts per status; finished runs can be deleted, one, many or everything a filter matches; every run keeps a masked trace (steps, questions and answers, guidance, key-moment screenshots) and exports as a JSON trace or a PDF report ([docs/runs.md](docs/runs.md#the-run-trace-epic-536)); a run can also keep an opt-in, unmasked video recording, owner-only, deleted after an admin-set period (30 days by default, or kept indefinitely) ([docs/recordings.md](docs/recordings.md)) | `/runs`, `/runs/:id` | `/api/runs`, `GET /api/runs/counts`, `POST /api/tasks/:id/runs`, `POST /api/runs/:id/cancel`, `POST /api/runs/:id/pause`, `POST /api/runs/:id/resume`, `DELETE /api/runs/:id`, `POST /api/runs/delete`, `GET /api/runs/:id/steps/:seq/screenshot`, `GET /api/runs/:id/export` | `hexactra runs list\|start\|show\|watch\|cancel\|pause\|resume\|delete [--older-than DAYS]\|export <id> [--pdf]` | `runs:read` / `runs:write` / `runs:delete` |
@@ -421,37 +421,25 @@ What each page of the web app is for and how to use it, from a phone, a tablet o
 | Page | What it is for |
 |---|---|
 | [Chat](#chat) (`/`, `/chat`) | The home: say what you want done and follow it in one thread. |
-| [Overview](#overview) (`/overview`) | What needs you, what is running, what runs next, what just happened. |
 | [Inbox](#inbox) (`/inbox`) | The questions your agents are waiting on. |
 | [Tasks](#tasks) (`/tasks`), [a task's page](#a-tasks-page), [the task form](#create-a-task) | What your agents do, and when: create, schedule, pause, run. |
 | [Schedules](#schedules) | The schedule editor inside the task form and the task's page. |
 | [Runs](#runs-find-filter-and-delete) (`/runs`) | Every run: find, filter, open, delete. |
 | [Run history](#run-history-and-retention) (Settings → Browser agent) | How long finished runs are kept. |
 
-Models, tiers and budgets are [agent policies](#agent-policies): these pages show a policy where you choose one (the task form's **Model and budget**, a schedule's **Policy override**, **Run with…**) and show what it cost (the lists' cost and stop reason, spend on a task's page and on the Overview). The routes behind the pages are in [docs/api-tasks-runs.md](docs/api-tasks-runs.md); what the CLI, the SDK and MCP can do with them is in its [client parity](docs/api-tasks-runs.md#client-parity) table. The screenshots in this chapter are the production build with sample data, at 1440 px and 390 px.
+Models, tiers and budgets are [agent policies](#agent-policies): these pages show a policy where you choose one (the task form's **Model and budget**, a schedule's **Policy override**, **Run with…**) and show what it cost (the lists' cost and stop reason, spend on a task's page). The routes behind the pages are in [docs/api-tasks-runs.md](docs/api-tasks-runs.md); what the CLI, the SDK and MCP can do with them is in its [client parity](docs/api-tasks-runs.md#client-parity) table. The screenshots in this chapter are the production build with sample data, at 1440 px and 390 px.
 
-### Overview
+### Where the Overview went
 
-`/overview` (the home page until #713, when chat became the home; a person without `chat:read` still gets it at `/`) answers, from one request (`GET /api/home/summary`): is an agent waiting for me, what is running, what will run next, how did the recent runs go, are my machines up. Its goal box starts a chat (**Ask**) for a person who may write chats, or a one-off run (**Run**) otherwise.
+The **Overview** page (`/overview`) was removed (E63.2, #1495): Runs, Inbox and Chat already showed most of it, and the owner did not use it. `/overview`, and `/` for a person without `chat:read`, now open [Runs](#runs-find-filter-and-delete). What only the Overview showed moved to pages opened daily:
 
-| On a desktop | On a phone |
-|---|---|
-| ![Home: Needs you, Running now, Quick start, Recent runs, Up next, This week, Machines, on a desktop](docs/images/home-desktop.png) | ![Home: Needs you, Running now, Quick start, Recent runs, Up next, This week, Machines, on a phone](docs/images/home-phone.png) |
+- **An account that must be connected again**: a warning with **Reconnect** at the top of Runs and of the Inbox.
+- **Up next** (the next firings): **Scheduled next** at the top of Runs, each task's name linking to [its page](#a-tasks-page).
+- **Health checks** that failed: a block at the top of Tasks, with what broke and the one thing to do.
+- **This week**: Runs → **Analytics** (`/runs/analytics`) gives the same and more. **Machines**: the Fleet page.
 
-- **Greeting** and one status sentence ("2 agents are running and 1 is waiting for you.", "Nothing is running. Next: Morning report in 3 h.", "All quiet.").
-- **Needs you** (only when a question is pending, always first): up to three questions, the ones that expire first, each with a countdown and an **Answer** link to the Inbox. A confirmation that is not high-risk can be approved or denied in place; a high-risk one, a secret and every other input go to the Inbox.
-- **Running now**: a card per live run with what it is doing, its step and time, its machine, and a budget bar ("62 % of budget": orange from the policy's warning threshold, red at 100 %, absent for an unlimited run). A run on a stronger tier than its policy starts on says so.
-- **Quick start** (with `runs:write`): a goal and **Run** (the default profile and policy), and a chip per task you ran most recently (the task's own policy). "More options" opens the Runs page with its **New run** dialog (profile, machine and policy).
-- **Up next**: the next five firings, with the schedule in words (a task's name opens [its page](#a-tasks-page)), and how many tasks are paused or failing (links to the Tasks list with that filter).
-- **Recent runs**: the eight most recently finished, with the stop reason, the duration and the cost.
-- **This week**: runs, success rate, failed and spend over the last seven days of your profile time zone, a stacked bar per day (the chart is loaded on demand), and how many runs a budget or a stall stopped.
-- **Machines**: how many are online, and each one's state in words.
+The route that fed the page, `GET /api/home/summary`, stays: the web app reads its next firings for Scheduled next, and the SDK exposes it ([docs/api-tasks-runs.md](docs/api-tasks-runs.md#home)).
 
-A new account sees a **Get started** card instead of the dashboard blocks until it has a machine, a task and a run: three steps, ticked from the data, each only if you may do it. "Create a task" opens the [task form](#create-a-task).
-
-The page reads the summary when it opens, when the window gets the focus, and every 10 seconds while the tab is visible (every 5 while an agent runs or waits for you). When a read fails, the last data stays on screen, dimmed, with when it was read and a Retry.
-
-The route behind it, `GET /api/home/summary`, is one read that never fails because a part is slow: what each block needs, its limits and what it never carries are in [docs/api-tasks-runs.md](docs/api-tasks-runs.md#home).
 ### Chat
 
 Chat is the home of the console: `/` opens a new chat (#713), and `/chat` lists them. Say what you want, and follow it in one thread. A chat needs `chat:read`; writing in one needs `chat:write`. The chat answers with **your default AI model**: Settings → AI Keys (`/settings/ai`) → *Default model*, chosen from the models an administrator enabled under Administration → AI Models. There is no per-feature model setting; with no default chosen and a single configured provider, that provider is used, otherwise the thread says no model is selected. (Task runs use their agent policy's model tiers instead.)
@@ -486,7 +474,7 @@ The same two screens in the other theme: [desktop, light](docs/images/chat-deskt
 
 ### Inbox
 
-**Inbox** (`/inbox`) is where an agent's questions wait for you. The number of pending questions is on the Inbox entry of the navigation (rail, bottom bar and user menu) and in the tab's title ("(2) Hexactra Console"), and the Overview lists the first three under **Needs you**. A notification about a question opens the Inbox with that question first; `/inbox/q/:id` shows one question on its own.
+**Inbox** (`/inbox`) is where an agent's questions wait for you. The number of pending questions is on the Inbox entry of the navigation (rail, bottom bar and user menu) and in the tab's title ("(2) Hexactra Console"). A notification about a question opens the Inbox with that question first; `/inbox/q/:id` shows one question on its own.
 
 | On a desktop | On a phone |
 |---|---|
@@ -679,7 +667,7 @@ What is stored is always a 5-field cron expression, so the CLI, the SDK and MCP 
 - **Every filter is in the URL** (`?view=failed&q=invoice&trigger=schedule&from=2026-11-01`), so a filtered view can be bookmarked or sent, and survives a reload. Active filters show as chips; **Clear all** removes them.
 - **Each run** shows its status (with the reason a failed run stopped), its **short title** on one line (E55.4; a run without one shows the start of its goal), task, trigger, steps, when it started, how long it took, its cost, and what a running one is doing right now. The list refreshes the live runs every 5 seconds while the tab is visible.
 - **The ⋮ menu of a run:** Open, Run again, Run again with… (another policy), Export PDF, Export JSON ([A run's page](#a-runs-page)), Cancel (a live run) and Delete (a finished run). "Run again" keeps the original policy only when it was chosen for that one run. For a run that carried out a step you confirmed (a payment, an order), "Run again" asks first, because it may do it twice ([docs/chat.md](docs/chat.md#after-a-step-you-confirmed)).
-- **New run** (top right) starts a one-off goal: the goal, the browser profile, the machine and the policy. `/runs?new=1` opens the page with this dialog (the Overview's "More options").
+- **New run** (top right) starts a one-off goal: the goal, the browser profile, the machine and the policy. `/runs?new=1` opens the page with this dialog.
 
 **Deleting runs** needs the `runs:delete` permission (contributors and organization administrators have it).
 
@@ -719,7 +707,7 @@ For code: the timeline is `RunTimeline` (`apps/web/src/components/RunTimeline.ts
 
 ### AI apps
 
-**Settings → AI apps** (`/settings/ai-apps`, `connected_apps:read`) lists ChatGPT, Claude and the other AI apps connected to your account with OAuth: what each may do (the scopes in words; the risky ones in warning colour), when it was connected and last used, its runs and spend over 30 days, and a **Paused** switch. An app's page has its limits (its default policy, the policies it may choose, the sites it may visit, runs at once, runs and spend per day, always ask before purchases), the runs it started, and **Disconnect**. Every run shows who started it (**Started by**: Console, CLI, Schedule, or the app by name), and the Runs page filters by it. The Overview links to the guide while no app is connected.
+**Settings → AI apps** (`/settings/ai-apps`, `connected_apps:read`) lists ChatGPT, Claude and the other AI apps connected to your account with OAuth: what each may do (the scopes in words; the risky ones in warning colour), when it was connected and last used, its runs and spend over 30 days, and a **Paused** switch. An app's page has its limits (its default policy, the policies it may choose, the sites it may visit, runs at once, runs and spend per day, always ask before purchases), the runs it started, and **Disconnect**. Every run shows who started it (**Started by**: Console, CLI, Schedule, or the app by name), and the Runs page filters by it.
 
 **Connect an AI app** (`/settings/ai-apps/connect`) first checks that an app can connect at all (sign-in for AI apps on, a public HTTPS address, the app's host allowed; each problem says who fixes it), then gives the console's MCP URL to copy and the steps for ChatGPT, Claude, Claude Code or another MCP client. Administrators cap every app, switch them all off at once, set the rate limits and the sensitive sites, and see every user's apps and their activity in **Administration → External AI apps**. An app's page has its **Activity** (every tool call, without what was typed or read) and **Ask me before its sensitive browser actions** (on by default). From the CLI: `hexactra apps list|show|pause|resume|disconnect|limits|check|activity`, `hexactra runs list --app <app>` and, for an administrator, `hexactra mcp status|disable|enable`. Details: [docs/mcp.md, Per-app limits](docs/mcp.md#per-app-limits) and [On the public internet](docs/mcp.md#on-the-public-internet-limits-kill-switch-approvals-audit). Putting the console on the internet for ChatGPT and Claude: [docs/runbooks/public-exposure.md](docs/runbooks/public-exposure.md); the threat model: [docs/security-hosted-clients.md](docs/security-hosted-clients.md).
 
@@ -768,7 +756,7 @@ Operators: [docs/runbooks/run-retention.md](docs/runbooks/run-retention.md). The
 
 ### On a phone, a tablet and a desktop
 
-Every page above works at any width, and none scrolls sideways. On a phone the bottom bar has **Chat, Tasks, Runs and Inbox** (Overview, Files, Fleet, Settings and Administration are in the user menu), tables are cards, a page's main action stays in reach, and filters fold behind a **Filters** button. The breakpoints, what is pinned where and how it is checked (`npm run ui:screens`) are in [Responsive rules](#responsive-rules).
+Every page above works at any width, and none scrolls sideways. On a phone the bottom bar has **Chat, Tasks, Runs and Inbox** (Files, Fleet, Settings and Administration are in the user menu), tables are cards, a page's main action stays in reach, and filters fold behind a **Filters** button. The breakpoints, what is pinned where and how it is checked (`npm run ui:screens`) are in [Responsive rules](#responsive-rules).
 
 ## Layout
 
@@ -815,7 +803,7 @@ Every page works on a phone, a tablet and a desktop. The breakpoints are MUI's a
 
 | Width | Navigation | Layout |
 |---|---|---|
-| below 600 px (`xs`) | The bottom bar: **Chat, Tasks, Runs, Inbox**. Overview, Files, Fleet, Settings and Administration are in the user menu (the avatar). | One column. Secondary actions fold into a menu; tap targets are at least 44 px. |
+| below 600 px (`xs`) | The bottom bar: **Chat, Tasks, Runs, Inbox**. Files, Fleet, Settings and Administration are in the user menu (the avatar). | One column. Secondary actions fold into a menu; tap targets are at least 44 px. |
 | 600 to 899 px (`sm`) | The rail, collapsed, with every destination. | One column. |
 | 900 to 1199 px (`md`) | The rail. | One column; a run's live frame is capped at 60% of the window height. |
 | 1200 px and up (`lg`) | The rail, expanded. | A live run is two panes: the browser on the left, status, budget and timeline on the right. |

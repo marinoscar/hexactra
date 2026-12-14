@@ -51,7 +51,7 @@ The per-endpoint reference is the OpenAPI document the API serves (`/api/docs`, 
 | `GET /tasks/:id/stats` | The task's run statistics for `days` (7 to 90, default 30) | `runs:read` | `200 { days, timezone, totals, avgDurationSeconds, p95DurationSeconds, avgSteps, avgCostPerSuccessUsd, series, stopReasons }` | `400 BAD_REQUEST`, `404 NOT_FOUND` |
 | `POST /schedules/preview` | What `{ cron, timezone?, count? }` means and when it fires next. Saves nothing | `tasks:read` | always `200`: `{ valid: true, cron, timezone, description, next, intervalSeconds }` or `{ valid: false, code, message }` | inside the answer: `INVALID_CRON`, `INVALID_TIMEZONE`, `CRON_TOO_FREQUENT` |
 | `GET /schedules/defaults` | The time zone a new schedule gets: `{ timezone, source }` | `tasks:read` | `200` | |
-| `GET /home/summary` | The Home page in one read | a sign-in; each block needs its own permission | `200 { generatedAt, timezone, needsYou, liveRuns, upcoming, recentRuns, week, fleet, counts }` | |
+| `GET /home/summary` | Questions, live runs, next firings, recent runs, the week and the machines in one read (the web app reads its next firings for Runs → Scheduled next) | a sign-in; each block needs its own permission | `200 { generatedAt, timezone, needsYou, liveRuns, upcoming, recentRuns, week, fleet, counts }` | |
 
 Changed, not new: `POST /schedules` takes `timezone` as optional (the [time zone rule](#the-time-zone-rule)), every schedule answer carries a `description` in words, and a task holds at most 10 schedules (`409 SCHEDULE_LIMIT`). `maxSteps`, `maxMinutes` and `model` on a task are deprecated: a run's limits and models come from its [agent policy](../README.md#agent-policies), and the web app never sends them.
 
