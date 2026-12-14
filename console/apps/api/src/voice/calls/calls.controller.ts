@@ -59,9 +59,10 @@ class TurnsQueryDto extends createZodDto(turnsQuerySchema) {}
 
 export const joinStateSchema = z.object({
   available: z.boolean().describe('Join is offered now'),
-  reason: z.enum(JOIN_REFUSALS).nullable().describe('Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, …'),
+  reason: z.enum(JOIN_REFUSALS).nullable().describe('Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_TRANSFER_UNAVAILABLE` (the call engine cannot transfer a call), `CALL_ALREADY_JOINED`, …'),
   joining: z.boolean().describe("The owner's phone is ringing"),
   joined: z.boolean().describe('The owner answered: the call is his'),
+  to: z.string().nullable().describe("The owner's transfer number, only its last 4 digits (`(•••) •••-1234`); null when none is set"),
 });
 export const liveCallSchema = z.object({
   live: z.boolean().describe('The call is under way (in this server)'),

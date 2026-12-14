@@ -218,7 +218,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
       openingLine: null,
       ownerName: u.transferNumber ? ((await c.join?.ownerName()) ?? null) : null,
     };
-    const join = new CallJoin(v, c, callId, { transferNumber: u.transferNumber, onOutOfBrief: brief.onOutOfBrief }, c.join);
+    const join = new CallJoin(v, c, callId, { transferNumber: u.transferNumber, onOutOfBrief: brief.onOutOfBrief, transfer: engine.capabilities.transfer }, c.join);
     const reported: Record<string, string> = {};
     let handle: CallHandle;
     try {

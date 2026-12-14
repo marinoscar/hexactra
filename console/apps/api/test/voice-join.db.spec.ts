@@ -121,7 +121,7 @@ describe('Join a call (E64.12)', () => {
     voice.engine.script(OPENING, 'open');
     const r = await runWithCall(owner, voice, statuses);
     expect(answers.other).toEqual({ status: 404, code: 'RUN_NOT_FOUND' });
-    expect(answers.live).toEqual({ status: 200, live: { live: true, join: { available: true, reason: null, joining: false, joined: false }, listen: true } });
+    expect(answers.live).toEqual({ status: 200, live: { live: true, join: { available: true, reason: null, joining: false, joined: false, to: '(•••) •••-0199' }, listen: true } });
     expect(answers.owner).toEqual({ status: 200, live: { status: 'transferring' } });
     expect(voice.engine.calls[0]!.joined).toEqual([OWNER_PHONE]);
     // The order of the call: transferring, then the end, transferred.
@@ -189,7 +189,7 @@ describe('Join a call (E64.12)', () => {
     const r = await runWithCall(owner, voice, statuses);
     expect(answers.status).toBe(409);
     expect(answers.code).toBe('CALL_NO_TRANSFER_NUMBER');
-    expect(answers.live).toEqual({ live: true, join: { available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false }, listen: true });
+    expect(answers.live).toEqual({ live: true, join: { available: false, reason: 'CALL_NO_TRANSFER_NUMBER', joining: false, joined: false, to: null }, listen: true });
     expect(voice.engine.calls[0]!.brief.transferNumber).toBeNull();
     expect(voice.engine.calls[0]!.brief.ownerName ?? null).toBeNull();
     expect(voice.engine.calls[0]!.joined).toEqual([]);

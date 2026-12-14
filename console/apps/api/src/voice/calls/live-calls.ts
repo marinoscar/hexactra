@@ -10,7 +10,10 @@ import { Injectable } from '@nestjs/common';
 import type { ListenAccess } from '../engine/call-engine-provider';
 import type { HangUpReason } from '../voice.events';
 
-/** Why Join is refused, as the route answers it (`calls.errors.ts`). */
+/**
+ * Why Join is refused, as the route answers it (`calls.errors.ts`). In `joinState()`, `CALL_TRANSFER_UNAVAILABLE` means the call engine
+ * cannot transfer a call at all (its `capabilities.transfer`): the run page then shows no Join (E64.18).
+ */
 export const JOIN_REFUSALS = ['CALL_NOT_LIVE', 'CALL_NO_TRANSFER_NUMBER', 'CALL_TRANSFER_UNAVAILABLE', 'CALL_ALREADY_JOINED'] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -25,6 +28,8 @@ export interface JoinState {
   joining: boolean;
   /** The owner answered: the call is his now. */
   joined: boolean;
+  /** The owner's transfer number, only its last 4 digits (`(•••) •••-1234`), for the run page's "We'll call you at …"; null without one. */
+  to: string | null;
 }
 
 /** One call under way, as the runner host registers it. */
