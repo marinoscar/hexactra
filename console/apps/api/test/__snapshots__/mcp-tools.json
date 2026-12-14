@@ -57,7 +57,7 @@
       "openWorldHint": false
     },
     "inputSchema": "2773ce7b46a05a21",
-    "outputSchema": "99504c9cc89ddea7"
+    "outputSchema": "4fd163b5ccebe202"
   },
   {
     "name": "run_cancel",
@@ -117,7 +117,7 @@
       "openWorldHint": false
     },
     "inputSchema": "50c568c511c93b3c",
-    "outputSchema": "261279926cec1ca6"
+    "outputSchema": "f6a3164295dfd239"
   },
   {
     "name": "run_diagnostics",

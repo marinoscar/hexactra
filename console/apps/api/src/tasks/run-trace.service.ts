@@ -16,6 +16,7 @@
 import { Transform, type Readable } from 'node:stream';
 import { HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional, PayloadTooLargeException } from '@nestjs/common';
 import { resolveApiVersion } from '@marinoscar/platform-api/host';
+import type { Prisma } from '@prisma/client';
 import type { PatternHits, PatternId } from '@app/shared/sensitive-patterns';
 
 import { FabricClient } from '../fabric/fabric.client';
@@ -28,6 +29,7 @@ import { diagnoseRun } from '../run-insights/run-diagnostics';
 import { maskFinding } from '../run-insights/run-insights.service';
 import { readConfirmedActions } from '../runner/confirmed-actions';
 import { PrismaService } from '../prisma/prisma.service';
+import type { CallOutcome, CallSpeaker, CallStatus } from '../voice/calls/calls.types';
 import { maskValue, SENSITIVE_PATTERNS_VERSION } from './mask';
 import { outputsView } from './task-outputs';
 import { buildReportDefinition, renderPdf, type ReportPaper } from './run-report.pdf';
@@ -40,6 +42,7 @@ import {
   RUN_EXPORT_MAX_BYTES,
   RUN_EXPORT_RATE_LIMIT,
   RUN_TRACE_FORMAT_VERSION,
+  RUN_TRACE_MAX_CALL_TURNS,
   RUN_TRACE_MAX_CHAT,
   RUN_TRACE_TYPE,
   type RunExportScreenshots,
@@ -103,6 +106,54 @@ export function tiersUsed(start: Tier | null, steps: { kind: string; args: unkno
     if (typeof to === 'string' && (TIERS as readonly string[]).includes(to) && !out.includes(to as Tier)) out.push(to as Tier);
   }
   return out;
+}
+
+type TraceCallRow = {
+  id: string;
+  stepSeq: number;
+  toMasked: string;
+  language: string;
+  status: string;
+  outcome: string | null;
+  startedAt: Date;
+  answeredAt: Date | null;
+  endedAt: Date | null;
+  talkSeconds: number;
+  holdSeconds: number;
+  costUsd: Prisma.Decimal;
+  costKnown: boolean;
+  summary: string | null;
+  reported: Prisma.JsonValue;
+  joinedByOwner: boolean;
+  recorded: boolean;
+  _count: { turns: number };
+  turns: { seq: number; speaker: string; text: string; at: Date }[];
+};
+
+/** A call as the file holds it (E64.17): the stored, masked row and its turns. The audio and the number's hash are never read. */
+function callView(c: TraceCallRow): NonNullable<RunTrace['calls']>[number] {
+  const reported = c.reported && typeof c.reported === 'object' && !Array.isArray(c.reported) ? Object.fromEntries(Object.entries(c.reported).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  return {
+    id: c.id,
+    stepSeq: c.stepSeq,
+    toMasked: c.toMasked,
+    language: c.language,
+    status: c.status as CallStatus,
+    outcome: (c.outcome as CallOutcome | null) ?? null,
+    startedAt: c.startedAt.toISOString(),
+    answeredAt: iso(c.answeredAt),
+    endedAt: iso(c.endedAt),
+    talkSeconds: c.talkSeconds,
+    holdSeconds: c.holdSeconds,
+    costUsd: Number(c.costUsd),
+    costKnown: c.costKnown,
+    summary: c.summary,
+    reported,
+    joinedByOwner: c.joinedByOwner,
+    recorded: c.recorded,
+    turns: c.turns.map((t) => ({ seq: t.seq, speaker: t.speaker as CallSpeaker, text: t.text, at: t.at.toISOString() })),
+    turnsOmitted: Math.max(0, c._count.turns - c.turns.length),
+  };
 }
 
 @Injectable()
@@ -183,6 +234,31 @@ export class RunTraceService {
             screenshotMasked: true,
             screenshotNote: true,
             question: { select: STEP_QUESTION_SELECT },
+          },
+        },
+        // The run's phone calls (E64.17) and their call transcripts, stored masked. Never the number's hash, never the audio (`recording`).
+        calls: {
+          orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            stepSeq: true,
+            toMasked: true,
+            language: true,
+            status: true,
+            outcome: true,
+            startedAt: true,
+            answeredAt: true,
+            endedAt: true,
+            talkSeconds: true,
+            holdSeconds: true,
+            costUsd: true,
+            costKnown: true,
+            summary: true,
+            reported: true,
+            joinedByOwner: true,
+            recorded: true,
+            _count: { select: { turns: true } },
+            turns: { orderBy: { seq: 'asc' }, take: RUN_TRACE_MAX_CALL_TURNS, select: { seq: true, speaker: true, text: true, at: true } },
           },
         },
         conversation: { select: { messages: { orderBy: { seq: 'desc' }, take: RUN_TRACE_MAX_CHAT, select: { seq: true, role: true, kind: true, text: true, createdAt: true } } } },
@@ -279,6 +355,8 @@ export class RunTraceService {
       timing: runTiming(run, run.steps, tiersByModel(snapshot), now.getTime()),
       steps,
       findings: this.findings(run, snapshot, now),
+      // Only with a call: a run without one writes the file it always has.
+      ...(run.calls.length ? { calls: run.calls.map(callView) } : {}),
       chat: (run.conversation?.messages ?? [])
         .slice()
         .reverse()

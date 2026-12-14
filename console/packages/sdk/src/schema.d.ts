@@ -24207,6 +24207,8 @@ export interface components {
             finishedAt: string | null;
             /** @description The run's task name; null for a run without a task (ad-hoc, external) or whose task was deleted */
             taskName: string | null;
+            /** @description How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`. */
+            callCount: number;
         };
         RunPageResponseDto: {
             items: {
@@ -24523,6 +24525,8 @@ export interface components {
                 finishedAt: string | null;
                 /** @description The run's task name; null for a run without a task (ad-hoc, external) or whose task was deleted */
                 taskName: string | null;
+                /** @description How many phone calls the run placed (E64.17); the calls themselves are on `GET /runs/{id}/calls`. */
+                callCount: number;
             }[];
             /** @description Pass it as `cursor` to read the next page; null on the last page. Opaque: do not parse or build it. */
             nextCursor: string | null;
@@ -24983,6 +24987,47 @@ export interface components {
                 evidence: {
                     [key: string]: string | number | boolean | number[];
                 };
+            }[];
+            /** @description The phone calls the run placed (E64.17), oldest first, with their masked call transcripts; never audio or a link to it, never the full number. Absent for a run without a call */
+            calls?: {
+                id: string;
+                /** @description The run step that placed the call */
+                stepSeq: number;
+                /** @description The number called, only its last 4 digits */
+                toMasked: string;
+                language: string;
+                /** @enum {string} */
+                status: "dialing" | "ringing" | "answered" | "menu" | "on_hold" | "talking" | "voicemail" | "transferring" | "ended";
+                /** @description Null until the call ended. `unknown`: the call may or may not have gone through */
+                outcome: ("completed" | "no_answer" | "busy" | "voicemail" | "failed" | "transferred" | "stopped" | "unknown") | null;
+                /** @description ISO 8601 timestamp */
+                startedAt: string;
+                answeredAt: string | null;
+                endedAt: string | null;
+                talkSeconds: number;
+                holdSeconds: number;
+                /** @description Also counted in the run's cost; a lower bound while costKnown is false */
+                costUsd: number;
+                costKnown: boolean;
+                summary: string | null;
+                reported: {
+                    [key: string]: string;
+                };
+                /** @description The owner joined the call; nothing the people said after that point is in the transcript */
+                joinedByOwner: boolean;
+                /** @description The owner switched recording on for the call. The audio is never in this file */
+                recorded: boolean;
+                /** @description The call transcript, in order, masked before it was stored (and again here) */
+                turns: {
+                    seq: number;
+                    /** @enum {string} */
+                    speaker: "agent" | "other" | "owner" | "system";
+                    text: string;
+                    /** @description ISO 8601 timestamp */
+                    at: string;
+                }[];
+                /** @description Turns left out after the first 2000 */
+                turnsOmitted: number;
             }[];
             /** @description The messages of the run's conversation (a chat run); empty for any other run */
             chat: {

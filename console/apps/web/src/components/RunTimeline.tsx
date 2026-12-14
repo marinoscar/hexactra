@@ -16,6 +16,7 @@ import type { RunStep } from '../types/runs';
 import { ConnectionStepBody, isConnectionStep } from './connectionSteps';
 import { isWebStep, webCountWords, webStepLine } from './webSteps';
 import { RunPictures, StepThumbnail } from './RunPictures';
+import { callAnchor } from './runCalls';
 import { routingRow } from './runRouting';
 import { formatStepDuration, groupSteps, type TimelineOrder, type TimelineStep } from './runTimeline';
 import { answerLine, formAnswerLines, guidanceText, isAnswerStep, isGuidanceStep, isQuestionStep, questionKindLabel } from './runTrace';
@@ -77,8 +78,33 @@ interface TraceContextValue {
   /** The answer step's time, by question id: the fallback for an answer without `answeredAt`. */
   answeredAt: ReadonlyMap<string, string>;
   fromChat: boolean;
+  /** The call each `phone_call` step placed (E64.17), by step seq: the row links to its card. */
+  calls: ReadonlyMap<number, string>;
 }
-const TraceContext = createContext<TraceContextValue>({ confirmed: new Set(), answeredAt: new Map(), fromChat: false });
+const TraceContext = createContext<TraceContextValue>({ confirmed: new Set(), answeredAt: new Map(), fromChat: false, calls: new Map() });
+
+/** "Call details": the `phone_call` step's link to its card on the same page (E64.17). */
+function CallLink({ callId }: { callId: string }) {
+  const id = callAnchor(callId);
+  return (
+    <Link
+      href={`#${id}`}
+      underline="hover"
+      variant="body2"
+      data-testid="step-call-link"
+      onClick={(e) => {
+        const card = document.getElementById(id);
+        if (!card) return;
+        e.preventDefault();
+        window.history.replaceState(window.history.state, '', `#${id}`);
+        card.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      }}
+      sx={{ display: 'inline-block', mt: 0.25 }}
+    >
+      Call details
+    </Link>
+  );
+}
 
 /** A link to a pending question's card, a router link inside the app. */
 function QuestionLink({ id, children }: { id: string; children: ReactNode }) {
@@ -136,7 +162,9 @@ export function approvalRuleOf(step: Pick<RunTimelineStep, 'args'>): string | nu
 }
 
 function StepRow({ step, repeats, nested }: { step: RunTimelineStep; repeats: number; nested?: boolean }) {
-  const confirmed = useContext(TraceContext).confirmed.has(step.seq);
+  const trace = useContext(TraceContext);
+  const confirmed = trace.confirmed.has(step.seq);
+  const callId = trace.calls.get(step.seq);
   const ruleId = approvalRuleOf(step);
   const routing = routingRow(step);
   if (routing) return <RoutingStepRow step={step} label={routing.label} direction={routing.direction} />;
@@ -178,6 +206,7 @@ function StepRow({ step, repeats, nested }: { step: RunTimelineStep; repeats: nu
             sx={{ m: 0 }}
           />
         )}
+        {callId && <CallLink callId={callId} />}
         <StepThumbnail step={{ seq: step.seq, hasScreenshot: step.hasScreenshot, screenshotMoment: step.screenshotMoment ?? null, screenshotMasked: step.screenshotMasked ?? null }} />
       </Box>
       {confirmed && <Chip size="small" color="warning" variant="outlined" label="Confirmed by you" data-testid={`confirmed-${step.seq}`} sx={{ ml: 1, mt: 0.5, flexShrink: 0 }} />}
@@ -236,7 +265,11 @@ export interface RunTimelineProps {
   runId?: string;
   /** A chat's run: an answer given in the console reads "from the chat". */
   fromChat?: boolean;
+  /** The call each `phone_call` step placed (E64.17, `callsByStep`): those rows link to the call's card. */
+  callSteps?: ReadonlyMap<number, string>;
 }
+
+const NO_CALLS: ReadonlyMap<number, string> = new Map();
 
 /**
  * The run's steps, readable (#380): newest first while the run is live (a
@@ -245,14 +278,14 @@ export interface RunTimelineProps {
  * with its answer, the owner's guidance, the key-moment pictures with a
  * lightbox, and a "Pictures" filter.
  */
-export function RunTimeline({ steps, live, confirmedSeqs = [], runId, fromChat = false }: RunTimelineProps) {
+export function RunTimeline({ steps, live, confirmedSeqs = [], runId, fromChat = false, callSteps = NO_CALLS }: RunTimelineProps) {
   const confirmed = useMemo(() => new Set(confirmedSeqs), [confirmedSeqs]);
   const answeredAt = useMemo(() => {
     const m = new Map<string, string>();
     for (const s of steps) if (isAnswerStep(s) && s.questionId && s.createdAt) m.set(s.questionId, s.createdAt);
     return m;
   }, [steps]);
-  const trace = useMemo(() => ({ confirmed, answeredAt, fromChat }), [confirmed, answeredAt, fromChat]);
+  const trace = useMemo(() => ({ confirmed, answeredAt, fromChat, calls: callSteps }), [confirmed, answeredAt, fromChat, callSteps]);
   const [chosen, setChosen] = useState<TimelineOrder | null>(savedOrder);
   const [picturesOnly, setPicturesOnly] = useState(false);
   const order: TimelineOrder = chosen ?? (live ? 'newest' : 'oldest');

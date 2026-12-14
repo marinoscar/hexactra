@@ -16,6 +16,7 @@ export const runExportOutputSchema = runTraceSchema.extend({
       reasoningDropped: z.boolean().describe("Every step's `reasoning` was set to null (dropped first)"),
       stepsOmitted: z.number().int().describe('How many of the oldest steps were left out (dropped next)'),
       chatOmitted: z.number().int().describe('How many of the oldest chat messages were left out (dropped last, only once every step is gone)'),
+      callTurnsDropped: z.boolean().optional().describe("Every call's transcript turns were left out, with `reasoning` (counted in each call's `turnsOmitted`); absent for a run without a call"),
     })
     .describe('What was left out to fit; false and 0 when nothing was'),
   untrusted: z.boolean().optional().describe('Set: the trace holds text from web pages (step summaries, the result)'),
@@ -53,12 +54,15 @@ export function fitRunTrace(trace: RunTrace, maxChars: number): RunExportOutput 
   const out: RunExportOutput = { ...trace, steps, truncated: false, truncation: { reasoningDropped: false, stepsOmitted: 0, chatOmitted: 0 } };
   if (sizeOf(out) <= max) return out;
   const bare = steps.map((s) => ({ ...s, reasoning: null }));
+  // A call's transcript goes with the reasoning (E64.17): the call's row, summary and reported facts stay.
+  const calls = trace.calls?.map((c) => ({ ...c, turns: [], turnsOmitted: c.turnsOmitted + c.turns.length }));
   const cut = (stepsOmitted: number, chatOmitted = 0): RunExportOutput => ({
     ...out,
     steps: bare.slice(stepsOmitted),
+    ...(calls ? { calls } : {}),
     chat: trace.chat.slice(chatOmitted),
     truncated: true,
-    truncation: { reasoningDropped: true, stepsOmitted, chatOmitted },
+    truncation: { reasoningDropped: true, stepsOmitted, chatOmitted, ...(calls ? { callTurnsDropped: true } : {}) },
   });
   const fits = (v: RunExportOutput) => sizeOf(v) <= max;
   if (fits(cut(0))) return cut(0);
@@ -69,5 +73,5 @@ export function fitRunTrace(trace: RunTrace, maxChars: number): RunExportOutput 
 
 /** Whether the trace holds page-derived text (MCP rule 4: the result is marked untrusted). */
 export function traceHasPageText(t: RunTrace): boolean {
-  return Boolean(t.run.result || t.run.error || t.steps.length || t.chat.length);
+  return Boolean(t.run.result || t.run.error || t.steps.length || t.chat.length || t.calls?.length);
 }

@@ -45,7 +45,7 @@
 //
 // TO ADD A PAGE: append one line to ROUTES. `{task}`, `{liveRun}`,
 // `{finishedRun}`, `{chatRun}`, `{traceRun}`, `{pausedRun}`, `{pausedChat}`, `{host}`, `{question}`, `{policy}`, `{group}`, `{chat}`, `{app}`,
-// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924), `{saveSignInQuestion}` (mock only, E37.16) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
+// `{paramTask}`, `{formQuestion}` and `{paramRun}` (mock only, #556), `{fileTask}` (mock only, #1140), `{outputsTask}` and `{outputsRun}` (mock only, E39.5), `{carTask}` and `{carRun}` (mock only, E39.10), `{callRun}` (mock only, E64.17), `{builder}` (mock only, E42.4), `{saveLoginQuestion}` (mock only, E37.4b), `{scanQuestion}` (mock only, #924), `{saveSignInQuestion}` (mock only, E37.16) and `{benchmark}`, `{liveBenchmark}`, `{baselineBenchmark}` (E44.5), `{signinWaiting}` and `{signinDone}` (mock only, E48.4; also the queue summary of E48.6), `{improvement}` (mock only, E52.9) are filled
 // in from the account (or the fixtures). The enabled slices' routes are read
 // from apps/web/src/slices/<id>.tsx, so a new slice page needs nothing here.
 // A route's options may carry `action: async (page) => …`, run once the page
@@ -106,6 +106,17 @@ async function showFiles(page) {
   await block.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.getElementById('files')?.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
+}
+
+/** A route action (E64.17): bring the run page's calls into view; `open` presses "Show all" on the long transcript first. */
+function showCalls(open) {
+  return async (page) => {
+    const panel = page.locator('[data-testid="run-calls"]');
+    await panel.waitFor({ timeout: 5_000 });
+    if (open) await page.getByRole('button', { name: /^Show all \d+ turns$/ }).first().click({ timeout: 5_000 });
+    await panel.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+  };
 }
 
 /** A route action (#1138): give the page's file picker these files (a name and a size in bytes), then let the uploads settle. */
@@ -431,6 +442,9 @@ export const ROUTES = [
   ['task-edit-add-delivery-menu', '/tasks/{carTask}/edit', { viewport: true, action: openAddMenu }],
   ['task-connections-detail', '/tasks/{carTask}'],
   ['run-connections', '/runs/{carRun}'],
+  // Phone calls (E64.17): the Call panel after two calls (a long transcript passed to the owner, an unknown outcome), collapsed and opened.
+  ['run-calls', '/runs/{callRun}', { mockOnly: true, action: showCalls(false) }],
+  ['run-calls-transcript', '/runs/{callRun}', { mockOnly: true, action: showCalls(true) }],
   ['settings-connections-details', '/settings/connections', { action: openConnectionDetails }],
   // The Knowledge Graph (E46.20, #794): the page's tabs, a procedure, a version's diff, the settings cards' pages. The task page
   // (`task-detail`), a finished run (`run-finished`) and the Inbox (`inbox`) show its control, panel and review card in the mock.
