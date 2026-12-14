@@ -1,5 +1,7 @@
 # The console as an MCP server
 
+**Handing a goal to Hexactra from an AI assistant is a main way to use it.** Hexactra acts as you: from ChatGPT, Claude or any MCP client you give it a job in a sentence (`run_goal`), and it does the job with your browser, your accounts, your files and web search, then hands the result back; the console shows and controls that run like any other. The rest of this page is the protocol.
+
 Any MCP client (an agent framework, an IDE assistant, a script) can use Hexactra through the console. It can hand Hexactra a goal, or drive a browser itself. Every call goes through the console's REST API **as the authenticated user**, so the same permissions, policies, redaction and run recording apply. The user sees each run in the console, can stop it, and answers its requests in the Inbox.
 
 ## Connect
