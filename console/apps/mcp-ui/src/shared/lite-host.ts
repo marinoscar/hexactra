@@ -2,10 +2,10 @@
 // widget exchanges with its host over `postMessage`, as the MCP Apps
 // specification (2026-01-26) defines them and the SDK's `App` sends them.
 //
-// Why not the SDK's `App`, as the run card uses: the SDK brings the MCP
-// client's protocol layer and zod with it, 238 KB minified before a widget
-// has a line of its own, and the question and tasks cards have 250 KB each
-// (docs/mcp-apps.md, "The bundle"). A view needs only this:
+// Why not the SDK's `App` (the run card used it until #1543): the SDK brings
+// the MCP client's protocol layer and zod with it, 238 KB minified before a
+// widget has a line of its own, and each card has 250 KB (docs/mcp-apps.md,
+// "The bundle"). A view needs only this:
 //
 //   view -> host  ui/initialize (request), ui/notifications/initialized,
 //                 tools/call, ui/message, ui/open-link (requests),
