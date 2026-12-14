@@ -54,10 +54,11 @@ export interface CallBrief {
  */
 export interface InCallHooks {
   /**
-   * `send_dtmf_secret(label)`: the saved value for a label the brief lists, as keypad digits (0-9 * #, at most 32), or null to refuse.
+   * `send_dtmf_secret(label)`: the saved value for a label the brief lists, as keypad digits (0-9 * #, at most 32), or null to refuse,
+   * or `not_keypad` when the saved value is not only digits (E64.11: the worker tells the model it cannot be entered by keypad).
    * The engine sends it to the worker over one request and wipes it; it never enters an event, a step or a log.
    */
-  releaseSecret?(label: string, signal: AbortSignal): Promise<SecretBytes | null>;
+  releaseSecret?(label: string, signal: AbortSignal): Promise<SecretBytes | null | 'not_keypad'>;
   /** `transfer_to_owner(reason)`: the model asks for the owner. The console decides and calls `CallHandle.join`. */
   transferRequested?(reason: string): void;
   /** `report(key, value)`: a fact for the result (`confirmation_number`). The value is what was heard: data, masked before storage. */

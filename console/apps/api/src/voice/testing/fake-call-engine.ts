@@ -10,9 +10,24 @@ import { VoiceError, type VoiceErrorCode } from '../voice.errors';
 import type { DiagnosticStage } from '../voice.provider';
 import { E164_PATTERN } from '../telephony/telephony-provider';
 
+/**
+ * A step of a script that is not an event: what the in-call model does through the console's hooks (E64.11). `fake_secret` is the model
+ * calling `send_dtmf_secret(label)`: the fake asks `releaseSecret`, "sends the tones" (keeps nothing of the value: its length only) and
+ * wipes it, as the worker does. It does NOT scrub later turns: the console's own second pass is what a test proves. `fake_report` is
+ * `report(key, value)`.
+ */
+export type FakeCallStep = CallEvent | { type: 'fake_secret'; label: string } | { type: 'fake_report'; key: string; value: string } | { type: 'fake_transfer'; reason: string };
+
 export interface FakeCallScript {
-  events: readonly CallEvent[];
+  events: readonly FakeCallStep[];
   end: 'open' | 'drop';
+}
+
+/** What a `fake_secret` step got: `entered` (with how many digits), `refused` or `not_keypad`. Never the value. */
+export interface FakeSecretAnswer {
+  label: string;
+  outcome: 'entered' | 'refused' | 'not_keypad';
+  digits: number;
 }
 
 /** What the fake saw of one placed call (test memory). */
@@ -22,6 +37,7 @@ export interface FakePlacedCall {
   voiceModel: string;
   hungUp: HangUpReason | null;
   joined: string[];
+  secrets: FakeSecretAnswer[];
 }
 
 const at = () => new Date().toISOString();
@@ -44,7 +60,7 @@ export class FakeCallEngine implements CallEngineProvider {
   }
 
   /** The next placed call emits `events`, then stays open (`'open'`) or drops (`'drop'`). */
-  script(events: readonly CallEvent[], end: 'open' | 'drop' = 'open'): this {
+  script(events: readonly FakeCallStep[], end: 'open' | 'drop' = 'open'): this {
     this.scripts.push({ events: [...events], end });
     return this;
   }
@@ -62,7 +78,8 @@ export class FakeCallEngine implements CallEngineProvider {
     const fail = this.failures.shift();
     if (fail) throw new VoiceError(fail);
     const script = this.scripts.shift() ?? { events: [{ type: 'status', status: 'dialing', at: at() }, { type: 'status', status: 'ringing', at: at() }], end: 'open' };
-    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [] };
+    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [], secrets: [] };
+    const reported: Record<string, string> = {};
     this.calls.push(call);
 
     let wake: (() => void) | null = null;
@@ -79,6 +96,24 @@ export class FakeCallEngine implements CallEngineProvider {
         for (const ev of script.events) {
           if (call.hungUp) break;
           await Promise.resolve();
+          if (ev.type === 'fake_secret') {
+            const value = (await deps.inCall?.releaseSecret?.(ev.label, deps.signal)) ?? null;
+            if (value === 'not_keypad' || value === null) call.secrets.push({ label: ev.label, outcome: value ?? 'refused', digits: 0 });
+            else {
+              call.secrets.push({ label: ev.label, outcome: 'entered', digits: value.expose((b) => b.length) });
+              value.wipe();
+            }
+            continue;
+          }
+          if (ev.type === 'fake_report') {
+            reported[ev.key] = ev.value;
+            deps.inCall?.reported?.(ev.key, ev.value);
+            continue;
+          }
+          if (ev.type === 'fake_transfer') {
+            deps.inCall?.transferRequested?.(ev.reason);
+            continue;
+          }
           yield ev;
         }
         if (script.end === 'drop' && !call.hungUp) return;
@@ -100,6 +135,7 @@ export class FakeCallEngine implements CallEngineProvider {
         call.joined.push(number);
       },
       listenLink: () => (caps.listen ? `https://${this.hosts[0]!}/listen/${encodeURIComponent(brief.callId)}` : null),
+      reported: () => ({ ...reported }),
     };
   }
 

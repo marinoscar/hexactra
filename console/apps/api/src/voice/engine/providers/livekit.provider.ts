@@ -297,9 +297,11 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
 
     const answerSecret = async (item: Extract<WorkerItem, { kind: 'secret_request' }>) => {
       let digits: string | null = null;
+      let notKeypad = false;
       try {
         const value = (await deps.inCall?.releaseSecret?.(item.label, deps.signal)) ?? null;
-        if (value) {
+        if (value === 'not_keypad') notKeypad = true;
+        else if (value) {
           // The value lives as a string only for this one request body.
           digits = value.expose((b) => b.toString('utf8'));
           value.wipe();
@@ -307,7 +309,9 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
       } catch {
         digits = null;
       }
-      await post('secret', digits !== null && DTMF.test(digits) ? { requestId: item.requestId, digits } : { requestId: item.requestId, refused: true });
+      // A value that is not only digits is refused with its reason (E64.11): the worker tells the model it cannot be entered by keypad.
+      if (digits !== null && !DTMF.test(digits)) notKeypad = true;
+      await post('secret', digits !== null && DTMF.test(digits) ? { requestId: item.requestId, digits } : { requestId: item.requestId, refused: true, ...(notKeypad ? { reason: 'not_keypad' } : {}) });
       digits = null;
     };
 

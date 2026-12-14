@@ -14,7 +14,7 @@ export const activityItemSchema = z.object({
   site: z.string().nullable().describe('The host of the page, never a path or query.'),
   loginName: z.string().nullable().describe("The saved login's name, as the run recorded it when it signed in; null when unknown. Never a username."),
   field: z.enum(ACTIVITY_FIELDS).nullable().describe('Which field was typed. Never its value.'),
-  purpose: z.enum([...ACTIVITY_PURPOSES, 'service_call']).nullable().describe('Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), or `service_call` (a key read for a call to its service). Null for a lookup.'),
+  purpose: z.enum([...ACTIVITY_PURPOSES, 'service_call']).nullable().describe('Why a value was handed over: `login`, `mfa`, `form`, `purchase`, or `save_login` (E37.4b: the password you typed, sent to your provider to be saved), `service_call` (a key read for a call to its service), or `phone_call` (a saved value entered on the keypad of a phone call, E64.11). Null for a lookup.'),
   outcome: z.string().describe('A closed code: `typed`, `selected`, `saved`, `ok`, or why nothing was typed or saved (`origin_mismatch`, `not_found`, `name_taken`, `disabled`, `rate_limited`, ...).'),
   refused: z.boolean().describe('Nothing was typed: the fabric or the provider refused or failed.'),
   matches: z.number().int().nullable().describe('For a lookup: how many logins matched the page.'),

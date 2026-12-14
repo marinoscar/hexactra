@@ -31,6 +31,7 @@ import type { WebSearchService } from '../../web-search/web-search.service';
 import type { RunAgentModeService } from '../../decision-model/run-agent-mode.service';
 import type { DecisionGateBinding } from '../../decision-model/decision-gate.service';
 import type { CallsService } from '../../voice/calls/calls.service';
+import type { CallSecretsSource } from '../../voice/call-secrets';
 import type { VoiceCredentials } from '../../voice/voice.auth';
 import type { VoiceProviderRegistry } from '../../voice/voice.registry';
 import type { VoiceSettingsService } from '../../voice/voice-settings.service';
@@ -41,6 +42,8 @@ export interface RunVoiceDeps {
   registry: Pick<VoiceProviderRegistry, 'getTelephony' | 'getVoiceModel' | 'getEngine'>;
   credentials: Pick<VoiceCredentials, 'resolve'>;
   calls: Pick<CallsService, 'start' | 'appendTurn' | 'setStatus' | 'addCost' | 'end'>;
+  /** Saved values a call may enter on the keypad (E64.11): absent, and a call lists no label (no provider binds a value to a number yet). */
+  secrets?: CallSecretsSource;
 }
 
 export interface HostDeps {
