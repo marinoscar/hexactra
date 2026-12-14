@@ -144,6 +144,7 @@ A brief never holds a secret's value. The result is `CallResult` (`callId`, `out
 - **US numbers only** (`+1`). **Emergency numbers (911, 988 and the other N11 codes) and premium-rate numbers (1-900, 1-976) are refused.** One rule file in the voice package serves the gate and the task field validation (E64.5 #1508, E64.16 #1519). The refusal code is `NUMBER_REFUSED`.
 - **A hosted AI app's goal:** the console cannot tell a number the owner gave from one the app chose. So `allowCalls` is off for a new app; when the owner switches it on, the numbers in that app's goal count as given, and the consent and the app page say so (E64.21, #1524).
 - The full number is never stored in plain text: the call row keeps the last four digits and an HMAC (`toHash`) for the unknown-outcome rule (E64.6, #1509).
+- A `phone_call` step holds the number masked the same way (`maskNumber`, equal to `maskCallNumber`): its args, its summary, the intent's description, the redial question and the run's memory. The unknown-outcome rule remembers a number by the same HMAC (`VoiceExt.numberKey`, bound to `callNumberHash`), in the run's memory and in the intent step's gate target, never by the number (E64.24, #1576).
 
 ## 7. The seven hard rules, and the settings
 
