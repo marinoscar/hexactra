@@ -24,6 +24,7 @@ import { RunStopSignal } from '../src/runner/stop-signal';
 import { connectionKit, fakeFabric, login, scriptedModel, type Call, type Kit } from './support/connection-run-kit';
 import { FakeMcpServer } from './support/fake-mcp-server';
 import { memoryObjects } from './support/fake-file-downloads';
+import { fakeVoiceDeps, type FakeVoice } from './support/fake-voice-deps';
 
 const savedKey = process.env.SECRETS_ENCRYPTION_KEY;
 process.env.SECRETS_ENCRYPTION_KEY ||= Buffer.alloc(32, 7).toString('base64');
@@ -36,6 +37,8 @@ const servers: FakeMcpServer[] = [];
 const extra: string[] = [];
 /** The agent file store the runs are wired with (E57.12): absent until the files block sets it, so the runs above it are built as before. */
 let agentFiles: AgentFilesService | undefined;
+/** The phone the runs are wired with (E64.10): absent until the phone block sets it, so the runs above it are built as before. */
+let voice: FakeVoice | undefined;
 
 beforeAll(async () => {
   const start = RunStopSignal.start.bind(RunStopSignal);
@@ -112,6 +115,7 @@ async function offered(o: Owner, kind: Kind, calls: Call[][] = [[FINISH]]) {
   runner.webSearch = app.get(WebSearchService, { strict: false });
   runner.webFetch = app.get(WebFetchService, { strict: false });
   if (agentFiles) runner.agentFiles = agentFiles;
+  if (voice) runner.voice = voice.deps;
   const outcome = await runner.advance(run.id, o.userId, null);
   return { names: model.offered[0]!, run, outcome, model };
 }
@@ -392,6 +396,36 @@ describe('a tool that is set up and switched on is always available (E50.17)', (
       expect(model.outputs[1]).toBe('There is no such file in agent storage. Use files_list to see the files and their handles.');
       expect(model.outputs[2]).toBe(model.outputs[1]);
       expect((await agentFiles!.get({ userId: stranger }, theirs.id)).state).toBe('ready');
+    });
+  });
+
+  describe('the phone (E64.10)', () => {
+    beforeAll(() => {
+      voice = fakeVoiceDeps(app);
+    });
+    afterAll(() => {
+      voice = undefined;
+    });
+
+    it.each<Kind>(['task run', 'one-off run', "chat's run"])('a %s is offered phone_call while the phone is set up and switched on, with no task field', async (kind) => {
+      voice!.setPhone(true);
+      const { names, run } = await offered(o, kind);
+      expect(names).toContain('phone_call');
+      // After the MCP tools and before finish; the connections as before.
+      expect(names).toEqual(expect.arrayContaining([...MAIL_READ_TOOLS, 'mail_send', MCP_READ, MCP_WRITE]));
+      expect(names.indexOf('phone_call')).toBeGreaterThan(names.indexOf(MCP_WRITE));
+      expect(names.indexOf('finish')).toBeGreaterThan(names.indexOf('phone_call'));
+      expect((await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } })).policySnapshot).toMatchObject({ voice: { on: true } });
+    });
+
+    it("the owner's Phone switch off: the next run is offered exactly the same tools without phone_call, and nothing on its snapshot", async () => {
+      voice!.setPhone(true);
+      const on = (await offered(o, 'task run')).names;
+      voice!.setPhone(false);
+      const { names, run } = await offered(o, 'task run');
+      expect(names).toEqual(on.filter((n) => n !== 'phone_call'));
+      expect(((await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } })).policySnapshot as { voice?: unknown }).voice).toBeUndefined();
+      voice!.setPhone(true);
     });
   });
 });

@@ -12373,6 +12373,12 @@ export interface components {
              * @example INVALID_TASK_SPEC
              * @example TASK_SPEC_INCOMPLETE
              * @example CALL_NOT_FOUND
+             * @example VOICE_PROVIDER_UNKNOWN
+             * @example VOICE_COMBINATION_INVALID
+             * @example VOICE_SETTING_INVALID
+             * @example VOICE_NUMBER_REFUSED
+             * @example VOICE_INSTRUCTIONS_SECRET
+             * @example VOICE_NOT_SET_UP
              * @example DECISION_BACKEND_UNKNOWN
              * @example DECISION_MODEL_UNKNOWN
              * @example DECISION_MODEL_NO_KEY
@@ -12392,12 +12398,6 @@ export interface components {
              * @example DELIVERY_TEST_RATE_LIMITED
              * @example RECIPIENT_NOT_CONFIRMED
              * @example RECIPIENT_LIMIT
-             * @example VOICE_PROVIDER_UNKNOWN
-             * @example VOICE_COMBINATION_INVALID
-             * @example VOICE_SETTING_INVALID
-             * @example VOICE_NUMBER_REFUSED
-             * @example VOICE_INSTRUCTIONS_SECRET
-             * @example VOICE_NOT_SET_UP
              * @example TASK_FILE_INVALID
              * @example TASK_FILE_VERSION
              * @example MAIL_TRIGGER_NOT_FOUND

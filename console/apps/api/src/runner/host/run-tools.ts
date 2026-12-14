@@ -35,6 +35,11 @@ export interface RunToolsOptions<C extends AnyContext> {
    */
   files?: { tools: readonly RunnerTool<C>[]; family: ToolFamily<C> } | null;
   /**
+   * The phone (E64.10): `phone_call` and the phone family, given ONLY when the run's snapshot says the phone is on. Registered after the
+   * file tools and before `finish`; null or absent, the run is offered exactly the tools, in the order, it was before.
+   */
+  voice?: { tools: readonly RunnerTool<C>[]; family: ToolFamily<C> } | null;
+  /**
    * The owner's learned procedures (E46.22): given ONLY when the run's Knowledge Graph mode is `reuse`, and registered after every other tool,
    * so a run with the feature off is offered exactly the tools, in the order, it was before.
    */
@@ -77,6 +82,8 @@ export function registerRunTools<C extends AnyContext>(o: RunToolsOptions<C>): T
   if (o.web) registry.registerAll(o.web.tools);
   // Agent files (E57.12): offered to every run of an owner while files are switched on, a run that never opens a browser too.
   if (o.files) registry.registerAll(o.files.tools);
+  // The phone (E64.10): offered to every run of an owner who set it up and switched it on, a run that never opens a browser too.
+  if (o.voice) registry.registerAll(o.voice.tools);
   // The run's working notes (E59.16, #1329): offered to every run, a run without a browser and a benchmark trial too (they are the run's own).
   registry.register(notesTool as unknown as RunnerTool<C>);
   // The run plan (E60.1, #1333): offered unless the run's policy switched planning off (`available`), a run without a browser too.
@@ -86,6 +93,6 @@ export function registerRunTools<C extends AnyContext>(o: RunToolsOptions<C>): T
   const siteFacts = o.siteFacts && !noBrowser ? o.siteFacts : null;
   if (siteFacts) registry.registerAll(siteFacts.tools);
   if (o.skills) registry.registerAll(o.skills.tools);
-  registry.registerFamilies([accountsFamily as unknown as ToolFamily<C>, ...(o.mcpFamilies ?? []), ...(o.web ? [o.web.family] : []), ...(o.files ? [o.files.family] : []), ...(browserFamilies as unknown as ToolFamily<C>[]), ...(o.procedures ? [o.procedures.family] : []), ...(siteFacts ? [siteFacts.family] : []), ...(o.skills ? [o.skills.family] : [])]);
+  registry.registerFamilies([accountsFamily as unknown as ToolFamily<C>, ...(o.mcpFamilies ?? []), ...(o.web ? [o.web.family] : []), ...(o.files ? [o.files.family] : []), ...(o.voice ? [o.voice.family] : []), ...(browserFamilies as unknown as ToolFamily<C>[]), ...(o.procedures ? [o.procedures.family] : []), ...(siteFacts ? [siteFacts.family] : []), ...(o.skills ? [o.skills.family] : [])]);
   return registry;
 }
