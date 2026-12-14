@@ -71,7 +71,7 @@ in `infra/compose/.env` (`hexactra deploy` generates `HEXACTRA_VOICE_WORKER_KEY`
 starts it. It publishes no port.
 
 The console's side: Administration → Voice, LiveKit: `Worker address` (for example `http://voice-worker:8080`) and, when the worker
-cannot reach the console at its default address, `Console address for the worker` (default `APP_URL`); the events route is
+cannot reach the console at its default address, `Console address for the worker` (default `http://api:3000`); the events route is
 `/api/internal/voice-calls/v1/<call>/events`, which nginx keeps off the public side (`/api/internal/`).
 
 ## Commands

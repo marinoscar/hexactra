@@ -9352,6 +9352,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/calls/{callId}/recording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A call's audio recording: its status, when it is deleted, and a short-lived link to play it
+         * @description Owner only. The audio is NOT masked. The link (ready recordings only) is valid for 15 minutes and names this recording. 404 `RECORDING_NOT_FOUND` when the call has none (recording was off, or it was deleted).
+         *
+         *     **Requires:** authentication, plus permission `runs:read`.
+         */
+        get: operations["runCallRecording_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a call's audio recording
+         * @description Owner only. The call and its masked transcript stay. Audited as `runs.call_recording_deleted`.
+         *
+         *     **Requires:** authentication, plus permission `runs:delete`.
+         */
+        delete: operations["runCallRecording_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/call-recordings/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A call's audio, by its playback link
+         * @description No session: the signed token from `GET /runs/{id}/calls/{callId}/recording` is the authority, for 15 minutes. Streams `audio/wav` from storage (never read whole) with HTTP Range (206) and `Cache-Control: private, no-store`. An expired, altered or unknown link, and a deleted recording, are all 404.
+         */
+        get: operations["callRecordingLink_play"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}/calls/{callId}/live": {
         parameters: {
             query?: never;
@@ -27792,6 +27840,30 @@ export interface components {
             /** @description A same-origin path to the video, valid until expiresAt */
             url: string;
             expiresAt: string;
+        };
+        CallRecordingViewDto: {
+            /**
+             * @description recording: the call records; processing: the audio is being made; ready: playable; failed: no audio
+             * @enum {string}
+             */
+            status: "recording" | "processing" | "ready" | "failed";
+            bytes: number;
+            durationMs: number;
+            mime: string;
+            /** @description Why it ended early or holds nothing: announcement_failed, not_available, upload_failed, max_length, joined, worker_lost, empty, … */
+            note: string | null;
+            startedAt: string;
+            endedAt: string | null;
+            /** @description When the retention policy deletes it; null while recordings are kept indefinitely, or while it records */
+            expiresAt: string | null;
+            /** @description A same-origin path to the audio, valid until linkExpiresAt; null unless ready */
+            url: string | null;
+            linkExpiresAt: string | null;
+            /**
+             * @description Call audio is never masked
+             * @constant
+             */
+            masked: false;
         };
         LiveCallDto: {
             /** @description The call is under way (in this server) */
@@ -62983,6 +63055,149 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The whole video (not masked). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `RECORDING_LINK_INVALID`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCallRecording_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallRecordingViewDto"];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    runCallRecording_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    callRecordingLink_play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signed token of the playback link. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole recording (not masked). */
             200: {
                 headers: {
                     [name: string]: unknown;

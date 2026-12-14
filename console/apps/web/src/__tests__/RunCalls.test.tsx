@@ -188,6 +188,21 @@ describe('the Call panel (E64.17)', () => {
     await waitFor(() => expect(screen.getAllByTestId('call-turn')).toHaveLength(3));
   });
 
+  it('offers the recording only for an ended call the owner chose to record (E64.19), never on the live view', async () => {
+    cleanup();
+    renderCalls([call({ recorded: true, turnCount: 0 })], {});
+    expect(await screen.findByTestId('call-recording')).toBeInTheDocument();
+    cleanup();
+    renderCalls([call({ recorded: false, turnCount: 0 })], {});
+    await screen.findByTestId('call-times');
+    expect(screen.queryByTestId('call-recording')).toBeNull();
+    cleanup();
+    renderCalls([call({ recorded: true, status: 'talking', outcome: null, endedAt: null, turnCount: 0 })], {});
+    await screen.findByTestId('run-call');
+    expect(screen.queryByTestId('call-times')).toBeNull();
+    expect(screen.queryByTestId('call-recording')).toBeNull();
+  });
+
   it('shows nothing for no call', () => {
     renderCalls([], {});
     expect(screen.queryByTestId('run-calls')).toBeNull();

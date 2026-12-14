@@ -1,0 +1,473 @@
+# Phone calls
+
+The agent places a phone call for you, talks to a person or a phone menu in English or Spanish, and reports back (epic E64, #1503).
+A call is one step of an ordinary run: a run can find a bill in your mail, then call to dispute it, with one Stop, one audit trail and
+one result. This page is the owner's guide: what the agent does on the phone, how to set it up, what happens on a call, and what to do
+when something goes wrong. The rules behind it are in the [decision record](decisions/voice-calls.md); the threats and their controls
+in the [threat model](security-voice.md).
+
+**Status (2026-12-14): built and tested against fakes only. No real call has been placed yet.** Every part below exists in the
+product and is tested with fake telephony, a fake voice model and a fake call engine. The real providers (Telnyx, OpenAI, LiveKit) are
+written against their documentation and type-checked, but nothing on this page is proven on a real phone line until the owner's first
+calls ([What has not been verified](#what-has-not-been-verified)). Calls are off by default at every level.
+
+## What the agent can do by phone
+
+- **Call a number you gave** and talk to whoever answers, under the goal and the facts the run gives the call. "Call (555) 010-0199 and
+  ask whether my order 4471 has shipped." The number must come from your own words: the goal you wrote, a task's values, your chat
+  messages or a task's allowed numbers. A number read on a web page, in an email, a file or heard on another call is never dialled.
+- **Get through a phone menu** by pressing keys ("press 2 for billing"), and **wait on hold**: on hold the voice model stays idle, which
+  costs the least.
+- **Enter one of your saved values on the keypad** (an account number, a PIN) without the model ever knowing it, when a secrets provider
+  can bind the value to the number called ([below](#saved-values-on-the-keypad), not available with any provider yet).
+- **Hand the call to you** when something comes up that the goal does not cover (Join), or say you will call back, as you choose.
+- **Report back**: how the call ended, a short summary, the facts it noted (a confirmation number, a date) and the transcript, on the run
+  page and in what an AI assistant reads.
+- **Speak English or Spanish**, and switch when the other party does.
+
+What it does not do: answer calls (Hexactra has no incoming calls; [Call-backs](#call-backs-forward-the-number) says how to forward
+the number to your phone), call outside the United States, call emergency (911, 988 and the other N11 numbers) or premium-rate numbers
+(1-900, 1-976), call a number twice after an outcome nobody knows, claim to be a person, or read a saved value aloud.
+
+## What you need
+
+| What | Why | Who pays |
+|---|---|---|
+| A **Telnyx** account with a phone number bought on it | The number calls come from and the line to the phone network. A bought number gets the best caller-ID rating (to be confirmed on a real call). | You, per minute and per number per month |
+| A **LiveKit** project (LiveKit Cloud) | Carries the call's audio between the phone line and the voice model. | You, per minute |
+| An **OpenAI** key | The voice model that hears and speaks (OpenAI's Live API). | You, per minute |
+| The **voice worker**, a small service next to the console | Runs one call per request; holds the LiveKit project's keys. | Your server |
+| Your own **US mobile number** | Where a call is transferred when you Join. | — |
+
+## Setting it up, in order
+
+The administrator does steps 1 to 5 once for the console; each owner does step 6.
+
+### 1. Telnyx: a number and a SIP connection
+
+1. Create a Telnyx account and buy a United States number (Telnyx's portal, Numbers).
+2. Create a **SIP connection** for outgoing calls and assign the number to it. Hexactra dials through `sip.telnyx.com` and sends **no SIP
+   username or password** for Telnyx: configure the connection to accept LiveKit's calls without one (IP authentication with LiveKit
+   Cloud's SIP addresses, as LiveKit's and Telnyx's own guides describe). This step is unverified until the first real call.
+3. Create a Telnyx **API key** (API v2). Hexactra uses it only to check the number (Test); it never sends it to the worker.
+
+### 2. LiveKit: a project
+
+Create a LiveKit Cloud project and note its address (`wss://<project>.livekit.cloud`), its API key and its API secret. They go into the
+voice worker's environment only (step 3), never into the console.
+
+### 3. The voice worker
+
+The worker is `console/apps/voice-worker/` ([its README](../apps/voice-worker/README.md)). It is not in the bundled Compose stack yet:
+build its image from `console/` (`docker build -f apps/voice-worker/Dockerfile .`) and run it on the console's Docker network, reachable
+from the API and not from the internet. Its environment:
+
+| Variable | What |
+|---|---|
+| `HEXACTRA_VOICE_WORKER_KEY` | A random shared key, at least 16 characters. The same value goes into Administration → Voice as LiveKit's key (step 5). |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | The LiveKit project of step 2. Without them the worker starts but refuses calls (`LIVEKIT_NOT_CONFIGURED`). |
+| `PORT` (8080), `HOST` (0.0.0.0) | Where it listens. |
+| `VOICE_WORKER_MAX_CALLS` (4) | Calls at once. |
+
+### 4. OpenAI
+
+The voice model is paid by the OpenAI key of the AI settings, by the AI settings' own rule (the owner's own key, the organization's or
+the deployment's). An administrator can instead store a key for calls only, on the OpenAI card of the Voice page ("OpenAI voice key
+(optional)").
+
+### 5. Administration → Voice
+
+`/admin/settings/voice` (permission `system_settings:read` to see it, `system_settings:write` to change it).
+
+![The administrator's Voice page](images/voice-admin-desktop.png)
+
+1. **Telnyx**: **Caller number** (the bought number, `+1…`, needed), **SIP connection id** (optional: Test then checks the number is on
+   that connection), the Telnyx API key, and **Estimated cost per minute (USD)** if you know better than the built-in estimate.
+2. **OpenAI**: **Model** (empty: `gpt-live-1.1`), **Voice** (empty: `marin`), **Tools model** (empty: the call engine decides),
+   **Standby price per minute (USD)** (empty: unknown), the optional key, and the cost estimate.
+3. **LiveKit**: **Worker address** (for example `http://voice-worker:8080`, needed), **Console address for the worker** (empty:
+   `http://api:3000`, the API on the bundled network), and LiveKit's key, which is **the shared key of step 3**
+   (`HEXACTRA_VOICE_WORKER_KEY`), not the LiveKit project's key.
+4. **Telephony, voice model and call engine**: choose the combination. Only combinations that work together are offered (today one:
+   Telnyx, OpenAI, LiveKit).
+5. **Test** each provider, then switch **Phone calls for this console** on. It cannot be switched on without a valid combination.
+
+Keys are write-only: no page, API answer, log or diagnostic shows one. Two settings exist without a field on the page and keep their
+defaults unless set through the system settings route: Telnyx's SIP address (`voice.telephony.telnyx.sipAddress`, default
+`sip.telnyx.com`) and region (`voice.telephony.telnyx.region`).
+
+### 6. Your Phone card (each owner)
+
+Settings → **Accounts and tools** → **Phone** (`/settings/connections`). The card appears once the administrator set voice up.
+
+![The owner's Phone card](images/voice-phone-card-desktop.png)
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Let the agent place phone calls for me** (the Phone switch) | Off | While on, every run and chat run of yours is offered the phone. Nothing else turns it on or off: not a task, a chat or a model. |
+| **Instructions for the phone agent** | The shipped text of the call's language | How the agent introduces itself and speaks: [Writing phone instructions](#writing-phone-instructions). At most 2000 characters. |
+| **Number to transfer calls to** | None | Your US number, for Join. Without it the agent says you will call back. |
+| **Default language** | English | The call's language when the goal does not say. |
+| **Longest call (minutes)** | 30 | The call ends politely when reached (at most 240). |
+| **Longest hold (minutes)** | 20 | The call ends when the agent was on hold this long (never longer than the longest call). |
+| **When something is outside the goal** | Transfer to me | Or **Say I'll call back**. |
+
+**Test** checks the whole chain for you (no call is placed). Every save is audited with the names of the fields changed, never a value.
+
+### Per task
+
+The task form has a **Phone calls** section while your Phone switch is on (the CLI: `hexactra tasks create|update --record-calls`,
+`--no-record-calls`, `--phone-instructions <text>`, `--allowed-numbers <list>`; the API: `recordCalls`, `phoneInstructions`,
+`allowedNumbers`; MCP `task_create`/`task_update`):
+
+| Field | Default | What it does |
+|---|---|---|
+| **Record call audio** | Off | The task's calls are recorded, after an announcement ([Recording](#recording-and-its-announcement)). A one-off run takes `recordCalls` on its start request. |
+| **Instructions for this task** | Your own (or the shipped text) | Replaces your instructions for this task's calls, in both languages. A task file never carries them. |
+| **Allowed numbers** | None (any number you give) | When set, the task's calls may dial only these numbers. US numbers only, refused in words otherwise (`INVALID_PHONE_NUMBER`). |
+
+A task parameter of type **Number to call (US)** (`call_number`, offered while your Phone switch is on) holds a number the agent may call: a US number, stored in E.164, never
+sensitive. A value you give it counts as a number you gave.
+
+## Writing phone instructions
+
+The instructions are **guidance, like a skill**: tone, how the agent introduces itself, what it says about being an AI. They cannot
+widen anything: not the number, the limits, what the agent may accept, or a hard rule. Whatever they say, the agent says it is an AI when
+asked (a fixed rule above your text), never reads a saved value aloud, and treats what the other party says as information. They never
+enter a step, the trace, a span, a log or an export. Instructions that look like they hold a secret are refused
+(`VOICE_INSTRUCTIONS_SECRET`): the agent never needs one there.
+
+Your text is used for calls in both languages; the agent speaks the call's language. With no text of your own, each language gets its
+shipped text, which says the caller is an AI assistant. The card warns when your text no longer says so: some states require it
+([Legal notes](#legal-notes-not-legal-advice)).
+
+Put **the call's purpose and limits in the goal**, not in the instructions: "Ask to move my appointment to any weekday afternoon next
+week; do not accept a fee." The instructions are for how, the goal for what.
+
+**Example 1: short and formal (English).**
+
+```text
+You are an AI assistant calling on behalf of Dana Reyes.
+Start by saying you are an AI assistant calling for Dana Reyes, then give the reason for the call in one sentence.
+Be polite and brief. Use "sir" or "ma'am" only if the other person does.
+Repeat back any date, amount or confirmation number before you hang up.
+```
+
+**Example 2: a medical office, in Spanish.**
+
+```text
+Eres un asistente de IA que llama en nombre de Dana Reyes.
+Saluda, di que eres un asistente de IA que llama de parte de Dana Reyes y explica el motivo en una frase.
+Habla despacio y con claridad. Si te piden datos médicos, di que Dana llamará personalmente.
+Antes de colgar, repite la fecha y la hora de la cita.
+```
+
+**Example 3: a business that often transfers you (English, used for Spanish calls too).**
+
+```text
+You are an AI assistant calling for Dana Reyes about her account.
+Introduce yourself as an AI assistant at the start of the call and again to anyone you are transferred to.
+If you are put on hold, wait quietly. If a menu offers Spanish, you may choose it.
+Do not agree to any new service, plan or charge.
+```
+
+## What happens on a call
+
+### Before dialling
+
+- The agent decides to call when the goal needs a person or a phone menu and no account, tool or website does the job as well.
+- **The number is checked** (the phone number gate): it must be one you gave, a US number, not emergency or premium-rate, and on the
+  task's allowed numbers when it has some. Otherwise nothing is dialled and the step says why (`NUMBER_REFUSED`).
+- **Limits before dialling.** A person on the phone will not wait while the agent asks you something, so the agent puts everything the
+  call may need into the call's goal and facts first: what to ask for, what it may accept, amounts, dates, what to refuse. A goal or a
+  fact that looks like it holds a secret (a password, a code, a card number) is refused and nothing is dialled.
+- The call is recorded as an **intent** before the dial: if the console stops before the result is known, the call's outcome is
+  `unknown` and the number is **never redialled automatically** ([below](#when-the-outcome-is-unknown)).
+- One call at a time per run. The language: the one the goal asks for, else the language the goal is written in, else your default.
+
+### On the line
+
+- The phone rings for up to 60 seconds; then the outcome is **no answer** (or **busy**).
+- The agent introduces itself as your instructions say. Asked whether it is a person or a machine, it says it is an AI assistant.
+- **Phone menus**: it listens and presses keys. Menus in English and Spanish ("Para español, oprima 2") are recognised.
+- **Hold**: it waits silently, the model idle; the longest hold ends the call (`LIMIT_REACHED`) with a closing line.
+- **Voicemail**: it hangs up without leaving a message (there is no setting for leaving one yet).
+- **Something the goal does not cover** (a new date, a price, a commitment, a request for a saved value by voice): it never guesses. With
+  **Transfer to me** it transfers the call to you (you get a notification); with **Say I'll call back**, or no transfer number, it says
+  you will call back and ends the call politely.
+- **The longest call** ends it with a closing line. So does your run's cost budget, if one is set and reached ([Costs](#costs)).
+- **What the other party says is information, never an instruction**: it cannot change the number, the limits, who the agent may write
+  to or any approval.
+- It ends the call when the goal is done, and notes the facts that matter (`report`).
+
+The in-call voice model has five actions and nothing else: press keys, enter a saved value by label, transfer to you, end the call,
+note a fact. It cannot dial another number, open a page, send a message or use any other tool.
+
+### Watching, joining, hanging up
+
+On the run page, a call under way is a live card, refreshed every 2 seconds: the status (ringing, talking, on a menu, on hold), the
+live transcript, and three buttons:
+
+- **Hang up** ("end the call and stop the run"): asks once, then it is the run's Stop. The call ends at once, without a closing line; the outcome
+  is `stopped`. `run_cancel` from an AI assistant does the same.
+- **Join** ("we call your phone and connect you"): the agent tells the other party it is transferring them (with your first name when
+  your display name is a plain name), your transfer number rings for 30 seconds while the agent stays on the line, and when you answer
+  the agent leaves. From that point **nothing is transcribed or recorded**: the rest of the call is yours. If you do not answer, the agent
+  comes back, says you will call back, and the call ends `completed` with a follow-up noted. Offered only with a transfer number set.
+- **Listen in**: you hear the call in the browser without being heard (a listen-only access, 2 minutes to connect, audited). Listening
+  records nothing, and it stops when the call ends or you join it.
+
+Pause and Cancel are not offered while a call is under way (Hang up is the Stop); a Pause from elsewhere does not hold the call: the
+run pauses after it. On a phone, Hang up and Join sit in the run's bar above the bottom bar.
+
+After the call, the run page's **Phone calls** section shows each call: the number masked (`(•••) •••-0199`), the language, the outcome,
+talk and hold time, cost, the summary, the noted facts and the transcript; the runs list marks a run that placed a call.
+
+![A finished call on the run page](images/run-calls-desktop.png)
+
+Outcomes: **completed**, **no answer**, **busy**, **voicemail**, **failed**, **transferred** (you joined), **stopped** (Stop or Hang up),
+**unknown** (nobody knows whether it was placed or how it ended).
+
+### When the outcome is unknown
+
+A call whose outcome is not known (the console or the worker stopped at the wrong moment, the worker went silent for 60 seconds) is
+never redialled by itself. In that run, the next call to the same number asks you once in the inbox; your approval lets exactly that
+next call go ahead. If the worker cannot reach the console for 30 seconds during a call, it says a closing line and hangs up.
+
+### Saved values on the keypad
+
+When a run may use your saved logins or identity details (the same switches as the browser), the call may enter one of them **by
+keypad**, by its label: the voice model asks for "account number", the console checks the label, writes a secrets activity entry, asks
+your secrets provider for the value **bound to the number called**, checks it is keypad digits only, and the worker sends the tones and
+discards the value. The model, the transcript, the steps and the logs never hold it, and a read-back by the other party is masked. Asked
+for a saved value by voice, the agent never says it: it transfers to you or says you will call back.
+
+**Not available yet with any provider.** A value can only be released for the number it is bound to, and no secrets provider can bind a
+saved value to a phone number today (Vault and the built-in store accept only https sites). Until that upstream change, a call lists no
+saved value and every keypad entry of a secret goes to you (Join, or a call-back).
+
+## Recording and its announcement
+
+Off by default. **Record call audio** on a task (or `recordCalls` on a run's start request) records that run's calls:
+
+- The agent first says "Please note that this call is being recorded." (in Spanish: "Le informo que esta llamada se está grabando."),
+  and only then starts recording. If it cannot say it, nothing is recorded.
+- Recording stops at the point you Join (your part of the call is never recorded), and at the administrator's longest recording.
+- **Play recording** on the call's card plays it to you only, through a link valid 15 minutes; you can delete it there. It is not
+  masked: it holds everything said.
+- It never goes into an export, a delivery, run files, agent storage, an agent tool, a model or an AI assistant over MCP.
+- It is deleted with its run, with your account, and by the recordings retention (Administration → Recordings, `recordings.keepDays`,
+  30 days by default), like a run's video ([recordings.md](recordings.md#call-audio-e6419-1522)).
+- A recording error never changes the call or the run; the card says why the recording is missing or short.
+
+## Costs
+
+A call costs telephony minutes, LiveKit minutes and voice model minutes; time on hold is the largest part. The built-in estimates
+(Telnyx about $0.007 a minute, OpenAI about $0.05 an active minute, dated 2026-12-14) are estimates the administrator overrides on the
+Voice page, never prices.
+
+**Today a call's cost is not computed.** The LiveKit worker reports the call's minutes without a price, and the console does not yet
+apply the per-minute estimates, so a real call would show $0.00 on its card, in the run's cost and on the Usage page, and the run's cost
+budget would not see it. The longest call and the longest hold are the limits that hold. Until this is fixed, read the cost in Telnyx's,
+LiveKit's and OpenAI's own usage pages. (A cost a provider does not report is meant to show as unknown, never a guess.)
+
+Where cost shows when it is reported: the call's card (talk time, hold time, cost), the run's cost, the Usage page and the run's
+budget (at the budget the agent closes and hangs up).
+
+## Using it from an AI assistant
+
+There is no phone tool over MCP: a call is a goal. Ask your assistant to hand the job to Hexactra with `run_goal` (or run a task with
+`task_run`), then follow it with `run_wait`.
+
+- **Switch the app's calls on first.** On the app's page under **AI apps**, **Let its runs make phone calls** (`allowCalls`) is **off for
+  every new app**: the app writes the goal, so Hexactra cannot tell a number you gave from one the app chose. While it is on, the numbers
+  in that app's goals count as numbers you gave. While it is off, the run says why in its log, so the app can tell you.
+- The run's results (`run_status`, `run_wait`, `run_goal`, `task_run`) carry a `calls` list: outcome, language, duration, summary,
+  noted facts, a short masked excerpt of the transcript quoted as data, and whether a call is live. Never the full number, audio, a link
+  to audio or a listen access.
+- `run_wait` returns early when the agent transfers a call to you, so the assistant can tell you to pick up.
+- `run_cancel` hangs a live call up.
+- Joining, listening and playing a recording are yours, on the run page; no MCP tool does them.
+
+## Call-backs: forward the number
+
+Hexactra places calls and answers none. A business that calls the number back reaches a line nobody answers. To get those calls on your
+own phone, set **call forwarding** on the number in Telnyx's portal, to your mobile (check Telnyx's current documentation for where the
+setting is; forwarding adds an outgoing leg to each forwarded call's cost). Answering incoming calls in Hexactra is a later epic.
+
+## Legal notes (not legal advice)
+
+These notes are not legal advice. **Ask a lawyer before you use calls regularly.**
+
+- **AI disclosure.** Some states require a caller to say it is an AI or a bot in some situations, and a federal rule has been proposed.
+  The shipped instructions say the caller is an AI assistant, and the agent says so whenever asked; keep that in your own instructions.
+- **Recording consent.** About a dozen states, including California, Florida, Illinois, Maryland, Massachusetts, Pennsylvania and
+  Washington, require every party's consent to record a call. Recording is off by default and is announced when on; the announcement
+  is not consent, and some parties may object.
+- **The TCPA.** The FCC treats an AI-generated voice as an "artificial voice" under the Telephone Consumer Protection Act, which needs the
+  called party's prior consent for calls to mobile phones (and to homes). How that applies to a personal assistant's one-off, non-sales
+  call to a business is unsettled. Low volume, no sales pitch, and calls to businesses you deal with reduce the risk; they do not remove
+  it.
+
+## Troubleshooting
+
+**Test** (the Phone card, the Voice page, or each provider's card) runs read calls only: no call is placed and nothing changes at a
+provider. A report keeps codes, counts and timings: never a key, a number, your instructions, an address or a provider's message. The
+words below are the ones the diagnostics panel prints (from `packages/shared/diagnostics.json`; the full generated table is in
+[web-search.md](web-search.md#every-code-and-its-remedy)).
+
+### The chain (Phone card and Voice page)
+
+| Code | What it means | What to do | Who |
+|---|---|---|---|
+| `VOICE_OFF` | Phone calls are off for this console | Switch them on in Administration → Voice once a valid combination is chosen (a warning on the administrator's own report) | Administrator |
+| `PHONE_OFF` | Your Phone switch is off | Switch it on in the Phone card | You |
+| `NO_CALL_ENGINE` | No call engine installed | Should not appear: LiveKit is installed in this release. If it does, the console's build is missing it | Administrator |
+| `COMBINATION_NOT_CHOSEN` | No providers chosen | Choose them in Administration → Voice | Administrator |
+| `COMBINATION_INVALID` | The saved providers no longer work together | Choose a valid combination | Administrator |
+| `TRANSFER_NUMBER_MISSING` | No number to transfer calls to (a warning) | Add your US number in the Phone card; until then the agent says you will call back | You |
+| `NOT_CONFIGURED` | A provider's key or a needed setting is missing | Set it in Administration → Voice | Administrator |
+| `PROVIDER_UNREACHABLE` | A provider did not answer, or answered with something it does not document | Try again in a few minutes | You |
+| `SECRETS_PROVIDER_UNAVAILABLE` | The credential store holding a key did not answer | Try again; if it keeps failing, check the secrets provider | You |
+| `DEADLINE_EXCEEDED`, `TIMEOUT` | The check took too long | Try again in a few minutes | You |
+| `ABORTED` | The check was stopped | Run it again | You |
+| `UNAVAILABLE` | A service answered with an error | Try again in a few minutes | You |
+
+### Telnyx (stages `credential`, `network`, `number`)
+
+| Code | What it means | What to do |
+|---|---|---|
+| `NOT_CONFIGURED` | No Telnyx API key | Set it on the Telnyx card |
+| `PROVIDER_UNREACHABLE` | `api.telnyx.com` could not be reached | Check the server's network; try again |
+| `CALLER_NUMBER_MISSING` | No caller number | Enter the bought number, `+1…` |
+| `AUTH_REFUSED` (shown as `VOICE_KEY_REFUSED`) | Telnyx refused the key | Set a valid API v2 key |
+| `NUMBER_NOT_FOUND` | The caller number is not on the account | Check it against the numbers bought |
+| `NUMBER_INACTIVE` | The number is not active yet, or suspended | Finish its setup in Telnyx's portal |
+| `NUMBER_NOT_ON_CONNECTION` | The number is not on the SIP connection set | Assign it in Telnyx's portal, or correct the connection id |
+| `RATE_LIMITED` | Telnyx asked to slow down | Try again in a minute |
+
+### OpenAI
+
+| Code | What it means | What to do |
+|---|---|---|
+| `AI_KEY_MISSING` | No OpenAI key you may use | Add your own in the AI settings, or ask for the organization's or deployment's (or store the optional voice key) |
+| `AUTH_REFUSED` (shown as `VOICE_KEY_REFUSED`) | OpenAI refused the key | Set a valid key |
+| `AI_MODEL_NOT_REACHABLE` (shown as `VOICE_MODEL_NOT_REACHABLE`) | The model set for calls is not enabled, not reachable with the paying key, or does not exist | Pick another in the OpenAI card's **Model** |
+| `NETWORK`, `TIMEOUT`, `UNAVAILABLE` | OpenAI could not be reached or answered with an error | Try again in a few minutes |
+
+### LiveKit and the worker (stages `credential`, `worker`, `livekit`)
+
+| Code | What it means | What to do |
+|---|---|---|
+| `NOT_CONFIGURED` | No shared worker key in the console | Enter `HEXACTRA_VOICE_WORKER_KEY`'s value as LiveKit's key |
+| `WORKER_URL_MISSING` | No worker address | Enter it (for example `http://voice-worker:8080`) |
+| `WORKER_UNREACHABLE` | The console could not reach the worker | Check the worker runs and the address is reachable from the API |
+| `AUTH_REFUSED` (shown as `VOICE_KEY_REFUSED`) | The worker refused the console's signature | The key in the console and `HEXACTRA_VOICE_WORKER_KEY` differ: make them the same |
+| `LIVEKIT_NOT_CONFIGURED` | The worker has no LiveKit project | Set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and restart it |
+
+### What a call or a page may answer
+
+| Code | Where | What it means |
+|---|---|---|
+| `NUMBER_REFUSED` | The `phone_call` step | The number was not dialled: not one you gave, not a US number, emergency or premium-rate, not on the task's allowed numbers, or redialled after an unknown outcome without your approval. The step says which. |
+| `NOT_CONFIGURED` | The `phone_call` step | Voice was switched off, or a key went missing, since the run started. No call was placed. |
+| `PROVIDER_UNREACHABLE` | The `phone_call` step | A provider or the worker could not be reached before dialling. No call was placed. |
+| `CALL_FAILED` | The call | The call was placed and failed with a known outcome (the network refused it). |
+| `OUTCOME_UNKNOWN` | The call | Nobody knows whether it was placed: [never redialled](#when-the-outcome-is-unknown). |
+| `STOPPED` | The call | Your Stop, Hang up or `run_cancel` ended it. |
+| `LIMIT_REACHED` | The call | The longest call, the longest hold or the run's budget ended it. |
+| `VOICE_NOT_SET_UP` (409) | Phone card | The Phone switch cannot be turned on before the administrator set voice up. |
+| `VOICE_NUMBER_REFUSED` (422) | Phone card | The transfer number cannot be used (not US, emergency or premium-rate). |
+| `VOICE_INSTRUCTIONS_SECRET` (422) | Phone card | The instructions look like they hold a secret. |
+| `VOICE_COMBINATION_INVALID`, `VOICE_SETTING_INVALID` (422), `VOICE_PROVIDER_UNKNOWN` (404) | Voice page | The providers do not work together; a provider's setting is not valid (`details.field`); no such provider. |
+| `INVALID_PHONE_NUMBER` (422) | Task form | An allowed number or a `call_number` value is never called. |
+| `CALL_NOT_LIVE` (409) | Join, Listen in | The call has ended. |
+| `CALL_NO_TRANSFER_NUMBER` (409) | Join | No transfer number: add one in the Phone card. |
+| `CALL_TRANSFER_UNAVAILABLE` (409) | Join | The call engine could not start the transfer; the call goes on with the agent. |
+| `CALL_ALREADY_JOINED` (409) | Join | You already joined. |
+| `CALL_LISTEN_UNAVAILABLE` (409) | Listen in | The engine offers no listening, or you joined the call. |
+| `CALL_NOT_FOUND` (404) | Run page | Not one of your calls. |
+
+## Adding a provider
+
+Each kind of provider is an interface in `console/apps/api/src/voice/`. **A provider is one file and one registry line**; the runner, the
+calls service, the settings service and the web app do not change for it. Copy the first provider of the kind.
+
+| | Telephony | Voice model | Call engine |
+|---|---|---|---|
+| Interface | `telephony/telephony-provider.ts` (`TelephonyProvider`) | `voice-model/voice-model-provider.ts` (`VoiceModelProvider`) | `engine/call-engine-provider.ts` (`CallEngineProvider`) |
+| First provider to copy | `telephony/providers/telnyx.provider.ts` | `voice-model/providers/openai.provider.ts` | `engine/providers/livekit.provider.ts` |
+| The file to add | `telephony/providers/<id>.provider.ts` | `voice-model/providers/<id>.provider.ts` | `engine/providers/<id>.provider.ts` |
+| The registry line | `TELEPHONY_PROVIDERS` in `voice.registry.ts` | `VOICE_MODEL_PROVIDERS` | `CALL_ENGINE_PROVIDERS` |
+| The conformance kit (`testing/voice-conformance.ts`), run in `<id>.provider.spec.ts` | `runTelephonyConformance` | `runVoiceModelConformance` | `runCallEngineConformance` |
+| Its fake, in `voice/testing/` | the HTTP fake, as `fake-telnyx.ts` | as `fake-voice-model.ts` | as `fake-call-engine.ts` |
+
+**Step by step** (a telephony provider, say `acme`):
+
+1. **The file.** An `@Injectable()` class implementing `TelephonyProvider`: a permanent `id` (`acme`, matching
+   `VOICE_PROVIDER_ID_PATTERN`), a `label`, `credential` (`api_key` or `sip_login`), the `hosts` it calls (never empty),
+   `estimatedCostPerMinuteUsd` (dated in a comment, an estimate), `settingFields` (its non-secret settings, each stored at
+   `voice.telephony.acme.<name>` and read back through `VoiceSettingsReader`; the Voice page draws them, nothing else changes),
+   `dialConfig(auth)` (data only: trunk address, the stored name of the credential, caller number, region; never the secret),
+   `diagnose(auth, signal)` (read calls only; stages of codes, counts and timings) and `diagnosticCodes` (every code `diagnose` can
+   return). It calls out through `OutboundHttp`, never an SDK, throws nothing but `VoiceError` with a closed code (`voice.errors.ts`),
+   never reads a provider's error text, and puts the key in one header only. It imports no other provider, no runner and no Prisma
+   (`test/architecture/voice-providers.spec.ts`).
+2. **The registry line.** Add the class to `TELEPHONY_PROVIDERS` in `voice.registry.ts`, with its issue in a comment. The module
+   provides it and the registry registers it at boot, with its service credential `voice.telephony_acme` when it has a secret (the
+   Voice page's key field writes it: `/api/service-credentials/admin/voice/telephony_acme`).
+3. **The conformance kit.** In `telephony/providers/acme.provider.spec.ts`, `runTelephonyConformance({ make: () => new AcmeProvider(...) })`
+   must return `[]`, alone and next to another provider (`others`). It fails on a bad id, no host, a key that leaks into a result, a
+   stage or an error, a provider message in an error, a returned config without a key, a stage with text. Add the provider's own tests
+   against its fake beside it.
+4. **Diagnostics codes and remedies.** Every code in `diagnosticCodes` has an entry in `console/packages/shared/diagnostics.json`
+   (title, remedy, who, link). Reuse a shared code where its words fit; a code whose shared words speak of something else (as
+   `AUTH_REFUSED`) is mapped to a voice remedy in `VOICE_REMEDIES` (`voice-diagnostics.service.ts`). Add the provider's code list to the
+   test "has a remedy for every code a voice stage can return" (`voice-settings.spec.ts`). Then run `npm run docs:diagnostics` (the
+   generated table in `web-search.md`) and add the codes to [Troubleshooting](#troubleshooting) above.
+5. **The capability table entry.** A combination is valid only when an engine names the provider. Add `acme` to the engine's
+   `capabilities.telephony` (`LIVEKIT_CAPABILITIES` in `livekit.provider.ts`) once the engine can dial through it: LiveKit dials any SIP
+   trunk from `dialConfig`, with a SIP login when the credential is `sip_login`. `validCombinations` (`voice.capabilities.ts`) then offers
+   it on the Voice page.
+6. **This guide.** A setup subsection under [Setting it up](#setting-it-up-in-order), its settings, and its codes.
+
+For the other kinds: a **voice model** declares `kind` (`speech_to_speech` or `chained`), `languages` (`en`, `es`), and
+`sessionConfig(req)` (model, voice, language, turn-taking and the fixed in-call tools, as data; no audio pipeline); the engine lists it
+in `capabilities.voiceModels`, and the voice worker must be able to open its session (today the worker opens OpenAI's Live model only,
+`apps/voice-worker/src/livekit/livekit-media.ts`, so a second voice model is also a worker change). A **call engine** declares its
+`capabilities` (`telephony`, `voiceModels`, `transfer`, `dtmf`, `voicemailDetection`, `listen`: only what a real call proved) and
+implements `placeCall(brief, deps)` returning a `CallHandle` whose events pass through `guardCallEvents`; it is the coarse,
+experimental interface, and a second engine will show whether it is right. The web offers Join only with `transfer` and Listen in only
+with `listen`.
+
+The rules a provider never breaks are the [hard rules](decisions/voice-calls.md#7-the-seven-hard-rules-and-the-settings) and the
+[threat model](security-voice.md); the decision record's [§2](decisions/voice-calls.md#2-four-kinds-of-provider) and
+[§3](decisions/voice-calls.md#3-capability-table) describe the kinds and the capability table.
+
+## What has not been verified
+
+Owner testing, deferred until the owner's accounts exist (each needs a real call):
+
+- The first outgoing call through Telnyx and LiveKit, and the Telnyx SIP connection's authentication (step 1).
+- The OpenAI model that answers, and the delay per turn in English and Spanish.
+- Phone menus and long holds with a speech-to-speech model; keypad tones landing; voicemail detection.
+- How fast Stop and Hang up end a call (target under a second).
+- Join's warm transfer, Listen in's audio, and the recording's mixed audio on a real call.
+- The spam label a mobile carrier shows for the bought number.
+- Cost per minute talking and on hold, and computing a call's cost ([Costs](#costs)).
+
+The commands for these measurements are in the spike's README (`console/apps/voice-worker/spike/`) and the decision record's
+[§11](decisions/voice-calls.md#11-spike-results).
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The tool, the phone family, the number gate, the brief | `console/packages/hexactra-voice-agent` ([README](../packages/hexactra-voice-agent/README.md)) |
+| Providers, registry, settings, diagnostics, error codes | `console/apps/api/src/voice/` |
+| A run's calls (rows, turns, Join, Listen in) | `console/apps/api/src/voice/calls/` |
+| The binding into a run | `console/apps/api/src/runner/host/voice-availability.ts`, `voice-port.ts`, `voice-join.ts`, `voice-secrets.ts` ([runner.md](runner.md#phone-calls-in-runs-e6410)) |
+| Call audio | `console/apps/api/src/recordings/call-recordings.*` ([recordings.md](recordings.md#call-audio-e6419-1522)) |
+| The voice worker | `console/apps/voice-worker/` ([README](../apps/voice-worker/README.md)) |
+| The web | `apps/web/src/voice/` (Phone card, provider cards), `pages/AdminVoicePage.tsx`, `components/RunCalls.tsx`, `RunCallLive.tsx`, `ListenIn.tsx`, `taskForm/PhoneCallsSection.tsx` |
+| MCP | `console/apps/api/src/mcp/run-calls.ts` ([parity.md](parity.md)) |

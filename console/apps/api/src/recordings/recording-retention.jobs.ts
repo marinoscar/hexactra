@@ -6,6 +6,8 @@ import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { RUN_ARTIFACT_STORE, type RunArtifactStore } from '../tasks/run-delete.service';
+import { callRecordingKeys } from './call-recording-keys';
+import { CallRecordingsService } from './call-recordings.service';
 import { recordingKeys } from './recording-keys';
 import { readRecordingsSettings } from './recordings.settings';
 
@@ -24,10 +26,15 @@ export interface RecordingsRetentionTotals {
   deleted: number;
   bytes: number;
   objectsFailed: number;
+  /** Call audio (E64.19): recordings deleted, their bytes, and stale ones the worker never completed that this pass finished. */
+  callAudioDeleted: number;
+  callAudioBytes: number;
+  callAudioFinished: number;
 }
 
 /**
- * `browser.recordings.retention` (E45.6, #761): the nightly pass that enforces the administrator's `recordings.keepDays` (default 30).
+ * `browser.recordings.retention` (E45.6, #761): the nightly pass that enforces the administrator's `recordings.keepDays` (default 30)
+ * over run recordings and call audio (E64.19, #1522: `run_call_recordings`, the same setting, the same rules).
  * It deletes finished recordings (`ready`, `failed`) made more than `keepDays` ago, rows first and their objects after the commit; a
  * recording that is still being made is never touched. With `keepDays: null` (keep indefinitely) it deletes nothing. The run and its
  * masked trace stay. Expiry is computed when the job runs, so a shorter period applies to recordings already stored. Safe to repeat.
@@ -35,7 +42,7 @@ export interface RecordingsRetentionTotals {
 @Injectable()
 export class RecordingsRetentionHandler implements JobHandler, OnModuleInit {
   readonly type = RECORDINGS_RETENTION_JOB;
-  readonly label = 'Delete run recordings past their retention';
+  readonly label = 'Delete run recordings and call audio past their retention';
   readonly profile = { maxRuntimeMs: 15 * 60_000, maxAttempts: 2 };
   private readonly log = new Logger(RecordingsRetentionHandler.name);
 
@@ -44,6 +51,7 @@ export class RecordingsRetentionHandler implements JobHandler, OnModuleInit {
     private readonly prisma: PrismaService,
     @Optional() private readonly systemSettings?: SystemSettingsService,
     @Optional() @Inject(RUN_ARTIFACT_STORE) private readonly store?: RunArtifactStore,
+    @Optional() private readonly callRecordings?: CallRecordingsService,
   ) {}
 
   onModuleInit(): void {
@@ -62,7 +70,13 @@ export class RecordingsRetentionHandler implements JobHandler, OnModuleInit {
       this.log.warn(`recordings settings could not be read (${e instanceof Error ? e.name : 'error'}); the defaults apply`);
       keepDays = readRecordingsSettings(undefined).keepDays;
     }
-    const totals: RecordingsRetentionTotals = { keepDays, deleted: 0, bytes: 0, objectsFailed: 0 };
+    const totals: RecordingsRetentionTotals = { keepDays, deleted: 0, bytes: 0, objectsFailed: 0, callAudioDeleted: 0, callAudioBytes: 0, callAudioFinished: 0 };
+    // A call recording the worker never completed is finished first, so that it ages like any other.
+    try {
+      totals.callAudioFinished = (await this.callRecordings?.finalizeStale(now)) ?? 0;
+    } catch (e) {
+      this.log.warn(`stale call recordings could not be finished (${e instanceof Error ? e.name : 'error'})`);
+    }
     if (keepDays !== null) {
       const cutoff = new Date(now - keepDays * 86_400_000);
       const where = { status: { in: ['ready', 'failed'] }, createdAt: { lt: cutoff } };
@@ -78,10 +92,21 @@ export class RecordingsRetentionHandler implements JobHandler, OnModuleInit {
         }
         if (rows.length < RECORDINGS_RETENTION_BATCH) break;
       }
+      while (totals.callAudioDeleted < RECORDINGS_RETENTION_PASS_CAP) {
+        const rows = await this.prisma.runCallRecording.findMany({ where, orderBy: { createdAt: 'asc' }, take: RECORDINGS_RETENTION_BATCH, select: { id: true, callId: true, userId: true, status: true, bytes: true, objectKey: true } });
+        if (rows.length === 0) break;
+        const { count } = await this.prisma.runCallRecording.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, ...where } });
+        totals.callAudioDeleted += count;
+        totals.callAudioBytes += rows.reduce((n, r) => n + Number(r.bytes), 0);
+        for (const key of rows.flatMap((r) => callRecordingKeys(r))) {
+          await this.store?.delete(key).catch(() => totals.objectsFailed++);
+        }
+        if (rows.length < RECORDINGS_RETENTION_BATCH) break;
+      }
     }
     // A count only: never a key (it names a user and a run).
     if (totals.objectsFailed) this.log.warn(`job ${jobId}: ${totals.objectsFailed} recording object(s) could not be deleted`);
-    this.log.log(`job ${jobId}: ${RECORDINGS_RETENTION_JOB} keepDays=${keepDays ?? 'indefinitely'} deleted=${totals.deleted}`);
+    this.log.log(`job ${jobId}: ${RECORDINGS_RETENTION_JOB} keepDays=${keepDays ?? 'indefinitely'} deleted=${totals.deleted} callAudioDeleted=${totals.callAudioDeleted}`);
     try {
       await this.prisma.auditEvent.create({ data: { action: RECORDINGS_RETENTION_AUDIT_ACTION, targetType: 'job', targetId: jobId, meta: { ...totals } } });
     } catch (e) {

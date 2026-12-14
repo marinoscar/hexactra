@@ -9,11 +9,13 @@
 // the commit) and the files the agent stored in it (E57.3, #1136: the rows become `deleted`, the objects are removed after the commit). Its cost and stop reason go too, so task spend and the alert
 // counts, which are computed from `runs`, drop accordingly.
 import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { JobsService, registerJobReason } from '@marinoscar/platform-api/jobs';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { callRecordingKeys } from '../recordings/call-recording-keys';
 import { recordingKeys } from '../recordings/recording-keys';
 import { RunMetrics, type RunDeleteMode } from './run-metrics';
 import { TERMINAL_RUN_STATUSES } from './run-status';
@@ -55,6 +57,10 @@ export interface RunArtifactStore {
   /** Read one object back; null when it is not there. */
   get(key: string): Promise<{ bytes: Buffer; contentType: string } | null>;
   delete(key: string): Promise<void>;
+  /** Store one object from a stream, never holding the whole of it (call audio, E64.19). Rejects when the stream errors. */
+  putStream?(key: string, body: Readable, contentType: string, contentLength?: number): Promise<void>;
+  /** Read one object as a stream; null when it is not there (call audio, E64.19). */
+  getStream?(key: string): Promise<Readable | null>;
 }
 
 /** What a delete did. */
@@ -269,6 +275,8 @@ export class RunDeleteService {
       const steps = await tx.runStep.findMany({ where: { runId: { in: found }, run: { userId }, screenshotKey: { not: null } }, select: { runId: true, screenshotKey: true } });
       // A run's video (epic #755) goes with it: the row cascades, its objects are removed after the commit.
       const recordings = await tx.runRecording.findMany({ where: { runId: { in: found }, userId }, select: { runId: true, userId: true, partCount: true, objectKey: true } });
+      // So does the audio of its calls (E64.19, #1522).
+      const callAudio = await tx.runCallRecording.findMany({ where: { userId, call: { runId: { in: found }, userId } }, select: { callId: true, userId: true, status: true, bytes: true, objectKey: true, call: { select: { runId: true } } } });
       // The status again: a run that is live by now survives.
       const { count } = await tx.run.deleteMany({ where: { id: { in: found }, userId, status: { in: TERMINAL } } });
       let gone = rows;
@@ -322,6 +330,7 @@ export class RunDeleteService {
         keys: [
           ...steps.flatMap((s) => (s.screenshotKey && goneSet.has(s.runId) ? [s.screenshotKey] : [])),
           ...recordings.flatMap((r) => (goneSet.has(r.runId) ? recordingKeys(r) : [])),
+          ...callAudio.flatMap((r) => (goneSet.has(r.call.runId) ? callRecordingKeys(r) : [])),
         ],
       };
     });

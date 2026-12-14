@@ -92,3 +92,29 @@ A run's recording also goes with its run: deleting a run by hand, by filter or b
 ## Size
 
 Measured on real-site screenshots in a 1920 px tab (#1289): about **5 MB per minute** (1918×998, VP9, about 2.2 frames a second on average, a key frame every 2 s); the same run at the old settings (1280 px, VP8, changed frames only) was 1.2 MB per minute and skipped up to 7 s. Expect roughly **3–10 MB per minute**, more while a page moves a lot (an animation, a video): the encoder's ceiling is about 4.7 Mbit/s for 1920×1080 VP9 (about 35 MB per minute, never sustained on an ordinary site). One hour, the default cap, is typically 200–600 MB. With `keepDays` at 30 and a few recorded runs a day, plan for a few GB of object storage; lower `keepDays` or `maxMinutes` to keep less.
+
+## Call audio (E64.19, #1522)
+
+The audio of a phone call the agent placed (epic E64, #1503) follows the same rules as a run recording: opt-in, **not masked**, owner-only,
+never in an export, a delivery, run files, agent storage, an agent tool, a model's context or Hexactra's MCP server.
+
+- **Opt-in.** Only when the run's `record_calls` is on (the task's **Record call audio**, or the start request's `recordCalls`). The console
+  decides per placed call: the call engine asks `CallRecordingsService.handle`, which returns nothing for a run that does not record calls,
+  and without a handle the worker records nothing.
+- **Announced.** When it records, the worker says the fixed recording line first, as the call's first agent turn, and starts recording
+  only after it was said. If it cannot say it, nothing is recorded (`announcement_failed`).
+- **By its own handle.** The worker uploads the audio (16 kHz mono PCM) in parts of 10 seconds, in order, to
+  `POST /api/internal/voice-calls/v1/recording/parts/<n>` with a short-lived signed upload handle for that one call (never the call's
+  event token; never on an event envelope). `…/recording/complete` ends it: the parts are joined into one WAV file at
+  `call-recordings/<userId>/<callId>/audio.wav` and the parts deleted. A recording the worker never completed is finished by the nightly
+  retention pass from the parts it has (`worker_lost`).
+- **Stops** at the transfer point of a Join (`joined`): the owner's part of the call is never recorded; and at the administrator's
+  longest recording (`max_length`).
+- **A recorder error never changes a call or a run**: the call goes on and the recording row gets a `note`.
+- **Playback**: the Call card's **Play recording** asks `GET /api/runs/{id}/calls/{callId}/recording`, which answers the status and a
+  15-minute signed link (`/api/call-recordings/<token>`, HTTP Range) to the owner only. `DELETE` on the same path deletes it (audited as
+  `runs.call_recording_deleted`).
+- **Retention**: the same `recordings.keepDays` and the same nightly job (`browser.recordings.retention`) delete call audio. Deleting a run
+  deletes the audio of its calls; deleting the user deletes all of it.
+- **Owner testing (deferred)**: the LiveKit side (the agent's and the callee's tracks mixed with rtc-node's `AudioMixer`) is typed against
+  the pinned packages but not yet run on a real call.
