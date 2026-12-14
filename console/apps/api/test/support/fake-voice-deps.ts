@@ -6,6 +6,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { RunVoiceDeps } from '../../src/runner/host/deps';
 import { SecretBytes } from '../../src/secrets/secrets-provider.port';
 import { CallsService } from '../../src/voice/calls/calls.service';
+import type { CallEngineProvider } from '../../src/voice/engine/call-engine-provider';
 import { LiveCalls } from '../../src/voice/calls/live-calls';
 import { FakeCallEngine } from '../../src/voice/testing/fake-call-engine';
 import { FakeTelephony } from '../../src/voice/testing/fake-telephony';
@@ -23,11 +24,21 @@ export interface FakeVoice {
   setTransfer(number: string | null, onOutOfBrief?: 'transfer' | 'call_back'): void;
 }
 
-export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: RunVoiceDeps['calls']) => RunVoiceDeps['calls']): FakeVoice {
+/** Other providers in place of the fakes (the end-to-end of E64.23 runs the real LiveKit engine provider and voice worker). */
+export interface FakeVoiceProviders {
+  engine?: CallEngineProvider;
+  telephony?: FakeTelephony;
+  model?: FakeVoiceModel;
+  /** The key each provider kind resolves to (default `fake-voice-key`). */
+  keys?: Partial<Record<'telephony' | 'voice_model' | 'engine', string>>;
+}
+
+export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: RunVoiceDeps['calls']) => RunVoiceDeps['calls'], providers: FakeVoiceProviders = {}): FakeVoice {
   const engine = new FakeCallEngine();
-  const telephony = new FakeTelephony();
-  const model = new FakeVoiceModel();
-  const combination = { telephony: telephony.id, voiceModel: model.id, engine: engine.id };
+  const telephony = providers.telephony ?? new FakeTelephony();
+  const model = providers.model ?? new FakeVoiceModel();
+  const callEngine: CallEngineProvider = providers.engine ?? engine;
+  const combination = { telephony: telephony.id, voiceModel: model.id, engine: callEngine.id };
   let phone = true;
   let transferNumber: string | null = null;
   let onOutOfBrief: 'transfer' | 'call_back' = 'transfer';
@@ -47,8 +58,8 @@ export function fakeVoiceDeps(app: NestFastifyApplication, wrapCalls?: (calls: R
       forUser: async () => ({ phoneOn: phone, combination, instructions: OWNER_PHONE_INSTRUCTIONS, instructionsByLanguage: { en: OWNER_PHONE_INSTRUCTIONS, es: OWNER_PHONE_INSTRUCTIONS }, transferNumber, language: 'en', limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief }) as never,
       costPerMinuteOf: async () => null,
     },
-    registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },
-    credentials: { resolve: async () => SecretBytes.from('fake-voice-key') },
+    registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === callEngine.id ? callEngine : null) },
+    credentials: { resolve: async (kind) => SecretBytes.from(providers.keys?.[kind as 'engine'] ?? 'fake-voice-key') },
     calls: wrapCalls ? wrapCalls(calls) : calls,
     // The app's own registry, so the run's calls routes (Join, E64.12) reach the calls this runner places.
     live: app.get(LiveCalls),
