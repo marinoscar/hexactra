@@ -1,4 +1,4 @@
-// What an account is used for (E39.10, #607), under its row on the Connections page: what uses it (tasks, chats, deliveries, triggers), what it
+// What an account is used for (E39.10, #607), under its row on the Accounts and tools page: what uses it (tasks, chats, deliveries, triggers), what it
 // was used for lately (the operation, the time and the run: never content), and the approvals remembered for it, with a link to Saved
 // approvals. Loaded when opened. The tools of an MCP connection are #606's.
 import { Box, Button, Chip, Collapse, Link, Stack, Typography } from '@mui/material';

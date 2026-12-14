@@ -1,4 +1,4 @@
-// The wire shapes and calls of the Connections pages (E39.2, #599). Nothing here carries a token or a scope string: the API
+// The wire shapes and calls of the Accounts and tools pages (E39.2, #599). Nothing here carries a token or a scope string: the API
 // returns capability names, a status and stable reason codes only.
 import type { PlatformApiClient } from '@marinoscar/platform-web/core';
 

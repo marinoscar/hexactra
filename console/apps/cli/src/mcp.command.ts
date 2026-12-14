@@ -138,7 +138,7 @@ export function statusLines(s: McpStatusView): string[] {
   const on = (b: boolean) => (b ? 'on' : 'OFF');
   return [
     `MCP endpoint: ${s.mcpUrl}`,
-    `External AI apps (OAuth): ${on(s.externalAppsEnabled)}${s.oauthEnabled ? '' : ' (the OAuth server is off: no app can sign in)'}`,
+    `AI app limits (OAuth): ${on(s.externalAppsEnabled)}${s.oauthEnabled ? '' : ' (the OAuth server is off: no app can sign in)'}`,
     `Personal access tokens over MCP: ${on(s.patMcpEnabled)}`,
     `Public HTTPS address: ${s.publicHttps ? 'yes' : 'no: ChatGPT and Claude cannot reach this console (docs/runbooks/public-exposure.md)'}`,
     `Connected apps: ${s.connectedApps} (${s.connectedUsers} user${s.connectedUsers === 1 ? '' : 's'}); high-risk grants: ${s.highRiskGrants}`,
@@ -181,7 +181,7 @@ export const mcpCommand: CliCommandRegistration = (program: Command) => {
   const toggle = (enabled: boolean) => async (o: { pat?: boolean; all?: boolean }) => {
     const patch = switchPatch(enabled, o);
     await consoleApi().patch('/system-settings', { mcp: patch });
-    const what = o.all ? 'External AI apps and personal access tokens over MCP' : o.pat ? 'Personal access tokens over MCP' : 'External AI apps (OAuth)';
+    const what = o.all ? 'AI app limits and personal access tokens over MCP' : o.pat ? 'Personal access tokens over MCP' : 'AI app limits (OAuth)';
     print(`${what}: ${enabled ? 'on' : 'off'}. It takes effect within a few seconds.`);
   };
   mcp

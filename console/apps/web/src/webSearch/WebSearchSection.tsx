@@ -1,4 +1,4 @@
-// The Web search block of the Connections and tools page (E50.14, #984; was `/settings/web-search`, E50.5): whether search works for
+// The Web search block of the Accounts and tools page (E50.14, #984; was `/settings/web-search`, E50.5): whether search works for
 // you and with whose key, today's count, the switch, your own key (write-only), Test (the diagnostics panel) and "Try a search".
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { Alert, Box, Button, Chip, FormControlLabel, Link, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';

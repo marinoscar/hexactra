@@ -47,7 +47,6 @@ import { KgraphModule } from './kgraph/kgraph.module';
 import { KgraphLedgerModule } from './kgraph/ledger.module';
 import { MemoriesModule } from './memories/memories.module';
 import { SkillsModule } from './skills/skills.module';
-import { NotesModule } from './notes/notes.module';
 import { PLATFORM_MODULES } from './platform/platform';
 import { isSliceEnabled } from './platform/slices/manifest';
 import { PrismaModule } from './prisma/prisma.service';
@@ -73,7 +72,6 @@ import { DecisionModelModule } from './decision-model/decision-model.module';
     AiHelpersModule,
     ...PLATFORM_MODULES,
     // The app's features.
-    NotesModule,
     FabricModule,
     FleetModule,
     PoliciesModule,

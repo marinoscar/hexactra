@@ -75,17 +75,17 @@ abstract class ProviderAppCheck implements DoctorCheck, OnModuleInit {
       if (readiness === 'not_installed') return { status: 'pass', detail: `${name} connections are not installed on this deployment.`, data: { installed: false } };
       if (readiness === 'disabled') return { status: 'pass', detail: `${name} connections are switched off.`, data: { enabled: false } };
       if (readiness === 'not_configured') {
-        return { status: 'fail', detail: `${name} connections are on, but the deployment's app has no client id or secret.`, remedy: `Finish the ${name} app in Administration → Connections, then press Test.`, data: { enabled: true, configured: false } };
+        return { status: 'fail', detail: `${name} connections are on, but the deployment's app has no client id or secret.`, remedy: `Finish the ${name} app in Administration → Google and Microsoft apps, then press Test.`, data: { enabled: true, configured: false } };
       }
       // The provider's app test (E50.11) is the hook: while none is registered, a configured app passes on its settings alone.
       const testable = this.diagnostics.get('provider_app', this.provider) !== undefined;
       const last = await this.history.lastDeployment('provider_app', this.provider);
       const ageDays = last ? Math.floor((this.clock() - Date.parse(last.at)) / DAY_MS) : null;
       const data = { enabled: true, configured: true, lastReport: last?.overall ?? 'none', lastReportDays: ageDays };
-      if (last?.overall === 'fail') return { status: 'fail', detail: `The last test of the ${name} app failed.`, remedy: `Open Administration → Connections, read the failed stage of the ${name} app and press Test after fixing it.`, data };
-      if (last?.overall === 'warn') return { status: 'warn', detail: `The last test of the ${name} app warned.`, remedy: `Open Administration → Connections and read the stage of the ${name} app that warned.`, data };
-      if (ageDays !== null && ageDays > APP_REPORT_STALE_DAYS) return { status: 'warn', detail: `The last test of the ${name} app is ${ageDays} days old.`, remedy: `Press Test on the ${name} app in Administration → Connections.`, data };
-      if (!last && testable) return { status: 'warn', detail: `The ${name} app is configured but was never tested.`, remedy: `Press Test on the ${name} app in Administration → Connections.`, data };
+      if (last?.overall === 'fail') return { status: 'fail', detail: `The last test of the ${name} app failed.`, remedy: `Open Administration → Google and Microsoft apps, read the failed stage of the ${name} app and press Test after fixing it.`, data };
+      if (last?.overall === 'warn') return { status: 'warn', detail: `The last test of the ${name} app warned.`, remedy: `Open Administration → Google and Microsoft apps and read the stage of the ${name} app that warned.`, data };
+      if (ageDays !== null && ageDays > APP_REPORT_STALE_DAYS) return { status: 'warn', detail: `The last test of the ${name} app is ${ageDays} days old.`, remedy: `Press Test on the ${name} app in Administration → Google and Microsoft apps.`, data };
+      if (!last && testable) return { status: 'warn', detail: `The ${name} app is configured but was never tested.`, remedy: `Press Test on the ${name} app in Administration → Google and Microsoft apps.`, data };
       return { status: 'pass', detail: last ? `The ${name} app is configured; its last test passed.` : `The ${name} app is configured.`, data };
     } catch {
       return FAILED;
@@ -138,7 +138,7 @@ export class ConnectionAccountsCheck implements DoctorCheck, OnModuleInit {
         return {
           status: 'warn',
           detail: `${plural(needs, 'account needs', 'accounts need')} reconnecting (${by('NeedsReconnect')}): the provider refused the saved grant. The agent falls back to the browser or asks.`,
-          remedy: 'Each owner connects the account again on their Connections page; they were notified once.',
+          remedy: 'Each owner connects the account again on their Accounts and tools page; they were notified once.',
           data,
         };
       }
@@ -226,7 +226,7 @@ export class McpServersCheck implements DoctorCheck, OnModuleInit {
           ...(failedReports > 0 ? [`${plural(failedReports, 'server')} whose last diagnosis failed`] : []),
           ...(changed > 0 ? [`${plural(changed, 'tool')} changed and switched off until the owner reviews ${changed === 1 ? 'it' : 'them'}`] : []),
         ];
-        return { status: 'warn', detail: `MCP servers are ${mcp.enabled ? 'on' : 'off'}: ${parts.join('; ')}.`, remedy: 'Each owner tests the server or reviews its tools on their Connections page.', data };
+        return { status: 'warn', detail: `MCP servers are ${mcp.enabled ? 'on' : 'off'}: ${parts.join('; ')}.`, remedy: 'Each owner tests the server or reviews its tools on their Accounts and tools page.', data };
       }
       return { status: 'pass', detail: mcp.enabled ? `MCP servers are on: ${plural(active, 'active server')}.` : 'MCP servers are switched off for the deployment.', data };
     } catch {

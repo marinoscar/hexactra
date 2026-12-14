@@ -1,4 +1,4 @@
-// Plain words for the Connections pages (E39.2, #599): what each capability lets the agent do, how a group reads ("read" or "read
+// Plain words for the Accounts and tools pages (E39.2, #599): what each capability lets the agent do, how a group reads ("read" or "read
 // and write"), what a status and a reason code mean to the owner, and what the page says when the consent comes back.
 import { DIAGNOSTIC_REMEDIES } from '@app/shared';
 
@@ -83,7 +83,7 @@ export function remedyWords(code: string | null): string | null {
   return code === null ? null : (DIAGNOSTIC_REMEDIES[code]?.remedy ?? null);
 }
 
-/** The one line under each section of the Connections and tools page, and its empty state (E50.14). */
+/** The one line under each section of the Accounts and tools page, and its empty state (E50.14). */
 export const SECTION_WORDS = {
   accounts: 'Your Google and Microsoft accounts, so the agent can read mail, check a calendar or add a row to a spreadsheet. You choose what each may do.',
   accountsEmpty: 'Connect a Google or Microsoft account for mail, calendar or documents. You choose what it may do; pause it or switch a capability off to keep the agent away from it.',
@@ -112,7 +112,7 @@ export function outcomeBanner(outcome: string, label: string | null, missing: re
     case 'denied':
       return { severity: 'info', text: 'You did not allow access, so nothing was connected.' };
     case 'admin_consent_required':
-      return { severity: 'warning', text: "Your organization requires an administrator to approve this app before you can connect. Send them the approval link from your administrator's Connections page, then connect again." };
+      return { severity: 'warning', text: "Your organization requires an administrator to approve this app before you can connect. Send them the approval link from your administrator's Accounts and tools page, then connect again." };
     case 'expired':
       return { severity: 'error', text: 'That took too long (more than 10 minutes). Start again.' };
     case 'account_mismatch':

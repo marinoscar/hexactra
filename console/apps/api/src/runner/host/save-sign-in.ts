@@ -63,7 +63,7 @@ export function reasonWords(reason: string): string {
     case 'kill_switch_off':
       return 'saving logins is switched off for this Hexactra';
     case 'not_connected':
-      return 'no store to save to (connect Vault or choose the built-in store in Settings → Secrets)';
+      return 'no store to save to (connect Vault or choose the built-in store in Settings → Saved logins)';
     case 'vault_no_write_scope':
       return 'your Vault connection does not allow saving';
     case 'vault_no_save_feature':

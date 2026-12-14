@@ -1,4 +1,4 @@
-// The Connections pages (E39.2, #599): the list in every state (two Google accounts and one Microsoft account), the connect
+// The Accounts and tools pages (E39.2, #599): the list in every state (two Google accounts and one Microsoft account), the connect
 // dialog, an incremental capability change, defaults, disconnect with the list of tasks that use the account, pause and test, the
 // consent's result banner, permissions, and the administrator's page. No token or scope string is ever on screen.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -9,10 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminConnectionsPage } from '../pages/AdminConnectionsPage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
-import { ConnectionsMenuItem } from '../connections/ConnectionsMenuItem';
 import type { AdminProvider, Connection, ProviderAvailability } from '../connections/api';
 import { levelOf, outcomeBanner, remedyWords, testCodeWords, GROUPS } from '../connections/words';
-import { MenuList } from '@mui/material';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
 import { seriousFindings } from './axe';
@@ -132,7 +130,7 @@ describe('the words', () => {
 describe('the list', () => {
   it('shows each account by provider: the label, the email, what it may do, its status, its defaults and its last use', async () => {
     renderPage({ 'GET /connections': [BROKEN, WORK, PERSONAL, OUTLOOK] });
-    expect(await screen.findByRole('heading', { name: 'Connections and tools', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accounts and tools', level: 1 })).toBeInTheDocument();
     // Needs-reconnect first, then the three sections of E50.14 (Web search needs `web_search:read`); the rule is said once at the top.
     expect(screen.getByTestId('connections-rule')).toHaveTextContent('What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that.');
     const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
@@ -478,28 +476,6 @@ describe('disconnect', () => {
   });
 });
 
-describe('the avatar menu', () => {
-  const menu = (permissions: string[]) => {
-    const host = createTestPlatformHost({ permissions });
-    render(
-      <PlatformHostProvider host={host}>
-        <MemoryRouter>
-          <MenuList>
-            <ConnectionsMenuItem onDone={() => undefined} />
-          </MenuList>
-        </MemoryRouter>
-      </PlatformHostProvider>,
-    );
-  };
-  it('links to the page for a viewer who may read their connections, and shows nothing otherwise', () => {
-    menu(['connections:read']);
-    expect(screen.getByRole('menuitem', { name: 'Connections' })).toHaveAttribute('href', '/settings/connections');
-    cleanup();
-    menu([]);
-    expect(screen.queryByRole('menuitem', { name: 'Connections' })).not.toBeInTheDocument();
-  });
-});
-
 describe('the administrator page', () => {
   const GOOGLE: AdminProvider = {
     provider: 'google',
@@ -577,7 +553,7 @@ describe('the administrator page', () => {
   });
 });
 
-describe('E50.14: Connections and tools', () => {
+describe('E50.14: Accounts and tools', () => {
   afterEach(() => {
     try {
       window.localStorage.clear();

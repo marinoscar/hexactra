@@ -1,4 +1,4 @@
-// The built-in store's switch on Administration → Secrets (#711): never an environment variable.
+// The built-in store's switch on Administration → Saved logins for everyone (#711): never an environment variable.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { PlatformHostProvider } from '@marinoscar/platform-web/core';

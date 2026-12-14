@@ -16,8 +16,8 @@ export function activeProvider(status: SecretsStatus): ActiveSecretsProvider {
 }
 
 /** What the sub-switches say while the built-in store is the provider: it holds logins only. */
-export const BUILTIN_IDENTITY_REASON = 'The built-in store keeps logins only. Choose your Vault on the Secrets page to fill identity details.';
-export const BUILTIN_CARDS_REASON = 'The built-in store keeps logins only. Choose your Vault on the Secrets page to pay with a saved card.';
+export const BUILTIN_IDENTITY_REASON = 'The built-in store keeps logins only. Choose your Vault on the Saved logins page to fill identity details.';
+export const BUILTIN_CARDS_REASON = 'The built-in store keeps logins only. Choose your Vault on the Saved logins page to pay with a saved card.';
 
 export interface SavedLoginsAvailability {
   /** The status has been read (or could not be, or is not allowed). */
@@ -55,7 +55,7 @@ export function identityReason(status: SecretsStatus | null): string | null {
   if (!status) return 'Saved details could not be checked.';
   const active = activeProvider(status);
   if (active.identity) return null;
-  return active.provider === 'builtin' ? BUILTIN_IDENTITY_REASON : 'Allow “Let the agent fill identity details” on the Secrets page first.';
+  return active.provider === 'builtin' ? BUILTIN_IDENTITY_REASON : 'Allow “Let the agent fill identity details” on the Saved logins page first.';
 }
 
 /** Whether a grant's scopes let the agent pay with saved cards (E37.7). */
@@ -66,7 +66,7 @@ export function cardsReason(status: SecretsStatus | null): string | null {
   if (!status) return 'Saved cards could not be checked.';
   const active = activeProvider(status);
   if (active.cards) return null;
-  return active.provider === 'builtin' ? BUILTIN_CARDS_REASON : 'Allow “Let the agent pay with a saved card” on the Secrets page first.';
+  return active.provider === 'builtin' ? BUILTIN_CARDS_REASON : 'Allow “Let the agent pay with a saved card” on the Saved logins page first.';
 }
 
 export function useSavedLoginsAvailability(): SavedLoginsAvailability {

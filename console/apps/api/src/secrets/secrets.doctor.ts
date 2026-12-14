@@ -44,7 +44,7 @@ export class VaultConnectionsCheck implements DoctorCheck, OnModuleInit {
         return {
           status: 'warn',
           detail: `${needs} Vault connection${needs === 1 ? '' : 's'} need${needs === 1 ? 's' : ''} to be reconnected: Vault refused the saved grant (removed in Vault, replayed or expired). Agents fall back to asking the owner.`,
-          remedy: 'Each owner connects again in Settings → Secrets; they were notified once.',
+          remedy: 'Each owner connects again in Settings → Saved logins; they were notified once.',
           data,
         };
       }
@@ -93,7 +93,7 @@ export class OwnerStoreCheck implements DoctorCheck, OnModuleInit {
         return {
           status: 'warn',
           detail: `${withoutStore} user${withoutStore === 1 ? ' has' : 's have'} no ready store for saved logins: every sign-in asks them for the password.`,
-          remedy: storeOffered ? 'Each user connects their Vault, or chooses "Store in Hexactra", in Settings → Secrets.' : 'Offer the built-in store in Administration → Secrets, or each user connects a Vault in Settings → Secrets.',
+          remedy: storeOffered ? 'Each user connects their Vault, or chooses "Store in Hexactra", in Settings → Saved logins.' : 'Offer the built-in store in Administration → Saved logins for everyone, or each user connects a Vault in Settings → Saved logins.',
           data,
         };
       }

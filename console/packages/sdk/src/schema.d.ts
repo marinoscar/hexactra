@@ -5320,42 +5320,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/notes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description **Requires:** authentication, plus permission `notes:read`. */
-        get: operations["notes_list"];
-        put?: never;
-        /** @description **Requires:** authentication, plus permission `notes:write`. */
-        post: operations["notes_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** @description **Requires:** authentication, plus permission `notes:write`. */
-        delete: operations["notes_remove"];
-        options?: never;
-        head?: never;
-        /** @description **Requires:** authentication, plus permission `notes:write`. */
-        patch: operations["notes_update"];
-        trace?: never;
-    };
     "/api/fabric/connection": {
         parameters: {
             query?: never;
@@ -7564,7 +7528,7 @@ export interface paths {
         };
         /**
          * The last diagnostic result of each of your connections
-         * @description For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished ("last checked"). One query, for the chips of the Connections page.
+         * @description For each of your connections that has a report: its last overall status (`pass`, `warn`, `fail`, `skipped`) and when it finished ("last checked"). One query, for the chips of the Accounts and tools page.
          *
          *     **Requires:** authentication, plus permission `connections:read`.
          */
@@ -9439,7 +9403,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * External AI apps: status (Admin)
+         * AI app limits: status (Admin)
          * @description The two kill switches, whether the OAuth server is on, whether APP_URL is a public https address, and how many apps are connected.
          *
          *     **Requires:** authentication, plus permission `system_settings:read`.
@@ -13225,7 +13189,7 @@ export interface components {
             };
             connections?: {
                 /**
-                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse.
+                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse.
                  * @enum {string}
                  */
                 newChats: "off" | "read" | "read_write";
@@ -13401,7 +13365,7 @@ export interface components {
             };
             connections?: {
                 /**
-                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse.
+                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse.
                  * @enum {string}
                  */
                 newChats: "off" | "read" | "read_write";
@@ -13566,7 +13530,7 @@ export interface components {
             } | null;
             connections?: {
                 /**
-                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse.
+                 * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse.
                  * @enum {string}
                  */
                 newChats?: "off" | "read" | "read_write";
@@ -13689,9 +13653,6 @@ export interface components {
                         cachedInputPerMTok?: number;
                     };
                 };
-            };
-            notes: {
-                archiveAfterDays: number;
             };
             taskImprover: {
                 enabled: boolean;
@@ -14072,9 +14033,6 @@ export interface components {
                         cachedInputPerMTok?: number;
                     };
                 };
-            };
-            notes?: {
-                archiveAfterDays: number;
             };
             taskImprover?: {
                 enabled: boolean;
@@ -14462,9 +14420,6 @@ export interface components {
                         cachedInputPerMTok?: number;
                     };
                 };
-            };
-            notes?: {
-                archiveAfterDays?: number;
             };
             taskImprover?: {
                 enabled?: boolean;
@@ -15189,7 +15144,7 @@ export interface components {
                 };
                 connections?: {
                     /**
-                     * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Connections and tools; each send or change still asks you first. Kept so stored settings still parse.
+                     * @description Deprecated (E50.17): has no effect. Every chat may use everything you switched on in Accounts and tools; each send or change still asks you first. Kept so stored settings still parse.
                      * @enum {string}
                      */
                     newChats: "off" | "read" | "read_write";
@@ -19143,16 +19098,6 @@ export interface components {
             } | null;
             error: string | null;
         };
-        CreateNoteDto: {
-            title: string;
-            /** @default  */
-            body?: string;
-        };
-        UpdateNoteDto: {
-            title?: string;
-            body?: string;
-            archived?: boolean;
-        };
         PutFabricConnectionDto: {
             /** Format: uri */
             url: string;
@@ -21141,7 +21086,7 @@ export interface components {
                 keyConfigured: boolean;
                 /** @description Whether the store is loaded (a key, and the credential store and notifications slices). */
                 mounted: boolean;
-                /** @description Whether the store is offered to owners now: mounted and switched on in Administration → Secrets (`secrets.store.enabled`). */
+                /** @description Whether the store is offered to owners now: mounted and switched on in Administration → Saved logins for everyone (`secrets.store.enabled`). */
                 enabled: boolean;
                 /** @description The key's public id (first 8 hex characters of a hash), or null when there is no usable key. Never the key. */
                 keyId: string | null;
@@ -21953,7 +21898,7 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
@@ -22173,7 +22118,7 @@ export interface components {
                 recordVideo: boolean;
                 /**
                  * @deprecated
-                 * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+                 * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
                  * @enum {string}
                  */
                 connectionsMode: "all" | "listed";
@@ -22448,7 +22393,7 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
@@ -22742,13 +22687,13 @@ export interface components {
             planning?: "auto" | "always";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode?: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list.
              */
             connections?: {
                 /**
@@ -22842,7 +22787,7 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
@@ -23059,13 +23004,13 @@ export interface components {
             planning?: "auto" | "always";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode?: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list.
              */
             connections?: {
                 /**
@@ -23162,7 +23107,7 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Connections and tools; a task cannot limit it.
+             * @description Deprecated (E50.17): always `all`. Every run may use everything the owner switched on in Accounts and tools; a task cannot limit it.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
@@ -28386,13 +28331,13 @@ export interface components {
                 recordVideo: boolean;
                 /**
                  * @deprecated
-                 * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools.
+                 * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools.
                  * @enum {string}
                  */
                 connectionsMode: "all" | "listed";
                 /**
                  * @deprecated
-                 * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list.
+                 * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list.
                  */
                 connections: {
                     /**
@@ -28477,13 +28422,13 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list.
+             * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list.
              */
             connections: {
                 /**
@@ -28539,13 +28484,13 @@ export interface components {
             recordVideo?: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools.
              * @enum {string}
              */
             connectionsMode?: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list.
              */
             connections?: {
                 /**
@@ -28597,13 +28542,13 @@ export interface components {
             recordVideo: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): always `all`. A chat may use everything its owner switched on in Accounts and tools.
              * @enum {string}
              */
             connectionsMode: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-chat list.
+             * @description Deprecated (E50.17): always empty. A chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-chat list.
              */
             connections: {
                 /**
@@ -28710,13 +28655,13 @@ export interface components {
             recordVideo?: boolean;
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools.
              * @enum {string}
              */
             connectionsMode?: "all" | "listed";
             /**
              * @deprecated
-             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Connections and tools (each send or change still asks); there is no per-task or per-chat list.
+             * @description Deprecated (E50.17): accepted and ignored for one release. Every run and chat may use everything its owner switched on in Accounts and tools (each send or change still asks); there is no per-task or per-chat list.
              */
             connections?: {
                 /**
@@ -28847,7 +28792,7 @@ export interface components {
             }[];
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Accounts and tools.
              */
             connections: {
                 /** Format: uuid */
@@ -29319,7 +29264,7 @@ export interface components {
             }[];
             /**
              * @deprecated
-             * @description Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Connections and tools.
+             * @description Deprecated (E50.17): always empty. A task has no account list; every run may use everything the owner switched on in Accounts and tools.
              */
             connections: {
                 /** Format: uuid */
@@ -50633,170 +50578,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    notes_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unauthorized - Invalid or missing token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Forbidden - Insufficient permissions */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    notes_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNoteDto"];
-            };
-        };
-        responses: {
-            /** @description Unauthorized - Invalid or missing token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Forbidden - Insufficient permissions */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    notes_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unauthorized - Invalid or missing token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Forbidden - Insufficient permissions */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    notes_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateNoteDto"];
-            };
-        };
-        responses: {
-            /** @description Unauthorized - Invalid or missing token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Forbidden - Insufficient permissions */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
             };
             /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
             default: {

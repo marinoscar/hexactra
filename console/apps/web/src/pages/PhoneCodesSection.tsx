@@ -1,5 +1,5 @@
 /**
- * Settings → Android app, "Text-message codes" (#1458): the phones that may
+ * Settings → Get the Android app, "Text-message codes" (#1458): the phones that may
  * answer a sign-in code from a text message (E59.4, docs/phone-codes.md).
  *
  * Turning it on happens on the phone (the app's Text-message codes screen,

@@ -87,6 +87,12 @@ function pressButton(name) {
   };
 }
 
+/** A route action (E63.3, #1496): open the user menu (the avatar), so the screenshot shows its rows. */
+async function openUserMenu(page) {
+  await page.locator('button[aria-haspopup="true"]:has(.MuiAvatar-root)').first().click({ timeout: 5_000 });
+  await page.waitForTimeout(500);
+}
+
 /** A route action (#1283): tick the first item's checkbox of a list, so its selection bar shows. */
 async function tickFirst(page) {
   await page.getByRole('checkbox', { name: /^Select (?!all)/ }).first().check({ timeout: 5_000 });
@@ -135,6 +141,8 @@ export const ROUTES = [
   ['task-improvement', '/tasks/{task}/improvements/{improvement}'],
   ['task-edit-improvement', '/tasks/{task}/edit?improvement={improvement}&facts=0'],
   ['runs', '/runs'],
+  // The user menu, open (E63.3, #1496): Files, Fleet, Settings, Administration and sign-out; it fits 360 × 640 without scrolling.
+  ['user-menu', '/runs', { action: openUserMenu, viewport: true, height: 640 }],
   ['run-live', '/runs/{liveRun}'],
   ['run-finished', '/runs/{finishedRun}'],
   // The run page's Files block (#1232), scrolled into view: in the side pane of a live run on a desktop, and in one column.
@@ -177,7 +185,6 @@ export const ROUTES = [
   // "Fix sign-ins" (E48.6): the queue grouped by host, then its summary after a run (mock only: the queue is seeded in the tab).
   ['fleet-signin-queue', '/fleet/signin-queue'],
   ['fleet-signin-queue-summary', '/fleet/signin-queue', { action: signinQueueSummary }],
-  ['notes', '/notes'],
   // Settings (the user's hub and its pages).
   ['settings', '/settings'],
   ['settings-run-history', '/settings/run-history'],
@@ -271,7 +278,7 @@ export const ROUTES = [
       await page.waitForTimeout(300);
     },
   }],
-  // Connections and tools (E50.14): the panel with a failing test (the Google Drive API off), the Web search section, the provider app's
+  // Accounts and tools (E50.14): the panel with a failing test (the Google Drive API off), the Web search section, the provider app's
   // test, and the administrator's Web search card. The panel opens from the visible Test button of the Work account.
   ['settings-connections-test', '/settings/connections', {
     viewport: true,
@@ -401,7 +408,7 @@ export const ROUTES = [
   ['task-outputs', '/tasks/{outputsTask}'],
   ['run-outputs', '/runs/{outputsRun}'],
   // Connections in the console (E39.10): the task form with the accounts and deliveries sections open, each delivery editor, the guided setup,
-  // the task page, a run an email started with account steps and deliveries, the Connections page with an account's details, and the approval cards.
+  // the task page, a run an email started with account steps and deliveries, the Accounts and tools page with an account's details, and the approval cards.
   ['task-edit-accounts', '/tasks/{carTask}/edit', { action: openSections }],
   ['task-edit-delivery-email', '/tasks/{carTask}/edit', { viewport: true, action: openDelivery('Email to 2 people') }],
   ['task-edit-delivery-sheet', '/tasks/{carTask}/edit', { viewport: true, action: openDelivery('Add a row to') }],
@@ -516,7 +523,7 @@ async function openGuided(page) {
   await page.waitForTimeout(400);
 }
 
-/** The Connections page: open the first account's "What it is used for". */
+/** The Accounts and tools page: open the first account's "What it is used for". */
 async function openConnectionDetails(page) {
   await page.getByRole('button', { name: 'What it is used for' }).first().click({ timeout: 5_000 });
   await page.getByText('Recent activity').first().waitFor({ timeout: 5_000 });

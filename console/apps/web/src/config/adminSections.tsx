@@ -40,8 +40,8 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
     label: 'General',
     cards: [
       {
-        title: 'Fabric connection',
-        description: 'The Hexactra Fabric control plane that runs the browsers: its URL and service token.',
+        title: 'Browser fabric',
+        description: 'The browsers the agent uses run on the Hexactra Fabric: its control plane\'s URL and service token.',
         Icon: HubOutlinedIcon,
         path: '/admin/settings/fabric',
         permission: 'fabric_config:read',
@@ -56,7 +56,8 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
       // The fleet page needs the nodes control plane, which the starter does not mount.
       ...jobsAdminSections.operations.filter((card) => card.path !== '/admin/settings/workers'),
       { ...doctorSettingsPage.card, Icon: doctorSettingsPage.Icon },
-      ...(WEBHOOKS_ENABLED ? webhooksAdminSections.operations : []),
+      // The deployment's own webhooks, titled apart from each user's Settings → Webhooks (E63.4, #1497: no two cards share a title).
+      ...(WEBHOOKS_ENABLED ? webhooksAdminSections.operations.map((card) => (card.title === 'Webhooks' ? { ...card, title: 'System webhooks' } : card)) : []),
       // Alerts: rules (browser host offline, schedule failing, run budget, …) and incidents.
       // `alerts:read` is what every read route of `/api/admin/alerts` enforces; writes are gated in the page.
       ...(ALERTS_ENABLED ? alertsAdminCards : []),
@@ -107,13 +108,13 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
         path: '/admin/settings/run-history',
         permission: 'system_settings:read',
       },
-      // External AI apps (#464, #465): the `mcp` namespace of the system settings document
+      // AI app limits (#464, #465; "AI app limits" until E63.4, #1497): the `mcp` namespace of the system settings document
       // (GET /api/system-settings): the kill switches, the per-app ceilings and the rate limits,
       // the sensitive sites; plus every user's connected apps and their activity, gated in the page
       // (oauth_clients:read, mcp_activity:read). The route stays /admin/settings/ai-app-limits.
       {
-        title: 'External AI apps',
-        description: 'ChatGPT, Claude and agent frameworks: the kill switch, rate limits and per-app ceilings, sensitive sites, every connected app and what they did.',
+        title: 'AI app limits',
+        description: 'How ChatGPT, Claude and agent frameworks can use Hexactra here: the kill switch, rate limits and per-app ceilings, sensitive sites, every connected app and what they did.',
         Icon: SmartToyOutlinedIcon,
         path: '/admin/settings/ai-app-limits',
         permission: 'system_settings:read',
@@ -122,17 +123,17 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
       // the default Vault, and counts. `system_settings:read` is what GET /api/secrets/admin/summary and
       // GET /api/secrets/vault/default-client enforce; the switch and the default need `:write`, checked in the page.
       {
-        title: 'Secrets',
-        description: 'The kill switch for the agent using saved logins, the default Vault your users connect to, and how much it is used.',
+        title: 'Saved logins for everyone',
+        description: "Whether the agent may sign in with your users' saved logins (the kill switch), the default Vault they connect to, and how much it is used.",
         Icon: KeyOutlinedIcon,
         path: '/admin/settings/secrets',
         permission: 'system_settings:read',
       },
-      // Connections (E39.2): the deployment's apps at Google and Microsoft. `system_settings:read` is what
+      // Google and Microsoft apps (E39.2; "Connections" until E63.4, #1497): the deployment's apps at Google and Microsoft. `system_settings:read` is what
       // GET /api/connections/admin/apps enforces; saving needs `:write`, checked in the page. Never a user's connections.
       {
-        title: 'Connections',
-        description: 'The apps your users connect their Google and Microsoft accounts through: client ids, secrets, redirect URIs and a switch for each provider.',
+        title: 'Google and Microsoft apps',
+        description: "The apps at Google and Microsoft through which your users give the agent their accounts: client ids, secrets, redirect URIs and a switch for each provider.",
         Icon: LinkOutlinedIcon,
         path: '/admin/settings/connections',
         permission: 'system_settings:read',
@@ -164,7 +165,7 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
       // The Knowledge Graph (E46.20): the deployment switch, off by default, and its audit, suspension and pacing rules.
       // `kgraph:admin` is what GET and PUT /api/admin/kgraph/settings enforce.
       {
-        title: 'Knowledge Graph',
+        title: 'Knowledge Graph for everyone',
         description: "Allow saved tasks to learn their steps and repeat them without the model (off by default), how often they are checked with AI only, when one is suspended, and their pacing.",
         Icon: AccountTreeOutlinedIcon,
         path: '/admin/settings/kgraph',
@@ -190,7 +191,7 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
       },
       // Skills (#1008): the `skills` namespace of the system settings document: the deployment's switch, on by default.
       {
-        title: 'Skills',
+        title: 'Skills for everyone',
         description: "Whether your users' skills (their written guidance for kinds of jobs) are offered to their runs and chats. On by default.",
         Icon: MenuBookOutlinedIcon,
         path: '/admin/settings/skills',
@@ -215,7 +216,7 @@ const CORE_ADMIN_SECTIONS: SettingsSectionDef[] = [
       // The decision model (E62.15, #1412), appended: `system_settings:read` is what GET /api/admin/decision-model enforces; saving and Test
       // need `system_settings:write`, checked in the page.
       {
-        title: 'Decision model',
+        title: 'Decision model for everyone',
         description: "Let a fast decision model take the agent's routine steps (experimental, off by default): the backend, OpenAI Decisions by default, its model, its key and a test.",
         Icon: BoltOutlinedIcon,
         path: '/admin/settings/decision-model',

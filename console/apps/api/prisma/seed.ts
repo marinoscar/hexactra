@@ -11,7 +11,6 @@ import { platformPermissionCatalog } from '@marinoscar/platform-api/manifest';
 import { composeDefaultSystemSettings } from '@marinoscar/platform-api/settings';
 import { platformSeedInputFrom, seedPlatform } from '@marinoscar/platform-db/seed';
 
-import '../src/notes/notes.settings';
 import { PERMISSION_OPTIONS } from '../src/platform/permissions';
 import { registerSliceSettings } from '../src/platform/slices/register';
 

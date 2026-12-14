@@ -130,7 +130,7 @@ export class FleetService {
     if (!(e instanceof FabricError)) throw e;
     switch (e.kind) {
       case 'not_configured':
-        throw new ServiceUnavailableException({ code: 'FABRIC_NOT_CONFIGURED', message: 'The fabric connection is not configured (Administration → Fabric connection).' });
+        throw new ServiceUnavailableException({ code: 'FABRIC_NOT_CONFIGURED', message: 'The fabric connection is not configured (Administration → Browser fabric).' });
       case 'unreachable':
         throw new BadGatewayException({ code: 'FABRIC_UNREACHABLE', message: e.message });
       case 'unauthorized':

@@ -16,8 +16,8 @@ export interface SuggestedConnection {
 }
 
 /**
- * "This used the browser for Google Mail. "Marin" is paused: resume it in Connections and tools…" under a finished run, with a link to the
- * Connections page, the one place a tool is switched on. Renders nothing when there is nothing to suggest.
+ * "This used the browser for Google Mail. "Marin" is paused: resume it in Accounts and tools…" under a finished run, with a link to the
+ * Accounts and tools page, the one place a tool is switched on. Renders nothing when there is nothing to suggest.
  */
 export function SuggestedConnections({ items }: { items: SuggestedConnection[] | undefined | null; taskId?: string | null }) {
   if (!items?.length) return null;
@@ -27,7 +27,7 @@ export function SuggestedConnections({ items }: { items: SuggestedConnection[] |
         <Alert key={s.connectionId} severity="info" variant="outlined" sx={{ overflowWrap: 'anywhere' }}>
           {s.text}{' '}
           <Link component={RouterLink} to="/settings/connections">
-            Open Connections and tools
+            Open Accounts and tools
           </Link>
         </Alert>
       ))}

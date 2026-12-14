@@ -426,7 +426,7 @@ export function SkillsAdminPage() {
   };
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Skills" subtitle="Your users' written guidance for kinds of jobs, offered to their runs and chats when a job fits." back={{ to: '/admin/settings', label: 'Settings' }} />
+      <PageHeader title="Skills for everyone" subtitle="Your users' written guidance for kinds of jobs, offered to their runs and chats when a job fits." back={{ to: '/admin/settings', label: 'Settings' }} />
       <ErrorBanner error={action.error} />
       {!doc && !action.error && <CardSkeleton />}
       {doc && (
