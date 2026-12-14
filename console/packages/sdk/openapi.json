@@ -46920,6 +46920,192 @@
         ]
       }
     },
+    "/api/runs/{id}/calls/{callId}/live": {
+      "get": {
+        "description": "Owner only. Whether the call is live, whether Join is offered (and why not), and whether Listen in is. 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`. Never a number or a link.\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "runCalls_liveState",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LiveCallDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "What can be done with a call under way",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      }
+    },
+    "/api/runs/{id}/calls/{callId}/join": {
+      "post": {
+        "description": "Owner only (E64.12). The agent tells the other party it is connecting them, the owner's transfer number (Settings → Phone) rings, and when the owner answers the agent leaves: nothing after that point is kept (a `system` turn marks it) and the call ends `transferred`. No answer in 30 seconds: the agent says the owner will call back and ends the call (`completed`, reported `follow_up`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE`, `CALL_NO_TRANSFER_NUMBER`, `CALL_TRANSFER_UNAVAILABLE` or `CALL_ALREADY_JOINED`.\n\n**Requires:** authentication, plus permission `runs:write`.",
+        "operationId": "runCalls_join",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/JoinStartedDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Join a call: transfer it to the owner's phone",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:write"
+          ]
+        }
+      }
+    },
     "/api/runs/{id}/calls": {
       "get": {
         "description": "Owner only, oldest first. The number is masked to its last 4 digits. 404 `RUN_NOT_FOUND` for a run that is missing or not the caller's.\n\n**Requires:** authentication, plus permission `runs:read`.",
@@ -61424,6 +61610,10 @@
               "INVALID_TASK_SPEC",
               "TASK_SPEC_INCOMPLETE",
               "CALL_NOT_FOUND",
+              "CALL_NOT_LIVE",
+              "CALL_NO_TRANSFER_NUMBER",
+              "CALL_TRANSFER_UNAVAILABLE",
+              "CALL_ALREADY_JOINED",
               "VOICE_PROVIDER_UNKNOWN",
               "VOICE_COMBINATION_INVALID",
               "VOICE_SETTING_INVALID",
@@ -125051,6 +125241,85 @@
         "required": [
           "url",
           "expiresAt"
+        ]
+      },
+      "LiveCallDto": {
+        "type": "object",
+        "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "The call is under way (in this server)"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "boolean",
+                    "description": "Join is offered now"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "CALL_NOT_LIVE",
+                          "CALL_NO_TRANSFER_NUMBER",
+                          "CALL_TRANSFER_UNAVAILABLE",
+                          "CALL_ALREADY_JOINED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Why not, when it is not: `CALL_NO_TRANSFER_NUMBER` (set one in Settings → Phone), `CALL_ALREADY_JOINED`, …"
+                  },
+                  "joining": {
+                    "type": "boolean",
+                    "description": "The owner's phone is ringing"
+                  },
+                  "joined": {
+                    "type": "boolean",
+                    "description": "The owner answered: the call is his"
+                  }
+                },
+                "required": [
+                  "available",
+                  "reason",
+                  "joining",
+                  "joined"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the call is not live"
+          },
+          "listen": {
+            "type": "boolean",
+            "description": "Listen in is offered (E64.13)"
+          }
+        },
+        "required": [
+          "live",
+          "join",
+          "listen"
+        ]
+      },
+      "JoinStartedDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "transferring",
+            "description": "The owner's phone rings; the call's events say how it went"
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "CallListDto": {
