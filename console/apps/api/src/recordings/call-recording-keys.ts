@@ -32,6 +32,8 @@ export function callRecordingKeys(r: { userId: string; callId: string; status: s
   return r.objectKey ? [...keys, r.objectKey] : keys;
 }
 
+export const WAV_HEADER_BYTES = 44;
+
 /** A 44-byte WAV header for `dataBytes` of `CALL_AUDIO`. */
 export function wavHeader(dataBytes: number): Buffer {
   const h = Buffer.alloc(44);

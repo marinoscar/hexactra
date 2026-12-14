@@ -14,13 +14,14 @@ import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser, Public } from '@marinoscar/platform-api/identity';
 import { SystemSettingsService } from '@marinoscar/platform-api/settings';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { RUN_ARTIFACT_STORE, type RunArtifactStore } from '../tasks/run-delete.service';
 import { signToken, verifyToken } from '../tasks/signed-token';
+import { sliceStream } from './call-audio-stream';
 import { CALL_RECORDING_PART_BYTES, callRecordingKeys } from './call-recording-keys';
 import { CALL_RECORDING_LINK_KIND, CALL_RECORDING_LINK_TTL_S, CALL_RECORDING_PLAY_PATH, CALL_RECORDING_UPLOAD_PATH, CallRecordingsService } from './call-recordings.service';
 import { parseRange } from './recordings.controller';
@@ -188,7 +189,7 @@ export class CallRecordingLinkController {
   @Public()
   @ApiOperation({
     summary: "A call's audio, by its playback link",
-    description: 'No session: the signed token from `GET /runs/{id}/calls/{callId}/recording` is the authority, for 15 minutes. Streams `audio/wav` with HTTP Range (206) and `Cache-Control: private, no-store`. An expired, altered or unknown link, and a deleted recording, are all 404.',
+    description: 'No session: the signed token from `GET /runs/{id}/calls/{callId}/recording` is the authority, for 15 minutes. Streams `audio/wav` from storage (never read whole) with HTTP Range (206) and `Cache-Control: private, no-store`. An expired, altered or unknown link, and a deleted recording, are all 404.',
   })
   @ApiParam({ name: 'token', description: 'The signed token of the playback link.' })
   @ApiProduces('audio/wav')
@@ -199,20 +200,26 @@ export class CallRecordingLinkController {
     const claims = verifyToken(CALL_RECORDING_LINK_KIND, token);
     const refused = () => new NotFoundException({ code: 'RECORDING_LINK_INVALID', message: 'This link is not valid or has expired.' });
     if (!claims || typeof claims.r !== 'string' || typeof claims.u !== 'string') throw refused();
-    const rec = await this.prisma.runCallRecording.findFirst({ where: { id: claims.r, userId: claims.u, status: 'ready' }, select: { objectKey: true, mime: true } });
-    const file = rec?.objectKey && this.store ? await this.store.get(rec.objectKey) : null;
-    if (!file) throw refused();
-    const size = file.bytes.length;
+    const rec = await this.prisma.runCallRecording.findFirst({ where: { id: claims.r, userId: claims.u, status: 'ready' }, select: { objectKey: true, mime: true, bytes: true } });
+    // Streamed from storage, never read whole: the size is the row's.
+    const body = rec?.objectKey && this.store?.getStream ? await this.store.getStream(rec.objectKey).catch(() => null) : null;
+    if (!body) throw refused();
+    const size = Number(rec!.bytes);
     reply.header('accept-ranges', 'bytes').header('cache-control', 'private, no-store').header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer').type(rec!.mime);
     const range = parseRange(req.headers.range, size);
     if (range === 'invalid') {
+      body.destroy();
       await reply.code(416).header('content-range', `bytes */${size}`).send();
       return;
     }
     if (range) {
-      await reply.code(206).header('content-range', `bytes ${range.start}-${range.end}/${size}`).send(file.bytes.subarray(range.start, range.end + 1));
+      await reply
+        .code(206)
+        .header('content-range', `bytes ${range.start}-${range.end}/${size}`)
+        .header('content-length', String(range.end - range.start + 1))
+        .send(Readable.from(sliceStream(body, range.start, range.end)));
       return;
     }
-    await reply.send(file.bytes);
+    await reply.header('content-length', String(size)).send(body);
   }
 }

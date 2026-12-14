@@ -3,6 +3,7 @@
 // short-lived link; in no export or delivery material; deleted with its run, by its owner and by the recordings retention job; and a
 // recorder failure leaves the call and the run as they were.
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { userOwnedModelRegistry } from '@marinoscar/platform-api/core';
 
@@ -28,6 +29,13 @@ const store = {
   put: async (k: string, b: Buffer) => void objects.set(k, Buffer.from(b)),
   get: async (k: string) => (objects.has(k) ? { bytes: objects.get(k)!, contentType: 'application/octet-stream' } : null),
   delete: async (k: string) => void objects.delete(k),
+  // Streamed both ways, as the storage slice's store is; the map only stands in for the bucket.
+  putStream: async (k: string, body: Readable) => {
+    const got: Buffer[] = [];
+    for await (const c of body) got.push(Buffer.from(c as Buffer));
+    objects.set(k, Buffer.concat(got));
+  },
+  getStream: async (k: string) => (objects.has(k) ? Readable.from([objects.get(k)!]) : null),
 };
 const keysOf = (userId: string) => [...objects.keys()].filter((k) => k.startsWith(`call-recordings/${userId}/`));
 

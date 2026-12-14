@@ -14,6 +14,7 @@ const NAMES_AUDIO = /\brunCallRecording\b|\bRunCallRecording\b|\bCallRecordingsS
 /** The only files that may (under console/, forward slashes). */
 const ALLOWED = new Set([
   'apps/api/src/recordings/call-recording-keys.ts', // keys and format
+  'apps/api/src/recordings/call-audio-stream.ts', // the WAV file streamed from the parts, playback by range
   'apps/api/src/recordings/call-recordings.service.ts', // upload, finish
   'apps/api/src/recordings/call-recordings.controller.ts', // upload routes, the owner's playback and delete
   'apps/api/src/recordings/recordings.module.ts',

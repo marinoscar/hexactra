@@ -9,6 +9,7 @@
 // the commit) and the files the agent stored in it (E57.3, #1136: the rows become `deleted`, the objects are removed after the commit). Its cost and stop reason go too, so task spend and the alert
 // counts, which are computed from `runs`, drop accordingly.
 import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { JobsService, registerJobReason } from '@marinoscar/platform-api/jobs';
 import { Prisma } from '@prisma/client';
@@ -56,6 +57,10 @@ export interface RunArtifactStore {
   /** Read one object back; null when it is not there. */
   get(key: string): Promise<{ bytes: Buffer; contentType: string } | null>;
   delete(key: string): Promise<void>;
+  /** Store one object from a stream, never holding the whole of it (call audio, E64.19). Rejects when the stream errors. */
+  putStream?(key: string, body: Readable, contentType: string, contentLength?: number): Promise<void>;
+  /** Read one object as a stream; null when it is not there (call audio, E64.19). */
+  getStream?(key: string): Promise<Readable | null>;
 }
 
 /** What a delete did. */

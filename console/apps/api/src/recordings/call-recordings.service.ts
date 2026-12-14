@@ -6,7 +6,8 @@
 //              its run records calls. The call engine sends it to the worker with the call; the event token never carries audio.
 //   putPart    one part from the worker, in order, each exactly `CALL_RECORDING_PART_BYTES` except the last; a repeated part is
 //              acknowledged again; over the administrator's longest recording it is refused (413) and the recording keeps what it has.
-//   complete   the call's recording ended: its parts are joined into one WAV file, stored, and the parts deleted.
+//   complete   the call's recording ended: its parts are streamed, in order, behind a WAV header into one file, and the parts are
+//              deleted once that file is stored. Never buffered: at most one chunk of one part is in memory.
 //   finalizeStale  a recording the worker never completed (the worker went away) is finished from the parts it has.
 //
 // A recorder error never changes a call or a run: nothing here is on the call's path, and every failure is a row `note`.
@@ -26,9 +27,10 @@ import {
   callPartKey,
   callRecordingKeys,
   storedParts,
-  wavHeader,
+  WAV_HEADER_BYTES,
   type CallRecordingNote,
 } from './call-recording-keys';
+import { wavStream } from './call-audio-stream';
 import { readRecordingsSettings } from './recordings.settings';
 
 /** The upload handle's purpose (a token of another purpose never verifies here). */
@@ -153,7 +155,7 @@ export class CallRecordingsService {
     return { status: 200, body: { ok: true } };
   }
 
-  /** Joins a recording's parts, in order, into one WAV file. Safe to repeat: a recording that is no longer open is left as it is. */
+  /** Streams a recording's parts, in order, into one WAV file; deletes the parts once it is stored. Safe to repeat: a recording that is no longer open is left as it is. */
   async finalize(id: string, fallbackNote: CallRecordingNote | null = null): Promise<'ready' | 'failed' | 'gone'> {
     const rec = await this.prisma.runCallRecording.findUnique({ where: { id } });
     if (!rec || (rec.status !== 'recording' && rec.status !== 'processing')) return 'gone';
@@ -170,29 +172,25 @@ export class CallRecordingsService {
       await removeParts();
       return 'failed' as const;
     };
-    if (!this.store) return fail('no_storage');
-    const chunks: Buffer[] = [];
-    for (let n = 0; n < parts; n++) {
-      const got = await this.store.get(callPartKey(rec.userId, rec.callId, n)).catch(() => null);
-      // A missing part leaves a gap: what is left still plays.
-      if (got) chunks.push(got.bytes);
-    }
-    const data = Buffer.concat(chunks);
-    if (data.length === 0) return fail('empty');
-    const audio = Buffer.concat([wavHeader(data.length), data]);
+    const store = this.store;
+    if (!store?.putStream || !store.getStream) return fail('no_storage');
+    const total = Number(rec.bytes);
+    if (total === 0) return fail('empty');
     const key = callAudioKey(rec.userId, rec.callId);
+    // Streamed: the header with the final sizes, then each part in order; never more than one chunk of one part in memory.
     try {
-      await this.store.put(key, audio, CALL_RECORDING_CONTENT_TYPE);
+      await store.putStream(key, wavStream(total, (n) => store.getStream!(callPartKey(rec.userId, rec.callId, n))), CALL_RECORDING_CONTENT_TYPE, WAV_HEADER_BYTES + total);
     } catch {
+      await store.delete(key).catch(() => undefined);
       return fail('no_storage');
     }
     const done = await this.prisma.runCallRecording.updateMany({
       where: { id, status: 'processing' },
-      data: { status: 'ready', objectKey: key, bytes: audio.length, durationMs: Math.floor((data.length * 1000) / CALL_AUDIO.bytesPerSecond), mime: CALL_RECORDING_CONTENT_TYPE, endedAt: rec.endedAt ?? new Date() },
+      data: { status: 'ready', objectKey: key, bytes: WAV_HEADER_BYTES + total, durationMs: Math.floor((total * 1000) / CALL_AUDIO.bytesPerSecond), mime: CALL_RECORDING_CONTENT_TYPE, endedAt: rec.endedAt ?? new Date() },
     });
     if (done.count === 0) {
       // Deleted (with its run or call) meanwhile: remove the file again.
-      await this.store.delete(key).catch(() => undefined);
+      await store.delete(key).catch(() => undefined);
       return 'gone';
     }
     await removeParts();
