@@ -1,7 +1,6 @@
-// A widget's view of its host (#466, #467). Two implementations: the MCP
-// Apps SDK's `App` (the run card, src/main.tsx) and the small postMessage
-// bridge (src/shared/lite-host.ts, the question and tasks cards); the tests
-// use a mock. Everything goes through the host: a widget makes no network
+// A widget's view of its host (#466, #467). One implementation since #1543:
+// the small postMessage bridge (src/shared/lite-host.ts, every card, with
+// ChatGPT's window.openai as its fallback); the tests use a mock. Everything goes through the host: a widget makes no network
 // request of its own (CSP: none allowed).
 import type { ToolResultLike } from './text';
 

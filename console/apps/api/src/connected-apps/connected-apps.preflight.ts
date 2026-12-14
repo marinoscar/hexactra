@@ -19,6 +19,17 @@ const CACHE_MS = 60_000;
 /** The hosts each hosted client's sign-in comes from (Claude's metadata documents and redirect, ChatGPT's redirect). */
 export const CLIENT_HOSTS = { chatgpt: ['chatgpt.com'], claude: ['claude.ai'], claudeCode: ['claude.ai'] } as const;
 
+/**
+ * ChatGPT's default registration method is a client metadata document that
+ * describes a confidential client (`private_key_jwt`); the platform's OAuth
+ * server accepts only public clients from a document (platform-api
+ * 0.1.0-next.45, #1542), so ChatGPT must register itself instead. Remove this
+ * hint in the PR that upgrades to the platform release with the seam
+ * (docs/oauth-cimd-private-key-jwt-seam-request.md).
+ */
+export const CHATGPT_REGISTRATION_HINT =
+  "In ChatGPT's Advanced OAuth settings, set Registration method to Dynamic Client Registration (DCR): this console does not accept ChatGPT's default client metadata document yet.";
+
 type Status = AppPreflight['checks'][number]['status'];
 
 function statusOf(o: DoctorCheckOutcome | null): Status {
@@ -99,7 +110,12 @@ export class ConnectedAppsPreflight {
     // the host to allow is claude.ai. With them off it registers itself, as a loopback client.
     const claudeCodeByDocument = enabled && settings?.clientIdMetadataDocuments !== false;
     const clients: AppPreflight['clients'] = [
-      { id: 'chatgpt', allowed: hostsAllowed(CLIENT_HOSTS.chatgpt), hosts: [...CLIENT_HOSTS.chatgpt], detail: hostDetail('ChatGPT', CLIENT_HOSTS.chatgpt) },
+      {
+        id: 'chatgpt',
+        allowed: hostsAllowed(CLIENT_HOSTS.chatgpt),
+        hosts: [...CLIENT_HOSTS.chatgpt],
+        detail: enabled ? `${hostDetail('ChatGPT', CLIENT_HOSTS.chatgpt)} ${CHATGPT_REGISTRATION_HINT}` : hostDetail('ChatGPT', CLIENT_HOSTS.chatgpt),
+      },
       { id: 'claude', allowed: hostsAllowed(CLIENT_HOSTS.claude), hosts: [...CLIENT_HOSTS.claude], detail: hostDetail('Claude', CLIENT_HOSTS.claude) },
       claudeCodeByDocument
         ? { id: 'claude-code', allowed: hostsAllowed(CLIENT_HOSTS.claudeCode), hosts: [...CLIENT_HOSTS.claudeCode], detail: hostDetail('Claude Code', CLIENT_HOSTS.claudeCode) }

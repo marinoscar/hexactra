@@ -50,13 +50,17 @@ jobs:
           all=false
           if grep -qxF '.github/workflows/console.yml' <<<"$files"; then all=true; fi
           match() { if [ "$all" = true ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          # The heavy e2e jobs ignore the release bookkeeping every PR carries (version fields, lockfiles, CHANGELOG), so a version
+          # bump alone never starts them; a push to main still runs everything (#1549).
+          code=$(grep -vE '(^|/)(package\.json|package-lock\.json|CHANGELOG\.md)$' <<<"$files" || true)
+          matchcode() { if [ "$all" = true ] || grep -qE "$1" <<<"$code"; then echo true; else echo false; fi; }
           echo "console=$(match '^(console/|scripts/runs/)')" | tee -a "$GITHUB_OUTPUT"
           # The real-Chrome specs (test/real-browser): the web app, the sign-in, question and secrets code they drive, page_extract.
-          echo "signin=$(match '^(console/apps/web/|console/apps/api/test/real-browser/|console/apps/api/src/(secrets|questions|approvals|platform)/|console/apps/api/src/(main|app\.module|create-app-options)\.ts$|console/apps/api/prisma/|console/packages/hexactra-browser-agent/|console/package(-lock)?\.json$|apps/chrome-extension/src/cdp\.ts$)')" | tee -a "$GITHUB_OUTPUT"
+          echo "signin=$(matchcode '^(console/apps/web/|console/apps/api/test/real-browser/|console/apps/api/src/(secrets|questions|approvals|platform)/|console/apps/api/src/(main|app\.module|create-app-options)\.ts$|console/apps/api/prisma/|console/packages/hexactra-browser-agent/|apps/chrome-extension/src/cdp\.ts$)')" | tee -a "$GITHUB_OUTPUT"
           # The deploy: compose files, nginx, Dockerfiles, the CLI that starts it, the fabric image (deploy/container, crates, extension).
-          echo "stack=$(match '^(console/infra/|console/scripts/stack-smoke|console/apps/[^/]+/Dockerfile$|console/apps/cli/|console/apps/api/prisma/|console/package(-lock)?\.json$|\.dockerignore$|deploy/|crates/|Cargo\.(toml|lock)$|apps/chrome-extension/)')" | tee -a "$GITHUB_OUTPUT"
+          echo "stack=$(matchcode '^(console/infra/|console/scripts/stack-smoke|console/apps/[^/]+/Dockerfile$|console/apps/cli/src/|console/apps/api/prisma/|\.dockerignore$|deploy/|crates/|Cargo\.(toml|lock)$|apps/chrome-extension/)')" | tee -a "$GITHUB_OUTPUT"
           # The node install: the fabric binaries, the extension, the CLI, systemd and Chrome units, the node-facing api code.
-          echo "node=$(match '^(crates/|Cargo\.(toml|lock)$|apps/chrome-extension/|deploy/(systemd|chrome)/|console/scripts/node-e2e|console/apps/cli/|console/apps/api/src/(fabric|fleet)/|scripts/(package-agent-bundle|pack-crx3|crx3|node-e2e)|scripts/benchmark-node-trial)')" | tee -a "$GITHUB_OUTPUT"
+          echo "node=$(matchcode '^(crates/|Cargo\.(toml|lock)$|apps/chrome-extension/|deploy/(systemd|chrome)/|console/scripts/node-e2e|console/apps/cli/src/|console/apps/api/src/(fabric|fleet)/|scripts/(package-agent-bundle|pack-crx3|crx3|node-e2e)|scripts/benchmark-node-trial)')" | tee -a "$GITHUB_OUTPUT"
 
   ci:
     name: Console typecheck, test, build, platform checks
@@ -169,12 +173,16 @@ jobs:
   # shards. `test:packages` runs in the job above. A shard that finds no test file fails (Vitest's default). Each entry is
   # its own check: there is no gate job (#1066), so require every entry's check on `main`.
   unit:
-    name: Console unit tests
+    name: Console unit tests (${{ matrix.suite }})
     needs: changes
     if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # One job (#1539): the suites take minutes, and each extra shard repeated npm ci, the package build and Prisma generate.
+    # Two jobs in parallel (#1553): api, cli and mcp-ui (~3 min) and web (~4 min); one job ran them in sequence (~8 min).
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ['api, cli, mcp-ui', web]
     defaults:
       run:
         working-directory: console
@@ -204,10 +212,10 @@ jobs:
       # What `npm test` builds first: the agent packages the apps import, and the Prisma client the api imports.
       - run: npm run build:packages
       - run: npm run prisma:generate --workspace=api
-      - run: npm test --workspace=api
-      - run: npm run test:run --workspace=cli
-      - run: npm run test:run --workspace=mcp-ui
-      - run: npm run test:run --workspace=web
+      - if: matrix.suite == 'api, cli, mcp-ui'
+        run: npm test --workspace=api && npm run test:run --workspace=cli && npm run test:run --workspace=mcp-ui
+      - if: matrix.suite == 'web'
+        run: npm run test:run --workspace=web
 
   # The db tier: the whole app against a migrated, seeded database, as parallel shards (#1043). Each shard is its own job with its own
   # PostgreSQL, so two shards never share a database; inside a shard the files still run one after another, in one worker process
