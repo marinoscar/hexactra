@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # push only on main (#1565): a commit on an epic branch or sub-branch is checked once, by its pull_request run.
   push:
-    branches: [main, 'epic/**']
+    branches: [main]
   pull_request:
     branches: [main, 'epic/**']
   workflow_dispatch:
@@ -18,7 +19,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # On a pull request, each job below runs only when the PR touches what it tests (#1539). A push to main or an epic branch, and a
+  # On a pull request, each job below runs only when the PR touches what it tests (#1539). A push to main (the only push trigger, #1565), and a
   # manual run, still run everything. A job skipped by its `if:` reports "skipped", which a required check accepts.
   changes:
     name: Changed areas
