@@ -7,8 +7,6 @@ import { ANDROID_IDENTITY_SOURCE } from '@app/shared';
 import { androidIdentity, captureTwaLaunch, isRunningInTwa } from '@marinoscar/platform-web/android-app/headless';
 import { AndroidUpdateBanner, androidAppSettingsPage } from '@marinoscar/platform-web/android-app/ui';
 import { lazy, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ListItemIcon, ListItemText, MenuItem } from '@mui/material';
 import PhoneAndroidIcon from '@mui/icons-material/PhoneAndroid';
 
 import { api } from '../api';
@@ -27,25 +25,6 @@ const DOWNLOAD_PATH = '/settings/android-app';
 // "Get the Android app" (E63.4, #1497): apart from Administration → Android app, the deployment's releases.
 const DOWNLOAD_TITLE = 'Get the Android app';
 const DOWNLOAD_DESCRIPTION = 'Download and install the Android app to control your agents and get their notifications on your phone.';
-
-/** "Get the Android app" in the user menu; hidden inside the app itself. */
-function GetAndroidAppMenuItem({ onDone }: { onDone: () => void }) {
-  const navigate = useNavigate();
-  if (isRunningInTwa(ANDROID_IDENTITY.storagePrefix)) return null;
-  return (
-    <MenuItem
-      onClick={() => {
-        navigate(DOWNLOAD_PATH);
-        onDone();
-      }}
-    >
-      <ListItemIcon>
-        <PhoneAndroidIcon fontSize="small" />
-      </ListItemIcon>
-      <ListItemText>Get the Android app</ListItemText>
-    </MenuItem>
-  );
-}
 
 function UpdateBanner() {
   return <AndroidUpdateBanner keyPrefix={ANDROID_IDENTITY.storagePrefix} />;
@@ -116,5 +95,5 @@ export const androidAppWebSlice: WebSlice = {
   // Operations (E63.6, #1499): publishing the APK's releases sits with Software update, and keeps Setup at 11 cards.
   adminCards: [{ group: 'Operations', cards: [{ ...androidAppSettingsPage.card, Icon: androidAppSettingsPage.Icon }] }],
   userCards: [{ group: 'Account', cards: [{ title: DOWNLOAD_TITLE, description: DOWNLOAD_DESCRIPTION, Icon: PhoneAndroidIcon, path: DOWNLOAD_PATH }] }],
-  userMenuItems: [(close) => <GetAndroidAppMenuItem onDone={close} />],
+  // Get the Android app is a Settings → Account card, not a user menu row (E63.3, #1496).
 };

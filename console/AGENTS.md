@@ -18,14 +18,14 @@ Generated files are never hand-edited either: `apps/api/prisma/schema/` (`npm ru
 |---|---|
 | The platform's composition (every `forRoot()`, the host-port adapters, the seeded permissions) | `apps/api/src/platform/` |
 | Which optional platform slices are mounted (storage, email, notifications, sharing, AI, backup, exports, onboarding, Android, telemetry) | `packages/shared/slices.json` `enabled` (read by the API and the web app); a slice is `apps/api/src/platform/<id>/` plus `apps/web/src/slices/<id>.tsx`; README, "Optional slices" |
-| The sample feature (model, permission, settings namespace, job, Doctor check) | `apps/api/src/notes/`, `apps/api/prisma/fragments/notes.prisma` (the sharing slice's sample record: `apps/api/src/platform/sharing/documents/`, `prisma/fragments/documents.prisma`) |
+| A feature to copy (model, permission, settings namespace, job, Doctor check) | `apps/api/src/skills/`, `apps/api/prisma/fragments/skills.prisma` (model, permission, settings, controller), `apps/api/src/recordings/recording-retention.jobs.ts` (job, cron, Doctor check); the sharing slice's sample record: `apps/api/src/platform/sharing/documents/`, `prisma/fragments/documents.prisma`. The starter's My notes sample was removed (#1494) |
 | The routes and the two settings registries | `apps/web/src/App.tsx`, `apps/web/src/config/` (the core's cards; an optional slice's cards and routes are in `apps/web/src/slices/<id>.tsx`) |
 | The CLI composition | `apps/cli/src/app.ts` |
 | Updating the deployed console from Administration or the API (the platform's `software-update` slice, the host runner `hexactra deploy runner`; REST only, no MCP tool) | `apps/api/src/platform/software-update/`, `apps/web/src/slices/software-update.tsx`, [docs/software-update.md](docs/software-update.md) |
 | The identity (name, repository, CLI name, colours) | `packages/shared/identity.json`; rename with `scripts/rename.mjs` |
 | Each package's documentation and extension-point catalog | [platform-api](https://github.com/marinoscar/EnterpriseAppBase/tree/main/packages/platform-api/src) (one README per slice), [platform-web](https://github.com/marinoscar/EnterpriseAppBase/tree/main/packages/platform-web/src), [platform-contract](https://github.com/marinoscar/EnterpriseAppBase/tree/main/packages/platform-contract), [platform-db](https://github.com/marinoscar/EnterpriseAppBase/blob/main/packages/platform-db/README.md), [platform-cli](https://github.com/marinoscar/EnterpriseAppBase/blob/main/packages/platform-cli/README.md), [platform-infra](https://github.com/marinoscar/EnterpriseAppBase/blob/main/packages/platform-infra/README.md) |
 
-README, "Add your first feature" is the recipe for a model, permission, settings card, job and Doctor check, copying `apps/api/src/notes/`.
+README, "Add your first feature" is the recipe for a model, permission, settings card, job and Doctor check, copying `apps/api/src/skills/` and the recordings retention job.
 
 ## Working with a small context window
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { getDecisionModelMe, putDecisionModelMe, type DecisionModelMe, type DecisionModelMode } from '../decisionModel/api';
 import { useDecisionModelStatus } from '../decisionModel/DecisionModelStatusProvider';
 import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 const MODES: { value: DecisionModelMode; label: string; help: string }[] = [
   { value: 'standard', label: 'Standard', help: "Today's agent decides every step." },
@@ -53,6 +54,7 @@ export function DecisionModelSettingsPage() {
       {status && !status.adminEnabled && (
         <Alert severity="info" data-testid="dm-admin-off">
           Your administrator has not turned on the decision model, so every run is Standard. Your choices are kept.
+          <AdminSetupHint permission="system_settings:read" to="/admin/settings/decision-model" page="Decision model for everyone" action="Turn it on" />
         </Alert>
       )}
       {status && status.adminEnabled && (

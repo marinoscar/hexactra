@@ -418,7 +418,7 @@ Fabric execution events (`secrets.lookup`, `secrets.release`) carry the field **
 
 ## The Saved logins page (E37.4)
 
-`/settings/secrets` (Settings, Browser agent, **Secrets**, and the avatar menu; `secrets:read`; connecting and the switches need `secrets:write`, so a viewer sees the page and changes nothing):
+`/settings/secrets` (Settings, What the agent can use, **Saved logins**,; `secrets:read`; connecting and the switches need `secrets:write`, so a viewer sees the page and changes nothing):
 
 - **Provider card.** Not connected: what a provider is in two sentences and the Vault address, client id and client secret (**Save and connect**); when the administrator set a default, the address is shown and one press on **Connect Vault** starts the consent. Connected: the Vault address, the account, the permissions in plain words (*Find your logins*, *Type them for you*, *Save and change logins* when granted), last used, **Disconnect** (it asks, "Runs will ask you to sign in again."). `needs_reconnect`: a warning and **Reconnect**. Coming back from Vault's consent shows what happened once (`?vault=` of the callback) in one polite live region.
 - **Switches.** There is no switch for using saved logins (E58.10): one line says the agent signs in with your saved logins and fills your saved details whenever a page asks, and that saved cards are a choice in each task (or that an administrator turned it off, with a notice). *Let the agent save and change logins* shows whether `vault:items_write` was granted; turning it on starts a **new consent** (`POST /api/secrets/vault/connect { allowWrite: true }`), turning it off asks first and connects again without it. Every switch is labelled, its help is its description, and each outcome is announced.

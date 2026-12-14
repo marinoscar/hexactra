@@ -38,9 +38,8 @@ import { isSliceEnabled } from '../slices/manifest';
 import { CONNECTED_APPS_NOTIFICATIONS } from '../../connected-apps/connected-apps.notifications';
 import { HEXACTRA_NOTIFICATIONS } from './hexactra.notifications';
 import { IDENTITY_NOTIFICATIONS } from './identity.notifications';
-import { NOTES_NOTIFICATIONS } from './notes-archived.notification';
 
-/** The app's own channels (a webhook, SMS). Empty: the platform's three cover the sample. */
+/** The app's own channels (a webhook, SMS). Empty: the platform's three cover the app. */
 export const APP_NOTIFICATION_CHANNELS: readonly NotificationChannelDef[] = [];
 
 registerPlatformNotificationChannels();
@@ -53,7 +52,6 @@ registerNotifications(BROADCASTS_NOTIFICATIONS);
 registerNotifications(OPS_NOTIFICATIONS);
 registerNotifications(NODES_NOTIFICATIONS);
 registerNotifications(contributions().notifications);
-registerNotifications(NOTES_NOTIFICATIONS);
 registerNotifications(HEXACTRA_NOTIFICATIONS);
 // Connected AI apps (#464): connected, a high-risk scope added, the first run.
 registerNotifications(CONNECTED_APPS_NOTIFICATIONS);

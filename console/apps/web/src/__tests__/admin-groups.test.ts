@@ -99,7 +99,7 @@ describe('Administration groups (E63.6, #1499)', () => {
     for (const path of ['/admin/settings/telemetry', '/admin/settings/telemetry/explorer', '/admin/settings/telemetry/dashboard']) expect(groupOf(path)).toBe('Observability');
   });
 
-  it('leaves the user hub its Browser agent group', () => {
-    expect(USER_SETTINGS_SECTIONS.map((s) => s.label)).toContain('Browser agent');
+  it('neither hub has a Browser agent group (the user hub was regrouped by E63.5, #1498)', () => {
+    expect(USER_SETTINGS_SECTIONS.map((s) => s.label)).not.toContain('Browser agent');
   });
 });
