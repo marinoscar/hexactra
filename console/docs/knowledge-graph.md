@@ -223,7 +223,7 @@ While the deployment's switch and yours are both on, the console's MCP server li
 
 While either switch is off, the tools are not listed. Nothing over MCP creates, changes, approves, restores, forgets, exports or imports a procedure, approves, edits, archives or deletes a site fact, or changes a switch.
 
-**Verified:** CI runs the Hermes, OpenClaw and Pi recipes against these tools (`agent-clients.db.spec.ts` with `AGENT_CLIENTS_SMOKE=1`). With the switch off, `tools/list` and the consent flow are tested for every caller (`mcp-kgraph-consent.db.spec.ts`, #893). While the switch is off the Knowledge Graph scopes are also left out of the OAuth metadata, dropped at `/authorize`, not shown on consent and not granted (#916, [security-hosted-clients.md](security-hosted-clients.md#consent-with-the-knowledge-graph-off)).
+**Verified:** the Hermes, OpenClaw and Pi recipes were checked by hand against these tools; CI does not run them (#1536). With the switch off, `tools/list` and the consent flow are tested for every caller (`mcp-kgraph-consent.db.spec.ts`, #893). While the switch is off the Knowledge Graph scopes are also left out of the OAuth metadata, dropped at `/authorize`, not shown on consent and not granted (#916, [security-hosted-clients.md](security-hosted-clients.md#consent-with-the-knowledge-graph-off)).
 
 ## The CLI
 
