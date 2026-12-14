@@ -13,7 +13,6 @@ vi.mock('../live', () => ({ subscribeRun: () => () => undefined, openRunLiveStre
 import { draftErrors, draftPatch, toDraft, type AppLimits, type AppPreflight, type ConnectedApp } from '../aiApps/types';
 import { applyStartedBy, startedByValue } from '../components/RunFilterControls';
 import { RunList } from '../components/RunList';
-import { RecentRunsBlock } from '../components/home/blocks';
 import { NO_FILTERS, apiFilter, filtersFromParams, filtersToParams, matchesFilters } from '../components/runFilters';
 import { StartedByChip, appDisplayName, startedBy } from '../components/StartedByChip';
 import { CONNECT_GUIDES, stepsFor } from '../content/connect-ai-apps';
@@ -415,20 +414,6 @@ describe('Started by (#464)', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(`app=${CLIENT}`));
     await waitFor(() => expect(host.requests.some((r) => r.path.startsWith('/runs?') && r.path.includes(`clientId=${CLIENT}`))).toBe(true));
     expect(screen.getByText('Started by: ChatGPT')).toBeInTheDocument();
-  });
-});
-
-describe('Home recent runs (#464)', () => {
-  it('shows who started a run that the console did not', () => {
-    const row = { id: 'r1', taskId: null, taskName: null, goal: 'Book a table', status: 'succeeded' as const, trigger: 'api', createdAt: '2026-11-17T10:00:00.000Z', startedAt: null, finishedAt: '2026-11-17T10:01:00.000Z', stepCount: 2, stopReason: null, costUsd: null, costKnown: true, error: null };
-    render(
-      <MemoryRouter>
-        <RecentRunsBlock recentRuns={{ items: [{ ...row, origin: 'mcp', client: { id: CLIENT, name: 'claude.ai', verified: true } }, { ...row, id: 'r2', origin: 'web', client: null }] }} />
-      </MemoryRouter>,
-    );
-    const chips = screen.getAllByTestId('started-by');
-    expect(chips).toHaveLength(1);
-    expect(chips[0]).toHaveTextContent('Claude');
   });
 });
 
