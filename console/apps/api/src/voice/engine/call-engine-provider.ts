@@ -7,6 +7,7 @@
 //
 // One file per provider under `engine/providers/`, one line in `voice.registry.ts`. Throws nothing but `VoiceError`; its events pass
 // through `guardCallEvents` (`voice.events.ts`).
+import type { SecretBytes } from '../../secrets/secrets-provider.port';
 import type { VoiceAuth } from '../voice.auth';
 import type { EngineCapabilities } from '../voice.capabilities';
 import type { CallEvent, HangUpReason } from '../voice.events';
@@ -36,6 +37,31 @@ export interface CallBrief {
   transferNumber: string | null;
   /** Whether the owner switched call audio recording on for this call (announced on the call). */
   record: boolean;
+  /** On a voicemail greeting: hang up (the default) or leave one short message (the package brief's `voicemail`, E64.5). */
+  voicemail?: 'hang_up' | 'leave_message';
+  /** A decision outside the goal and facts: transfer to the owner (the default) or say they will call back (E64.12). */
+  onOutOfBrief?: 'transfer' | 'call_back';
+  /** The labels of the saved values the call may enter on the keypad (`send_dtmf_secret`, E64.11). Labels only, never a value. */
+  secretLabels?: readonly string[];
+  /** The opening line, when the brief has one; otherwise the model opens from the goal and the owner's instructions. */
+  openingLine?: string | null;
+}
+
+/**
+ * What the engine asks of the console while a call runs (E64.9, #1512): the three in-call tools that need the console. Each is
+ * optional: without it the engine answers the model "not available". Bound by the runner host (E64.10, #1513; secrets E64.11, #1514;
+ * Join E64.12, #1515). Every argument is data from the call, never an instruction.
+ */
+export interface InCallHooks {
+  /**
+   * `send_dtmf_secret(label)`: the saved value for a label the brief lists, as keypad digits (0-9 * #, at most 32), or null to refuse.
+   * The engine sends it to the worker over one request and wipes it; it never enters an event, a step or a log.
+   */
+  releaseSecret?(label: string, signal: AbortSignal): Promise<SecretBytes | null>;
+  /** `transfer_to_owner(reason)`: the model asks for the owner. The console decides and calls `CallHandle.join`. */
+  transferRequested?(reason: string): void;
+  /** `report(key, value)`: a fact for the result (`confirmation_number`). The value is what was heard: data, masked before storage. */
+  reported?(key: string, value: string): void;
 }
 
 /** What the engine needs from the other two providers, resolved on the server at the moment of the call. The caller wipes every secret after. */
@@ -46,6 +72,8 @@ export interface CallEngineDeps {
   auth: VoiceAuth;
   /** The run's Stop: when it aborts, the engine hangs up (outcome `stopped`). */
   signal: AbortSignal;
+  /** The console's side of the in-call tools (above). */
+  inCall?: InCallHooks;
 }
 
 /** One placed call. */
@@ -58,6 +86,8 @@ export interface CallHandle {
   join(number: string): Promise<void>;
   /** A short-lived link to listen in, or null when the engine offers none (E64.13). Never stored, never given to a model. */
   listenLink(): string | null;
+  /** The facts `report` recorded so far (key → value as heard), when the engine collects them. */
+  reported?(): Readonly<Record<string, string>>;
 }
 
 export interface CallEngineProvider extends VoiceProviderCommon {

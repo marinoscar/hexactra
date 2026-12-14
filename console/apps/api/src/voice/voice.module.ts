@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 
 import { OAuthClientModule } from '../oauth-client/oauth-client.module';
 import { ServiceCredentialsModule } from '../service-credentials/service-credentials.module';
+import { VoiceWorkerEventsController } from './engine/voice-worker-events.controller';
+import { VoiceWorkerLink } from './engine/voice-worker-link';
 import { VoiceAdminController } from './voice-admin.controller';
 import { VoiceCredentials } from './voice.auth';
 import { VoiceController } from './voice.controller';
@@ -30,8 +32,8 @@ import { CALL_ENGINE_PROVIDERS, TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, Voic
  */
 @Module({
   imports: [ServiceCredentialsModule, OAuthClientModule],
-  controllers: [VoiceAdminController, VoiceController],
-  providers: [VoiceProviderRegistry, VoiceCredentials, VoiceSettingsService, VoiceDiagnostics, { provide: VoiceSettingsReader, useClass: SystemVoiceSettingsReader }, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
-  exports: [VoiceProviderRegistry, VoiceCredentials, VoiceSettingsService],
+  controllers: [VoiceAdminController, VoiceController, VoiceWorkerEventsController],
+  providers: [VoiceProviderRegistry, VoiceWorkerLink, VoiceCredentials, VoiceSettingsService, VoiceDiagnostics, { provide: VoiceSettingsReader, useClass: SystemVoiceSettingsReader }, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
+  exports: [VoiceProviderRegistry, VoiceCredentials, VoiceSettingsService, VoiceWorkerLink],
 })
 export class VoiceModule {}
