@@ -82,7 +82,7 @@ export class McpAdminController {
   }
 
   @Get('admin/mcp/status')
-  @ApiOperation({ summary: 'External AI apps: status (Admin)', description: 'The two kill switches, whether the OAuth server is on, whether APP_URL is a public https address, and how many apps are connected.' })
+  @ApiOperation({ summary: 'AI app limits: status (Admin)', description: 'The two kill switches, whether the OAuth server is on, whether APP_URL is a public https address, and how many apps are connected.' })
   @ApiDataResponse(McpStatusResponseDto)
   @Auth({ permissions: ['system_settings:read'] })
   async status(): Promise<McpStatus> {

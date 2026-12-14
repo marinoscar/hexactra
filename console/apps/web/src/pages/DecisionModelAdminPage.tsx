@@ -119,7 +119,7 @@ export function DecisionModelAdminPage() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Decision model" subtitle="Let a fast decision model take the agent's routine steps, as a second way to run that tasks can compare with today's agent. Experimental." back={{ to: '/admin/settings', label: 'Settings' }} />
+      <PageHeader title="Decision model for everyone" subtitle="Let a fast decision model take the agent's routine steps, as a second way to run that tasks can compare with today's agent. Experimental." back={{ to: '/admin/settings', label: 'Settings' }} />
       <ErrorBanner error={action.error} onClose={action.clearError} />
       {!draft && !action.error && <CardSkeleton />}
       {draft && stored && (

@@ -1444,7 +1444,7 @@
     },
     {
       "id": "apps.admin",
-      "description": "External AI apps, for an administrator (#465): the kill switches of OAuth apps and of personal access tokens over MCP, the rate limits and per-app ceilings, the sensitive hosts, every user's connected apps with Disconnect, every user's AI app activity, and the status (public URL, counts)",
+      "description": "AI app limits, for an administrator (#465): the kill switches of OAuth apps and of personal access tokens over MCP, the rate limits and per-app ceilings, the sensitive hosts, every user's connected apps with Disconnect, every user's AI app activity, and the status (public URL, counts)",
       "rest": [
         "GET /api/admin/mcp/status",
         "GET /api/admin/connected-apps",
@@ -1621,7 +1621,7 @@
         "GET /api/secrets/status"
       ],
       "cli": {
-        "none": "Deliberate: connecting a Vault is an owner act in the signed-in web app; the Secrets page shows the status"
+        "none": "Deliberate: connecting a Vault is an owner act in the signed-in web app; the Saved logins page shows the status"
       },
       "mcp": {
         "none": "Deliberate: a hosted AI app must not read or change how the owner's secrets are connected (E37.2)"
@@ -1678,7 +1678,7 @@
         "DELETE /api/secrets/passkeys/{id}"
       ],
       "cli": {
-        "none": "Deliberate: the owner reviews and removes passkeys on the Secrets page; no command yet"
+        "none": "Deliberate: the owner reviews and removes passkeys on the Saved logins page; no command yet"
       },
       "mcp": {
         "none": "Deliberate: a hosted AI app must never list or remove the owner's passkeys (the same rule as saved logins, docs/parity.md)"
@@ -1696,7 +1696,7 @@
         "GET /api/secrets/reach"
       ],
       "cli": {
-        "none": "Deliberate: the owner reads it on the Secrets page; no command yet"
+        "none": "Deliberate: the owner reads it on the Saved logins page; no command yet"
       },
       "mcp": {
         "none": "Deliberate: a hosted AI app must never read what the agent did with the owner's saved secrets, or which logins it reached (decision of E37.4, docs/parity.md)"
@@ -1713,7 +1713,7 @@
         "GET /api/secrets/identity"
       ],
       "cli": {
-        "none": "Deliberate: the owner reads it on the Secrets page; the items are managed in the provider"
+        "none": "Deliberate: the owner reads it on the Saved logins page; the items are managed in the provider"
       },
       "mcp": {
         "none": "Deliberate: a hosted AI app must never read which identity details the owner saved, or fill one (decision of E37.6, docs/parity.md)"
@@ -1730,7 +1730,7 @@
         "GET /api/secrets/cards"
       ],
       "cli": {
-        "none": "Deliberate: the owner reads it on the Secrets page; the grants are managed in the provider"
+        "none": "Deliberate: the owner reads it on the Saved logins page; the grants are managed in the provider"
       },
       "mcp": {
         "none": "Deliberate: a hosted AI app must never read which cards the owner saved, or pay with one (decision of E37.7, docs/parity.md)"
@@ -1867,7 +1867,7 @@
     },
     {
       "id": "connections.files",
-      "description": "Browse an account's spreadsheets and folders, create a folder, make a picked file usable, open Google's file picker and read what the account was used for lately, for the delivery editor's choosers and the Connections page",
+      "description": "Browse an account's spreadsheets and folders, create a folder, make a picked file usable, open Google's file picker and read what the account was used for lately, for the delivery editor's choosers and the Accounts and tools page",
       "rest": [
         "GET /api/connections/{id}/activity",
         "GET /api/connections/{id}/files",

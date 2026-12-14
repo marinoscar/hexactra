@@ -84,7 +84,7 @@ describe('hexactra connections', () => {
     expect(text).toContain('Work');
     expect(text).toContain('Personal');
     fakeApi({ 'GET /connections': [] });
-    expect(await run('connections', 'list')).toContain('Settings → Connections');
+    expect(await run('connections', 'list')).toContain('Settings → Accounts and tools');
   });
 
   it('lists as JSON without a token or a scope', async () => {

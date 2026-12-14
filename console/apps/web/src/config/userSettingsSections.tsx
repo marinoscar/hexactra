@@ -88,7 +88,7 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
       // and Pause need `connected_apps:write`, checked inside the page.
       {
         title: 'AI apps',
-        description: 'ChatGPT, Claude and other AI apps connected to your account: what each may do and spend, and how to connect one.',
+        description: 'ChatGPT, Claude and other AI apps that can use Hexactra for you: what each may do and spend, and how to connect one.',
         Icon: SmartToyOutlinedIcon,
         path: '/settings/ai-apps',
         permission: 'connected_apps:read',
@@ -112,20 +112,20 @@ const CORE_USER_SECTIONS: SettingsSectionDef[] = [
         path: '/settings/approvals',
         permission: 'approvals:read',
       },
-      // Secrets (#593). `secrets:read` is what `GET /api/secrets/status`, `/activity` and `/reach` enforce
+      // Saved logins (#593; the card was "Secrets" until E63.4, #1497). `secrets:read` is what `GET /api/secrets/status`, `/activity` and `/reach` enforce
       // (apps/api/src/secrets/); connecting, disconnecting and the switches need `secrets:write`, checked in the page.
       {
-        title: 'Secrets',
-        description: 'Connect your secrets provider, choose whether the agent may sign in with your saved logins, and see what it used.',
+        title: 'Saved logins',
+        description: 'The agent uses the logins in your secrets provider to sign in for you, without seeing them: connect the provider, choose whether it may, and see what it used.',
         Icon: KeyOutlinedIcon,
         path: '/settings/secrets',
         permission: 'secrets:read',
       },
-      // Connections (E39.2). `connections:read` is what `GET /api/connections` enforces
+      // Accounts and tools (E39.2; the card was "Accounts and tools" until E63.4, #1497: "connections" now names only what the agent uses). `connections:read` is what `GET /api/connections` enforces
       // (apps/api/src/connections/connections.controller.ts); connecting, changing and removing need `connections:write`, checked in the page.
       {
-        title: 'Connections and tools',
-        description: 'Everything the agent may use: your Google and Microsoft accounts, the tools you added (MCP servers) and web search. Switch each on or off, and test it.',
+        title: 'Accounts and tools',
+        description: 'The agent uses these for you: your Google and Microsoft accounts, the tools you added (MCP servers) and web search. Switch each on or off, and test it.',
         Icon: LinkOutlinedIcon,
         path: '/settings/connections',
         permission: 'connections:read',

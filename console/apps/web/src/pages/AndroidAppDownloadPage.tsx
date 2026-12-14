@@ -1,5 +1,5 @@
 /**
- * Settings → Android app (`/settings/android-app`, #301): download and install
+ * Settings → Get the Android app (`/settings/android-app`, #301): download and install
  * the Android app from this console, as in EvoPath.
  *
  * The APK this server hosts (published with `hexactra android release` or on
@@ -25,9 +25,9 @@ import { DownloadApkButton } from '@marinoscar/platform-web/android-app/ui';
 import { PageContainer, PageHeader } from '../ui';
 import { PhoneCodesSection } from './PhoneCodesSection';
 
-/** Mirrors the `Android app` card in `slices/android-app.tsx`, word for word. */
+/** Mirrors the `Get the Android app` card in `slices/android-app.tsx`, word for word. */
 export const ANDROID_DOWNLOAD_PATH = '/settings/android-app';
-export const ANDROID_DOWNLOAD_TITLE = 'Android app';
+export const ANDROID_DOWNLOAD_TITLE = 'Get the Android app';
 export const ANDROID_DOWNLOAD_DESCRIPTION = 'Download and install the Android app to control your agents and get their notifications on your phone.';
 
 export const NO_RELEASE_MESSAGE = 'No Android app has been published on this server yet.';

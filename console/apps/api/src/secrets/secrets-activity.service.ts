@@ -1,4 +1,4 @@
-// The durable Activity list of the Secrets page (E37.4, #593): ingest of the fabric's `secrets.*` audit events, and
+// The durable Activity list of the Saved logins page (E37.4, #593): ingest of the fabric's `secrets.*` audit events, and
 // the reads built on the rows. Nothing here handles a value: `sanitizeSecretsEvent` copies a whitelist of fields and
 // every response below is made of those columns only.
 import { Injectable, Logger } from '@nestjs/common';

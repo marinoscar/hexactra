@@ -14,7 +14,7 @@ export function SavedCardsToggle(props: { checked: boolean; onChange: (on: boole
   return <SavedCardsSwitch {...props} availability={availability} />;
 }
 
-/** Where a blocked cards switch is fixed: the saved-logins reason's place, or the Secrets page for a provider or permission reason. */
+/** Where a blocked cards switch is fixed: the saved-logins reason's place, or the Saved logins page for a provider or permission reason. */
 const fixToOf = (a: SavedLoginsAvailability): string | null => (a.available ? '/settings/secrets' : a.fixTo);
 
 /**

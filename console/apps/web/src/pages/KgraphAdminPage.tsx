@@ -67,7 +67,7 @@ export function KgraphAdminPage() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Knowledge Graph" subtitle="Whether your users' saved tasks may learn their steps and repeat them without the model." back={{ to: '/admin/settings', label: 'Settings' }} />
+      <PageHeader title="Knowledge Graph for everyone" subtitle="Whether your users' saved tasks may learn their steps and repeat them without the model." back={{ to: '/admin/settings', label: 'Settings' }} />
       <ErrorBanner error={action.error} onClose={action.clearError} />
       {!draft && !action.error && <CardSkeleton />}
       {draft && (

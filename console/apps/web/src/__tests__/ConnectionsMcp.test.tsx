@@ -1,4 +1,4 @@
-// MCP servers on the Connections pages (E39.9, #606): the list with its tool counts, the add-server dialog (every sign-in kind, the words
+// MCP servers on the Accounts and tools pages (E39.9, #606): the list with its tool counts, the add-server dialog (every sign-in kind, the words
 // for each refusal, the OAuth hand-off), the tool review (three-way switch per tool, the server's text as plain text, the changed-tools
 // state, Refresh tools), updating a sign-in, permissions, and the administrator's switch and host lists. No secret is ever on screen.
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

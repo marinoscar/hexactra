@@ -1495,7 +1495,7 @@ Object.assign(RESPONSES, {
 });
 
 /**
- * Connections and tools (E50.14, #984): the health chips, a failing test of the Work account (the Google Drive API switched off), the
+ * Accounts and tools (E50.14, #984): the health chips, a failing test of the Work account (the Google Drive API switched off), the
  * provider app's test, and web search for the user and the administrator (two providers, a key saved, usage, page reading).
  */
 const diagReport = (target, overall, stages, id = 'd0000000-0000-4000-8000-000000000001') => ({ id, target, trigger: 'owner', overall, startedAt: iso(-62_000), finishedAt: iso(-60_000), stages });

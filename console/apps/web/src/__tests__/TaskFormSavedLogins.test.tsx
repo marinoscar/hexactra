@@ -103,8 +103,8 @@ describe('the reasons', () => {
     const vault = (v: Partial<VaultStatus>, ready: boolean, scopes = false) => status({ vault: v, active: { provider: 'vault', ready, identity: scopes, cards: scopes } });
     expect(unavailableReason(vault({}, true), true)).toBeNull();
     expect(unavailableReason(vault({ status: 'not_configured' }, false), true)).toEqual({ reason: 'Connect a secrets provider first.', fixTo: '/settings/secrets' });
-    expect(identityReason(vault({}, true))).toMatch(/Allow .Let the agent fill identity details. on the Secrets page first/);
-    expect(cardsReason(vault({}, true))).toMatch(/Allow .Let the agent pay with a saved card. on the Secrets page first/);
+    expect(identityReason(vault({}, true))).toMatch(/Allow .Let the agent fill identity details. on the Saved logins page first/);
+    expect(cardsReason(vault({}, true))).toMatch(/Allow .Let the agent pay with a saved card. on the Saved logins page first/);
     expect(identityReason(vault({}, true, true))).toBeNull();
     expect(cardsReason(vault({}, true, true))).toBeNull();
     // An older server without `active`: read from the Vault's own status, as before.
@@ -165,7 +165,7 @@ describe('the payment settings', () => {
     expect(cards()).toBeDisabled();
   });
 
-  it('links the reason to the Secrets page where it can be fixed', async () => {
+  it('links the reason to the Saved logins page where it can be fixed', async () => {
     mount('/tasks/new', { 'GET /secrets/status': status({ vault: { status: 'not_configured' } }) });
     const help = await screen.findByTestId('saved-cards-help');
     await waitFor(() => expect(within(help).getByRole('link', { name: 'Open Secrets' })).toHaveAttribute('href', '/settings/secrets'));

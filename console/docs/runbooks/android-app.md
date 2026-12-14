@@ -41,7 +41,7 @@ Publishing also adds the APK's signing key to the trusted apps that `/.well-know
 
 Any signed-in person can install the app; no administrator permission is needed.
 
-1. On the phone, open `https://<console>/settings/android-app` and sign in. The page is also reachable as **Settings → Android app**, and as **Get the Android app** in the user menu (hidden inside the app itself).
+1. On the phone, open `https://<console>/settings/android-app` and sign in. The page is also reachable as **Settings → Get the Android app**, and as **Get the Android app** in the user menu (hidden inside the app itself).
 2. Tap **Download APK**. Allow installs from the browser when Android asks.
    - The button asks for a signed link that is valid for ten minutes, then opens it, so Android hands the file straight to the installer.
    - The page shows the version, release date, size, notes and the SHA-256 checksum, so you can check the file.
@@ -132,12 +132,12 @@ Signed release builds in CI are an owner step. See section 9 of the platform run
 Checked by reading the app (`app/src/main/AndroidManifest.xml`) and the web code; **not run on a device or an emulator** (none in the build environment): the checks below are the owner's.
 
 What the code does:
-- **The consent return.** Connecting or adding a permission opens the provider's consent page (`accounts.google.com`, `login.microsoftonline.com`), which is outside the app's verified origin, so the Trusted Web Activity shows it in a Custom Tab. The provider redirects to `https://<console host>/api/connections/callback/<provider>`; the launcher activity has a verified (`autoVerify`) `https` filter for the console host, so that address opens the app, and the callback answers `302 /settings/connections?connect=...`, which the Connections page turns into its banner. The flow's HttpOnly binding cookie is set by `POST /api/connections/authorize` in the same Chrome cookie jar the Custom Tab uses. The same mechanism carries the OAuth consent of the hosted-clients feature (#516).
+- **The consent return.** Connecting or adding a permission opens the provider's consent page (`accounts.google.com`, `login.microsoftonline.com`), which is outside the app's verified origin, so the Trusted Web Activity shows it in a Custom Tab. The provider redirects to `https://<console host>/api/connections/callback/<provider>`; the launcher activity has a verified (`autoVerify`) `https` filter for the console host, so that address opens the app, and the callback answers `302 /settings/connections?connect=...`, which the Accounts and tools page turns into its banner. The flow's HttpOnly binding cookie is set by `POST /api/connections/authorize` in the same Chrome cookie jar the Custom Tab uses. The same mechanism carries the OAuth consent of the hosted-clients feature (#516).
 - **The delivery editor's "Allow this account to ..."** goes through the same consent and returns to the task page it was started on (`returnTo`); a change not yet saved in the form is lost, and the dialog says so first.
 - **Google's file picker** draws its dialog in an iframe on the console's own page (no pop-up window, no new tab), so a Trusted Web Activity can show it. It needs the content security policy of `docs/connections.md` and the platform's `script-src` seam, so it is not expected to open until that lands; the paste-a-link route does not depend on it.
 - **File choosers and approval cards** are ordinary page content: no native file input, no new permission. Touch targets are 44 px below `sm`; dialogs are full screen on a phone.
 
-To check on a device (and record the result in the issue): connect a Google account from **Settings → Connections** and confirm the app, not the browser, is showing the page afterwards; start "Allow this account to send mail" from a delivery; open **Choose from Google Drive**; answer a connection approval card from the Inbox; confirm each dialog can be dismissed with the system Back gesture.
+To check on a device (and record the result in the issue): connect a Google account from **Settings → Accounts and tools** and confirm the app, not the browser, is showing the page afterwards; start "Allow this account to send mail" from a delivery; open **Choose from Google Drive**; answer a connection approval card from the Inbox; confirm each dialog can be dismissed with the system Back gesture.
 
 ## 8. Sign-in codes from text messages (E59.4)
 
@@ -145,7 +145,7 @@ With the owner's permission, the app reads a sign-in code from a text message se
 
 - **Turn it on:** long-press the app's icon → **Text-message codes** (or open `hexactra-android://sms-codes`) → **Let Hexactra Console read sign-in codes from text messages**. Android asks to allow receiving text messages; then the app opens the console to approve the phone (the device flow, a personal access token kept in the Keystore-encrypted store).
 - **What it reads:** only messages that arrive while it is on (`RECEIVE_SMS`; never `READ_SMS`, never the inbox), only a message with a code that names the site of a waiting code request, at most 10 minutes after the run asked. The code is taken out on the phone; only the code is sent, bound to that request (`POST /api/phone-codes/answers`).
-- **Check it:** after you approve the phone, the app comes back to the screen saying **On** (or a notification opens it). The console lists the phone on **Settings → Android app**, section **Text-message codes**.
-- **Turn it off:** **Turn off** on the same screen, or **Remove** on Settings → Android app (both remove the phone and revoke its token), or revoke the token in the console.
+- **Check it:** after you approve the phone, the app comes back to the screen saying **On** (or a notification opens it). The console lists the phone on **Settings → Get the Android app**, section **Text-message codes**.
+- **Turn it off:** **Turn off** on the same screen, or **Remove** on Settings → Get the Android app (both remove the phone and revoke its token), or revoke the token in the console.
 - **Needs an app update:** a release built from console 1.232.0 or later (`hexactra android release --bump minor`), installed on the phone.
 - **Not tested on a device here:** CI runs the unit tests and builds the APK; the permission prompt and a real text are the owner's check (record it in #1295).

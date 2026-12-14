@@ -270,7 +270,7 @@ export function AdminConnectionsPage() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Connections" subtitle="The apps your users connect their Google and Microsoft accounts through (create each at the provider, then set it here), and whether they may add MCP servers." back={{ to: '/admin/settings', label: 'Administration' }} />
+      <PageHeader title="Google and Microsoft apps" subtitle="The apps your users connect their Google and Microsoft accounts through (create each at the provider, then set it here), and whether they may add MCP servers." back={{ to: '/admin/settings', label: 'Administration' }} />
       <ErrorBanner error={action.error} onClose={action.clearError} onRetry={() => void load()} />
       {providers === null && <CardSkeleton />}
       <Stack spacing={3}>
