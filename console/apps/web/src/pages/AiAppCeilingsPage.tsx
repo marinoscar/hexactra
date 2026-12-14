@@ -33,7 +33,7 @@ const SWITCHES = [
   { key: 'patMcpEnabled', label: 'Personal access tokens over MCP', help: 'Off: agent frameworks using a token (Hermes, OpenClaw, Pi) are refused on /api/mcp. The same tokens keep working on the REST API.', fallback: true },
 ] as const;
 const BEHAVIOUR = [
-  { key: 'advertiseStepUpTools', label: 'Show apps the tools they need more permission for', help: 'The app sees them marked "Needs extra permission" and can ask the user to allow them.', fallback: true },
+  { key: 'advertiseStepUpTools', label: 'Show apps the tools they need more permission for', help: 'Off by default: a long tool list makes an assistant choose worse. On: the app also sees them, marked "Needs extra permission", and can ask the user to allow them.', fallback: false },
   { key: 'elicitation', label: "Ask a run's questions through the app's own form", help: "Where the app supports MCP forms; otherwise it relays the question in the chat.", fallback: true },
 ] as const;
 type SwitchKey = (typeof SWITCHES)[number]['key'] | (typeof BEHAVIOUR)[number]['key'];

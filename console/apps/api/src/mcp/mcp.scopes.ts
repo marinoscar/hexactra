@@ -11,7 +11,7 @@ import type { OAuthScopeRisk } from '@marinoscar/platform-api/identity';
 import type { McpToolFeature } from './mcp.tools';
 
 /** Every scope a tool may name, in consent order (low risk first). */
-export const MCP_SCOPE_IDS = ['runs:read', 'usage:read', 'runs:write', 'tasks:write', 'inbox:read', 'inbox:write', 'procedures:read', 'procedures:run', 'site_facts:read', 'site_facts:write', 'files:manage', 'browser:drive', 'browser:evaluate', 'desktop:control', 'policies:write'] as const;
+export const MCP_SCOPE_IDS = ['runs:read', 'runs:write', 'inbox:read', 'inbox:write', 'runs:analyze', 'schedules:read', 'policies:read', 'fleet:read', 'usage:read', 'tasks:write', 'procedures:read', 'procedures:run', 'site_facts:read', 'site_facts:write', 'files:manage', 'browser:drive', 'browser:evaluate', 'desktop:control', 'policies:write'] as const;
 export type McpScope = (typeof MCP_SCOPE_IDS)[number];
 
 /**
@@ -74,21 +74,13 @@ export interface McpScopeDefinition {
 export const MCP_SCOPES: readonly McpScopeDefinition[] = [
   {
     id: 'runs:read',
-    title: 'See your runs, tasks, schedules and machines',
-    description: 'See your runs, tasks, schedules and machines, and the agent policies you can use.',
+    title: 'See your runs and tasks',
+    description: 'See your runs, how they are going and what they found, and the tasks you saved.',
     risk: 'low',
     default: true,
-    // runs and screenshots; tasks, schedules and the schedule preview; machines; policies and their export.
-    permissions: ['runs:read', 'tasks:read', 'fleet:read', 'agent_policies:read'],
-  },
-  {
-    id: 'usage:read',
-    title: 'See your AI usage and cost',
-    description: 'See how many AI tokens your account used and what they cost, by day, month and model.',
-    risk: 'low',
-    default: true,
-    // GET /usage/report (#733): the caller's own usage only.
-    permissions: ['usage:read'],
+    // GET /runs, /runs/:id (and its screenshot), /tasks. The analysis, schedules, policies and machines moved to their own opt-in scopes
+    // (E64.20, #1523): a hosted assistant sees about a dozen delegation tools by default.
+    permissions: ['runs:read', 'tasks:read'],
   },
   {
     id: 'runs:write',
@@ -98,14 +90,6 @@ export const MCP_SCOPES: readonly McpScopeDefinition[] = [
     default: true,
     // POST /runs, /tasks/:id/runs, /runs/:id/cancel; the started run is read back (GET /runs/:id).
     permissions: ['runs:write', 'runs:read'],
-  },
-  {
-    id: 'tasks:write',
-    title: 'Create and change tasks and schedules',
-    description: 'Create and change your tasks, and add, pause and resume their schedules.',
-    risk: 'low',
-    default: true,
-    permissions: ['tasks:write'],
   },
   {
     id: 'inbox:read',
@@ -124,6 +108,63 @@ export const MCP_SCOPES: readonly McpScopeDefinition[] = [
     default: true,
     // POST /questions, /questions/:id/answer, /inbox/:runId/respond (and the question is read back).
     permissions: ['runs:write', 'runs:read'],
+  },
+  {
+    id: 'runs:analyze',
+    title: 'Analyse your runs and tasks',
+    description: "Export a run's trace, read its diagnostics and your run statistics, check a task's consistency, read improvement proposals and follow batches.",
+    risk: 'low',
+    // Opt-in (E64.20, #1523): split from runs:read so the default list stays short.
+    default: false,
+    // GET /runs/:id/export, /runs/:id/diagnostics, /runs/stats, /tasks/:id/consistency, /task-improvements/:id, /batches/:id.
+    permissions: ['runs:read', 'tasks:read'],
+  },
+  {
+    id: 'schedules:read',
+    title: 'See your schedules',
+    description: 'See the schedules of your tasks and check when a schedule would run.',
+    risk: 'low',
+    default: false,
+    // GET /schedules, POST /schedules/preview (computes, stores nothing).
+    permissions: ['tasks:read'],
+  },
+  {
+    id: 'policies:read',
+    title: 'See your agent policies',
+    description: 'See the agent policies you can use (spending limits and model choices) and export them.',
+    risk: 'low',
+    default: false,
+    // GET /agent-policies, /agent-policies/:id, /agent-policies/export.
+    permissions: ['agent_policies:read'],
+  },
+  {
+    id: 'fleet:read',
+    title: 'See your machines',
+    description: 'See the machines your agent runs browsers on, and whether they are online.',
+    risk: 'low',
+    default: false,
+    // GET /fleet/hosts.
+    permissions: ['fleet:read'],
+  },
+  {
+    id: 'usage:read',
+    title: 'See your AI usage and cost',
+    description: 'See how many AI tokens your account used and what they cost, by day, month and model.',
+    risk: 'low',
+    // Opt-in since E64.20 (#1523); grants made before keep it.
+    default: false,
+    // GET /usage/report (#733): the caller's own usage only.
+    permissions: ['usage:read'],
+  },
+  {
+    id: 'tasks:write',
+    title: 'Create and change tasks and schedules',
+    description: 'Create and change your tasks, add, pause and resume their schedules, and run a task over a list of values.',
+    risk: 'low',
+    // Opt-in since E64.20 (#1523); grants made before keep it.
+    default: false,
+    // POST/PATCH /tasks, /schedules, /tasks/:id/schedules/pause|resume, /tasks/:id/improvements; POST /tasks/:id/batches (runs:write).
+    permissions: ['tasks:write', 'runs:write'],
   },
   {
     id: 'procedures:read',
