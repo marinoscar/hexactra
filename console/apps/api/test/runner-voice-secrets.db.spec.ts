@@ -114,6 +114,9 @@ describe('saved values on a call (E64.11)', () => {
     expect(placed.brief.secretLabels).toEqual(['Account PIN']);
     expect(placed.secrets).toEqual([{ label: 'Account PIN', outcome: 'entered', digits: PIN.length }]);
     expect(source.asked).toEqual([{ label: 'Account PIN', number: NUMBER, callId: expect.any(String) }]);
+    // The release is bound to the real E.164 the engine dialled, not the masked number steps show (#1577).
+    expect(placed.brief.to).toBe(NUMBER);
+    expect(source.asked[0]!.number).toBe(placed.brief.to);
 
     // The read-backs are stored masked.
     const call = await kit.prisma.runCall.findFirstOrThrow({ where: { runId: r.run.id }, include: { turns: { orderBy: { seq: 'asc' } } } });

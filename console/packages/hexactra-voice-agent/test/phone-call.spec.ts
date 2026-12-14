@@ -4,7 +4,7 @@ import { executeTool } from '@marinoscar/hexactra-agent/engine';
 import { callBriefSchema } from '../src/brief';
 import { numberRefusalText, REDIAL_ASKED_TEXT, redialPrompt } from '../src/gates/phone-number';
 import { CALL_CLOSE, CALL_OPEN, CALL_OUTCOMES, CALL_SENTENCES, cleanResult, type CallOutcome } from '../src/results';
-import { callResult, fakeVoicePort, fakeVoiceRun } from '../src/testing';
+import { callResult, fakeNumberKey, fakeVoicePort, fakeVoiceRun } from '../src/testing';
 import { voiceTools } from '../src/tools';
 import { phoneCall, VOICE_SPAN_ATTRS } from '../src/tools/phone-call';
 
@@ -93,20 +93,20 @@ describe('phone_call: each outcome from the port', () => {
     const run = fakeVoiceRun({ port: fakeVoicePort([{ outcome, ...content }]) });
     const text = await call(run);
     const first: Record<Exclude<CallOutcome, 'unknown' | 'stopped'>, string> = {
-      completed: 'The call to +15550100199 is over (2 min 5 s).',
-      no_answer: 'Nobody answered the call to +15550100199.',
-      busy: 'The line at +15550100199 was busy; the call did not connect.',
-      voicemail: 'The call to +15550100199 reached voicemail; the agent hung up without leaving a message.',
-      failed: 'The call to +15550100199 failed: it did not connect.',
-      transferred: 'The call to +15550100199 was transferred to the owner (2 min 5 s).',
+      completed: 'The call to (•••) •••-0199 is over (2 min 5 s).',
+      no_answer: 'Nobody answered the call to (•••) •••-0199.',
+      busy: 'The line at (•••) •••-0199 was busy; the call did not connect.',
+      voicemail: 'The call to (•••) •••-0199 reached voicemail; the agent hung up without leaving a message.',
+      failed: 'The call to (•••) •••-0199 failed: it did not connect.',
+      transferred: 'The call to (•••) •••-0199 was transferred to the owner (2 min 5 s).',
     };
     expect(text.split('\n')[0]).toBe(first[outcome as keyof typeof first]);
     expect(text).toContain('Call id: call_0001.');
     const rows = steps(run);
     // One row: the intent written before the port was asked, finished by the step.
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ seq: 1, action: 'phone_call', phase: 'done', ok: outcome !== 'failed', summary: `called +15550100199: ${outcome} (125 s)` });
-    expect(rows[0]!.args).toMatchObject({ to: '+15550100199', outcome, durationS: 125, callId: 'call_0001', facts: 1, language: 'en' });
+    expect(rows[0]).toMatchObject({ seq: 1, action: 'phone_call', phase: 'done', ok: outcome !== 'failed', summary: `called (•••) •••-0199: ${outcome} (125 s)` });
+    expect(rows[0]!.args).toMatchObject({ to: '(•••) •••-0199', outcome, durationS: 125, callId: 'call_0001', facts: 1, language: 'en' });
     expect(JSON.stringify(rows[0]!.args)).not.toContain('ready after 3 pm');
     expect(run.telemetry.calls).toContain(`attrs:${JSON.stringify({ [VOICE_SPAN_ATTRS.outcome]: outcome })}`);
     expect(run.telemetry.families).toEqual([{ tool: 'phone_call', family: 'phone', outcome: 'ran' }]);
@@ -122,7 +122,7 @@ describe('phone_call: each outcome from the port', () => {
       return callResult('completed', { durationS: 3 });
     };
     await call(run);
-    expect(seen).toEqual([{ phase: 'intent', action: 'phone_call', summary: 'about to call +15550100199' }]);
+    expect(seen).toEqual([{ phase: 'intent', action: 'phone_call', summary: 'about to call (•••) •••-0199' }]);
   });
 
   it('unknown: reported as unknown, never as a failure to retry, and the number is not dialled again in the run', async () => {
@@ -131,12 +131,13 @@ describe('phone_call: each outcome from the port', () => {
     expect(text.split('\n')[0]).toBe(CALL_SENTENCES.unknown);
     expect(text).toContain('Do not call this number again in this run');
     expect(text).not.toMatch(/try again|retry/i);
-    expect(steps(run)[0]).toMatchObject({ ok: false, phase: 'done', summary: 'the outcome of the call to +15550100199 is not known' });
-    expect(run.ctx.memory.unknownSteps).toEqual([{ seq: 1, what: 'call +15550100199', category: 'phone_call', label: 'phone_call', host: '+15550100199' }]);
+    expect(steps(run)[0]).toMatchObject({ ok: false, phase: 'done', summary: 'the outcome of the call to (•••) •••-0199 is not known' });
+    expect(run.ctx.memory.unknownSteps).toEqual([{ seq: 1, what: 'call (•••) •••-0199', category: 'phone_call', label: 'phone_call', host: fakeNumberKey('+15550100199') }]);
     // The next call to that number asks the owner (E64.10): never dialled on its own.
     expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
     expect(run.questions.opened).toHaveLength(1);
-    expect(run.questions.opened[0]).toMatchObject({ kind: 'confirmation', input: 'confirm', prompt: redialPrompt('+15550100199'), gate: { category: 'phone_call', label: 'phone_call', host: '+15550100199' } });
+    expect(run.questions.opened[0]).toMatchObject({ kind: 'confirmation', input: 'confirm', prompt: redialPrompt('+15550100199'), gate: { category: 'phone_call', label: 'phone_call', host: fakeNumberKey('+15550100199') } });
+    expect(run.questions.opened[0]!.prompt).not.toContain('0100199');
     expect(run.port.calls).toHaveLength(1);
     // Asked once: still unknown (declined, or no answer yet) is refused, never asked again.
     expect(await call(run)).toBe(numberRefusalText('unknown_outcome'));
@@ -150,7 +151,7 @@ describe('phone_call: each outcome from the port', () => {
     expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
     // What the host does with an approved question's gate target (start.ts: `clearUnknown`).
     run.ctx.memory.unknownSteps = [];
-    expect((await call(run)).split('\n')[0]).toMatch(/^The call to \+15550100199 is over/);
+    expect((await call(run)).split('\n')[0]).toMatch(/^The call to \(•••\) •••-0199 is over/);
     expect(run.port.calls).toHaveLength(2);
   });
 
@@ -187,9 +188,9 @@ describe('phone_call: each outcome from the port', () => {
     const pending = call(run);
     setTimeout(() => run.stop.stop(), 10);
     const text = await pending;
-    expect(text.split('\n')[0]).toBe("The call to +15550100199 was hung up by the owner's Stop (1 s).");
+    expect(text.split('\n')[0]).toBe("The call to (•••) •••-0199 was hung up by the owner's Stop (1 s).");
     expect(run.ctx.state.stop).toBe('cancel');
-    expect(steps(run)[0]).toMatchObject({ ok: false, summary: 'called +15550100199: stopped (1 s)' });
+    expect(steps(run)[0]).toMatchObject({ ok: false, summary: 'called (•••) •••-0199: stopped (1 s)' });
     // A Stop before the call: nothing is dialled.
     expect(await call(run)).toBe(STOPPED_TEXT);
     expect(run.port.calls).toHaveLength(1);
@@ -201,9 +202,9 @@ describe('phone_call: each outcome from the port', () => {
     run.port.throwOnAbort = true;
     const pending = call(run);
     setTimeout(() => run.stop.stop(), 10);
-    expect((await pending).split('\n')[0]).toBe("The call to +15550100199 was hung up by the owner's Stop (0 s).");
+    expect((await pending).split('\n')[0]).toBe("The call to (•••) •••-0199 was hung up by the owner's Stop (0 s).");
     expect(run.ctx.state.stop).toBe('cancel');
-    expect(steps(run)[0]).toMatchObject({ ok: false, summary: 'Stopped by the owner during the call to +15550100199; the call was hung up.' });
+    expect(steps(run)[0]).toMatchObject({ ok: false, summary: 'Stopped by the owner during the call to (•••) •••-0199; the call was hung up.' });
   });
 
   it('a lost lease dials nothing', async () => {
@@ -239,7 +240,7 @@ describe("phone_call: the other party's words are data", () => {
     });
     const text = await call(run);
     const lines = text.split('\n');
-    expect(lines[0]).toBe('The call to +15550100199 is over (30 s).');
+    expect(lines[0]).toBe('The call to (•••) •••-0199 is over (30 s).');
     const open = lines.indexOf(CALL_OPEN);
     const close = lines.lastIndexOf(CALL_CLOSE);
     expect(open).toBe(2);
@@ -269,6 +270,53 @@ describe("phone_call: the other party's words are data", () => {
 
   it('no words, no quote: only the outcome line', async () => {
     const run = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'no_answer' }]) });
-    expect(await call(run)).toBe('Nobody answered the call to +15550100199.\nCall id: call_0001.');
+    expect(await call(run)).toBe('Nobody answered the call to (•••) •••-0199.\nCall id: call_0001.');
+  });
+});
+
+describe('phone_call never stores the full number (E64.24, #1576)', () => {
+  const FULL = /5550100199|555\D{0,2}010\D?0199/;
+  const stored = (run: Run) => JSON.stringify({ steps: steps(run), memory: run.ctx.memory, questions: run.questions.opened, telemetry: run.telemetry.calls });
+
+  it.each(['completed', 'unknown', 'stopped', 'crash', 'not_placed'] as const)('%s: no step, summary, intent, memory, question or span attribute holds the number', async (kind) => {
+    const port = kind === 'crash' ? fakeVoicePort([{ crash: true }]) : kind === 'not_placed' ? fakeVoicePort([{ throws: 'UNAVAILABLE' }]) : kind === 'stopped' ? fakeVoicePort() : fakeVoicePort([{ outcome: kind }]);
+    const run = fakeVoiceRun({ port });
+    if (kind === 'stopped') {
+      run.port.latencyMs = 5_000;
+      const pending = call(run);
+      setTimeout(() => run.stop.stop(), 10);
+      await pending;
+    } else {
+      await call(run);
+      // A second call to the same number: the redial card after an unknown outcome.
+      await call(run);
+    }
+    expect(run.port.calls[0]!.to).toBe('+15550100199');
+    expect(steps(run).length).toBeGreaterThan(0);
+    expect(steps(run).every((r) => (r.args as { to?: unknown } | undefined)?.to === undefined || (r.args as { to?: unknown }).to === '(•••) •••-0199')).toBe(true);
+    expect(stored(run)).not.toMatch(FULL);
+    expect(stored(run)).toContain('0199');
+  });
+
+  it('a refused number is recorded masked', async () => {
+    const run = fakeVoiceRun();
+    await call(run, { to: '(555) 010-0300' });
+    expect(steps(run)[0]).toMatchObject({ ok: false, args: { to: '(•••) •••-0300' } });
+    expect(stored(run)).not.toMatch(/5550100300/);
+  });
+
+  it('without a host key the run remembers the masked number: the redial rule still holds', async () => {
+    const run = fakeVoiceRun({ numberKey: null, port: fakeVoicePort([{ outcome: 'unknown' }, {}]) });
+    await call(run);
+    expect(run.ctx.memory.unknownSteps).toEqual([expect.objectContaining({ host: '(•••) •••-0199' })]);
+    expect(await call(run)).toBe(REDIAL_ASKED_TEXT);
+    expect(run.port.calls).toHaveLength(1);
+    expect(stored(run)).not.toMatch(FULL);
+  });
+
+  it('a host key that would hold the number is not used', async () => {
+    const run = fakeVoiceRun({ numberKey: (e) => `k${e}`, port: fakeVoicePort([{ outcome: 'unknown' }]) });
+    await call(run);
+    expect(stored(run)).not.toMatch(FULL);
   });
 });

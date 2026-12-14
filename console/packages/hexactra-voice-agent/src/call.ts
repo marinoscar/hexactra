@@ -4,7 +4,8 @@
 import { LEASE_LOST_TEXT } from '@marinoscar/hexactra-agent';
 import type { CallBrief } from './brief';
 import type { VoiceContext } from './context';
-import { callTarget } from './gates/phone-number';
+import { callTarget, numberKeyOf } from './gates/phone-number';
+import { maskNumber } from './numbers';
 import { isVoiceToolError, type VoicePort, type VoiceToolErrorCode } from './ports';
 
 /** The span attributes the voice tool adds (closed, content-free names and values; the host keeps only the names it allows). */
@@ -28,7 +29,8 @@ export const callTimeoutMs = (brief: CallBrief): number => (brief.limits.maxMinu
 export async function placeCall(ctx: VoiceContext, port: VoicePort, brief: CallBrief, args: Record<string, unknown>): Promise<PlaceOutcome> {
   const refused = await ctx.preflight();
   if (refused) return { kind: 'refused', text: refused };
-  const intent = await ctx.openIntent('phone_call', args, callTarget(brief.to), `call ${brief.to}`);
+  // The intent holds the number's key and its masked form, never the number (E64.24).
+  const intent = await ctx.openIntent('phone_call', args, callTarget(numberKeyOf(ctx.ext.voice, brief.to)), `call ${maskNumber(brief.to)}`);
   if (intent === null) return { kind: 'refused', text: LEASE_LOST_TEXT };
   ctx.ports.telemetry.toolAttributes({ [VOICE_SPAN_ATTRS.language]: brief.language });
   await ctx.setActivity('acting', { action: { type: 'phone_call' }, timeoutMs: callTimeoutMs(brief) });

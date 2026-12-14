@@ -1,5 +1,7 @@
 // A fake VoicePort and a voice context over the harness fakes (E64.5): what the voice tool's unit tests, and a host's, run on. The port answers
 // from a script the test fills, keeps every brief, and never touches a network or a phone.
+import { createHmac } from 'node:crypto';
+
 import type { ControlPort, RunInfo } from '@marinoscar/hexactra-agent';
 import { fakePolicy, fakeRun, type FakeRun, type FakeRunOptions } from '@marinoscar/hexactra-agent/testing';
 import type { CallBrief } from '../brief';
@@ -109,7 +111,12 @@ export interface FakeVoiceRunOptions extends FakeRunOptions<VoiceHostExt> {
   secretLabels?: readonly string[];
   /** The sensitive-pattern mask. Default: `FAKE_MASK`. */
   mask?: (text: string) => string;
+  /** The host's keyed hash of a number. Default: `fakeNumberKey`; null: none bound (the package falls back to the masked number). */
+  numberKey?: VoiceExt['numberKey'] | null;
 }
+
+/** A stand-in for the host's keyed number hash (`callNumberHash`): HMAC-SHA256 under a fixed test key, hex. */
+export const fakeNumberKey = (e164: string): string => createHmac('sha256', 'fake-number-key').update(e164).digest('hex');
 
 /** A voice context over the harness fakes: a fake voice service, the owner's numbers, an abortable Stop and the phone number gate ready. */
 export function fakeVoiceRun(options: FakeVoiceRunOptions = {}): FakeRun<VoiceHostExt> & { ctx: VoiceContext; port: FakeVoicePort; stop: AbortableControl; gates: [typeof phoneNumberGate] } {
@@ -124,6 +131,7 @@ export function fakeVoiceRun(options: FakeVoiceRunOptions = {}): FakeRun<VoiceHo
     limits: { ...DEFAULT_VOICE_LIMITS, ...options.limits },
     defaults: { ...DEFAULT_VOICE_DEFAULTS, ...options.defaults },
     secretLabels: options.secretLabels ?? [],
+    ...(options.numberKey === null ? {} : { numberKey: options.numberKey ?? fakeNumberKey }),
   };
   const stop = new AbortableControl();
   const policy = { ...fakePolicy(options.policy), mask: options.mask ?? FAKE_MASK };

@@ -15,10 +15,10 @@
 //   * data       a dial or session configuration is plain data (it survives a JSON round trip unchanged);
 //   * engine     events end with exactly one `ended` and nothing after it; a call never yields two `answered`; a source that drops
 //                ends `unknown`; `hangUp` ends the call (`stopped` for Stop) and is idempotent; the run's Stop hangs up; `join` and
-//                `listenLink` follow the declared capabilities.
+//                `listenLink` follow the declared capabilities; a listen access is a url, a token and a time at most 2 minutes ahead.
 import { diagnosticStageSchema } from '../../diagnostics/diagnostic-report';
 import { SecretBytes } from '../../secrets/secrets-provider.port';
-import type { CallBrief, CallEngineDeps, CallEngineProvider, CallHandle } from '../engine/call-engine-provider';
+import { LISTEN_CONNECT_SECONDS, type CallBrief, type CallEngineDeps, type CallEngineProvider, type CallHandle, type ListenAccess } from '../engine/call-engine-provider';
 import { E164_PATTERN, type TelephonyDialConfig, type TelephonyProvider } from '../telephony/telephony-provider';
 import { VOICE_LANGUAGES, type VoiceModelProvider } from '../voice-model/voice-model-provider';
 import { VOICE_PROVIDER_ID_PATTERN, type VoiceAuth, type VoiceCredentialKind } from '../voice.auth';
@@ -294,10 +294,18 @@ export async function runCallEngineConformance(h: CallEngineConformanceHarness):
     { type: 'status', status: 'answered', at: t() },
   ], 'open');
   if (open) {
-    const link = open.listenLink();
-    if (link !== null && typeof link !== 'string') problems.push('call engine listenLink: is not a string or null');
-    if (caps && !caps.listen && link !== null) problems.push('call engine listenLink: returns a link while capabilities.listen is false');
-    if (link !== null && leaks(link)) problems.push('call engine listenLink: carries the secret');
+    const listened = await attempt('call engine listenLink', () => open.listenLink(), problems);
+    if (!listened.ok) problems.push('call engine listenLink: throws; it answers null when it cannot');
+    else {
+      const a = listened.value as Partial<ListenAccess> | null;
+      if (a !== null && !(a && typeof a.url === 'string' && /^wss?:\/\/[^/\s]+/.test(a.url) && typeof a.token === 'string' && a.token.length > 0 && typeof a.expiresAt === 'string' && !Number.isNaN(Date.parse(a.expiresAt)))) {
+        problems.push('call engine listenLink: is not a listen access (url, token, expiresAt) or null');
+      } else if (a) {
+        if (caps && !caps.listen) problems.push('call engine listenLink: returns an access while capabilities.listen is false');
+        if (leaks(a)) problems.push('call engine listenLink: carries the secret');
+        if (Date.parse(a.expiresAt!) - Date.now() > (LISTEN_CONNECT_SECONDS + 5) * 1000) problems.push('call engine listenLink: lasts longer than 2 minutes');
+      }
+    }
     const joined = await attempt('call engine join', () => open.join('+15555550199'), problems);
     if (caps && caps.transfer && !joined.ok) problems.push('call engine join: failed while capabilities.transfer is true');
     if (caps && !caps.transfer && joined.ok) problems.push('call engine join: succeeded while capabilities.transfer is false');

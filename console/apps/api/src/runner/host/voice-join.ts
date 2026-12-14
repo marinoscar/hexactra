@@ -99,16 +99,31 @@ export class CallJoin {
     },
   };
 
-  /** The call was placed: the run page can reach it until it ends. */
-  attach(handle: CallHandle): void {
+  /**
+   * The call was placed: the run page can reach it until it ends. `listen` is the engine's `capabilities.listen` (E64.13): Listen in is
+   * offered only while the call is live and the owner has not taken it (from the transfer point the call is his, and the engine drops
+   * every listener). An access is minted per request, returned to the route and kept nowhere.
+   */
+  attach(handle: CallHandle, listen = false): void {
     this.handle = handle;
+    const listenable = () => listen && !this.ended && !this.joined;
     const live: LiveCall = {
       callId: this.callId,
       runId: this.c.runId,
       userId: this.c.userId,
       join: () => this.join('owner'),
       joinState: () => this.state(),
-      listenLink: () => (this.ended ? null : handle.listenLink()),
+      canListen: listenable,
+      listenLink: async () => {
+        if (!listenable()) return null;
+        try {
+          const access = await handle.listenLink();
+          return listenable() ? access : null;
+        } catch (e) {
+          this.c.log.warn(`run ${this.c.runId}: no listen access (${e instanceof Error ? e.name : 'error'})`);
+          return null;
+        }
+      },
       hangUp: (reason) => handle.hangUp(reason),
     };
     this.unregister = this.v.live?.add(live) ?? null;

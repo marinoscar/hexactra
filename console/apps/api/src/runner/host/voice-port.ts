@@ -20,6 +20,7 @@
 import { extractGivenNumbers, VoiceToolError, type CallBrief, type CallOutcome, type CallResult, type VoiceExt, type VoicePort } from '@marinoscar/hexactra-voice-agent';
 import type { BudgetTracker } from '@marinoscar/hexactra-agent';
 
+import { callNumberHash } from '../../voice/calls/call-number';
 import type { CallBrief as EngineBrief, CallHandle } from '../../voice/engine/call-engine-provider';
 import type { CallSpeaker } from '../../voice/voice.events';
 import { isVoiceError, toVoiceError, type VoiceErrorCode } from '../../voice/voice.errors';
@@ -118,6 +119,8 @@ export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log' | '
       defaults: { language: u.language, onOutOfBrief: u.onOutOfBrief, voicemail: 'hang_up', record: s.run.recordCalls === true },
       // The labels of the saved values a call may send as keypad tones (E64.11): labels only, never a value.
       secretLabels: [...secretItems.keys()],
+      // A number is remembered by the call row's keyed hash, never stored (E64.24, #1576): the unknown-outcome rule and the intent step use it.
+      numberKey: (e164) => callNumberHash(e164),
     };
   } catch (e) {
     d.log.warn(`run ${s.runId}: the phone could not be bound (${e instanceof Error ? e.name : 'error'}): not offered in this job`);
@@ -252,7 +255,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
       released.wipe();
       return refusedByEngine(v, c, callId, e);
     }
-    join.attach(handle);
+    join.attach(handle, engine.capabilities.listen);
     try {
       return await follow(v, c, handle, callId, signal, reported, released, join);
     } finally {

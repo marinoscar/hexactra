@@ -7,6 +7,7 @@
 // events already need that, `voice-worker-link.ts`), and a call another process placed answers `CALL_NOT_LIVE`.
 import { Injectable } from '@nestjs/common';
 
+import type { ListenAccess } from '../engine/call-engine-provider';
 import type { HangUpReason } from '../voice.events';
 
 /** Why Join is refused, as the route answers it (`calls.errors.ts`). */
@@ -34,8 +35,10 @@ export interface LiveCall {
   /** The owner's Join: the call is transferred to his phone (E64.12). */
   join(): Promise<JoinResult>;
   joinState(): JoinState;
-  /** A short-lived link to listen in, or null (E64.13). Never stored, never given to a model. */
-  listenLink(): string | null;
+  /** Listen in is offered now (E64.13): the engine can, the call is live and the owner has not taken it. Mints nothing. */
+  canListen(): boolean;
+  /** A short-lived, listen-only access, or null (E64.13). Never stored, never given to a model. */
+  listenLink(): Promise<ListenAccess | null>;
   /** Hangs the call up (the run page's Hang up: `owner`). */
   hangUp(reason: HangUpReason): Promise<void>;
 }

@@ -15,6 +15,9 @@ import { callNumberHash, isE164, maskCallNumber } from './call-number';
 import { maskAndClip } from './call-transcript-mask';
 import { ANSWERED_STATUSES, CALL_LIMITS, CALL_OUTCOMES, CALL_SPEAKERS, CALL_STATUSES, type CallOutcome, type CallSpeaker, type CallStatus } from './calls.types';
 
+/** The audit action of a Listen in start (E64.13, #1516): who (the actor), which call (the target), when. Never the access. */
+export const CALL_LISTEN_AUDIT_ACTION = 'runs.call_listened';
+
 /** What `start` needs. `to` is the E.164 number; it is hashed and masked, never stored. */
 export interface StartCallInput {
   userId: string;
@@ -321,5 +324,10 @@ export class CallsService {
       items: rows.slice(0, take).map((t) => ({ seq: t.seq, speaker: t.speaker as CallSpeaker, text: t.text, masked: t.masked, at: t.at.toISOString() })),
       hasMore: rows.length > take,
     };
+  }
+
+  /** Listen in started (E64.13): the audit trail's row. The call's id and its run; never the access, the number or any audio. */
+  async auditListen(userId: string, runId: string, callId: string): Promise<void> {
+    await this.prisma.auditEvent.create({ data: { actorUserId: userId, action: CALL_LISTEN_AUDIT_ACTION, targetType: 'run_call', targetId: callId, meta: { runId } } });
   }
 }

@@ -19,7 +19,7 @@ function fakeHandle(over: Partial<CallHandle> = {}): CallHandle & { joins: strin
     events: (async function* () {})(),
     hangUp: async () => undefined,
     join: async (n: string) => void joins.push(n),
-    listenLink: () => null,
+    listenLink: async () => null,
     ...over,
   };
 }

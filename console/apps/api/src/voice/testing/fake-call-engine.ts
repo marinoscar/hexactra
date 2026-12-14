@@ -6,7 +6,13 @@
 // Join (E64.12) plays what the worker does: `transferring`, then, as `ownerAnswers` says, the owner answers (`inCall.ownerJoined`, then the
 // call ends `transferred`: the owner's own conversation is not modelled) or does not (`inCall.reported('follow_up', 'owner to call back')`,
 // then the call ends `completed`). `ownerAnswers = 'hold'` leaves the owner's phone ringing until `answerJoin(true|false)`.
-import type { CallBrief, CallEngineDeps, CallEngineProvider, CallHandle } from '../engine/call-engine-provider';
+//
+// Listen in (E64.13) plays what the worker does with LiveKit: `listenLink` mints a subscribe-only grant for the call's room, valid 2
+// minutes to connect; `connectListener(token)` is the media server's side of a connect: it refuses a token after the call ended, after
+// the owner joined (the worker drops every listener at the transfer point) and after it expired, and a listener can never publish.
+import { randomBytes } from 'node:crypto';
+
+import { LISTEN_CONNECT_SECONDS, type CallBrief, type CallEngineDeps, type CallEngineProvider, type CallHandle, type ListenAccess } from '../engine/call-engine-provider';
 import type { VoiceAuth } from '../voice.auth';
 import type { EngineCapabilities } from '../voice.capabilities';
 import { guardCallEvents, type CallEvent, type HangUpReason } from '../voice.events';
@@ -44,7 +50,28 @@ export interface FakePlacedCall {
   secrets: FakeSecretAnswer[];
   /** The console's in-call hooks, as the engine was given them (a test plays the model's `transfer_to_owner`). */
   inCall: CallEngineDeps['inCall'];
+  /** The listen grants minted for this call (E64.13). */
+  listens: FakeListenGrant[];
+  /** The call ended (its `ended` event was yielded). */
+  ended: boolean;
+  /** The owner answered a Join. */
+  ownerJoined: boolean;
 }
+
+/** What one fake listen access grants: the LiveKit video grant the worker mints (`listenGrant`, apps/voice-worker). */
+export interface FakeListenGrant {
+  token: string;
+  room: string;
+  roomJoin: true;
+  canSubscribe: true;
+  canPublish: false;
+  canPublishData: false;
+  hidden: true;
+  expiresAtMs: number;
+}
+
+/** The media server's answer to one listener's connect (`connectListener`). */
+export type FakeListenConnect = { ok: true; canPublish: false } | { ok: false; reason: 'unknown' | 'expired' | 'ended' | 'owner_joined' };
 
 const at = () => new Date().toISOString();
 
@@ -61,6 +88,8 @@ export class FakeCallEngine implements CallEngineProvider {
   /** The next `join` throws this (the engine refused the transfer). */
   joinFailure: VoiceErrorCode | null = null;
   private ringing: ((answered: boolean) => void) | null = null;
+  /** The clock of the listen grants (a test moves it). */
+  now: () => number = () => Date.now();
 
   /** A held Join: the owner answers (`true`) or the ring times out (`false`). */
   answerJoin(answered: boolean): void {
@@ -98,7 +127,7 @@ export class FakeCallEngine implements CallEngineProvider {
     const fail = this.failures.shift();
     if (fail) throw new VoiceError(fail);
     const script = this.scripts.shift() ?? { events: [{ type: 'status', status: 'dialing', at: at() }, { type: 'status', status: 'ringing', at: at() }], end: 'open' };
-    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [], secrets: [], inCall: deps.inCall };
+    const call: FakePlacedCall = { brief, telephony: deps.telephony.provider, voiceModel: deps.voiceModel.provider, hungUp: null, joined: [], secrets: [], inCall: deps.inCall, listens: [], ended: false, ownerJoined: false };
     const reported: Record<string, string> = {};
     this.calls.push(call);
 
@@ -156,8 +185,10 @@ export class FakeCallEngine implements CallEngineProvider {
         }
         yield { type: 'status', status: 'ended', at: at() };
         const outcome = call.hungUp === 'stopped' ? 'stopped' : (endWith ?? 'completed');
+        call.ended = true;
         yield { type: 'ended', outcome, at: at() };
       } finally {
+        call.ended = true;
         deps.signal.removeEventListener('abort', onStop);
       }
     }
@@ -180,6 +211,8 @@ export class FakeCallEngine implements CallEngineProvider {
           void (async () => {
             while (injected.length) await new Promise((r) => setImmediate(r));
             if (answered) {
+              // The transfer point: the call is the owner's; every listener is dropped (E64.13).
+              call.ownerJoined = true;
               deps.inCall?.ownerJoined?.();
               inject([...this.afterJoin], 'transferred');
             } else {
@@ -192,9 +225,28 @@ export class FakeCallEngine implements CallEngineProvider {
         else if (this.ownerAnswers === 'no_answer') settle(false);
         else this.ringing = settle;
       },
-      listenLink: () => (caps.listen ? `https://${this.hosts[0]!}/listen/${encodeURIComponent(brief.callId)}` : null),
+      listenLink: async (): Promise<ListenAccess | null> => {
+        if (!caps.listen || call.ended || call.hungUp || call.ownerJoined) return null;
+        const expiresAtMs = this.now() + LISTEN_CONNECT_SECONDS * 1000;
+        const grant: FakeListenGrant = { token: `fake-listen.${randomBytes(12).toString('hex')}`, room: `fake-call-${brief.callId}`, roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false, hidden: true, expiresAtMs };
+        call.listens.push(grant);
+        return { url: `wss://${this.hosts[0]!}`, token: grant.token, expiresAt: new Date(expiresAtMs).toISOString() };
+      },
       reported: () => ({ ...reported }),
     };
+  }
+
+  /** The media server's side of a listener's connect with `token` (E64.13). A listener never publishes. */
+  connectListener(token: string): FakeListenConnect {
+    for (const call of this.calls) {
+      const g = call.listens.find((l) => l.token === token);
+      if (!g) continue;
+      if (call.ended || call.hungUp) return { ok: false, reason: 'ended' };
+      if (call.ownerJoined) return { ok: false, reason: 'owner_joined' };
+      if (this.now() > g.expiresAtMs) return { ok: false, reason: 'expired' };
+      return { ok: true, canPublish: false };
+    }
+    return { ok: false, reason: 'unknown' };
   }
 
   async diagnose(auth: VoiceAuth, signal: AbortSignal): Promise<DiagnosticStage[]> {

@@ -47013,6 +47013,99 @@
         }
       }
     },
+    "/api/runs/{id}/calls/{callId}/listen": {
+      "post": {
+        "description": "Owner only (E64.13). A listen-only access to the call's audio: it can hear, it cannot speak, and the other party is not told anything changed. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Nothing is recorded by listening. Each start is audited (`runs.call_listened`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE` or `CALL_LISTEN_UNAVAILABLE` (the call engine offers no Listen in, or the owner joined the call).\n\n**Requires:** authentication, plus permission `runs:read`.",
+        "operationId": "runCalls_listen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ListenAccessDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Listen in: hear a call under way without joining it",
+        "tags": [
+          "Runs"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "runs:read"
+          ]
+        }
+      }
+    },
     "/api/runs/{id}/calls/{callId}/join": {
       "post": {
         "description": "Owner only (E64.12). The agent tells the other party it is connecting them, the owner's transfer number (Settings → Phone) rings, and when the owner answers the agent leaves: nothing after that point is kept (a `system` turn marks it) and the call ends `transferred`. No answer in 30 seconds: the agent says the owner will call back and ends the call (`completed`, reported `follow_up`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE`, `CALL_NO_TRANSFER_NUMBER`, `CALL_TRANSFER_UNAVAILABLE` or `CALL_ALREADY_JOINED`.\n\n**Requires:** authentication, plus permission `runs:write`.",
@@ -61614,6 +61707,7 @@
               "CALL_NO_TRANSFER_NUMBER",
               "CALL_TRANSFER_UNAVAILABLE",
               "CALL_ALREADY_JOINED",
+              "CALL_LISTEN_UNAVAILABLE",
               "VOICE_PROVIDER_UNKNOWN",
               "VOICE_COMBINATION_INVALID",
               "VOICE_SETTING_INVALID",
@@ -125319,13 +125413,35 @@
           },
           "listen": {
             "type": "boolean",
-            "description": "Listen in is offered (E64.13)"
+            "description": "Listen in is offered (E64.13): the engine can, the call is live and the owner has not joined it"
           }
         },
         "required": [
           "live",
           "join",
           "listen"
+        ]
+      },
+      "ListenAccessDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The call engine's media server, as the browser connects to it (`wss://…`)"
+          },
+          "token": {
+            "type": "string",
+            "description": "A listen-only access to this call: it can hear, it cannot speak. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Keep it nowhere"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Connect before this"
+          }
+        },
+        "required": [
+          "url",
+          "token",
+          "expiresAt"
         ]
       },
       "JoinStartedDto": {

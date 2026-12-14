@@ -1,7 +1,7 @@
 // A run's calls on the run page (E64.6, #1509; the panel is E64.17): the calls and their masked call transcript. Owner only: every route
 // reads the run through `forUser`, so another user's run, a missing run and a call of another run are all 404. The number is only its last
 // 4 digits; the number's hash is never returned. No call audio here (E64.19).
-import { ConflictException, Controller, Get, HttpCode, NotFoundException, Optional, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { ConflictException, Controller, Get, Header, HttpCode, Logger, NotFoundException, Optional, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
@@ -66,9 +66,15 @@ export const joinStateSchema = z.object({
 export const liveCallSchema = z.object({
   live: z.boolean().describe('The call is under way (in this server)'),
   join: joinStateSchema.nullable().describe('Null when the call is not live'),
-  listen: z.boolean().describe('Listen in is offered (E64.13)'),
+  listen: z.boolean().describe('Listen in is offered (E64.13): the engine can, the call is live and the owner has not joined it'),
 });
 class LiveCallDto extends createZodDto(liveCallSchema) {}
+export const listenAccessSchema = z.object({
+  url: z.string().describe("The call engine's media server, as the browser connects to it (`wss://…`)"),
+  token: z.string().describe('A listen-only access to this call: it can hear, it cannot speak. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Keep it nowhere'),
+  expiresAt: z.string().describe('Connect before this'),
+});
+class ListenAccessDto extends createZodDto(listenAccessSchema) {}
 class JoinStartedDto extends createZodDto(z.object({ status: z.literal('transferring').describe("The owner's phone rings; the call's events say how it went") })) {}
 
 const JOIN_MESSAGES: Record<JoinRefusal, string> = {
@@ -84,6 +90,8 @@ const callNotFound = () => new NotFoundException({ code: 'CALL_NOT_FOUND', messa
 @ApiTags('Runs')
 @Controller('runs')
 export class RunCallsController {
+  private readonly log = new Logger(RunCallsController.name);
+
   constructor(
     private readonly calls: CallsService,
     @Optional() private readonly live?: LiveCalls,
@@ -109,7 +117,27 @@ export class RunCallsController {
   async liveState(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string): Promise<z.infer<typeof liveCallSchema>> {
     const call = await this.liveCall(userId, id, callId);
     if (!call) return { live: false, join: null, listen: false };
-    return { live: true, join: call.joinState(), listen: call.listenLink() !== null };
+    return { live: true, join: call.joinState(), listen: call.canListen() };
+  }
+
+  @Post(':id/calls/:callId/listen')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Auth({ permissions: [CALLS_PERMISSIONS.CALLS_READ] })
+  @ApiOperation({
+    summary: 'Listen in: hear a call under way without joining it',
+    description:
+      "Owner only (E64.13). A listen-only access to the call's audio: it can hear, it cannot speak, and the other party is not told anything changed. Connect within 2 minutes; it stops working when the call ends or the owner joins it. Nothing is recorded by listening. Each start is audited (`runs.call_listened`). 404 `RUN_NOT_FOUND` or `CALL_NOT_FOUND`; 409 `CALL_NOT_LIVE` or `CALL_LISTEN_UNAVAILABLE` (the call engine offers no Listen in, or the owner joined the call).",
+  })
+  @ApiDataResponse(ListenAccessDto)
+  async listen(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string): Promise<z.infer<typeof listenAccessSchema>> {
+    const call = await this.liveCall(userId, id, callId);
+    if (!call) throw new ConflictException({ code: 'CALL_NOT_LIVE', message: JOIN_MESSAGES.CALL_NOT_LIVE });
+    const access = call.canListen() ? await call.listenLink() : null;
+    if (!access) throw new ConflictException({ code: 'CALL_LISTEN_UNAVAILABLE', message: 'Listen in is not available for this call.' });
+    // Who, which call, when; never the access. An audit failure does not take the access back (as the recording's deletion).
+    await this.calls.auditListen(userId, id, callId).catch((e: unknown) => this.log.warn(`a listen start could not be audited: ${e instanceof Error ? e.name : 'error'}`));
+    return { url: access.url, token: access.token, expiresAt: access.expiresAt };
   }
 
   @Post(':id/calls/:callId/join')

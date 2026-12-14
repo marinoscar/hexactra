@@ -28,6 +28,8 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
   when the brief has `ownerName`), rings the owner for 30 seconds while the agent stays (a warm transfer: `MediaCall.transfer`), then
   either leaves the call (`MediaCall.leave`, the item `owner_joined`; after it no transcript and no model; the outcome is `transferred`)
   or, when the owner does not answer, says the owner will call back, reports `follow_up: owner to call back` and ends `completed`.
+- **Listen in (E64.13):** `POST /calls/{id}/listen` returns a hidden, subscribe-only LiveKit room token (2 minutes to connect) while
+  the call is live and not the owner's; at the transfer point of a Join every listener is removed; a listener records nothing (`test/listen.spec.ts`).
 - **Recording:** off unless the brief's `record` is true (the bytes and their upload are E64.19, #1522).
 - **The console unreachable for 30 seconds** during a call: a closing line and a hang-up; the `ended` event is delivered once the
   console is back. The worker never redials.
