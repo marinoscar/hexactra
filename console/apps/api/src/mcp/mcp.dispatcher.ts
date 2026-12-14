@@ -58,6 +58,7 @@ import {
   uiResourceAvailable,
   uiResourceListEntry,
   uiResourceMeta,
+  WIDGET_CALLABLE_TOOLS,
 } from './mcp.apps';
 
 function header(headers: Record<string, unknown>, name: string): string | undefined {
@@ -140,7 +141,9 @@ export function toolListEntry(
   opts: { uiAvailable?: (uri: string) => boolean; stepUp?: boolean } = {},
 ): Record<string, unknown> {
   const resourceUri = t.ui && (opts.uiAvailable?.(t.ui.resourceUri) ?? true) ? t.ui.resourceUri : undefined;
-  const meta = toolUiMeta(resourceUri, t.visibility);
+  // ChatGPT's widgetAccessible only means something while a card can be served (#1543).
+  const widgetCallable = WIDGET_CALLABLE_TOOLS.has(t.name) && MCP_UI_RESOURCES.some((r) => opts.uiAvailable?.(r.uri) ?? true);
+  const meta = toolUiMeta(resourceUri, t.visibility, widgetCallable);
   return {
     name: t.name,
     ...(flags.toolTitle ? { title: t.title } : {}),
