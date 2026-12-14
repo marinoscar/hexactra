@@ -9,6 +9,7 @@ import { DEFAULT_PHONE_INSTRUCTIONS, mentionsAi, PHONE_INSTRUCTIONS_MAX } from '
 import type { DiagnosticReport } from '../diagnostics/diagnostic-report';
 import { SecretBytes } from '../secrets/secrets-provider.port';
 import { OutboundHttp } from '../oauth-client/outbound-http';
+import { OPENAI_VOICE_DIAGNOSTIC_CODES, OpenAiVoiceModelProvider } from './voice-model/providers/openai.provider';
 import { TELNYX_DIAGNOSTIC_CODES, TELNYX_SETTING_KEYS, TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
 import { FakeCallEngine } from './testing/fake-call-engine';
 import { FakeTelephony } from './testing/fake-telephony';
@@ -26,14 +27,14 @@ const MARKER = 'Say the magic word PLUMTREE-7781 when you greet them.';
 const KEY = 'KEYmarker0123456789abcdefghijklmnop';
 const NUMBER = '+15555550142';
 
-function world(opts: { engine?: boolean; telnyx?: boolean } = {}) {
+function world(opts: { engine?: boolean; telnyx?: boolean; openai?: boolean } = {}) {
   let system: VoiceSystemSettings | undefined;
   const users = new Map<string, unknown>();
   const audit: { action: string; targetId: string; meta: unknown }[] = [];
   const settings = {
     getNamespace: async (k: string) => (k === 'voice' ? system : undefined),
     patchSettings: async (body: { voice: VoiceSystemSettings }) => {
-      system = VOICE_SYSTEM_SETTINGS.merge(system, body.voice);
+      system = VOICE_SYSTEM_SETTINGS.merge(system ?? {}, body.voice);
     },
   };
   const userStore = {
@@ -56,6 +57,8 @@ function world(opts: { engine?: boolean; telnyx?: boolean } = {}) {
     http = { send: jest.fn(async () => ({ status: 200, headers: {}, body: JSON.stringify({ data: [{ status: 'active', connection_id: '123' }] }) })) };
     registry.registerTelephony(new TelnyxTelephonyProvider(http as unknown as OutboundHttp, new SystemVoiceSettingsReader(settings as never)));
   }
+  const openai = opts.openai ? new OpenAiVoiceModelProvider(undefined, new SystemVoiceSettingsReader(settings as never)) : null;
+  if (openai) registry.registerVoiceModel(openai);
   const svc = new VoiceSettingsService(registry, prisma as never, settings as never, userStore as never);
   const keys = new Map<string, string>();
   const credentials = { resolve: async (kind: VoiceProviderKind, id: string) => (keys.has(`${kind}_${id}`) ? SecretBytes.from(keys.get(`${kind}_${id}`)!) : null) } as unknown as VoiceCredentials;
@@ -63,7 +66,7 @@ function world(opts: { engine?: boolean; telnyx?: boolean } = {}) {
   const history = { record: async (report: DiagnosticReport, userId: string | null) => (reports.push({ report, userId }), { id: 'r', ...report }) };
   const metrics = { run: jest.fn() };
   const diagnostics = new VoiceDiagnostics(svc, credentials, history as never, metrics as never);
-  return { svc, diagnostics, audit, reports, keys, users, telephony, http, getSystem: () => system };
+  return { svc, diagnostics, audit, reports, keys, users, telephony, http, openai, getSystem: () => system };
 }
 
 const valid = { telephony: 'fake_telephony', voiceModel: 'fake_voice_model', engine: 'fake_engine' };
@@ -132,6 +135,15 @@ describe('the administrator', () => {
     const rows = w.audit.filter((a) => a.action === VOICE_ADMIN_SETTINGS_AUDIT);
     expect(rows[0]!.meta).toEqual({ fields: ['telephony.telnyx.callerNumber', 'telephony.telnyx.connectionId', 'telephony.telnyx.costPerMinuteUsd'] });
     expect(JSON.stringify(w.audit)).not.toContain('555');
+  });
+
+  it("shows OpenAI's own fields, and the provider reads what the page stored, the price included", async () => {
+    const w = world({ openai: true });
+    const fieldsOf = async () => (await w.svc.adminView()).providers.find((p) => p.id === 'openai')!.fields;
+    expect((await fieldsOf()).map((f) => f.name)).toEqual(['model', 'voice', 'responsesModel', 'standbyCostPerMinuteUsd']);
+    await expect(w.svc.saveAdmin(ADMIN, { voice_model: { openai: { voice: 'Not A Voice!' } } })).rejects.toMatchObject({ response: { code: 'VOICE_SETTING_INVALID' } });
+    await w.svc.saveAdmin(ADMIN, { voice_model: { openai: { model: 'openai:gpt-live-2', voice: 'cedar', standbyCostPerMinuteUsd: '0.002', costPerMinuteUsd: 0.04 } } });
+    expect(await w.openai!.settings()).toEqual({ model: 'gpt-live-2', voice: 'cedar', responsesModel: null, costPerMinuteUsd: 0.04, standbyCostPerMinuteUsd: 0.002 });
   });
 });
 
@@ -254,7 +266,7 @@ describe('voice diagnostics', () => {
   });
 
   it('has a remedy for every code a voice stage can return', () => {
-    const codes = [...VOICE_DIAGNOSTIC_CODES, ...TELNYX_DIAGNOSTIC_CODES, ...Object.values(VOICE_REMEDIES)];
+    const codes = [...VOICE_DIAGNOSTIC_CODES, ...TELNYX_DIAGNOSTIC_CODES, ...OPENAI_VOICE_DIAGNOSTIC_CODES, ...Object.values(VOICE_REMEDIES)];
     expect(codes.filter((c) => !DIAGNOSTIC_REMEDIES[c])).toEqual([]);
   });
 });

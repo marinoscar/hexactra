@@ -20,7 +20,7 @@ export abstract class VoiceSettingsReader {
   abstract get(key: string): Promise<string | null>;
 }
 
-/** The value of `voice.<path>` in the `voice` namespace object `ns`, as a trimmed non-empty string, or null. */
+/** The value of `voice.<path>` in the `voice` namespace object `ns`, as a trimmed non-empty string (the cost price, a number, as its decimal text), or null. */
 export function settingAt(ns: unknown, key: string): string | null {
   const parts = key.split('.');
   if (parts[0] !== VOICE_SETTINGS_NAMESPACE || parts.length < 2) return null;
@@ -29,6 +29,8 @@ export function settingAt(ns: unknown, key: string): string | null {
     if (!node || typeof node !== 'object' || Array.isArray(node)) return null;
     node = (node as Record<string, unknown>)[part];
   }
+  // The price the administrator's page stores as a number (`<kind>.<id>.costPerMinuteUsd`) reads as its decimal text; no other number.
+  if (typeof node === 'number') return parts[parts.length - 1] === 'costPerMinuteUsd' && Number.isFinite(node) && node >= 0 ? String(node) : null;
   if (typeof node !== 'string') return null;
   const v = node.trim();
   return v ? v : null;

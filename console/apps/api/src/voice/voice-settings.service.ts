@@ -192,7 +192,8 @@ export class VoiceSettingsService {
           label: p.label,
           credential: p.credential,
           hosts: [...p.hosts],
-          keyRef: p.credential === 'api_key' || p.credential === 'sip_login' ? voiceCredentialRef(kind, p.id) : null,
+          // An `ai_service` provider's key here is its fallback, used when the AI settings have no key for it (OpenAI, #1511).
+          keyRef: p.credential === 'none' ? null : voiceCredentialRef(kind, p.id),
           defaultEstimatedCostPerMinuteUsd: (p as { estimatedCostPerMinuteUsd?: number | null }).estimatedCostPerMinuteUsd ?? null,
           costPerMinuteUsd: costOverrideOf(s, kind, p.id),
           fields: (p.settingFields ?? []).map((f) => ({
