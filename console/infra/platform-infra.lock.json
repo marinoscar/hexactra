@@ -38,7 +38,7 @@
     },
     "env": {
       "files": {
-        "infra/compose/.env.example": "2e92d4e9166f52108aff9a26ea256e2bbee5cc77aec7bf3da8bc8abc259eb9e7",
+        "infra/compose/.env.example": "bed957aa439ce8621f850206068abfb5b5750f0fc898a26ee00edc85619afaa6",
         "infra/compose/.env.worker.example": "5255c1284a18f26055c6944a783b7de5caf6d923674504673a24768db5b5be5c"
       }
     },

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 /**
  * The bundled VPS browser host on or off (#386). `COMPOSE_PROFILES` in the
  * deployment's `.env` decides whether `fabric-host` runs (#343): `bundled-host`
- * on, `none` off. `deploy update` keeps the value (its generator only fills an
+ * in the list is on, `none` (or a list without it) is off. `deploy update` keeps the value (its generator only fills an
  * empty one), so the choice survives updates. Off stops and removes only the
  * fabric-host container and keeps its volume, so `on` brings the profiles back.
  */
@@ -47,6 +47,17 @@ export function readProfiles(envFile: string): string {
   return (m?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
 }
 
+/**
+ * COMPOSE_PROFILES with the bundled host's profile on or off, keeping every
+ * other profile (the voice worker's `voice-worker`, epic E64). An empty list is
+ * `none`, so the generator does not fill it again.
+ */
+export function withBundledHost(current: string, on: boolean): string {
+  const others = current.split(',').map((p) => p.trim()).filter((p) => p && p !== ON && p !== OFF);
+  const next = on ? [ON, ...others] : others;
+  return next.length ? next.join(',') : OFF;
+}
+
 /** Writes COMPOSE_PROFILES, keeping every other line. */
 export function writeProfiles(envFile: string, value: string): void {
   const text = readFileSync(envFile, 'utf8');
@@ -84,11 +95,13 @@ export function bundledHostStatus(d: BundledHostDeps, root: string): BundledHost
   return { setting: profiles.includes(ON) ? 'on' : 'off', running: host?.state === 'running' };
 }
 
-/** Turns the bundled host off: COMPOSE_PROFILES=none, then stop and remove only fabric-host (its volume stays). */
+/** Turns the bundled host off: `bundled-host` out of COMPOSE_PROFILES (`none` when nothing is left), then stop and remove only fabric-host (its volume stays). */
 export function bundledHostOff(d: BundledHostDeps, root: string): void {
   const dir = composeDir(root);
-  writeProfiles(join(dir, '.env'), OFF);
-  d.log('COMPOSE_PROFILES=none: the bundled browser host stays off across updates.');
+  const envFile = join(dir, '.env');
+  const value = withBundledHost(readProfiles(envFile), false);
+  writeProfiles(envFile, value);
+  d.log(`COMPOSE_PROFILES=${value}: the bundled browser host stays off across updates.`);
   const host = containers(d, dir).find((c) => c.service === 'fabric-host');
   if (!host) return d.log('No bundled host container is running.');
   for (const argv of [['docker', 'stop', host.id], ['docker', 'rm', host.id]]) {
@@ -99,11 +112,13 @@ export function bundledHostOff(d: BundledHostDeps, root: string): void {
   d.log('It still shows in Fleet as offline: revoke it there (or `hexactra fleet revoke local --yes`) if you do not want it back.');
 }
 
-/** Turns the bundled host on: COMPOSE_PROFILES=bundled-host, then `docker compose up -d fabric-host` with the stack's own files. */
+/** Turns the bundled host on: `bundled-host` into COMPOSE_PROFILES (other profiles kept), then `docker compose up -d fabric-host` with the stack's own files. */
 export function bundledHostOn(d: BundledHostDeps, root: string): void {
   const dir = composeDir(root);
-  writeProfiles(join(dir, '.env'), ON);
-  d.log('COMPOSE_PROFILES=bundled-host: the bundled browser host runs, and keeps running across updates.');
+  const envFile = join(dir, '.env');
+  const value = withBundledHost(readProfiles(envFile), true);
+  writeProfiles(envFile, value);
+  d.log(`COMPOSE_PROFILES=${value}: the bundled browser host runs, and keeps running across updates.`);
   const api = containers(d, dir).find((c) => c.service === 'api');
   if (!api) throw new Error('The stack is not running; run `hexactra deploy update` to start it with the bundled host.');
   const labels = d.exec(['docker', 'inspect', '--format', '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}', api.id]);

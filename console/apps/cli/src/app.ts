@@ -67,6 +67,13 @@ export const FABRIC_ENV_FRAGMENT = {
     // SECRETS_STORE_KEY_PREVIOUS (a rotation) stays a variable you add by hand. The callback address may stay blank.
     SECRETS_STORE_KEY: { secret: true, generate: 'base64-32', autoGenerate: true },
     SECRETS_STORE_CALLBACK_URL: { allowBlank: true },
+    // The voice worker (epic E64, infra/compose/app.voice.compose.yml): its key is generated like the operator token, and the
+    // administrator pastes it into Administration → Voice; the LiveKit project stays blank until they have one.
+    HEXACTRA_VOICE_WORKER_KEY: { secret: true, generate: 'hex-32', autoGenerate: true },
+    LIVEKIT_URL: { allowBlank: true },
+    LIVEKIT_API_KEY: { allowBlank: true },
+    LIVEKIT_API_SECRET: { secret: true, allowBlank: true },
+    VOICE_WORKER_MAX_CALLS: { allowBlank: true },
   },
 } as const;
 
