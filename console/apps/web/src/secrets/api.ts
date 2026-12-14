@@ -79,7 +79,7 @@ export interface ActivityItem {
   loginName?: string | null;
   field: ActivityField | null;
   /** Why a value was handed over; `save_login` (E37.4b) is the password the owner typed, sent to the provider to be saved. */
-  purpose?: 'login' | 'signup' | 'password_change' | 'mfa' | 'form' | 'purchase' | 'save_login' | 'service_call' | null;
+  purpose?: 'login' | 'signup' | 'password_change' | 'mfa' | 'form' | 'purchase' | 'save_login' | 'service_call' | 'phone_call' | null;
   outcome: string;
   refused: boolean;
   matches: number | null;

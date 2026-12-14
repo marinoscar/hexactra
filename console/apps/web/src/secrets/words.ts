@@ -71,6 +71,8 @@ export function whatWords(item: Pick<ActivityItem, 'event' | 'field' | 'matches'
   if (item.purpose === 'save_login') return 'Saved the sign-in you typed';
   // A key of an outside service read by the console's own server (E50.3): never typed into a page.
   if (item.event === 'service_key') return 'Read a key of an outside service for a call to it';
+  // A saved value entered on a phone call's keypad (E64.11): never typed into a page, never said aloud.
+  if (item.purpose === 'phone_call') return `Entered ${item.field ? `the ${FIELD_WORDS[item.field]}` : 'a saved value'} on a phone keypad`;
   if (item.event === 'lookup') {
     if (item.matches === null) return 'Looked for a saved login';
     return item.matches === 0 ? 'Looked for a saved login: none found' : `Looked for a saved login: ${item.matches} found`;
@@ -114,6 +116,8 @@ const OUTCOME_WORDS: Record<string, string> = {
   typing_failed: 'Failed: the field could not be typed into',
   timed_out: 'Failed: it took too long',
   internal: 'Failed: something went wrong',
+  intent: 'Not known: the console stopped before it heard back',
+  not_keypad: 'Refused: not only digits, so it cannot be entered by keypad',
   other: 'Failed',
 };
 
