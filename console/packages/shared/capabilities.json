@@ -738,17 +738,15 @@
         "GET /api/runs/{id}/calls/{callId}/turns"
       ],
       "cli": {
-        "none": "Not yet: the call panel on the run page (E64.17, #1520) shows them; a CLI view waits for a need"
+        "none": "Not yet: the Calls panel on the run page shows them; a CLI view waits for a need"
       },
       "mcp": {
         "none": "A call adds no MCP tool: an AI app reads a run's outcome with run_get and run_wait (epic E64, \"One MCP endpoint\"; E64.21)"
       },
       "tui": {
-        "none": "Not yet: the call panel on the run page (E64.17, #1520) shows them"
+        "none": "Not yet: the Calls panel on the run page shows them"
       },
-      "web": {
-        "none": "Arrives with the call panel on the run page (E64.17, #1520)"
-      }
+      "web": "/runs/:id"
     },
     {
       "id": "runs.calls.join",
@@ -766,9 +764,7 @@
       "tui": {
         "none": "Joining a call is the owner at the run page while it rings"
       },
-      "web": {
-        "none": "Arrives with the live call controls on the run page (E64.18, #1521)"
-      }
+      "web": "/runs/:id"
     },
     {
       "id": "runs.calls.listen",
@@ -785,9 +781,7 @@
       "tui": {
         "none": "A terminal plays no audio"
       },
-      "web": {
-        "none": "The ListenIn player (apps/web/src/components/ListenIn.tsx) is placed by the live call controls on the run page (E64.18, #1521)"
-      }
+      "web": "/runs/:id"
     },
     {
       "id": "runs.viewer",
