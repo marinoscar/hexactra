@@ -571,12 +571,27 @@ describe('E50.14: Accounts and tools', () => {
     expect(await screen.findByText(/No key is set that your searches may use/)).toBeInTheDocument();
   });
 
+  it('says which provider the administrator has not set up, with the link for an administrator only (E63.8)', async () => {
+    renderPage({ 'GET /connections': [] }, [...WRITE, 'system_settings:read']);
+    const notice = await screen.findByTestId('providers-not-ready');
+    expect(notice).toHaveTextContent('Microsoft is not set up on this console yet, so it cannot be connected.');
+    expect(within(notice).getByRole('link', { name: 'Administration → Google and Microsoft apps' })).toHaveAttribute('href', '/admin/settings/connections');
+    cleanup();
+    renderPage({ 'GET /connections': [] });
+    expect(await screen.findByTestId('providers-not-ready')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-setup-hint')).toBeNull();
+    cleanup();
+    renderPage({ 'GET /connections': [], 'GET /connections/providers': PROVIDERS.map((p) => ({ ...p, ready: true, reason: null })) }, [...WRITE, 'system_settings:read']);
+    await screen.findByText('No accounts connected yet');
+    expect(screen.queryByTestId('providers-not-ready')).toBeNull();
+  });
+
   it('with added tools switched off, says the administrator must switch them on, with the link for an administrator', async () => {
     renderPage({ 'GET /connections': [] }, [...WRITE, 'system_settings:read']);
     const tools = within(await screen.findByRole('region', { name: 'Added tools' }));
     expect(tools.getByText('Added tools are switched off here')).toBeInTheDocument();
     expect(tools.queryByRole('button', { name: 'Add a tool' })).toBeNull();
-    expect(tools.getByRole('link', { name: "Open the administrator's Connections settings" })).toHaveAttribute('href', '/admin/settings/connections');
+    expect(within(tools.getByTestId('admin-setup-hint')).getByRole('link', { name: 'Administration → Google and Microsoft apps' })).toHaveAttribute('href', '/admin/settings/connections');
     cleanup();
     renderPage({ 'GET /connections': [] });
     expect(within(await screen.findByRole('region', { name: 'Added tools' })).queryByRole('link')).toBeNull();

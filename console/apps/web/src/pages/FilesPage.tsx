@@ -15,6 +15,7 @@ import { FILES_TICK_MS } from '../files/RunFiles';
 import { useFileActions } from '../files/useFileActions';
 import { useFileUpload } from '../files/useFileUpload';
 import { EmptyState, ErrorBanner, ListSkeleton, PageContainer, PageHeader } from '../ui';
+import { AdminSetupHint } from '../ui/AdminSetupHint';
 
 const PAGE_SIZE = 50;
 const SUBTITLE = 'What your agent holds for you: its downloads, files from your accounts and the files you give it.';
@@ -170,6 +171,7 @@ export function FilesPage() {
       {off && (
         <Alert severity="info" data-testid="files-off">
           {FILES_OFF_TEXT} The agent holds no files, and none can be added, until they switch them on again.
+          <AdminSetupHint permission="system_settings:read" to="/admin/settings/agent-files" page="Agent files" action="Switch them on" />
         </Alert>
       )}
       {usage?.enabled && (

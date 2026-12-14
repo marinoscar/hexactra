@@ -789,6 +789,7 @@ scripts/rename.mjs rebrand this app (identity.json plus the few literal targets)
 | `formatDateTime`, `formatRelative`, `<RelativeTime iso />` | Dates in the **profile time zone** (the one `UserTimeZoneSync` stores), never `toLocaleString()`. An empty or invalid date renders `n/a`. |
 | `useApiAction()` | `run(key, fn)` with `busy`, `error` and `clearError` around an API call. |
 | `formatCost(usd, known)` | "$4.20", "≥ $4.20" when a call could not be priced, "<$0.01", or `null`. |
+| `<AdminSetupHint permission to page action? />` | On an owner page that a deployment setting blocks: "Turn it on in **Administration → page**", a link, shown only to a viewer who holds that admin page's `permission`; anyone else reads the page's own plain reason. Text and a link: it grants nothing (E63.8). |
 
 Rules:
 

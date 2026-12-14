@@ -279,6 +279,14 @@ describe('the switches', () => {
     renderPage({ 'GET /secrets/status': status(CONNECTED, { deployment: false, user: true }) });
     expect(await screen.findByTestId('deployment-off')).toHaveTextContent(/An administrator has turned off saved secrets/);
     expect(screen.getByTestId('saved-logins-always-on')).toHaveTextContent('Turned off by an administrator for this deployment.');
+    // No admin permission: the plain reason only (E63.8).
+    expect(screen.queryByTestId('admin-setup-hint')).toBeNull();
+  });
+
+  it('links an administrator to Saved logins for everyone while the deployment switch is off (E63.8)', async () => {
+    renderPage({ 'GET /secrets/status': status(CONNECTED, { deployment: false, user: true }) }, [...WRITE, 'system_settings:read']);
+    const off = await screen.findByTestId('deployment-off');
+    expect(within(off).getByRole('link', { name: 'Administration → Saved logins for everyone' })).toHaveAttribute('href', '/admin/settings/secrets');
   });
 
   it('"Let the agent save and change logins" starts a NEW consent with allowWrite', async () => {
