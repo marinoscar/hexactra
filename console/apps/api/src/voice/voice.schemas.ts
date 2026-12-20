@@ -24,6 +24,8 @@ const providerViewSchema = z.object({
   credential: z.enum(['api_key', 'sip_login', 'ai_service', 'none']).describe('`api_key`/`sip_login`: a key kept as the service credential `keyRef` (set it with `PUT /api/service-credentials/admin/{service}/{name}`); `ai_service`: the AI settings\' key.'),
   hosts: z.array(z.string()),
   keyRef: z.object({ service: z.string(), name: z.string() }).nullable().describe('Where its key is kept; never the key.'),
+  keyLabel: z.string().nullable().describe("The key field's label when the provider names it (the LiveKit engine: \"Voice worker key\"); null: the default."),
+  keyHelp: z.string().nullable().describe("The key field's help when the provider names it; null: none."),
   defaultEstimatedCostPerMinuteUsd: z.number().nullable().describe('The built-in ESTIMATE per minute, not a price.'),
   costPerMinuteUsd: z.number().nullable().describe("The administrator's own estimate per minute; null: the built-in one."),
   fields: z

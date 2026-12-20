@@ -31,6 +31,12 @@ export interface VoiceProviderCommon {
    * else. Never a key: a secret is a service credential.
    */
   readonly settingFields?: readonly VoiceSettingField[];
+  /**
+   * The label and help of its key field on the administrator's Voice page (#1589), when the key is not the provider's own API key (the
+   * LiveKit engine's key is the voice worker's shared key). Absent: "The deployment's <label> API key".
+   */
+  readonly keyLabel?: string;
+  readonly keyHelp?: string;
 }
 
 /** One non-secret setting of a provider (Telnyx's caller number, OpenAI's model and voice, LiveKit's address). */

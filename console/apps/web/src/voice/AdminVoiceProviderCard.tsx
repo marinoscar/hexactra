@@ -62,8 +62,11 @@ export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy
           )}
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-          Calls {p.hosts.join(', ')}. Cost: {usd(p.costPerMinuteUsd ?? p.defaultEstimatedCostPerMinuteUsd)}
-          {p.costPerMinuteUsd !== null ? ', your figure' : ', an estimate'}. Prices change: check the provider&apos;s own page.
+          Calls {p.hosts.join(', ')}.{' '}
+          {p.costPerMinuteUsd === null && p.defaultEstimatedCostPerMinuteUsd === null
+            ? 'Cost: no built-in estimate; enter your price per minute below.'
+            : `Cost: ${usd(p.costPerMinuteUsd ?? p.defaultEstimatedCostPerMinuteUsd)}${p.costPerMinuteUsd !== null ? ', your figure' : ', an estimate'}.`}{' '}
+          Prices change: check the provider&apos;s own page.
         </Typography>
         {p.fields.map((f) => {
           const ok = fieldOk(f.pattern, f.maxLength, values[f.name] ?? '');
@@ -107,7 +110,8 @@ export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy
         )}
         {p.keyRef && (
           <KeyField
-            label={p.credential === 'ai_service' ? `${p.label} voice key (optional)` : `The deployment's ${p.label} ${p.credential === 'sip_login' ? 'SIP password' : 'API key'}`}
+            label={p.keyLabel ?? (p.credential === 'ai_service' ? `${p.label} voice key (optional)` : `The deployment's ${p.label} ${p.credential === 'sip_login' ? 'SIP password' : 'API key'}`)}
+            help={p.keyHelp ?? undefined}
             hasKey={credential?.tiers.system.set === true}
             setAt={credential?.tiers.system.setAt ?? null}
             kept={keptWords(credential?.binding)}

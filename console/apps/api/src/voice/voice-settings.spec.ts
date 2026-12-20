@@ -11,6 +11,7 @@ import { SecretBytes } from '../secrets/secrets-provider.port';
 import { OutboundHttp } from '../oauth-client/outbound-http';
 import { OPENAI_VOICE_DIAGNOSTIC_CODES, OpenAiVoiceModelProvider } from './voice-model/providers/openai.provider';
 import { TELNYX_DIAGNOSTIC_CODES, TELNYX_SETTING_KEYS, TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
+import { LIVEKIT_KEY_LABEL, LiveKitCallEngineProvider } from './engine/providers/livekit.provider';
 import { FakeCallEngine } from './testing/fake-call-engine';
 import { FakeTelephony } from './testing/fake-telephony';
 import { FakeVoiceModel } from './testing/fake-voice-model';
@@ -27,7 +28,7 @@ const MARKER = 'Say the magic word PLUMTREE-7781 when you greet them.';
 const KEY = 'KEYmarker0123456789abcdefghijklmnop';
 const NUMBER = '+15555550142';
 
-function world(opts: { engine?: boolean; telnyx?: boolean; openai?: boolean } = {}) {
+function world(opts: { engine?: boolean; telnyx?: boolean; openai?: boolean; livekit?: boolean } = {}) {
   let system: VoiceSystemSettings | undefined;
   const users = new Map<string, unknown>();
   const audit: { action: string; targetId: string; meta: unknown }[] = [];
@@ -52,6 +53,7 @@ function world(opts: { engine?: boolean; telnyx?: boolean; openai?: boolean } = 
   registry.registerTelephony(telephony);
   registry.registerVoiceModel(new FakeVoiceModel());
   if (opts.engine) registry.registerEngine(new FakeCallEngine());
+  if (opts.livekit) registry.registerEngine(new LiveKitCallEngineProvider());
   let http: { send: jest.Mock } | null = null;
   if (opts.telnyx) {
     http = { send: jest.fn(async () => ({ status: 200, headers: {}, body: JSON.stringify({ data: [{ status: 'active', connection_id: '123' }] }) })) };
@@ -111,6 +113,17 @@ describe('the administrator', () => {
     expect(await w.svc.available()).toBe(true);
     await expect(w.svc.saveAdmin(ADMIN, { combination: null })).rejects.toMatchObject({ response: { code: 'VOICE_COMBINATION_INVALID' } });
     expect((await w.svc.saveAdmin(ADMIN, { enabled: false, combination: null })).available).toBe(false);
+  });
+
+  it("names LiveKit's key the voice worker key, and leaves other providers' key fields to the page's default (#1589)", async () => {
+    const w = world({ livekit: true, telnyx: true });
+    const view = await w.svc.adminView();
+    const livekit = view.providers.find((p) => p.id === 'livekit')!;
+    expect(livekit.keyLabel).toBe(LIVEKIT_KEY_LABEL);
+    expect(livekit.keyHelp).toMatch(/HEXACTRA_VOICE_WORKER_KEY/);
+    expect(livekit.fields.find((f) => f.name === 'workerUrl')!.help).toMatch(/Not the LiveKit wss:\/\/ address/);
+    expect(new RegExp(livekit.fields.find((f) => f.name === 'workerUrl')!.pattern).test('wss://example.livekit.cloud')).toBe(false);
+    expect(view.providers.find((p) => p.id === 'telnyx')).toMatchObject({ keyLabel: null, keyHelp: null });
   });
 
   it("validates a provider's declared fields, stores them where the provider reads them, and audits names only", async () => {

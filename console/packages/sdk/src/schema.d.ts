@@ -26738,6 +26738,10 @@ export interface components {
                     service: string;
                     name: string;
                 } | null;
+                /** @description The key field's label when the provider names it (the LiveKit engine: "Voice worker key"); null: the default. */
+                keyLabel: string | null;
+                /** @description The key field's help when the provider names it; null: none. */
+                keyHelp: string | null;
                 /** @description The built-in ESTIMATE per minute, not a price. */
                 defaultEstimatedCostPerMinuteUsd: number | null;
                 /** @description The administrator's own estimate per minute; null: the built-in one. */

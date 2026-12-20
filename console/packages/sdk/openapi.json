@@ -121127,6 +121127,20 @@
                   ],
                   "description": "Where its key is kept; never the key."
                 },
+                "keyLabel": {
+                  "description": "The key field's label when the provider names it (the LiveKit engine: \"Voice worker key\"); null: the default.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keyHelp": {
+                  "description": "The key field's help when the provider names it; null: none.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "defaultEstimatedCostPerMinuteUsd": {
                   "description": "The built-in ESTIMATE per minute, not a price.",
                   "type": [
@@ -121201,6 +121215,8 @@
                 "credential",
                 "hosts",
                 "keyRef",
+                "keyLabel",
+                "keyHelp",
                 "defaultEstimatedCostPerMinuteUsd",
                 "costPerMinuteUsd",
                 "fields"

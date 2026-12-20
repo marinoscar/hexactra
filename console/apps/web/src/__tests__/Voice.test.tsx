@@ -129,7 +129,32 @@ describe('the administrator Voice page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use these' }));
     await waitFor(() => expect(sent(host, 'PUT')).toEqual([['/voice/admin', { combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' } }]]));
   });
+  it("names the LiveKit card's key the voice worker key, says what goes where, and has no garbled cost line (#1589)", async () => {
+    const livekit = {
+      ...telnyx,
+      kind: 'engine' as const,
+      id: 'livekit',
+      label: 'LiveKit',
+      hosts: ['livekit.cloud'],
+      keyRef: { service: 'voice', name: 'engine_livekit' },
+      keyLabel: 'Voice worker key',
+      keyHelp: 'The value of HEXACTRA_VOICE_WORKER_KEY in infra/compose/.env.',
+      defaultEstimatedCostPerMinuteUsd: null,
+      fields: [{ name: 'workerUrl', label: 'Worker address', help: 'Not the LiveKit wss:// address.', pattern: '^https?:\\/\\/[A-Za-z0-9.-]+(:\\d{1,5})?\\/?$', maxLength: 260, required: true, placeholder: 'http://voice-worker:8080', value: null }],
+    };
+    mount(<AdminVoicePage />, ['system_settings:read', 'system_settings:write'], { 'GET /voice/admin': { ...NONE, providers: [livekit] }, 'GET /service-credentials': [] });
+    const key = await screen.findByLabelText('Voice worker key');
+    expect(key).toHaveAttribute('type', 'password');
+    expect(screen.queryByLabelText("The deployment's LiveKit API key")).toBeNull();
+    expect(screen.getByText(/HEXACTRA_VOICE_WORKER_KEY/)).toBeInTheDocument();
+    expect(screen.getByText(/Cost: no built-in estimate; enter your price per minute below\./)).toBeInTheDocument();
+    expect(screen.queryByText(/no estimate, an estimate/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Worker address (needed)'), { target: { value: 'wss://example.livekit.cloud' } });
+    expect(screen.getByText(/Not in the expected form\. Not the LiveKit wss:\/\/ address\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save LiveKit settings' })).toBeDisabled();
+  });
 });
+
 
 describe('usePhoneEnabled (the task form asks it, E64.16)', () => {
   function Probe() {
