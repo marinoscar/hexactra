@@ -67,7 +67,7 @@ in `.env` (the deploy generates it). Its address is then `http://voice-worker:80
 
 | Variable | What |
 |---|---|
-| `HEXACTRA_VOICE_WORKER_KEY` | A random shared key, at least 16 characters. The same value goes into Administration → Voice as LiveKit's key (step 5). |
+| `HEXACTRA_VOICE_WORKER_KEY` | A random shared key, at least 16 characters. The same value goes into Administration → Voice, LiveKit card, **Voice worker key** (step 5). |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | The LiveKit project of step 2. Without them the worker starts but refuses calls (`LIVEKIT_NOT_CONFIGURED`). |
 | `PORT` (8080), `HOST` (0.0.0.0) | Where it listens. |
 | `VOICE_WORKER_MAX_CALLS` (4) | Calls at once. |
@@ -88,9 +88,9 @@ the deployment's). An administrator can instead store a key for calls only, on t
    that connection), the Telnyx API key, and **Estimated cost per minute (USD)** if you know better than the built-in estimate.
 2. **OpenAI**: **Model** (empty: `gpt-live-1.1`), **Voice** (empty: `marin`), **Tools model** (empty: the call engine decides),
    **Standby price per minute (USD)** (empty: unknown), the optional key, and the cost estimate.
-3. **LiveKit**: **Worker address** (for example `http://voice-worker:8080`, needed), **Console address for the worker** (empty:
-   `http://api:3000`, the API on the bundled network), and LiveKit's key, which is **the shared key of step 3**
-   (`HEXACTRA_VOICE_WORKER_KEY`), not the LiveKit project's key.
+3. **LiveKit**: **Worker address** (for example `http://voice-worker:8080`, needed; not the LiveKit `wss://` address, which goes in
+   the worker's `.env`), **Console address for the worker** (empty: `http://api:3000`, the API on the bundled network), and the
+   **Voice worker key**, which is **the shared key of step 3** (`HEXACTRA_VOICE_WORKER_KEY`), not the LiveKit project's key or secret.
 4. **Telephony, voice model and call engine**: choose the combination. Only combinations that work together are offered (today one:
    Telnyx, OpenAI, LiveKit).
 5. **Test** each provider, then switch **Phone calls for this console** on. It cannot be switched on without a valid combination.
@@ -366,7 +366,7 @@ words below are the ones the diagnostics panel prints (from `packages/shared/dia
 
 | Code | What it means | What to do |
 |---|---|---|
-| `NOT_CONFIGURED` | No shared worker key in the console | Enter `HEXACTRA_VOICE_WORKER_KEY`'s value as LiveKit's key |
+| `NOT_CONFIGURED` | No shared worker key in the console | Enter `HEXACTRA_VOICE_WORKER_KEY`'s value as the LiveKit card's **Voice worker key** |
 | `WORKER_URL_MISSING` | No worker address | Enter it (for example `http://voice-worker:8080`) |
 | `WORKER_UNREACHABLE` | The console could not reach the worker | Check the worker runs and the address is reachable from the API |
 | `AUTH_REFUSED` (shown as `VOICE_KEY_REFUSED`) | The worker refused the console's signature | The key in the console and `HEXACTRA_VOICE_WORKER_KEY` differ: make them the same |

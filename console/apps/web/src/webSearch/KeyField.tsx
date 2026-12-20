@@ -14,13 +14,15 @@ export interface KeyFieldProps {
   setAt?: string | null;
   /** Where it is kept, in a sentence. */
   kept?: string;
+  /** What the key is, shown above where it is kept (#1589). */
+  help?: string;
   busy: boolean;
   disabled?: boolean;
   onSave: (value: string) => Promise<boolean>;
   onRemove: () => Promise<void>;
 }
 
-export function KeyField({ label, hasKey, setAt, kept, busy, disabled, onSave, onRemove }: KeyFieldProps) {
+export function KeyField({ label, hasKey, setAt, kept, help, busy, disabled, onSave, onRemove }: KeyFieldProps) {
   const [value, setValue] = useState('');
   // The value lives in this component's state only: emptied on Save, gone when the page goes.
   return (
@@ -37,7 +39,7 @@ export function KeyField({ label, hasKey, setAt, kept, busy, disabled, onSave, o
           label={label}
           value={value}
           disabled={disabled || busy}
-          helperText={kept ?? 'Write-only: it is never shown again.'}
+          helperText={[help, kept ?? 'Write-only: it is never shown again.'].filter(Boolean).join(' ')}
           onChange={(e) => setValue(e.target.value)}
           slotProps={{ htmlInput: { autoComplete: 'new-password', spellCheck: false, 'data-lpignore': 'true', 'data-1p-ignore': 'true', name: 'hx-write-only-key' } }}
           sx={{ flex: 1 }}

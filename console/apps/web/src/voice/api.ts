@@ -53,6 +53,9 @@ export interface VoiceProviderView {
   credential: 'api_key' | 'sip_login' | 'ai_service' | 'none';
   hosts: string[];
   keyRef: { service: string; name: string } | null;
+  /** The key field's label and help when the provider names them (#1589); null or absent: the default. */
+  keyLabel?: string | null;
+  keyHelp?: string | null;
   defaultEstimatedCostPerMinuteUsd: number | null;
   costPerMinuteUsd: number | null;
   fields: VoiceField[];

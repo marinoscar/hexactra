@@ -49,6 +49,9 @@ export interface VoiceProviderView {
   hosts: string[];
   /** Where its key is kept (`voice` / `telephony_telnyx`), or null for a provider without a key of its own. */
   keyRef: { service: string; name: string } | null;
+  /** The key field's label and help when the provider names them (#1589); null: the page's default. */
+  keyLabel: string | null;
+  keyHelp: string | null;
   defaultEstimatedCostPerMinuteUsd: number | null;
   costPerMinuteUsd: number | null;
   fields: { name: string; label: string; help: string; pattern: string; maxLength: number; required: boolean; placeholder: string | null; value: string | null }[];
@@ -200,6 +203,8 @@ export class VoiceSettingsService {
           hosts: [...p.hosts],
           // An `ai_service` provider's key here is its fallback, used when the AI settings have no key for it (OpenAI, #1511).
           keyRef: p.credential === 'none' ? null : voiceCredentialRef(kind, p.id),
+          keyLabel: p.keyLabel ?? null,
+          keyHelp: p.keyHelp ?? null,
           defaultEstimatedCostPerMinuteUsd: (p as { estimatedCostPerMinuteUsd?: number | null }).estimatedCostPerMinuteUsd ?? null,
           costPerMinuteUsd: costOverrideOf(s, kind, p.id),
           fields: (p.settingFields ?? []).map((f) => ({

@@ -62,9 +62,13 @@ export const LIVEKIT_SETTING_KEYS = {
 const BASE_URL = /^https?:\/\/[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:\d{1,5})?\/?$/;
 
 export const LIVEKIT_SETTING_FIELDS: readonly VoiceSettingField[] = [
-  { name: 'workerUrl', label: 'Worker address', help: 'The voice worker as the console reaches it, for example http://voice-worker:8080.', pattern: BASE_URL, maxLength: 260, required: true, placeholder: 'http://voice-worker:8080' },
+  { name: 'workerUrl', label: 'Worker address', help: 'The voice worker as the console reaches it, for example http://voice-worker:8080. Not the LiveKit wss:// address: that goes in the worker\'s .env (LIVEKIT_URL).', pattern: BASE_URL, maxLength: 260, required: true, placeholder: 'http://voice-worker:8080' },
   { name: 'callbackUrl', label: 'Console address for the worker', help: 'The console as the worker reaches it. Empty: http://api:3000.', pattern: BASE_URL, maxLength: 260, required: false, placeholder: LIVEKIT_DEFAULT_CALLBACK_URL },
 ];
+
+export const LIVEKIT_KEY_LABEL = 'Voice worker key';
+export const LIVEKIT_KEY_HELP =
+  "The value of HEXACTRA_VOICE_WORKER_KEY in infra/compose/.env. Not your LiveKit project's API key or secret: those, with LIVEKIT_URL, go only in that .env.";
 
 /** PROVISIONAL until the spike and the owner's first calls (see the header). */
 export const LIVEKIT_CAPABILITIES: EngineCapabilities = { telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: true };
@@ -130,6 +134,9 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   readonly capabilities = LIVEKIT_CAPABILITIES;
   readonly diagnosticCodes = LIVEKIT_DIAGNOSTIC_CODES;
   readonly settingFields = LIVEKIT_SETTING_FIELDS;
+  /** The key is the worker's shared key, not the LiveKit project's (#1589): the project's URL, key and secret stay in the worker's .env. */
+  readonly keyLabel = LIVEKIT_KEY_LABEL;
+  readonly keyHelp = LIVEKIT_KEY_HELP;
 
   /** How long the worker may send nothing at all (pings included) before the call's outcome is not known. A test shortens it. */
   workerSilenceMs = 60_000;
