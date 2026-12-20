@@ -77,10 +77,15 @@ interface Rig {
   close(): Promise<void>;
 }
 
-async function rig(opts: { workerKey?: string; workerUrl?: string | null } = {}): Promise<Rig> {
+/** The deployment's worker signing key (`HEXACTRA_VOICE_WORKER_KEY`): the console reads it, the owner never pastes it (#1591). */
+const SIGNING_KEY = 'worker-signing-key-invented-0123456789';
+/** The LiveKit project set on the Voice page; its secret is the card's credential (`conformanceAuth('api_key')`). */
+const PROJECT = { url: 'wss://example-project.livekit.cloud', apiKey: 'APIinvented0123' };
+
+async function rig(opts: { workerKey?: string; workerUrl?: string | null; livekit?: boolean } = {}): Promise<Rig> {
   const media = new worker.FakeMedia();
   const logger = new worker.MemoryLogger();
-  const w = worker.createVoiceWorker({ media, key: Buffer.from(opts.workerKey ?? CONFORMANCE_SECRET), logger });
+  const w = worker.createVoiceWorker({ media, key: Buffer.from(opts.workerKey ?? SIGNING_KEY), logger });
   const workerUrl = await listen(w.server);
   const link = new VoiceWorkerLink();
   // The console's event route, as the internal controller serves it.
@@ -121,7 +126,11 @@ async function rig(opts: { workerKey?: string; workerUrl?: string | null } = {})
   });
   const consoleUrl = await listen(consoleServer);
   const http = new PinnedOutboundHttp();
-  const settings = new StaticVoiceSettings({ [LIVEKIT_SETTING_KEYS.workerUrl]: opts.workerUrl === null ? null : (opts.workerUrl ?? workerUrl), [LIVEKIT_SETTING_KEYS.callbackUrl]: consoleUrl });
+  const settings = new StaticVoiceSettings({
+    ...(opts.livekit === false ? {} : { [LIVEKIT_SETTING_KEYS.livekitUrl]: PROJECT.url, [LIVEKIT_SETTING_KEYS.livekitApiKey]: PROJECT.apiKey }),
+    [LIVEKIT_SETTING_KEYS.workerUrl]: opts.workerUrl === null ? null : (opts.workerUrl ?? workerUrl),
+    [LIVEKIT_SETTING_KEYS.callbackUrl]: consoleUrl,
+  });
   let first: LiveKitCallEngineProvider | null = null;
   return {
     media,
@@ -132,6 +141,7 @@ async function rig(opts: { workerKey?: string; workerUrl?: string | null } = {})
     workerUrl,
     provider: () => {
       const p = new LiveKitCallEngineProvider(http, settings, link);
+      p.workerKeySource = () => SIGNING_KEY;
       first ??= p;
       return p;
     },
@@ -202,9 +212,15 @@ describe('LiveKitCallEngineProvider: the conformance kit against the voice worke
     expect({ id: p.id, label: p.label, credential: p.credential, hosts: [...p.hosts] }).toEqual({ id: 'livekit', label: 'LiveKit', credential: 'api_key', hosts: ['livekit.cloud'] });
     expect(p.capabilities).toEqual({ telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: true });
     expect(p.settingFields.map((f) => [f.name, f.required])).toEqual([
-      ['workerUrl', true],
+      ['livekitUrl', true],
+      ['livekitApiKey', true],
+      ['workerUrl', false],
       ['callbackUrl', false],
     ]);
+    expect(p.keyLabel).toBe('LiveKit API secret');
+    // The LiveKit address is accepted as LiveKit shows it; the worker address is never a wss:// one.
+    expect(p.settingFields.find((f) => f.name === 'livekitUrl')!.pattern.test('wss://example.livekit.cloud')).toBe(true);
+    expect(p.settingFields.find((f) => f.name === 'workerUrl')!.pattern.test('wss://example.livekit.cloud')).toBe(false);
     const lists = { telephony: () => [{ id: 'telnyx' }], voiceModels: () => [{ id: 'openai', languages: ['en', 'es'] }], engines: () => [p] } as never;
     expect(validCombinations(lists)).toEqual([{ telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit', languages: ['en', 'es'], transfer: true, dtmf: true, voicemailDetection: true, listen: true }]);
   });
@@ -377,12 +393,23 @@ describe('LiveKitCallEngineProvider: refusals before anything is dialled', () =>
     expect(await closedCode(p.placeCall(brief(), { ...d, telephony: { ...d.telephony, provider: 'twilio' } }))).toBe('NOT_CONFIGURED:combination');
     expect(await closedCode(p.placeCall(brief(), deps({ voiceModel: { ...d.voiceModel, auth: { kind: 'none' } } })))).toBe('NOT_CONFIGURED:model_key');
     await r.close();
-    r = await rig({ workerUrl: null });
-    expect(await closedCode(r.provider().placeCall(brief(), deps()))).toBe('NOT_CONFIGURED:worker_url');
+    // No LiveKit URL or API key on the page; no signing key in the deployment.
+    r = await rig({ livekit: false });
+    expect(await closedCode(r.provider().placeCall(brief(), deps()))).toBe('NOT_CONFIGURED:livekit');
+    await r.close();
+    r = await rig();
+    const noKey = r.provider();
+    noKey.workerKeySource = () => undefined;
+    expect(await closedCode(noKey.placeCall(brief(), deps()))).toBe('NOT_CONFIGURED:worker_key');
     expect(r.media.dials).toBe(0);
   });
 
-  it('a worker that is down is PROVIDER_UNREACHABLE; a worker with another key is NOT_CONFIGURED; LiveKit not set up is NOT_CONFIGURED', async () => {
+  it('with no worker address set, it uses the bundled worker\'s (http://voice-worker:8080)', async () => {
+    const p = new LiveKitCallEngineProvider(undefined, new StaticVoiceSettings({}));
+    expect(await p.settings()).toEqual({ livekitUrl: null, livekitApiKey: null, workerUrl: 'http://voice-worker:8080', callbackUrl: 'http://api:3000' });
+  });
+
+  it('a worker that is down is PROVIDER_UNREACHABLE; a worker with another key is NOT_CONFIGURED; a worker without LiveKit of its own dials with the page\'s project', async () => {
     r = await rig({ workerUrl: 'http://127.0.0.1:9' });
     expect(await closedCode(r.provider().placeCall(brief(), deps()))).toBe('PROVIDER_UNREACHABLE:worker');
     await r.close();
@@ -391,8 +418,11 @@ describe('LiveKitCallEngineProvider: refusals before anything is dialled', () =>
     await r.close();
     r = await rig();
     r.media.configured = false;
-    expect(await closedCode(r.provider().placeCall(brief(), deps()))).toBe('NOT_CONFIGURED:livekit');
-    expect(r.media.dials).toBe(0);
+    const h = await r.provider().placeCall(brief(), deps());
+    void readAll(h.events);
+    await until(() => r.media.dials === 1);
+    expect((r.media.lastCall.request as unknown as { livekit: unknown }).livekit).toEqual({ ...PROJECT, apiSecret: CONFORMANCE_SECRET });
+    await h.hangUp('stopped');
   });
 
   it('a second placeCall of the same call is a second, separate worker call (the redial rule is the runner\'s: E64.10)', async () => {
@@ -411,26 +441,36 @@ describe('LiveKitCallEngineProvider: refusals before anything is dialled', () =>
 describe('LiveKitCallEngineProvider.diagnose', () => {
   const summary = (s: { id: string; status: string; code: string | null }[]) => s.map((x) => `${x.id}:${x.status}:${x.code ?? '-'}`);
 
-  it('passes with the worker up and LiveKit set up', async () => {
+  it('passes every stage with the worker up and the page\'s LiveKit project answering', async () => {
     r = await rig();
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), new AbortController().signal))).toEqual(['credential:pass:-', 'worker:pass:-', 'livekit:pass:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), new AbortController().signal))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:pass:-']);
+    // The worker was asked about exactly the page's project, and logged no secret.
+    expect((r.media as unknown as { checked: unknown[] }).checked).toEqual([{ ...PROJECT, apiSecret: CONFORMANCE_SECRET }]);
+    expect(r.logger.lines.join('\n')).not.toContain(CONFORMANCE_SECRET);
+    expect(r.media.dials).toBe(0);
   });
 
-  it('names what is missing', async () => {
-    r = await rig();
-    r.media.configured = false;
+  it('names what is missing or failing, stage by stage', async () => {
     const live = new AbortController().signal;
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'worker:pass:-', 'livekit:fail:LIVEKIT_NOT_CONFIGURED']);
-    expect(summary(await r.provider().diagnose({ kind: 'none' }, live))).toEqual(['credential:fail:NOT_CONFIGURED', 'worker:skipped:-', 'livekit:skipped:-']);
+    r = await rig();
+    (r.media as unknown as { checkResult: string }).checkResult = 'auth_refused';
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:fail:LIVEKIT_KEY_REFUSED']);
+    (r.media as unknown as { checkResult: string }).checkResult = 'unreachable';
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live)).at(-1)).toBe('livekit:fail:LIVEKIT_UNREACHABLE');
+    // No secret saved: the worker is still checked, LiveKit is not.
+    expect(summary(await r.provider().diagnose({ kind: 'none' }, live))).toEqual(['credential:fail:NOT_CONFIGURED', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);
+    const noKey = r.provider();
+    noKey.workerKeySource = () => '';
+    expect(summary(await noKey.diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:fail:WORKER_KEY_MISSING', 'worker:skipped:-', 'livekit:skipped:-']);
+    await r.close();
+    r = await rig({ livekit: false });
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:fail:LIVEKIT_NOT_CONFIGURED', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);
     await r.close();
     r = await rig({ workerKey: 'another-key-invented-0123456789' });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:fail:AUTH_REFUSED', 'worker:pass:-', 'livekit:skipped:-']);
-    await r.close();
-    r = await rig({ workerUrl: null });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'worker:fail:WORKER_URL_MISSING', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_KEY_REFUSED', 'livekit:skipped:-']);
     await r.close();
     r = await rig({ workerUrl: 'http://127.0.0.1:9' });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'worker:fail:WORKER_UNREACHABLE', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_UNREACHABLE', 'livekit:skipped:-']);
   });
 });
 

@@ -129,7 +129,7 @@ describe('the administrator Voice page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use these' }));
     await waitFor(() => expect(sent(host, 'PUT')).toEqual([['/voice/admin', { combination: { telephony: 'telnyx', voiceModel: 'openai', engine: 'livekit' } }]]));
   });
-  it("names the LiveKit card's key the voice worker key, says what goes where, and has no garbled cost line (#1589)", async () => {
+  it("asks for the LiveKit project on the card (URL, API key, API secret), the worker address is optional, and nothing names .env (#1591)", async () => {
     const livekit = {
       ...telnyx,
       kind: 'engine' as const,
@@ -137,21 +137,24 @@ describe('the administrator Voice page', () => {
       label: 'LiveKit',
       hosts: ['livekit.cloud'],
       keyRef: { service: 'voice', name: 'engine_livekit' },
-      keyLabel: 'Voice worker key',
-      keyHelp: 'The value of HEXACTRA_VOICE_WORKER_KEY in infra/compose/.env.',
+      keyLabel: 'LiveKit API secret',
+      keyHelp: 'The API secret LiveKit showed with the API key.',
       defaultEstimatedCostPerMinuteUsd: null,
-      fields: [{ name: 'workerUrl', label: 'Worker address', help: 'Not the LiveKit wss:// address.', pattern: '^https?:\\/\\/[A-Za-z0-9.-]+(:\\d{1,5})?\\/?$', maxLength: 260, required: true, placeholder: 'http://voice-worker:8080', value: null }],
+      fields: [
+        { name: 'livekitUrl', label: 'LiveKit URL', help: 'Your LiveKit project address.', pattern: '^(wss?|https?):\\/\\/[A-Za-z0-9.-]+(:\\d{1,5})?\\/?$', maxLength: 260, required: true, placeholder: 'wss://my-project.livekit.cloud', value: null },
+        { name: 'livekitApiKey', label: 'LiveKit API key', help: 'The API key.', pattern: '^[A-Za-z0-9_-]{4,200}$', maxLength: 200, required: true, placeholder: 'APIxxxxxxxxxxxx', value: null },
+        { name: 'workerUrl', label: 'Voice worker address (advanced)', help: 'Leave empty.', pattern: '^https?:\\/\\/[A-Za-z0-9.-]+(:\\d{1,5})?\\/?$', maxLength: 260, required: false, placeholder: 'http://voice-worker:8080', value: null },
+      ],
     };
     mount(<AdminVoicePage />, ['system_settings:read', 'system_settings:write'], { 'GET /voice/admin': { ...NONE, providers: [livekit] }, 'GET /service-credentials': [] });
-    const key = await screen.findByLabelText('Voice worker key');
+    const key = await screen.findByLabelText('LiveKit API secret');
     expect(key).toHaveAttribute('type', 'password');
-    expect(screen.queryByLabelText("The deployment's LiveKit API key")).toBeNull();
-    expect(screen.getByText(/HEXACTRA_VOICE_WORKER_KEY/)).toBeInTheDocument();
+    expect(screen.getByLabelText('LiveKit URL (needed)')).toBeInTheDocument();
+    expect(screen.getByLabelText('LiveKit API key (needed)')).toBeInTheDocument();
+    expect(screen.queryByText(/\.env|HEXACTRA_VOICE_WORKER_KEY/)).toBeNull();
     expect(screen.getByText(/Cost: no built-in estimate; enter your price per minute below\./)).toBeInTheDocument();
-    expect(screen.queryByText(/no estimate, an estimate/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Worker address (needed)'), { target: { value: 'wss://example.livekit.cloud' } });
-    expect(screen.getByText(/Not in the expected form\. Not the LiveKit wss:\/\/ address\./)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save LiveKit settings' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('LiveKit URL (needed)'), { target: { value: 'wss://example.livekit.cloud' } });
+    expect(screen.queryByText(/Not in the expected form/)).toBeNull();
   });
 });
 

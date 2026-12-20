@@ -195,6 +195,7 @@ export class CallSession {
           instructions: this.instructions(),
           tools: this.tools(),
           ringTimeoutMs: this.timings.ringTimeoutMs,
+          ...(this.req.livekit ? { livekit: this.req.livekit } : {}),
         },
         this.events(),
       );

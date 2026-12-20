@@ -10,7 +10,7 @@
 // every act on the line, so a test can grep it.
 import { randomBytes } from 'node:crypto';
 
-import type { CallEvent } from '../contract';
+import type { CallEvent, CheckResult, LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type ListenGrant, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 import type { RecordingSink } from '../recording';
 
@@ -64,6 +64,14 @@ export class FakeMedia implements MediaAdapter {
   /** How the owner's phone answers a transfer: `answer` at once (default), `no_answer` (it rings until the worker gives up), `fail`. */
   ownerAnswers: 'answer' | 'no_answer' | 'fail' = 'answer';
   configured = true;
+  /** What `/check` answers, and the projects it was asked about (#1591). */
+  checkResult: CheckResult = 'ok';
+  readonly checked: LiveKitProject[] = [];
+
+  async check(project: LiveKitProject): Promise<CheckResult> {
+    this.checked.push(project);
+    return this.checkResult;
+  }
 
   get dials(): number {
     return this.calls.length;

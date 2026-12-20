@@ -29,10 +29,10 @@
 import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
-import { AccessToken, RoomServiceClient, SipCallError, SipClient } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, ServerError, SipCallError, SipClient } from 'livekit-server-sdk';
 
 import type { Logger } from '../log';
-import { CALL_AUDIO } from '../contract';
+import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
 
@@ -70,8 +70,30 @@ export class LiveKitMedia implements MediaAdapter {
     return !!this.config;
   }
 
+  /** A read call with these credentials (it lists rooms): `ok`, the key refused, or LiveKit not reached. Nothing is dialled; never throws. */
+  async check(project: LiveKitProject, timeoutMs = 8_000): Promise<CheckResult> {
+    if (!LIVEKIT_URL.test(project.url)) return 'bad_url';
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const rooms = new RoomServiceClient(httpUrl(project.url), project.apiKey, project.apiSecret);
+      await Promise.race([
+        rooms.listRooms(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+        }),
+      ]);
+      return 'ok';
+    } catch (e) {
+      if (e instanceof ServerError && (e.status === 401 || e.status === 403)) return 'auth_refused';
+      return 'unreachable';
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async dial(req: DialRequest, events: MediaEvents): Promise<MediaCall> {
-    const cfg = this.config;
+    // The project sent with the call (the Voice page, #1591), else the worker's own environment.
+    const cfg = req.livekit ?? this.config;
     if (!cfg) throw new DialError(true, 'not_configured');
     const roomName = `hexactra-call-${req.callId}`;
     const rooms = new RoomServiceClient(httpUrl(cfg.url), cfg.apiKey, cfg.apiSecret);

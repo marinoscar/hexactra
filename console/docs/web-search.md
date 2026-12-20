@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-118 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+123 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -248,9 +248,14 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `TRANSFER_NUMBER_MISSING` | No number to transfer calls to | Without it the agent cannot hand a call over to you. Add your US number in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
 | `VOICE_KEY_REFUSED` | The key was refused | The provider refused the key it was given. Your administrator sets a valid key for it in Administration → Voice. | Your administrator | Administration |
 | `VOICE_MODEL_NOT_REACHABLE` | The voice model cannot be used | The voice model set for calls is not enabled, cannot be reached with the key that would pay, or does not exist. Your administrator picks another one in Administration → Voice. | Your administrator | Administration |
-| `WORKER_URL_MISSING` | No voice worker address | The call engine runs calls in the voice worker. Your administrator enters the worker's address (for example http://voice-worker:8080) in Administration → Voice. | Your administrator | Administration |
-| `WORKER_UNREACHABLE` | The voice worker did not answer | The console could not reach the voice worker at the address set in Administration → Voice. Check that the worker is running and that the console can reach that address. In the bundled stack the worker runs only with the voice-worker profile in COMPOSE_PROFILES, at http://voice-worker:8080. | Your administrator | Administration |
-| `LIVEKIT_NOT_CONFIGURED` | The voice worker has no LiveKit project | The voice worker answers but has no LiveKit address, API key and secret. Your administrator sets LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET in the worker's environment and restarts it. | Your administrator | Administration |
+| `WORKER_URL_MISSING` | No voice worker address | The call engine runs calls in the voice worker. Leave the worker address empty on the LiveKit card in Administration → Voice to use the bundled worker (http://voice-worker:8080). | Your administrator | Administration |
+| `WORKER_UNREACHABLE` | The voice worker did not answer | The console could not reach the voice worker. In the bundled stack it starts with the console: update the console (hexactra deploy update) so the worker is running, and leave the worker address empty on the LiveKit card in Administration → Voice. A worker you run elsewhere must be reachable at the address set there. | Your administrator | Administration |
+| `LIVEKIT_NOT_CONFIGURED` | LiveKit is not set up | Enter your LiveKit project's URL (wss://…livekit.cloud) and API key on the LiveKit card in Administration → Voice, and its API secret in the LiveKit API secret field. LiveKit shows all three when you create an API key in your project's settings. | Your administrator | Administration |
+| `WORKER_KEY_MISSING` | The console has no voice worker key | The deployment did not give the console the voice worker's key. Update the console (hexactra deploy update): the deploy creates the key for the console and the worker. Nothing is entered by hand. | Your administrator | Administration |
+| `WORKER_KEY_REFUSED` | The voice worker refused the console's key | The console and the voice worker hold different keys, usually because only one of them was restarted after an update. Update the console again (hexactra deploy update) so both restart with the same key. | Your administrator | Administration |
+| `WORKER_OUTDATED` | The voice worker is older than the console | The voice worker does not know the LiveKit check yet. Update the console (hexactra deploy update) so the worker is rebuilt with it. | Your administrator | Administration |
+| `LIVEKIT_KEY_REFUSED` | LiveKit refused the API key or secret | LiveKit answered and refused the API key and secret on the LiveKit card. Check that the API key and the API secret are from the same key in your LiveKit project (create a new one if the secret was lost or shown to someone), and that the URL is that project's. | Your administrator | Administration |
+| `LIVEKIT_UNREACHABLE` | LiveKit did not answer | The voice worker could not reach LiveKit at the URL on the LiveKit card. Check the URL (wss://<project>.livekit.cloud, as LiveKit shows it) and that the server can reach the internet; try again in a few minutes. | Your administrator | Administration |
 
 <!-- diagnostics-codes:end -->
 

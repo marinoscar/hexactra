@@ -115,13 +115,16 @@ describe('the administrator', () => {
     expect((await w.svc.saveAdmin(ADMIN, { enabled: false, combination: null })).available).toBe(false);
   });
 
-  it("names LiveKit's key the voice worker key, and leaves other providers' key fields to the page's default (#1589)", async () => {
+  it("asks for the LiveKit project on the card: URL and API key as fields, the API secret as the key; nothing in .env (#1591)", async () => {
     const w = world({ livekit: true, telnyx: true });
     const view = await w.svc.adminView();
     const livekit = view.providers.find((p) => p.id === 'livekit')!;
     expect(livekit.keyLabel).toBe(LIVEKIT_KEY_LABEL);
-    expect(livekit.keyHelp).toMatch(/HEXACTRA_VOICE_WORKER_KEY/);
-    expect(livekit.fields.find((f) => f.name === 'workerUrl')!.help).toMatch(/Not the LiveKit wss:\/\/ address/);
+    expect(livekit.keyLabel).toBe('LiveKit API secret');
+    expect(livekit.keyHelp).not.toMatch(/\.env|HEXACTRA_VOICE_WORKER_KEY/);
+    expect(livekit.fields.map((f) => [f.name, f.required])).toEqual([['livekitUrl', true], ['livekitApiKey', true], ['workerUrl', false], ['callbackUrl', false]]);
+    for (const f of livekit.fields) expect(f.help ?? '').not.toMatch(/\.env/);
+    expect(new RegExp(livekit.fields.find((f) => f.name === 'livekitUrl')!.pattern).test('wss://example.livekit.cloud')).toBe(true);
     expect(new RegExp(livekit.fields.find((f) => f.name === 'workerUrl')!.pattern).test('wss://example.livekit.cloud')).toBe(false);
     expect(view.providers.find((p) => p.id === 'telnyx')).toMatchObject({ keyLabel: null, keyHelp: null });
   });

@@ -10,21 +10,26 @@
 //   hangUp      `POST /calls/<id>/hangup`, and the same hang-up piggybacked on every acknowledgement (in case that POST is lost).
 //   join        `POST /calls/<id>/join` with the owner's transfer number (the worker accepts only the brief's): 200 once the transfer
 //               started; the worker rings the owner 30 s and reports `owner_joined` (to `deps.inCall.ownerJoined`) or closes the call.
-//   listenLink  `POST /calls/<id>/listen` (E64.13): the worker, which alone holds the LiveKit project's key, mints a room token that
+//   listenLink  `POST /calls/<id>/listen` (E64.13): the worker, which holds the call's LiveKit project, mints a room token that
 //               can subscribe and cannot publish, hidden from the other participants, to connect within 2 minutes; the worker drops
 //               every listener at the transfer point of a Join and the room goes when the call ends. Returned once, kept nowhere.
 //   recording   when the brief says `record` (E64.19, #1522), the console's call recordings service decides (the run's `record_calls`)
 //               and gives a short-lived upload handle for that call's audio; the worker uploads the audio by it, never on the event line.
 //
-// THE KEY. `voice.engine_livekit` is the key the console and the worker share (`HEXACTRA_VOICE_WORKER_KEY` in the worker): every
-// request is signed with it (`signWorkerRequest`) and it never crosses the wire. The LiveKit project's own key and secret live in the
-// worker's environment only. The telephony trunk's SIP login (when it has one) and the voice model's key are resolved by the caller at
-// the moment of the call and sent to the worker in that one POST, for that call only; a Telnyx API key is never sent (the worker
-// dials SIP, it does not call Telnyx's API).
+// THE KEYS (#1591: everything is set on the Voice page, nothing in .env).
+//   - `voice.engine_livekit` (the card's secret) is the LiveKit project's API SECRET, an encrypted service credential like every
+//     other provider key. With the project's URL and API key (settings below) it is sent to the worker in each signed `POST /calls`
+//     body, for that call only (the same way as the voice model's key), and in the diagnostics' `POST /check`.
+//   - The worker signing key is `HEXACTRA_VOICE_WORKER_KEY`, which the deploy generates and hands to both the API and the worker: the
+//     owner never sees or pastes it. Every request is signed with it (`signWorkerRequest`) and it never crosses the wire.
+// The telephony trunk's SIP login (when it has one) and the voice model's key are resolved by the caller at the moment of the call and
+// sent in that one POST too; a Telnyx API key is never sent (the worker dials SIP, it does not call Telnyx's API).
 //
 // THE SETTINGS (Administration → Voice, LiveKit):
-//   voice.engine.livekit.workerUrl     the worker's address as the console reaches it (`http://voice-worker:8080`)       (required)
-//   voice.engine.livekit.callbackUrl   the console's address as the worker reaches it; default `http://api:3000`            (optional)
+//   voice.engine.livekit.livekitUrl     the LiveKit project's address (`wss://<project>.livekit.cloud`)                     (required)
+//   voice.engine.livekit.livekitApiKey  the LiveKit project's API key (not secret: an id that goes with the secret)          (required)
+//   voice.engine.livekit.workerUrl      the worker as the console reaches it; default `http://voice-worker:8080`             (optional)
+//   voice.engine.livekit.callbackUrl    the console as the worker reaches it; default `http://api:3000`                      (optional)
 //
 // CAPABILITIES are PROVISIONAL: what the worker implements against the documented LiveKit API, not yet what a real call proved
 // (the spike E64.3, #1506, and the owner's first calls confirm or lower them). Listen (E64.13) is on: a subscribe-only room token is the
@@ -52,8 +57,14 @@ export const LIVEKIT_ENGINE_ID = 'livekit';
 export const LIVEKIT_HOST = 'livekit.cloud';
 /** The console's address on the bundled compose network, as the worker reaches it. */
 export const LIVEKIT_DEFAULT_CALLBACK_URL = 'http://api:3000';
+/** The worker on the bundled compose network (it publishes no host port: 8080 is inside its container only). */
+export const LIVEKIT_DEFAULT_WORKER_URL = 'http://voice-worker:8080';
+/** The environment variable that holds the worker signing key; the deploy generates it for the API and the worker. */
+export const WORKER_KEY_ENV = 'HEXACTRA_VOICE_WORKER_KEY';
 
 export const LIVEKIT_SETTING_KEYS = {
+  livekitUrl: 'voice.engine.livekit.livekitUrl',
+  livekitApiKey: 'voice.engine.livekit.livekitApiKey',
   workerUrl: 'voice.engine.livekit.workerUrl',
   callbackUrl: 'voice.engine.livekit.callbackUrl',
 } as const;
@@ -61,19 +72,34 @@ export const LIVEKIT_SETTING_KEYS = {
 /** An address with a scheme, a host and an optional port; no path, no user. */
 const BASE_URL = /^https?:\/\/[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:\d{1,5})?\/?$/;
 
+/** A LiveKit server address: `wss://` (LiveKit Cloud shows this one) or `https://`; no path, no user. */
+const LIVEKIT_URL = /^(wss?|https?):\/\/[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:\d{1,5})?\/?$/;
+/** A LiveKit API key: an id such as `APIxxxxxxxx`. */
+const LIVEKIT_API_KEY = /^[A-Za-z0-9_-]{4,200}$/;
+
 export const LIVEKIT_SETTING_FIELDS: readonly VoiceSettingField[] = [
-  { name: 'workerUrl', label: 'Worker address', help: 'The voice worker as the console reaches it, for example http://voice-worker:8080. Not the LiveKit wss:// address: that goes in the worker\'s .env (LIVEKIT_URL).', pattern: BASE_URL, maxLength: 260, required: true, placeholder: 'http://voice-worker:8080' },
-  { name: 'callbackUrl', label: 'Console address for the worker', help: 'The console as the worker reaches it. Empty: http://api:3000.', pattern: BASE_URL, maxLength: 260, required: false, placeholder: LIVEKIT_DEFAULT_CALLBACK_URL },
+  { name: 'livekitUrl', label: 'LiveKit URL', help: 'Your LiveKit project\'s address, as LiveKit shows it (Settings → Project, or the API key dialog), for example wss://my-project.livekit.cloud.', pattern: LIVEKIT_URL, maxLength: 260, required: true, placeholder: 'wss://my-project.livekit.cloud' },
+  { name: 'livekitApiKey', label: 'LiveKit API key', help: 'The API key from the same dialog (it starts with API). Its secret goes in the LiveKit API secret field below.', pattern: LIVEKIT_API_KEY, maxLength: 200, required: true, placeholder: 'APIxxxxxxxxxxxx' },
+  { name: 'workerUrl', label: 'Voice worker address (advanced)', help: 'Leave empty: the console reaches the bundled voice worker at http://voice-worker:8080 on its own internal network (no port is opened on your server). Change it only for a worker you run elsewhere.', pattern: BASE_URL, maxLength: 260, required: false, placeholder: LIVEKIT_DEFAULT_WORKER_URL },
+  { name: 'callbackUrl', label: 'Console address for the worker (advanced)', help: 'Leave empty: the worker reaches the console at http://api:3000. Change it only for a worker you run elsewhere.', pattern: BASE_URL, maxLength: 260, required: false, placeholder: LIVEKIT_DEFAULT_CALLBACK_URL },
 ];
 
-export const LIVEKIT_KEY_LABEL = 'Voice worker key';
-export const LIVEKIT_KEY_HELP =
-  "The value of HEXACTRA_VOICE_WORKER_KEY in infra/compose/.env. Not your LiveKit project's API key or secret: those, with LIVEKIT_URL, go only in that .env.";
+export const LIVEKIT_KEY_LABEL = 'LiveKit API secret';
+export const LIVEKIT_KEY_HELP = 'The API secret LiveKit showed with the API key. It is stored encrypted and sent to the voice worker only for a call or a diagnostic.';
 
 /** PROVISIONAL until the spike and the owner's first calls (see the header). */
 export const LIVEKIT_CAPABILITIES: EngineCapabilities = { telephony: ['telnyx'], voiceModels: ['openai'], transfer: true, dtmf: true, voicemailDetection: true, listen: true };
 
-export const LIVEKIT_DIAGNOSTIC_CODES = ['NOT_CONFIGURED', 'WORKER_URL_MISSING', 'WORKER_UNREACHABLE', 'AUTH_REFUSED', 'LIVEKIT_NOT_CONFIGURED'] as const;
+export const LIVEKIT_DIAGNOSTIC_CODES = [
+  'NOT_CONFIGURED',
+  'LIVEKIT_NOT_CONFIGURED',
+  'WORKER_KEY_MISSING',
+  'WORKER_UNREACHABLE',
+  'WORKER_KEY_REFUSED',
+  'WORKER_OUTDATED',
+  'LIVEKIT_KEY_REFUSED',
+  'LIVEKIT_UNREACHABLE',
+] as const;
 type DiagnosticCode = (typeof LIVEKIT_DIAGNOSTIC_CODES)[number];
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -99,7 +125,9 @@ export function parseListenAccess(body: string, now = Date.now()): ListenAccess 
 }
 
 export interface LiveKitSettings {
-  workerUrl: string | null;
+  livekitUrl: string | null;
+  livekitApiKey: string | null;
+  workerUrl: string;
   callbackUrl: string;
 }
 
@@ -111,12 +139,12 @@ const stage = (id: string, status: DiagnosticStage['status'], code: DiagnosticCo
 const skipped = (id: string): DiagnosticStage => stage(id, 'skipped', null, null);
 const trimBase = (u: string) => u.replace(/\/+$/, '');
 
-/** The engine's key as bytes of its own (wiped when the call ends), or null. */
-function keyOf(auth: VoiceAuth | undefined): Buffer | null {
+/** The LiveKit API secret (the card's credential), or null. Lives as a string only for the request body it goes in. */
+function secretOf(auth: VoiceAuth | undefined): string | null {
   if (auth?.kind !== 'api_key') return null;
   try {
-    const b = auth.key.expose((bytes) => Buffer.from(bytes));
-    return b.length ? b : null;
+    const v = auth.key.expose((bytes) => bytes.toString('utf8')).trim();
+    return v || null;
   } catch {
     return null;
   }
@@ -134,7 +162,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   readonly capabilities = LIVEKIT_CAPABILITIES;
   readonly diagnosticCodes = LIVEKIT_DIAGNOSTIC_CODES;
   readonly settingFields = LIVEKIT_SETTING_FIELDS;
-  /** The key is the worker's shared key, not the LiveKit project's (#1589): the project's URL, key and secret stay in the worker's .env. */
+  /** The card's secret is the LiveKit project's API secret (#1591); the worker signing key is never pasted. */
   readonly keyLabel = LIVEKIT_KEY_LABEL;
   readonly keyHelp = LIVEKIT_KEY_HELP;
 
@@ -145,6 +173,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   /** Set by a test; otherwise the console's call recordings service, looked up when first needed. */
   recordings: CallRecordingHandles | null = null;
   now: () => number = () => performance.now();
+  /** The worker signing key (the deploy's `HEXACTRA_VOICE_WORKER_KEY`); a test sets it. */
+  workerKeySource: () => string | undefined = () => process.env[WORKER_KEY_ENV];
   private readonly link: VoiceWorkerLink;
 
   constructor(
@@ -157,16 +187,37 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   }
 
   async settings(): Promise<LiveKitSettings> {
-    const get = async (key: string) => {
+    const get = async (key: string, pattern: RegExp) => {
       try {
-        const v = (await this.settingsReader?.get(key)) ?? null;
-        return v !== null && BASE_URL.test(v) ? trimBase(v) : null;
+        const v = ((await this.settingsReader?.get(key)) ?? '').trim();
+        return v && pattern.test(v) ? trimBase(v) : null;
       } catch {
         return null;
       }
     };
-    const [workerUrl, callbackUrl] = await Promise.all([get(LIVEKIT_SETTING_KEYS.workerUrl), get(LIVEKIT_SETTING_KEYS.callbackUrl)]);
-    return { workerUrl, callbackUrl: callbackUrl ?? LIVEKIT_DEFAULT_CALLBACK_URL };
+    const [livekitUrl, livekitApiKey, workerUrl, callbackUrl] = await Promise.all([
+      get(LIVEKIT_SETTING_KEYS.livekitUrl, LIVEKIT_URL),
+      get(LIVEKIT_SETTING_KEYS.livekitApiKey, LIVEKIT_API_KEY),
+      get(LIVEKIT_SETTING_KEYS.workerUrl, BASE_URL),
+      get(LIVEKIT_SETTING_KEYS.callbackUrl, BASE_URL),
+    ]);
+    return { livekitUrl, livekitApiKey, workerUrl: workerUrl ?? LIVEKIT_DEFAULT_WORKER_URL, callbackUrl: callbackUrl ?? LIVEKIT_DEFAULT_CALLBACK_URL };
+  }
+
+  /** The worker signing key as bytes of its own (wiped after use), or null when the deployment has none. */
+  private workerKey(): Buffer | null {
+    try {
+      const v = (this.workerKeySource() ?? '').trim();
+      return v.length >= 16 ? Buffer.from(v, 'utf8') : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The LiveKit project for a call or a check: the page's URL and API key with the card's secret; null when one is missing. */
+  private project(s: LiveKitSettings, auth: VoiceAuth | undefined): { url: string; apiKey: string; apiSecret: string } | null {
+    const apiSecret = secretOf(auth);
+    return s.livekitUrl && s.livekitApiKey && apiSecret ? { url: s.livekitUrl, apiKey: s.livekitApiKey, apiSecret } : null;
   }
 
   /** One signed request to the worker. Rejects with the transport's error; any HTTP status resolves. */
@@ -236,10 +287,11 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     if (!E164_PATTERN.test(brief?.to ?? '')) throw new VoiceError('NUMBER_REFUSED');
     if (!this.capabilities.telephony.includes(deps.telephony.provider) || !this.capabilities.voiceModels.includes(deps.voiceModel.provider)) throw new VoiceError('NOT_CONFIGURED', { reason: 'combination' });
     const s = await this.settings();
-    if (!s.workerUrl) throw new VoiceError('NOT_CONFIGURED', { reason: 'worker_url' });
     const workerUrl = s.workerUrl;
-    const key = keyOf(deps.auth);
-    if (!key) throw new VoiceError('NOT_CONFIGURED', { reason: 'no_key' });
+    const livekit = this.project(s, deps.auth);
+    if (!livekit) throw new VoiceError('NOT_CONFIGURED', { reason: 'livekit' });
+    const key = this.workerKey();
+    if (!key) throw new VoiceError('NOT_CONFIGURED', { reason: 'worker_key' });
     const fail = (e: VoiceError): never => {
       key.fill(0);
       throw e;
@@ -247,7 +299,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     const modelKey = await this.modelKey(deps.voiceModel.auth);
     if (!modelKey) return fail(new VoiceError('NOT_CONFIGURED', { reason: 'model_key' }));
 
-    // Is the worker up and set up? Nothing is dialled by this.
+    // Is the worker up and does it accept the signing key? Nothing is dialled by this. Its own LiveKit setup does not matter: the
+    // project goes with the call.
     let status: OutboundResponse | null = null;
     try {
       status = await this.request(key, workerUrl, 'GET', '/status', null, deps.signal);
@@ -256,14 +309,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
       fail(new VoiceError('PROVIDER_UNREACHABLE', { reason: 'worker' }));
     }
     if (status!.status === 401) fail(new VoiceError('NOT_CONFIGURED', { reason: 'key_refused', httpStatus: 401 }));
-    let ready = false;
-    try {
-      ready = (JSON.parse(status!.body) as { ready?: unknown }).ready === true;
-    } catch {
-      ready = false;
-    }
     if (status!.status !== 200) fail(new VoiceError('PROVIDER_UNREACHABLE', { reason: 'worker', httpStatus: status!.status }));
-    if (!ready) fail(new VoiceError('NOT_CONFIGURED', { reason: 'livekit' }));
 
     // Recording happens only with a handle: without one the worker records nothing (and says no announcement).
     const recording = await this.recordingHandle(brief, s.callbackUrl);
@@ -273,6 +319,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     const tel = deps.telephony;
     const request = {
       callId: id,
+      livekit,
       brief: {
         to: brief.to,
         language: brief.language,
@@ -411,36 +458,76 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   }
 
   /**
-   * `credential` (a key is held), `worker` (the worker answers a signed `GET /status`: the address and the shared key), `livekit` (the
-   * worker has its LiveKit project). Read calls only; codes, statuses and timings. Never throws.
+   * Every part of the call engine, from the Voice page (#1591). Read calls only; codes, statuses and timings; never a key. Never throws.
+   *   credential  the LiveKit API secret is saved (the card's key)
+   *   settings    the LiveKit URL and API key are set
+   *   worker_key  the deployment gave the console the worker signing key
+   *   worker      the worker answers a signed `GET /status` at its address (and accepts the key)
+   *   livekit     the worker reaches LiveKit with the page's project (`POST /check`: it lists rooms; nothing is dialled)
    */
   async diagnose(auth: VoiceAuth, signal: AbortSignal): Promise<DiagnosticStage[]> {
-    const key = keyOf(auth);
-    if (!key) return [stage('credential', 'fail', 'NOT_CONFIGURED', 0), skipped('worker'), skipped('livekit')];
+    const ids = ['credential', 'settings', 'worker_key', 'worker', 'livekit'] as const;
+    const out: DiagnosticStage[] = [];
+    const finish = () => [...out, ...ids.slice(out.length).map(skipped)];
+    const s = await this.settings();
+    const hasSecret = !!secretOf(auth);
+    out.push(hasSecret ? stage('credential', 'pass', null, 0) : stage('credential', 'fail', 'NOT_CONFIGURED', 0));
+    out.push(s.livekitUrl && s.livekitApiKey ? stage('settings', 'pass', null, 0) : stage('settings', 'fail', 'LIVEKIT_NOT_CONFIGURED', 0));
+    const key = this.workerKey();
+    // The worker is checked even when LiveKit is not set up yet: it tells the owner the rest of the path works.
+    out.push(key ? stage('worker_key', 'pass', null, 0) : stage('worker_key', 'fail', 'WORKER_KEY_MISSING', 0));
+    if (!key || signal.aborted) return finish();
     try {
-      const credential = stage('credential', 'pass', null, 0);
-      const s = await this.settings();
-      if (!s.workerUrl) return [credential, stage('worker', 'fail', 'WORKER_URL_MISSING', 0), skipped('livekit')];
-      if (signal.aborted) return [credential, skipped('worker'), skipped('livekit')];
       const t0 = this.now();
       let res: OutboundResponse;
       try {
         res = await this.request(key, s.workerUrl, 'GET', '/status', null, signal, 5_000);
       } catch {
-        const ms = Math.max(0, Math.round(this.now() - t0));
-        if (signal.aborted) return [credential, skipped('worker'), skipped('livekit')];
-        return [credential, stage('worker', 'fail', 'WORKER_UNREACHABLE', ms), skipped('livekit')];
+        if (signal.aborted) return finish();
+        out.push(stage('worker', 'fail', 'WORKER_UNREACHABLE', Math.max(0, Math.round(this.now() - t0))));
+        return finish();
       }
       const ms = Math.max(0, Math.round(this.now() - t0));
-      if (res.status === 401) return [stage('credential', 'fail', 'AUTH_REFUSED', 0, { http: 401 }), stage('worker', 'pass', null, ms), skipped('livekit')];
-      if (res.status !== 200) return [credential, stage('worker', 'fail', 'WORKER_UNREACHABLE', ms, { http: res.status }), skipped('livekit')];
-      let ready = false;
-      try {
-        ready = (JSON.parse(res.body) as { ready?: unknown }).ready === true;
-      } catch {
-        ready = false;
+      if (res.status === 401) {
+        out.push(stage('worker', 'fail', 'WORKER_KEY_REFUSED', ms, { http: 401 }));
+        return finish();
       }
-      return [credential, stage('worker', 'pass', null, ms), ready ? stage('livekit', 'pass', null, null) : stage('livekit', 'fail', 'LIVEKIT_NOT_CONFIGURED', null)];
+      if (res.status !== 200) {
+        out.push(stage('worker', 'fail', 'WORKER_UNREACHABLE', ms, { http: res.status }));
+        return finish();
+      }
+      out.push(stage('worker', 'pass', null, ms));
+      const livekit = this.project(s, auth);
+      if (!livekit || signal.aborted) return finish();
+      const t1 = this.now();
+      let check: OutboundResponse;
+      try {
+        // LiveKit may take a few seconds; the worker gives up after 8.
+        check = await this.request(key, s.workerUrl, 'POST', '/check', { livekit }, signal, 12_000);
+      } catch {
+        if (signal.aborted) return finish();
+        out.push(stage('livekit', 'fail', 'WORKER_UNREACHABLE', Math.max(0, Math.round(this.now() - t1))));
+        return finish();
+      }
+      const ms1 = Math.max(0, Math.round(this.now() - t1));
+      // A worker older than #1591 has no /check (404): it must be updated with the console.
+      if (check.status === 404) {
+        out.push(stage('livekit', 'fail', 'WORKER_OUTDATED', ms1, { http: 404 }));
+        return finish();
+      }
+      let result: unknown = null;
+      try {
+        result = (JSON.parse(check.body) as { livekit?: unknown }).livekit;
+      } catch {
+        result = null;
+      }
+      if (check.status !== 200) out.push(stage('livekit', 'fail', 'WORKER_UNREACHABLE', ms1, { http: check.status }));
+      else if (result === 'ok') out.push(stage('livekit', 'pass', null, ms1));
+      else if (result === 'auth_refused') out.push(stage('livekit', 'fail', 'LIVEKIT_KEY_REFUSED', ms1));
+      else if (result === 'bad_url') out.push(stage('livekit', 'fail', 'LIVEKIT_NOT_CONFIGURED', ms1));
+      else if (result === 'not_supported') out.push(stage('livekit', 'fail', 'WORKER_OUTDATED', ms1));
+      else out.push(stage('livekit', 'fail', 'LIVEKIT_UNREACHABLE', ms1));
+      return finish();
     } finally {
       key.fill(0);
     }

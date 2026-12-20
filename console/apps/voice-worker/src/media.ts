@@ -2,7 +2,7 @@
 // is LiveKit (`livekit/livekit-media.ts`: SIP outbound through `livekit-server-sdk`, the voice model session through `@livekit/agents`
 // and its OpenAI plugin); the tests and the console's conformance run use `testing/fake-media.ts`. The core holds every rule; an
 // adapter only carries audio and reports what it saw.
-import type { InCallToolDefinition, StartCallRequest } from './contract';
+import type { CheckResult, InCallToolDefinition, LiveKitProject, StartCallRequest } from './contract';
 import type { RecordingSink } from './recording';
 
 /** What one dial is given. The instructions were assembled by the core (the fixed rules first); the adapter passes them on unchanged. */
@@ -17,6 +17,8 @@ export interface DialRequest {
   tools: readonly InCallToolDefinition[];
   /** Longest ringing before no answer, in ms. */
   ringTimeoutMs: number;
+  /** The LiveKit project sent with this call (#1591), or absent: the adapter's own configuration. */
+  livekit?: LiveKitProject;
 }
 
 /** How a call's media ended, as the adapter saw it. `lost`: the media connection dropped and the outcome is not known. */
@@ -105,4 +107,6 @@ export interface MediaAdapter {
    * tell (unknown); every later result is a `MediaEvents` call.
    */
   dial(req: DialRequest, events: MediaEvents): Promise<MediaCall>;
+  /** Whether this LiveKit project answers with these credentials (a read call; nothing is dialled). */
+  check?(project: LiveKitProject): Promise<CheckResult>;
 }
