@@ -20,8 +20,8 @@
 //   - `voice.engine_livekit` (the card's secret) is the LiveKit project's API SECRET, an encrypted service credential like every
 //     other provider key. With the project's URL and API key (settings below) it is sent to the worker in each signed `POST /calls`
 //     body, for that call only (the same way as the voice model's key), and in the diagnostics' `POST /check`.
-//   - The worker signing key is `HEXACTRA_VOICE_WORKER_KEY`, which the deploy generates and hands to both the API and the worker: the
-//     owner never sees or pastes it. Every request is signed with it (`signWorkerRequest`) and it never crosses the wire.
+//   - The worker signing key is `HEXACTRA_VOICE_WORKER_KEY` when the deployment has it, otherwise a key the API creates once in the
+//     private volume it shares with the worker (`../worker-key.ts`, #1593): the owner never sees, pastes or sets it. Every request is signed with it (`signWorkerRequest`) and it never crosses the wire.
 // The telephony trunk's SIP login (when it has one) and the voice model's key are resolved by the caller at the moment of the call and
 // sent in that one POST too; a Telnyx API key is never sent (the worker dials SIP, it does not call Telnyx's API).
 //
@@ -50,6 +50,7 @@ import { guardCallEvents, type CallEvent, type HangUpReason } from '../../voice.
 import type { DiagnosticStage, VoiceSettingField } from '../../voice.provider';
 import { VoiceSettingsReader } from '../../voice-settings';
 import { LISTEN_CONNECT_SECONDS, type CallBrief, type CallEngineDeps, type CallEngineProvider, type CallHandle, type ListenAccess } from '../call-engine-provider';
+import { workerKeySource as makeWorkerKeySource } from '../worker-key';
 import { signWorkerRequest, VOICE_WORKER_EVENTS_PATH, VoiceWorkerLink, type WorkerCallChannel, type WorkerItem } from '../voice-worker-link';
 
 export const LIVEKIT_ENGINE_ID = 'livekit';
@@ -59,8 +60,9 @@ export const LIVEKIT_HOST = 'livekit.cloud';
 export const LIVEKIT_DEFAULT_CALLBACK_URL = 'http://api:3000';
 /** The worker on the bundled compose network (it publishes no host port: 8080 is inside its container only). */
 export const LIVEKIT_DEFAULT_WORKER_URL = 'http://voice-worker:8080';
-/** The environment variable that holds the worker signing key; the deploy generates it for the API and the worker. */
-export const WORKER_KEY_ENV = 'HEXACTRA_VOICE_WORKER_KEY';
+
+/** One key source for the process: the file is read (or created) once. */
+const sharedWorkerKey = makeWorkerKeySource();
 
 export const LIVEKIT_SETTING_KEYS = {
   livekitUrl: 'voice.engine.livekit.livekitUrl',
@@ -173,8 +175,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
   /** Set by a test; otherwise the console's call recordings service, looked up when first needed. */
   recordings: CallRecordingHandles | null = null;
   now: () => number = () => performance.now();
-  /** The worker signing key (the deploy's `HEXACTRA_VOICE_WORKER_KEY`); a test sets it. */
-  workerKeySource: () => string | undefined = () => process.env[WORKER_KEY_ENV];
+  /** The worker signing key: `HEXACTRA_VOICE_WORKER_KEY`, or the shared volume's key file, created once (#1593). A test sets it. */
+  workerKeySource: () => string | undefined = sharedWorkerKey;
   private readonly link: VoiceWorkerLink;
 
   constructor(
@@ -476,7 +478,20 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     const key = this.workerKey();
     // The worker is checked even when LiveKit is not set up yet: it tells the owner the rest of the path works.
     out.push(key ? stage('worker_key', 'pass', null, 0) : stage('worker_key', 'fail', 'WORKER_KEY_MISSING', 0));
-    if (!key || signal.aborted) return finish();
+    if (signal.aborted) return finish();
+    if (!key) {
+      // Still say whether the worker runs at all: its unsigned /health (#1593).
+      const t0 = this.now();
+      try {
+        if (!this.http) throw new Error('no transport');
+        const res = await this.http.send({ method: 'GET', url: `${s.workerUrl}/health`, headers: { accept: 'application/json' }, timeoutMs: 5_000, maxBytes: MAX_BYTES, allowedHosts: [new URL(s.workerUrl).hostname], allowInsecureHttp: true, signal });
+        const ms = Math.max(0, Math.round(this.now() - t0));
+        out.push(res.status === 200 ? stage('worker', 'pass', null, ms, { signed: false }) : stage('worker', 'fail', 'WORKER_UNREACHABLE', ms, { http: res.status }));
+      } catch {
+        if (!signal.aborted) out.push(stage('worker', 'fail', 'WORKER_UNREACHABLE', Math.max(0, Math.round(this.now() - t0))));
+      }
+      return finish();
+    }
     try {
       const t0 = this.now();
       let res: OutboundResponse;

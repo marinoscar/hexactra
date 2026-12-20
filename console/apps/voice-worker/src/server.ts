@@ -14,7 +14,8 @@ import { verifySignature } from './signing';
 export interface WorkerOptions {
   media: MediaAdapter;
   /** The shared key the console signs with (`voice.engine_livekit`). */
-  key: Buffer;
+  /** The signing key, or how to read it (#1593: it may appear after the start); null refuses every signed request. */
+  key: Buffer | (() => Buffer | null);
   logger?: Logger;
   transport?: Transport;
   /** How call audio is uploaded (E64.19); `fetch` by default. */
@@ -74,7 +75,8 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
 
     const body = await readBody(req);
     if (body === null) return send(res, 413, { code: 'too_large' });
-    if (!verifySignature(opts.key, req.headers, method, path, body)) {
+    const key = typeof opts.key === 'function' ? opts.key() : opts.key;
+    if (!key || !verifySignature(key, req.headers, method, path, body)) {
       logger.log('warn', 'request_refused', { reason: 'signature' });
       return send(res, 401, { code: 'unauthorized' });
     }
