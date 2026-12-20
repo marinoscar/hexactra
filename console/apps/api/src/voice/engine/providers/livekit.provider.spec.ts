@@ -461,7 +461,8 @@ describe('LiveKitCallEngineProvider.diagnose', () => {
     expect(summary(await r.provider().diagnose({ kind: 'none' }, live))).toEqual(['credential:fail:NOT_CONFIGURED', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);
     const noKey = r.provider();
     noKey.workerKeySource = () => '';
-    expect(summary(await noKey.diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:fail:WORKER_KEY_MISSING', 'worker:skipped:-', 'livekit:skipped:-']);
+    // Without a key the worker is still probed (its unsigned /health), so the report says it runs (#1593).
+    expect(summary(await noKey.diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:fail:WORKER_KEY_MISSING', 'worker:pass:-', 'livekit:skipped:-']);
     await r.close();
     r = await rig({ livekit: false });
     expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:fail:LIVEKIT_NOT_CONFIGURED', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);

@@ -145,7 +145,7 @@ export function workerDialViolations(files: Record<string, string>): string[] {
     if (/\bcreateSipParticipant\s*\(/.test(s) && rel !== 'livekit/livekit-media.ts') out.push(`worker ${rel}: places a SIP call outside the LiveKit adapter's dial`);
   }
   const server = files['server.ts'] ?? '';
-  const sig = server.indexOf('verifySignature(opts.key');
+  const sig = server.indexOf('if (!key || !verifySignature(key,');
   const route = server.indexOf("method === 'POST' && path === '/calls'");
   const parse = server.indexOf('startCallSchema.safeParse(json)');
   const start = server.indexOf('new CallSession(');

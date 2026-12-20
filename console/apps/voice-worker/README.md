@@ -60,7 +60,7 @@ never crosses the wire.
 
 | Variable | What |
 |---|---|
-| `HEXACTRA_VOICE_WORKER_KEY` | The key the console signs with (at least 16 characters); the deploy generates it for the API and the worker. Without it the worker stays up and refuses every request. |
+| `HEXACTRA_VOICE_WORKER_KEY` | Optional: the key the console signs with (at least 16 characters). Normally unset: the console creates `worker.key` in the shared volume and the worker reads it from `HEXACTRA_VOICE_KEY_DIR` (default `/var/lib/hexactra-voice`, read-only), until it appears (#1593). Without a key the worker stays up and refuses every signed request. |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Optional fallback. Normally empty: the console sends the LiveKit project set on its Voice page with each call (`livekit` in `POST /calls`, #1591). |
 | `PORT` (8080), `HOST` (0.0.0.0) | Where it listens. Reach it only from the console's network. |
 | `VOICE_WORKER_MAX_CALLS` (4) | Calls at once. |
