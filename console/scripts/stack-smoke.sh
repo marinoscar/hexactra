@@ -33,8 +33,8 @@ if [ ! -f "$env_file" ]; then
   set_var HEXACTRA_FABRIC_OPERATOR_TOKEN "$(openssl rand -hex 32)"
   # The built-in secrets store's key (#711): `deploy` generates it; the local init profile asks for it, so set it here.
   set_var SECRETS_STORE_KEY "$(openssl rand -base64 32)"
-  set_var COMPOSE_PROFILES bundled-host,voice-worker
-  # The voice worker's key (E64, #1582): `deploy` generates it. No LiveKit project: the worker starts and refuses calls.
+  set_var COMPOSE_PROFILES bundled-host
+  # The voice worker's key (E64, #1582): `deploy` generates it. The worker always runs (#1591); with no LiveKit project it starts and waits.
   set_var HEXACTRA_VOICE_WORKER_KEY "$(openssl rand -hex 32)"
   set_var POSTGRES_HOST db
   # Blank, so init generates them with the CSPRNG.

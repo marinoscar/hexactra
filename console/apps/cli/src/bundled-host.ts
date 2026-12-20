@@ -49,7 +49,7 @@ export function readProfiles(envFile: string): string {
 
 /**
  * COMPOSE_PROFILES with the bundled host's profile on or off, keeping every
- * other profile (the voice worker's `voice-worker`, epic E64). An empty list is
+ * other profile (an older deployment's `voice-worker`, harmless since #1591). An empty list is
  * `none`, so the generator does not fill it again.
  */
 export function withBundledHost(current: string, on: boolean): string {

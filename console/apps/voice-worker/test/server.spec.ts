@@ -61,6 +61,34 @@ describe('the voice worker routes', () => {
     expect(h.media.dials).toBe(0);
   });
 
+  it('dials with the LiveKit project the console sent, even when its own environment has none (#1591)', async () => {
+    h.media.configured = false;
+    const project = { url: 'wss://example-project.livekit.cloud', apiKey: 'APIinvented0123', apiSecret: 'invented-secret-0123456789' };
+    expect((await h.post('/calls', { ...request(), livekit: project })).status).toBe(202);
+    await until(() => h.media.dials === 1);
+    expect(h.media.lastCall.request.livekit).toEqual(project);
+    // The project's secret is never logged.
+    expect(JSON.stringify(h.logger.lines)).not.toContain('invented-secret-0123456789');
+  });
+
+  it('refuses a LiveKit project with a malformed address', async () => {
+    const r = { ...request(), livekit: { url: 'ftp://x', apiKey: 'k', apiSecret: 's' } };
+    expect((await h.post('/calls', r)).status).toBe(400);
+    expect(h.media.dials).toBe(0);
+  });
+
+  it('/check asks LiveKit with the given project and answers a closed code, signed only (#1591)', async () => {
+    const project = { url: 'wss://example-project.livekit.cloud', apiKey: 'APIinvented0123', apiSecret: 'invented-secret-0123456789' };
+    expect((await h.post('/check', { livekit: project }, { key: 'another-key-0123456789' })).status).toBe(401);
+    expect(await h.post('/check', { livekit: project })).toEqual({ status: 200, body: { livekit: 'ok' } });
+    expect(h.media.checked).toEqual([project]);
+    h.media.checkResult = 'auth_refused';
+    expect(await h.post('/check', { livekit: project })).toEqual({ status: 200, body: { livekit: 'auth_refused' } });
+    expect((await h.post('/check', {})).status).toBe(400);
+    expect(h.media.dials).toBe(0);
+    expect(JSON.stringify(h.logger.lines)).not.toContain('invented-secret-0123456789');
+  });
+
   it('sends the events to the console in order, numbered from 1, with the per-call token', async () => {
     await h.post('/calls', request());
     await until(() => h.media.dials === 1);

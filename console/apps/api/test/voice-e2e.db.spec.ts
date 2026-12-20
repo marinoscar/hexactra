@@ -152,8 +152,14 @@ async function stack(o: StackOptions = {}) {
   const worker = W.createVoiceWorker({ media, key: Buffer.from(WORKER_KEY), logger });
   const workerUrl = await listen(worker.server);
   closers.push(() => worker.close());
-  const engine = new LiveKitCallEngineProvider(new PinnedOutboundHttp(), new StaticVoiceSettings({ [LIVEKIT_SETTING_KEYS.workerUrl]: workerUrl, [LIVEKIT_SETTING_KEYS.callbackUrl]: appUrl }), app.get(VoiceWorkerLink));
-  const voice = fakeVoiceDeps(app, undefined, { engine, telephony: new FakeTelephony('telnyx'), model: new FakeVoiceModel('openai'), keys: { engine: WORKER_KEY } });
+  const engine = new LiveKitCallEngineProvider(
+    new PinnedOutboundHttp(),
+    new StaticVoiceSettings({ [LIVEKIT_SETTING_KEYS.livekitUrl]: 'wss://example-project.livekit.cloud', [LIVEKIT_SETTING_KEYS.livekitApiKey]: 'APIinventedE2E', [LIVEKIT_SETTING_KEYS.workerUrl]: workerUrl, [LIVEKIT_SETTING_KEYS.callbackUrl]: appUrl }),
+    app.get(VoiceWorkerLink),
+  );
+  // The signing key comes from the deployment (#1591); the card's key is the LiveKit API secret.
+  engine.workerKeySource = () => WORKER_KEY;
+  const voice = fakeVoiceDeps(app, undefined, { engine, telephony: new FakeTelephony('telnyx'), model: new FakeVoiceModel('openai'), keys: { engine: 'livekit-secret-invented-e2e-0123456789' } });
   if (o.transferNumber) voice.setTransfer(o.transferNumber, 'transfer');
   const secrets = new FakeCallSecrets([{ label: LABEL, value: ACCOUNT, numbers: [MENU_NUMBER] }]);
   voice.deps.secrets = secrets;

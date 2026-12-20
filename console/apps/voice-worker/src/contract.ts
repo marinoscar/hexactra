@@ -83,9 +83,24 @@ export interface InCallToolDefinition {
 const text = (max: number) => z.string().max(max);
 const toolDefinition = z.object({ name: z.enum(IN_CALL_TOOL_NAMES), description: z.string().min(1).max(500), parameters: z.record(z.string(), z.unknown()) }).strict();
 
+/**
+ * The LiveKit project a call runs on (#1591): set on the console's Voice page and sent with each call, in the signed body, the same way
+ * as the voice model's key. Held in memory for that call only; never logged. Optional: without it the worker uses its own environment.
+ */
+export const LIVEKIT_URL = /^(wss?|https?):\/\/[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:\d{1,5})?\/?$/;
+export const livekitSchema = z.object({ url: z.string().regex(LIVEKIT_URL), apiKey: z.string().min(1).max(200), apiSecret: z.string().min(1).max(500) }).strict();
+export type LiveKitProject = z.output<typeof livekitSchema>;
+
+/** POST /check: does this LiveKit project answer? A read call only (it lists rooms); nothing is dialled. */
+export const checkSchema = z.object({ livekit: livekitSchema }).strict();
+/** The answer of /check: a closed list, never LiveKit's own text. */
+export const CHECK_RESULTS = ['ok', 'auth_refused', 'unreachable', 'bad_url', 'not_supported'] as const;
+export type CheckResult = (typeof CHECK_RESULTS)[number];
+
 export const startCallSchema = z
   .object({
     callId: z.string().regex(CALL_ID),
+    livekit: livekitSchema.optional(),
     brief: z
       .object({
         to: z.string().regex(E164),

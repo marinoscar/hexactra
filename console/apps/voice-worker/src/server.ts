@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { CallSession, DEFAULT_TIMINGS, type CallTimings } from './call';
 import { fetchTransport, type Transport } from './console-link';
-import { CALL_ID, hangupSchema, joinSchema, listenSchema, secretSchema, startCallSchema } from './contract';
+import { CALL_ID, checkSchema, hangupSchema, joinSchema, listenSchema, secretSchema, startCallSchema, type CheckResult } from './contract';
 import { JsonLogger, type Logger } from './log';
 import type { MediaAdapter } from './media';
 import { fetchRecordingTransport, type RecordingTransport } from './recording';
@@ -94,7 +94,8 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
       // One dial per POST: a call id is used once, ever.
       if (seen.has(r.callId)) return send(res, 409, { code: 'call_exists' });
       if (live() >= maxCalls) return send(res, 503, { code: 'busy' });
-      if (!opts.media.ready()) return send(res, 503, { code: 'not_configured' });
+      // The LiveKit project comes with the call (the Voice page, #1591) or from the worker's own environment.
+      if (!r.livekit && !opts.media.ready()) return send(res, 503, { code: 'not_configured' });
       seen.add(r.callId);
       if (seen.size > rememberIds) seen.delete(seen.values().next().value!);
       const call = new CallSession(r, opts.media, transport, logger, timings, opts.recordingTransport ?? fetchRecordingTransport);
@@ -104,6 +105,20 @@ export function createVoiceWorker(opts: WorkerOptions): VoiceWorker {
       void call.start();
       void call.whenDelivered().then(() => setTimeout(() => calls.delete(r.callId), keepEndedMs).unref());
       return;
+    }
+
+    if (method === 'POST' && path === '/check') {
+      const parsed = checkSchema.safeParse(json);
+      if (!parsed.success) return send(res, 400, { code: 'bad_request' });
+      if (!opts.media.check) return send(res, 200, { livekit: 'not_supported' });
+      let result: CheckResult;
+      try {
+        result = await opts.media.check(parsed.data.livekit);
+      } catch {
+        result = 'unreachable';
+      }
+      logger.log('info', 'livekit_checked', { result });
+      return send(res, 200, { livekit: result });
     }
 
     const m = /^\/calls\/([^/]+)\/(hangup|join|listen|secret)$/.exec(path);

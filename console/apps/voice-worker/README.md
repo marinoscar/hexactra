@@ -60,18 +60,19 @@ never crosses the wire.
 
 | Variable | What |
 |---|---|
-| `HEXACTRA_VOICE_WORKER_KEY` | The shared key (at least 16 characters). The console holds the same value as the service credential `voice.engine_livekit` (Administration → Voice, LiveKit's key). Required. |
-| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | The LiveKit project (`wss://<project>.livekit.cloud`). Without them the worker starts, reports `ready: false` and refuses calls. |
+| `HEXACTRA_VOICE_WORKER_KEY` | The key the console signs with (at least 16 characters); the deploy generates it for the API and the worker. Without it the worker stays up and refuses every request. |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Optional fallback. Normally empty: the console sends the LiveKit project set on its Voice page with each call (`livekit` in `POST /calls`, #1591). |
 | `PORT` (8080), `HOST` (0.0.0.0) | Where it listens. Reach it only from the console's network. |
 | `VOICE_WORKER_MAX_CALLS` (4) | Calls at once. |
 
-In the bundled stack the worker is the service `voice-worker` of `infra/compose/app.voice.compose.yml`, off until
-`voice-worker` is in `COMPOSE_PROFILES` (in `infra/compose/.env`, for example `bundled-host,voice-worker`); its variables are
-in `infra/compose/.env` (`hexactra deploy` generates `HEXACTRA_VOICE_WORKER_KEY`), and `hexactra deploy update` builds and
-starts it. It publishes no port.
+In the bundled stack the worker is the service `voice-worker` of `infra/compose/app.voice.compose.yml`. It always runs (no profile)
+and publishes no port; `hexactra deploy update` builds and starts it.
 
-The console's side: Administration → Voice, LiveKit: `Worker address` (for example `http://voice-worker:8080`) and, when the worker
-cannot reach the console at its default address, `Console address for the worker` (default `http://api:3000`); the events route is
+`POST /check` (signed, body `{ livekit: { url, apiKey, apiSecret } }`) lists rooms with that project and answers `ok`,
+`auth_refused`, `unreachable`, `bad_url` or `not_supported`; it dials nothing. The console's Voice diagnostics call it.
+
+The console's side: Administration → Voice, LiveKit: the LiveKit URL, API key and API secret; `Voice worker address (advanced)`
+(default `http://voice-worker:8080`) and `Console address for the worker (advanced)` (default `http://api:3000`); the events route is
 `/api/internal/voice-calls/v1/<call>/events`, which nginx keeps off the public side (`/api/internal/`).
 
 ## Commands

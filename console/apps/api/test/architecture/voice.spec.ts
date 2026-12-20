@@ -133,7 +133,8 @@ export function isolationViolations(files: { availability: string; snapshot: str
 
 // --- 6. the worker dials only for a brief from the console ---
 
-const WORKER_ROUTES = ["method === 'GET' && path === '/health'", "method === 'GET' && path === '/status'", "method === 'POST' && path === '/calls'"];
+// `/check` (#1591) is a read: it asks LiveKit to list rooms with the Voice page's project and never dials (checked below).
+const WORKER_ROUTES = ["method === 'GET' && path === '/health'", "method === 'GET' && path === '/status'", "method === 'POST' && path === '/calls'", "method === 'POST' && path === '/check'"];
 
 export function workerDialViolations(files: Record<string, string>): string[] {
   const out: string[] = [];
@@ -151,6 +152,10 @@ export function workerDialViolations(files: Record<string, string>): string[] {
   if (!(sig >= 0 && route > sig && parse > route && start > parse)) out.push('worker server.ts: a call starts only after the signature check, on POST /calls, from a parsed brief');
   const routes = [...server.matchAll(/method === '(?:GET|POST)' && path === '[^']+'/g)].map((m) => m[0]);
   if (JSON.stringify(routes) !== JSON.stringify(WORKER_ROUTES)) out.push(`worker server.ts: the routes changed (${routes.join(', ')}); a new entry that could dial is a decision, not a change`);
+  const checkAt = server.indexOf("method === 'POST' && path === '/check'");
+  const checkEnd = checkAt >= 0 ? server.indexOf('const m = /^', checkAt) : -1;
+  const check = checkAt >= 0 && checkEnd > checkAt ? server.slice(checkAt, checkEnd) : '';
+  if (checkAt >= 0 && (!check || /CallSession|\.dial\s*\(/.test(check) || !/media\.check\(/.test(check))) out.push('worker server.ts: /check only asks the adapter to check LiveKit; it never starts or dials a call');
   if (!/\/\^\\\/calls\\\/\(\[\^\/\]\+\)\\\/\(hangup\|join\|listen\|secret\)\$\//.test(server)) out.push('worker server.ts: the per-call routes changed (hangup, join, listen, secret only)');
   const sip = files['livekit/livekit-media.ts'] ?? '';
   const calls = [...sip.matchAll(/\bdialOne\(([^,)]+),/g)].map((m) => m[1]!.trim());
@@ -295,6 +300,7 @@ describe('phone calls: the epic rules (E64.23)', () => {
       expect(workerDialViolations({ ...f, 'server.ts': server.replace('(hangup|join|listen|secret)', '(hangup|join|listen|secret|redial)') })).toHaveLength(1);
       expect(workerDialViolations({ ...f, 'livekit/livekit-media.ts': f['livekit/livekit-media.ts']!.replace('await dialOne(number, OWNER', 'await dialOne(req.to, OWNER') })).toHaveLength(1);
       expect(workerDialViolations({ ...f, 'call.ts': f['call.ts']!.replace('number !== this.req.brief.transferNumber', 'false') })).toHaveLength(1);
+      expect(workerDialViolations({ ...f, 'server.ts': server.replace('result = await opts.media.check(parsed.data.livekit);', 'result = await opts.media.check(parsed.data.livekit);\n        void new CallSession(json as never, opts.media, transport, logger, timings).start();') }).length).toBeGreaterThan(0);
       expect(workerDialViolations({ ...f, 'console-link.ts': f['console-link.ts'] + '\nawait sip.createSipParticipant("", n, room, {});' })).toHaveLength(1);
     });
   });
