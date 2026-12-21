@@ -19,11 +19,20 @@ export const chatTitle = (chat: Pick<Chat, 'title'> | null | undefined): string 
 export const CHAT_MESSAGE_MAX = 8000;
 
 /** What the new-chat screen offers to start from. */
-export const EXAMPLE_PROMPTS = [
-  'Find the cheapest direct flight from San José to Lisbon in March and tell me the dates.',
-  'Check when my next electricity bill is due and how much it is.',
-  'Compare three well-reviewed travel strollers under $150 and summarise the differences.',
-] as const;
+export interface ExamplePrompt {
+  /** The category over the card ("Flights"). */
+  label: string;
+  /** What the card says, short enough for two lines at 210 px. */
+  short: string;
+  /** What a tap puts in the field. */
+  prompt: string;
+}
+
+export const EXAMPLE_PROMPTS: readonly ExamplePrompt[] = [
+  { label: 'Flights', short: 'Cheapest direct flight, San José to Lisbon in March', prompt: 'Find the cheapest direct flight from San José to Lisbon in March and tell me the dates.' },
+  { label: 'Bills', short: 'When is my next electricity bill due, and how much?', prompt: 'Check when my next electricity bill is due and how much it is.' },
+  { label: 'Shopping', short: 'Compare three travel strollers under $150', prompt: 'Compare three well-reviewed travel strollers under $150 and summarise the differences.' },
+];
 
 /**
  * The thread after new messages arrive: one row per `seq`, oldest first. The

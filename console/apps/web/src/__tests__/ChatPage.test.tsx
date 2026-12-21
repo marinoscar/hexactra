@@ -29,6 +29,8 @@ const shell = vi.hoisted(() => ({ mainVariant: vi.fn() }));
 vi.mock('@marinoscar/platform-web/shell/headless', async (original) => ({ ...(await original<object>()), useShellMainVariant: shell.mainVariant }));
 
 import { ChatPage } from '../pages/ChatPage';
+import { hasCustomChatSettings, hasCustomChoice, hasCustomRunChoice } from '../components/ChatOptions';
+import { EXAMPLE_PROMPTS } from '../components/chatThread';
 import type { Chat, ChatDetail, ChatListItem, ChatMessage } from '../types/chat';
 import { ConfirmProvider, ToastHost, dismissToast } from '../ui';
 import { mockViewport } from './matchMedia';
@@ -281,18 +283,21 @@ describe('the layout (#1098)', () => {
   });
 });
 
-describe('the composer options (#713)', () => {
+describe('the composer options (#713, #1603)', () => {
   const HOST_ID = '77777777-7777-4777-8777-777777777777';
   const HOSTS = [{ id: HOST_ID, name: 'home-pc', version: '1', online: true, browserConnected: true, onDemand: false, draining: false, viewerUrl: null, mode: 'unattended', desktop: true, profiles: [], lastSeen: '2026-11-17T10:00:00Z' }];
+  const plus = () => screen.findByRole('button', { name: /^Chat options/ });
   const openOptions = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Chat options' }));
-    return screen.findByRole('list', { name: 'Chat options' });
+    fireEvent.click(await plus());
+    return screen.findByRole('menu', { name: 'Chat options' });
   };
+  const form = () => screen.getByRole('form', { name: 'Send a message' });
 
   it('/ is the new-chat screen: chat is the home', async () => {
     mount({ entry: '/' });
     expect(await screen.findByRole('heading', { name: 'What should I do?' })).toBeInTheDocument();
     expect(composer()).toBeInTheDocument();
+    expect(composer()).toHaveAttribute('placeholder', 'Ask Hexactra');
     expect(screen.getByRole('navigation', { name: 'Chats' })).toBeInTheDocument();
   });
 
@@ -303,26 +308,47 @@ describe('the composer options (#713)', () => {
     expect(screen.queryByRole('link', { name: 'Back to chats' })).not.toBeInTheDocument();
   });
 
-  it('shows the policy and the machine as chips, and saves a policy picked from "+" on the open chat', async () => {
+  it('is one pill: "+", the field and Send, with no chips and no attach button of its own', async () => {
+    mount();
+    await within(thread()).findByText('Which showing?');
+    const buttons = within(form()).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(buttons).toEqual(['Chat options', 'Send']);
+    expect(within(form()).getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Agent policy:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Machine:/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chat-options-dot')).not.toBeInTheDocument();
+  });
+
+  it('shows the policy and the machine as values in the "+" menu, and saves a policy picked there on the open chat', async () => {
     const host = mount();
     await within(thread()).findByText('Which showing?');
-    expect(await screen.findByRole('button', { name: 'Agent policy: Default (Balanced)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Machine: Any machine' })).toBeInTheDocument();
-    const options = await openOptions();
-    fireEvent.click(within(options).getByRole('button', { name: /Agent policy/ }));
+    let options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^Agent policy\s*Balanced/ })).toBeInTheDocument();
+    expect(within(options).getByRole('menuitem', { name: /^Machine\s*Any$/ })).toBeInTheDocument();
+    // At the defaults there is nothing to go back to.
+    expect(within(options).queryByRole('menuitem', { name: 'Back to defaults' })).not.toBeInTheDocument();
+    fireEvent.click(within(options).getByRole('menuitem', { name: /Agent policy/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Thorough' }));
     await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toEqual({ policyId: 'builtin:thorough' }));
-    expect(await screen.findByRole('button', { name: 'Agent policy: Thorough' })).toBeInTheDocument();
+    // Not the default now: the dot shows, the button says so, and the menu marks the row.
+    expect(await screen.findByRole('button', { name: 'Chat options, some settings are not the default' })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-options-dot')).toBeInTheDocument();
+    options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^Agent policy\s*Thorough, not the default/ })).toBeInTheDocument();
   });
 
   it('keeps a new chat\'s machine and policy and sends them with the request that creates it', async () => {
     const host = mount({ entry: '/chat/new', responses: { 'GET /fleet/hosts': HOSTS } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Machine: Any machine' }));
+    fireEvent.click(within(await openOptions()).getByRole('menuitem', { name: /Machine/ }));
     fireEvent.click(await screen.findByRole('button', { name: /home-pc/ }));
     expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: 'Machine: home-pc' })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: /Agent policy:/ }));
+    let options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^Machine\s*home-pc, not the default/ })).toBeInTheDocument();
+    fireEvent.click(within(options).getByRole('menuitem', { name: /Agent policy/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Economy' }));
+    options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^Agent policy\s*Economy, not the default/ })).toBeInTheDocument();
+    fireEvent.keyDown(options, { key: 'Escape' });
 
     type('Find a stroller');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -330,21 +356,108 @@ describe('the composer options (#713)', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(`/chat/${NEW_ID}`));
   });
 
+  it('"Back to defaults" puts the policy and the machine back in one change on an open chat', async () => {
+    const host = mount({ responses: { [`GET /chats/${CHAT_ID}`]: detail({ policyId: 'builtin:thorough', hostId: HOST_ID, hostFallback: false }), 'GET /fleet/hosts': HOSTS } });
+    await within(thread()).findByText('Which showing?');
+    expect(await screen.findByRole('button', { name: 'Chat options, some settings are not the default' })).toBeInTheDocument();
+    fireEvent.click(within(await openOptions()).getByRole('menuitem', { name: 'Back to defaults' }));
+    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)).toHaveLength(1));
+    expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]!.body).toEqual({ policyId: null, hostId: null, hostFallback: true });
+    expect(await screen.findByRole('button', { name: 'Chat options' })).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-options-dot')).not.toBeInTheDocument();
+  });
+
+  it('"Back to defaults" on a new chat leaves nothing to send with the request that creates it', async () => {
+    const host = mount({ entry: '/chat/new', responses: { 'GET /fleet/hosts': HOSTS } });
+    fireEvent.click(within(await openOptions()).getByRole('menuitem', { name: /Machine/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /home-pc/ }));
+    expect(await screen.findByTestId('chat-options-dot')).toBeInTheDocument();
+    fireEvent.click(within(await openOptions()).getByRole('menuitem', { name: 'Back to defaults' }));
+    await waitFor(() => expect(screen.queryByTestId('chat-options-dot')).not.toBeInTheDocument());
+    type('Find a stroller');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent(host, 'POST', '/chats')[0]?.body).toEqual({}));
+  });
+
+  it('a setting of "All chat settings" that is not a new chat\'s lights the dot and marks that row, with no "Back to defaults"', async () => {
+    mount({ responses: { [`GET /chats/${CHAT_ID}`]: detail({ recordVideo: true }) } });
+    await within(thread()).findByText('Which showing?');
+    expect(await screen.findByRole('button', { name: 'Chat options, some settings are not the default' })).toBeInTheDocument();
+    const options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^All chat settings\s*, some are not the default/ })).toBeInTheDocument();
+    expect(within(options).queryByRole('menuitem', { name: 'Back to defaults' })).not.toBeInTheDocument();
+  });
+
   it('opens every setting of an open chat from "+"', async () => {
     mount();
     await within(thread()).findByText('Which showing?');
     const options = await openOptions();
-    fireEvent.click(within(options).getByRole('button', { name: /All chat settings/ }));
+    fireEvent.click(within(options).getByRole('menuitem', { name: /All chat settings/ }));
     expect(await screen.findByRole('dialog', { name: 'Chat settings' })).toBeInTheDocument();
   });
 
   it('on a new chat, "All chat settings" creates the chat and opens its settings', async () => {
     const host = mount({ entry: '/chat/new' });
     const options = await openOptions();
-    fireEvent.click(within(options).getByRole('button', { name: /All chat settings/ }));
+    fireEvent.click(within(options).getByRole('menuitem', { name: /All chat settings/ }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(`/chat/${NEW_ID}`));
     expect(sent(host, 'POST', '/chats')[0]?.body).toEqual({});
     expect(await screen.findByRole('dialog', { name: 'Chat settings' })).toBeInTheDocument();
+  });
+
+  it('Escape closes the menu and gives the focus back to "+"', async () => {
+    mount();
+    await within(thread()).findByText('Which showing?');
+    const button = await plus();
+    button.focus();
+    const options = await openOptions();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(options, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu', { name: 'Chat options' })).not.toBeInTheDocument());
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+});
+
+describe('the dot on "+" (#1603)', () => {
+  const plain = { allowedDomains: [], confirmRiskyActions: true };
+  it('is on for a chosen policy or machine, and for a setting a new chat does not have', () => {
+    expect(hasCustomChoice({ policyId: null, hostId: null })).toBe(false);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, plain)).toBe(false);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, { ...plain, recordVideo: false, useSavedCards: false })).toBe(false);
+    expect(hasCustomChoice({ policyId: 'builtin:thorough', hostId: null })).toBe(true);
+    expect(hasCustomChoice({ policyId: null, hostId: 'h1' })).toBe(true);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, { ...plain, allowedDomains: ['shop.example.test'] })).toBe(true);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, { ...plain, confirmRiskyActions: false })).toBe(true);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, { ...plain, recordVideo: true })).toBe(true);
+    expect(hasCustomChoice({ policyId: null, hostId: null }, { ...plain, useSavedCards: true })).toBe(true);
+  });
+
+  it('"All chat settings" alone never offers "Back to defaults": only the policy and the machine do', () => {
+    expect(hasCustomRunChoice({ policyId: null, hostId: null })).toBe(false);
+    expect(hasCustomRunChoice({ policyId: 'p', hostId: null })).toBe(true);
+    expect(hasCustomChatSettings({ ...plain, recordVideo: true })).toBe(true);
+    expect(hasCustomChatSettings(null)).toBe(false);
+  });
+});
+
+describe('the examples above the composer (#1603)', () => {
+  it('sit just above the pill on a new chat and go once something is typed', async () => {
+    mount({ entry: '/chat/new', width: 390 });
+    const examples = await screen.findByRole('group', { name: 'Examples' });
+    expect(within(examples).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(EXAMPLE_PROMPTS.map((e) => `${e.label}: ${e.short}`));
+    // Docked with the composer, not in the hero.
+    expect(examples.nextElementSibling).toContainElement(screen.getByRole('form', { name: 'Send a message' }));
+    fireEvent.click(within(examples).getByRole('button', { name: /^Flights/ }));
+    expect(composer()).toHaveValue(EXAMPLE_PROMPTS[0]!.prompt);
+    expect(screen.queryByRole('group', { name: 'Examples' })).not.toBeInTheDocument();
+    type('');
+    expect(await screen.findByRole('group', { name: 'Examples' })).toBeInTheDocument();
+  });
+
+  it('are not offered in an open chat', async () => {
+    mount();
+    await within(thread()).findByText('Which showing?');
+    expect(screen.queryByRole('group', { name: 'Examples' })).not.toBeInTheDocument();
   });
 });
 
@@ -396,7 +509,7 @@ describe('the chat menu', () => {
     expect(await screen.findByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   });
 
-  it('opens an archived chat read-only, with chips that cannot be tapped', async () => {
+  it('opens an archived chat read-only, with suggested answers that cannot be tapped', async () => {
     mount({ responses: { [`GET /chats/${CHAT_ID}`]: detail({ status: 'archived' }) } });
     expect(await screen.findByText('This chat is archived. It is read-only.')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Suggested answers' })).queryByRole('button')).not.toBeInTheDocument();

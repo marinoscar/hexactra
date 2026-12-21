@@ -15,18 +15,20 @@ export interface ChatComposerProps {
   enterSends: boolean;
   /** Put the cursor in the field when the composer appears (a desktop; never a phone, where it would open the keyboard). */
   autoFocus?: boolean;
-  /** The chat's options (#713), drawn in the toolbar under the field, left of Send: the "+" button and the chips of the policy and the machine. */
+  /** The chat's "+" (#713, #1603): one button, drawn left of the field. Its menu holds attach, the policy, the machine and the settings. */
   options?: ReactNode;
-  /** The attach button (E57.6, #1140), drawn first in the toolbar. Absent: the composer has none. */
-  attach?: ReactNode;
-  /** The files being attached (their uploads and the stored ones), drawn above the field. */
+  /** The files being attached (their uploads and the stored ones): the tray, drawn inside the pill above the text. */
   attachments?: ReactNode;
   /** Sending waits (a file is still uploading): Send is off and says why. */
   sendBlocked?: string | null;
 }
 
-/** The message field, its options and its send button. Stays usable while the agent works. */
-export function ChatComposer({ value, onChange, onSend, busy = false, placeholder = 'Message', enterSends, autoFocus = false, options, attach, attachments, sendBlocked = null }: ChatComposerProps) {
+/**
+ * The message composer (#1603): one pill holding the "+", the field and Send, at every width. The field grows upward with the text
+ * (up to eight lines); "+" and Send stay on its last line. Attached files sit in a tray inside the pill, above the text. Stays usable
+ * while the agent works.
+ */
+export function ChatComposer({ value, onChange, onSend, busy = false, placeholder = 'Message', enterSends, autoFocus = false, options, attachments, sendBlocked = null }: ChatComposerProps) {
   const input = useRef<HTMLTextAreaElement | null>(null);
   const canSend = value.trim().length > 0 && !busy && !sendBlocked;
 
@@ -52,30 +54,27 @@ export function ChatComposer({ value, onChange, onSend, busy = false, placeholde
         e.preventDefault();
         if (canSend) onSend();
       }}
-      // A card with a modest corner, not a pill: a pill's corners cut into the first and last line of a long message.
-      sx={{ display: 'flex', flexDirection: 'column', px: 1, pt: 0.5, pb: 0.75, borderRadius: '18px', bgcolor: 'background.paper', boxShadow: 'none', transition: 'border-color 120ms', '&:focus-within': { borderColor: 'primary.main' } }}
+      // A pill: the 28 px corner stays as the field grows. The buttons sit on the last line, so the corners never cut into the text.
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: '7px', borderRadius: '28px', bgcolor: 'background.paper', backgroundImage: 'none', boxShadow: 'none', transition: 'border-color 120ms', '&:focus-within': { borderColor: 'primary.main' } }}
     >
-      {attachments && <Box sx={{ px: 0.5, pt: 0.5 }}>{attachments}</Box>}
-      <InputBase
-        inputRef={input}
-        multiline
-        maxRows={8}
-        fullWidth
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        inputProps={{ 'aria-label': 'Message', maxLength: CHAT_MESSAGE_MAX, enterKeyHint: enterSends ? 'send' : 'enter' }}
-        // 16 px on a phone: a smaller field makes iOS zoom the page on focus.
-        sx={{ px: 1, py: 1, fontSize: { xs: 16, sm: 'inherit' } }}
-      />
-      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minHeight: 44 }}>
-        {attach}
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flex: 1, minWidth: 0, overflow: 'hidden' }} role="group" aria-label="Chat options">
-          {options}
-        </Stack>
+      {attachments}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end', minWidth: 0 }}>
+        {options}
+        <InputBase
+          inputRef={input}
+          multiline
+          maxRows={8}
+          fullWidth
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          inputProps={{ 'aria-label': 'Message', maxLength: CHAT_MESSAGE_MAX, enterKeyHint: enterSends ? 'send' : 'enter' }}
+          // 16 px on a phone: a smaller field makes iOS zoom the page on focus. 40 px tall when empty, like the buttons beside it.
+          sx={{ flex: 1, minWidth: 0, minHeight: 40, px: 0.5, py: '9px', fontSize: { xs: 16, sm: 'inherit' }, lineHeight: 1.4, '& textarea': { py: 0, scrollbarWidth: 'thin', scrollbarColor: (t) => `${t.palette.divider} transparent` } }}
+        />
         <Tooltip title={sendBlocked ?? 'Send'}>
-          <Box component="span">
+          <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
             <IconButton
               type="submit"
               aria-label="Send"
@@ -87,6 +86,7 @@ export function ChatComposer({ value, onChange, onSend, busy = false, placeholde
                 color: 'primary.contrastText',
                 '&:hover': { bgcolor: 'primary.dark' },
                 '&.Mui-disabled': { bgcolor: 'action.disabledBackground', color: 'action.disabled' },
+                '&::before': { content: '""', position: 'absolute', inset: -2 },
               }}
             >
               <ArrowUpwardIcon />

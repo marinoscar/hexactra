@@ -38,7 +38,7 @@ The file tools are offered to every run and chat of yours while agent files are 
 
 Add the file first, then name it:
 
-- **In a chat**: the paperclip in the composer (or drop the file on it).
+- **In a chat**: the composer's **+** → **Files** (**Camera** or **Photos** on a phone, **Attach a file** on a larger screen), or drop the file on the composer.
 - **Starting a run**: **New run**, "Files for the agent"; `hexactra runs start "<goal>" --file ./invoice.pdf`.
 - **A task with a file parameter**: **Choose a file** when you run it; `hexactra tasks run <task> --param Invoice=@./invoice.pdf`.
 - **On the Files page**: **Add file** (or drop files on the page), then tell the agent its handle (`file_ab12cd34ef`) or its name in a chat.
@@ -551,7 +551,7 @@ The owner hands the agent a file of their own ("upload this to the portal") in t
 
 | Where | How | What carries it |
 |---|---|---|
-| A chat message | The paperclip in the composer (or a drop on it): the file is uploaded, then attached to the message when it is sent | `POST /api/chats/{id}/messages` `{ text, fileIds }`; the table `chat_message_files (message_id, file_id)` |
+| A chat message | The composer's **+** → **Files**, **Camera** or **Photos** (or a drop on it): the file is uploaded, then attached to the message when it is sent | `POST /api/chats/{id}/messages` `{ text, fileIds }`; the table `chat_message_files (message_id, file_id)` |
 | Starting a run | **New run**, "Files for the agent"; `hexactra runs start <goal> --file <path>`; `hexactra tasks run <task> --file <path>` | `POST /api/runs` and `POST /api/tasks/{id}/runs` `{ …, fileIds }` |
 | A task's `file` parameter | The run dialog and the missing-values form show **Choose a file**; `hexactra tasks run <task> --param Invoice=@./invoice.pdf` uploads first | `inputs: { invoice: <file id or handle> }` |
 
