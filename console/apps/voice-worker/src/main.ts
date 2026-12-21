@@ -6,11 +6,13 @@
 //                               project set on its Voice page with each call (#1591), and these stay empty.
 //   PORT (8080), HOST (0.0.0.0), VOICE_WORKER_MAX_CALLS (4)
 import { JsonLogger } from './log';
-import { LiveKitMedia } from './livekit/livekit-media';
+import { ensureAgentsLogger, LiveKitMedia } from './livekit/livekit-media';
 import { createVoiceWorker } from './server';
 import { workerKeySource } from './worker-key';
 
 const logger = new JsonLogger();
+// The agents library's logger, before any call builds a session (#1605).
+ensureAgentsLogger();
 // From the environment, or from the key file the console creates in the shared volume (#1593): nothing to set by hand.
 const key = workerKeySource(process.env);
 if (!key()) logger.log('warn', 'worker_key_waiting', {});
