@@ -28,7 +28,7 @@
 //      a listener (subscribe-only, publishes nothing) are never mixed in: only the callee's track and the agent's own.
 import { randomUUID } from 'node:crypto';
 import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
-import { llm, voice } from '@livekit/agents';
+import { initializeLogger, llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
 import { AccessToken, RoomServiceClient, ServerError, SipCallError, SipClient } from 'livekit-server-sdk';
 
@@ -87,6 +87,28 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
       timer = setTimeout(() => reject(new Error('timeout')), ms);
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The agents library keeps a global logger that must exist before an AgentSession is built (#1605: without it every call failed at
+ * `voice_model` with "logger not initialized"). Silent: its lines could carry what was said or a model's message, and the worker logs
+ * only its own facts (closed words and codes). Idempotent.
+ */
+let agentsLoggerReady = false;
+export function ensureAgentsLogger(): void {
+  if (agentsLoggerReady) return;
+  initializeLogger({ pretty: false, level: 'silent' });
+  agentsLoggerReady = true;
+}
+
+/** What kind of error stopped the voice model session (#1605): a closed word, never the message. */
+export function voiceModelErrorKind(e: unknown): 'logger' | 'auth' | 'network' | 'timeout' | 'other' {
+  const text = e instanceof Error ? e.message : String(e);
+  if (/logger not initialized/i.test(text)) return 'logger';
+  if (/\b401\b|\b403\b|unauthori[sz]ed|invalid api key|incorrect api key/i.test(text)) return 'auth';
+  if (/timed? ?out/i.test(text)) return 'timeout';
+  if (/connection|network|ECONN|ENOTFOUND|socket/i.test(text)) return 'network';
+  return 'other';
 }
 
 /** How a failed dial ended, from its SIP status. */
@@ -168,6 +190,7 @@ export class LiveKitMedia implements MediaAdapter {
       await room.connect(cfg.url, await token.toJwt(), { autoSubscribe: true, dynacast: false });
 
       stage = 'voice_model';
+      ensureAgentsLogger();
       const delegation = req.model.options?.delegation;
       const responsesModel = req.model.options?.responsesModel;
       const model = new openai.realtime.GPTLiveModel({
@@ -204,7 +227,7 @@ export class LiveKitMedia implements MediaAdapter {
       // `room` is the CommonJS build of rtc-node; the agents package names the ES module build of the same class.
       await session.start({ agent, room: room as never, record: false });
     } catch (e) {
-      this.logger.log('error', 'livekit_setup_failed', { stage, ...(stage === 'livekit_join' ? { kind: joinErrorKind(e) } : {}), ...errorFacts(e) });
+      this.logger.log('error', 'livekit_setup_failed', { stage, ...(stage === 'livekit_join' ? { kind: joinErrorKind(e) } : stage === 'voice_model' ? { kind: voiceModelErrorKind(e) } : {}), ...errorFacts(e) });
       await rooms.deleteRoom(roomName).catch(() => undefined);
       throw new DialError(true, 'failed', { failure: stage });
     }
