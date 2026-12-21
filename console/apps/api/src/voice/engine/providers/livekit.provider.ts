@@ -101,6 +101,8 @@ export const LIVEKIT_DIAGNOSTIC_CODES = [
   'WORKER_OUTDATED',
   'LIVEKIT_KEY_REFUSED',
   'LIVEKIT_UNREACHABLE',
+  'LIVEKIT_JOIN_FAILED',
+  'WORKER_NO_CERTIFICATES',
 ] as const;
 type DiagnosticCode = (typeof LIVEKIT_DIAGNOSTIC_CODES)[number];
 
@@ -466,9 +468,10 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
    *   worker_key  the deployment gave the console the worker signing key
    *   worker      the worker answers a signed `GET /status` at its address (and accepts the key)
    *   livekit     the worker reaches LiveKit with the page's project (`POST /check`: it lists rooms; nothing is dialled)
+   *   livekit_join the worker joins a short test room, as a call's agent does (#1600: the API can answer while joining fails)
    */
   async diagnose(auth: VoiceAuth, signal: AbortSignal): Promise<DiagnosticStage[]> {
-    const ids = ['credential', 'settings', 'worker_key', 'worker', 'livekit'] as const;
+    const ids = ['credential', 'settings', 'worker_key', 'worker', 'livekit', 'livekit_join'] as const;
     const out: DiagnosticStage[] = [];
     const finish = () => [...out, ...ids.slice(out.length).map(skipped)];
     const s = await this.settings();
@@ -537,7 +540,9 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         result = null;
       }
       if (check.status !== 200) out.push(stage('livekit', 'fail', 'WORKER_UNREACHABLE', ms1, { http: check.status }));
-      else if (result === 'ok') out.push(stage('livekit', 'pass', null, ms1));
+      else if (result === 'ok') out.push(stage('livekit', 'pass', null, ms1), stage('livekit_join', 'pass', null, ms1));
+      else if (result === 'join_failed') out.push(stage('livekit', 'pass', null, ms1), stage('livekit_join', 'fail', 'LIVEKIT_JOIN_FAILED', ms1));
+      else if (result === 'no_certificates') out.push(stage('livekit', 'pass', null, ms1), stage('livekit_join', 'fail', 'WORKER_NO_CERTIFICATES', ms1));
       else if (result === 'auth_refused') out.push(stage('livekit', 'fail', 'LIVEKIT_KEY_REFUSED', ms1));
       else if (result === 'bad_url') out.push(stage('livekit', 'fail', 'LIVEKIT_NOT_CONFIGURED', ms1));
       else if (result === 'not_supported') out.push(stage('livekit', 'fail', 'WORKER_OUTDATED', ms1));

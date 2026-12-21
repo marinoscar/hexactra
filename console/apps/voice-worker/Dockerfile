@@ -32,6 +32,9 @@ RUN npm run build --workspace=@hexactra/voice-worker
 
 FROM base AS production
 ENV NODE_ENV=production
+# The system root certificates (#1600): node:24-slim has none, and @livekit/rtc-node's native core reads them to open its TLS
+# connection to LiveKit (Node's own HTTP calls use Node's bundled roots, which is why only joining a room failed).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/apps/voice-worker/dist ./apps/voice-worker/dist
 COPY apps/voice-worker/package.json ./apps/voice-worker/

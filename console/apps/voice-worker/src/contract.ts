@@ -108,7 +108,9 @@ export type LiveKitProject = z.output<typeof livekitSchema>;
 /** POST /check: does this LiveKit project answer? A read call only (it lists rooms); nothing is dialled. */
 export const checkSchema = z.object({ livekit: livekitSchema }).strict();
 /** The answer of /check: a closed list, never LiveKit's own text. */
-export const CHECK_RESULTS = ['ok', 'auth_refused', 'unreachable', 'bad_url', 'not_supported'] as const;
+// `ok`: LiveKit answered AND a short test room was joined (#1600). `join_failed`: the API answered but joining a room failed;
+// `no_certificates`: it failed because the worker has no system root certificates (an outdated worker image).
+export const CHECK_RESULTS = ['ok', 'auth_refused', 'unreachable', 'bad_url', 'not_supported', 'join_failed', 'no_certificates'] as const;
 export type CheckResult = (typeof CHECK_RESULTS)[number];
 
 export const startCallSchema = z

@@ -367,7 +367,7 @@ words below are the ones the diagnostics panel prints (from `packages/shared/dia
 | `AI_MODEL_NOT_REACHABLE` (shown as `VOICE_MODEL_NOT_REACHABLE`) | The model set for calls is not enabled, not reachable with the paying key, or does not exist | Pick another in the OpenAI card's **Model** |
 | `NETWORK`, `TIMEOUT`, `UNAVAILABLE` | OpenAI could not be reached or answered with an error | Try again in a few minutes |
 
-### LiveKit and the worker (stages `credential`, `settings`, `worker_key`, `worker`, `livekit`)
+### LiveKit and the worker (stages `credential`, `settings`, `worker_key`, `worker`, `livekit`, `livekit_join`)
 
 Every fix is on the Voice page or a console update; none is in `.env`.
 
@@ -381,6 +381,8 @@ Every fix is on the Voice page or a console update; none is in `.env`.
 | `livekit` `LIVEKIT_KEY_REFUSED` | LiveKit refused the API key and secret | Enter a key and its secret from the same LiveKit API key, and that project's URL |
 | `livekit` `LIVEKIT_UNREACHABLE` | The worker could not reach LiveKit | Check the URL as LiveKit shows it; try again later |
 | `livekit` `WORKER_OUTDATED` | The worker is older than the console | `hexactra deploy update` |
+| `livekit_join` `LIVEKIT_JOIN_FAILED` | LiveKit's API answered, but the worker could not join a test room as a call does | Check the URL is the project's `wss://` address and the server may open outbound TCP 443 and UDP to LiveKit |
+| `livekit_join` `WORKER_NO_CERTIFICATES` | The worker image has no system root certificates (images before #1600), so its LiveKit connection fails | `hexactra deploy update` |
 
 A run that only places calls opens no browser: like a run with connected accounts, it opens one only when the agent first uses a
 browser tool (#1597).

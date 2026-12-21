@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-123 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+125 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -254,6 +254,8 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `WORKER_KEY_MISSING` | The console has no voice worker key | The console could not create the key it signs voice worker requests with. It keeps it in the private volume it shares with the worker: update the console (hexactra deploy update) so that volume is mounted. Nothing is entered by hand. | Your administrator | Administration |
 | `WORKER_KEY_REFUSED` | The voice worker refused the console's key | The voice worker holds another key than the console, usually because only one of them was restarted after an update. Update the console again (hexactra deploy update) so both restart and read the same key. | Your administrator | Administration |
 | `WORKER_OUTDATED` | The voice worker is older than the console | The voice worker does not know the LiveKit check yet. Update the console (hexactra deploy update) so the worker is rebuilt with it. | Your administrator | Administration |
+| `LIVEKIT_JOIN_FAILED` | The voice worker could not join a LiveKit room | LiveKit's API answered, but the voice worker could not join a test room the way a call does. Check that the LiveKit URL is the project's wss:// address and that the server can open outbound connections to LiveKit (TCP 443 and UDP); then run the test again. | Your administrator | Administration |
+| `WORKER_NO_CERTIFICATES` | The voice worker has no root certificates | The voice worker cannot open a secure connection to LiveKit because its image has no system root certificates. Update Hexactra (hexactra deploy update) so the voice worker runs the current image, then run the test again. | Your administrator | Administration |
 | `LIVEKIT_KEY_REFUSED` | LiveKit refused the API key or secret | LiveKit answered and refused the API key and secret on the LiveKit card. Check that the API key and the API secret are from the same key in your LiveKit project (create a new one if the secret was lost or shown to someone), and that the URL is that project's. | Your administrator | Administration |
 | `LIVEKIT_UNREACHABLE` | LiveKit did not answer | The voice worker could not reach LiveKit at the URL on the LiveKit card. Check the URL (wss://<project>.livekit.cloud, as LiveKit shows it) and that the server can reach the internet; try again in a few minutes. | Your administrator | Administration |
 

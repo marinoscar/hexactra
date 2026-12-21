@@ -26,6 +26,7 @@
 //      sink. The worker records itself, NOT through LiveKit Egress: Egress uploads to a cloud bucket with its own storage credentials,
 //      and call audio must reach the console only by the call's short-lived recording handle. The owner's leg (Join) and
 //      a listener (subscribe-only, publishes nothing) are never mixed in: only the callee's track and the agent's own.
+import { randomUUID } from 'node:crypto';
 import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
 import { llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
@@ -65,6 +66,29 @@ function errorFacts(e: unknown): Record<string, string | number> {
   return out;
 }
 
+/**
+ * What kind of error a failed room join was (#1600): a closed word, never the message. `tls_roots`: the worker has no system root
+ * certificates (rtc-node's native TLS needs them); `auth`: LiveKit refused the token; `network`: no connection; `timeout`; `other`.
+ */
+export function joinErrorKind(e: unknown): 'tls_roots' | 'auth' | 'network' | 'timeout' | 'other' {
+  const text = e instanceof Error ? e.message : String(e);
+  if (/root certificates|certificate/i.test(text)) return 'tls_roots';
+  if (/\b401\b|\b403\b|unauthori[sz]ed|invalid authorization/i.test(text)) return 'auth';
+  if (text === 'timeout') return 'timeout';
+  if (/connect|dns|resolve|refused|unreachable|transport/i.test(text)) return 'network';
+  return 'other';
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** How a failed dial ended, from its SIP status. */
 function dialEnd(e: unknown): 'busy' | 'no_answer' | 'failed' | 'lost' {
   if (!(e instanceof SipCallError)) return 'lost';
@@ -87,21 +111,30 @@ export class LiveKitMedia implements MediaAdapter {
   /** A read call with these credentials (it lists rooms): `ok`, the key refused, or LiveKit not reached. Nothing is dialled; never throws. */
   async check(project: LiveKitProject, timeoutMs = 8_000): Promise<CheckResult> {
     if (!LIVEKIT_URL.test(project.url)) return 'bad_url';
-    let timer: NodeJS.Timeout | undefined;
+    const rooms = new RoomServiceClient(httpUrl(project.url), project.apiKey, project.apiSecret);
     try {
-      const rooms = new RoomServiceClient(httpUrl(project.url), project.apiKey, project.apiSecret);
-      await Promise.race([
-        rooms.listRooms(),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
-        }),
-      ]);
-      return 'ok';
+      await withTimeout(rooms.listRooms(), timeoutMs);
     } catch (e) {
       if (e instanceof ServerError && (e.status === 401 || e.status === 403)) return 'auth_refused';
       return 'unreachable';
+    }
+    // The API answered. A call also needs the agent to JOIN a room (rtc-node's own TLS connection, #1600): try it with a test room.
+    const roomName = `hexactra-check-${randomUUID()}`;
+    let room: Room | null = null;
+    try {
+      await withTimeout(rooms.createRoom({ name: roomName, emptyTimeout: 10, maxParticipants: 1 }), timeoutMs);
+      const token = new AccessToken(project.apiKey, project.apiSecret, { identity: 'hexactra-check', ttl: '1m' });
+      token.addGrant({ room: roomName, roomJoin: true, canPublish: false, canSubscribe: false });
+      room = new Room();
+      await withTimeout(room.connect(project.url, await token.toJwt(), { autoSubscribe: false, dynacast: false }), timeoutMs);
+      return 'ok';
+    } catch (e) {
+      const kind = joinErrorKind(e);
+      this.logger.log('warn', 'livekit_check_join_failed', { kind, ...errorFacts(e) });
+      return kind === 'tls_roots' ? 'no_certificates' : 'join_failed';
     } finally {
-      if (timer) clearTimeout(timer);
+      await room?.disconnect().catch(() => undefined);
+      await rooms.deleteRoom(roomName).catch(() => undefined);
     }
   }
 
@@ -171,7 +204,7 @@ export class LiveKitMedia implements MediaAdapter {
       // `room` is the CommonJS build of rtc-node; the agents package names the ES module build of the same class.
       await session.start({ agent, room: room as never, record: false });
     } catch (e) {
-      this.logger.log('error', 'livekit_setup_failed', { stage, ...errorFacts(e) });
+      this.logger.log('error', 'livekit_setup_failed', { stage, ...(stage === 'livekit_join' ? { kind: joinErrorKind(e) } : {}), ...errorFacts(e) });
       await rooms.deleteRoom(roomName).catch(() => undefined);
       throw new DialError(true, 'failed', { failure: stage });
     }
