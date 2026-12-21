@@ -56,6 +56,8 @@ export interface VoiceProviderView {
   /** The key field's label and help when the provider names them (#1589); null or absent: the default. */
   keyLabel?: string | null;
   keyHelp?: string | null;
+  /** A SIP password beside the key (#1608, Telnyx): where it is kept, its label and help; null or absent: none. */
+  sipPassword?: { ref: { service: string; name: string }; label: string; help: string } | null;
   defaultEstimatedCostPerMinuteUsd: number | null;
   costPerMinuteUsd: number | null;
   fields: VoiceField[];

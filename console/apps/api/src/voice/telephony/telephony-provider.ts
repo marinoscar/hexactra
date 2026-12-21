@@ -21,10 +21,28 @@ export interface TelephonyDialConfig {
   callerNumber: string;
   /** The provider's region or point of presence, when it has one (`us-east`). */
   region: string | null;
+  /**
+   * The SIP user name the engine logs in to the trunk with, when the administrator set one (#1608); its password is the provider's
+   * second credential (`sipPassword`), resolved by the caller. Null: the trunk authenticates the engine by address.
+   */
+  sipUsername: string | null;
 }
+
+/** The provider's SIP password credential (#1608): stored as `voice.<kind>_<id>_sip`, set on the Voice page, write-only. */
+export interface TelephonySipPassword {
+  label: string;
+  help: string;
+}
+
+/** The stored name of a provider's SIP password (`telephony_telnyx_sip`). */
+export const SIP_PASSWORD_SUFFIX = '_sip';
 
 export interface TelephonyProvider extends VoiceProviderCommon {
   readonly credential: 'api_key' | 'sip_login';
+  /** A SIP login besides the API key (#1608): its password's label and help on the Voice page. */
+  readonly sipPassword?: TelephonySipPassword;
+  /** The SIP user name set on the Voice page, or null (#1608). Never throws. */
+  sipUsername?(): Promise<string | null>;
   /** USD per minute of an outgoing United States call, an estimate. */
   readonly estimatedCostPerMinuteUsd: EstimatedCostPerMinuteUsd;
   /** The dial configuration for one call, from its own settings and `auth`. Throws `VoiceError` (`NOT_CONFIGURED` without a key). */

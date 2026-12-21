@@ -119,6 +119,13 @@ describe('the administrator Voice page', () => {
     expect(key).toHaveAttribute('type', 'password');
   });
 
+  it('shows the SIP password write-only beside the API key when the provider has one (#1608)', async () => {
+    const withSip = { ...telnyx, sipPassword: { ref: { service: 'voice', name: 'telephony_telnyx_sip' }, label: 'The SIP password', help: 'The password of the Telnyx credentials connection.' } };
+    mount(<AdminVoicePage />, ['system_settings:read', 'system_settings:write'], { 'GET /voice/admin': { ...NONE, providers: [withSip] }, 'GET /service-credentials': [] });
+    expect(await screen.findByLabelText('The SIP password')).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText("The deployment's Telnyx API key")).toBeInTheDocument();
+  });
+
   it('offers only the valid combinations and saves one', async () => {
     const fake = { ...telnyx, kind: 'voice_model' as const, id: 'openai', label: 'OpenAI', credential: 'ai_service' as const, keyRef: null, fields: [] };
     const engine = { ...telnyx, kind: 'engine' as const, id: 'livekit', label: 'LiveKit', keyRef: { service: 'voice', name: 'engine_livekit' }, fields: [] };

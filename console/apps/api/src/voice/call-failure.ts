@@ -9,12 +9,12 @@ export const isSipStatus = (v: unknown): v is number => typeof v === 'number' &&
 
 /** What a SIP status means for an outgoing call, in words; the common ones only. */
 const SIP: Readonly<Record<number, string>> = {
-  401: 'the phone provider asked for a SIP login it was not given (check the SIP connection accepts calls from LiveKit by IP)',
+  401: 'the phone provider refused the SIP login (check the SIP user name and password on the Voice page match the Telnyx credentials connection)',
   403: 'the phone provider refused the call (check the SIP connection allows LiveKit\'s addresses, has an outbound voice profile and owns the caller number)',
   404: 'the phone provider does not know the number or the SIP address',
-  407: 'the phone provider asked for a SIP login it was not given (check the SIP connection accepts calls from LiveKit by IP)',
-  408: 'the phone provider did not answer in time',
-  480: 'the number was not reachable',
+  407: 'the phone provider refused the SIP login (check the SIP user name and password on the Voice page match the Telnyx credentials connection)',
+  408: 'the phone provider did not put the call through in time (check the SIP user name and password on the Voice page and the connection\'s outbound voice profile)',
+  480: 'the phone provider did not put the call through (check the SIP user name and password on the Voice page, the connection\'s outbound voice profile and that the caller number is on that connection)',
   484: 'the number is incomplete',
   488: 'the phone provider refused the call\'s audio format',
   500: 'the phone provider had an error',

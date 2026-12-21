@@ -46,9 +46,14 @@ The administrator does steps 1 to 5 once for the console; each owner does step 6
 ### 1. Telnyx: a number and a SIP connection
 
 1. Create a Telnyx account and buy a United States number (Telnyx's portal, Numbers).
-2. Create a **SIP connection** for outgoing calls and assign the number to it. Hexactra dials through `sip.telnyx.com` and sends **no SIP
-   username or password** for Telnyx: configure the connection to accept LiveKit's calls without one (IP authentication with LiveKit
-   Cloud's SIP addresses, as LiveKit's and Telnyx's own guides describe). This step is unverified until the first real call.
+2. Create a **SIP connection** for outgoing calls (Voice → SIP Trunking → SIP Connections → Add), with:
+   - **Authentication: Credentials.** Choose a user name and a password. LiveKit Cloud has no fixed addresses for IP
+     authentication, so the call engine logs in with these (#1608).
+   - **Outbound:** an **outbound voice profile** that allows the United States. Without one, Telnyx refuses every call.
+   - **Numbers:** assign your number to this connection.
+
+   Then, on Administration → Voice, Telnyx card, enter the **SIP user name** and the **SIP password**. The connection's id (digits)
+   goes in **SIP connection id**, which lets Test check the number is on it. Test's `sip_login` stage confirms both are set.
 3. Create a Telnyx **API key** (API v2). Hexactra uses it only to check the number (Test); it never sends it to the worker.
 
 ### 2. LiveKit: a project
@@ -356,6 +361,9 @@ words below are the ones the diagnostics panel prints (from `packages/shared/dia
 | `NUMBER_NOT_FOUND` | The caller number is not on the account | Check it against the numbers bought |
 | `NUMBER_INACTIVE` | The number is not active yet, or suspended | Finish its setup in Telnyx's portal |
 | `NUMBER_NOT_ON_CONNECTION` | The number is not on the SIP connection set | Assign it in Telnyx's portal, or correct the connection id |
+| `SIP_LOGIN_MISSING` (warn) | No SIP user name and password | Create a Telnyx credentials connection and enter its user name and password on the Telnyx card |
+| `SIP_PASSWORD_MISSING` | A user name but no password | Enter the connection's password |
+| `SIP_USERNAME_MISSING` | A password but no user name | Enter the connection's user name |
 | `RATE_LIMITED` | Telnyx asked to slow down | Try again in a minute |
 
 ### OpenAI

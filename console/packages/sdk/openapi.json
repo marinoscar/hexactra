@@ -121141,6 +121141,45 @@
                     "null"
                   ]
                 },
+                "sipPassword": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "object",
+                          "properties": {
+                            "service": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "service",
+                            "name"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "help": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ref",
+                        "label",
+                        "help"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A SIP password beside the key (Telnyx): where it is kept (set it with `PUT /api/service-credentials/admin/{service}/{name}`), never the password; null: none."
+                },
                 "defaultEstimatedCostPerMinuteUsd": {
                   "description": "The built-in ESTIMATE per minute, not a price.",
                   "type": [
@@ -121217,6 +121256,7 @@
                 "keyRef",
                 "keyLabel",
                 "keyHelp",
+                "sipPassword",
                 "defaultEstimatedCostPerMinuteUsd",
                 "costPerMinuteUsd",
                 "fields"

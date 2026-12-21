@@ -12,7 +12,7 @@ import { apiKeyShape, ServiceCredentialRegistry } from '../service-credentials/s
 import type { CallEngineProvider } from './engine/call-engine-provider';
 import { LiveKitCallEngineProvider } from './engine/providers/livekit.provider';
 import { TelnyxTelephonyProvider } from './telephony/providers/telnyx.provider';
-import type { TelephonyProvider } from './telephony/telephony-provider';
+import { SIP_PASSWORD_SUFFIX, type TelephonyProvider } from './telephony/telephony-provider';
 import { OpenAiVoiceModelProvider } from './voice-model/providers/openai.provider';
 import type { VoiceModelProvider } from './voice-model/voice-model-provider';
 import { VOICE_PROVIDER_ID_PATTERN, voiceCredentialRef, type VoiceProviderKind } from './voice.auth';
@@ -114,6 +114,10 @@ export class VoiceProviderRegistry implements VoiceProviderLists, OnModuleInit {
     into.set(p.id, p);
     if (p.credential === 'api_key' || p.credential === 'sip_login') {
       this.credentials?.register({ ref: voiceCredentialRef(kind, p.id), label: `${p.label} ${p.credential === 'sip_login' ? 'SIP password' : 'key'}`, tiers: CREDENTIAL_TIERS, validate: apiKeyShape });
+    }
+    // A SIP login beside the API key (#1608): its password is a second credential, `voice.<kind>_<id>_sip`.
+    if ((p as { sipPassword?: unknown }).sipPassword) {
+      this.credentials?.register({ ref: voiceCredentialRef(kind, `${p.id}${SIP_PASSWORD_SUFFIX}`), label: `${p.label} SIP password`, tiers: CREDENTIAL_TIERS, validate: apiKeyShape });
     }
   }
 }

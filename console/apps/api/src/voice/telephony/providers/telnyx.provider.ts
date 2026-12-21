@@ -15,6 +15,11 @@
 //   voice.telephony.telnyx.sipAddress     the SIP trunk's host, no scheme; default `sip.telnyx.com`                      (optional)
 //   voice.telephony.telnyx.connectionId   the Telnyx SIP connection the number must be assigned to (digits)              (optional)
 //   voice.telephony.telnyx.region         a point of presence passed to the engine as is (`us-east`)                     (optional)
+//   voice.telephony.telnyx.sipUsername    the user name of a Telnyx credentials connection (#1608)                       (optional)
+//
+// THE SIP LOGIN (#1608). LiveKit Cloud has no fixed addresses for Telnyx to accept by IP, so the call engine logs in to the trunk
+// with the user name and password of a Telnyx credentials connection. The password is the provider's second credential,
+// `voice.telephony_telnyx_sip`; the caller resolves it and hands it to the engine only, never this provider.
 //
 // DIAGNOSE makes READ calls only, and returns codes, counts and timings: never the key, the number, an address or Telnyx's text.
 //   credential   a key is held                                                       NOT_CONFIGURED
@@ -52,7 +57,11 @@ export const TELNYX_SETTING_KEYS = {
   sipAddress: 'voice.telephony.telnyx.sipAddress',
   connectionId: 'voice.telephony.telnyx.connectionId',
   region: 'voice.telephony.telnyx.region',
+  sipUsername: 'voice.telephony.telnyx.sipUsername',
 } as const;
+
+/** A SIP user name as Telnyx accepts it: letters, digits and `._-`, 1 to 64. */
+export const SIP_USERNAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** Every code `diagnose` can return. */
 export const TELNYX_DIAGNOSTIC_CODES = [
@@ -65,6 +74,10 @@ export const TELNYX_DIAGNOSTIC_CODES = [
   'NUMBER_NOT_ON_CONNECTION',
   'RATE_LIMITED',
   'ABORTED',
+  // The `sip_login` stage the diagnostics service adds after these (#1608).
+  'SIP_LOGIN_MISSING',
+  'SIP_PASSWORD_MISSING',
+  'SIP_USERNAME_MISSING',
 ] as const;
 export type TelnyxDiagnosticCode = (typeof TELNYX_DIAGNOSTIC_CODES)[number];
 
@@ -75,6 +88,7 @@ export type TelnyxDiagnosticCode = (typeof TELNYX_DIAGNOSTIC_CODES)[number];
 export const TELNYX_SETTING_FIELDS: readonly VoiceSettingField[] = [
   { name: 'callerNumber', label: 'Caller number', help: 'The number calls come from: a number on your Telnyx account, in the +1 form.', pattern: E164_PATTERN, maxLength: 16, required: true, placeholder: '+15550100199' },
   { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: /^\d{1,30}$/, maxLength: 30, required: false },
+  { name: 'sipUsername', label: 'SIP user name', help: 'The user name of the Telnyx credentials connection (SIP Connections → Authentication → Credentials). Set its password below.', pattern: SIP_USERNAME_PATTERN, maxLength: 64, required: false },
 ];
 
 const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -122,6 +136,7 @@ interface TelnyxSettings {
   sipAddress: string;
   connectionId: string | null;
   region: string | null;
+  sipUsername: string | null;
 }
 
 @Injectable()
@@ -133,6 +148,10 @@ export class TelnyxTelephonyProvider implements TelephonyProvider {
   readonly estimatedCostPerMinuteUsd = TELNYX_ESTIMATED_COST_PER_MINUTE_USD;
   readonly diagnosticCodes = TELNYX_DIAGNOSTIC_CODES;
   readonly settingFields = TELNYX_SETTING_FIELDS;
+  readonly sipPassword = {
+    label: 'The SIP password',
+    help: 'The password of the Telnyx credentials connection. LiveKit logs in with it to place calls.',
+  };
 
   constructor(
     private readonly http: OutboundHttp,
@@ -147,14 +166,23 @@ export class TelnyxTelephonyProvider implements TelephonyProvider {
         return null;
       }
     };
-    const [callerNumber, sipAddress, connectionId, region] = await Promise.all([get(TELNYX_SETTING_KEYS.callerNumber), get(TELNYX_SETTING_KEYS.sipAddress), get(TELNYX_SETTING_KEYS.connectionId), get(TELNYX_SETTING_KEYS.region)]);
+    const [callerNumber, sipAddress, connectionId, region, sipUsername] = await Promise.all([get(TELNYX_SETTING_KEYS.callerNumber), get(TELNYX_SETTING_KEYS.sipAddress), get(TELNYX_SETTING_KEYS.connectionId), get(TELNYX_SETTING_KEYS.region), get(TELNYX_SETTING_KEYS.sipUsername)]);
     const sip = sipAddress?.toLowerCase() ?? null;
     return {
       callerNumber: callerNumber && E164_PATTERN.test(callerNumber) ? callerNumber : null,
       sipAddress: sip && HOST.test(sip) ? sip : TELNYX_SIP_HOST,
       connectionId: connectionId && CONNECTION_ID.test(connectionId) ? connectionId : null,
       region: region && REGION.test(region.toLowerCase()) ? region.toLowerCase() : null,
+      sipUsername: sipUsername && SIP_USERNAME_PATTERN.test(sipUsername.trim()) ? sipUsername.trim() : null,
     };
+  }
+
+  async sipUsername(): Promise<string | null> {
+    try {
+      return (await this.readSettings()).sipUsername;
+    } catch {
+      return null;
+    }
   }
 
   /** Data only: the trunk, the stored NAME of the key, the caller number and the region. `NOT_CONFIGURED` without a key or a number. */
@@ -163,7 +191,7 @@ export class TelnyxTelephonyProvider implements TelephonyProvider {
     const s = await this.readSettings();
     if (!s.callerNumber) throw new VoiceError('NOT_CONFIGURED', { reason: 'caller_number_missing' });
     const ref = voiceCredentialRef('telephony', this.id);
-    return { trunkAddress: s.sipAddress, loginRef: `${ref.service}.${ref.name}`, callerNumber: s.callerNumber, region: s.region };
+    return { trunkAddress: s.sipAddress, loginRef: `${ref.service}.${ref.name}`, callerNumber: s.callerNumber, region: s.region, sipUsername: s.sipUsername };
   }
 
   async diagnose(auth: VoiceAuth, signal: AbortSignal): Promise<DiagnosticStage[]> {
