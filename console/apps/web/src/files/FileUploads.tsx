@@ -9,8 +9,12 @@ import type { FileUpload, UploadItem } from './useFileUpload';
 /**
  * A hidden file input and the function that opens it: for a button anywhere (a page header's action, a composer's attach button).
  * Render `input` once; call `open()` from the button. The input is not in the tab order: the button is the control.
+ * `capture` opens a phone's camera instead of its picker (the composer's Camera row, #1603).
  */
-export function useFilePicker(onFiles: (files: File[]) => void, { multiple = true, accept }: { multiple?: boolean; accept?: string } = {}) {
+export function useFilePicker(
+  onFiles: (files: File[]) => void,
+  { multiple = true, accept, capture, testId = 'file-picker-input' }: { multiple?: boolean; accept?: string; capture?: 'environment' | 'user'; testId?: string } = {},
+) {
   const ref = useRef<HTMLInputElement | null>(null);
   const open = useCallback(() => ref.current?.click(), []);
   const input = (
@@ -20,9 +24,10 @@ export function useFilePicker(onFiles: (files: File[]) => void, { multiple = tru
       hidden
       multiple={multiple}
       accept={accept}
+      capture={capture}
       tabIndex={-1}
       aria-hidden
-      data-testid="file-picker-input"
+      data-testid={testId}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
         // The same file can be picked again after a failure.

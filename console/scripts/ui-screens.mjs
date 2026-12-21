@@ -127,12 +127,37 @@ async function joinCall(page) {
   await page.waitForTimeout(500);
 }
 
-/** A route action (#1138): give the page's file picker these files (a name and a size in bytes), then let the uploads settle. */
+/** A route action (#1138): give the page's file picker these files (a name and a size in bytes, or a `buffer` and a `mimeType`), then let the uploads settle. */
 function addFiles(files) {
   return async (page) => {
-    await page.locator('[data-testid="file-picker-input"]').setInputFiles(files.map((f) => ({ name: f.name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(f.bytes, 0x61) })));
+    await page.locator('[data-testid="file-picker-input"]').setInputFiles(files.map((f) => ({ name: f.name, mimeType: f.mimeType ?? 'application/octet-stream', buffer: f.buffer ?? Buffer.alloc(f.bytes, 0x61) })));
     await page.waitForTimeout(800);
   };
+}
+
+/** A small picture for the composer's tray (#1603): a 16×16 PNG, enough to show a thumbnail. */
+const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABzklEQVR42g3Loc6GIBiA0f9yvkgkGolEZ3qTIxgcieQIBOee8CZnIDiSieQF/p5+/n4TZsJODBNuwk+MEzIRJtaJNJEn9gmduCbuib+fYAQrDIITvDAKIgRhFZKQhV1Q4RJu+cKMmbEzw4yb8TPjjMyEmXUmzeSZfUZnrpl7/sKCWbALw4Jb8AvjgiyEhXUhLeSFfUEXroV7+ULERGxkiLiIj4wRiYTIGkmRHNkjGrkid/xCwiRsYki4hE+MCUmExJpIiZzYE5q4Enf6wobZsBvDhtvwG+OGbISNdSNt5I19QzeujXv7QsEUbGEouIIvjAUphMJaSIVc2AtauAp3+cKBObAHw4E78AfjgRyEg/UgHeSD/UAProP7+IJiFKsMilO8MiqiBGVVkpKVXVHlUm79wok5sSfDiTvxJ+OJnIST9SSd5JP9RE+uk/v8QsVUbGWouIqvjBWphMpaSZVc2StauSp3/ULDNGxjaLiGb4wNaYTG2kiN3Ngb2rgad/vCg3mwD8ODe/AP44M8hIf1IT3kh/1BH66H+/lCx3RsZ+i4ju+MHemEztpJndzZO9q5Onf/wot5sS/Di3vxL+OLvISX9SW95Jf9RV+ul/vlH82ddxAHtLxnAAAAAElFTkSuQmCC', 'base64');
+
+/** A route action (#1603): type a message of eight lines, so the composer shows how far it grows. */
+async function typeLong(page) {
+  const lines = ['Check this bill against last month’s on the utility site.', 'Tell me why it went up, line by line.', 'Then save both PDFs to Drive', 'in the Bills folder,', 'log the amounts in my sheet,', 'and tell me the due date.', 'If anything is off, ask me first.', 'Thanks.'];
+  await page.getByRole('textbox', { name: 'Message' }).fill(lines.join('\n'), { timeout: 5_000 });
+  await page.waitForTimeout(400);
+}
+
+/** A route action (#1603): pick the long-named policy from "+", then open the menu again: the dot, the marked row and "Back to defaults". */
+async function pickPolicyThenOpen(page) {
+  await openComposerMenu(page);
+  await page.getByRole('menuitem', { name: /^Agent policy/ }).click({ timeout: 5_000 });
+  await page.getByRole('button', { name: /^Careful shopping/ }).first().click({ timeout: 5_000 });
+  await page.waitForTimeout(400);
+  await openComposerMenu(page);
+}
+
+/** A route action (#1603): open the composer's "+" menu, whatever its dot says. */
+async function openComposerMenu(page) {
+  await page.getByRole('button', { name: /^Chat options/ }).first().click({ timeout: 5_000 });
+  await page.waitForTimeout(500);
 }
 
 /** Every route the audit opens: `[name, path, options?]`. Append to add a page. */
@@ -141,12 +166,17 @@ export const ROUTES = [
   ['home', '/', { fillsWindow: true }],
   // A short window, as with the on-screen keyboard open (#1098): the greeting is whole and the window does not scroll.
   ['home-short', '/', { height: 500, viewport: true, fillsWindow: true }],
-  ['home-options', '/', { action: pressButton('Chat options'), viewport: true }],
+  ['home-options', '/', { action: openComposerMenu, viewport: true }],
   ['chat', '/chat'],
   ['chat-new', '/chat/new', { fillsWindow: true }],
   ['chat-thread', '/chat/{chat}', { fillsWindow: true }],
   ['chat-thread-short', '/chat/{chat}', { height: 500, viewport: true, fillsWindow: true }],
-  ['chat-thread-options', '/chat/{chat}', { action: pressButton('Chat options'), viewport: true }],
+  ['chat-thread-options', '/chat/{chat}', { action: openComposerMenu, viewport: true }],
+  // The composer (#1603): the "+" menu on a new chat, a message of eight lines, and an image with a file in the tray.
+  ['chat-new-options', '/chat/new', { action: openComposerMenu, viewport: true, fillsWindow: true }],
+  ['chat-new-options-custom', '/chat/new', { action: pickPolicyThenOpen, viewport: true, fillsWindow: true }],
+  ['chat-new-long', '/chat/new', { action: typeLong, viewport: true, fillsWindow: true }],
+  ['chat-new-image', '/chat/new', { action: addFiles([{ name: 'meter-photo.png', mimeType: 'image/png', buffer: TINY_PNG }, { name: 'bill-november.pdf', bytes: 182_000 }]), mockOnly: true, viewport: true, fillsWindow: true }],
   ['inbox', '/inbox'],
   ['question', '/inbox/q/{question}'],
   ['tasks', '/tasks'],

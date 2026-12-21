@@ -11,6 +11,10 @@ export interface UploadItem {
   /** The picked file's name: text only. */
   name: string;
   size: number;
+  /** The picked file's content type as the browser reports it (`image/png`, or empty): what the composer's tray draws it as. */
+  type: string;
+  /** The picked file itself, kept on this page only: the composer's tray draws an image's thumbnail from it. It is never sent elsewhere. */
+  source: File;
   /** 0 to 1. */
   progress: number;
   status: UploadStatus;
@@ -133,11 +137,11 @@ export function useFileUpload({ maxFileBytes, onUploaded, onFailed, upload = upl
         const tooLarge = typeof max === 'number' && max > 0 && file.size > max;
         if (tooLarge) {
           const message = fileErrorMessage('FILE_TOO_LARGE', max);
-          fresh.push({ key, name: file.name, size: file.size, progress: 0, status: 'failed', error: message, code: 'FILE_TOO_LARGE', file: null });
+          fresh.push({ key, name: file.name, size: file.size, type: file.type, source: file, progress: 0, status: 'failed', error: message, code: 'FILE_TOO_LARGE', file: null });
           setAnnouncement(`${file.name} was not added. ${message}`);
           continue;
         }
-        fresh.push({ key, name: file.name, size: file.size, progress: 0, status: 'waiting', error: null, code: null, file: null });
+        fresh.push({ key, name: file.name, size: file.size, type: file.type, source: file, progress: 0, status: 'waiting', error: null, code: null, file: null });
         controllers.current.set(key, new AbortController());
         queue.current = queue.current.then(() => run(key, file));
       }

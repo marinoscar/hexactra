@@ -65,26 +65,26 @@ describe('the chat host picker', () => {
 
   it("warns when the chat's profile is not signed in to Google on its machine, with a Sign in link", async () => {
     mount([host(HOME, 'home-pc', [profile('default', 'signed_in'), profile('work', 'signed_out')])], { profile: 'work' });
-    fireEvent.click(screen.getByRole('button', { name: 'Chat options' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Chat options/ }));
     const warning = await screen.findByTestId('profile-signin-warning');
     expect(warning).toHaveTextContent('This profile is not signed in to Google');
     expect(within(warning).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `/fleet/hosts/${HOME}/desktop?profile=work&signin=1`);
     // The machine list shows it too.
-    fireEvent.click(screen.getByRole('button', { name: /Machine/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Machine/ }));
     expect(await screen.findByTestId('profile-signin-warning')).toBeInTheDocument();
   });
 
   it('says nothing for a signed-in profile', async () => {
     mount([host(HOME, 'home-pc', [profile('default', 'signed_in')])]);
-    fireEvent.click(screen.getByRole('button', { name: 'Chat options' }));
-    await screen.findByRole('button', { name: /Machine/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Chat options/ }));
+    await screen.findByRole('menuitem', { name: /Machine/ });
     expect(screen.queryByTestId('profile-signin-warning')).not.toBeInTheDocument();
   });
 
   it('without fleet:read the fleet is not read, so nothing shows', async () => {
     mount([host(HOME, 'home-pc', [profile('default', 'signed_out')])], {}, ['agent_policies:read']);
-    fireEvent.click(screen.getByRole('button', { name: 'Chat options' }));
-    await screen.findByRole('button', { name: /Machine/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Chat options/ }));
+    await screen.findByRole('menuitem', { name: /Machine/ });
     expect(screen.queryByTestId('profile-signin-warning')).not.toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, Fab, IconButton, Menu, MenuItem, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, Fab, IconButton, Menu, MenuItem, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom';
@@ -17,8 +17,10 @@ import { BrowserPane, confirmedPromptOf } from '../components/ChatBrowser';
 import { runAgainQuestion } from '../components/runRow';
 import { ChatComposer } from '../components/ChatComposer';
 import { FileDropZone } from '../files/FileUploads';
-import { AttachFileButton, GivenFilesList, useGivenFiles } from '../files/givenFiles';
-import { ChatOptions, type ChatRunChoice } from '../components/ChatOptions';
+import { AttachmentTray } from '../files/AttachmentTray';
+import { useGivenFiles } from '../files/givenFiles';
+import { BrandMark } from '../components/BrandLogo';
+import { ChatOptions, DEFAULT_CHOICE, type ChatRunChoice } from '../components/ChatOptions';
 import { useInboxCount } from '../components/InboxCountProvider';
 import { firstName, greeting } from '../components/home/homeText';
 import { ChatRequestCard, RequestSettled, settledText, type RequestResult } from '../components/ChatRequest';
@@ -373,8 +375,13 @@ export function ChatPage() {
   const choice: ChatRunChoice = chat && chatId !== null ? { policyId: chat.policyId, hostId: chat.hostId, hostFallback: chat.hostFallback } : { policyId: pending.policyId ?? null, hostId: pending.hostId ?? null, hostFallback: pending.hostFallback ?? true };
   const changeChoice = async (change: Partial<ChatRunChoice>) => {
     if (chatId === null || !chat) {
-      // Not saved anywhere yet: it goes with the request that creates the chat.
-      setPending((p) => ({ ...p, ...change }));
+      // Not saved anywhere yet: it goes with the request that creates the chat. A value back at its default is dropped, so only what
+      // the owner chose is sent ("Back to defaults" leaves nothing to send).
+      setPending((p) => {
+        const next: Partial<ChatRunChoice> = { ...p, ...change };
+        for (const key of Object.keys(next) as (keyof ChatRunChoice)[]) if (next[key] === DEFAULT_CHOICE[key]) delete next[key];
+        return next;
+      });
       return;
     }
     try {
@@ -467,22 +474,18 @@ export function ChatPage() {
   if (isNew) {
     body = canWrite ? (
       // `my: auto` centres it while there is room and starts it at the top when there is not: nothing is ever cut off.
-      <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center', my: 'auto', py: { xs: 2, sm: 3 } }}>
+      <Stack spacing={1.25} sx={{ alignItems: 'center', textAlign: 'center', my: 'auto', py: { xs: 2, sm: 3 } }}>
+        <BrandMark size={52} />
         <Typography color="text.secondary" component="p" data-testid="chat-greeting">
           {greeting(new Date(), timeZone)}
           {name ? `, ${name}` : ''}
         </Typography>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 600, mt: '4px !important', fontSize: { xs: '1.6rem', sm: '2rem' } }}>
+        <Typography variant="h4" component="h1" sx={{ fontWeight: 700, mt: '4px !important', fontSize: { xs: '1.75rem', sm: '2rem' } }}>
           What should I do?
         </Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: 480 }}>
-          Say what you want done on the web. I ask if something is unclear, then do it in a real browser and show you the result here.
+        <Typography color="text.secondary" sx={{ maxWidth: 320 }}>
+          Say what you want done. I ask if something is unclear, then do it in a real browser.
         </Typography>
-        <Stack spacing={1} sx={{ width: '100%', maxWidth: 560, pt: 1 }} role="group" aria-label="Examples">
-          {EXAMPLE_PROMPTS.map((prompt) => (
-            <Chip key={prompt} label={prompt} variant="outlined" onClick={() => setDraft(prompt)} sx={{ height: 'auto', minHeight: 44, justifyContent: 'flex-start', borderRadius: '12px', borderColor: 'divider', bgcolor: 'background.paper', color: 'text.secondary', '&:hover': { color: 'text.primary' }, '& .MuiChip-label': { whiteSpace: 'normal', textAlign: 'left', py: 1, px: 1.5 } }} />
-          ))}
-        </Stack>
         {inbox.count > 0 && (
           <Button component={RouterLink} to="/inbox" startIcon={<InboxOutlinedIcon />} color="warning" sx={{ minHeight: 44 }} data-testid="chat-needs-you">
             {inbox.count === 1 ? '1 request needs you' : `${inbox.count} requests need you`}
@@ -533,6 +536,9 @@ export function ChatPage() {
   const browserPane = paneOpen && liveRun && (
     <BrowserPane run={stoppingRunId === liveRun.id && !liveRun.cancelRequested ? { ...liveRun, cancelRequested: true } : liveRun} frame={frame} frameHidden={frameHidden} now={now} canStop={viewer.hasPermission('runs:write')} onStop={() => void stopRun()} onPause={() => void pauseRun()} onResume={() => void resumeRun()} pausing={pausingRunId === liveRun.id} resuming={resumingRunId === liveRun.id} takeOver={takeOver} onClose={() => setBrowserOpen(false)} />
   );
+
+  // The examples sit just above the composer on a new chat (#1603), until something is typed or attached.
+  const showExamples = isNew && canWrite && draft === '' && given.upload.items.length === 0;
 
   const thread = (
     <Box component="section" aria-label={isNew ? 'New chat' : chatTitle(chat)} sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -608,14 +614,16 @@ export function ChatPage() {
               </Alert>
             ) : (
               canWrite && (
-                <FileDropZone onFiles={given.add} disabled={!given.available} hint="Drop the file to attach it to your message">
-                  <ChatComposer value={draft} onChange={setDraft} onSend={() => void send(draft)} busy={sending} enterSends={!isPhone} autoFocus={!isPhone} placeholder={isNew ? 'Ask Hexactra to do something' : liveRun ? 'Add something for the agent' : 'Message'}
-                    options={<ChatOptions {...choice} profile={chat && chatId !== null ? chat.profile : undefined} onChange={(change) => void changeChoice(change)} onOpenSettings={() => void openSettings()} />}
-                    attach={<AttachFileButton given={given} disabled={sending} />}
-                    attachments={given.upload.items.length > 0 || given.notice ? <GivenFilesList given={given} title="Files attached to your message" /> : null}
-                    sendBlocked={given.busy ? 'Wait for the upload to finish' : null}
-                  />
-                </FileDropZone>
+                <>
+                  {showExamples && <ExampleCards onPick={setDraft} />}
+                  <FileDropZone onFiles={given.add} disabled={!given.available} hint="Drop the file to attach it to your message">
+                    <ChatComposer value={draft} onChange={setDraft} onSend={() => void send(draft)} busy={sending} enterSends={!isPhone} autoFocus={!isPhone} placeholder={isNew ? 'Ask Hexactra' : liveRun ? 'Add something for the agent' : 'Message'}
+                      options={<ChatOptions {...choice} profile={chat && chatId !== null ? chat.profile : undefined} chat={chat && chatId !== null ? chat : null} given={given} sending={sending} onChange={(change) => void changeChoice(change)} onOpenSettings={() => void openSettings()} />}
+                      attachments={<AttachmentTray given={given} />}
+                      sendBlocked={given.busy ? 'Wait for the upload to finish' : null}
+                    />
+                  </FileDropZone>
+                </>
               )
             )}
           </Box>
@@ -725,6 +733,64 @@ export function ChatPage() {
       </Dialog>
 
       {chat && <ChatSettingsDialog open={settings} chat={chat} onClose={() => setSettings(false)} onSave={saveSettings} />}
+    </Box>
+  );
+}
+
+/**
+ * The new chat's examples (#1603): a row of cards just above the composer, scrolling sideways on a phone and centred when there is
+ * room. A tap puts the card's whole prompt in the field.
+ */
+function ExampleCards({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <Box
+      role="group"
+      aria-label="Examples"
+      sx={{
+        display: 'flex',
+        gap: 1,
+        mx: { xs: -1.5, sm: 0 },
+        px: { xs: 1.5, sm: 0 },
+        pb: 1,
+        overflowX: 'auto',
+        scrollbarWidth: 'none',
+        '&::-webkit-scrollbar': { display: 'none' },
+        // Centred while the row fits, and scrollable from its first card when it does not (`justify-content: center` would cut it).
+        '& > :first-of-type': { ml: { sm: 'auto' } },
+        '& > :last-of-type': { mr: { sm: 'auto' } },
+      }}
+    >
+      {EXAMPLE_PROMPTS.map((example) => (
+        <ButtonBase
+          key={example.label}
+          onClick={() => onPick(example.prompt)}
+          aria-label={`${example.label}: ${example.short}`}
+          sx={{
+            flex: 'none',
+            width: 210,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            justifyContent: 'flex-start',
+            gap: 0.5,
+            p: '10px 12px',
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: '14px',
+            bgcolor: 'background.paper',
+            textAlign: 'left',
+            transition: 'border-color 120ms',
+            '&:hover, &.Mui-focusVisible': { borderColor: 'primary.main' },
+          }}
+        >
+          <Typography component="span" sx={{ fontSize: 12, fontWeight: 600, color: 'primary.main', lineHeight: 1.3 }}>
+            {example.label}
+          </Typography>
+          <Typography component="span" sx={{ fontSize: 13.5, lineHeight: 1.35, color: 'text.primary', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+            {example.short}
+          </Typography>
+        </ButtonBase>
+      ))}
     </Box>
   );
 }
