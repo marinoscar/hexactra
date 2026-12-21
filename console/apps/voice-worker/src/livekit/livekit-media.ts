@@ -7,9 +7,10 @@
 // One call:
 //   1. a room `hexactra-call-<callId>` (RoomServiceClient), the agent joins it (`@livekit/rtc-node` Room, a token it mints);
 //   2. an `AgentSession` with the OpenAI Live model (`GPTLiveModel`: the model, voice and key from the console's session config; the
-//      in-call tools registered from the console's definitions, each calling back into the core); no LiveKit Cloud recording;
+//      in-call tools registered from the console's definitions, each calling back into the core); a VAD so the other party can cut the
+//      agent off (#1614); no LiveKit Cloud recording;
 //   3. ONE `createSipParticipant` to the number, through the console's trunk (address, caller number, SIP login if any) given as a
-//      per-call outbound configuration; never retried. A SIP status ends it as busy / no answer / failed; anything else is `lost`;
+//      per-call outbound configuration, with LiveKit's noise cancellation on that leg (#1614); never retried. A SIP status ends it as busy / no answer / failed; anything else is `lost`;
 //   4. keypad tones with `publishDtmf`; Join (E64.12) dials the owner's number into the same room (`createSipParticipant`, waiting until
 //      answered, ringing at most the worker's 30 seconds) while the agent stays on the line: a WARM transfer. Once the owner answered,
 //      the agent leaves (`leave`: the AgentSession closes, so no transcript and no model cost; the agent's room connection stays,
@@ -28,7 +29,7 @@
 //      a listener (subscribe-only, publishes nothing) are never mixed in: only the callee's track and the agent's own.
 import { randomUUID } from 'node:crypto';
 import { AudioMixer, AudioStream, Room, RoomEvent, TrackKind, type RemoteParticipant, type Track } from '@livekit/rtc-node';
-import { initializeLogger, llm, voice } from '@livekit/agents';
+import { inference, initializeLogger, llm, voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
 import { AccessToken, RoomServiceClient, ServerError, SipCallError, SipClient } from 'livekit-server-sdk';
 
@@ -141,6 +142,20 @@ export function dialEndDetail(how: ReturnType<typeof dialEnd>, e: unknown): EndD
   return how === 'failed' ? { failure: 'sip_refused', ...(sipStatus ? { sipStatus } : {}) } : undefined;
 }
 
+/**
+ * Noise cancellation on a phone leg (#1614). The other party's line (a shop, a call centre, a car) is cleaned by LiveKit's Krisp filter
+ * before the voice model hears it: OpenAI's Live API has no noise setting of its own. The owner's leg of a Join is left as it is: the
+ * voice model has left the call by then.
+ */
+export const sipLegOptions = (identity: string): { krispEnabled?: true } => (identity === CALLEE ? { krispEnabled: true } : {});
+
+/**
+ * The session's voice activity detector (#1614). GPT-Live decides its own turns, but LiveKit stops PLAYING the agent's audio when the
+ * other party starts to talk only with a VAD given explicitly (the one the session provisions by itself does not count for this model).
+ * Without it the agent talks over the other person. The bundled detector: no extra dependency, no network.
+ */
+export const bargeInVad = (): inference.VAD => new inference.VAD({ model: 'silero' });
+
 export class LiveKitMedia implements MediaAdapter {
   constructor(
     private readonly config: LiveKitConfig | null,
@@ -232,7 +247,7 @@ export class LiveKitMedia implements MediaAdapter {
         ]),
       );
       const agent = new voice.Agent({ instructions: req.instructions, tools });
-      session = new voice.AgentSession({ llm: model });
+      session = new voice.AgentSession({ llm: model, vad: bargeInVad() });
       session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev) => {
         if (ev.isFinal) events.turn('other', ev.transcript);
       });
@@ -265,7 +280,7 @@ export class LiveKitMedia implements MediaAdapter {
     };
     const headers = trunkHeaders(req.telephony);
     const dialOne = (number: string, identity: string, ringMs: number) =>
-      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false, ...(headers ? { headers } : {}) }, trunk as never);
+      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false, ...sipLegOptions(identity), ...(headers ? { headers } : {}) }, trunk as never);
 
     // THE dial. Never retried.
     events.ringing();
