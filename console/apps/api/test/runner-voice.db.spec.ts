@@ -48,11 +48,11 @@ async function session(name: string) {
 
 const callArgs = (to: string) => ({ to, goal: 'Ask whether the order is ready for pickup today.', facts: ['Order for Pat Doe'], language: null });
 
-async function advance(owner: { userId: string }, voice: FakeVoice, goal: string, calls: Call[][], before?: (runId: string) => Promise<void>) {
+async function advance(owner: { userId: string }, voice: FakeVoice, goal: string, calls: Call[][], before?: (runId: string) => Promise<void>, fabric = fakeFabric()) {
   const run = await kit.prisma.forUser({ userId: owner.userId }).run.create({ data: { userId: owner.userId, goal, trigger: 'manual' } });
   if (before) await before(run.id);
   const model = scriptedModel(calls);
-  const runner = kit.runner(model, fakeFabric());
+  const runner = kit.runner(model, fabric);
   runner.voice = voice.deps;
   const outcome = await runner.advance(run.id, owner.userId, null);
   const row = await kit.prisma.run.findFirstOrThrow({ where: { id: run.id } });
@@ -64,6 +64,18 @@ describe('the runner places a call (E64.10)', () => {
   let owner: { token: string; userId: string };
   beforeAll(async () => {
     owner = await session('owner');
+  });
+
+  it('a phone-only run opens no browser: no fabric session, no node, no fresh start (#1597)', async () => {
+    const voice = fakeVoiceDeps(app);
+    voice.engine.script([{ type: 'status', status: 'dialing', at: at() }, { type: 'ended', outcome: 'completed', at: at() }], 'drop');
+    const fabric = fakeFabric();
+    const r = await advance(owner, voice, 'Call the store at (555) 555-0142 and ask whether my order is ready.', [[['phone_call', callArgs('(555) 555-0142')]], [FINISH]], undefined, fabric);
+    expect(r.outcome).toBe('succeeded');
+    expect(voice.engine.calls).toHaveLength(1);
+    expect(fabric.sessions()).toBe(0);
+    expect(r.run.sessionId).toBeNull();
+    expect(r.steps.map((s) => s.action)).not.toContain('fresh_start');
   });
 
   it('a goal that names a number: one call, intent-recorded, its row and turns on the run page data, the cost on the run', async () => {
