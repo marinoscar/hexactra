@@ -18,7 +18,7 @@
 //   voice.telephony.telnyx.sipUsername    the user name of a Telnyx credentials connection (#1608)                       (optional)
 //
 // THE SIP LOGIN (#1608). LiveKit Cloud has no fixed addresses for Telnyx to accept by IP, so the call engine logs in to the trunk
-// with the user name and password of a Telnyx credentials connection. The password is the provider's second credential,
+// with the user name and password of the SIP connection's Outbound Calls Authentication. The password is the provider's second credential,
 // `voice.telephony_telnyx_sip`; the caller resolves it and hands it to the engine only, never this provider.
 //
 // DIAGNOSE makes READ calls only, and returns codes, counts and timings: never the key, the number, an address or Telnyx's text.
@@ -88,7 +88,7 @@ export type TelnyxDiagnosticCode = (typeof TELNYX_DIAGNOSTIC_CODES)[number];
 export const TELNYX_SETTING_FIELDS: readonly VoiceSettingField[] = [
   { name: 'callerNumber', label: 'Caller number', help: 'The number calls come from: a number on your Telnyx account, in the +1 form.', pattern: E164_PATTERN, maxLength: 16, required: true, placeholder: '+15550100199' },
   { name: 'connectionId', label: 'SIP connection id', help: 'The Telnyx SIP connection the number is assigned to (digits). Empty: not checked.', pattern: /^\d{1,30}$/, maxLength: 30, required: false },
-  { name: 'sipUsername', label: 'SIP user name', help: 'The user name of the Telnyx credentials connection (SIP Connections → Authentication → Credentials). Set its password below.', pattern: SIP_USERNAME_PATTERN, maxLength: 64, required: false },
+  { name: 'sipUsername', label: 'SIP user name', help: 'The user name of the SIP connection\'s Outbound Calls Authentication (Credentials) in Telnyx. Set its password below.', pattern: SIP_USERNAME_PATTERN, maxLength: 64, required: false },
 ];
 
 const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -150,7 +150,7 @@ export class TelnyxTelephonyProvider implements TelephonyProvider {
   readonly settingFields = TELNYX_SETTING_FIELDS;
   readonly sipPassword = {
     label: 'The SIP password',
-    help: 'The password of the Telnyx credentials connection. LiveKit logs in with it to place calls.',
+    help: 'The password of the SIP connection\'s Outbound Calls Authentication in Telnyx. LiveKit logs in with it to place calls.',
   };
 
   constructor(

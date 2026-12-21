@@ -3,7 +3,7 @@
 // with its SIP status, which the owner reads on the step. A real ring that was not picked up stays `no_answer`.
 import { SipCallError } from 'livekit-server-sdk';
 
-import { dialEnd, dialEndDetail, NEVER_RANG_MS } from '../src/livekit/livekit-media';
+import { dialEnd, dialEndDetail, NEVER_RANG_MS, trunkHeaders } from '../src/livekit/livekit-media';
 
 const sip = (code: number) => new SipCallError('sip_call_failed', `sip ${code}`, 400, 'failed_precondition', { sip_status_code: String(code) });
 
@@ -28,5 +28,13 @@ describe('dialEnd (#1608)', () => {
     expect(dialEnd(sip(403), 500)).toBe('failed');
     expect(dialEndDetail('failed', sip(403))).toEqual({ failure: 'sip_refused', sipStatus: 403 });
     expect(dialEnd(new Error('x'), 500)).toBe('lost');
+  });
+});
+
+describe('trunkHeaders (#1608)', () => {
+  it('names the Telnyx SIP user name on the INVITE, only with a login, only for Telnyx', () => {
+    expect(trunkHeaders({ provider: 'telnyx', auth: { kind: 'sip_login', username: 'hexactra-livekit' } })).toEqual({ 'X-Telnyx-Username': 'hexactra-livekit' });
+    expect(trunkHeaders({ provider: 'telnyx', auth: { kind: 'none' } })).toBeUndefined();
+    expect(trunkHeaders({ provider: 'other', auth: { kind: 'sip_login', username: 'u' } })).toBeUndefined();
   });
 });

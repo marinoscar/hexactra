@@ -126,6 +126,15 @@ export function dialEnd(e: unknown, elapsedMs = Number.POSITIVE_INFINITY): 'busy
   return typeof code === 'number' ? 'failed' : 'lost';
 }
 
+/**
+ * Headers the trunk needs on the INVITE (#1608). Telnyx: `X-Telnyx-Username` set to the SIP user name, so Telnyx answers the INVITE
+ * with a login challenge for that connection instead of matching it by address (Telnyx's and LiveKit's own guides). Not a secret.
+ */
+export function trunkHeaders(t: { provider: string; auth: { kind: 'none' } | { kind: 'sip_login'; username: string } }): Record<string, string> | undefined {
+  if (t.provider === 'telnyx' && t.auth.kind === 'sip_login') return { 'X-Telnyx-Username': t.auth.username };
+  return undefined;
+}
+
 /** What the console is told about a failed dial: the refusal and its SIP status (the worker's own log keeps the status of any end). */
 export function dialEndDetail(how: ReturnType<typeof dialEnd>, e: unknown): EndDetail | undefined {
   const sipStatus = e instanceof SipCallError && typeof e.sipStatusCode === 'number' && e.sipStatusCode >= 100 && e.sipStatusCode <= 699 ? e.sipStatusCode : undefined;
@@ -254,8 +263,9 @@ export class LiveKitMedia implements MediaAdapter {
       hostname: req.telephony.trunkAddress,
       ...(req.telephony.auth.kind === 'sip_login' ? { authUsername: req.telephony.auth.username, authPassword: req.telephony.auth.password } : {}),
     };
+    const headers = trunkHeaders(req.telephony);
     const dialOne = (number: string, identity: string, ringMs: number) =>
-      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false }, trunk as never);
+      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false, ...(headers ? { headers } : {}) }, trunk as never);
 
     // THE dial. Never retried.
     events.ringing();
