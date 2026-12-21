@@ -12457,6 +12457,12 @@ export interface components {
              * @example CHAT_NOT_FOUND
              * @example CHAT_ARCHIVED
              * @example CHAT_RUN_LIVE
+             * @example VOICE_PROVIDER_UNKNOWN
+             * @example VOICE_COMBINATION_INVALID
+             * @example VOICE_SETTING_INVALID
+             * @example VOICE_NUMBER_REFUSED
+             * @example VOICE_INSTRUCTIONS_SECRET
+             * @example VOICE_NOT_SET_UP
              * @example SECRETS_VAULT_NOT_CONFIGURED
              * @example SECRETS_VAULT_URL_REFUSED
              * @example SECRETS_VAULT_DISCONNECT_FIRST
@@ -12492,12 +12498,6 @@ export interface components {
              * @example CALL_TRANSFER_UNAVAILABLE
              * @example CALL_ALREADY_JOINED
              * @example CALL_LISTEN_UNAVAILABLE
-             * @example VOICE_PROVIDER_UNKNOWN
-             * @example VOICE_COMBINATION_INVALID
-             * @example VOICE_SETTING_INVALID
-             * @example VOICE_NUMBER_REFUSED
-             * @example VOICE_INSTRUCTIONS_SECRET
-             * @example VOICE_NOT_SET_UP
              * @example DECISION_BACKEND_UNKNOWN
              * @example DECISION_MODEL_UNKNOWN
              * @example DECISION_MODEL_NO_KEY
@@ -13608,6 +13608,8 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                recordCalls: boolean;
             };
             serviceCredentials?: {
                 /**
@@ -13806,6 +13808,8 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                recordCalls: boolean;
             };
             serviceCredentials?: {
                 /**
@@ -13993,6 +13997,8 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief?: "transfer" | "call_back";
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                recordCalls?: boolean;
             } | null;
             serviceCredentials?: {
                 /** @enum {string} */
@@ -15698,6 +15704,8 @@ export interface components {
                      * @enum {string}
                      */
                     onOutOfBrief: "transfer" | "call_back";
+                    /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                    recordCalls: boolean;
                 };
                 serviceCredentials?: {
                     /**
@@ -26809,6 +26817,8 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                recordCalls: boolean;
             };
             defaults: {
                 /** @description The shipped instructions per language (what `instructions: null` means). */
@@ -26839,6 +26849,8 @@ export interface components {
              * @enum {string}
              */
             onOutOfBrief?: "transfer" | "call_back";
+            /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+            recordCalls?: boolean;
         };
         ConnectedAppListResponseDto: {
             /** @description `oauth_clients.id` */
@@ -28918,10 +28930,7 @@ export interface components {
              * @default false
              */
             record?: boolean;
-            /**
-             * @description Record the audio of this run's phone calls (E64.16). Off by default; the call announces the recording.
-             * @default false
-             */
+            /** @description Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording. */
             recordCalls?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
@@ -29396,6 +29405,8 @@ export interface components {
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
+            /** @description Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            recordCalls?: boolean;
             /**
              * @deprecated
              * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools.
@@ -29567,6 +29578,8 @@ export interface components {
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
+            /** @description Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            recordCalls?: boolean;
             /**
              * @deprecated
              * @description Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools.
