@@ -17,6 +17,8 @@
 //     language                         the default language of a call, `en` (default) or `es`.
 //     maxCallMinutes, maxHoldMinutes   the longest call (default 30) and the longest hold (default 20), in minutes.
 //     onOutOfBrief                     "When something is outside the goal": `transfer` (default) or `call_back`.
+//     recordCalls                      "Record call audio" (#1599), default OFF: the starting value of a new chat's and a new task's
+//                                      switch, and of a run started without `recordCalls` (API, CLI, MCP). The announcement rule holds.
 //
 // A key is never a setting: it is the service credential `voice.<kind>_<id>` (`voice.auth.ts`). Registered before
 // `SettingsModule.forRoot()` composes the request bodies (the import in src/platform/platform.ts). The routes of this module validate
@@ -148,12 +150,13 @@ export const voiceUserSettingsSchema = z.object({
   maxCallMinutes: minutes.describe('The longest a call may last, in minutes (default 30).'),
   maxHoldMinutes: minutes.describe('The longest the agent stays on hold, in minutes (default 20).'),
   onOutOfBrief: z.enum(VOICE_OUT_OF_BRIEF).describe('When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).'),
+  recordCalls: z.boolean().describe("Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."),
 });
 export type VoiceUserSettings = z.infer<typeof voiceUserSettingsSchema>;
 export const voiceUserSettingsPatchSchema = voiceUserSettingsSchema.partial();
 export type VoiceUserSettingsPatch = z.infer<typeof voiceUserSettingsPatchSchema>;
 
-export const VOICE_USER_DEFAULTS: VoiceUserSettings = { enabled: false, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' };
+export const VOICE_USER_DEFAULTS: VoiceUserSettings = { enabled: false, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer', recordCalls: false };
 
 /**
  * The owner's settings from their settings document; the defaults for a field never saved or not valid (each field is read on its
@@ -179,7 +182,7 @@ export function voiceUserOf(doc: unknown): VoiceUserSettings {
 
 export const VOICE_USER_SETTINGS = {
   key: 'voice',
-  description: 'Phone calls: your Phone switch, the instructions for the phone agent, the number calls are transferred to, the default language, the longest call and hold, and what the agent does when something is outside the goal.',
+  description: 'Phone calls: your Phone switch, the instructions for the phone agent, the number calls are transferred to, the default language, the longest call and hold, what the agent does when something is outside the goal, and whether calls are recorded by default.',
   schema: voiceUserSettingsSchema,
   patchSchema: voiceUserSettingsPatchSchema,
   merge: (current: VoiceUserSettings | undefined, patch: VoiceUserSettingsPatch | null | undefined): VoiceUserSettings | undefined => {

@@ -13,8 +13,8 @@ import { addNumbers, allowedNumberProblem, createBody, emptyValues, patchBody, v
 import { ConfirmProvider, ToastHost, dismissToast } from '../ui';
 import { POLICY_READS } from './policyFixtures';
 
-const phone = vi.hoisted(() => ({ on: false }));
-vi.mock('../phone/usePhoneEnabled', () => ({ usePhoneEnabled: () => phone.on }));
+const phone = vi.hoisted(() => ({ on: false, recordCalls: false }));
+vi.mock('../phone/usePhoneEnabled', () => ({ usePhoneEnabled: () => phone.on, usePhoneSettings: () => ({ on: phone.on, recordCalls: phone.on && phone.recordCalls }) }));
 
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 5_000 });
@@ -63,6 +63,7 @@ const save = () => screen.getByRole('button', { name: 'Save' });
 
 afterEach(() => {
   phone.on = false;
+  phone.recordCalls = false;
   dismissToast();
 });
 
@@ -89,6 +90,21 @@ describe('the Phone calls section', () => {
     await waitFor(() => expect(sent('POST', '/tasks')).toHaveLength(1));
     const body = sent('POST', '/tasks')[0]!.body as Record<string, unknown>;
     for (const key of ['recordCalls', 'phoneInstructions', 'allowedNumbers']) expect(body).not.toHaveProperty(key);
+  });
+
+  it("a new task starts from the owner's Record call audio default; a copy keeps its own (#1599)", async () => {
+    phone.on = true;
+    phone.recordCalls = true;
+    const { sent } = mount('/tasks/new');
+    await screen.findByRole('form', { name: 'New task' });
+    const section = screen.getByRole('region', { name: 'Phone calls' });
+    await waitFor(() => expect(within(section).getByRole('switch', { name: 'Record call audio' })).toBeChecked());
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Call the shop' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Ask when my order ships' } });
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
+    await waitFor(() => expect(sent('POST', '/tasks')).toHaveLength(1));
+    expect(sent('POST', '/tasks')[0]!.body).toMatchObject({ recordCalls: true });
   });
 
   it('with the phone on, edits the three fields and keeps numbers in E.164', async () => {

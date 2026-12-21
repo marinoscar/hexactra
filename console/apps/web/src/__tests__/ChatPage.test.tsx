@@ -542,6 +542,18 @@ describe('the chat menu', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(`/chat/${CHAT_ID}`);
   });
 
+  it("shows Record call audio only while the owner's phone is on, and saves it (#1599)", async () => {
+    const host = mount({ permissions: [...ALL, 'connections:read'], responses: { 'GET /connections': [], 'GET /voice/settings': { available: true, phoneOn: true, settings: { enabled: true, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer', recordCalls: false }, defaults: { instructions: { en: 'x', es: 'x' } } } } });
+    await openMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Chat settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chat settings' });
+    const record = await within(dialog).findByRole('switch', { name: 'Record call audio' });
+    expect(record).not.toBeChecked();
+    fireEvent.click(record);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect((sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body as { recordCalls?: boolean } | undefined)?.recordCalls).toBe(true));
+  });
+
   it('saves the chat settings: the purchase confirmation and the rest of the run settings', async () => {
     const host = mount();
     await openMenu();
@@ -551,7 +563,7 @@ describe('the chat menu', () => {
     expect(confirmSwitch).toBeChecked();
     fireEvent.click(confirmSwitch);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toEqual({ profile: 'default', hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, recordVideo: false }));
+    await waitFor(() => expect(sent(host, 'PATCH', `/chats/${CHAT_ID}`)[0]?.body).toEqual({ profile: 'default', hostId: null, hostFallback: true, policyId: null, allowedDomains: [], confirmRiskyActions: false, useSavedCards: false, recordVideo: false, recordCalls: false }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chat settings' })).not.toBeInTheDocument());
   });
   it('is off by default, says the video is not masked, and is saved with the settings', async () => {

@@ -13,6 +13,8 @@ export interface VoiceUserSettings {
   maxCallMinutes: number;
   maxHoldMinutes: number;
   onOutOfBrief: 'transfer' | 'call_back';
+  /** Record call audio by default (#1599): a new chat's and a new task's starting value. Absent from an older console: off. */
+  recordCalls?: boolean;
 }
 
 export interface VoiceUserView {

@@ -77,7 +77,7 @@ describe('the voice settings namespaces', () => {
   it('are off by default and nothing is usable', async () => {
     const w = world();
     expect(VOICE_SYSTEM_SETTINGS.defaults).toMatchObject({ enabled: false, combination: null });
-    expect(VOICE_USER_DEFAULTS).toEqual({ enabled: false, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer' });
+    expect(VOICE_USER_DEFAULTS).toEqual({ enabled: false, instructions: null, transferNumber: null, language: 'en', maxCallMinutes: 30, maxHoldMinutes: 20, onOutOfBrief: 'transfer', recordCalls: false });
     expect(await w.svc.available()).toBe(false);
     expect(await w.svc.phoneOn(ALICE)).toBe(false);
     const view = await w.svc.userView(ALICE);
@@ -175,6 +175,18 @@ describe('the owner', () => {
     await w.svc.saveAdmin(ADMIN, { enabled: false });
     expect(await w.svc.phoneOn(ALICE)).toBe(false);
     expect((await w.svc.forUser(ALICE)).phoneOn).toBe(false);
+  });
+
+  it('saves Record call audio (off by default): the default of new chats, tasks and runs, honoured only while voice is set up (#1599)', async () => {
+    const w = world({ engine: true });
+    expect(await w.svc.recordCallsDefault(ALICE)).toBe(false);
+    await w.svc.saveAdmin(ADMIN, { enabled: true, combination: valid });
+    expect((await w.svc.saveUser(ALICE, { recordCalls: true })).settings.recordCalls).toBe(true);
+    expect(await w.svc.recordCallsDefault(ALICE)).toBe(true);
+    expect((await w.svc.forUser(ALICE)).recordCalls).toBe(true);
+    expect(w.audit.at(-1)).toMatchObject({ action: VOICE_USER_SETTINGS_AUDIT, meta: { fields: ['recordCalls'] } });
+    await w.svc.saveAdmin(ADMIN, { enabled: false });
+    expect(await w.svc.recordCallsDefault(ALICE)).toBe(false);
   });
 
   it('normalises the transfer number and refuses one that is never dialled', async () => {

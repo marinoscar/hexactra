@@ -61884,6 +61884,12 @@
               "CHAT_NOT_FOUND",
               "CHAT_ARCHIVED",
               "CHAT_RUN_LIVE",
+              "VOICE_PROVIDER_UNKNOWN",
+              "VOICE_COMBINATION_INVALID",
+              "VOICE_SETTING_INVALID",
+              "VOICE_NUMBER_REFUSED",
+              "VOICE_INSTRUCTIONS_SECRET",
+              "VOICE_NOT_SET_UP",
               "SECRETS_VAULT_NOT_CONFIGURED",
               "SECRETS_VAULT_URL_REFUSED",
               "SECRETS_VAULT_DISCONNECT_FIRST",
@@ -61919,12 +61925,6 @@
               "CALL_TRANSFER_UNAVAILABLE",
               "CALL_ALREADY_JOINED",
               "CALL_LISTEN_UNAVAILABLE",
-              "VOICE_PROVIDER_UNKNOWN",
-              "VOICE_COMBINATION_INVALID",
-              "VOICE_SETTING_INVALID",
-              "VOICE_NUMBER_REFUSED",
-              "VOICE_INSTRUCTIONS_SECRET",
-              "VOICE_NOT_SET_UP",
               "DECISION_BACKEND_UNKNOWN",
               "DECISION_MODEL_UNKNOWN",
               "DECISION_MODEL_NO_KEY",
@@ -65235,6 +65235,10 @@
                   "call_back"
                 ],
                 "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              },
+              "recordCalls": {
+                "type": "boolean",
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
               }
             },
             "required": [
@@ -65244,7 +65248,8 @@
               "language",
               "maxCallMinutes",
               "maxHoldMinutes",
-              "onOutOfBrief"
+              "onOutOfBrief",
+              "recordCalls"
             ]
           },
           "serviceCredentials": {
@@ -65991,6 +65996,10 @@
                   "call_back"
                 ],
                 "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              },
+              "recordCalls": {
+                "type": "boolean",
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
               }
             },
             "required": [
@@ -66000,7 +66009,8 @@
               "language",
               "maxCallMinutes",
               "maxHoldMinutes",
-              "onOutOfBrief"
+              "onOutOfBrief",
+              "recordCalls"
             ]
           },
           "serviceCredentials": {
@@ -66823,6 +66833,10 @@
                       "call_back"
                     ],
                     "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+                  },
+                  "recordCalls": {
+                    "type": "boolean",
+                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
                   }
                 }
               },
@@ -74472,6 +74486,10 @@
                       "call_back"
                     ],
                     "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+                  },
+                  "recordCalls": {
+                    "type": "boolean",
+                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
                   }
                 },
                 "required": [
@@ -74481,7 +74499,8 @@
                   "language",
                   "maxCallMinutes",
                   "maxHoldMinutes",
-                  "onOutOfBrief"
+                  "onOutOfBrief",
+                  "recordCalls"
                 ]
               },
               "serviceCredentials": {
@@ -121472,6 +121491,10 @@
                   "call_back"
                 ],
                 "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+              },
+              "recordCalls": {
+                "type": "boolean",
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
               }
             },
             "required": [
@@ -121481,7 +121504,8 @@
               "language",
               "maxCallMinutes",
               "maxHoldMinutes",
-              "onOutOfBrief"
+              "onOutOfBrief",
+              "recordCalls"
             ]
           },
           "defaults": {
@@ -121574,6 +121598,10 @@
               "call_back"
             ],
             "description": "When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back)."
+          },
+          "recordCalls": {
+            "type": "boolean",
+            "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
           }
         },
         "additionalProperties": false
@@ -130202,8 +130230,7 @@
             "type": "boolean"
           },
           "recordCalls": {
-            "default": false,
-            "description": "Record the audio of this run's phone calls (E64.16). Off by default; the call announces the recording.",
+            "description": "Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording.",
             "type": "boolean"
           },
           "fileIds": {
@@ -131899,6 +131926,10 @@
             "type": "boolean",
             "description": "Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
           },
+          "recordCalls": {
+            "type": "boolean",
+            "description": "Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
+          },
           "connectionsMode": {
             "type": "string",
             "enum": [
@@ -132365,6 +132396,10 @@
           "recordVideo": {
             "type": "boolean",
             "description": "Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
+          },
+          "recordCalls": {
+            "type": "boolean",
+            "description": "Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
           },
           "connectionsMode": {
             "type": "string",

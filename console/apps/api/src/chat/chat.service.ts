@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { RecordCallsDefault } from '../voice/record-calls-default';
 import { Prisma, type ChatMessage, type ChatMessageKind, type ChatMessageRole, type Conversation } from '@prisma/client';
 
 import type { ConnectionSelectionView } from '../connections/agent-connections';
@@ -27,6 +28,8 @@ export interface ChatView {
   useSavedIdentity: boolean;
   useSavedCards: boolean;
   recordVideo: boolean;
+  /** Record the audio of the chat's phone calls (#1599). */
+  recordCalls: boolean;
   /** The connections the chat may use (E39.7). */
   /** Deprecated (E50.17): always `all`. */
   connectionsMode: 'all';
@@ -92,7 +95,7 @@ export function titleFromMessage(text: string): string {
 }
 
 function view(c: Conversation, connections: ConnectionSelectionView[] = []): ChatView {
-  return { connectionsMode: 'all', connections, id: c.id, title: c.title, status: c.status, profile: c.profile, hostId: c.hostId, hostFallback: c.hostFallback, policyId: c.policyRef, allowedDomains: c.allowedDomains, confirmRiskyActions: c.confirmRiskyActions, useSavedLogins: c.useSavedLogins, useSavedIdentity: c.useSavedIdentity, useSavedCards: c.useSavedCards, recordVideo: c.recordVideo, lastMessageAt: c.lastMessageAt, createdAt: c.createdAt, updatedAt: c.updatedAt };
+  return { connectionsMode: 'all', connections, id: c.id, title: c.title, status: c.status, profile: c.profile, hostId: c.hostId, hostFallback: c.hostFallback, policyId: c.policyRef, allowedDomains: c.allowedDomains, confirmRiskyActions: c.confirmRiskyActions, useSavedLogins: c.useSavedLogins, useSavedIdentity: c.useSavedIdentity, useSavedCards: c.useSavedCards, recordVideo: c.recordVideo, recordCalls: c.recordCalls, lastMessageAt: c.lastMessageAt, createdAt: c.createdAt, updatedAt: c.updatedAt };
 }
 function messageView(m: ChatMessage): ChatMessageView {
   return { id: m.id, seq: m.seq, role: m.role, kind: m.kind, text: m.text, runId: m.runId, meta: m.meta, createdAt: m.createdAt };
@@ -129,6 +132,8 @@ export class ChatService {
     @Optional() private readonly policies?: PoliciesService,
     /** The files attached to messages (E57.6). Absent: no message carries one. */
     @Optional() private readonly files?: ChatFiles,
+    /** The owner's Record call audio default (#1599). Absent (no voice module): off. */
+    @Optional() private readonly recordDefault?: RecordCallsDefault,
   ) {}
 
   private db(userId: string) {
@@ -204,6 +209,8 @@ export class ChatService {
         // E58.10: `useSavedLogins` and `useSavedIdentity` are deprecated, accepted and ignored (always on; the columns default to true).
         ...(input.useSavedCards !== undefined ? { useSavedCards: input.useSavedCards } : {}),
         ...(input.recordVideo !== undefined ? { recordVideo: input.recordVideo } : {}),
+        // The request's value, else the owner's Phone settings default (#1599).
+        recordCalls: input.recordCalls ?? (await this.recordDefault?.of(userId)) ?? false,
       },
     });
     return this.withConnections(c);

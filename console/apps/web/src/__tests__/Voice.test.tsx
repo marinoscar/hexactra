@@ -10,7 +10,7 @@ import { DEFAULT_PHONE_INSTRUCTIONS } from '@app/shared/phone-instructions';
 
 import { AdminVoicePage } from '../pages/AdminVoicePage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
-import { usePhoneEnabled } from '../phone/usePhoneEnabled';
+import { usePhoneEnabled, usePhoneSettings } from '../phone/usePhoneEnabled';
 import type { VoiceAdminView, VoiceUserView } from '../voice/api';
 import { PHONE_AI_HINT, PHONE_GUIDANCE, PhoneSection } from '../voice/PhoneSection';
 import { ConfirmProvider } from '../ui';
@@ -75,9 +75,20 @@ describe('the Phone card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save phone settings' }));
     await waitFor(() =>
       expect(sent(host, 'PUT')).toEqual([
-        ['/voice/settings', { instructions: 'Be brief and friendly.', transferNumber: '(555) 555-0142', language: 'es', maxCallMinutes: 30, maxHoldMinutes: 15, onOutOfBrief: 'call_back' }],
+        ['/voice/settings', { instructions: 'Be brief and friendly.', transferNumber: '(555) 555-0142', language: 'es', maxCallMinutes: 30, maxHoldMinutes: 15, onOutOfBrief: 'call_back', recordCalls: false }],
       ]),
     );
+  });
+
+  it('saves Record call audio, off by default (#1599)', async () => {
+    const host = mount(<PhoneSection view={USER} />, ['connections:read', 'connections:write'], {
+      'PUT /voice/settings': (r: TestApiRequest) => ({ ...USER, settings: { ...USER.settings, ...(r.body as object) } }),
+    });
+    const record = screen.getByRole('switch', { name: 'Record call audio' });
+    expect(record).not.toBeChecked();
+    fireEvent.click(record);
+    fireEvent.click(screen.getByRole('button', { name: 'Save phone settings' }));
+    await waitFor(() => expect((sent(host, 'PUT')[0]?.[1] as { recordCalls?: boolean } | undefined)?.recordCalls).toBe(true));
   });
 
   it('the switch saves at once; read-only without connections:write', async () => {
@@ -173,6 +184,17 @@ describe('usePhoneEnabled (the task form asks it, E64.16)', () => {
   it("follows the owner's Phone switch", async () => {
     mount(<Probe />, ['connections:read'], { 'GET /voice/settings': { ...USER, phoneOn: true } });
     expect(await screen.findByText('phone on')).toBeInTheDocument();
+  });
+  it("reads the owner's Record call audio default only while the phone is on (#1599)", async () => {
+    function Defaults() {
+      const p = usePhoneSettings();
+      return <span>{p.recordCalls ? 'record on' : 'record off'}</span>;
+    }
+    mount(<Defaults />, ['connections:read'], { 'GET /voice/settings': { ...USER, phoneOn: true, settings: { ...USER.settings, enabled: true, recordCalls: true } } });
+    expect(await screen.findByText('record on')).toBeInTheDocument();
+    document.body.innerHTML = '';
+    mount(<Defaults />, ['connections:read'], { 'GET /voice/settings': { ...USER, settings: { ...USER.settings, recordCalls: true } } });
+    expect(await screen.findByText('record off')).toBeInTheDocument();
   });
   it('is off while the switch is off, and without the permission', async () => {
     mount(<Probe />, ['connections:read'], { 'GET /voice/settings': USER });

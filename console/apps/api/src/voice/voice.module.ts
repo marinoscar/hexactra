@@ -10,6 +10,7 @@ import { VoiceController } from './voice.controller';
 import { VoiceDiagnostics } from './voice-diagnostics.service';
 import './voice-settings.errors';
 import { VoiceSettingsService } from './voice-settings.service';
+import { RecordCallsDefault } from './record-calls-default';
 import { SystemVoiceSettingsReader, VoiceSettingsReader } from './voice-settings';
 import { CALL_ENGINE_PROVIDERS, TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, VoiceProviderRegistry } from './voice.registry';
 
@@ -33,7 +34,7 @@ import { CALL_ENGINE_PROVIDERS, TELEPHONY_PROVIDERS, VOICE_MODEL_PROVIDERS, Voic
 @Module({
   imports: [ServiceCredentialsModule, OAuthClientModule],
   controllers: [VoiceAdminController, VoiceController, VoiceWorkerEventsController],
-  providers: [VoiceProviderRegistry, VoiceWorkerLink, VoiceCredentials, VoiceSettingsService, VoiceDiagnostics, { provide: VoiceSettingsReader, useClass: SystemVoiceSettingsReader }, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
-  exports: [VoiceProviderRegistry, VoiceCredentials, VoiceSettingsService, VoiceWorkerLink],
+  providers: [VoiceProviderRegistry, VoiceWorkerLink, VoiceCredentials, VoiceSettingsService, RecordCallsDefault, VoiceDiagnostics, { provide: VoiceSettingsReader, useClass: SystemVoiceSettingsReader }, ...TELEPHONY_PROVIDERS, ...VOICE_MODEL_PROVIDERS, ...CALL_ENGINE_PROVIDERS],
+  exports: [VoiceProviderRegistry, VoiceCredentials, VoiceSettingsService, VoiceWorkerLink, RecordCallsDefault],
 })
 export class VoiceModule {}

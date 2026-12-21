@@ -125,7 +125,7 @@ export function TaskCreatePage() {
           {w}
         </Alert>
       ))}
-      {initial === null ? <CardSkeleton /> : <TaskForm mode="create" initial={initial} cancelTo={back.to} onCreated={onCreated} />}
+      {initial === null ? <CardSkeleton /> : <TaskForm mode="create" initial={initial} ownerDefaults={!from} cancelTo={back.to} onCreated={onCreated} />}
     </PageContainer>
   );
 }

@@ -143,7 +143,7 @@ The task form has a **Phone calls** section while your Phone switch is on (the C
 
 | Field | Default | What it does |
 |---|---|---|
-| **Record call audio** | Off | The task's calls are recorded, after an announcement ([Recording](#recording-and-its-announcement)). A one-off run takes `recordCalls` on its start request. |
+| **Record call audio** | Off | The task's calls are recorded, after an announcement ([Recording](#recording-and-its-announcement)). A new task starts from your Phone settings' **Record call audio**. A one-off run takes `recordCalls` on its start request; without it, your default. |
 | **Instructions for this task** | Your own (or the shipped text) | Replaces your instructions for this task's calls, in both languages. A task file never carries them. |
 | **Allowed numbers** | None (any number you give) | When set, the task's calls may dial only these numbers. US numbers only, refused in words otherwise (`INVALID_PHONE_NUMBER`). |
 
@@ -269,7 +269,14 @@ saved value and every keypad entry of a secret goes to you (Join, or a call-back
 
 ## Recording and its announcement
 
-Off by default. **Record call audio** on a task (or `recordCalls` on a run's start request) records that run's calls:
+Off by default. Three switches, one per place a call can come from (#1599):
+
+- **Your default:** Accounts and tools → Phone → **Record call audio**. A new chat and a new task start from it, and so does a run
+  started without `recordCalls` (the API, the CLI, an AI app's `run_goal`).
+- **A chat:** Chat settings → **Record call audio** (shown while your phone is on). The chat's runs record their calls.
+- **A task:** the task's **Record call audio** (below), or `recordCalls` on a run's start request, which wins.
+
+When on, that run's calls are recorded:
 
 - The agent first says "Please note that this call is being recorded." (in Spanish: "Le informo que esta llamada se está grabando."),
   and only then starts recording. If it cannot say it, nothing is recorded.

@@ -37,7 +37,7 @@ import { SwitchedOnTools } from '../taskConnections/AccountsSection';
 import { switchedOnSummary } from '../taskConnections/model';
 import { CollapsedSection } from '../taskForm/CollapsedSection';
 import { PhoneCallsSection } from '../taskForm/PhoneCallsSection';
-import { usePhoneEnabled } from '../phone/usePhoneEnabled';
+import { usePhoneSettings } from '../phone/usePhoneEnabled';
 import { AllowedSitesInput } from './AllowedSitesInput';
 import { MachinePicker } from './MachinePicker';
 import { ProfilePicker } from './ProfilePicker';
@@ -88,6 +88,8 @@ export interface TaskFormProps {
   taskId?: string;
   /** What the form starts from: empty, a prefilled goal, a copy, or the saved task. */
   initial: TaskFormValues;
+  /** A new task (not a copy): the owner's defaults apply once read, such as Record call audio (#1599). */
+  ownerDefaults?: boolean;
   /** The saved schedules by id: what a collapsed, unchanged schedule shows (its words, its next run). */
   savedSchedules?: readonly (ScheduleSummaryData & { id: string })[];
   /** Where Cancel goes. */
@@ -177,7 +179,7 @@ function DraftSummary({ draft, saved, catalog, profileTimezone }: { draft: Sched
  * `maxSteps`, `maxMinutes` or `model`; `policyId` goes only when the viewer
  * may read agent policies. Needs a `ConfirmProvider` and a router above it.
  */
-export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCreated, onSaved }: TaskFormProps) {
+export function TaskForm({ mode, taskId, initial, ownerDefaults = false, savedSchedules, cancelTo, onCreated, onSaved }: TaskFormProps) {
   const { api, viewer } = usePlatformHost();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -202,7 +204,13 @@ export function TaskForm({ mode, taskId, initial, savedSchedules, cancelTo, onCr
   const [form, setForm] = useState<FormState>(() => initialState(initial));
   const savedLogins = useSavedLoginsAvailability();
   // The Phone calls section (E64.16) only while the owner's phone is switched on; hidden, the task's phone fields are kept as they are.
-  const phoneEnabled = usePhoneEnabled();
+  const phone = usePhoneSettings();
+  const phoneEnabled = phone.on;
+  // A new task starts from the owner's Record call audio default (#1599), once it is read; a copied task keeps its own value.
+  useEffect(() => {
+    if (!ownerDefaults || !phone.recordCalls) return;
+    setForm((f) => (f.fields.recordCalls || f.initial.recordCalls ? f : { ...f, fields: { ...f.fields, recordCalls: true }, initial: { ...f.initial, recordCalls: true } }));
+  }, [ownerDefaults, phone.recordCalls]);
   const update = (change: Partial<FormState>) => setForm((f) => ({ ...f, ...change }));
   const { fields, rows, errors, saving } = form;
   /** Change task fields; a field's message goes when the field changes. */

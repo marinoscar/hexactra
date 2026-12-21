@@ -130,7 +130,7 @@ function setup(source: FakeCallSecrets, opts: { failIntent?: boolean } = {}) {
   let reported: Record<string, string> = {};
   const logs: string[] = [];
   const log = { warn: (m: string) => logs.push(m), log: (m: string) => logs.push(m), error: (m: string) => logs.push(m) } as never;
-  const forUser = { phoneOn: true, combination, instructions: 'x', instructionsByLanguage: { en: 'x', es: 'x' }, transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const };
+  const forUser = { phoneOn: true, combination, instructions: 'x', instructionsByLanguage: { en: 'x', es: 'x' }, transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const, recordCalls: false };
   const v: RunVoiceDeps = {
     settings: { system: async () => ({ enabled: true, combination }) as never, combinationValid: () => true, userSettings: async () => ({ enabled: true }) as never, forUser: async () => forUser, costPerMinuteOf: async () => null },
     registry: { getTelephony: () => telephony, getVoiceModel: () => model, getEngine: () => engine },

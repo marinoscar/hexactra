@@ -95,9 +95,11 @@ export interface VoiceForUser {
   language: 'en' | 'es';
   limits: { maxMinutes: number; maxHoldMinutes: number };
   onOutOfBrief: 'transfer' | 'call_back';
+  /** Record call audio by default (#1599): a new chat's and task's starting value, and a run's without its own. */
+  recordCalls: boolean;
 }
 
-const FIELD_KEYS: readonly (keyof VoiceUserSettings)[] = ['enabled', 'instructions', 'transferNumber', 'language', 'maxCallMinutes', 'maxHoldMinutes', 'onOutOfBrief'];
+const FIELD_KEYS: readonly (keyof VoiceUserSettings)[] = ['enabled', 'instructions', 'transferNumber', 'language', 'maxCallMinutes', 'maxHoldMinutes', 'onOutOfBrief', 'recordCalls'];
 
 /** A provider's SIP password field (#1608), or null. */
 function sipPasswordOf(kind: VoiceProviderKind, p: VoiceProviderCommon): VoiceProviderView['sipPassword'] {
@@ -154,6 +156,15 @@ export class VoiceSettingsService {
     return voiceUserOf(row?.value);
   }
 
+  /** The owner's Record call audio default (#1599): false when voice is not set up or the setting cannot be read. Never throws. */
+  async recordCallsDefault(userId: string): Promise<boolean> {
+    try {
+      return (await this.available()) && (await this.userSettings(userId)).recordCalls;
+    } catch {
+      return false;
+    }
+  }
+
   /** The owner's Phone switch, honoured only while voice is set up. */
   async phoneOn(userId: string): Promise<boolean> {
     if (!(await this.available())) return false;
@@ -173,6 +184,7 @@ export class VoiceSettingsService {
       language: u.language,
       limits: { maxMinutes: u.maxCallMinutes, maxHoldMinutes: u.maxHoldMinutes },
       onOutOfBrief: u.onOutOfBrief,
+      recordCalls: u.recordCalls,
     };
   }
 

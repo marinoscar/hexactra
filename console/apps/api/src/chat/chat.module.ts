@@ -20,6 +20,7 @@ import { ChatFiles } from './chat-files';
 import { ChatService } from './chat.service';
 import { AgentFilesModule } from '../agent-files/agent-files.module';
 import { WebSearchModule } from '../web-search/web-search.module';
+import { VoiceModule } from '../voice/voice.module';
 
 /**
  * Chats (#482): conversations and their messages, and the turn engine that
@@ -27,7 +28,7 @@ import { WebSearchModule } from '../web-search/web-search.module';
  * slice (its configured AiModule); the job queue is global.
  */
 @Module({
-  imports: [AiModule, AgentFilesModule, TasksModule, PoliciesModule, QuestionsModule, MemoriesModule, ApprovalsModule, ...(isSliceEnabled('credentials') ? [WebSearchModule] : []), ...(isSliceEnabled('credentials') && isSliceEnabled('notifications') ? [ConnectionsModule] : [])],
+  imports: [AiModule, AgentFilesModule, TasksModule, PoliciesModule, QuestionsModule, MemoriesModule, ApprovalsModule, ...(isSliceEnabled('credentials') ? [WebSearchModule, VoiceModule] : []), ...(isSliceEnabled('credentials') && isSliceEnabled('notifications') ? [ConnectionsModule] : [])],
   // ChatStreamController first: its fixed `:id/stream` path is declared before the `:id` routes.
   controllers: [ChatStreamController, ChatController],
   providers: [ChatOwnerGuard, ChatStreamService, ChatTaskDraftService, ChatFiles, ChatService, ChatResults, ChatTurnService, ChatTurnQueue, ChatTurnHandler, ChatTitleService, ChatTitleHandler],
