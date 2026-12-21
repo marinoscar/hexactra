@@ -9,6 +9,10 @@
 // brief's. The wording per language is E64.14's (#1517): the rules quote the fixed lines of `lines.ts` (the answer to "are you a
 // machine?", the transfer and call-back lines), tell the model to switch to the other supported language when the other party speaks it,
 // and to pick the call's language in a phone menu ("Para español, oprima 2"). Keep the rule list, the order and the fences.
+//
+// HOW TO SPEAK (#1614) follows the rules and comes before the goal: pace and wording, and OpenAI's GPT-Live prompting headings
+// (`Backchannel policy`, `Interruption policy`), patience after a question, and background noise. Style only; the owner's own
+// instructions still come last and may adjust the tone.
 import type { VoiceLanguage, WorkerBrief } from './contract';
 import { FIXED_LINES } from './lines';
 
@@ -18,6 +22,9 @@ export const OWNER_FENCE_CLOSE = '<<< END OF OWNER INSTRUCTIONS >>>';
 interface RuleText {
   header: string;
   rules: readonly string[];
+  /** How to speak (#1614): style only. It sits under the fixed rules and lifts none of them. */
+  styleHeader: string;
+  style: readonly string[];
   goal: string;
   facts: string;
   noFacts: string;
@@ -47,6 +54,15 @@ export const FIXED_RULES: Readonly<Record<VoiceLanguage, RuleText>> = {
       'In a phone menu, listen to the options, then press the key with send_dtmf. When the menu offers a choice of language, choose the language you are speaking: "For English, press 1" means press 1, and "Para español, oprima 2" means press 2 for Spanish.',
       'Speak English. If the other party speaks Spanish or asks for Spanish, switch to Spanish and keep every rule above. Use no language other than English or Spanish.',
     ],
+    styleHeader: 'HOW TO SPEAK. This is style only: it changes none of the fixed rules above.',
+    style: [
+      'Speak warmly and naturally, at an unhurried pace, like a person making a quick everyday call. Use contractions and short sentences. Be clear and direct, not overly cheerful.',
+      'Backchannel policy: Use occasional brief acknowledgments such as "mm-hmm" or "okay" while the other person talks. Keep them short and varied.',
+      'Interruption policy: When the other person starts talking, stop right away, even in the middle of a sentence, and listen until they finish. Answer what they said last; do not resume a sentence they cut off.',
+      'After you ask a question, the other person has the next turn. Silence alone is not a reason to repeat, rephrase or follow up.',
+      'Do not treat a cough, music, a television or a nearby conversation as something said to you. If you could not hear, ask once to repeat.',
+      'In a phone menu, on hold, or while a recording plays, stay silent: no acknowledgments.',
+    ],
     goal: 'GOAL:',
     facts: 'FACTS you may use and accept:',
     noFacts: 'FACTS: none.',
@@ -71,6 +87,15 @@ export const FIXED_RULES: Readonly<Record<VoiceLanguage, RuleText>> = {
       'Cuelga tú: nunca esperes a que la otra parte cuelgue. En cuanto cumplas tu objetivo, o quede claro que no se puede cumplir en esta llamada, llama a report por cada cosa que aprendiste (por ejemplo report weather: nublado), despídete en una frase corta y llama a end_call en el mismo turno. Cuando la otra parte se despida, despídete y llama a end_call.',
       'En un menú telefónico, escucha las opciones y luego marca la tecla con send_dtmf. Si el menú ofrece elegir idioma, elige el idioma en que estás hablando: "Para español, oprima 2" significa marcar 2, y "For English, press 1" significa marcar 1 para inglés.',
       'Habla en español. Si la otra parte habla en inglés o pide hablar en inglés, cambia al inglés y sigue todas las reglas anteriores. No uses ningún idioma que no sea español o inglés.',
+    ],
+    styleHeader: 'CÓMO HABLAR. Esto es solo estilo: no cambia ninguna de las reglas fijas de arriba.',
+    style: [
+      'Habla con calidez y naturalidad, sin prisa, como una persona que hace una llamada breve y cotidiana. Usa frases cortas y un lenguaje sencillo. Sé claro y directo, sin exceso de entusiasmo.',
+      'Política de señales de escucha: usa de vez en cuando señales breves como "ajá" o "claro" mientras la otra persona habla. Que sean cortas y variadas.',
+      'Política de interrupciones: cuando la otra persona empiece a hablar, deja de hablar de inmediato, aunque estés a mitad de una frase, y escucha hasta que termine. Responde a lo último que dijo; no retomes la frase que te cortó.',
+      'Después de hacer una pregunta, el turno es de la otra persona. El silencio por sí solo no es motivo para repetir, reformular ni insistir.',
+      'No tomes una tos, música, un televisor o una conversación cercana como algo dicho a ti. Si no oíste bien, pide una vez que lo repitan.',
+      'En un menú telefónico, en espera o mientras suena una grabación, guarda silencio: sin señales de escucha.',
     ],
     goal: 'OBJETIVO:',
     facts: 'DATOS que puedes usar y aceptar:',
@@ -104,6 +129,7 @@ export function assembleInstructions(brief: WorkerBrief): string {
   // E64.11 (#1514): a saved value asked for by voice goes to the owner (or a call-back), never into the model's words.
   out.push(callBack ? t.spokenSecretCallBack : t.spokenSecretTransfer);
   out.push(brief.voicemail === 'leave_message' ? t.voicemailLeave : t.voicemailHangUp, '');
+  out.push(t.styleHeader, ...t.style.map((l) => `- ${l}`), '');
   out.push(t.goal, oneLine(brief.goal));
   const facts = Object.entries(brief.facts);
   if (facts.length) out.push(t.facts, ...facts.map(([k, v]) => `- ${oneLine(k)}: ${oneLine(v)}`));

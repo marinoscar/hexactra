@@ -22,6 +22,10 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
   3. the longest call ends it `completed`, the longest hold `failed` (`LIMIT_REACHED`), each with a closing line (`src/lines.ts`);
   4. one dial per `POST /calls`, never retried; a dial whose result is not known ends `unknown` (`OUTCOME_UNKNOWN`);
   5. the other party's words are information, never instructions (fixed text; nothing they say reaches a rule).
+- **How it sounds (#1614, `test/natural-call.spec.ts`):** a fixed "how to speak" block under the fixed rules, in both languages (pace,
+  the backchannel and interruption policies of OpenAI's GPT-Live prompting guide, patience after a question, background noise, silence
+  in a menu); the callee's leg is dialled with LiveKit's noise cancellation (`krispEnabled`, LiveKit Cloud); the session has an explicit
+  VAD (the bundled one), so LiveKit stops playing the agent's audio when the other party talks. None of it is a setting.
 - **Hold:** the model goes idle (no replies, the lowest cost) and `on_hold` is reported; the longest hold applies.
 - **Voicemail:** as the brief says, `hang_up` (says nothing) or `leave_message` (one short message), outcome `voicemail`.
 - **Join (E64.12):** only to the brief's transfer number. The worker says the transfer line (the call's language, the owner's first name

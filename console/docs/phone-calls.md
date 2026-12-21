@@ -105,6 +105,10 @@ the deployment's). An administrator can instead store a key for calls only, on t
    that connection), the Telnyx API key, and **Estimated cost per minute (USD)** if you know better than the built-in estimate.
 2. **OpenAI**: **Model** (empty: `gpt-live-1.1`), **Voice** (empty: `marin`), **Tools model** (empty: the call engine decides),
    **Standby price per minute (USD)** (empty: unknown), the optional key, and the cost estimate.
+   The model and the voice decide most of how a call sounds. OpenAI's guide now starts from `gpt-live-1.2` (same price); its voice
+   table marks each voice as recorded from a person ("Natural") or generated, with its language and accent (for example `gleam`:
+   English, North American, feminine; `luciernaga`: Spanish, Mexican, feminine). One voice serves both languages of a deployment:
+   listen to it on a test call in each.
 3. **LiveKit**: **LiveKit URL** (`wss://<project>.livekit.cloud`, needed), **LiveKit API key** (needed) and **LiveKit API secret**, the
    three values of step 2. Leave **Voice worker address (advanced)** and **Console address for the worker (advanced)** empty on the
    bundled stack (`http://voice-worker:8080` and `http://api:3000`). Then **Test LiveKit**: it checks the console has the worker's key,
@@ -210,6 +214,10 @@ Do not agree to any new service, plan or charge.
 
 - The phone rings for up to 60 seconds; then the outcome is **no answer** (or **busy**).
 - The agent introduces itself as your instructions say. Asked whether it is a person or a machine, it says it is an AI assistant.
+- **How it sounds**: it speaks at an unhurried pace in short, everyday sentences, says a brief "mm-hmm" while the other person talks,
+  and stops when they start talking (the worker cuts its audio as soon as it hears them). Your own instructions can adjust the tone.
+- **Background noise**: the other party's line is cleaned by LiveKit's noise cancellation (LiveKit Cloud) before the voice model hears
+  it, and the agent does not answer a cough, music or a nearby conversation. There is nothing to set.
 - **Phone menus**: it listens and presses keys. Menus in English and Spanish ("Para español, oprima 2") are recognised.
 - **Hold**: it waits silently, the model idle; the longest hold ends the call (`LIMIT_REACHED`) with a closing line.
 - **Voicemail**: it hangs up without leaving a message (there is no setting for leaving one yet).
